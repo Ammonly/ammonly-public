@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="170" height="20" role="img"
+     aria-label="Database: MariaDB 12.3 LTS">
+  <title>Database: MariaDB 12.3 LTS</title>
+  <linearGradient id="s" x2="0" y2="100%">
+    <stop offset="0" stop-color="#bbb" stop-opacity=".1"/>
+    <stop offset="1" stop-opacity=".1"/>
+  </linearGradient>
+  <clipPath id="r">
+    <rect width="170" height="20" rx="3" fill="#fff"/>
+  </clipPath>
+  <g clip-path="url(#r)">
+    <rect width="61" height="20" fill="#555"/>
+    <rect x="61" width="109" height="20" fill="#003545"/>
+    <rect width="170" height="20" fill="url(#s)"/>
+  </g>
+  <g fill="#fff" text-anchor="middle"
+     font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="11">
+    <text aria-hidden="true" x="30.5" y="15" fill="#010101" fill-opacity=".3">Database</text>
+    <text x="30.5" y="14">Database</text>
+    <text aria-hidden="true" x="115.5" y="15" fill="#010101" fill-opacity=".3">MariaDB 12.3 LTS</text>
+    <text x="115.5" y="14">MariaDB 12.3 LTS</text>
+  </g>
+</svg>

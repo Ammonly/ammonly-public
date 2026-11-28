@@ -3,26 +3,19 @@
 [![PHP 8.6 (8.4+ Ready)][php-badge]](https://www.php.net/)
 [![Database: MariaDB 12.3 LTS][db-badge]](https://mariadb.org/)
 [![Framework: Yii3 + DDD][yii-badge]](https://yiiframework.com/)
-[![API: OpenAPI 3.1][oas-badge]](#complete-business-capabilities-121-modules-out-of-the-box)
+[![API: OpenAPI 3.1][oas-badge]](resources/openapi/openapi.json)
 [![UI Themes: Light · Dark · High-Contrast 7:1][ui-badge]](#defense-in-depth-security--inclusive-ui-themes)
 [![Security: Zero-Trust Tiers · CBAC · Ed25519][sec-badge]](#defense-in-depth-security--inclusive-ui-themes)
 [![License: BUSL-1.1 → GPL-3.0][lic-badge]](LICENSE)
 
-[php-badge]: https://img.shields.io/badge/PHP-8.6%20(8.4%2B%20Ready)-777bb4.svg
-[db-badge]: https://img.shields.io/badge/Database-MariaDB%2012.3%20LTS-003545.svg
-[yii-badge]: https://img.shields.io/badge/Framework-Yii3%20%2B%20DDD-007acc.svg
-[oas-badge]: https://img.shields.io/badge/API-OpenAPI%203.1-6ba539.svg
-[ui-badge]: https://img.shields.io/badge/UI%20Themes-Light%20%C2%B7%20Dark%20%C2%B7%20High--Contrast%207%3A1-purple.svg
-[sec-badge]: https://img.shields.io/badge/Security-Zero--Trust%20Tiers%20%C2%B7%20CBAC%20%C2%B7%20Ed25519-red.svg
-[lic-badge]: https://img.shields.io/badge/License-BUSL--1.1%20%E2%86%92%20GPL--3.0-0b7285.svg
+[php-badge]: public/assets/images/badges/php-8.6.svg
+[db-badge]: public/assets/images/badges/mariadb-12.3.svg
+[yii-badge]: public/assets/images/badges/yii3-ddd.svg
+[oas-badge]: public/assets/images/badges/openapi-3.1.svg
+[ui-badge]: public/assets/images/badges/ui-themes.svg
+[sec-badge]: public/assets/images/badges/security-zero-trust.svg
+[lic-badge]: public/assets/images/badges/license-busl-gpl.svg
 [terms-doc]: licenses/TERMS.md
-
-> [!IMPORTANT]
-> **Release Status (`v0.0.1` Pre-Release Hub):** The official **`v0.0.1`** standalone distribution package
-> and clean source tree are in final pre-release verification and have not been published yet. Click
-> **Watch -> Custom -> Releases** above to get notified upon launch, and join
-> **[GitHub Discussions](https://github.com/Ammonly/ammonly-public/discussions)** to ask questions, propose
-> features, and explore the architecture!
 
 > **Replace fragmented SaaS subscriptions, per-user seat fees, and fragile glue integrations with one self-hosted, sovereign business platform.**
 

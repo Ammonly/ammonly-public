@@ -1,0 +1,8 @@
+body:
+  - type: textarea
+    id: topic
+    attributes:
+      label: Discussion topic
+      description: Start a general conversation about self-hosted business software, architecture, or the Ammonly ecosystem.
+    validations:
+      required: true

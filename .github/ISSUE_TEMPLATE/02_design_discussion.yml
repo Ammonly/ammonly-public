@@ -1,0 +1,99 @@
+name: Design discussion
+description: Discuss an Ammonly multi-tier architecture, UIType, API contract, or scope decision
+title: "[Design] "
+labels:
+  - design
+  - triage
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form for substantial architectural, cross-tier contract, UIType pipeline, schema synchronization, or
+        authorization boundary decisions before writing large Pull Requests.
+        A concise question and clear problem statement are enough to start — choose **Not sure yet** wherever needed.
+
+        Review the [contribution scope](https://github.com/Ammonly/ammonly-public/blob/main/CONTRIBUTING.md#contribution-scope)
+        for core (`1..9999`) vs. custom extension (`>= 10000`) and fail-closed security boundaries.
+
+  - type: checkboxes
+    id: before-submitting
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched open and closed issues and discussions for a related architectural proposal.
+          required: true
+        - label: I reviewed `CONTRIBUTING.md#contribution-scope` regarding tier isolation and clean core boundaries.
+          required: true
+        - label: This post contains no credentials, private keys, or confidential customer data.
+          required: true
+
+  - type: textarea
+    id: decision
+    attributes:
+      label: Decision needed
+      description: What architectural or contract question would you like maintainers to help decide?
+      placeholder: Should cross-tier sync support ... in core, or expose an extension hook for ...?
+    validations:
+      required: true
+
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Context, motivation, and evidence
+      description: >-
+        Explain the real-world operational scenario or limitation driving this question. Distinguish measured bottlenecks
+        and current code behavior from proposed behavior.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: boundaries
+    attributes:
+      label: Affected architectural boundaries
+      description: Select all platform surfaces touched by this decision (add "Not sure yet" if uncertain).
+      multiple: true
+      options:
+        - Multi-tier isolation (Panel p_ / Helpdesk h_ / CRM c_ / Shop s_ / Custom tier)
+        - Cross-tier synchronization & SyncExecutionContext loop guard
+        - Capability-Based Authorization (PermissionGuard CBAC, BOLA, Profile MFA)
+        - Declarative MariaDB DDL & DeclarativeSchemaSynchronizer
+        - 6-Surface UIType pipeline (SQL, DTO, Form, DataGrid, OpenAPI, DataExchange)
+        - Versioned REST API (/api/v1/*) & OpenAPI 3.1 contract
+        - Console installer, Docker topology, or AMMONLY-JOIN-v1 cluster pairing
+        - Two-phase Ed25519 signed updater & atomic rollback
+        - SSR Twig, HTMX partial swaps, or WCAG 7:1 theme parity
+        - Not sure yet
+    validations:
+      required: true
+
+  - type: textarea
+    id: invariants
+    attributes:
+      label: Security, data-isolation, and backward-compatibility constraints (optional)
+      description: >-
+        Note any BOLA, `company_id` isolation, `SsrfGuard`, schema upgrade (`0.0.1 -> 0.0.x`), or custom `>= 10000`
+        compatibility invariants that must be preserved.
+
+  - type: textarea
+    id: options
+    attributes:
+      label: Options and tradeoffs considered (optional)
+      description: Outline candidate designs and their pros/cons (complexity, query budget, operator UX).
+
+  - type: dropdown
+    id: verification-readiness
+    attributes:
+      label: Verification readiness
+      options:
+        - Early design question; seeking maintainer direction first
+        - I have a concrete contract / SQL / API sketch ready for feedback
+        - I have a working local prototype or benchmark results
+        - Not sure yet
+    validations:
+      required: true
+
+  - type: textarea
+    id: references
+    attributes:
+      label: References and prior art (optional)
+      description: Link relevant files, OpenAPI paths, RFCs, or related issues/discussions.

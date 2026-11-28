@@ -1,0 +1,57 @@
+title: "[Idea] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Propose new platform ideas, vertical industry blueprints, custom tier concepts (`Tier 5..N`), integrations, or
+        UX improvements for community feedback and upvoting!
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: Primary area
+      options:
+        - CRM, Sales, Billing & Inventory (/crm)
+        - Customer Helpdesk & SLA (/helpdesk)
+        - B2B/B2C Shop Storefront & CMS (/shop)
+        - Panel Studio, No-Code Builders & Access (/panel)
+        - New Custom Domain Tier Blueprint (Vendor, Partner, WMS/MES, HR, Portal...)
+        - Webmail, Groupware (CalDAV/CardDAV) & PDF Printouts
+        - Workflow Automation, REST API & External Integrations
+        - Installer, Cluster Operations & Self-Hosting DX
+        - AI Builder Playbooks (.agents/skills/*)
+    validations:
+      required: true
+
+  - type: textarea
+    id: background
+    attributes:
+      label: Business scenario & problem
+      description: Who benefits from this idea, and what workflow is painful or missing today?
+    validations:
+      required: true
+
+  - type: textarea
+    id: goals
+    attributes:
+      label: Goals
+      description: Short numbered list of what this idea aims to solve.
+      value: |
+        1.
+        2.
+    validations:
+      required: true
+
+  - type: textarea
+    id: non-goals
+    attributes:
+      label: Non-goals (optional)
+      description: What should explicitly stay out of scope or live in custom `>= 10000` extensions?
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Rough design or UX sketch
+      description: How could this work for operators, administrators, or API clients?
+    validations:
+      required: true

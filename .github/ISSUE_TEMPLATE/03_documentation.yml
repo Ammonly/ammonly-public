@@ -1,0 +1,63 @@
+name: Documentation
+description: Report unclear, missing, or incorrect Ammonly documentation, OpenAPI specs, or AI skills
+title: "[Docs] "
+labels:
+  - documentation
+  - triage
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Report **one documentation, OpenAPI contract, or AI Builder playbook issue** with its exact file/section and the
+        smallest useful supporting command, behavior, or screenshot.
+
+  - type: checkboxes
+    id: before-submitting
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues for a duplicate documentation report.
+          required: true
+        - label: I removed all credentials, private keys, internal domains/IPs, and sensitive data.
+          required: true
+
+  - type: input
+    id: location
+    attributes:
+      label: Documentation location
+      description: Specify the file, heading, CLI `--help` command, OpenAPI endpoint, or `.agents/skills` playbook.
+      placeholder: DEPLOYMENT.md#3-standalone-node-pairing or .agents/skills/add-module/SKILL.md
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is unclear, missing, or inaccurate?
+      description: Quote or summarize the current passage and explain how it diverges from actual platform behavior.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected-content
+    attributes:
+      label: Expected documentation or clarification
+      description: Describe the accurate behavior, CLI flags, SQL snippet, or API schema that should be documented.
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Supporting evidence
+      description: >-
+        Include exact CLI output, source code reference, HTTP response, or `NOT_ENOUGH_INFO` if asking to clarify an
+        undocumented edge case.
+    validations:
+      required: true
+
+  - type: textarea
+    id: additional-context
+    attributes:
+      label: Additional context (optional)
+      description: Affected language packs (`en`/`pl`), screenshots, or related issues.

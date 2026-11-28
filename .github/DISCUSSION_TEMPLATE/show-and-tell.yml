@@ -1,0 +1,38 @@
+title: "[Showcase] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Built a custom module (`>= 10000`), an industry-specific tier (`Tier 5..N`), a B2B storefront theme, a PDF
+        printout template, a DAG workflow, or an AI-generated customization using Ammonly's `.agents/skills` playbooks?
+        Share it with the community!
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What did you build?
+      options:
+        - Custom Business Module (IDs >= 10000)
+        - Custom Domain Tier (profiles/<tier>/)
+        - Shop Storefront Theme or CMS Layout
+        - External ERP / Payment / Courier Integration
+        - PDF Printout or Email Template Pack
+        - Language Pack / Industry Terminology Pack
+        - Multi-Server Cluster Deployment Architecture
+        - AI Coding Assistant Workflow with AGENTS.md
+    validations:
+      required: true
+
+  - type: textarea
+    id: overview
+    attributes:
+      label: Overview & problem solved
+      description: Tell the community what your creation does, which industry it serves, and how you built it!
+    validations:
+      required: true
+
+  - type: textarea
+    id: highlights
+    attributes:
+      label: Screenshots, snippets, or links (optional)
+      description: Drop screenshots (with dummy/synthetic data!), SQL/config snippets, or a link to your public repo.

@@ -1,0 +1,66 @@
+title: "[Q&A] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Need help deploying Ammonly, pairing a multi-server cluster, configuring TLS/Webmail/CalDAV, or building a
+        custom module (`>= 10000`)? Share the details below — **always redact passwords, `.secrets.env`, `app.key`, and
+        private domains/IPs**!
+
+  - type: dropdown
+    id: deployment-mode
+    attributes:
+      label: Deployment mode
+      options:
+        - Docker stack via ./install.sh (Ubuntu / Debian)
+        - Native Linux host (PHP-FPM + MariaDB + Nginx/Apache)
+        - Multi-server cluster (distributed-ssh or standalone-node)
+        - Windows 10/11 + WSL 2 local evaluation
+        - Planning / Pre-deployment question
+    validations:
+      required: true
+
+  - type: dropdown
+    id: topic
+    attributes:
+      label: Topic area
+      options:
+        - Installation, Docker, Nginx, or TLS certificates
+        - Cluster pairing (AMMONLY-JOIN-v1) & multi-tier routing
+        - Signed updates (Ed25519) & declarative schema sync
+        - Custom modules, UITypes, or AI Builder skills (>= 10000)
+        - Roles, CBAC permissions, BOLA scopes, or MFA
+        - Cross-tier sync (CRM <-> Helpdesk <-> Shop)
+        - Webmail (IMAP/SMTP/S-MIME), CalDAV/CardDAV, or PDF (Gotenberg)
+        - Storefront customization, CMS pages, or B2B checkout
+        - Licensing & Production Use tier questions
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: question
+    attributes:
+      label: What would you like help with?
+      description: Describe what you are trying to achieve and what obstacle or error you encountered.
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Environment & diagnostic output (redacted)
+      description: >-
+        Include OS, PHP/MariaDB version, Ammonly version, and relevant redacted output from `php bin/install --status`
+        or `storage/logs/`.
+      render: shell
+      validations:
+        required: false
+
+  - type: textarea
+    id: tried
+    attributes:
+      label: What have you tried so far?
+      description: List any commands, configuration options, or `.agents/skills` playbooks you already checked.
+    validations:
+      required: false

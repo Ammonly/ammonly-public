@@ -1,0 +1,103 @@
+name: Feature request
+description: Propose a focused improvement to Ammonly modules, engine, UITypes, installer, or APIs
+title: "[Feature] "
+labels:
+  - enhancement
+  - triage
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe **one concrete business or operational problem** and the outcome you want. Short, clear descriptions are
+        welcome — you do not need finished code to propose an improvement.
+
+        Check the [contribution scope](https://github.com/Ammonly/ammonly-public/blob/main/CONTRIBUTING.md#contribution-scope)
+        first: universal capabilities belong in core (`1..9999`), whereas industry- or company-specific workflows can
+        often be built immediately using custom IDs `>= 10000` and `.agents/skills/*`.
+
+  - type: checkboxes
+    id: before-submitting
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched open and closed issues and discussions for a related feature request.
+          required: true
+        - label: I reviewed `CONTRIBUTING.md#contribution-scope` to check core vs. custom extension (`>= 10000`) fit.
+          required: true
+        - label: This request contains no credentials, private tokens, or confidential business data.
+          required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Target tier or platform area
+      options:
+        - Panel (/panel — Governance, No-Code Builders, Access, Logs)
+        - Helpdesk (/helpdesk — Client Portal, Tickets, SLA)
+        - CRM & ERP (/crm — Sales, Billing, Inventory, Projects, Groupware)
+        - Shop & CMS (/shop — B2B/B2C Storefront, Checkout, CMS, SEO)
+        - Core Engine, UITypes (1001..9001), or Cross-Tier Sync
+        - Custom Tier Architecture (Tier 5..N)
+        - Webmail, CalDAV/CardDAV, or PDF/Email Templates
+        - Workflow Automation (DAG), REST API (/api/v1/*), or Integrations
+        - Console Installer, Docker Stack, Cluster Pairing, or Signed Updater
+        - UI/UX, Keyboard Navigation, WCAG Accessibility, or Language Packs
+        - AI Builder SDK (AGENTS.md & .agents/skills/*)
+        - Not sure yet
+    validations:
+      required: true
+
+  - type: dropdown
+    id: scope-fit
+    attributes:
+      label: Expected placement
+      options:
+        - Core platform capability (universal across industries)
+        - Built-in integration or webhook provider (configurable, disabled by default)
+        - AI Builder playbook or custom module blueprint (IDs >= 10000)
+        - Language pack or localization enhancement
+        - Not sure yet
+    validations:
+      required: true
+
+  - type: textarea
+    id: current-limitation
+    attributes:
+      label: Problem statement & current limitation
+      description: What workflow are you trying to run today, and where does Ammonly fall short?
+      placeholder: When managing B2B wholesale orders across multiple warehouses, operators currently cannot...
+    validations:
+      required: true
+
+  - type: textarea
+    id: desired-outcome
+    attributes:
+      label: Desired outcome & acceptance criteria
+      description: Describe the behavior, UI workflow, CLI flag, or API contract that would solve the problem cleanly.
+    validations:
+      required: true
+
+  - type: textarea
+    id: security-and-tiers
+    attributes:
+      label: Multi-tier, permission (CBAC), and data-isolation impact (optional)
+      description: >-
+        If known, note which user profiles should control this feature (`PermissionGuard`), whether Helpdesk
+        `company_id` or Shop `is_for_sale = 1` isolation applies, and whether cross-tier sync is involved.
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Existing workarounds or alternatives considered (optional)
+      description: Did you try building this via custom fields/modules (`>= 10000`), DAG workflows, or REST webhooks?
+
+  - type: dropdown
+    id: contribution
+    attributes:
+      label: Contribution interest
+      options:
+        - I would like to implement and submit a Pull Request after maintainer feedback
+        - I can help test and verify a release candidate
+        - Proposing the idea only for roadmap consideration
+    validations:
+      required: true

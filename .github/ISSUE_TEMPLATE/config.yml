@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Contribution scope and architecture requirements
+    url: https://github.com/Ammonly/ammonly-public/blob/main/CONTRIBUTING.md#contribution-scope
+    about: Check supported capabilities, 4-tier isolation rules, custom >= 10000 ID boundaries, and fail-closed security invariants before proposing a feature.
+  - name: Ammonly Documentation & Deployment Guides
+    url: https://github.com/Ammonly/ammonly-public#readme
+    about: Read README.md, DEPLOYMENT.md, and AGENTS.md (.agents/skills/) for installation, cluster setup, and customization guides.
+  - name: Question or Discussion
+    url: https://github.com/Ammonly/ammonly-public/discussions
+    about: Ask self-hosting questions, share custom modules and tiers, and start community discussions here.

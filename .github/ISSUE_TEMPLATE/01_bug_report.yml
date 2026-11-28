@@ -1,0 +1,155 @@
+name: Bug report
+description: Report a problem in Ammonly with runtime observations or source evidence
+title: "[Bug] "
+labels:
+  - bug
+  - triage
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Report **one primary defect per issue**. Keep answers concise and grounded in observed evidence.
+        Distinguish executed runtime reproductions from source-only observations (never claim a reproduction you did not
+        run; write `NOT_ENOUGH_INFO` if details are unavailable).
+        **Security vulnerabilities**: Do **not** open a public issue — use
+        [Private Vulnerability Reporting](https://github.com/Ammonly/ammonly-public/security/advisories/new) or email
+        **`security@ammonly.com`**.
+
+  - type: checkboxes
+    id: before-submitting
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched open and closed issues for an existing report of this behavior.
+          required: true
+        - label: I removed all secrets (`.secrets.env`, `config/settings/*.php`, `app.key`, API tokens, customer data).
+          required: true
+        - label: This is not a security vulnerability (security reports go privately to `security@ammonly.com`).
+          required: true
+
+  - type: dropdown
+    id: tier
+    attributes:
+      label: Affected tier
+      options:
+        - Panel (/panel — Control Plane & Builders)
+        - Helpdesk (/helpdesk — Client Support & SLA Portal)
+        - CRM & ERP (/crm — Sales, Billing, Projects & Groupware)
+        - Shop & CMS (/shop — B2B/B2C Storefront & Content)
+        - Cross-Tier Sync (p_ / h_ / c_ / s_)
+        - Custom Tier (profiles/<tier>/)
+        - CLI, Installer, or Updater (no web tier)
+        - Multiple tiers / Unknown
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Subsystem or module area
+      options:
+        - Console Installer, Docker Stack, or Cluster Pairing (./install.sh)
+        - Two-Phase Signed Updater or Declarative Schema Sync
+        - Core Engine, Metadata, or UITypes (1001..9001)
+        - Authentication, CBAC Permissions, BOLA, or MFA
+        - CRM & Commercial Lifecycle (Companies, Contacts, Leads, Quotes, Orders, Invoices)
+        - Products, Services, Multi-Warehouse Inventory, or Suppliers
+        - Projects, Kanban, Calendar, or Work-Time Tracking
+        - Helpdesk Tickets, Service Contracts, or SLA Accounting
+        - Shop Storefront, Cart, Checkout, CMS Pages, or Layout Positions (?tp=1)
+        - Webmail (IMAP/SMTP, OAuth2, S/MIME, ManageSieve) or CalDAV/CardDAV
+        - PDF Printouts (Gotenberg/Chromium) or Email Templates
+        - Workflow Automation (DAG) or Scheduled CRON Jobs
+        - REST API (/api/v1/*), OpenAPI 3.1, or Webhooks
+        - UI Layout, HTMX, Keyboard Shortcuts, or Themes (Light / Dark / WCAG)
+        - Translations / Language Packs (i18n)
+        - AI Builder Playbooks (AGENTS.md / .agents/skills/*)
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: observed-behavior
+    attributes:
+      label: Observed behavior
+      description: >-
+        Describe what actually happened, including the HTTP status, CLI exit code, UI state, or exact source file/line
+        if reporting a source-only finding.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: >-
+        Provide the shortest steps you actually executed on a clean unmodified instance, and state whether the issue
+        reproduces consistently or intermittently.
+      placeholder: |
+        1. Deploy or open tier '...' as a user with profile '...'
+        2. Navigate to '...' or execute CLI command '...'
+        3. Submit / trigger '...'
+        4. Observe '...'
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected-behavior
+    attributes:
+      label: Expected behavior
+      description: >-
+        State the expected result, HTTP response, or contract behavior. Cite documentation, OpenAPI spec, or a
+        known-good version when available.
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Ammonly version
+      description: Installed release version (shown in Panel -> Updates, footer, or `manifest.json`) or Git commit SHA.
+      placeholder: v0.0.1
+    validations:
+      required: true
+
+  - type: dropdown
+    id: topology
+    attributes:
+      label: Deployment mode & topology
+      options:
+        - Docker stack — single-server (./install.sh)
+        - Docker stack — distributed-ssh cluster
+        - Docker stack — standalone-node (AMMONLY-JOIN-v1 paired)
+        - Native Linux host (PHP-FPM + MariaDB + Nginx/Apache)
+        - Windows 10/11 + WSL 2 evaluation
+        - Source-only inspection (not executed)
+    validations:
+      required: true
+
+  - type: input
+    id: runtime
+    attributes:
+      label: Runtime, OS, and browser environment
+      description: Include Linux distro, PHP version, MariaDB/MySQL version, and browser when UI-related.
+      placeholder: Ubuntu 24.04 LTS; PHP 8.6.0; MariaDB 12.3; Firefox 135 (Dark theme)
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Relevant logs, CLI output, or evidence
+      description: >-
+        Paste the smallest useful log excerpt (`storage/logs/`), `php bin/install --status` output, cURL/HTTP response,
+        or stack trace. Redact all domains, IPs, credentials, and tokens.
+      render: shell
+    validations:
+      required: true
+
+  - type: textarea
+    id: additional-context
+    attributes:
+      label: Suspected cause or additional context (optional)
+      description: >-
+        Optional screenshots, reduced SQL/JSON fixtures, suspected root cause, or note on whether custom modules
+        (`>= 10000`) are installed on the instance.

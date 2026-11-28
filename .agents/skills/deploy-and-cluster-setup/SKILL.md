@@ -1,0 +1,81 @@
+---
+name: deploy-and-cluster-setup
+description: >-
+  Install Ammonly via CLI blueprints, configure single or multi-node clusters, Docker/TLS, backups, and signed updates.
+---
+
+# Install, Deploy & Operate Ammonly (`deploy-and-cluster-setup`)
+
+Use this playbook to automate fresh installations, multi-server tier topologies, Nginx/Docker hardening, database
+backups, and cryptographically signed platform updates.
+
+---
+
+## 1. System Requirements & Pre-Flight Check
+
+- **Runtime**: PHP `>= 8.4` (`pdo_mysql`, `zip`, `mbstring`, `intl`, `curl`, `json`, `openssl`, `fileinfo`, `gd`,
+  `bcmath`) and MariaDB `10.11+` / MySQL `8.4+` (`utf8mb4_unicode_ci`).
+- Verify host readiness before installing:
+  ```bash
+  php bin/install --check
+  ```
+
+---
+
+## 2. Three Supported Deployment Topologies (`bin/install`)
+
+1. **Single-Node Unified Path Routing** (e.g., `https://erp.company.local/{panel,helpdesk,crm,shop}`):
+   All 4 tiers run on one host sharing MariaDB with isolated per-tier DB users (`usr_panel`, `usr_helpdesk`, `usr_crm`,
+   `usr_shop` — provisioned automatically with least-privilege table grants!).
+2. **Single-Node Subdomain Routing** (e.g., `panel.company.local`, `helpdesk.company.local`, `crm.company.local`,
+   `shop.company.local`).
+3. **Multi-Node Distributed Cluster (`AMMONLY-JOIN-v1`)**:
+   Dedicated servers per tier paired over mTLS / SPKI-pinned join tokens (`php bin/yii cluster:join-token --tier=crm`
+   on the remote standalone tier node, then `AMMONLY_JOIN_TOKEN="AMMONLY-JOIN-v1:..." php bin/yii cluster:pair` or
+   `/panel/server/instances` on Panel).
+
+### Unattended Blueprint Installation (`config/install.example.json`)
+Copy `config/install.example.json` to an untracked `install.config.json`, place credentials in `0600` `.secrets.env`,
+validate with `--dry-run`, and execute:
+```bash
+sudo ./install.sh --config=install.config.json --secrets=.secrets.env --dry-run
+sudo ./install.sh --config=install.config.json --secrets=.secrets.env --non-interactive
+# or interactive console wizard:
+sudo ./install.sh
+```
+Run `php bin/post-install-cleanup.php` after verification if you want one-time installer setup files removed while
+retaining runtime Updater classes.
+
+---
+
+## 3. Web Server, Cron & File Permissions
+
+- **Document Root**: Point Nginx / Apache exclusively to `public/index.php` (never expose `config/`, `storage/`, `src/`,
+  or `vendor/` over HTTP).
+- **Least-Privilege Permissions**: Keep `config/settings/` (`0750`) and `config/settings/*.php` (`0640`) readable only
+  by the PHP-FPM user; writable directories are strictly `storage/{cache,logs,uploads,temp,documents}` and `runtime/`.
+- **Cron Scheduler**: Run per active tier every minute:
+  ```cron
+  * * * * * cd /var/www/ammonly && php bin/cron --tier=panel >/dev/null 2>&1
+  * * * * * cd /var/www/ammonly && php bin/cron --tier=helpdesk >/dev/null 2>&1
+  * * * * * cd /var/www/ammonly && php bin/cron --tier=crm >/dev/null 2>&1
+  * * * * * cd /var/www/ammonly && php bin/cron --tier=shop >/dev/null 2>&1
+  ```
+
+---
+
+## 4. Backups & Signed Platform Updates
+
+```bash
+# Create an encrypted/compressed database snapshot in storage/backups/:
+php bin/backup-db
+
+# Verify cluster and tier health:
+php bin/install --status
+
+# Apply an official Ed25519-signed Ammonly release archive via CLI or upload via /panel/system/updates:
+php bin/yii system:update ammonly-v0.0.2.zip --profile=panel --force
+```
+During updates, `ZipSecurityGuard` and `FileOperationsService` automatically protect `config/settings/*.php`,
+`config/updater/keyring.json`, and `storage/*`, synchronize schema drift via `DeclarativeSchemaSynchronizer`, and
+preserve all custom modules/fields created in the `>= 10000` ID range.

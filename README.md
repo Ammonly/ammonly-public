@@ -3,7 +3,7 @@
 [![PHP 8.6 (8.4+ Ready)][php-badge]](https://www.php.net/)
 [![Database: MariaDB 12.3 LTS][db-badge]](https://mariadb.org/)
 [![Framework: Yii3 + DDD][yii-badge]](https://yiiframework.com/)
-[![API: OpenAPI 3.1][oas-badge]](resources/openapi/openapi.json)
+[![API: OpenAPI 3.1][oas-badge]](#complete-business-capabilities-121-modules-out-of-the-box)
 [![UI Themes: Light · Dark · High-Contrast 7:1][ui-badge]](#defense-in-depth-security--inclusive-ui-themes)
 [![Security: Zero-Trust Tiers · CBAC · Ed25519][sec-badge]](#defense-in-depth-security--inclusive-ui-themes)
 [![License: BUSL-1.1 → GPL-3.0][lic-badge]](LICENSE)
@@ -16,6 +16,13 @@
 [sec-badge]: public/assets/images/badges/security-zero-trust.svg
 [lic-badge]: public/assets/images/badges/license-busl-gpl.svg
 [terms-doc]: licenses/TERMS.md
+
+> [!IMPORTANT]
+> **Release Status (`v0.0.1` Pre-Release Hub):** The official **`v0.0.1`** standalone distribution package
+> and clean source tree are in final pre-release verification and have not been published yet. Click
+> **Watch -> Custom -> Releases** above to get notified upon launch, and join
+> **[GitHub Discussions](https://github.com/Ammonly/ammonly-public/discussions)** to ask questions, propose
+> features, and explore the architecture!
 
 > **Replace fragmented SaaS subscriptions, per-user seat fees, and fragile glue integrations with one self-hosted, sovereign business platform.**
 

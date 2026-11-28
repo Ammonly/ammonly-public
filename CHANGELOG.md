@@ -11,7 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 - **Multi-Tier Business Platform**: Four isolated built-in application tiers — **Panel** (`/panel`, `p_*`),
-  **Helpdesk** (`/helpdesk`, `h_*`), **CRM & ERP** (`/crm`, `c_*`), and **Shop & CMS** (`/shop`, `s_*`) — plus
+  **Helpdesk** (`/helpdesk`, `h_*`), **CRM** (`/crm`, `c_*`), and **Shop & CMS** (`/shop`, `s_*`) — plus
   declarative support for custom domain tiers (`profiles/<tier>/`).
 - **121 Modular Business Domains**: End-to-end commercial lifecycle (companies, contacts, leads, multi-currency quotes,
   orders, invoices, products, services, multi-warehouse inventory, projects, Kanban boards, work-time tracking, SLA

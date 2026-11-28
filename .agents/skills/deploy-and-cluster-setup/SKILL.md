@@ -24,7 +24,7 @@ backups, and cryptographically signed platform updates.
 
 ## 2. Three Supported Deployment Topologies (`bin/install`)
 
-1. **Single-Node Unified Path Routing** (e.g., `https://erp.company.local/{panel,helpdesk,crm,shop}`):
+1. **Single-Node Unified Path Routing** (e.g., `https://app.company.local/{panel,helpdesk,crm,shop}`):
    All 4 tiers run on one host sharing MariaDB with isolated per-tier DB users (`usr_panel`, `usr_helpdesk`, `usr_crm`,
    `usr_shop` — provisioned automatically with least-privilege table grants!).
 2. **Single-Node Subdomain Routing** (e.g., `panel.company.local`, `helpdesk.company.local`, `crm.company.local`,

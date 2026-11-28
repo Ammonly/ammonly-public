@@ -26,7 +26,7 @@
 
 > **Replace fragmented SaaS subscriptions, per-user seat fees, and fragile glue integrations with one self-hosted, sovereign business platform.**
 
-**Ammonly** is an enterprise-grade, multi-tier business operating system uniting **CRM & ERP**, **Customer Helpdesk**, **B2B/B2C E-Commerce & CMS**, and **Central Platform Governance** in a single, clean codebase powered by **PHP 8.6**, **Yii3**, **MariaDB 12.3 LTS**, **Twig 3.31**, and **HTMX**.
+**Ammonly** is an enterprise-grade, multi-tier business operating system uniting **CRM**, **Customer Helpdesk**, **B2B/B2C E-Commerce & CMS**, and **Central Platform Governance** in a single, clean codebase powered by **PHP 8.6**, **Yii3**, **MariaDB 12.3 LTS**, **Twig 3.31**, and **HTMX**.
 
 Deploy all **4 ready-to-run business tiers** out of the box — or start with just the subset you need today — onboard **unlimited employees, operators, and external clients** under predictable company-size pricing, and extend the platform with **any number of custom domain tiers** as your business evolves, without ever rewriting the core.
 
@@ -47,7 +47,7 @@ Deploy all **4 ready-to-run business tiers** out of the box — or start with ju
 
 ## Multi-Tier Architecture: 4 Ready-to-Run Layers + Unlimited Custom Tiers
 
-Most business software forces an uncomfortable trade-off: either a **monolithic ERP** (where external customers and storefront traffic share the same runtime and database credentials as internal financial data) or **disconnected SaaS silos** held together by brittle webhooks.
+Most business software forces an uncomfortable trade-off: either a **monolithic all-in-one suite** (where external customers and storefront traffic share the same runtime and database credentials as internal financial data) or **disconnected SaaS silos** held together by brittle webhooks.
 
 Ammonly eliminates that trade-off by separating business domains into **strictly isolated application tiers** that share a universal metadata engine and communicate exclusively over a controlled, signed data bus:
 
@@ -58,7 +58,7 @@ flowchart TB
     subgraph BuiltIn["4 Built-In Business Tiers (Ready Out of the Box)"]
         P["1. Panel (/panel) — Governance & No-Code Builders"]
         H["2. Helpdesk (/helpdesk) — Client Support & SLA Portal"]
-        C["3. CRM & ERP (/crm) — Sales, Billing, Projects & Mail"]
+        C["3. CRM (/crm) — Sales, Billing, Projects & Mail"]
         S["4. Shop & CMS (/shop) — B2B/B2C Storefront & Content"]
     end
 
@@ -95,7 +95,7 @@ Install the full 4-tier platform at once, or deploy a selective subset (such as 
 | :--- | :--- | :--- | :--- |
 | **1. Panel** | `/panel` | `app_panel` · `p_*` · `usr_panel` | **Central Governance & Builder Studio**: Visual module, field, picklist, and layout builders; CBAC permission profiles & MFA policies; cross-tier sync rules; multi-server cluster pairing; security, session, and audit logs. |
 | **2. Helpdesk** | `/helpdesk` | `app_helpdesk` · `h_*` · `usr_helpdesk` | **Customer Support & SLA Portal**: Dedicated external client portal strictly isolated by organization (`company_id`) for ticket submission, SLA contract tracking, service-time accounting, and structured support workflows. |
-| **3. CRM & ERP** | `/crm` | `app_crm` · `c_*` · `usr_crm` | **360° Business Operations**: Companies, contacts, sales pipelines, quotes, orders, invoicing, inventory, projects, Kanban boards, work-time tracking, **IMAP/SMTP Webmail (`S/MIME`)**, **CalDAV/CardDAV**, and GPS maps. |
+| **3. CRM** | `/crm` | `app_crm` · `c_*` · `usr_crm` | **360° Business Operations**: Companies, contacts, sales pipelines, quotes, orders, invoicing, inventory, projects, Kanban boards, work-time tracking, **IMAP/SMTP Webmail (`S/MIME`)**, **CalDAV/CardDAV**, and GPS maps. |
 | **4. Shop & CMS** | `/shop` | `app_shop` · `s_*` · `usr_shop` | **B2B/B2C E-Commerce & Web Presence**: High-speed storefront synchronized with live catalog, pricing, and stock; B2B/B2C checkout & customer portals; visual CMS page/layout builder (`?tp=1`), `Schema.org` SEO, and merchant feeds. |
 
 ### 2. Add Any Additional Layer (`Tier 5..N`) as Your Business Grows

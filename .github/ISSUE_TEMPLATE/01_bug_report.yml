@@ -34,7 +34,7 @@ body:
       options:
         - Panel (/panel — Control Plane & Builders)
         - Helpdesk (/helpdesk — Client Support & SLA Portal)
-        - CRM & ERP (/crm — Sales, Billing, Projects & Groupware)
+        - CRM (/crm — Sales, Billing, Projects & Groupware)
         - Shop & CMS (/shop — B2B/B2C Storefront & Content)
         - Cross-Tier Sync (p_ / h_ / c_ / s_)
         - Custom Tier (profiles/<tier>/)

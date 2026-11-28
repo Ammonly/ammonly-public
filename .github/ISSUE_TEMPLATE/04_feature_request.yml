@@ -34,7 +34,7 @@ body:
       options:
         - Panel (/panel — Governance, No-Code Builders, Access, Logs)
         - Helpdesk (/helpdesk — Client Portal, Tickets, SLA)
-        - CRM & ERP (/crm — Sales, Billing, Inventory, Projects, Groupware)
+        - CRM (/crm — Sales, Billing, Inventory, Projects, Groupware)
         - Shop & CMS (/shop — B2B/B2C Storefront, Checkout, CMS, SEO)
         - Core Engine, UITypes (1001..9001), or Cross-Tier Sync
         - Custom Tier Architecture (Tier 5..N)

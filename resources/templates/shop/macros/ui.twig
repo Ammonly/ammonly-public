@@ -1,0 +1,306 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/macros/ui.twig
+  @description Storefront Design System v2 reusable UI macros (`{% import 'shop/macros/ui.twig' as ui %}`).
+  @macros
+    - ui.button(label, opts = {})
+        opts: variant ('primary'|'secondary'|'ghost'|'link'|'danger', default 'primary'),
+              size ('sm'|'md'|'lg', default 'md'), block (bool), href (string|null — renders <a>),
+              type ('button'|'submit'|'reset', default 'button'), icon (string — 'cart' or 'bi bi-cart'),
+              icon_after (string), loading (bool), disabled (bool), id (string), name (string),
+              value (string), class (string), title (string), aria_label (string),
+              attrs (map of safe data-*/hx-*/aria-*/target/rel/form/tabindex attributes).
+    - ui.icon_button(icon, label, opts = {})
+        Icon-only button/link always emitting aria-label + title from label.
+        opts: variant ('ghost'|'secondary'|'primary'|'danger', default 'ghost'),
+              size ('sm'|'md'|'lg', default 'md'), href (string|null), type (string, default 'button'),
+              loading (bool), disabled (bool), pressed (bool|null), id (string), class (string), attrs (map).
+    - ui.price(price_ctx = {})
+        price_ctx: gross (float|int|string — alias: current), regular (float|int|string|null),
+                   regular_net (float|int|string|null), net (float|int|string|null),
+                   show_net (bool, default true when net is provided), currency (string, default ''),
+                   discount_pct (int|float|null — auto-computed when regular > gross),
+                   omnibus (float|int|string|null — 30-day lowest gross price),
+                   size ('sm'|'md'|'lg', default 'md'), data_attrs (bool, default true), class (string).
+    - ui.badge(kind, label, opts = {})
+        kind: 'sale'|'new'|'low-stock'|'featured'|'neutral' (default 'neutral').
+        opts: icon (string), class (string).
+    - ui.stars(value, count = null, opts = {})
+        value: numeric rating 0..5 (snapped to nearest 0.5 via data-value, zero inline style=).
+        count: optional review count int|null.
+        opts: show_value (bool, default false), aria_label (string), class (string).
+    - ui.section_head(opts = {})
+        opts: title (string), eyebrow (string), subtitle (string), level (1..6, default 2), id (string),
+              action_label (string), action_href (string), action_icon (string, default 'arrow-right'),
+              class (string).
+    - ui.empty_state(opts = {})
+        opts: icon (string, default 'inbox'), title (string), text (string — alias: description),
+              level (2..4, default 2), cta_label (string), cta_href (string), cta_icon (string),
+              secondary_label (string), secondary_href (string), class (string).
+#}
+
+{% macro render_icon(name) %}
+    {%- set clean = name|default('')|trim -%}
+    {%- if clean != '' -%}
+        {%- set icon_cls = clean starts with 'bi '
+            ? clean
+            : (clean starts with 'bi-' ? 'bi ' ~ clean : 'bi bi-' ~ clean) -%}
+        <i class="{{ icon_cls|e('html_attr') }}" aria-hidden="true"></i>
+    {%- endif -%}
+{% endmacro %}
+
+{% macro render_safe_attrs(attrs) %}
+    {%- for attr_k, attr_v in attrs|default({}) -%}
+        {%- if attr_k matches '/^(data-[a-z0-9-]+|hx-[a-z0-9-]+|aria-[a-z0-9-]+|target|rel|form|tabindex)$/' -%}
+            {%- if attr_v is same as(true) %} {{ attr_k }}="true"
+            {%- elseif attr_v is same as(false) %} {{ attr_k }}="false"
+            {%- elseif attr_v is not null %} {{ attr_k }}="{{ attr_v|e('html_attr') }}"
+            {%- endif -%}
+        {%- endif -%}
+    {%- endfor -%}
+{% endmacro %}
+
+{% macro button(label, opts = {}) %}
+    {%- set allowed_variants = ['primary', 'secondary', 'ghost', 'link', 'danger'] -%}
+    {%- set raw_var = opts.variant|default('primary') -%}
+    {%- set variant = raw_var in allowed_variants ? raw_var : 'primary' -%}
+    {%- set raw_size = opts.size|default('md') -%}
+    {%- set size_cls = raw_size in ['sm', 'lg'] ? ' shop-btn--' ~ raw_size : '' -%}
+    {%- set block_cls = opts.block|default(false) ? ' shop-btn--block' : '' -%}
+    {%- set load_cls = opts.loading|default(false) ? ' is-loading' : '' -%}
+    {%- set is_disabled = opts.disabled|default(false) -%}
+    {%- set extra_cls = opts.class|default('') != '' ? ' ' ~ opts.class : '' -%}
+    {%- set raw_href = opts.href|default('')|trim -%}
+    {%- set cls = 'shop-btn shop-btn--' ~ variant ~ size_cls ~ block_cls ~ load_cls
+        ~ (raw_href != '' and is_disabled ? ' disabled' : '') ~ extra_cls -%}
+    {%- if raw_href != '' -%}
+        {%- set safe_href = raw_href|safe_storefront_url('/shop') -%}
+        <a href="{{ safe_href|e('html_attr') }}"
+           class="{{ cls|e('html_attr') }}"
+           {%- if opts.id|default('') != '' %} id="{{ opts.id|e('html_attr') }}"{% endif -%}
+           {%- if opts.title|default('') != '' %} title="{{ opts.title|e('html_attr') }}"{% endif -%}
+           {%- if opts.aria_label|default('') != '' %} aria-label="{{ opts.aria_label|e('html_attr') }}"{% endif -%}
+           {%- if opts.loading|default(false) %} aria-busy="true"{% endif -%}
+           {%- if is_disabled %} aria-disabled="true" tabindex="-1"{% endif -%}
+           {{- _self.render_safe_attrs(opts.attrs|default({})) -}}>
+            {{- _self.render_icon(opts.icon|default('')) -}}
+            <span>{{ label }}</span>
+            {{- _self.render_icon(opts.icon_after|default('')) -}}
+        </a>
+    {%- else -%}
+        {%- set raw_type = opts.type|default('button') -%}
+        {%- set btn_type = raw_type in ['button', 'submit', 'reset'] ? raw_type : 'button' -%}
+        <button type="{{ btn_type }}"
+                class="{{ cls|e('html_attr') }}"
+                {%- if opts.id|default('') != '' %} id="{{ opts.id|e('html_attr') }}"{% endif -%}
+                {%- if opts.name|default('') != '' %} name="{{ opts.name|e('html_attr') }}"{% endif -%}
+                {%- set has_val = opts.value is defined and opts.value is not null -%}
+                {%- if has_val %} value="{{ opts.value|e('html_attr') }}"{% endif -%}
+                {%- if opts.title|default('') != '' %} title="{{ opts.title|e('html_attr') }}"{% endif -%}
+                {%- set a_lbl = opts.aria_label|default('') -%}
+                {%- if a_lbl != '' %} aria-label="{{ a_lbl|e('html_attr') }}"{% endif -%}
+                {%- if opts.loading|default(false) %} aria-busy="true"{% endif -%}
+                {%- if is_disabled %} disabled{% endif -%}
+                {{- _self.render_safe_attrs(opts.attrs|default({})) -}}>
+            {{- _self.render_icon(opts.icon|default('')) -}}
+            <span>{{ label }}</span>
+            {{- _self.render_icon(opts.icon_after|default('')) -}}
+        </button>
+    {%- endif -%}
+{% endmacro %}
+
+{% macro icon_button(icon, label, opts = {}) %}
+    {%- set allowed_variants = ['ghost', 'secondary', 'primary', 'danger'] -%}
+    {%- set raw_var = opts.variant|default('ghost') -%}
+    {%- set variant = raw_var in allowed_variants ? raw_var : 'ghost' -%}
+    {%- set raw_size = opts.size|default('md') -%}
+    {%- set size_cls = raw_size in ['sm', 'lg'] ? ' shop-btn--' ~ raw_size : '' -%}
+    {%- set load_cls = opts.loading|default(false) ? ' is-loading' : '' -%}
+    {%- set is_disabled = opts.disabled|default(false) -%}
+    {%- set extra_cls = opts.class|default('') != '' ? ' ' ~ opts.class : '' -%}
+    {%- set raw_href = opts.href|default('')|trim -%}
+    {%- set cls = 'shop-btn shop-btn--icon shop-btn--' ~ variant ~ size_cls ~ load_cls
+        ~ (raw_href != '' and is_disabled ? ' disabled' : '') ~ extra_cls -%}
+    {%- if raw_href != '' -%}
+        {%- set safe_href = raw_href|safe_storefront_url('/shop') -%}
+        <a href="{{ safe_href|e('html_attr') }}"
+           class="{{ cls|e('html_attr') }}"
+           aria-label="{{ label|e('html_attr') }}"
+           title="{{ label|e('html_attr') }}"
+           {%- if opts.id|default('') != '' %} id="{{ opts.id|e('html_attr') }}"{% endif -%}
+           {%- if opts.loading|default(false) %} aria-busy="true"{% endif -%}
+           {%- if is_disabled %} aria-disabled="true" tabindex="-1"{% endif -%}
+           {{- _self.render_safe_attrs(opts.attrs|default({})) -}}>
+            {{- _self.render_icon(icon) -}}
+        </a>
+    {%- else -%}
+        {%- set raw_type = opts.type|default('button') -%}
+        {%- set btn_type = raw_type in ['button', 'submit', 'reset'] ? raw_type : 'button' -%}
+        {%- set has_pressed = opts.pressed is defined and opts.pressed is not null -%}
+        <button type="{{ btn_type }}"
+                class="{{ cls|e('html_attr') }}"
+                aria-label="{{ label|e('html_attr') }}"
+                title="{{ label|e('html_attr') }}"
+                {%- if opts.id|default('') != '' %} id="{{ opts.id|e('html_attr') }}"{% endif -%}
+                {%- if has_pressed %} aria-pressed="{{ opts.pressed ? 'true' : 'false' }}"{% endif -%}
+                {%- if opts.loading|default(false) %} aria-busy="true"{% endif -%}
+                {%- if is_disabled %} disabled{% endif -%}
+                {{- _self.render_safe_attrs(opts.attrs|default({})) -}}>
+            {{- _self.render_icon(icon) -}}
+        </button>
+    {%- endif -%}
+{% endmacro %}
+
+{% macro price(price_ctx = {}) %}
+    {%- set gross_val = price_ctx.gross is defined ? price_ctx.gross : (price_ctx.current|default(0)) -%}
+    {%- set gross_num = gross_val + 0 -%}
+    {%- set regular_val = price_ctx.regular|default(null) -%}
+    {%- set has_regular = regular_val is not null and (regular_val + 0) > gross_num -%}
+    {%- set net_val = price_ctx.net|default(null) -%}
+    {%- set show_net = net_val is not null and (price_ctx.show_net is not defined or price_ctx.show_net) -%}
+    {%- set curr = price_ctx.currency|default('') -%}
+    {%- set omnibus_val = price_ctx.omnibus|default(null) -%}
+    {%- set use_data = price_ctx.data_attrs is not defined or price_ctx.data_attrs -%}
+    {%- set raw_size = price_ctx.size|default('md') -%}
+    {%- set size_cls = raw_size in ['sm', 'lg'] ? ' shop-price--' ~ raw_size : '' -%}
+    {%- set sale_cls = has_regular ? ' shop-price--sale' : '' -%}
+    {%- set extra_cls = price_ctx.class|default('') != '' ? ' ' ~ price_ctx.class : '' -%}
+    {%- set disc_pct = price_ctx.discount_pct|default(null) -%}
+    {%- if disc_pct is null and has_regular and (regular_val + 0) > 0 -%}
+        {%- set disc_pct = (((regular_val - gross_num) / regular_val) * 100)|round(0, 'common') -%}
+    {%- endif -%}
+    {%- set gross_fmt = curr != '' ? gross_val|user_currency(curr) : gross_val|user_number(2) -%}
+    <div class="shop-price{{ sale_cls }}{{ size_cls }}{{ extra_cls|e('html_attr') }}">
+        <span class="shop-price__current"
+              {%- if use_data %} data-price-gross="{{ gross_val|e('html_attr') }}"{% endif -%}
+              {%- if use_data and net_val is not null %} data-price-net="{{ net_val|e('html_attr') }}"{% endif -%}>
+            {{- gross_fmt -}}
+        </span>
+        {%- if has_regular -%}
+            {%- set reg_fmt = curr != '' ? regular_val|user_currency(curr) : regular_val|user_number(2) -%}
+            {%- set reg_net = price_ctx.regular_net|default(null) -%}
+            <span class="shop-price__regular"
+                  {%- if use_data %} data-price-gross="{{ regular_val|e('html_attr') }}"{% endif -%}
+                  {%- if use_data and reg_net is not null %} data-price-net="{{ reg_net|e('html_attr') }}"{% endif -%}>
+                {{- reg_fmt -}}
+            </span>
+        {%- endif -%}
+        {%- if disc_pct is not null and (disc_pct + 0) > 0 -%}
+            <span class="shop-price__discount">-{{ disc_pct|round(0, 'common') }}%</span>
+        {%- endif -%}
+        {%- if show_net -%}
+            {%- set net_fmt = curr != '' ? net_val|user_currency(curr) : net_val|user_number(2) -%}
+            <span class="shop-price__net"
+                  {%- if use_data %} data-price-net-sub="{{ net_val|e('html_attr') }}"{% endif -%}
+                  {%- if use_data %} data-price-gross-sub="{{ gross_val|e('html_attr') }}"{% endif -%}>
+                {{- net_fmt }} {{ 'shop_price_net_suffix'|trans('shop')|default('net') -}}
+            </span>
+        {%- endif -%}
+        {%- if omnibus_val is not null and (omnibus_val + 0) > 0 -%}
+            {%- set omni_fmt = curr != '' ? omnibus_val|user_currency(curr) : omnibus_val|user_number(2) -%}
+            <span class="shop-price__omnibus">
+                {{- 'shop_price_omnibus_30d'|trans('shop', {'price': omni_fmt}) -}}
+            </span>
+        {%- endif -%}
+    </div>
+{% endmacro %}
+
+{% macro badge(kind, label, opts = {}) %}
+    {%- set allowed_kinds = ['sale', 'new', 'low-stock', 'featured', 'neutral'] -%}
+    {%- set safe_kind = kind|default('neutral') in allowed_kinds ? kind : 'neutral' -%}
+    {%- set extra_cls = opts.class|default('') != '' ? ' ' ~ opts.class : '' -%}
+    <span class="shop-badge shop-badge--{{ safe_kind }}{{ extra_cls|e('html_attr') }}">
+        {{- _self.render_icon(opts.icon|default('')) -}}
+        <span>{{ label }}</span>
+    </span>
+{% endmacro %}
+
+{% macro stars(value, count = null, opts = {}) %}
+    {%- set raw_val = value|default(0) + 0 -%}
+    {%- set clamped = raw_val < 0 ? 0 : (raw_val > 5 ? 5 : raw_val) -%}
+    {%- set half_steps = (clamped * 2)|round(0, 'common') -%}
+    {%- set data_val = (half_steps % 2 == 0) ? (half_steps // 2) : (half_steps / 2) -%}
+    {%- set display_val = clamped|number_format(1, '.', '') -%}
+    {%- set extra_cls = opts.class|default('') != '' ? ' ' ~ opts.class : '' -%}
+    {%- set aria_lbl = opts.aria_label|default('') != ''
+        ? opts.aria_label
+        : 'shop_rating_aria'|trans('shop', {'value': display_val, 'max': 5}) -%}
+    <span class="shop-stars{{ extra_cls|e('html_attr') }}"
+          data-value="{{ data_val }}"
+          role="img"
+          aria-label="{{ aria_lbl|e('html_attr') }}">
+        <span class="shop-stars__icons" aria-hidden="true"></span>
+        {%- if opts.show_value|default(false) -%}
+            <span class="shop-stars__value" aria-hidden="true">{{ display_val }}</span>
+        {%- endif -%}
+        {%- if count is not null -%}
+            <span class="shop-stars__count" aria-hidden="true">({{ count }})</span>
+        {%- endif -%}
+    </span>
+{% endmacro %}
+
+{% macro section_head(opts = {}) %}
+    {%- set level = opts.level|default(2) in [1, 2, 3, 4, 5, 6] ? opts.level|default(2) : 2 -%}
+    {%- set extra_cls = opts.class|default('') != '' ? ' ' ~ opts.class : '' -%}
+    {%- set act_lbl = opts.action_label|default('')|trim -%}
+    {%- set act_href = opts.action_href|default('')|trim -%}
+    <div class="shop-section-head{{ extra_cls|e('html_attr') }}">
+        <div class="shop-section-head__text">
+            {%- if opts.eyebrow|default('') != '' -%}
+                <span class="shop-section-head__eyebrow">{{ opts.eyebrow }}</span>
+            {%- endif -%}
+            <h{{ level }} class="shop-section-head__title"
+                {%- if opts.id|default('') != '' %} id="{{ opts.id|e('html_attr') }}"{% endif -%}>
+                {{- opts.title|default('') -}}
+            </h{{ level }}>
+            {%- if opts.subtitle|default('') != '' -%}
+                <p class="shop-section-head__subtitle">{{ opts.subtitle }}</p>
+            {%- endif -%}
+        </div>
+        {%- if act_lbl != '' and act_href != '' -%}
+            {%- set safe_act = act_href|safe_storefront_url('/shop') -%}
+            <a href="{{ safe_act|e('html_attr') }}" class="shop-section-head__action">
+                <span>{{ act_lbl }}</span>
+                {{- _self.render_icon(opts.action_icon|default('arrow-right')) -}}
+            </a>
+        {%- endif -%}
+    </div>
+{% endmacro %}
+
+{% macro empty_state(opts = {}) %}
+    {%- set level = opts.level|default(2) in [2, 3, 4] ? opts.level|default(2) : 2 -%}
+    {%- set body_text = opts.text|default(opts.description|default('')) -%}
+    {%- set cta_lbl = opts.cta_label|default('')|trim -%}
+    {%- set cta_href = opts.cta_href|default('')|trim -%}
+    {%- set sec_lbl = opts.secondary_label|default('')|trim -%}
+    {%- set sec_href = opts.secondary_href|default('')|trim -%}
+    {%- set extra_cls = opts.class|default('') != '' ? ' ' ~ opts.class : '' -%}
+    <div class="shop-empty-state{{ extra_cls|e('html_attr') }}">
+        <div class="shop-empty-state__icon" aria-hidden="true">
+            {{- _self.render_icon(opts.icon|default('inbox')) -}}
+        </div>
+        {%- if opts.title|default('') != '' -%}
+            <h{{ level }} class="shop-empty-state__title">{{ opts.title }}</h{{ level }}>
+        {%- endif -%}
+        {%- if body_text != '' -%}
+            <p class="shop-empty-state__text">{{ body_text }}</p>
+        {%- endif -%}
+        {%- if (cta_lbl != '' and cta_href != '') or (sec_lbl != '' and sec_href != '') -%}
+            <div class="shop-empty-state__actions">
+                {%- if cta_lbl != '' and cta_href != '' -%}
+                    {{- _self.button(cta_lbl, {
+                        'variant': 'primary',
+                        'href': cta_href,
+                        'icon': opts.cta_icon|default('')
+                    }) -}}
+                {%- endif -%}
+                {%- if sec_lbl != '' and sec_href != '' -%}
+                    {{- _self.button(sec_lbl, {
+                        'variant': 'secondary',
+                        'href': sec_href
+                    }) -}}
+                {%- endif -%}
+            </div>
+        {%- endif -%}
+    </div>
+{% endmacro %}

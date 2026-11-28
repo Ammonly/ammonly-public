@@ -1,0 +1,348 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\Shop\Presentation\Service;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Layout\Domain\Contract\BlockInterface;
+use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
+use App\Modules\Admin\Notifications\Application\Service\ActiveNotificationFeedService;
+use App\Modules\Admin\Notifications\Infrastructure\Repository\SqlNotificationFeedRepository;
+use App\Modules\Admin\Notifications\Presentation\Block\NotificationBannerPluginBlock;
+use App\Modules\Shop\Application\Service\StorefrontConfigService;
+use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
+use App\Modules\Shop\Infrastructure\Repository\SqlStorefrontLayoutRepository;
+use App\Modules\Shop\Pages\Application\Service\ShopPageService;
+use App\Modules\Shop\Presentation\Block\AnnouncementBarWidgetBlock;
+use App\Modules\Shop\Presentation\Block\ArticlePrevNextPluginBlock;
+use App\Modules\Shop\Presentation\Block\ArticleTocPluginBlock;
+use App\Modules\Shop\Presentation\Block\BrandMarqueeWidgetBlock;
+use App\Modules\Shop\Presentation\Block\BreadcrumbsPluginBlock;
+use App\Modules\Shop\Presentation\Block\CartIndicatorPluginBlock;
+use App\Modules\Shop\Presentation\Block\CategoriesTreeWidgetBlock;
+use App\Modules\Shop\Presentation\Block\CheckoutTrustAndCrossSellPluginBlock;
+use App\Modules\Shop\Presentation\Block\ContactFormPluginBlock;
+use App\Modules\Shop\Presentation\Block\CustomHtmlWidgetBlock;
+use App\Modules\Shop\Presentation\Block\FaqAccordionWidgetBlock;
+use App\Modules\Shop\Presentation\Block\FeaturedProductsWidgetBlock;
+use App\Modules\Shop\Presentation\Block\FeaturePillarsWidgetBlock;
+use App\Modules\Shop\Presentation\Block\FlashSaleCountdownWidgetBlock;
+use App\Modules\Shop\Presentation\Block\HeroBannerWidgetBlock;
+use App\Modules\Shop\Presentation\Block\HomeMerchandisingTabsWidgetBlock;
+use App\Modules\Shop\Presentation\Block\LanguageSwitcherWidgetBlock;
+use App\Modules\Shop\Presentation\Block\LatestArticlesWidgetBlock;
+use App\Modules\Shop\Presentation\Block\LookbookHotspotsWidgetBlock;
+use App\Modules\Shop\Presentation\Block\MediaTextSplitWidgetBlock;
+use App\Modules\Shop\Presentation\Block\NavigationMenuPluginBlock;
+use App\Modules\Shop\Presentation\Block\NewsletterPluginBlock;
+use App\Modules\Shop\Presentation\Block\PromoBannerWidgetBlock;
+use App\Modules\Shop\Presentation\Block\RecentlyViewedWidgetBlock;
+use App\Modules\Shop\Presentation\Block\SearchBoxPluginBlock;
+use App\Modules\Shop\Presentation\Block\ShippingPaymentMatrixPluginBlock;
+use App\Modules\Shop\Presentation\Block\StoreIdentityWidgetBlock;
+use App\Modules\Shop\Presentation\Block\TestimonialsWidgetBlock;
+use App\Modules\Shop\Presentation\Block\UspBarWidgetBlock;
+use App\Shared\Utils\JsonArrayHelper;
+use DateTimeImmutable;
+use PDO;
+use Twig\Environment as TwigEnvironment;
+use Yiisoft\Translator\TranslatorInterface;
+
+/**
+ * Resolves and renders database-backed storefront layout widgets (`s_core_layout_widgets`)
+ * grouped by `position_code`, filtered by language, publication schedule, access policy, and menu assignment.
+ *
+ * @package App\Modules\Shop\Presentation\Service
+ */
+final readonly class StorefrontLayoutWidgetService
+{
+    private StorefrontViewAccessPolicy $accessPolicy;
+    private SqlStorefrontLayoutRepository $repository;
+
+    public function __construct(
+        PDO|SqlStorefrontLayoutRepository $pdoOrRepository,
+        private ?ShopCatalogService $catalogService = null,
+        private ?ShopPageService $pageService = null,
+        ?StorefrontViewAccessPolicy $accessPolicy = null,
+        private string $widgetsTable = 's_core_layout_widgets',
+        ?SqlStorefrontLayoutRepository $repository = null,
+        private ?StorefrontConfigService $configService = null,
+        private ?TwigEnvironment $twig = null,
+        private ?TranslatorInterface $translator = null
+    ) {
+        $this->accessPolicy = $accessPolicy ?? new StorefrontViewAccessPolicy();
+        $this->repository = $repository ?? (
+            $pdoOrRepository instanceof SqlStorefrontLayoutRepository
+                ? $pdoOrRepository
+                : new SqlStorefrontLayoutRepository($pdoOrRepository)
+        );
+    }
+
+    /**
+     * Renders all active positions for the current language and visitor context.
+     *
+     * @param array<string, mixed> $visitorContext
+     * @return array<string, string> Map of `position_code => renderedHtml`
+     */
+    public function renderAllPositions(
+        string $languageCode = 'pl',
+        ?int $activeMenuId = null,
+        array $visitorContext = []
+    ): array {
+        $rows = $this->repository->fetchActiveWidgetsByLanguage($languageCode, $this->widgetsTable);
+        $eligible = $this->filterEligibleRows($rows, $activeMenuId, $visitorContext);
+
+        $positions = [];
+        foreach ($eligible as $row) {
+            $pos = trim((string) ($row['position_code'] ?? ''));
+            if ($pos === '') {
+                continue;
+            }
+            $html = $this->renderWidgetRow($row, $languageCode, $visitorContext);
+            if ($html !== '') {
+                $positions[$pos] = ($positions[$pos] ?? '') . $html;
+            }
+        }
+
+        return $positions;
+    }
+
+    /**
+     * Renders ONLY the requested layout position (`position_code`) on demand without querying or rendering others.
+     *
+     * @param array<string, mixed> $visitorContext
+     */
+    public function renderPosition(
+        string $positionCode,
+        string $languageCode = 'pl',
+        ?int $activeMenuId = null,
+        array $visitorContext = []
+    ): string {
+        $cleanPos = trim($positionCode);
+        if ($cleanPos === '') {
+            return '';
+        }
+
+        $rows = $this->repository->fetchActiveWidgetsByPositionAndLanguage(
+            $cleanPos,
+            $languageCode,
+            $this->widgetsTable
+        );
+        $eligible = $this->filterEligibleRows($rows, $activeMenuId, $visitorContext);
+
+        $output = '';
+        foreach ($eligible as $row) {
+            $output .= $this->renderWidgetRow($row, $languageCode, $visitorContext);
+        }
+
+        return $output;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows
+     * @param array<string, mixed>       $visitorContext
+     * @return list<array<string, mixed>>
+     */
+    private function filterEligibleRows(
+        array $rows,
+        ?int $activeMenuId,
+        array $visitorContext
+    ): array {
+        $now = new DateTimeImmutable();
+        $visible = $this->accessPolicy->filterAccessibleEntities($rows, $visitorContext);
+        $eligible = [];
+
+        foreach ($visible as $row) {
+            if (isset($row['is_active']) && (int) $row['is_active'] === 0) {
+                continue;
+            }
+            if (!$this->isWithinPublishWindow($row, $now)) {
+                continue;
+            }
+            if (!$this->matchesMenuAssignment($row, $activeMenuId)) {
+                continue;
+            }
+            $eligible[] = $row;
+        }
+
+        return $eligible;
+    }
+
+    /** @param array<string, mixed> $row */
+    private function isWithinPublishWindow(array $row, DateTimeImmutable $now): bool
+    {
+        $up = isset($row['publish_up']) && is_string($row['publish_up']) ? trim($row['publish_up']) : '';
+        if ($up !== '' && strtotime($up) !== false && $now->getTimestamp() < strtotime($up)) {
+            return false;
+        }
+        $down = isset($row['publish_down']) && is_string($row['publish_down']) ? trim($row['publish_down']) : '';
+        if ($down !== '' && strtotime($down) !== false && $now->getTimestamp() > strtotime($down)) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /** @param array<string, mixed> $row */
+    private function matchesMenuAssignment(array $row, ?int $activeMenuId): bool
+    {
+        $mode = strtolower(trim((string) ($row['menu_assignment'] ?? 'all')));
+        if ($mode === 'all' || $mode === '') {
+            return true;
+        }
+        $rawIds = (string) ($row['assigned_menu_ids'] ?? '');
+        $ids = preg_match_all('/\d+/', $rawIds, $m) > 0
+            ? array_values(array_filter(array_map('intval', $m[0]), static fn(int $id): bool => $id > 0))
+            : [];
+
+        return match ($mode) {
+            'none'     => false,
+            'selected' => $activeMenuId !== null && $ids !== [] && in_array($activeMenuId, $ids, true),
+            'except'   => $activeMenuId === null || !in_array($activeMenuId, $ids, true),
+            default    => true,
+        };
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @param array<string, mixed> $visitorContext
+     */
+    private function renderWidgetRow(array $row, string $languageCode, array $visitorContext = []): string
+    {
+        $blockClass = trim((string) ($row['block_class'] ?? 'CustomHtmlWidgetBlock'));
+        $shortClass = str_contains($blockClass, '\\')
+            ? substr($blockClass, strrpos($blockClass, '\\') + 1)
+            : $blockClass;
+
+        $params = !empty($row['params_json']) && is_string($row['params_json'])
+            ? JsonArrayHelper::decode($row['params_json'])
+            : [];
+        if ($params === [] && !empty($row['config_json']) && is_string($row['config_json'])) {
+            $params = JsonArrayHelper::decode($row['config_json']);
+        }
+        if (!empty($row['content_html']) && is_string($row['content_html']) && trim($row['content_html']) !== '') {
+            $params['content_html'] = $row['content_html'];
+            $params['html'] = $row['content_html'];
+        }
+
+        $showTitle = !isset($row['show_title']) || (int) $row['show_title'] === 1;
+        $options = array_merge($params, [
+            'title'           => $showTitle ? (string) ($row['title'] ?? '') : '',
+            'show_title'      => $showTitle,
+            'chrome'          => (string) ($row['chrome'] ?? 'card'),
+            'language_code'   => $languageCode,
+            'visitor_context' => $visitorContext,
+        ]);
+
+        $block = $this->resolveBlockInstance($shortClass);
+
+        return $block !== null ? $block->render($options) : '';
+    }
+
+    private function resolveBlockInstance(string $shortClass): ?BlockInterface
+    {
+        return match ($shortClass) {
+            'NotificationBannerPluginBlock' => new NotificationBannerPluginBlock(
+                new ActiveNotificationFeedService(
+                    new SqlNotificationFeedRepository(
+                        $this->repository->getPdo(),
+                        $this->repository->getTablePrefix()
+                    )
+                )
+            ),
+            'AnnouncementBarWidgetBlock' => new AnnouncementBarWidgetBlock($this->twig, $this->translator),
+            'HeroBannerWidgetBlock' => new HeroBannerWidgetBlock(
+                $this->catalogService,
+                $this->accessPolicy,
+                null,
+                $this->twig,
+                $this->translator
+            ),
+            'FeaturePillarsWidgetBlock' => new FeaturePillarsWidgetBlock($this->twig),
+            'PromoBannerWidgetBlock' => new PromoBannerWidgetBlock($this->twig),
+            'UspBarWidgetBlock' => new UspBarWidgetBlock($this->twig),
+            'BrandMarqueeWidgetBlock' => new BrandMarqueeWidgetBlock(
+                $this->catalogService,
+                $this->twig,
+                $this->translator
+            ),
+            'TestimonialsWidgetBlock' => new TestimonialsWidgetBlock($this->twig, $this->translator),
+            'RecentlyViewedWidgetBlock' => new RecentlyViewedWidgetBlock(
+                $this->catalogService,
+                $this->accessPolicy,
+                $this->twig,
+                $this->translator
+            ),
+            'FlashSaleCountdownWidgetBlock' => new FlashSaleCountdownWidgetBlock(
+                $this->catalogService,
+                $this->accessPolicy,
+                $this->twig,
+                $this->translator
+            ),
+            'FaqAccordionWidgetBlock' => new FaqAccordionWidgetBlock($this->twig, $this->translator),
+            'MediaTextSplitWidgetBlock' => new MediaTextSplitWidgetBlock($this->twig),
+            'LookbookHotspotsWidgetBlock' => new LookbookHotspotsWidgetBlock(
+                $this->catalogService,
+                $this->accessPolicy,
+                $this->twig,
+                $this->translator
+            ),
+            'HomeMerchandisingTabsWidgetBlock' => new HomeMerchandisingTabsWidgetBlock(
+                $this->catalogService,
+                $this->accessPolicy,
+                $this->twig,
+                $this->translator
+            ),
+            'CategoriesTreeWidgetBlock' => new CategoriesTreeWidgetBlock(
+                $this->catalogService,
+                $this->accessPolicy,
+                $this->twig
+            ),
+            'LatestArticlesWidgetBlock' => new LatestArticlesWidgetBlock(
+                $this->pageService,
+                $this->catalogService,
+                $this->accessPolicy,
+                $this->twig
+            ),
+            'FeaturedProductsWidgetBlock' => new FeaturedProductsWidgetBlock(
+                $this->catalogService,
+                $this->accessPolicy,
+                $this->twig
+            ),
+            'LanguageSwitcherWidgetBlock' => new LanguageSwitcherWidgetBlock(),
+            'CustomHtmlWidgetBlock' => new CustomHtmlWidgetBlock($this->configService),
+            'ContactFormPluginBlock' => new ContactFormPluginBlock(
+                $this->twig,
+                $this->configService,
+                $this->translator
+            ),
+            'StoreIdentityWidgetBlock' => new StoreIdentityWidgetBlock($this->configService, $this->translator),
+            'ShippingPaymentMatrixPluginBlock' => new ShippingPaymentMatrixPluginBlock(
+                $this->configService,
+                $this->translator
+            ),
+            'NewsletterPluginBlock' => new NewsletterPluginBlock(
+                $this->twig,
+                $this->configService,
+                null,
+                $this->translator
+            ),
+            'ArticleTocPluginBlock' => new ArticleTocPluginBlock(),
+            'ArticlePrevNextPluginBlock' => new ArticlePrevNextPluginBlock(),
+            'BreadcrumbsPluginBlock' => new BreadcrumbsPluginBlock(),
+            'CartIndicatorPluginBlock' => new CartIndicatorPluginBlock(),
+            'NavigationMenuPluginBlock' => new NavigationMenuPluginBlock(),
+            'SearchBoxPluginBlock' => new SearchBoxPluginBlock(),
+            'CheckoutTrustAndCrossSellPluginBlock' => new CheckoutTrustAndCrossSellPluginBlock(
+                $this->configService,
+                $this->translator,
+                $this->twig
+            ),
+            default => null,
+        };
+    }
+}

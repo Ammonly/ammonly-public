@@ -1,0 +1,88 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/*
+ * Ammonly Tier 4 Storefront — Design System v2 loading states.
+ *   .shop-skeleton (+ --text, --img) shimmer placeholders sized with aspect-ratio (zero CLS),
+ *   .shop-skeleton--card container, and `.htmx-indicator` revealed only after a 150ms delay
+ *   so fast HTMX swaps never flash a spinner.
+ */
+
+.shop-skeleton {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    color: transparent;
+    pointer-events: none;
+    user-select: none;
+    background: var(--shop-bg-muted);
+    border-radius: var(--shop-radius-sm);
+}
+
+.shop-skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        90deg,
+        transparent 0%,
+        color-mix(in oklch, var(--shop-bg-surface) 65%, transparent) 50%,
+        transparent 100%
+    );
+    transform: translateX(-100%);
+    animation: shop-skeleton-shimmer 1400ms var(--shop-ease-out) infinite;
+}
+
+@keyframes shop-skeleton-shimmer {
+    to { transform: translateX(100%); }
+}
+
+.shop-skeleton--text {
+    width: 100%;
+    height: 0.875em;
+    margin-block: 0.35em;
+}
+
+.shop-skeleton--text:last-child:not(:first-child) {
+    width: 60%;
+}
+
+.shop-skeleton--img {
+    width: 100%;
+    aspect-ratio: var(--shop-aspect-product);
+    border-radius: var(--shop-radius-md);
+}
+
+.shop-skeleton--card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--shop-space-2);
+    padding: var(--shop-space-3);
+    background: var(--shop-bg-surface);
+    border: 1px solid var(--shop-border);
+    border-radius: var(--shop-radius-lg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .shop-skeleton::after {
+        display: none;
+        animation: none;
+    }
+}
+
+/* HTMX indicator: hidden by default, fades in only when a request outlives 150ms */
+:root .htmx-indicator {
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity var(--shop-dur-fast) var(--shop-ease-out), visibility 0s linear var(--shop-dur-fast);
+}
+
+:root .htmx-request .htmx-indicator,
+:root .htmx-request.htmx-indicator {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity var(--shop-dur-base) var(--shop-ease-out) 150ms, visibility 0s linear 150ms;
+}
+
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-skeleton--card {
+    border: 2px solid var(--shop-border-strong);
+}

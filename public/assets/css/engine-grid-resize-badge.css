@@ -1,0 +1,62 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file engine-grid-resize-badge.css
+ * @description Dynamic GridStack Widget Resize Dimensions Indicator Badge.
+ * @module EngineStyles/GridResizeBadge
+ */
+
+.grid-stack-item .gridstack-resize-badge {
+    position: absolute;
+    bottom: 22px;
+    right: 22px;
+    z-index: 10050;
+    pointer-events: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    background: rgba(15, 23, 42, 0.94);
+    color: #ffffff;
+    border: 1px solid rgba(var(--tblr-primary-rgb), 0.7);
+    border-radius: 999px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), 0 0 14px rgba(var(--tblr-primary-rgb), 0.4);
+    font-size: 0.875rem;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    user-select: none;
+    white-space: nowrap;
+    animation: gridstackBadgeIn 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.grid-stack-item .gridstack-resize-badge.gridstack-resize-badge--fade {
+    opacity: 0;
+    transform: scale(0.92);
+}
+
+.gridstack-resize-badge__dim {
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.gridstack-resize-badge__hint {
+    font-weight: 500;
+    font-size: 0.75rem;
+    color: #93c5fd;
+    padding-left: 2px;
+}
+
+@keyframes gridstackBadgeIn {
+    from {
+        opacity: 0;
+        transform: scale(0.85);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}

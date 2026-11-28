@@ -1,0 +1,325 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/account/dashboard.twig
+  @description Customer portal overview dashboard with pending-payment alert banner, KPI tiles,
+               default shipping address card, and recent orders (mobile cards + desktop table) with Buy again.
+  @var \App\Modules\Shop\Customer\Domain\Model\ShopCustomer customer
+  @var array recent_orders
+#}
+{% extends 'shop/layout.twig' %}
+{% import 'shop/macros/ui.twig' as ui %}
+
+{% block title %}
+    {{- 'account_dashboard_title'|trans('shop')|default('Customer Dashboard') -}}
+    {{ ' - ' ~ app_name|default('Ammonly Store')|e('html') }}
+{% endblock %}
+
+{% block content %}
+{% set acc_base = shop_base|default('/shop') %}
+{% set welcome_name = customer.firstName|default(customer.username)|e('html') %}
+{% set pending_orders = (recent_orders|default([]))|filter(
+    ro => ro.payment_status|default('pending') != 'paid'
+        and (ro.status|default('')|lower) not in ['cancelled', 'refunded']
+)|values %}
+
+<div class="container-xl py-4 py-md-5">
+    <section class="shop-surface-card p-4 mb-4">
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+            <div>
+                <span class="shop-section-eyebrow mb-2">
+                    <i class="bi bi-person-badge" aria-hidden="true"></i>
+                    <span>{{ 'account_dashboard_eyebrow'|trans('shop')|default('Customer Account Portal') }}</span>
+                </span>
+                <h1 class="h2 fw-extrabold shop-text-heading mb-1">
+                    {{ 'account_dashboard_welcome'|trans('shop')|default('Welcome, {name}!')|replace({
+                        '{name}': welcome_name
+                    }) }}
+                </h1>
+                <p class="shop-text-muted small mb-0">
+                    {{ 'account_dashboard_subtitle'|trans('shop')|default(
+                        'Manage your orders, RMA service claims, profile details, and download PDF invoices.'
+                    ) }}
+                </p>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                {{ ui.button('ticket_new_btn'|trans('shop')|default('New ticket'), {
+                    'variant': 'secondary',
+                    'href': acc_base ~ '/account/tickets/create',
+                    'icon': 'life-preserver'
+                }) }}
+                {{ ui.button('continue_shopping'|trans('shop')|default('Continue shopping'), {
+                    'variant': 'primary',
+                    'href': acc_base ~ '/products',
+                    'icon': 'bag-plus'
+                }) }}
+            </div>
+        </div>
+    </section>
+
+    <div class="row g-4">
+        <div class="col-12 col-lg-3">
+            {% include 'shop/account/_sidebar.twig' with {'active_nav': 'dashboard', 'customer': customer} %}
+        </div>
+
+        <div class="col-12 col-lg-9">
+            {% if pending_orders is not empty %}
+                {% set first_pending = pending_orders|first %}
+                <div class="shop-pending-payment-banner mb-4" role="status">
+                    <div class="d-flex align-items-center gap-3">
+                        <i class="bi bi-exclamation-circle-fill fs-4 text-warning flex-shrink-0" aria-hidden="true"></i>
+                        <div>
+                            <strong class="d-block shop-text-heading small">
+                                {{- 'account_pending_payment_title'|trans('shop', {'count': pending_orders|length}) -}}
+                            </strong>
+                            <span class="extra-small shop-text-muted tabular-nums">
+                                {{- first_pending.order_number|e('html') }} &middot;
+                                {{ first_pending.total_gross|user_number(2) }} {{ first_pending.currency|e('html') -}}
+                            </span>
+                        </div>
+                    </div>
+                    {{ ui.button('account_pending_payment_cta'|trans('shop')|default('Review order'), {
+                        'variant': 'primary',
+                        'size': 'sm',
+                        'href': acc_base ~ '/account/orders/' ~ first_pending.id,
+                        'icon_after': 'arrow-right'
+                    }) }}
+                </div>
+            {% endif %}
+
+            <div class="row g-3 mb-4">
+                <div class="col-6 col-xl-3">
+                    <a href="{{ acc_base|e('html_attr') }}/account/orders"
+                       class="shop-kpi-tile d-flex align-items-center gap-3 text-decoration-none">
+                        <div class="shop-kpi-tile__icon" aria-hidden="true"><i class="bi bi-bag-check"></i></div>
+                        <div class="min-w-0">
+                            <div class="shop-text-muted extra-small fw-medium text-truncate">
+                                {{- 'account_orders_kpi'|trans('shop')|default('Orders') -}}
+                            </div>
+                            <div class="shop-kpi-value tabular-nums">
+                                {{- total_orders_count|default(recent_orders|length) -}}
+                            </div>
+                        </div>
+                    </a>
+                </div>
+
+                <div class="col-6 col-xl-3">
+                    <a href="{{ acc_base|e('html_attr') }}/account/tickets"
+                       class="shop-kpi-tile d-flex align-items-center gap-3 text-decoration-none">
+                        <div class="shop-kpi-tile__icon" aria-hidden="true"><i class="bi bi-life-preserver"></i></div>
+                        <div class="min-w-0">
+                            <div class="shop-text-muted extra-small fw-medium text-truncate">
+                                {{- 'account_tickets_kpi'|trans('shop')|default('Tickets & Claims') -}}
+                            </div>
+                            <div class="shop-kpi-value tabular-nums">{{ customer_tickets_count|default(0) }}</div>
+                        </div>
+                    </a>
+                </div>
+
+                <div class="col-6 col-xl-3">
+                    <a href="{{ acc_base|e('html_attr') }}/account/inquiries"
+                       class="shop-kpi-tile d-flex align-items-center gap-3 text-decoration-none">
+                        <div class="shop-kpi-tile__icon" aria-hidden="true"><i class="bi bi-chat-left-text"></i></div>
+                        <div class="min-w-0">
+                            <div class="shop-text-muted extra-small fw-medium text-truncate">
+                                {{- 'account_inquiries_nav'|trans('shop')|default('My inquiries') -}}
+                            </div>
+                            <div class="shop-kpi-value tabular-nums">{{ customer_inquiries_count|default(0) }}</div>
+                        </div>
+                    </a>
+                </div>
+
+                <div class="col-6 col-xl-3">
+                    <div class="shop-kpi-tile d-flex align-items-center gap-3">
+                        <div class="shop-kpi-tile__icon" aria-hidden="true"><i class="bi bi-patch-check"></i></div>
+                        <div class="min-w-0">
+                            <div class="shop-text-muted extra-small fw-medium">
+                                {{- 'account_type_kpi'|trans('shop')|default('Account tier') -}}
+                            </div>
+                            <div class="small fw-bold shop-text-heading text-truncate">
+                                {% if customer.isB2b %}
+                                    {{ 'account_type_b2b_badge'|trans('shop')|default('Business (B2B)') }}
+                                {% else %}
+                                    {{ 'account_type_b2c_badge'|trans('shop')|default('Individual (B2C)') }}
+                                {% endif %}
+                            </div>
+                            <div class="extra-small shop-text-muted text-truncate">{{ customer.email|e('html') }}</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {# Default shipping address summary card #}
+            <section class="shop-surface-card p-3.5 mb-4 d-flex flex-wrap align-items-center
+                            justify-content-between gap-3">
+                <div class="d-flex align-items-start gap-3 min-w-0">
+                    <div class="shop-kpi-tile__icon flex-shrink-0" aria-hidden="true">
+                        <i class="bi bi-geo-alt"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <h2 class="h6 fw-bold shop-text-heading mb-1">
+                            {{- 'account_default_address_title'|trans('shop')|default('Default shipping address') -}}
+                        </h2>
+                        {% if default_address is defined and default_address %}
+                            <div class="small shop-text-muted">
+                                <span class="fw-semibold shop-text-heading">
+                                    {{- (default_address.first_name|default('') ~ ' '
+                                        ~ default_address.last_name|default(''))|trim|e('html') -}}
+                                </span>
+                                &middot;
+                                {{ default_address.street|default('')|e('html') }}
+                                {{ default_address.building_number|default('')|e('html') }},
+                                {{ default_address.postal_code|default('')|e('html') }}
+                                {{ default_address.city|default('')|e('html') }}
+                            </div>
+                        {% else %}
+                            <p class="small shop-text-muted mb-0">
+                                {{- 'account_default_address_empty'|trans('shop')
+                                    |default('No saved shipping address yet.') -}}
+                            </p>
+                        {% endif %}
+                    </div>
+                </div>
+                {{ ui.button('account_manage_profile_btn'|trans('shop')|default('Manage profile'), {
+                    'variant': 'secondary',
+                    'size': 'sm',
+                    'href': acc_base ~ '/account/profile',
+                    'icon': 'person-gear'
+                }) }}
+            </section>
+
+            <section class="shop-surface-card overflow-hidden">
+                <div class="p-4 border-bottom shop-border-subtle d-flex align-items-center justify-content-between">
+                    <h2 class="h5 fw-bold shop-text-heading mb-0 d-flex align-items-center gap-2">
+                        <i class="bi bi-clock-history" aria-hidden="true"></i>
+                        <span>{{ 'account_recent_orders'|trans('shop')|default('Recent orders') }}</span>
+                    </h2>
+                    {{ ui.button('account_view_all'|trans('shop')|default('View all'), {
+                        'variant': 'link',
+                        'size': 'sm',
+                        'href': acc_base ~ '/account/orders',
+                        'icon_after': 'arrow-right'
+                    }) }}
+                </div>
+
+                {% if recent_orders is empty %}
+                    <div class="p-4">
+                        {{ ui.empty_state({
+                            'icon': 'inbox',
+                            'title': 'account_recent_orders'|trans('shop')|default('Recent orders'),
+                            'text': 'account_no_orders_desc'|trans('shop')
+                                |default('You have not placed any orders in our store yet.'),
+                            'cta_label': 'go_to_catalog'|trans('shop')|default('Go to catalog'),
+                            'cta_href': acc_base ~ '/products'
+                        }) }}
+                    </div>
+                {% else %}
+                    {# Mobile card list #}
+                    <div class="d-md-none p-3 d-flex flex-column gap-3">
+                        {% for ord in recent_orders %}
+                            {% include 'shop/account/_record_card.twig' with {
+                                'title': ord.order_number,
+                                'title_href': acc_base ~ '/account/orders/' ~ ord.id,
+                                'mono_title': true,
+                                'subtitle': ord.created_at|date('d.m.Y H:i'),
+                                'order_status': ord.status,
+                                'pairs': [
+                                    {
+                                        'label': 'th_total'|trans('shop')|default('Total'),
+                                        'value': (ord.total_gross|user_number(2)) ~ ' ' ~ ord.currency,
+                                        'strong': true
+                                    }
+                                ],
+                                'actions': [
+                                    {
+                                        'label': 'account_buy_again_btn'|trans('shop')|default('Buy again'),
+                                        'post_action': acc_base ~ '/account/orders/' ~ ord.id ~ '/reorder',
+                                        'variant': 'secondary',
+                                        'icon': 'arrow-repeat'
+                                    },
+                                    {
+                                        'label': 'details'|trans('shop')|default('Details'),
+                                        'href': acc_base ~ '/account/orders/' ~ ord.id,
+                                        'variant': 'primary'
+                                    }
+                                ]
+                            } %}
+                        {% endfor %}
+                    </div>
+
+                    {# Desktop table #}
+                    <div class="d-none d-md-block table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead>
+                                <tr class="shop-text-muted small text-uppercase">
+                                    <th class="ps-4">{{ 'order_number_col'|trans('shop')|default('Order No.') }}</th>
+                                    <th>{{ 'date_col'|trans('shop')|default('Date') }}</th>
+                                    <th>{{ 'th_total'|trans('shop')|default('Total') }}</th>
+                                    <th>{{ 'status_col'|trans('shop')|default('Status') }}</th>
+                                    <th class="text-end pe-4">
+                                        {{ 'documents_actions_col'|trans('shop')|default('Documents / Actions') }}
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for ord in recent_orders %}
+                                <tr>
+                                    <td class="ps-4">
+                                        <a href="{{ acc_base|e('html_attr') }}/account/orders/{{ ord.id }}"
+                                           class="fw-bold font-monospace text-decoration-none shop-text-heading">
+                                            {{- ord.order_number|e('html') -}}
+                                        </a>
+                                    </td>
+                                    <td class="shop-text-muted small tabular-nums">
+                                        {{- ord.created_at|date('d.m.Y H:i') -}}
+                                    </td>
+                                    <td class="tabular-nums">
+                                        <strong class="shop-text-heading">
+                                            {{- ord.total_gross|user_number(2) }} {{ ord.currency|e('html') -}}
+                                        </strong>
+                                    </td>
+                                    <td>
+                                        {% include 'shop/partials/_order_status_badge.twig' with {
+                                            'status': ord.status
+                                        } only %}
+                                    </td>
+                                    <td class="text-end pe-4">
+                                        <div class="d-inline-flex gap-2 align-items-center">
+                                            <form action="{{ (acc_base ~ '/account/orders/' ~ ord.id ~ '/reorder')
+                                                |e('html_attr') }}"
+                                                  method="POST"
+                                                  class="m-0">
+                                                {{ csrf_field() }}
+                                                {{ ui.button(
+                                                    'account_buy_again_btn'|trans('shop')|default('Buy again'),
+                                                    {
+                                                        'variant': 'secondary',
+                                                        'size': 'sm',
+                                                        'type': 'submit',
+                                                        'icon': 'arrow-repeat'
+                                                    }
+                                                ) }}
+                                            </form>
+                                            {{ ui.button('download_pdf_btn'|trans('shop')|default('PDF'), {
+                                                'variant': 'ghost',
+                                                'size': 'sm',
+                                                'href': acc_base ~ '/account/orders/' ~ ord.id ~ '/pdf',
+                                                'icon': 'file-earmark-pdf'
+                                            }) }}
+                                            {{ ui.button('details'|trans('shop')|default('Details'), {
+                                                'variant': 'primary',
+                                                'size': 'sm',
+                                                'href': acc_base ~ '/account/orders/' ~ ord.id
+                                            }) }}
+                                        </div>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% endif %}
+            </section>
+        </div>
+    </div>
+</div>
+{% endblock %}

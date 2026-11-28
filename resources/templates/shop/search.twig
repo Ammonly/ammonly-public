@@ -1,0 +1,210 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/search.twig
+  @description Storefront Search v2 rendering a full Product Cards grid with facet filters,
+               sort toolbar, ellipsis pagination, Compare Tray, and secondary CMS/service matches.
+  @var array search_results
+#}
+{% extends "shop/layout.twig" %}
+{% import 'shop/macros/ui.twig' as ui %}
+{% import 'shop/partials/_catalog_plural.twig' as plural %}
+
+{% set shop_base = base_path|default('/shop') %}
+{% set searchQuery = search_query|default(search_results.query|default('')) %}
+{% set searchPlaceholder = 'search_placeholder'|trans('shop')|default('Search store...') %}
+{% set catalog_products = products|default([]) %}
+{% set raw_search_items = search_results.items|default([]) %}
+{% set fallback_product_items = raw_search_items|filter(item => item.type|default('') == 'product')|values %}
+{% set non_product_items = raw_search_items|filter(item => item.type|default('') != 'product')|values %}
+{% set has_any_match = (catalog_products is not empty)
+    or (fallback_product_items is not empty)
+    or (non_product_items is not empty) %}
+
+{% block title %}
+    {{- 'search_page_title'|trans('shop')|default('Search Results') -}}
+    {%- if searchQuery %}: {{ searchQuery|e('html') }}{% endif -%}
+{% endblock %}
+
+{% block content %}
+<div class="container-xl py-3 py-md-4">
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb mb-0">
+            <li class="breadcrumb-item">
+                <a href="{{ shop_base|e('html_attr') }}">{{ 'breadcrumb_store'|trans('shop')|default('Store') }}</a>
+            </li>
+            <li class="breadcrumb-item active" aria-current="page">
+                {{ 'search_page_title'|trans('shop')|default('Search Results') }}
+            </li>
+        </ol>
+    </nav>
+
+    <header class="shop-catalog-hero mb-4">
+        <div class="w-100">
+            <h1 class="shop-catalog-hero__title mb-3">
+                {{- 'search_page_title'|trans('shop')|default('Search Results') -}}
+                {% if searchQuery %}: &ldquo;{{ searchQuery|e('html') }}&rdquo;{% endif %}
+            </h1>
+            <form action="{{ shop_base|e('html_attr') }}/search" method="get" class="shop-search-hero-form">
+                <input type="search"
+                       name="q"
+                       value="{{ searchQuery|e('html_attr') }}"
+                       class="form-control shop-input"
+                       placeholder="{{ searchPlaceholder|e('html_attr') }}"
+                       aria-label="{{ searchPlaceholder|e('html_attr') }}">
+                {{ ui.button('Search'|trans, {'type': 'submit', 'variant': 'primary', 'icon': 'search'}) }}
+            </form>
+        </div>
+    </header>
+
+    {% if searchQuery == '' %}
+        <div class="shop-card">
+            {{ ui.empty_state({
+                'icon': 'search',
+                'title': 'search_prompt_title'|trans('shop')|default('Start typing to search the store'),
+                'text': 'search_prompt_desc'|trans('shop')|default(
+                    'Search by product name, SKU, brand, category, or technical specification.'
+                ),
+                'cta_label': 'go_to_catalog'|trans('shop')|default('Go to catalog'),
+                'cta_href': shop_base ~ '/products'
+            }) }}
+        </div>
+    {% elseif has_any_match %}
+        {% if catalog_products is not empty or active_filter_count|default(0) > 0 %}
+            <div id="catalog-workspace" class="row g-4 mb-5">
+                <aside class="col-12 col-lg-3">
+                    {% include 'shop/partials/_catalog_filters.twig' %}
+                </aside>
+
+                <section class="col-12 col-lg-9 position-relative" id="catalog-products-container">
+                    {% include 'shop/partials/_catalog_toolbar.twig' with {'show_view_switcher': false} %}
+                    {% include 'shop/partials/_catalog_skeleton.twig' %}
+
+                    <div class="row g-3 g-md-4 mb-4 shop-products-grid" id="catalog-grid-items">
+                        {% for prod in catalog_products %}
+                            <div class="col-6 col-md-4 col-xl-3 product-card-slot">
+                                {% include shop_theme_template('partials/_product_card.twig') with {'prod': prod} %}
+                            </div>
+                        {% else %}
+                            <div class="col-12">
+                                <div class="shop-card">
+                                        {% set search_reset_url = clear_all_url|default(
+                                            shop_base ~ '/search?q=' ~ (searchQuery|url_encode)
+                                        ) %}
+                                        {{ ui.empty_state({
+                                            'icon': 'search',
+                                            'title': 'no_products_found'|trans('shop')|default('No products found'),
+                                            'text': 'no_products_hint'|trans('shop')|default(
+                                                'Try changing filter parameters or your search query.'
+                                            ),
+                                            'cta_label': 'catalog_clear_all_filters'|trans('shop')|default('Clear all'),
+                                            'cta_href': search_reset_url
+                                        }) }}
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+
+                    {% include 'shop/partials/_catalog_pagination.twig' %}
+                </section>
+            </div>
+        {% elseif fallback_product_items is not empty %}
+            <section class="mb-5" aria-labelledby="searchProductsFallbackHeading">
+                {{ ui.section_head({
+                    'title': 'search_products_heading'|trans('shop')|default('Matching products'),
+                    'id': 'searchProductsFallbackHeading',
+                    'level': 2
+                }) }}
+                {% set srch_ph = '/assets/images/shop/placeholder-product.webp' %}
+                <div class="row g-3 g-md-4 shop-products-grid">
+                    {% for item in fallback_product_items %}
+                        {% set itemHref = item.url|default(shop_base)|safe_storefront_url(shop_base) %}
+                        {% set itemImg = (item.thumbnail_url|default(srch_ph))|safe_storefront_url(srch_ph) %}
+                        {% set itemCurr = item.currency|default(base_currency|default('')) %}
+                        <div class="col-6 col-md-4 col-xl-3 product-card-slot">
+                            <article class="shop-pcard shop-pcard--pro product-card h-100">
+                                <a href="{{ itemHref }}" class="shop-pcard__media">
+                                    <img src="{{ itemImg }}" alt="{{ item.title|e('html_attr') }}"
+                                         width="400" height="400" class="shop-pcard__img" loading="lazy">
+                                </a>
+                                <div class="shop-pcard__body">
+                                    <h3 class="shop-pcard__title">
+                                        <a href="{{ itemHref }}" class="shop-pcard__title-link">
+                                            {{- item.title|e('html') -}}
+                                        </a>
+                                    </h3>
+                                    {% if item.price is defined and item.price is not null %}
+                                        <div class="shop-pcard__footer">
+                                            {{ ui.price({
+                                                'gross': item.price,
+                                                'currency': itemCurr,
+                                                'show_net': false,
+                                                'size': 'sm'
+                                            }) }}
+                                        </div>
+                                    {% endif %}
+                                </div>
+                            </article>
+                        </div>
+                    {% endfor %}
+                </div>
+            </section>
+        {% endif %}
+
+        {% if non_product_items is not empty %}
+            <section class="mb-4" aria-labelledby="searchOtherHeading">
+                {{ ui.section_head({
+                    'title': 'search_other_results_heading'|trans('shop')|default('Categories, services & articles'),
+                    'id': 'searchOtherHeading',
+                    'level': 2
+                }) }}
+                <div class="row g-3">
+                    {% for item in non_product_items %}
+                        {% set itemSummary = item.summary|default(item.snippet|default('')) %}
+                        {% set itemHref = item.url|default(shop_base)|safe_storefront_url(shop_base) %}
+                        <div class="col-12 col-md-6">
+                            <a href="{{ itemHref|e('html_attr') }}"
+                               class="shop-card shop-search-secondary-card h-100">
+                                <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                                    {{ ui.badge('neutral', item.type|e('html')) }}
+                                    {% if item.price is defined and item.price is not null %}
+                                        {% set i_curr = item.currency|default(base_currency|default('')) %}
+                                        {% set i_fmt = i_curr != ''
+                                            ? item.price|user_currency(i_curr)
+                                            : item.price|user_number(2) %}
+                                        <span class="fw-bold tabular-nums small">{{ i_fmt }}</span>
+                                    {% endif %}
+                                </div>
+                                <h3 class="h6 fw-bold shop-text-heading mb-1">{{ item.title|e('html') }}</h3>
+                                {% if itemSummary %}
+                                    <p class="small shop-text-secondary mb-0 text-truncate-2">
+                                        {{ itemSummary|e('html') }}
+                                    </p>
+                                {% endif %}
+                            </a>
+                        </div>
+                    {% endfor %}
+                </div>
+            </section>
+        {% endif %}
+    {% else %}
+        <div class="shop-card">
+            {{ ui.empty_state({
+                'icon': 'compass',
+                'title': 'search_empty_title'|trans('shop')|default('No results found'),
+                'text': 'search_empty_desc'|trans('shop')|default(
+                    'No matching products, services, or knowledge articles found.'
+                ),
+                'cta_label': 'go_to_catalog'|trans('shop')|default('Go to catalog'),
+                'cta_href': shop_base ~ '/products',
+                'secondary_label': 'all_categories'|trans('shop')|default('All categories'),
+                'secondary_href': shop_base ~ '/categories'
+            }) }}
+        </div>
+    {% endif %}
+</div>
+{% include 'shop/partials/_compare_tray.twig' %}
+{% endblock %}
+
+{% block scripts %}
+<script {{ csp_script_attr() }} src="{{ asset('/assets/js/shop-catalog-v2.js') }}" defer></script>
+{% endblock %}

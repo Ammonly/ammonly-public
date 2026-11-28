@@ -1,0 +1,52 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/modules/map/partials/map_empty_state.twig
+  @description Tabler UI empty-state banner rendered when tile servers are not configured.
+#}
+<div class="ammonly-map-empty-state" role="region" aria-label="Inactive map server notice">
+    <div class="card shadow-sm border-0 bg-body-tertiary mw-lg text-center p-4">
+        <div class="mb-3">
+            <span class="avatar avatar-xl rounded-circle bg-warning-lt text-warning">
+                <i class="bi bi-geo-alt-slash fs-1" aria-hidden="true"></i>
+            </span>
+        </div>
+        <h2 class="card-title h3 mb-2">
+            {{ 'map_unconfigured_title'|trans('app')|default('Map is not configured') }}
+        </h2>
+        <p class="text-secondary small mb-3">
+            {{ 'map_unconfigured_desc'|trans('app')
+                |default('In accordance with Ammonly\'s security, privacy, and zero external connections '
+                    ~ 'policy, the map view requires a local tile server or an external provider API key.') }}
+        </p>
+        {% if can_view('module', 'settings_parameters')
+            or can_view('module', 'integrations')
+            or can_tool('settings') %}
+            <div class="alert alert-info text-start small mb-3 border-0 bg-info-lt">
+                <div class="fw-semibold mb-1 d-flex align-items-center gap-1.5">
+                    <i class="bi bi-info-circle-fill" aria-hidden="true"></i>
+                    <span>{{ 'map_how_to_enable'|trans('app')|default('How to activate the map engine:') }}</span>
+                </div>
+                <ul class="mb-0 ps-3">
+                    <li class="mb-1">
+                        <strong>{{ 'map_self_hosted'|trans('app')|default('Custom tile server:') }}</strong>
+                        <span>{{ 'map_self_hosted_hint'|trans('app')
+                            |default('Configure the tile server URL in system integration parameters.') }}</span>
+                    </li>
+                    <li>
+                        <strong>{{ 'map_maptiler'|trans('app')|default('MapTiler Cloud:') }}</strong>
+                        <span>{{ 'map_maptiler_hint'|trans('app')
+                            |default('Configure the MapTiler API key in system integration parameters.') }}</span>
+                    </li>
+                </ul>
+            </div>
+            <div>
+                <a href="{{ base_path|default('') }}/settings/parameters"
+                   class="btn btn-primary btn-sm d-inline-flex align-items-center gap-1.5">
+                    <i class="bi bi-sliders2" aria-hidden="true"></i>
+                    <span>{{ 'go_to_settings'|trans('app')|default('Go to configurator') }}</span>
+                </a>
+            </div>
+        {% endif %}
+    </div>
+</div>

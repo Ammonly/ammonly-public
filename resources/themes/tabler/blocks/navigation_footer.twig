@@ -1,0 +1,41 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/themes/tabler/blocks/navigation_footer.twig
+  @description Footer Navigation Links Block (`footer_links` variant) across all 4 tiers.
+#}
+{%- set active_path = currentPath|default('/') -%}
+{%- set current_base = base_path|default('') -%}
+{%- set flat_links = [] -%}
+{%- for root_item in menuTree|default([]) -%}
+    {%- if root_item.children is defined and root_item.children is not empty -%}
+        {%- for child in root_item.children -%}
+            {%- if child.routeUrl|default('#') != '#' -%}
+                {%- set flat_links = flat_links|merge([child]) -%}
+            {%- endif -%}
+        {%- endfor -%}
+    {%- elseif root_item.routeUrl|default('#') != '#' -%}
+        {%- set flat_links = flat_links|merge([root_item]) -%}
+    {%- endif -%}
+{%- endfor -%}
+
+{%- if flat_links is not empty -%}
+<nav aria-label="{{ ('footer_navigation'|trans('menu')|default('Footer links'))|e('html_attr') }}"
+     class="ammonly-footer-menu">
+    <ul class="list-inline d-flex flex-wrap align-items-center gap-3 mb-0 small">
+        {%- for link in flat_links -%}
+            {%- set l_label = (link.label|trans('menu'))|default(link.label) -%}
+            {%- set l_url = link.routeUrl|default('#') -%}
+            {%- if l_url != '#' and not (l_url starts with 'http')
+                and current_base and not (l_url starts with current_base) -%}
+                {%- set l_url = current_base ~ (l_url starts with '/' ? l_url : ('/' ~ l_url)) -%}
+            {%- endif -%}
+            <li class="list-inline-item m-0">
+                <a href="{{ l_url|e('html_attr') }}"
+                   class="text-secondary text-decoration-none {{ active_path == l_url ? 'fw-bold text-body' : '' }}">
+                    {{- l_label|e('html') -}}
+                </a>
+            </li>
+        {%- endfor -%}
+    </ul>
+</nav>
+{%- endif -%}

@@ -1,0 +1,383 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/module_builder/step_basic.twig
+  @description Step 1: Basic Module Information (Label, Slug, Icon Selector, Views, Presentation).
+#}
+<section class="builder-step active" id="step-1" data-step="1" aria-labelledby="step-1-heading">
+    <header class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+            <h2 class="h4 mb-1 text-body" id="step-1-heading">{{ 'Step 1: Basic module information'|trans }}</h2>
+            <p class="text-secondary small mb-0">
+                {{ ('Choose a ready-made template or define the module name, label, and icon using the '
+                    ~ 'selectors.')|trans }}
+            </p>
+        </div>
+        <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle px-3 py-2">
+            <i class="bi bi-lightning-charge me-1" aria-hidden="true"></i> {{ 'Quick Start (Smart Presets)'|trans }}
+        </span>
+    </header>
+
+    {# Full module quick presets (1-click population) #}
+    <div class="card border-primary-subtle bg-primary-subtle bg-opacity-10 mb-4">
+        <div class="card-body p-3">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="fw-semibold small text-primary">
+                    <i class="bi bi-magic me-1" aria-hidden="true"></i> {{ 'Quick start from preset (1 click):'|trans }}
+                </span>
+                <span class="text-secondary smaller">{{ 'Click a preset to populate data immediately'|trans }}</span>
+            </div>
+            <div class="d-flex flex-wrap gap-2" id="module-presets-bar">
+                <button type="button"
+                        class="btn btn-sm preset-btn"
+                        data-preset="vehicles"
+                        data-label="{{ 'Vehicles'|trans }}"
+                        data-name="vehicles"
+                        data-icon="bi bi-car-front"
+                        data-desc="{{ 'Vehicle fleet, inspections, and insurance registry'|trans }}">
+                    <i class="bi bi-car-front me-1 text-primary" aria-hidden="true"></i> {{ 'Vehicle Fleet'|trans }}
+                </button>
+                <button type="button"
+                        class="btn btn-sm preset-btn"
+                        data-preset="contracts"
+                        data-label="{{ 'Contracts'|trans }}"
+                        data-name="contracts"
+                        data-icon="bi bi-file-earmark-text"
+                        data-desc="{{ 'Commercial contracts, annexes, and notice periods registry'|trans }}">
+                    <i class="bi bi-file-earmark-text me-1 text-primary" aria-hidden="true"></i>
+                    {{ 'Contracts and annexes'|trans }}
+                </button>
+                <button type="button"
+                        class="btn btn-sm preset-btn"
+                        data-preset="partners"
+                        data-label="{{ 'Partners'|trans }}"
+                        data-name="partners"
+                        data-icon="bi bi-building"
+                        data-desc="{{ 'Business partners, subcontractors, and suppliers directory'|trans }}">
+                    <i class="bi bi-building me-1 text-primary" aria-hidden="true"></i>
+                    {{ 'Partners / Suppliers'|trans }}
+                </button>
+                <button type="button"
+                        class="btn btn-sm preset-btn"
+                        data-preset="work_orders"
+                        data-label="{{ 'Work Orders'|trans }}"
+                        data-name="work_orders"
+                        data-icon="bi bi-check2-square"
+                        data-desc="{{ 'Service orders, technical tasks, and deliveries'|trans }}">
+                    <i class="bi bi-check2-square me-1 text-primary" aria-hidden="true"></i>
+                    {{ 'Service Orders'|trans }}
+                </button>
+                <button type="button"
+                        class="btn btn-sm preset-btn"
+                        data-preset="assets"
+                        data-label="{{ 'IT Assets'|trans }}"
+                        data-name="it_assets"
+                        data-icon="bi bi-laptop"
+                        data-desc="{{ 'IT hardware, software licenses, and equipment inventory'|trans }}">
+                    <i class="bi bi-laptop me-1 text-primary" aria-hidden="true"></i> {{ 'IT Assets & Hardware'|trans }}
+                </button>
+            </div>
+        </div>
+    </div>
+
+    {# Quick cloning from an existing module #}
+    {% if metadata.modules is defined and metadata.modules|length > 0 %}
+    <div class="card border-info-subtle bg-info-subtle bg-opacity-10 mb-4">
+        <div class="card-body p-3">
+            <div class="row align-items-center g-2">
+                <div class="col-md-5">
+                    <span class="fw-semibold small text-info d-block">
+                        <i class="bi bi-copy me-1" aria-hidden="true"></i> {{ 'Or clone structure from module:'|trans }}
+                    </span>
+                    <span class="text-secondary smaller">
+                        {{ 'Imports sections, fields, and filters as a base for editing under a new name'|trans }}
+                    </span>
+                </div>
+                <div class="col-md-5">
+                    <select class="form-select form-select-sm" id="clone-module-select">
+                        <option value="">{{ '-- Select module to clone --'|trans }}</option>
+                        {% for mod in metadata.modules %}
+                            <option value="{{ mod.id }}" data-name="{{ mod.name }}" data-label="{{ mod.label }}">
+                                {{ mod.label }} ({{ mod.name }})
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <button type="button" class="btn btn-sm btn-info text-white w-100" id="btn-apply-clone">
+                        <i class="bi bi-download me-1" aria-hidden="true"></i> {{ 'Clone'|trans }}
+                    </button>
+                </div>
+            </div>
+            <div id="clone-feedback-alert" class="alert alert-success d-none mt-2 mb-0 py-2 px-3 small">
+                <i class="bi bi-check-circle me-1" aria-hidden="true"></i>
+                <span id="clone-feedback-text"></span>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="row g-3">
+        {# Module name (system key) #}
+        <div class="col-md-6">
+            <label for="module-name-input" class="form-label required">
+                {{ 'Module name'|trans }}
+            </label>
+            <div class="input-group">
+                <span class="input-group-text"><i class="bi bi-tag" aria-hidden="true"></i></span>
+                <input type="text"
+                       id="module-name-input"
+                       name="name"
+                       class="form-control font-monospace"
+                       placeholder="{{ 'e.g. vehicles, it_assets'|trans }}"
+                       required
+                       pattern="[a-z0-9_]+"
+                       autocomplete="off">
+            </div>
+            <div class="form-text">
+                {{ 'Unique system identifier (lowercase letters, digits, underscores).'|trans }}
+            </div>
+        </div>
+
+        {# Module label #}
+        <div class="col-md-6">
+            <label for="module-label-input" class="form-label required">
+                {{ 'Label'|trans }}
+            </label>
+            <input type="text"
+                   id="module-label-input"
+                   name="label"
+                   class="form-control"
+                   placeholder="{{ 'e.g. Vehicles, Contracts, IT Assets...'|trans }}"
+                   required
+                   autocomplete="off">
+            <div class="form-text">
+                {{ 'Human-readable label displayed to users in menus and headers.'|trans }}
+            </div>
+        </div>
+
+        {# Visual module icon picker #}
+        <div class="col-12">
+            <label class="form-label required d-block">
+                {{ 'Module icon (Choose from presets or browse catalog)'|trans }}
+            </label>
+            <div class="card border-secondary-subtle bg-body-tertiary p-3">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+                    {# Preview of currently selected icon #}
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="avatar avatar-lg bg-primary-subtle text-primary-emphasis border
+                                    border-primary-subtle"
+                             id="module-icon-preview-box">
+                            <i class="bi bi-box-seam fs-2" id="module-icon-preview-i" aria-hidden="true"></i>
+                        </div>
+                        <div>
+                            <span class="d-block small text-secondary">{{ 'Currently selected icon:'|trans }}</span>
+                            <span class="fw-semibold font-monospace" id="module-icon-name-text">bi bi-box-seam</span>
+                            <input type="hidden"
+                                   id="module-icon-input"
+                                   name="icon_class"
+                                   value="bi bi-box-seam">
+                        </div>
+                    </div>
+
+                    {# Button opening full icon catalog #}
+                    <div>
+                        <button type="button"
+                                class="btn btn-outline-primary"
+                                id="btn-open-icon-catalog">
+                            <i class="bi bi-grid-3x3-gap me-1" aria-hidden="true"></i>
+                            {{ 'Browse all icons (150+)...'|trans }}
+                        </button>
+                    </div>
+                </div>
+
+                {# Most common module icons grid (1-click selection) #}
+                <div>
+                    <span class="text-secondary smaller d-block mb-2">{{ 'Most popular icons:'|trans }}</span>
+                    <div class="d-flex flex-wrap gap-2" id="module-quick-icons">
+                        <button type="button" class="btn btn-sm btn-outline-secondary icon-tile active"
+                                data-icon="bi bi-box-seam" title="{{ 'Warehouse / Box'|trans }}"
+                                aria-label="{{ 'Warehouse / Box'|trans }}">
+                            <i class="bi bi-box-seam fs-5" aria-hidden="true"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary icon-tile"
+                                data-icon="bi bi-car-front" title="{{ 'Fleet / Vehicle'|trans }}"
+                                aria-label="{{ 'Fleet / Vehicle'|trans }}">
+                            <i class="bi bi-car-front fs-5" aria-hidden="true"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary icon-tile"
+                                data-icon="bi bi-file-earmark-text" title="{{ 'Documents / Contracts'|trans }}"
+                                aria-label="{{ 'Documents / Contracts'|trans }}">
+                            <i class="bi bi-file-earmark-text fs-5" aria-hidden="true"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary icon-tile"
+                                data-icon="bi bi-building" title="{{ 'Company / Building'|trans }}"
+                                aria-label="{{ 'Company / Building'|trans }}">
+                            <i class="bi bi-building fs-5" aria-hidden="true"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary icon-tile"
+                                data-icon="bi bi-people" title="{{ 'Users / Team'|trans }}"
+                                aria-label="{{ 'Users / Team'|trans }}">
+                            <i class="bi bi-people fs-5" aria-hidden="true"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary icon-tile"
+                                data-icon="bi bi-check2-square" title="{{ 'Tasks / Work Orders'|trans }}"
+                                aria-label="{{ 'Tasks / Work Orders'|trans }}">
+                            <i class="bi bi-check2-square fs-5" aria-hidden="true"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary icon-tile"
+                                data-icon="bi bi-calendar3" title="{{ 'Calendar / Deadlines'|trans }}"
+                                aria-label="{{ 'Calendar / Deadlines'|trans }}">
+                            <i class="bi bi-calendar3 fs-5" aria-hidden="true"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary icon-tile"
+                                data-icon="bi bi-receipt" title="{{ 'Invoices / Bills'|trans }}"
+                                aria-label="{{ 'Invoices / Bills'|trans }}">
+                            <i class="bi bi-receipt fs-5" aria-hidden="true"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary icon-tile"
+                                data-icon="bi bi-cash-coin" title="{{ 'Money / Finance'|trans }}"
+                                aria-label="{{ 'Money / Finance'|trans }}">
+                            <i class="bi bi-cash-coin fs-5" aria-hidden="true"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary icon-tile"
+                                data-icon="bi bi-cart3" title="{{ 'Purchases / Cart'|trans }}"
+                                aria-label="{{ 'Purchases / Cart'|trans }}">
+                            <i class="bi bi-cart3 fs-5" aria-hidden="true"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary icon-tile"
+                                data-icon="bi bi-truck" title="{{ 'Transport / Logistics'|trans }}"
+                                aria-label="{{ 'Transport / Logistics'|trans }}">
+                            <i class="bi bi-truck fs-5" aria-hidden="true"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary icon-tile"
+                                data-icon="bi bi-laptop" title="{{ 'IT Hardware / Computers'|trans }}"
+                                aria-label="{{ 'IT Hardware / Computers'|trans }}">
+                            <i class="bi bi-laptop fs-5" aria-hidden="true"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary icon-tile"
+                                data-icon="bi bi-tools" title="{{ 'Service / Tools'|trans }}"
+                                aria-label="{{ 'Service / Tools'|trans }}">
+                            <i class="bi bi-tools fs-5" aria-hidden="true"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary icon-tile"
+                                data-icon="bi bi-shield-lock" title="{{ 'Security / Access'|trans }}"
+                                aria-label="{{ 'Security / Access'|trans }}">
+                            <i class="bi bi-shield-lock fs-5" aria-hidden="true"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary icon-tile"
+                                data-icon="bi bi-graph-up-arrow" title="{{ 'Reports / Statistics'|trans }}"
+                                aria-label="{{ 'Reports / Statistics'|trans }}">
+                            <i class="bi bi-graph-up-arrow fs-5" aria-hidden="true"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary icon-tile"
+                                data-icon="bi bi-chat-left-dots" title="{{ 'Communication / Tickets'|trans }}"
+                                aria-label="{{ 'Communication / Tickets'|trans }}">
+                            <i class="bi bi-chat-left-dots fs-5" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {# Route URL path #}
+        <div class="col-md-6">
+            <label for="module-route-input" class="form-label">
+                {{ 'System URL path'|trans }}
+            </label>
+            <div class="input-group">
+                <span class="input-group-text">/</span>
+                <input type="text"
+                       id="module-route-input"
+                       name="route_url"
+                       class="form-control font-monospace"
+                       placeholder="vehicles"
+                       autocomplete="off">
+            </div>
+            <div class="form-text">{{ 'e.g. /vehicles (automatically generated from slug).'|trans }}</div>
+        </div>
+
+        {# Prefix selection and physical table #}
+        <div class="col-md-6">
+            <label for="module-table-input" class="form-label">
+                {{ 'physical_sql_table_label'|trans('builder')
+                    |default('Physical SQL table name in database') }}
+            </label>
+            <div class="input-group">
+                <select class="form-select font-monospace flex-grow-0 builder-select-prefix"
+                        id="module-table-prefix-select">
+                    <option value="c_mod_" selected>c_mod_</option>
+                    <option value="p_mod_">p_mod_</option>
+                    <option value="h_mod_">h_mod_</option>
+                    <option value="s_mod_">s_mod_</option>
+                </select>
+                <input type="text"
+                       id="module-table-input"
+                       name="table_name"
+                       class="form-control font-monospace"
+                       placeholder="c_mod_vehicles_records"
+                       autocomplete="off">
+            </div>
+            <div class="form-text">
+                {{ 'table_auto_created_hint'|trans('builder')
+                    |default('The system will automatically create the table with keys and audit fields.') }}
+            </div>
+        </div>
+
+        {# Module description #}
+        <div class="col-12">
+            <label for="module-desc-input" class="form-label">{{ 'Brief business description'|trans }}</label>
+            {% set descPlaceholder = 'What this module is used for and what kind of information it stores...'|trans %}
+            <textarea id="module-desc-input"
+                      name="description"
+                      class="form-control"
+                      rows="2"
+                      placeholder="{{ descPlaceholder }}"></textarea>
+        </div>
+
+        {# Supported views #}
+        <div class="col-12 mt-3">
+            <label class="form-label fw-semibold d-block">
+                {{ 'Available module views (1-click selection)'|trans }}
+            </label>
+            <div class="d-flex flex-wrap gap-3">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="view-list" value="list" checked disabled>
+                    <label class="form-check-label" for="view-list">
+                        <i class="bi bi-table me-1" aria-hidden="true"></i> {{ 'List (DataGrid)'|trans }}
+                    </label>
+                </div>
+                <div class="form-check form-switch">
+                    <input class="form-check-input view-toggle" type="checkbox" id="view-grid" value="grid" checked>
+                    <label class="form-check-label" for="view-grid">
+                        <i class="bi bi-grid-3x3 me-1" aria-hidden="true"></i> {{ 'Tile grid (Grid)'|trans }}
+                    </label>
+                </div>
+                <div class="form-check form-switch">
+                    <input class="form-check-input view-toggle" type="checkbox" id="view-kanban" value="kanban">
+                    <label class="form-check-label" for="view-kanban">
+                        <i class="bi bi-kanban me-1" aria-hidden="true"></i> {{ 'Kanban Board'|trans }}
+                    </label>
+                </div>
+                <div class="form-check form-switch">
+                    <input class="form-check-input view-toggle" type="checkbox" id="view-calendar" value="calendar">
+                    <label class="form-check-label" for="view-calendar">
+                        <i class="bi bi-calendar-event me-1" aria-hidden="true"></i> {{ 'Calendar'|trans }}
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        {# Default creation form presentation mode #}
+        <div class="col-md-6 mt-3">
+            <label for="module-presentation-select" class="form-label">
+                {{ 'New record form'|trans }}
+            </label>
+            <select id="module-presentation-select" name="create_presentation_mode" class="form-select">
+                <option value="drawer" selected>{{ 'Side drawer (Drawer - recommended)'|trans }}</option>
+                <option value="modal">{{ 'Popup modal window (Modal)'|trans }}</option>
+                <option value="popup">{{ 'Full page / subpage'|trans }}</option>
+            </select>
+        </div>
+    </div>
+</section>

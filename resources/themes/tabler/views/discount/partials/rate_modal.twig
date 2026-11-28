@@ -1,0 +1,111 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/discount/partials/rate_modal.twig
+  @description Modal dialog for creating or editing a discount rate.
+#}
+<div class="modal modal-blur fade show d-block" id="discount-rate-modal" tabindex="-1" role="dialog"
+     aria-modal="true" aria-labelledby="discount-rate-modal-title">
+    <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="discount-rate-modal-title">
+                    <i class="bi {{ discount ? 'bi-pencil-square' : 'bi-plus-circle' }} me-2 text-primary"
+                       aria-hidden="true"></i>
+                    {% if discount %}
+                        {{ 'edit_discount'|trans('discount')|default('Edit Discount') }}: {{ discount.discountCode }}
+                    {% else %}
+                        {{ 'create_discount'|trans('discount')|default('Create New Discount') }}
+                    {% endif %}
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"
+                        title="{{ 'Close'|trans('app')|default('Close')|e('html_attr') }}"
+                        aria-label="{{ 'Close'|trans('app')|default('Close')|e('html_attr') }}"></button>
+            </div>
+            <form method="POST"
+                  action="{{ base_path|default('') }}/htmx/discount/rate-save"
+                  hx-post="{{ base_path|default('') }}/htmx/discount/rate-save"
+                  hx-target="#tab-discounts"
+                  hx-swap="innerHTML">
+                {{ csrf_field()|raw }}
+                <div class="modal-body">
+                    {% if discount %}
+                        <input type="hidden" name="id" value="{{ discount.id }}">
+                    {% endif %}
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label required">
+                                {{ 'discount_code'|trans('discount')|default('Discount Code') }}
+                            </label>
+                            <input type="text" name="discount_code"
+                                   class="form-control font-monospace text-uppercase"
+                                   value="{{ discount.discountCode|default('') }}"
+                                   placeholder="e.g. DISCOUNT_10" required>
+                            <small class="form-hint">
+                                {{ 'discount_code_hint'|trans('discount')|default('Unique code in database/API.') }}
+                            </small>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label required">
+                                {{ 'discount_name'|trans('discount')|default('Display Name') }}
+                            </label>
+                            <input type="text" name="discount_name" class="form-control"
+                                   value="{{ discount.discountName|default('') }}"
+                                   placeholder="e.g. 10% Regular Customer" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label required">
+                                {{ 'discount_type'|trans('discount')|default('Discount Type') }}
+                            </label>
+                            <select name="discount_type" class="form-select">
+                                {% set dtype = discount ? discount.discountType.value : 'percent' %}
+                                <option value="percent" {{ dtype == 'percent' ? 'selected' : '' }}>
+                                    {{ 'type_percent'|trans('discount')|default('Percentage (%)') }}
+                                </option>
+                                <option value="amount" {{ dtype == 'amount' ? 'selected' : '' }}>
+                                    {{ 'type_amount'|trans('discount')|default('Fixed Amount') }}
+                                </option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label required">
+                                {{ 'discount_value'|trans('discount')|default('Value') }}
+                            </label>
+                            <input type="number" step="0.01" min="0" name="discount_value"
+                                   class="form-control font-monospace"
+                                   value="{{ discount.discountValue|default(0.00) }}" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-check form-switch mt-2">
+                                <input class="form-check-input" type="checkbox" name="is_default" value="1"
+                                       {{ (discount and discount.isDefault) ? 'checked' : '' }}>
+                                <span class="form-check-label fw-bold">
+                                    {{ 'is_default'|trans('discount')|default('Default for New Documents') }}
+                                </span>
+                            </label>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-check form-switch mt-2">
+                                <input class="form-check-input" type="checkbox" name="is_active" value="1"
+                                       {{ (discount and not discount.isActive) ? '' : 'checked' }}>
+                                <span class="form-check-label fw-bold">
+                                    {{ 'is_active'|trans('discount')|default('Active in Selectors') }}
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-link link-secondary" data-bs-dismiss="modal">
+                        {{ 'cancel'|trans('app')|default('Cancel') }}
+                    </button>
+                    <button type="submit" class="btn btn-primary ms-auto">
+                        <i class="bi bi-check-lg me-1"></i>
+                        {{ 'save'|trans('app')|default('Save Discount') }}
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,19 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/blocks/notifications_bell.twig
+  @description Overrideable Notifications Bell UI plugin template (`status` position).
+#}
+<a href="{{ href|e('html_attr') }}"
+   class="btn btn-icon btn-ghost-secondary rounded-circle position-relative ammonly-plugin-notifications-bell"
+   id="btn-topbar-notifications"
+   data-bs-toggle="tooltip"
+   data-bs-placement="bottom"
+   title="{{ label|e('html_attr') }}"
+   aria-label="{{ label|e('html_attr') }}">
+    <i class="bi bi-bell fs-3 text-body" aria-hidden="true"></i>
+    {% if unread_count > 0 %}
+    <span id="topbar-notifications-badge"
+          class="badge bg-red text-white rounded-pill topbar-action-badge">{{ unread_badge }}</span>
+    {% endif %}
+</a>

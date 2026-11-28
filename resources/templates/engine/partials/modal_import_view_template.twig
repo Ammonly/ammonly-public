@@ -1,0 +1,67 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/engine/partials/modal_import_view_template.twig
+  @description Modal dialog for importing a Joomla 6 shell template (.zip) into the active tier (#1080).
+#}
+{% set import_tier = active_tier|default(admin_active_tier().value|default('panel')) %}
+{% set import_api_url = '/api/v1/' ~ import_tier ~ '/system/view-templates/import' %}
+<div class="modal fade"
+     id="modal-import-view-template"
+     tabindex="-1"
+     aria-labelledby="modal-import-view-template-title"
+     aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <form id="form-import-view-template"
+                  action="{{ import_api_url|e('html_attr') }}"
+                  method="POST"
+                  enctype="multipart/form-data">
+                {{ csrf_field()|raw }}
+                <div class="modal-header border-bottom py-3">
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="bi bi-file-earmark-zip text-primary fs-3" aria-hidden="true"></i>
+                        <h5 class="modal-title fw-semibold m-0" id="modal-import-view-template-title">
+                            {{ 'import_template_zip'|trans('action')|default('Import Template (.zip)') }}
+                        </h5>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body py-3 px-4">
+                    <div id="import-view-template-alert" class="alert alert-danger d-none small" role="alert"></div>
+                    <div class="mb-3">
+                        <label for="input-template-zip-file" class="form-label fw-semibold small">
+                            {{ 'template_zip_archive'|trans('action')|default('Joomla 6 Template Package (.zip)') }}
+                        </label>
+                        <input type="file"
+                               class="form-control"
+                               id="input-template-zip-file"
+                               name="package"
+                               accept=".zip,application/zip"
+                               required>
+                    </div>
+                    <div class="mb-1">
+                        <label for="input-template-slug-override" class="form-label fw-semibold small">
+                            {{ 'template_slug_optional'|trans('action')|default('Template Slug (optional)') }}
+                        </label>
+                        <input type="text"
+                               class="form-control form-control-sm font-monospace"
+                               id="input-template-slug-override"
+                               name="slug"
+                               pattern="[a-zA-Z0-9_-]{2,48}"
+                               placeholder="cassiopeia_custom">
+                    </div>
+                    <input type="hidden" name="target_tier" value="{{ import_tier|e('html_attr') }}">
+                </div>
+                <div class="modal-footer border-top py-2.5 px-3 bg-body-tertiary">
+                    <button type="button" class="btn btn-sm btn-ghost-secondary" data-bs-dismiss="modal">
+                        {{ 'cancel'|trans('action')|default('Cancel') }}
+                    </button>
+                    <button type="submit" class="btn btn-sm btn-primary" id="btn-submit-template-import">
+                        <i class="bi bi-cloud-upload me-1" aria-hidden="true"></i>
+                        <span>{{ 'import'|trans('action')|default('Import') }}</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

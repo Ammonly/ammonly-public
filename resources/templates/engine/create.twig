@@ -1,0 +1,255 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/create.twig
+  @description Universal Module Record Creation View.
+               Renders a dedicated form to create a new module record.
+               Layout: 4/12 (Form Inputs & Save Action) + 8/12 (Spatial Extension Block).
+  @var ModuleMetadata  module         The active module metadata.
+  @var FieldMetadata[] fields         All field metadata definitions for this module.
+  @var array           module_options Options for module_reference fields.
+  @var array           user_options   Options for user_reference fields.
+#}
+{% extends 'layouts/admin_main.twig' %}
+
+{% block styles %}
+    {% for css_path in module.getAssetList('create_styles') %}
+    <link rel="stylesheet" href="{{ asset(css_path) }}">
+    {% endfor %}
+    {% if module.isCalendarModule() or module.hasCalendar %}
+    <link rel="stylesheet" href="{{ asset('/assets/vendor/event-calendar/event-calendar.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('/assets/vendor/ammonly/engine-calendar.min.css') }}">
+    {% endif %}
+{% endblock %}
+
+{% block workspace_breadcrumbs %}
+    {% set bc_theme = active_theme|default('tabler') %}
+    {% set bc_opts = {'module': module, 'view_type': 'create', 'return_url': return_url} %}
+    {% if has_configured_plugins() %}
+        {% if count_position('breadcrumbs', bc_theme) > 0 %}
+            {{ render_position('breadcrumbs', bc_theme, bc_opts) }}
+        {% endif %}
+    {% else %}
+        {% include 'engine/partials/breadcrumbs.twig' with bc_opts %}
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+{% set has_fullscreen_editor = false %}
+{% for f in fields %}
+    {% if f.uitypeName == 'editor_fullscreen' or f.uitypeId == 1009 %}
+        {% set has_fullscreen_editor = true %}
+    {% endif %}
+{% endfor %}
+{% set has_create_tabs = module.getExtensionTabs('create') is not empty %}
+{% set is_full_width = (has_fullscreen_editor or module.getAssetFlag('create_full_width')) and not has_create_tabs %}
+{% set default_mode = module.isQuickCreateDefault() ? 'quick' : 'standard' %}
+{% set active_create_mode = create_mode|default(is_full_width ? 'standard' : default_mode) %}
+{% set contextual_route = module is defined and module is not null ? module.routeUrl|default('') : '' %}
+{% set current_base = base_path|default('') %}
+{% if current_base and not (contextual_route starts with current_base) %}
+    {% set route_suffix = contextual_route starts with '/' ? contextual_route : ('/' ~ contextual_route) %}
+    {% set contextual_route = current_base ~ route_suffix %}
+{% endif %}
+{% set tier_query = current_level is defined and current_level != ''
+    ? ('?tier=' ~ current_level|url_encode) : '' %}
+<section class="w-100 p-0 m-0 engine-module-section"
+         aria-label="{{ module.label|trans('module')|e('html_attr') }} Create">
+
+    {# 2. Main Grid Layout #}
+    <div class="row g-3 align-items-start engine-record-main-row" id="engine-record-main-row">
+        {# Record Creation Form (12/12 if full width, otherwise 4/12) #}
+        <div class="engine-record-form-col {% if is_full_width %}col-12{% else %}col-12 col-xl-4 col-lg-5{% endif %}"
+             id="engine-record-form-col">
+            <form id="record-form"
+                  method="post"
+                  action="{{ base_path|default('') }}/htmx/engine/{{ module.name|e('html_attr') }}{{
+                      tier_query|e('html_attr') }}"
+                  data-module="{{ module.name|e('html_attr') }}"
+                  data-route-url="{{ (contextual_route ~ tier_query)|e('html_attr') }}"
+                  data-mode="create"
+                  data-redirect-url="{{ return_url
+                      |default(contextual_route ~ tier_query)|e('html_attr') }}"
+                  novalidate>
+                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                {% if duplicate_from is defined and duplicate_from %}
+                    <input type="hidden" name="duplicate_from" id="duplicate_from"
+                           value="{{ duplicate_from|e('html_attr') }}">
+                {% endif %}
+                <article class="card shadow-sm border-secondary-subtle">
+                    <div class="card-header bg-body-tertiary py-2 px-3 border-bottom
+                                d-flex align-items-center justify-content-between">
+                        <div class="d-flex align-items-center gap-2">
+                            <i class="bi bi-plus-circle text-primary fs-4" aria-hidden="true"></i>
+                            <h2 class="card-title m-0 fs-4 fw-semibold text-body">
+                                {{ 'add_record'|trans('action')|default('Add record') }}
+                            </h2>
+                        </div>
+                        <div class="d-flex align-items-center gap-1 record-header-actions">
+                            <a href="{{ return_url|default(contextual_route ~ tier_query)|e('html_attr') }}"
+                               class="btn btn-icon btn-sm btn-ghost-secondary"
+                               id="btn-cancel-card-header"
+                               title="{{ 'cancel'|trans('action')|default('Cancel') }}"
+                               aria-label="{{ 'cancel'|trans('action')|default('Cancel') }}">
+                                <i class="bi bi-arrow-left fs-4" aria-hidden="true"></i>
+                            </a>
+                            <button type="submit"
+                                    id="btn-submit-card-header"
+                                    class="btn btn-icon btn-sm btn-ghost-primary"
+                                    title="{{ 'save'|trans('action')|default('Save') }}"
+                                    aria-label="{{ 'save'|trans('action')|default('Save') }}">
+                                <i class="bi bi-check-lg fs-4" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="card-body p-2.5">
+                        <div id="form-alert-container"></div>
+
+                        {# Stack of Form Fields — rendered by shared partial (DRY) #}
+                        {% include 'engine/partials/form_fields.twig' with {
+                            'module': module,
+                            'fields': fields,
+                            'sections': sections|default([]),
+                            'record': record,
+                            'view_mode': 'create',
+                            'create_mode': active_create_mode,
+                            'module_options': module_options,
+                            'user_options': user_options,
+                            'current_user_id': current_user_id
+                        } %}
+                    </div>
+
+                    {# Footer Actions: Left: Toggle mode + required info, Right: [Cancel] [Save] #}
+                    <div class="card-footer bg-body-tertiary py-2 px-3 border-top
+                                d-flex justify-content-between align-items-center">
+                        <div class="d-flex align-items-center gap-1.5 engine-footer-modes-wrapper">
+                            <button type="button"
+                                    class="btn btn-icon btn-sm btn-ghost-secondary btn-toggle-create-mode"
+                                    id="btn-toggle-create-mode"
+                                    data-mode="tabs"
+                                    title="{{ 'more_options'|trans('action')|default('More options') }}"
+                                    aria-label="{{ 'more_options'|trans('action')|default('More options') }}">
+                                <i class="bi bi-sliders2 fs-4" aria-hidden="true"></i>
+                            </button>
+
+                            <div class="vr my-1 opacity-25 engine-footer-divider d-none d-lg-block"></div>
+
+                            {# Segmented Layout Mode Switcher: Center Modal / Right-Side Modal / 4/12 Side Panel #}
+                            <div class="btn-group btn-group-sm engine-layout-mode-group d-none d-lg-inline-flex"
+                                 role="group"
+                                 aria-label="{{ 'presentation_mode'|trans('action')|default('Presentation mode') }}">
+                                <button type="button"
+                                        class="btn btn-icon btn-sm btn-ghost-secondary
+                                               js-btn-layout-mode js-mode-center"
+                                        data-layout-mode="center"
+                                        data-module="{{ module.name|e('html_attr') }}"
+                                        title="{{ 'mode_modal_center'|trans('action')|default('Center') }}"
+                                        aria-label="{{ 'mode_modal_center'|trans('action')|default('Center') }}">
+                                    <i class="bi bi-window fs-4" aria-hidden="true"></i>
+                                </button>
+                                <button type="button"
+                                        class="btn btn-icon btn-sm btn-ghost-secondary
+                                               js-btn-layout-mode js-mode-side"
+                                        data-layout-mode="side"
+                                        data-module="{{ module.name|e('html_attr') }}"
+                                        title="{{ 'mode_modal_right'|trans('action')|default('Right') }}"
+                                        aria-label="{{ 'mode_modal_right'|trans('action')|default('Right') }}">
+                                    <i class="bi bi-layout-sidebar-reverse fs-4" aria-hidden="true"></i>
+                                </button>
+                                <button type="button"
+                                        class="btn btn-icon btn-sm btn-ghost-secondary
+                                               js-btn-layout-mode js-mode-docked active"
+                                        data-layout-mode="docked"
+                                        data-module="{{ module.name|e('html_attr') }}"
+                                        disabled
+                                        title="{{ 'mode_panel_docked'|trans('action')|default('Docked') }}"
+                                        aria-label="{{ 'mode_panel_docked'|trans('action')|default('Docked') }}">
+                                    <i class="bi bi-layout-split fs-4" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="d-flex align-items-center gap-1 record-footer-crud-actions">
+                            <a href="{{ return_url|default(contextual_route ~ tier_query)|e('html_attr') }}"
+                               class="btn btn-sm btn-ghost-secondary d-inline-flex align-items-center gap-1"
+                               id="btn-cancel-record"
+                               title="{{ 'cancel'|trans('action')|default('Cancel') }}"
+                               aria-label="{{ 'cancel'|trans('action')|default('Cancel') }}">
+                                <i class="bi bi-arrow-left" aria-hidden="true"></i>
+                                <span class="d-none d-sm-inline">{{ 'cancel'|trans('action')|default('Cancel') }}</span>
+                            </a>
+                            <button type="submit"
+                                    id="btn-submit-record"
+                                    class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1"
+                                    title="{{ 'save'|trans('action')|default('Save') }}"
+                                    aria-label="{{ 'save'|trans('action')|default('Save') }}">
+                                <i class="bi bi-check-lg" aria-hidden="true"></i>
+                                <span>{{ 'save'|trans('action')|default('Save') }}</span>
+                            </button>
+                        </div>
+                    </div>
+                </article>
+            </form>
+        </div>
+
+        {% if not is_full_width %}
+        {# Right Block (8/12): Extension Tabs & Structural Panel #}
+        <div class="engine-record-tabs-col col-12 col-xl-8 col-lg-7" id="engine-record-tabs-col">
+            {% include 'engine/partials/extension_tabs.twig' with {
+                'module': module,
+                'record': record,
+                'record_id': null,
+                'duplicate_from': duplicate_from|default(null),
+                'view_mode': 'create'
+            } %}
+
+            {% include 'engine/partials/extension_panels.twig' with {
+                'module': module,
+                'record': record,
+                'record_id': null,
+                'duplicate_from': duplicate_from|default(null),
+                'view_mode': 'create'
+            } %}
+        </div>
+        {% endif %}
+    </div>
+
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script {{ csp_script_attr() }} src="/assets/vendor/sortable/sortable.min.js" defer></script>
+<script {{ csp_script_attr() }}
+        src="{{ asset('/assets/engine/record/filter-builder-conditions.js') }}" defer></script>
+<script {{ csp_script_attr() }}
+        src="{{ asset('/assets/engine/record/filter-builder-columns.js') }}" defer></script>
+<script {{ csp_script_attr() }}
+        src="{{ asset('/assets/engine/record/record-filter-builder.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/uitypes/tags-input.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/record-form-tomselect.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/record-form-validation.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/record-form-payload.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/record-form-widgets.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/record-form.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/record-tabs.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/template-style-helper.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record.js') }}" defer></script>
+{% for js_path in module.getAssetList('create_scripts') %}
+    <script {{ csp_script_attr() }} src="{{ asset(js_path) }}" defer></script>
+{% endfor %}
+{% if module.isCalendarModule() or module.hasCalendar %}
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/vendor/event-calendar/event-calendar.min.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/engine/grid/grid-calendar-utils.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/engine/grid/grid-calendar-side-panel.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/engine/grid/grid-calendar-offcanvas.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/engine/grid/grid-calendar-status-modal.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-calendar.js') }}" defer></script>
+{% endif %}
+<script {{ csp_script_attr() }}
+        src="{{ asset('/assets/engine/record/record-registry-and-duplicates.js') }}" defer></script>
+{% endblock %}

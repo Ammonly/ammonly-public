@@ -1,0 +1,259 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/_cart_main.twig
+  @description Swappable Cart v2 body: undo banner, exact <progress> free-shipping bar, responsive item cards
+               with 400ms debounced HTMX qty steppers, uncluttered summary sidebar, and mobile sticky CTA bar.
+#}
+{% import 'shop/macros/ui.twig' as ui %}
+{% set cm_base = shop_base|default('/shop') %}
+{% set cart_cfg = style_config|default({}) %}
+{% set sub_layout = cart_cfg.sub_layout|default('standard') %}
+{% set show_free_shipping = cart_cfg.show_free_shipping_bar|default(true) %}
+{% set show_trust_badges = cart_cfg.show_trust_badges|default(true) %}
+{% set summary_side = sidebar_position|default(cart_cfg.sidebar_position|default('right')) %}
+{% set cart_curr = cart.currency|default(base_currency|default(storefront_config.currency|default(''))) %}
+{% set payable_gross = cart_payable_gross|default(cart.totalGross) %}
+{% set is_b2b_ctx = is_b2b_context|default(
+    (customer is defined and customer and customer.isB2b|default(false))
+    or (sub_layout == 'b2b_quick_order')
+    or (visitor_context.is_b2b|default(false))
+) %}
+
+<div id="shop-cart-main" class="shop-cart-main">
+    {% if undo_item is defined and undo_item %}
+        <div id="shop-cart-page-undo-banner"
+             class="shop-undo-banner mb-3"
+             role="status"
+             aria-live="polite">
+            <span class="shop-undo-banner__text">
+                <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                <span>{{ 'cart_removed_undo_msg'|trans('shop')|default('Removed from cart:') }}</span>
+                <strong>{{ undo_item.name|e('html') }}</strong>
+            </span>
+            <form action="{{ cm_base|e('html_attr') }}/cart/add"
+                  method="POST"
+                  hx-post="{{ cm_base|e('html_attr') }}/cart/add"
+                  hx-target="#shop-cart-main"
+                  hx-swap="outerHTML"
+                  class="m-0">
+                {{ csrf_field() }}
+                <input type="hidden" name="cart_page" value="1">
+                <input type="hidden" name="item_type" value="{{ undo_item.item_type|e('html_attr') }}">
+                {% if undo_item.product_id %}
+                    <input type="hidden" name="product_id" value="{{ undo_item.product_id }}">
+                {% endif %}
+                {% if undo_item.variant_id %}
+                    <input type="hidden" name="variant_id" value="{{ undo_item.variant_id }}">
+                {% endif %}
+                {% if undo_item.service_id %}
+                    <input type="hidden" name="service_id" value="{{ undo_item.service_id }}">
+                {% endif %}
+                {% if undo_item.cpq_options is defined and undo_item.cpq_options is iterable %}
+                    {% for cpq_k, cpq_v in undo_item.cpq_options %}
+                        <input type="hidden"
+                               name="cpq_options[{{ cpq_k|e('html_attr') }}]"
+                               value="{{ cpq_v|e('html_attr') }}">
+                    {% endfor %}
+                {% endif %}
+                <input type="hidden" name="quantity" value="{{ undo_item.quantity|default(1) }}">
+                <button type="submit" class="shop-btn shop-btn--primary shop-btn--sm">
+                    {{ 'undo_btn'|trans('shop')|default('Undo') }}
+                </button>
+            </form>
+        </div>
+    {% endif %}
+
+    {% if cart.isEmpty %}
+        {{ ui.empty_state({
+            'icon': 'cart-x',
+            'title': 'cart_empty_title'|trans('shop')|default('Your cart is empty'),
+            'text': 'cart_empty_desc'|trans('shop')|default('You have not added any products to your order yet.'),
+            'cta_label': 'go_to_catalog'|trans('shop')|default('Go to catalog'),
+            'cta_href': cm_base ~ '/products',
+            'cta_icon': 'grid'
+        }) }}
+        {% include 'shop/partials/_cart_tools.twig' with {'tool_zone': 'below_items', 'is_b2b_context': is_b2b_ctx} %}
+    {% else %}
+        {% set free_ship_min = free_shipping_threshold|default(storefront_config.free_shipping_threshold|default(0)) %}
+        {% if show_free_shipping and free_ship_min > 0 %}
+            {% set remaining_ship = max(0, free_ship_min - cart.totalGross) %}
+            {% set ship_pct = min(100, ((cart.totalGross / free_ship_min) * 100)|round(0, 'common')) %}
+            {% set prog_aria = 'cart_free_shipping_progress_aria'|trans('shop', {'percent': ship_pct}) %}
+            <div class="shop-shipping-meter mb-4">
+                <div class="d-flex align-items-center justify-content-between gap-2 small mb-2">
+                    <span class="shop-text-heading fw-semibold">
+                        <i class="bi bi-truck me-1" aria-hidden="true"></i>
+                        {% if remaining_ship > 0 %}
+                            {% set rem_fmt = remaining_ship|user_number(2) %}
+                            {{ 'cart_free_shipping_amount_left'|trans(
+                                'shop',
+                                {'amount': rem_fmt, 'currency': cart_curr}
+                            )|default('Add ' ~ rem_fmt ~ ' ' ~ cart_curr ~ ' for free shipping') }}
+                        {% else %}
+                            <strong class="text-success">
+                                {{- 'cart_free_shipping_reached'|trans('shop')|default('Free shipping unlocked!') -}}
+                            </strong>
+                        {% endif %}
+                    </span>
+                    <span class="shop-badge shop-badge--neutral tabular-nums">{{ ship_pct }}%</span>
+                </div>
+                <progress class="shop-shipping-progress shop-shipping-meter-track"
+                          value="{{ ship_pct }}"
+                          max="100"
+                          aria-label="{{ prog_aria|e('html_attr') }}">{{ ship_pct }}%</progress>
+            </div>
+        {% endif %}
+
+        {% if sub_layout == 'b2b_quick_order' %}
+            <div class="shop-surface-card p-3 mb-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div class="small">
+                    <span class="shop-badge shop-badge--featured me-2">
+                        {{- 'view_b2b_matrix'|trans('shop')|default('B2B Matrix') -}}
+                    </span>
+                    <span class="shop-text-muted">
+                        {{- 'b2b_matrix_desc'|trans('shop')|default('Wholesale procurement mode active.') -}}
+                    </span>
+                </div>
+                {{ ui.button('view_b2b_matrix'|trans('shop')|default('B2B Matrix'), {
+                    'variant': 'secondary',
+                    'size': 'sm',
+                    'href': cm_base ~ '/products?view=matrix',
+                    'icon': 'table'
+                }) }}
+            </div>
+        {% endif %}
+
+        {% set items_col_cls = summary_side == 'none' ? 'col-lg-12' : 'col-lg-8' %}
+        {% set items_ord_cls = summary_side == 'left' ? 'order-lg-2' : 'order-lg-1' %}
+        <div class="row g-4">
+            <div class="col-12 {{ items_col_cls }} {{ items_ord_cls }}">
+                <div class="shop-cart-list" role="list">
+                    {% for item in cart.items %}
+                        {% include 'shop/partials/_cart_item_card.twig' with {
+                            'item': item,
+                            'cm_base': cm_base,
+                            'cart_curr': cart_curr
+                        } %}
+                    {% endfor %}
+                </div>
+
+                {% include 'shop/partials/_cart_tools.twig' with {
+                    'tool_zone': 'below_items',
+                    'is_b2b_context': is_b2b_ctx
+                } %}
+            </div>
+
+            {% set sum_col_cls = summary_side == 'none' ? 'col-lg-12' : 'col-lg-4' %}
+            {% set sum_ord_cls = summary_side == 'left' ? 'order-lg-1' : 'order-lg-2' %}
+            <div class="col-12 {{ sum_col_cls }} {{ sum_ord_cls }}">
+                <aside class="shop-cart-summary shop-surface-card p-4 sticky-lg-top shop-checkout-summary-sticky"
+                       aria-label="{{ 'order_summary_title'|trans('shop')|default('Order Summary')|e('html_attr') }}">
+                    <div class="shop-cart-summary__top">
+                        <div class="d-flex justify-content-between align-items-baseline gap-2 mb-3">
+                            <h2 class="h5 fw-bold shop-text-heading m-0">
+                                {{- 'total_to_pay'|trans('shop')|default('Total to pay:') -}}
+                            </h2>
+                            <span class="shop-cart-summary__total tabular-nums"
+                                  data-price-gross="{{ payable_gross }}"
+                                  data-price-net="{{ cart.totalNet }}">
+                                {{- payable_gross|user_number(2) }} {{ cart_curr|e('html') -}}
+                            </span>
+                        </div>
+
+                        {{ ui.button('proceed_to_checkout'|trans('shop')|default('Proceed to checkout'), {
+                            'variant': 'primary',
+                            'size': 'lg',
+                            'block': true,
+                            'href': cm_base ~ '/checkout',
+                            'icon_after': 'arrow-right',
+                            'attrs': {'data-checkout-cta': '1'}
+                        }) }}
+                    </div>
+
+                    <div class="shop-cart-summary__rows">
+                        <div class="shop-summary-row small">
+                            <span class="shop-text-muted">
+                                {{- 'items_count_label'|trans('shop')|default('Items count:') -}}
+                            </span>
+                            <span class="fw-semibold shop-text-heading tabular-nums">
+                                {{- cart.itemsCount }} {{ 'pcs'|trans('shop')|default('pcs') -}}
+                            </span>
+                        </div>
+                        <div class="shop-summary-row small">
+                            <span class="shop-text-muted">
+                                {{- 'total_net_label'|trans('shop')|default('Net total:') -}}
+                            </span>
+                            <span class="fw-semibold shop-text-heading tabular-nums">
+                                {{- cart.totalNet|user_number(2) }} {{ cart_curr|e('html') -}}
+                            </span>
+                        </div>
+                        <div class="shop-summary-row small">
+                            <span class="shop-text-muted">
+                                {{- 'vat_estimate_label'|trans('shop')|default('Estimated VAT:') -}}
+                            </span>
+                            <span class="fw-semibold shop-text-heading tabular-nums">
+                                {{- (cart.totalGross - cart.totalNet)|user_number(2) }} {{ cart_curr|e('html') -}}
+                            </span>
+                        </div>
+                        {% if auto_promo is defined and auto_promo and auto_promo.applied_label %}
+                            <div class="shop-summary-row small text-success">
+                                <span>
+                                    <i class="bi bi-magic me-1" aria-hidden="true"></i>
+                                    {{- auto_promo.applied_label|e('html') -}}
+                                </span>
+                                <span class="fw-bold tabular-nums">
+                                    -{{ auto_promo.discount_gross|user_number(2) }} {{ cart_curr|e('html') }}
+                                </span>
+                            </div>
+                        {% elseif cart_discount_gross|default(0) > 0 %}
+                            <div class="shop-summary-row small text-success">
+                                <span>{{ 'discount_label'|trans('shop')|default('Discount:') }}</span>
+                                <span class="fw-bold tabular-nums">
+                                    -{{ cart_discount_gross|user_number(2) }} {{ cart_curr|e('html') }}
+                                </span>
+                            </div>
+                        {% endif %}
+                    </div>
+
+                    {% include 'shop/partials/_cart_tools.twig' with {
+                        'tool_zone': 'sidebar',
+                        'is_b2b_context': is_b2b_ctx
+                    } %}
+
+                    {% if show_trust_badges %}
+                        <div class="mt-3 pt-3 border-top text-center extra-small shop-text-muted">
+                            <i class="bi bi-shield-lock-fill text-success me-1" aria-hidden="true"></i>
+                            {{- 'secure_ssl_vat_notice'|trans('shop')|default('Secure SSL Payments & VAT Invoice') -}}
+                        </div>
+                    {% endif %}
+                    {{ render_position('cart-sidebar', 'shop', pos_ctx|default({})) }}
+                </aside>
+            </div>
+        </div>
+
+        <div class="shop-sticky-bar shop-sticky-bar--mobile-only" role="region"
+             aria-label="{{ 'proceed_to_checkout'|trans('shop')|default('Proceed to checkout')|e('html_attr') }}">
+            <div class="shop-sticky-bar__info">
+                <div class="extra-small shop-text-muted">
+                    {{- 'total_to_pay'|trans('shop')|default('Total to pay:') -}}
+                </div>
+                <div class="fw-bold shop-text-heading tabular-nums">
+                    {{- payable_gross|user_number(2) }} {{ cart_curr|e('html') -}}
+                </div>
+            </div>
+            <div class="shop-sticky-bar__actions">
+                {{ ui.button(
+                    ('cart_sticky_checkout_label'|trans('shop')|default('Checkout'))
+                        ~ ' · ' ~ (payable_gross|user_number(2)) ~ ' ' ~ cart_curr,
+                    {
+                        'variant': 'primary',
+                        'href': cm_base ~ '/checkout',
+                        'icon_after': 'arrow-right',
+                        'attrs': {'data-checkout-cta': '1'}
+                    }
+                ) }}
+            </div>
+        </div>
+        <div class="shop-sticky-bar-spacer shop-sticky-bar--mobile-only" aria-hidden="true"></div>
+    {% endif %}
+</div>

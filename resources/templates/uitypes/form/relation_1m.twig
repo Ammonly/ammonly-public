@@ -1,0 +1,109 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/form/relation_1m.twig
+  @description Dedicated 1:M entity relation input control with autocomplete and modal picker.
+#}
+{% set current_val = record[field.fieldKey]|default(field.defaultValue) %}
+{% set current_label = record[field.fieldKey ~ '_label']|default('') %}
+{% if not current_label and current_val %}
+    {% set current_label = '#' ~ current_val %}
+{% endif %}
+{% set current_record_id = record.id|default(record_id|default('')) %}
+
+{% if view_mode is defined and view_mode == 'detail' %}
+    <div class="form-control form-control-sm d-flex align-items-center justify-content-between flex-grow-1">
+        {% set can_view_related_module = field.relationModule
+            and tier_has_module(field.relationModule)
+            and can_view('module', field.relationModule) %}
+        {% if current_val and can_view_related_module %}
+            <a href="{{ base_path|default('') }}/{{ field.relationModule|e('html_attr') }}/{{
+                current_val|e('html_attr') }}"
+               class="engine-field-value-text text-truncate text-primary text-decoration-none"
+               id="link-relation-{{ field.fieldKey|e('html_attr') }}"
+               title="{{ 'view_related_record'|trans('app')
+                   |default('Go to record') }}: {{ current_label|e('html_attr') }}"
+               aria-label="{{ 'view_related_record'|trans('app')
+                   |default('Go to record') }}: {{ current_label|e('html_attr') }}">
+                {{ current_label|e('html') }}
+            </a>
+        {% elseif current_label %}
+            <span class="text-body text-truncate">{{ current_label|e('html') }}</span>
+        {% else %}
+            <span class="text-secondary">-</span>
+        {% endif %}
+    </div>
+{% else %}
+    <input type="hidden"
+           id="field-{{ field.fieldKey|e('html_attr') }}"
+           name="{{ field.fieldKey|e('html_attr') }}"
+           value="{{ current_val|e('html_attr') }}"
+           {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+           {% if is_readonly_mode %}disabled{% endif %}>
+
+    <select class="form-control form-control-sm engine-entity-relation-select"
+            id="select-{{ field.fieldKey|e('html_attr') }}"
+            data-field-key="{{ field.fieldKey|e('html_attr') }}"
+            data-autocomplete-url="/api/v1/engine/{{
+                module.name|default('')|e('html_attr')
+            }}/relation-options?field_key={{
+                field.fieldKey|e('html_attr')
+            }}&record_id={{ current_record_id|e('html_attr') }}"
+            data-placeholder="{{ 'type_to_search'|trans('app')
+                |default('Enter min. 2 znaki...')|e('html_attr') }}"
+            data-source-module="{{ module.name|default('')|e('html_attr') }}"
+            data-target-module="{{
+                field.relationModule|default(module.name|default(''))|e('html_attr')
+            }}"
+            data-record-id="{{ current_record_id|e('html_attr') }}"
+            data-modal-title="{{ field.label|trans('field')|e('html_attr') }}"
+            {% if is_readonly_mode %}disabled{% endif %}>
+        {% if current_val %}
+            <option value="{{ current_val|e('html_attr') }}" selected>
+                {{ current_label|e('html') }}
+            </option>
+        {% endif %}
+    </select>
+
+    {% if not is_readonly_mode %}
+        <div class="dropdown engine-relation-actions-dropdown d-flex align-items-stretch">
+            <button type="button"
+                    class="btn btn-sm btn-relation-actions-dropdown"
+                    id="btn-dropdown-{{ field.fieldKey|e('html_attr') }}"
+                    data-bs-toggle="dropdown"
+                    data-bs-popper-config='{"strategy":"fixed"}'
+                    data-bs-auto-close="true"
+                    aria-expanded="false"
+                    title="{{ 'actions'|trans('action')|default('Actions')|e('html_attr') }}"
+                    aria-label="{{ 'actions'|trans('action')|default('Actions')|e('html_attr') }}">
+                <i class="bi bi-three-dots-vertical fs-5" aria-hidden="true"></i>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end shadow-sm relation-actions-dropdown-menu"
+                aria-labelledby="btn-dropdown-{{ field.fieldKey|e('html_attr') }}">
+                <li>
+                    <button type="button"
+                            class="dropdown-item d-flex align-items-center gap-2 btn-entity-relation-picker"
+                            data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                            data-source-module="{{ module.name|default('')|e('html_attr') }}"
+                            data-target-module="{{
+                                field.relationModule|default(module.name|default(''))|e('html_attr')
+                            }}"
+                            data-record-id="{{ current_record_id|e('html_attr') }}"
+                            data-modal-title="{{ field.label|trans('field')|e('html_attr') }}">
+                        <i class="bi bi-search text-primary" aria-hidden="true"></i>
+                        <span>{{ 'search_and_pick'|trans('app')|default('Select z listy')|e('html') }}</span>
+                    </button>
+                </li>
+                <li><hr class="dropdown-divider my-1"></li>
+                <li>
+                    <button type="button"
+                            class="dropdown-item d-flex align-items-center gap-2 text-danger btn-entity-relation-clear"
+                            data-field-key="{{ field.fieldKey|e('html_attr') }}">
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                        <span>{{ 'cancel_relation'|trans('action')|default('Cancel relation')|e('html') }}</span>
+                    </button>
+                </li>
+            </ul>
+        </div>
+    {% endif %}
+{% endif %}

@@ -1,0 +1,45 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/* WCAG 2.2 AAA — Mobile Modality Overrides (>= 48px touch targets, 320px Reflow SC 1.4.10) */
+
+body#wcag-app.ui-mode-mobile {
+    overflow-x: hidden;
+    padding-bottom: 76px;
+}
+
+body#wcag-app.ui-mode-mobile .mobile-app-header {
+    min-height: 58px;
+    background-color: var(--w-bg);
+    color: var(--w-text);
+    border-bottom: 2px solid var(--w-border);
+}
+
+body#wcag-app.ui-mode-mobile .mobile-bottom-nav {
+    min-height: 64px;
+    background-color: var(--w-bg);
+    border-top: 2px solid var(--w-border);
+}
+
+body#wcag-app.ui-mode-mobile .btn,
+body#wcag-app.ui-mode-mobile .wcag-a11y-btn,
+body#wcag-app.ui-mode-mobile .form-control,
+body#wcag-app.ui-mode-mobile .form-select,
+body#wcag-app.ui-mode-mobile .nav-link,
+body#wcag-app.ui-mode-mobile .dropdown-item,
+body#wcag-app.ui-mode-mobile .mobile-nav-item {
+    min-height: 48px;
+    min-width: 48px;
+}
+
+body#wcag-app.ui-mode-mobile .mobile-nav-action-fab {
+    width: 52px;
+    height: 52px;
+    border: 2px solid var(--w-border);
+}
+
+@media (max-width: 360px) {
+    body#wcag-app.ui-mode-mobile .container-fluid,
+    body#wcag-app.ui-mode-mobile .container-xl {
+        padding-inline: 0.5rem;
+    }
+}

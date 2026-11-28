@@ -1,0 +1,144 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/modules/pdf_templates/partials/builder_palette.twig
+  @description 2D GridStack block palette for PDF template builder.
+#}
+<aside class="template-builder__palette">
+    <div class="template-builder__palette-title">{{ 'Header & Identification'|trans }}</div>
+    <button type="button"
+            class="template-builder__block-item w-100"
+            data-block-type="brand_header"
+            data-w="12"
+            data-h="2">
+        <span>
+            <i class="bi bi-card-heading text-primary me-1" aria-hidden="true"></i>{{ 'Logo & Title'|trans }}
+        </span>
+        <span class="template-builder__block-badge">12×2</span>
+    </button>
+
+    <div class="template-builder__palette-title mt-2">{{ 'Data Grids & Finance'|trans }}</div>
+    <button type="button"
+            class="template-builder__block-item w-100"
+            data-block-type="key_value_grid"
+            data-w="6"
+            data-h="3">
+        <span>
+            <i class="bi bi-grid-3x2 text-info me-1" aria-hidden="true"></i>{{ 'Field Grid'|trans }}
+        </span>
+        <span class="template-builder__block-badge">6×3</span>
+    </button>
+    <button type="button"
+            class="template-builder__block-item w-100"
+            data-block-type="line_items_table"
+            data-w="12"
+            data-h="4">
+        <span>
+            <i class="bi bi-table text-success me-1" aria-hidden="true"></i>{{ 'Line Items Table'|trans }}
+        </span>
+        <span class="template-builder__block-badge">12×4</span>
+    </button>
+    <button type="button"
+            class="template-builder__block-item w-100"
+            data-block-type="financial_summary_box"
+            data-w="6"
+            data-h="3">
+        <span>
+            <i class="bi bi-cash-stack text-warning me-1" aria-hidden="true"></i>{{ 'Summary'|trans }}
+        </span>
+        <span class="template-builder__block-badge">6×3</span>
+    </button>
+    <button type="button"
+            class="template-builder__block-item w-100"
+            data-block-type="tax_summary_box"
+            data-w="6"
+            data-h="3">
+        <span>
+            <i class="bi bi-percent text-success me-1" aria-hidden="true"></i>{{ 'Tax Summary (VAT)'|trans }}
+        </span>
+        <span class="template-builder__block-badge">6×3</span>
+    </button>
+    <button type="button"
+            class="template-builder__block-item w-100"
+            data-block-type="bank_transfer_qr_box"
+            data-w="6"
+            data-h="3">
+        <span>
+            <i class="bi bi-qr-code text-primary me-1" aria-hidden="true"></i>{{ 'Bank Transfer QR'|trans }}
+        </span>
+        <span class="template-builder__block-badge">6×3</span>
+    </button>
+    <button type="button"
+            class="template-builder__block-item w-100"
+            data-block-type="chart_sparkline"
+            data-w="6"
+            data-h="2">
+        <span>
+            <i class="bi bi-bar-chart text-info me-1" aria-hidden="true"></i>{{ 'Sparkline Chart'|trans }}
+        </span>
+        <span class="template-builder__block-badge">6×2</span>
+    </button>
+
+    <div class="template-builder__palette-title mt-2">{{ 'Content & Logic'|trans }}</div>
+    <button type="button"
+            class="template-builder__block-item w-100"
+            data-block-type="rich_text_box"
+            data-w="6"
+            data-h="3">
+        <span>
+            <i class="bi bi-paragraph text-secondary me-1" aria-hidden="true"></i>{{ 'Rich Text Block'|trans }}
+        </span>
+        <span class="template-builder__block-badge">6×3</span>
+    </button>
+    <button type="button"
+            class="template-builder__block-item w-100"
+            data-block-type="conditional_wrapper"
+            data-w="12"
+            data-h="2">
+        <span>
+            <i class="bi bi-signpost-split text-warning me-1" aria-hidden="true"></i>{{ 'Condition (IF)'|trans }}
+        </span>
+        <span class="template-builder__block-badge">12×2</span>
+    </button>
+    <button type="button"
+            class="template-builder__block-item w-100"
+            data-block-type="verification_badge"
+            data-w="6"
+            data-h="2">
+        <span>
+            <i class="bi bi-shield-check text-success me-1" aria-hidden="true"></i>
+            {{- 'Verification Certificate'|trans -}}
+        </span>
+        <span class="template-builder__block-badge">6×2</span>
+    </button>
+    <button type="button"
+            class="template-builder__block-item w-100"
+            data-block-type="cta_button"
+            data-w="6"
+            data-h="2">
+        <span>
+            <i class="bi bi-cursor text-primary me-1" aria-hidden="true"></i>{{ 'CTA Button'|trans }}
+        </span>
+        <span class="template-builder__block-badge">6×2</span>
+    </button>
+    <button type="button"
+            class="template-builder__block-item w-100"
+            data-block-type="page_break"
+            data-w="12"
+            data-h="1">
+        <span>
+            <i class="bi bi-file-earmark-break text-danger me-1" aria-hidden="true"></i>{{ 'Page Break'|trans }}
+        </span>
+        <span class="template-builder__block-badge">12×1</span>
+    </button>
+    <button type="button"
+            class="template-builder__block-item w-100"
+            data-block-type="signature_block"
+            data-w="12"
+            data-h="2">
+        <span>
+            <i class="bi bi-pen text-body me-1" aria-hidden="true"></i>{{ 'Signatures'|trans }}
+        </span>
+        <span class="template-builder__block-badge">12×2</span>
+    </button>
+</aside>

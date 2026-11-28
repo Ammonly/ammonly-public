@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 60" fill="none">
+  <rect width="200" height="60" rx="8" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.12)" stroke-width="1.5"/>
+  <path d="M30 30 L45 18 L60 30 L45 42 Z" stroke="#38BDF8" stroke-width="2.5" fill="none"/>
+  <circle cx="45" cy="30" r="4" fill="#38BDF8"/>
+  <text x="125" y="38" font-family="'Plus Jakarta Sans', Inter, sans-serif" font-size="20" font-weight="800" fill="#E2E8F0" text-anchor="middle" letter-spacing="2">CORELLIAN</text>
+</svg>

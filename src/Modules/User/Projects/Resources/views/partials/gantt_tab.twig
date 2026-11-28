@@ -1,0 +1,110 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/projects/partials/gantt_tab.twig
+  @description Interactive Gantt chart extension tab for Project record detail view (8/12 block).
+  @var int record_id Project primary key ID.
+  @var array record Current project record dataset.
+#}
+<div class="card shadow-sm border border-secondary-subtle rounded-top-0 d-flex flex-column h-100 gantt-tab-card"
+     id="gantt-tab-wrapper-{{ record_id }}"
+     data-project-id="{{ record_id|e('html_attr') }}">
+
+    {# Gantt Toolbar #}
+    <div class="card-header bg-body-tertiary py-2 px-3 border-bottom
+                d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle px-2 py-1">
+                <i class="bi bi-bar-chart-steps me-1" aria-hidden="true"></i>
+                {{ 'gantt_chart'|trans('project')|default('Gantt Chart') }}
+            </span>
+
+            {# View Scale Mode Selector #}
+            <div class="btn-group btn-group-sm" aria-label="Gantt time scale">
+                <button type="button"
+                        class="btn btn-outline-secondary active btn-gantt-scale"
+                        data-scale="Day">
+                    {{ 'scale_days'|trans('gantt')|default('Days') }}
+                </button>
+                <button type="button"
+                        class="btn btn-outline-secondary btn-gantt-scale"
+                        data-scale="Week">
+                    {{ 'scale_weeks'|trans('gantt')|default('Weeks') }}
+                </button>
+                <button type="button"
+                        class="btn btn-outline-secondary btn-gantt-scale"
+                        data-scale="Month">
+                    {{ 'scale_months'|trans('gantt')|default('Months') }}
+                </button>
+            </div>
+
+            {# Tree Collapse/Expand Buttons #}
+            <div class="btn-group btn-group-sm" aria-label="Tree collapse controls">
+                <button type="button"
+                        class="btn btn-outline-secondary btn-gantt-expand-all"
+                        title="{{ 'expand_all'|trans('gantt')|default('Expand everything') }}">
+                    <i class="bi bi-arrows-expand" aria-hidden="true"></i>
+                </button>
+                <button type="button"
+                        class="btn btn-outline-secondary btn-gantt-collapse-all"
+                        title="{{ 'collapse_all'|trans('gantt')|default('Collapse everything') }}">
+                    <i class="bi bi-arrows-collapse" aria-hidden="true"></i>
+                </button>
+            </div>
+        </div>
+
+        {# Right Tools: Refresh & Legend #}
+        <div class="d-flex align-items-center gap-2">
+            <div class="d-none d-md-flex align-items-center gap-2 small text-secondary">
+                <span class="d-inline-flex align-items-center gap-1">
+                    <span class="gantt-legend-indicator bg-primary"></span>
+                    <span>{{ 'stage'|trans('project')|default('Stage') }}</span>
+                </span>
+                <span class="d-inline-flex align-items-center gap-1">
+                    <span class="gantt-legend-indicator bg-azure"></span>
+                    <span>{{ 'task'|trans('project')|default('Task') }}</span>
+                </span>
+                <span class="d-inline-flex align-items-center gap-1">
+                    <span class="gantt-legend-indicator bg-warning"></span>
+                    <span>{{ 'milestone'|trans('project')|default('Milestone') }}</span>
+                </span>
+            </div>
+
+            <button type="button"
+                    class="btn btn-sm btn-icon btn-ghost-secondary btn-gantt-fullscreen"
+                    title="{{ 'fullscreen'|trans('action')|default('Full Screen') }}"
+                    aria-label="{{ 'fullscreen'|trans('action')|default('Full Screen') }}">
+                <i class="bi bi-fullscreen" aria-hidden="true"></i>
+            </button>
+            <button type="button"
+                    class="btn btn-sm btn-icon btn-ghost-secondary btn-gantt-popout"
+                    title="{{ 'open_in_new_window'|trans('action')|default('Open in new window') }}"
+                    aria-label="{{ 'open_in_new_window'|trans('action')|default('Open in new window') }}">
+                <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+            </button>
+            <button type="button"
+                    class="btn btn-sm btn-icon btn-ghost-secondary btn-gantt-refresh"
+                    id="btn-refresh-project-gantt-{{ record_id }}"
+                    title="{{ 'refresh'|trans('action')|default('Refresh') }}"
+                    aria-label="{{ 'refresh'|trans('action')|default('Refresh') }}">
+                <i class="bi bi-arrow-clockwise fs-5" aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+
+    {# Gantt Canvas Container #}
+    <div class="card-body p-0 flex-grow-1 position-relative gantt-viewport-body">
+        <div class="gantt-loading-overlay d-none" id="gantt-loader-{{ record_id }}">
+            <output class="spinner-border text-primary" aria-live="polite">
+                <span class="visually-hidden">Loading chart...</span>
+            </output>
+        </div>
+
+        <div id="project-gantt-container-{{ record_id }}"
+             class="ammonly-gantt-workspace w-100 h-100"
+             data-api-endpoint="/api/v1/projects/{{ record_id|e('html_attr') }}/gantt"
+             data-record-type="project"
+             data-record-id="{{ record_id|e('html_attr') }}">
+        </div>
+    </div>
+</div>

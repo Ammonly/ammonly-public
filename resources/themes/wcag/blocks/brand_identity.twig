@@ -1,0 +1,26 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/wcag/blocks/brand_identity.twig
+  @description WCAG 2.2 AAA override for `BrandIdentityPluginBlock` (`brand` position).
+#}
+<a href="{{ target_href|e('html_attr') }}"
+   class="d-flex align-items-center gap-2 text-decoration-none ammonly-brand-link"
+   id="sidebar-brand-link"
+   title="{{ home_title|e('html_attr') }}"
+   aria-label="{{ app_name|e('html_attr') }}">
+    {% if logo_url %}
+    <img src="{{ logo_url|e('html_attr') }}"
+         alt="{{ app_name|e('html_attr') }}"
+         height="30"
+         class="ammonly-brand-logo-img sidebar-brand-logo">
+    {% else %}
+    <span class="p-1 fw-bold"><i class="bi bi-shield-check fs-4" aria-hidden="true"></i></span>
+    {% endif %}
+    {% if variant != 'compact_icon' and variant != 'logo_only' %}
+    <span class="ammonly-brand-text d-flex flex-column min-w-0">
+        <span class="fw-bold fs-5 lh-sm text-truncate">{{ app_name }}</span>
+        {% if sub_label %}<span class="small fw-semibold text-truncate">{{ sub_label }}</span>{% endif %}
+    </span>
+    {% endif %}
+</a>

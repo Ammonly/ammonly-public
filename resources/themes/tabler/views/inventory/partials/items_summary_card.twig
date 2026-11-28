@@ -1,0 +1,148 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/inventory/partials/items_summary_card.twig
+  @description Summary cards displayed beneath the line items table: discount, VAT breakdown, and multi-currency.
+#}
+{% set base_curr = base_currency|default(current_currency)|default('') %}
+{% set show_discount_card = show_discounts and (summary.total_discount|default(0) > 0) %}
+{% set show_tax_card = show_taxes and (summary.total_tax|default(0) > 0) %}
+{% set show_currency_card = show_currencies and (summary.is_multi_currency|default(false)
+    or (current_currency|default(base_curr) != base_curr and exchange_rate|default(1) > 0)) %}
+
+{% set active_cards_count = (show_discount_card ? 1 : 0)
+    + (show_tax_card ? 1 : 0)
+    + (show_currency_card ? 1 : 0) %}
+{% set card_grid_class = active_cards_count == 3
+    ? 'col-12 col-md-4'
+    : (active_cards_count == 2 ? 'col-12 col-md-6' : 'col-12') %}
+
+{% if active_cards_count > 0 %}
+    <div class="row g-3 mb-4">
+        {# Card 1: Discount Summary #}
+        {% if show_discount_card %}
+            <div class="{{ card_grid_class }}">
+                <div class="card border-secondary-subtle h-100">
+                    <div class="card-header py-2 bg-body-tertiary">
+                        <div class="card-title fs-5 mb-0 d-flex align-items-center">
+                            <i class="bi bi-arrow-down-right text-danger me-2"></i>
+                            {{ 'Discount Summary'|trans('inventory')|default('Discount Summary') }}
+                        </div>
+                    </div>
+                    <div class="card-body p-3 d-flex align-items-center justify-content-between">
+                        <span class="text-secondary">{{ 'Total Discount'|trans('inventory') }}:</span>
+                        <span class="fs-3 fw-bold font-monospace text-danger">
+                            {{ summary.total_discount|number_format(2, '.', ' ') }} {{ current_curr_symbol }}
+                        </span>
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+
+        {# Card 2: Tax Summary (VAT Breakdown) #}
+        {% if show_tax_card %}
+            <div class="{{ card_grid_class }}">
+                <div class="card border-secondary-subtle h-100">
+                    <div class="card-header py-2 bg-body-tertiary">
+                        <div class="card-title fs-5 mb-0 d-flex align-items-center">
+                            <i class="bi bi-arrow-up-right text-primary me-2"></i>
+                            {{ 'Tax Summary'|trans('inventory')|default('Tax Summary') }}
+                        </div>
+                    </div>
+                    <div class="card-body p-2">
+                        <table class="table table-sm table-borderless font-monospace mb-0">
+                            <tbody>
+                                {% for taxRateKey, taxData in summary.tax_breakdown %}
+                                    <tr>
+                                        <td class="text-secondary">{{ taxRateKey }}</td>
+                                        <td class="text-end fw-semibold">
+                                            {{ taxData.amount|number_format(2, '.', ' ') }}
+                                            {{ current_curr_symbol }}
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                            <tfoot class="border-top">
+                                <tr>
+                                    <td class="fw-bold">{{ 'Total'|trans('inventory')|default('Total') }}</td>
+                                    <td class="text-end fw-bold text-primary">
+                                        {{ summary.total_tax|number_format(2, '.', ' ') }}
+                                        {{ current_curr_symbol }}
+                                    </td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+
+        {# Card 3: Currency Summary #}
+        {% if show_currency_card %}
+            <div class="{{ card_grid_class }}">
+                <div class="card border-secondary-subtle h-100">
+                    <div class="card-header py-2 bg-body-tertiary">
+                        <div class="card-title fs-5 mb-0 d-flex align-items-center">
+                            <i class="bi bi-currency-exchange text-success me-2"></i>
+                            {{ 'Currency Summary'|trans('inventory')|default('Currency Summary') }}
+                        </div>
+                    </div>
+                    <div class="card-body p-3">
+                        {% if summary.is_multi_currency|default(false) %}
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="text-secondary fw-semibold">
+                                    {{ 'Total (Base Currency)'|trans('inventory')|default('Total (Base Currency)') }}:
+                                </span>
+                                <span class="fs-4 fw-bold font-monospace text-primary">
+                                    {{ summary.total_gross|number_format(2, '.', ' ') }} {{ base_curr }}
+                                </span>
+                            </div>
+                            <table class="table table-sm table-borderless font-monospace mb-0 border-top pt-2">
+                                <tbody>
+                                    {% for cCode, cData in summary.currency_breakdown %}
+                                        <tr>
+                                            <td class="text-secondary">
+                                                <span class="badge bg-secondary-subtle text-secondary-emphasis me-1">
+                                                    {{ cCode }}
+                                                </span>
+                                                <span class="small text-body-secondary">
+                                                    (rate: {{ cData.rate|number_format(4, '.', '') }})
+                                                </span>
+                                            </td>
+                                            <td class="text-end fw-semibold">
+                                                {{ cData.gross|number_format(2, '.', ' ') }} {{ cCode }}
+                                            </td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        {% else %}
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="text-secondary fw-semibold">
+                                    {{ 'Total'|trans('inventory')|default('Total') }}:
+                                </span>
+                                <span class="fs-3 fw-bold font-monospace text-primary">
+                                    {{ summary.total_gross|number_format(2, '.', ' ') }}
+                                    {{ current_curr_symbol }}
+                                </span>
+                            </div>
+                            {% if current_currency != base_curr and exchange_rate > 0 %}
+                                <div class="d-flex justify-content-between align-items-center pt-2
+                                            border-top text-secondary small">
+                                    <span>{{ 'Converted'|trans('inventory') }} ({{ base_curr }}):</span>
+                                    <span class="font-monospace fw-bold text-body">
+                                        {{ summary.currency_gross_base|number_format(2, '.', ' ') }} {{ base_curr }}
+                                    </span>
+                                </div>
+                                <div class="text-end text-body-secondary small mt-1">
+                                    (rate: 1 {{ current_currency }} =
+                                    {{ exchange_rate|number_format(4, '.', '') }} {{ base_curr }})
+                                </div>
+                            {% endif %}
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+    </div>
+{% endif %}

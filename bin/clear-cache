@@ -1,0 +1,144 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+define('AMMONLY_APP', true);
+
+/**
+ * Server & Application Cache Purge CLI Tool.
+ *
+ * Purges tier-scoped or full-system runtime caches, compiled metadata, Module DI registries,
+ * Twig templates, translation catalogs, APCu, OPcache, and in-process PHP memory.
+ *
+ * Usage:
+ *   php bin/clear-cache [--tier=panel|helpdesk|crm|shop|all] [--all] [--user-prefs] [--opcache] [--storage]
+ */
+
+use App\Core\Cache\Service\RuntimeCachePurgerService;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Shared\Infrastructure\Config\InstallerConfigLoader;
+
+require_once __DIR__ . '/../vendor/autoload.php';
+
+if (PHP_SAPI !== 'cli') {
+    fwrite(STDERR, "CLI only.\n");
+    exit(1);
+}
+
+$rootDir = dirname(__DIR__);
+$options = getopt('auosht:', ['all', 'user-prefs', 'opcache', 'storage', 'tier:', 'help']);
+
+if (isset($options['help']) || isset($options['h'])) {
+    echo "Usage: php bin/clear-cache [options]\n\n"
+        . "Options:\n"
+        . "  --tier, -t         Target tier ('panel', 'helpdesk', 'crm', 'shop', or 'all')\n"
+        . "  --all, -a          Flushes filesystem cache, OPcache, APCu, and user preferences\n"
+        . "  --user-prefs, -u   Clears user customized widget layouts from database\n"
+        . "  --opcache, -o      Flushes OPcache and signals PHP-FPM reload only\n"
+        . "  --storage, -s      Purges filesystem storage cache directories only\n"
+        . "  --help, -h         Displays this help message\n";
+    exit(0);
+}
+
+$rawTier = strtolower(trim((string) ($options['tier'] ?? ($options['t'] ?? 'all'))));
+$targetTier = ($rawTier !== '' && $rawTier !== 'all') ? AppTier::tryFromProfile($rawTier) : null;
+if ($rawTier !== '' && $rawTier !== 'all' && $targetTier === null) {
+    fwrite(STDERR, "Error: Unknown tier '{$rawTier}'. Expected panel, helpdesk, crm, shop, or all.\n");
+    exit(1);
+}
+
+$isAll = isset($options['all']) || isset($options['a']);
+$isUserPrefs = $isAll || isset($options['user-prefs']) || isset($options['u']);
+$isOpcacheOnly = isset($options['opcache']) || isset($options['o']);
+$isStorageOnly = isset($options['storage']) || isset($options['s']);
+
+$runStorage = $isAll || $isStorageOnly || (!$isOpcacheOnly && !$isUserPrefs);
+$runOpcache = $isAll || $isOpcacheOnly || (!$isStorageOnly && !$isUserPrefs);
+
+echo "==================================================\n";
+echo "    Ammonly Server & Application Cache Purger\n";
+echo "==================================================\n\n";
+
+$hasFailure = false;
+
+if ($runOpcache) {
+    echo '[1/3] Resetting OPcache & APCu memory buffers... ';
+    $t0 = microtime(true);
+    if (function_exists('opcache_reset')) {
+        opcache_reset();
+    }
+    $apcuReady = function_exists('apcu_enabled') && apcu_enabled() && function_exists('apcu_clear_cache');
+    if ($targetTier === null && $apcuReady) {
+        apcu_clear_cache();
+    }
+    RuntimeCachePurgerService::touchOpcacheResetFlag($rootDir);
+    if (PHP_OS_FAMILY === 'Linux' && function_exists('exec')) {
+        exec('pkill -USR2 -x php-fpm 2>/dev/null || true');
+    }
+    printf("OK (%.2fs)\n", microtime(true) - $t0);
+}
+
+if ($runStorage) {
+    $scopeLabel = $targetTier !== null ? $targetTier->profileName() : 'all tiers';
+    echo "[2/3] Purging runtime & compiled caches ({$scopeLabel})... ";
+    $t0 = microtime(true);
+    $summary = $targetTier !== null
+        ? RuntimeCachePurgerService::purgeTier($rootDir, $targetTier, true, true)
+        : RuntimeCachePurgerService::purgeAll($rootDir, true);
+    printf("OK (%d files removed, %.2fs)\n", $summary['removed_files'], microtime(true) - $t0);
+}
+
+if ($isUserPrefs) {
+    echo '[3/3] Purging user layout preferences from database... ';
+    $t0 = microtime(true);
+    try {
+        $fullConfig = InstallerConfigLoader::load();
+        $tiers = $targetTier !== null ? [$targetTier] : AppTier::cases();
+        $purgedCount = 0;
+
+        foreach ($tiers as $tier) {
+            $dbParams = InstallerConfigLoader::resolveTierDbConfig($tier, $fullConfig);
+            $host = (string) ($dbParams['host'] ?? '127.0.0.1');
+            $port = (int) ($dbParams['port'] ?? 3306);
+            $dbname = (string) ($dbParams['dbname'] ?? $dbParams['database'] ?? 'ammonly_dev');
+            $user = (string) ($dbParams['username'] ?? 'root');
+            $pass = (string) ($dbParams['password'] ?? '');
+            $charset = (string) ($dbParams['charset'] ?? 'utf8mb4');
+
+            $dsn = "mysql:host={$host};port={$port};dbname={$dbname};charset={$charset}";
+            $pdo = new PDO($dsn, $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+            $tbl = $tier->prefix() . 'core_user_preference_records';
+            try {
+                $stmt = $pdo->prepare(
+                    "DELETE FROM `{$tbl}` WHERE `preference_key` IN ('record_widgets_layout', 'grid_widget_layout')"
+                );
+                $stmt->execute();
+                $purgedCount += $stmt->rowCount();
+                $stmt->closeCursor();
+            } catch (PDOException $e) {
+                if ((string) $e->getCode() !== '42S02') {
+                    $hasFailure = true;
+                    fwrite(STDERR, sprintf("\n[ERROR] Tier %s failed: %s\n", $tier->value, $e->getMessage()));
+                }
+            }
+            unset($pdo);
+        }
+        printf("OK (%d entries removed, %.2fs)\n\n", $purgedCount, microtime(true) - $t0);
+    } catch (Exception $e) {
+        $hasFailure = true;
+        fwrite(STDERR, sprintf("FAILED (%s)\n\n", $e->getMessage()));
+    }
+} else {
+    echo "[3/3] Skipping database user preferences purge (use --all or --user-prefs to include).\n\n";
+}
+
+if ($hasFailure) {
+    fwrite(STDERR, "ERROR: Cache purge completed with failures.\n");
+    exit(1);
+}
+
+echo "SUCCESS: Cache purge completed successfully!\n";
+exit(0);

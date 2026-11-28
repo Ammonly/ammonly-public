@@ -1,0 +1,18 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/wcag/blocks/notifications_bell.twig
+  @description WCAG 2.2 AAA override for `NotificationsBellPluginBlock` (`status` position).
+#}
+<a href="{{ href|e('html_attr') }}"
+   id="btn-topbar-notifications"
+   class="btn wcag-a11y-btn d-inline-flex align-items-center gap-1 position-relative ammonly-plugin-notifications-bell"
+   title="{{ label|e('html_attr') }}"
+   aria-label="{{ label|e('html_attr') }}">
+    <i class="bi bi-bell-fill" aria-hidden="true"></i>
+    <span class="d-none d-md-inline">{{ label }}</span>
+    {% if unread_count > 0 %}
+    <span id="topbar-notifications-badge"
+          class="badge bg-danger text-white rounded-pill ms-1">{{ unread_badge }}</span>
+    {% endif %}
+</a>

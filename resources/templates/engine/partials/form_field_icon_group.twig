@@ -1,0 +1,103 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/form_field_icon_group.twig
+  @description Segmented icon choice picker and stepped range slider for picklist fields (e.g. event_type, priority).
+#}
+{% types {
+    field: 'object',
+    record?: 'iterable',
+    view_mode?: 'string',
+    is_readonly_mode?: 'bool'
+} %}
+{% set current_val = record[field.fieldKey]|default(field.defaultValue|default('')) %}
+
+{% if field.fieldKey == 'event_type' %}
+    {% set options_list = [
+        {
+            'value': 'meeting',
+            'label': 'meeting'|trans('field')|default('Meeting'),
+            'icon': 'bi bi-people',
+            'color': 'primary'
+        },
+        {
+            'value': 'call',
+            'label': 'call'|trans('field')|default('Rozmowa telefoniczna'),
+            'icon': 'bi bi-telephone',
+            'color': 'success'
+        },
+        {
+            'value': 'task',
+            'label': 'task'|trans('field')|default('Zadanie'),
+            'icon': 'bi bi-check2-square',
+            'color': 'warning'
+        },
+        {
+            'value': 'presentation',
+            'label': 'presentation'|trans('field')|default('Prezentacja'),
+            'icon': 'bi bi-easel',
+            'color': 'info'
+        },
+        {
+            'value': 'review',
+            'label': 'review'|trans('field')|default('Review'),
+            'icon': 'bi bi-eye',
+            'color': 'secondary'
+        }
+    ] %}
+{% else %}
+    {% set raw_filter_opts = field.filterOptions|default({}) %}
+    {% set options_list = (raw_filter_opts|keys)|map(optVal => {
+        'value': optVal,
+        'label': trans_option(raw_filter_opts[optVal], optVal)|default(raw_filter_opts[optVal]),
+        'icon': 'bi bi-tag',
+        'color': 'primary'
+    })|values %}
+{% endif %}
+
+{% if view_mode is defined and view_mode == 'detail' %}
+    {% set active_item = null %}
+    {% for item in options_list %}
+        {% if item.value == current_val %}
+            {% set active_item = item %}
+        {% endif %}
+    {% endfor %}
+    <div class="form-control form-control-sm d-flex align-items-center">
+        {% if active_item %}
+            <span class="badge bg-{{ active_item.color }}-subtle text-{{ active_item.color }}-emphasis
+                         border border-{{ active_item.color }}-subtle d-inline-flex align-items-center gap-2">
+                <i class="{{ active_item.icon }} me-1" aria-hidden="true"></i>
+                <span>{{ active_item.label }}</span>
+            </span>
+        {% else %}
+            <span class="text-secondary">{{ current_val|default('-') }}</span>
+        {% endif %}
+    </div>
+{% else %}
+    <div class="form-control form-control-sm d-flex align-items-center p-1 gap-1 flex-nowrap
+                bg-body-tertiary engine-icon-group"
+         id="icon-group-{{ field.fieldKey|e('html_attr') }}">
+        {% for item in options_list %}
+            {% set is_selected = (current_val == item.value or (current_val == '' and loop.first)) %}
+            <button type="button"
+                    class="btn btn-sm engine-icon-choice-btn flex-fill p-0
+                           d-inline-flex align-items-center justify-content-center
+                           {% if is_selected %}btn-{{ item.color }} active text-white{%
+                           else %}btn-ghost-secondary text-body{% endif %}"
+                    data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                    data-value="{{ item.value|e('html_attr') }}"
+                    data-color="{{ item.color|e('html_attr') }}"
+                    title="{{ item.label|e('html_attr') }}"
+                    aria-label="{{ item.label|e('html_attr') }}"
+                    aria-pressed="{{ is_selected ? 'true' : 'false' }}"
+                    {% if is_readonly_mode %}disabled{% endif %}>
+                <i class="{{ item.icon }}" aria-hidden="true"></i>
+            </button>
+        {% endfor %}
+        <input type="hidden"
+               name="{{ field.fieldKey|e('html_attr') }}"
+               id="field-{{ field.fieldKey|e('html_attr') }}"
+               value="{{ current_val|default(options_list[0].value|default(''))|e('html_attr') }}"
+               {% if field.isMandatory and not is_readonly_mode %}required{% endif %}>
+    </div>
+{% endif %}

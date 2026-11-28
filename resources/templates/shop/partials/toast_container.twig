@@ -1,0 +1,55 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/toast_container.twig
+  @description Bottom-right floating toast stack shifted cleanly above the mobile bottom navigation bar on < 992px.
+#}
+{% set base_url = shop_base|default(base_path|default('/shop')) %}
+{% set sso_err_keys = [
+    'session_expired', 'sso_initiation_failed', 'sso_idp_denied',
+    'sso_invalid_callback', 'sso_authentication_failed',
+    'sso_invalid_saml_response', 'sso_saml_validation_failed'
+] %}
+{% set raw_err = error_msg|default('') %}
+{% set resolved_err_toast = (raw_err and raw_err in sso_err_keys) ? (raw_err|trans('auth')) : raw_err %}
+{% set dismiss_lbl = 'auth_toast_dismiss'|trans('shop')|default('Dismiss notification') %}
+{% set initial_toasts = [] %}
+{% if flash_message is defined and flash_message %}
+    {% set initial_toasts = initial_toasts|merge([{'t': flash_type|default('info'), 'm': flash_message}]) %}
+{% endif %}
+{% if resolved_err_toast %}
+    {% set initial_toasts = initial_toasts|merge([{'t': 'danger', 'm': resolved_err_toast}]) %}
+{% endif %}
+{% if info_msg is defined and info_msg %}
+    {% set initial_toasts = initial_toasts|merge([{'t': 'info', 'm': info_msg}]) %}
+{% endif %}
+{% if success_msg is defined and success_msg %}
+    {% set initial_toasts = initial_toasts|merge([{'t': 'success', 'm': success_msg}]) %}
+{% endif %}
+<div id="store-toast-container"
+     class="shop-toast-stack"
+     aria-live="polite"
+     aria-atomic="false"
+     data-cart-url="{{ base_url|e('html_attr') }}/cart"
+     data-added-label="{{ 'added_to_cart_toast'|trans('shop')|default('Added to cart!')|e('html_attr') }}"
+     data-view-cart-label="{{ 'cart'|trans('shop')|default('Cart')|e('html_attr') }}"
+     data-dismiss-label="{{ dismiss_lbl|e('html_attr') }}">
+    {% for item in initial_toasts %}
+        {% set is_err = item.t in ['danger', 'error', 'warning'] %}
+        {% set norm_t = item.t == 'error' ? 'danger' : item.t %}
+        {% set ico = norm_t == 'danger' ? 'bi-exclamation-triangle-fill text-danger'
+            : (norm_t == 'success' ? 'bi-check-circle-fill text-success' : 'bi-info-circle-fill text-info') %}
+        <div class="store-toast store-toast--{{ norm_t|e('html_attr') }}
+                    p-3 d-flex align-items-start justify-content-between gap-3"
+             role="{{ is_err ? 'alert' : 'status' }}">
+            <div class="d-flex align-items-start gap-2 small fw-semibold">
+                <i class="bi {{ ico }} fs-5 flex-shrink-0" aria-hidden="true"></i>
+                <span>{{ item.m }}</span>
+            </div>
+            <button type="button" class="store-toast__close" data-store-toast-dismiss="1"
+                    aria-label="{{ dismiss_lbl|e('html_attr') }}" title="{{ dismiss_lbl|e('html_attr') }}">
+                <i class="bi bi-x-lg" aria-hidden="true"></i>
+            </button>
+        </div>
+    {% endfor %}
+</div>
+<div id="shop-cart-toast-meta" hidden></div>

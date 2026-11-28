@@ -1,0 +1,49 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/blocks/device_mode_switcher.twig
+  @description Overrideable Device Mode Switcher UI plugin template (38px compact pill or labeled form).
+#}
+{% if is_compact_pill %}
+<div class="ammonly-plugin-device-mode ammonly-dock-device-pill"
+     role="radiogroup"
+     aria-label="{{ group_label|e('html_attr') }}">
+    {% for mode in modes %}
+    <input type="radio"
+           class="btn-check"
+           name="ui_mode"
+           form="login-form"
+           id="{{ mode.id|e('html_attr') }}"
+           value="{{ mode.val|e('html_attr') }}"
+           autocomplete="off"{% if mode.checked %} checked{% endif %}>
+    <label class="ammonly-device-opt{{ mode.checked ? ' is-active' : '' }}"
+           for="{{ mode.id|e('html_attr') }}"
+           title="{{ mode.label|e('html_attr') }}"
+           aria-label="{{ mode.label|e('html_attr') }}">
+        <i class="bi {{ mode.icon|e('html_attr') }}" aria-hidden="true"></i>
+    </label>
+    {% endfor %}
+</div>
+{% else %}
+<div class="ammonly-plugin-device-mode">
+    <span class="form-label small fw-semibold mb-1 d-block">{{ group_label }}</span>
+    <div class="auth-ui-mode-bar" role="radiogroup" aria-label="{{ group_label|e('html_attr') }}">
+        {% for mode in modes %}
+        <input type="radio"
+               class="btn-check"
+               name="ui_mode"
+               form="login-form"
+               id="{{ mode.id|e('html_attr') }}"
+               value="{{ mode.val|e('html_attr') }}"
+               autocomplete="off"{% if mode.checked %} checked{% endif %}>
+        <label class="auth-ui-mode-btn"
+               for="{{ mode.id|e('html_attr') }}"
+               title="{{ mode.label|e('html_attr') }}"
+               aria-label="{{ mode.label|e('html_attr') }}">
+            <i class="bi {{ mode.icon|e('html_attr') }}" aria-hidden="true"></i>
+            <span>{{ mode.label }}</span>
+        </label>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}

@@ -1,0 +1,102 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file webmail-relations.css
+ * @description Modern contextual CRM relations bar with polymorphic search fields for Webmail.
+ * @module WebmailStyles/Relations
+ */
+
+.webmail-relations-bar {
+    background-color: var(--tblr-bg-surface-secondary, #f8fafc);
+    border-color: var(--tblr-border-color, #e2e8f0);
+    transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+[data-bs-theme="dark"] .webmail-relations-bar,
+.theme-dark .webmail-relations-bar {
+    background-color: #1a2234;
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+.webmail-rel-group {
+    position: relative;
+    border-radius: 0.375rem;
+}
+
+.webmail-rel-group .input-group-text,
+.webmail-rel-group .btn-outline-secondary {
+    border-color: var(--tblr-border-color, #cbd5e1);
+    color: var(--tblr-body-color, #1e293b);
+}
+
+[data-bs-theme="dark"] .webmail-rel-group .btn-outline-secondary,
+.theme-dark .webmail-rel-group .btn-outline-secondary {
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #e2e8f0;
+    background-color: #1e293b;
+}
+
+.webmail-rel-group .form-control:focus {
+    border-color: var(--tblr-primary, #206bc4);
+    box-shadow: 0 0 0 0.2rem rgba(32, 107, 196, 0.15);
+}
+
+.webmail-rel-linked-box {
+    background-color: var(--tblr-bg-surface, #ffffff);
+    border: 1px solid var(--tblr-border-color, #cbd5e1);
+    font-size: 0.8125rem;
+    min-height: 31px;
+}
+
+[data-bs-theme="dark"] .webmail-rel-linked-box,
+.theme-dark .webmail-rel-linked-box {
+    background-color: #0f172a;
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #f1f5f9;
+}
+
+.webmail-rel-linked-box a {
+    color: var(--tblr-primary, #206bc4);
+    transition: color 0.15s ease;
+}
+
+[data-bs-theme="dark"] .webmail-rel-linked-box a,
+.theme-dark .webmail-rel-linked-box a {
+    color: #70a6ff;
+}
+
+.webmail-rel-unlink-btn {
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+}
+
+.webmail-rel-picker-btn {
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+}
+
+.webmail-rel-results-dropdown {
+    top: calc(100% + 2px);
+    left: 0;
+    right: 0;
+    z-index: 1060;
+    max-height: 250px;
+    overflow-y: auto;
+    background-color: var(--tblr-bg-surface, #ffffff);
+    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+}
+
+[data-bs-theme="dark"] .webmail-rel-results-dropdown,
+.theme-dark .webmail-rel-results-dropdown {
+    background-color: #1e293b;
+    border-color: rgba(255, 255, 255, 0.15);
+}
+
+.webmail-rel-type-menu {
+    min-width: 150px;
+    z-index: 1065;
+}

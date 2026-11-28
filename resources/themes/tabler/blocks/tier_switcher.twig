@@ -1,0 +1,27 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/blocks/tier_switcher.twig
+  @description Overrideable Panel Tier Context Switcher UI plugin template (`sidebar-bottom` position).
+#}
+{% if app_profile|default('panel') == 'panel' %}
+    {% set current_tier = admin_active_tier() %}
+    {% set all_tiers = admin_all_tiers() %}
+    <div class="sidebar-tier-switcher-wrap d-flex align-items-center gap-2 min-w-0 ammonly-plugin-tier-switcher">
+        <i class="{{ current_tier.iconClass()|e('html_attr') }} text-secondary flex-shrink-0 sidebar-tier-icon"
+           aria-hidden="true"></i>
+        <select id="sidebar-tier-switcher"
+                class="form-select form-select-sm sidebar-tier-select min-w-0"
+                data-action="switch-admin-tier"
+                title="{{ ('users_tier_scope'|trans('app')|default('Tier'))|e('html_attr') }}"
+                aria-label="{{ ('users_tier_scope'|trans('app')|default('Tier'))|e('html_attr') }}">
+            {% for tier in all_tiers %}
+            <option value="{{ tier.value|e('html_attr') }}"
+                    data-tier-url="{{ admin_tier_url(tier)|e('html_attr') }}"
+                    {% if tier == current_tier %}selected{% endif %}>
+                {{ ('tier_' ~ tier.value)|trans('app')|default(tier.displayName()) }}
+            </option>
+            {% endfor %}
+        </select>
+    </div>
+{% endif %}

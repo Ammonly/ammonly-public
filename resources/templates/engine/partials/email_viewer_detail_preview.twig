@@ -1,0 +1,374 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/email_viewer_detail_preview.twig
+  @description Isolated email reading viewer with sandboxed iframe and centered raw source modal.
+  @var FieldMetadata field   Active field definition.
+  @var array         record  Current email record payload.
+  @var int|string    record_id Record primary key ID.
+  @var ModuleMetadata module Active module definition.
+#}
+{% set email_id = record_id|default(record.id|default('new')) %}
+{% set email_subject = record.subject|default('(No subject)'|trans) %}
+{% set email_from_name = record.from_name|default(record.from_email|default('Sender')) %}
+{% set email_from_email = record.from_email|default('') %}
+{% set email_to = record.to_email|default('') %}
+{% set email_date = record.received_at|default(record.created_at|default('')) %}
+{% set email_msg_id = record.message_id|default('') %}
+{% set email_direction = record.direction|default('inbound') %}
+{% set email_status = record.email_status|default('received') %}
+{% set email_html = record[field.fieldKey]|default(record.body_html|default('')) %}
+{% set email_text = record.body_text|default('') %}
+
+<section class="email-viewer-preview-card card border border-secondary-subtle shadow-sm rounded mb-3 overflow-hidden"
+         id="email-viewer-preview-{{ email_id }}"
+         aria-labelledby="email-viewer-preview-title-{{ email_id }}">
+
+    {# 1. Email Reading Header #}
+    <header class="card-header email-viewer-preview-card__header border-bottom py-2.5 px-3 d-flex flex-column gap-2">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+            <div class="d-flex align-items-center gap-2.5 min-w-0">
+                <span class="avatar avatar-md rounded-circle email-viewer-preview-card__avatar flex-shrink-0"
+                      aria-hidden="true">
+                    {{ email_from_name ? email_from_name|slice(0, 2)|upper :
+                       (email_from_email ? email_from_email|slice(0, 2)|upper : 'EM') }}
+                </span>
+                <div class="min-w-0">
+                    <h3 class="card-title h5 mb-0 text-truncate text-body fw-bold email-viewer-preview-card__title"
+                        id="email-viewer-preview-title-{{ email_id }}"
+                        title="{{ email_subject|e('html_attr') }}">
+                        {{ email_subject|e('html') }}
+                    </h3>
+                    <div class="text-secondary small text-truncate d-flex align-items-center gap-1 flex-wrap">
+                        <span>{{ 'from'|trans('app')|default('From') }}:
+                            <strong class="text-body">{{ email_from_name|e('html') }}</strong>
+                        </span>
+                        {% if email_from_email %}
+                            <span class="text-body-secondary">&lt;{{ email_from_email|e('html') }}&gt;</span>
+                            <button type="button"
+                                    class="btn btn-icon btn-ghost-secondary btn-sm p-0 ms-1 btn-copy-email-address"
+                                    data-email="{{ email_from_email|e('html_attr') }}"
+                                    title="{{ 'copy_email_address'|trans('app')|default('Copy email address') }}"
+                                    aria-label="{{ 'copy_email_address'|trans('app')|default('Copy email address') }}">
+                                <i class="bi bi-copy fs-6" aria-hidden="true"></i>
+                            </button>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            {# Action Buttons, Badges & Toolbar #}
+            <div class="d-flex align-items-center gap-2 flex-wrap ms-auto">
+                {% if email_direction == 'inbound' %}
+                    <span class="badge bg-success-lt border border-success-subtle py-1 px-2 d-inline-flex
+                                 align-items-center gap-1">
+                        <i class="bi bi-arrow-down-left" aria-hidden="true"></i>
+                        <span>{{ 'incoming'|trans('app')|default('Incoming') }}</span>
+                    </span>
+                {% else %}
+                    <span class="badge bg-primary-lt border border-primary-subtle py-1 px-2 d-inline-flex
+                                 align-items-center gap-1">
+                        <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
+                        <span>{{ 'outgoing'|trans('app')|default('Outgoing') }}</span>
+                    </span>
+                {% endif %}
+
+                {# Expand/Collapse View Toggle Button #}
+                <button type="button"
+                        class="btn btn-icon btn-sm btn-ghost-secondary btn-email-expand-preview"
+                        id="btn-expand-preview-{{ email_id }}"
+                        title="{{ 'toggle_expand'|trans('app')|default('Toggle expand/collapse') }}"
+                        aria-label="{{ 'toggle_expand'|trans('app')|default('Toggle expand/collapse') }}">
+                    <i class="bi bi-arrows-fullscreen fs-5 text-secondary" aria-hidden="true"></i>
+                </button>
+
+                {# Print Email Button #}
+                <button type="button"
+                        class="btn btn-icon btn-sm btn-ghost-secondary btn-email-print"
+                        id="btn-print-preview-{{ email_id }}"
+                        title="{{ 'print'|trans('app')|default('Print') }}"
+                        aria-label="{{ 'print'|trans('app')|default('Print') }}">
+                    <i class="bi bi-printer fs-5 text-secondary" aria-hidden="true"></i>
+                </button>
+
+                {# Centered Raw Source Modal Trigger Button #}
+                <button type="button"
+                        class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1.5 shadow-sm
+                               btn-email-raw-source-trigger"
+                        id="btn-open-raw-source-{{ email_id }}"
+                        data-bs-toggle="modal"
+                        data-bs-target="#modal-email-raw-source-{{ email_id }}"
+                        title="{{ 'original_message'|trans('app')|default('Original message') }}"
+                        aria-label="{{ 'original_message'|trans('app')|default('Original message') }}">
+                    <i class="bi bi-file-earmark-code fs-5 text-primary" aria-hidden="true"></i>
+                    <span class="fw-semibold">
+                        {{ 'original_message'|trans('app')|default('Original message') }}
+                    </span>
+                </button>
+            </div>
+        </div>
+
+        {# Row 2: Secondary Recipients & Metadata Bar #}
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 pt-1 border-top
+                    border-secondary-subtle small text-secondary">
+            <div class="d-flex align-items-center flex-wrap gap-3">
+                {% if email_to %}
+                    <div>
+                        <span class="text-body-secondary">{{ 'to'|trans('app')|default('To') }}:</span>
+                        <span class="text-body fw-medium ms-1">{{ email_to|e('html') }}</span>
+                    </div>
+                {% endif %}
+                {% if record.reply_to %}
+                    <div>
+                        <span class="text-body-secondary">{{ 'reply_to'|trans('app')|default('Reply to') }}:</span>
+                        <span class="text-body ms-1">{{ record.reply_to|e('html') }}</span>
+                    </div>
+                {% endif %}
+            </div>
+            {% if email_date %}
+                <div class="text-nowrap ms-auto" title="{{ 'date'|trans('app')|default('Date') }}">
+                    <i class="bi bi-clock me-1" aria-hidden="true"></i>
+                    <span>{{ email_date|e('html') }}</span>
+                </div>
+            {% endif %}
+        </div>
+    </header>
+
+    {# 2. Sandboxed Isolated Message Body Container #}
+    <div class="card-body p-0 bg-body position-relative d-flex flex-column email-viewer-preview-card__body"
+         id="email-viewer-body-container-{{ email_id }}">
+        {% if email_html %}
+            {% set allowRemoteImages = allow_images|default(false) %}
+            {% set imgAndMediaCsp = allowRemoteImages
+                ? "img-src https: http: data: cid:; media-src https: http: data:; "
+                : "img-src data: cid:; media-src 'none'; " %}
+            {% set cspPolicy = "default-src 'none'; style-src 'unsafe-inline' http: https:; "
+                ~ imgAndMediaCsp ~ "font-src data: http: https:; "
+                ~ "script-src 'none'; object-src 'none'; frame-src 'none'; "
+                ~ "base-uri 'none'; form-action 'none';" %}
+            {% set iframeSrcdoc %}
+                <!DOCTYPE html>
+                <html lang="en" dir="auto" data-theme="light">
+                <head>
+                    <meta charset="utf-8">
+                    <meta name="viewport" content="width=device-width, initial-scale=1">
+                    <title>{{ email_subject|e('html') }}</title>
+                    <meta http-equiv="Content-Security-Policy" content="{{ cspPolicy|e('html_attr') }}">
+                    <base target="_blank" rel="noopener noreferrer">
+                    <meta name="referrer" content="no-referrer">
+                    <link rel="stylesheet" href="{{ base_path|default('') }}/assets/fonts/roboto/roboto.css">
+                    <link rel="stylesheet" href="{{ base_path|default('') }}/assets/css/webmail-iframe.css">
+                </head>
+                <body class="email-viewer-body p-3">{{ email_html|raw }}</body>
+                </html>
+            {% endset %}
+            <iframe id="email-viewer-iframe-{{ email_id }}"
+                    class="w-100 border-0 email-viewer-body-iframe d-block"
+                    sandbox="allow-popups"
+                    srcdoc="{{ iframeSrcdoc|e('html_attr') }}"
+                    title="{{ 'email_content'|trans('app')|default('Email message content') }} #{{ email_id }}">
+            </iframe>
+        {% else %}
+            <div class="p-4 bg-body-tertiary">
+                <pre class="m-0 text-wrap font-monospace small text-body">{{
+                    email_text|default('no_content'|trans('app')|default('No content'))|e('html')
+                }}</pre>
+            </div>
+        {% endif %}
+    </div>
+
+    {# 3. Footer Bar with Quick Attachment Info or Status #}
+    {% if record.has_attachments %}
+        <footer class="card-footer bg-body-tertiary py-2 px-3 border-top d-flex align-items-center gap-2 small">
+            <i class="bi bi-paperclip fs-5 text-secondary" aria-hidden="true"></i>
+            <span class="fw-semibold">
+                {{ 'message_has_attachments'|trans('app')|default('Message contains attachments') }}
+            </span>
+        </footer>
+    {% endif %}
+</section>
+
+{# 4. Centered Modal Dialog with Original Raw Message #}
+<div class="modal fade"
+     id="modal-email-raw-source-{{ email_id }}"
+     tabindex="-1"
+     aria-labelledby="modal-raw-source-title-{{ email_id }}"
+     aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
+        <div class="modal-content shadow-lg border border-secondary-subtle">
+            <div class="modal-header py-3 px-4 bg-body-tertiary border-bottom d-flex
+                        align-items-center justify-content-between">
+                <div class="d-flex align-items-center gap-2.5">
+                    <i class="bi bi-file-earmark-code fs-2 text-primary" aria-hidden="true"></i>
+                    <div>
+                        <h4 class="modal-title fs-4 fw-bold mb-0 text-body"
+                            id="modal-raw-source-title-{{ email_id }}">
+                            {{ 'original_message_source'|trans('app')|default('Original Message Source') }}
+                            #{{ email_id }}
+                        </h4>
+                        <div class="text-secondary small mt-0.5">
+                            {{ 'subject'|trans('app')|default('Subject') }}:
+                            <strong>{{ email_subject|e('html') }}</strong> &bull;
+                            ID: <code>{{ email_id }}</code>
+                            {% if email_msg_id %}
+                                &bull; RFC Message-ID: <code class="extra-small">{{ email_msg_id|e('html') }}</code>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+
+            <div class="modal-body p-4 bg-body">
+                {# Navigation Tabs for Raw Source Views #}
+                <ul class="nav nav-tabs mb-3" id="raw-tabs-{{ email_id }}" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active fw-semibold d-inline-flex align-items-center gap-1.5"
+                                id="tab-html-{{ email_id }}"
+                                data-bs-toggle="tab"
+                                data-bs-target="#pane-html-{{ email_id }}"
+                                type="button"
+                                role="tab"
+                                aria-controls="pane-html-{{ email_id }}"
+                                aria-selected="true">
+                            <i class="bi bi-code-slash text-primary" aria-hidden="true"></i>
+                            <span>{{ 'html_source'|trans('app')|default('HTML Source Code') }}</span>
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link fw-semibold d-inline-flex align-items-center gap-1.5"
+                                id="tab-mime-{{ email_id }}"
+                                data-bs-toggle="tab"
+                                data-bs-target="#pane-mime-{{ email_id }}"
+                                type="button"
+                                role="tab"
+                                aria-controls="pane-mime-{{ email_id }}"
+                                aria-selected="false">
+                            <i class="bi bi-envelope-paper text-info" aria-hidden="true"></i>
+                            <span>{{ 'mime_headers'|trans('app')|default('MIME & RFC 822 Headers') }}</span>
+                        </button>
+                    </li>
+                    {% if email_text %}
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link fw-semibold d-inline-flex align-items-center gap-1.5"
+                                    id="tab-text-{{ email_id }}"
+                                    data-bs-toggle="tab"
+                                    data-bs-target="#pane-text-{{ email_id }}"
+                                    type="button"
+                                    role="tab"
+                                    aria-controls="pane-text-{{ email_id }}"
+                                    aria-selected="false">
+                                <i class="bi bi-fonts text-secondary" aria-hidden="true"></i>
+                                <span>{{ 'plain_text_content'|trans('app')|default('Plain Text Content') }}</span>
+                            </button>
+                        </li>
+                    {% endif %}
+                </ul>
+
+                {# Tab Contents #}
+                <div class="tab-content" id="raw-content-{{ email_id }}">
+                    {# 1. HTML Source Tab #}
+                    <div class="tab-pane fade show active" id="pane-html-{{ email_id }}" role="tabpanel"
+                         aria-labelledby="tab-html-{{ email_id }}">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="text-secondary small">
+                                {{ 'html_source_desc'|trans('app')|default(
+                                    'Below is the complete, original HTML source code of the message:'
+                                ) }}
+                            </span>
+                            <button type="button"
+                                    class="btn btn-sm btn-ghost-secondary btn-copy-raw-text"
+                                    data-clipboard-target="#code-html-{{ email_id }}"
+                                    title="{{ 'copy_to_clipboard'|trans('app')|default('Copy to clipboard') }}">
+                                <i class="bi bi-clipboard me-1" aria-hidden="true"></i>
+                                <span>{{ 'copy_to_clipboard'|trans('app')|default('Copy to clipboard') }}</span>
+                            </button>
+                        </div>
+                        <pre class="p-3 border rounded font-monospace small mb-0
+                                    overflow-auto email-viewer-code-preview"><code id="code-html-{{ email_id }}">{{
+                            email_html|e('html')
+                        }}</code></pre>
+                    </div>
+
+                    {# 2. MIME / RFC 822 Headers Tab #}
+                    <div class="tab-pane fade" id="pane-mime-{{ email_id }}" role="tabpanel"
+                         aria-labelledby="tab-mime-{{ email_id }}">
+                        {% set mimeFrom = email_from_name
+                            ? ('"' ~ email_from_name ~ '" <' ~ email_from_email ~ '>')
+                            : email_from_email %}
+                        {% set mimeMsgId = email_msg_id
+                            ? email_msg_id
+                            : ('<msg-' ~ email_id ~ '@localhost.invalid>') %}
+                        {% set mimeHeaders = 'From: ' ~ mimeFrom ~ "\n"
+                            ~ 'To: ' ~ email_to ~ "\n"
+                            ~ 'Subject: ' ~ email_subject ~ "\n"
+                            ~ 'Date: ' ~ email_date ~ "\n"
+                            ~ 'Message-ID: ' ~ mimeMsgId ~ "\n"
+                            ~ (record.reply_to ? ('Reply-To: ' ~ record.reply_to ~ "\n") : '')
+                            ~ (record.in_reply_to ? ('In-Reply-To: ' ~ record.in_reply_to ~ "\n") : '')
+                            ~ "MIME-Version: 1.0\n"
+                            ~ "Content-Type: text/html; charset=UTF-8\n"
+                            ~ "Content-Transfer-Encoding: 8bit\n\n"
+                            ~ email_html %}
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="text-secondary small">
+                                {{ 'mime_headers_desc'|trans('app')|default(
+                                    'Full headers and MIME structure of the email message (RFC 822):'
+                                ) }}
+                            </span>
+                            <button type="button"
+                                    class="btn btn-sm btn-ghost-secondary btn-copy-raw-text"
+                                    data-clipboard-target="#code-mime-{{ email_id }}"
+                                    title="{{ 'copy_to_clipboard'|trans('app')|default('Copy to clipboard') }}">
+                                <i class="bi bi-clipboard me-1" aria-hidden="true"></i>
+                                <span>{{ 'copy_to_clipboard'|trans('app')|default('Copy to clipboard') }}</span>
+                            </button>
+                        </div>
+                        <pre class="p-3 border rounded font-monospace small mb-0
+                                    overflow-auto email-viewer-code-preview"><code id="code-mime-{{ email_id }}">{{
+                            mimeHeaders|trim|e('html')
+                        }}</code></pre>
+                    </div>
+
+                    {# 3. Plain Text Tab #}
+                    {% if email_text %}
+                        <div class="tab-pane fade" id="pane-text-{{ email_id }}" role="tabpanel"
+                             aria-labelledby="tab-text-{{ email_id }}">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="text-secondary small">
+                                    {{ 'plain_text_desc'|trans('app')|default(
+                                        'Original message content in plain text format:'
+                                    ) }}
+                                </span>
+                                <button type="button"
+                                        class="btn btn-sm btn-ghost-secondary btn-copy-raw-text"
+                                        data-clipboard-target="#code-text-{{ email_id }}"
+                                        title="{{ 'copy_to_clipboard'|trans('app')|default('Copy to clipboard') }}">
+                                    <i class="bi bi-clipboard me-1" aria-hidden="true"></i>
+                                    <span>{{ 'copy_to_clipboard'|trans('app')|default('Copy to clipboard') }}</span>
+                                </button>
+                            </div>
+                            <pre class="p-3 border rounded font-monospace small mb-0
+                                        overflow-auto email-viewer-code-preview"><code id="code-text-{{ email_id }}">{{
+                                email_text|e('html')
+                            }}</code></pre>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="modal-footer bg-body-tertiary border-top py-2.5 px-4 d-flex
+                        justify-content-between align-items-center">
+                <button type="button"
+                        class="btn btn-sm btn-outline-primary btn-copy-raw-text"
+                        data-clipboard-target="#code-html-{{ email_id }}">
+                    <i class="bi bi-clipboard me-1" aria-hidden="true"></i>
+                    {{ 'copy_to_clipboard'|trans('app')|default('Copy to clipboard') }}
+                </button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                    {{ 'close'|trans('app')|default('Close') }}
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

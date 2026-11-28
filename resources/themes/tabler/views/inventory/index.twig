@@ -1,0 +1,74 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/inventory/index.twig
+  @description Dynamic Inventory Fields Management main view with HTMX live interaction.
+#}
+{% extends "layouts/admin_main.twig" %}
+
+{% block workspace_breadcrumbs %}{% endblock %}
+
+{% block content %}
+<div class="page-header d-print-none mb-3">
+    <div class="w-100">
+        <div class="row g-2 align-items-center">
+            <div class="col">
+                <nav aria-label="breadcrumb">
+                    <ol class="breadcrumb">
+                        <li class="breadcrumb-item">
+                            <a href="{{ base_path|default('') }}/dashboard">
+                                {{- 'dashboard'|trans('app')|default('Home') -}}
+                            </a>
+                        </li>
+                        <li class="breadcrumb-item text-secondary">
+                            <span>{{ 'settings'|trans('app')|default('Settings') }}</span>
+                        </li>
+                        <li class="breadcrumb-item">
+                            <a href="{{ base_path|default('') }}/{{ module.name|lower }}">
+                                {{- module.label|e('html') -}}
+                            </a>
+                        </li>
+                        <li class="breadcrumb-item active" aria-current="page">
+                            {{ 'Inventory Fields'|trans('inventory')|default('Inventory Fields') }}
+                        </li>
+                    </ol>
+                </nav>
+                <h1 class="page-title text-truncate">
+                    <i class="bi bi-table me-2 text-primary"></i>
+                    {{ page_title|default('Dynamic Inventory Fields') }}
+                </h1>
+                <p class="text-body-secondary mb-0 small">
+                    {{ 'Configure columns, tax visibility, and custom fields for line items table'|trans('inventory') }}
+                </p>
+            </div>
+            <div class="col-auto ms-auto d-print-none">
+                <div class="btn-list">
+                    <button type="button" class="btn btn-primary"
+                            hx-get="{{ base_path|default('') }}/htmx/inventory-fields/{{ module.id }}/modal"
+                            hx-target="#inventory-modal-container"
+                            hx-swap="innerHTML">
+                        <i class="bi bi-plus-lg me-1"></i>
+                        {{ 'Add Inventory Field'|trans('inventory')|default('Add Inventory Field') }}
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="w-100">
+    <div class="card w-100">
+        <div class="card-header border-bottom">
+            <h3 class="card-title">
+                <i class="bi bi-layout-text-window-reverse me-2"></i>
+                {{ 'Line Items Columns & Calculations'|trans('inventory') }}
+            </h3>
+        </div>
+        <div class="card-body p-0" id="inventory-fields-table-container">
+            {% include "inventory/partials/fields_table.twig" with { 'module': module, 'fields': fields } %}
+        </div>
+    </div>
+</div>
+
+<div id="inventory-modal-container"></div>
+{% endblock %}

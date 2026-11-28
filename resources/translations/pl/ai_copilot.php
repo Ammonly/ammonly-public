@@ -1,0 +1,65 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+return [
+    'launcher_label'            => 'Asystent AI',
+    'drawer_title'              => 'Asystent AI',
+    'assistant_select_label'    => 'Użytkownik AI',
+    'thread_select_label'       => 'Konwersacja',
+    'new_thread'                => 'Nowa rozmowa',
+    'archive_thread'            => 'Archiwizuj rozmowę',
+    'auto_read_replies'         => 'Czytaj odpowiedzi automatycznie',
+    'voice_input_toggle'        => 'Dyktuj głosowo',
+    'read_aloud'                => 'Przeczytaj na głos',
+    'voice_listening'           => 'Słucham...',
+    'voice_transcribing'        => 'Rozpoznawanie mowy...',
+    'voice_mic_denied'          => 'Brak dostępu do mikrofonu.',
+    'voice_unsupported'         => 'Wprowadzanie głosowe nie jest wspierane w tej przeglądarce.',
+    'voice_failed'              => 'Nie udało się rozpoznać mowy.',
+    'prompt_label'              => 'Zadaj pytanie lub opisz zmianę',
+    'prompt_placeholder'        => 'Zapytaj o dane, podyktuj głosowo lub zleć otwarcie formularza...',
+    'send_button'               => 'Wyślij',
+    'close_drawer'              => 'Zamknij Asystenta AI',
+    'page_context_prefix'       => 'Kontekst:',
+    'open_form_prefix'          => 'Otwarty formularz:',
+    'webclip_prefix'            => 'Wycinek WWW:',
+    'detach_context'            => 'Odepnij kontekst strony',
+    'detach_webclip'            => 'Odepnij wycinek WWW',
+    'webclip_default_prompt'    => 'Przeanalizuj załączony wycinek strony i przygotuj odpowiedni formularz rekordu.',
+    'empty_state_hint'          => 'Zapytania odczytujące wykonują się od razu. Formularze i zmiany '
+        . 'w słownikach otwierają się w oknie do Twojej akceptacji.',
+    'proposal_summary_fallback' => 'Sprawdź podsumowanie zmiany przed zatwierdzeniem:',
+    'approve_change'            => 'Zatwierdź i wykonaj',
+    'confirm_final'             => 'Potwierdź ostateczne wykonanie',
+    'reject_change'             => 'Anuluj',
+    'double_confirm_prompt'     => 'Operacja podwyższonego ryzyka: kliknij ponownie, aby ostatecznie wykonać.',
+    'proposal_executed'         => 'Zatwierdzono i wykonano.',
+    'proposal_rejected'         => 'Propozycja anulowana.',
+    'request_failed'            => 'Asystent AI nie mógł przetworzyć żądania.',
+    'ai_form_banner'            => 'Wypełniono przez Asystenta AI — sprawdź dane i kliknij Zapisz, aby zatwierdzić.',
+    'ai_picklist_banner'        => 'Sprawdź nową pozycję słownika poniżej i kliknij '
+        . 'Dodaj do słownika, aby zatwierdzić.',
+    'dictionary_modal_title'    => 'Słownik:',
+    'existing_values'           => 'Obecne wartości w słowniku',
+    'value_label_field'         => 'Nazwa wyświetlana (etykieta)',
+    'value_key_field'           => 'Klucz systemowy (slug)',
+    'badge_color_field'         => 'Kolor oznaczenia',
+    'add_to_dictionary'         => 'Dodaj do słownika',
+    'label_required'            => 'Nazwa wyświetlana jest wymagana.',
+    'record_saved_confirm'      => 'Zapisano i zatwierdzono:',
+    'picklist_saved_confirm'    => 'Dodano wartość do słownika:',
+    'open_window_btn'           => 'Otwórz okno',
+    'open_workspace_window'     => 'Otwórz okno akcji',
+    'open_view'                 => 'Otwórz widok',
+    'open_record'               => 'Otwórz rekord',
+    'switch_tier_btn'           => 'Przełącz warstwę',
+    'btn_test_ai_connection'    => 'Testuj AI i modele',
+    'btn_provision_ai_user'     => 'Dodaj / powiąż użytkownika AI',
+    'btn_edit_ai_schema'        => 'Schemat AI i blokady',
+    'btn_view_log_payload'      => 'Podgląd pełnej rozmowy',
+];

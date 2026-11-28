@@ -1,0 +1,290 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\Map\Application\Service;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Access\Infrastructure\Repository\SqlAccessRepository;
+use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
+use App\Core\Engine\Application\Security\PermissionContextFactory;
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Model\ModuleMetadata;
+use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Map\Domain\Repository\MapRecordRepositoryInterface;
+use App\Modules\Map\Infrastructure\Repository\SqlMapRecordRepository;
+use App\Modules\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository;
+use PDO;
+use Psr\Http\Message\ServerRequestInterface;
+use Yiisoft\Session\SessionInterface;
+
+/**
+ * Shared fail-close CBAC, tier-isolated table resolution, Helpdesk company isolation,
+ * and record ownership scope helper for Map queries and HTMX views.
+ */
+final class MapAccessGuardHelper
+{
+    private const string DENY_CLAUSE = ' AND 1 = 0';
+    public static function resolveGuard(?PermissionGuard $guard, mixed $db = null): ?PermissionGuard
+    {
+        if ($guard !== null) {
+            return $guard;
+        }
+        if ($db instanceof PDO) {
+            return new PermissionGuard(
+                new SqlAccessRepository($db),
+                new SqlProfilePermissionRepository($db)
+            );
+        }
+
+        return null;
+    }
+
+    public static function createContextFromStorage(
+        ServerRequestInterface $request,
+        ?SessionInterface $session,
+        mixed $db = null
+    ): PermissionContext {
+        $pdo = $db instanceof PDO ? $db : null;
+
+        return (new PermissionContextFactory($session, $pdo))->createFromRequest($request);
+    }
+
+    public static function requiresAuthenticatedContext(MapRecordRepositoryInterface $repository): bool
+    {
+        return $repository instanceof SqlMapRecordRepository;
+    }
+
+    public static function isAuthLogAllowed(?PermissionContext $context, ?PermissionGuard $guard): bool
+    {
+        if ($context === null || !$context->isAuthenticated() || $guard === null) {
+            return false;
+        }
+
+        return $context->actorTierId === AppTier::Panel->tierId()
+            && $guard->canView($context, 'logs_auth', 'logs_auth');
+    }
+
+    public static function canViewModule(
+        ?PermissionGuard $guard,
+        ?PermissionContext $context,
+        string $module
+    ): bool {
+        if ($context === null || !$context->isAuthenticated() || $guard === null) {
+            return false;
+        }
+        $canonical = self::normalizeModuleName($module);
+
+        return $guard->canView($context, $module, $module)
+            || ($canonical !== $module && $guard->canView($context, $canonical, $canonical));
+    }
+
+    /** @param array<string, mixed> $row */
+    public static function isRowAuthorized(
+        array $row,
+        string $module,
+        ?PermissionContext $context,
+        ?PermissionGuard $guard
+    ): bool {
+        if (
+            $context === null
+            || !$context->isAuthenticated()
+            || $guard === null
+            || (isset($row['special_access']) && (int) $row['special_access'] !== 1)
+        ) {
+            return false;
+        }
+        if (
+            $context->actorTierId === AppTier::Helpdesk->tierId()
+            && !$guard->canTool($context, 'global_record_scope')
+        ) {
+            $actorCompany = $context->actorCompanyId ?? 0;
+            $rowCompany = $module === 'companies'
+                ? (int) ($row['id'] ?? 0)
+                : (int) ($row['company_id'] ?? 0);
+            if ($actorCompany <= 0 || $rowCompany !== $actorCompany) {
+                return false;
+            }
+        }
+
+        return $guard->canRecord($context, $row + ['module_name' => $module], 'read');
+    }
+
+    public static function normalizeModuleName(string $module): string
+    {
+        return $module === 'system_structure' ? 'structure' : $module;
+    }
+
+    public static function resolveSpatialTable(string $module, ?PermissionContext $context = null): ?string
+    {
+        if ($context === null || !$context->isAuthenticated()) {
+            return null;
+        }
+        $tier = AppTier::tryFromTierId($context->actorTierId);
+        if ($tier === null) {
+            return null;
+        }
+
+        return match ($tier) {
+            AppTier::Panel => match ($module) {
+                'structure' => 'p_mod_structure_records',
+                default     => null,
+            },
+            AppTier::Helpdesk => match ($module) {
+                'companies' => 'h_mod_companies_records',
+                'contacts'  => 'h_mod_contacts_records',
+                default     => null,
+            },
+            AppTier::Crm => match ($module) {
+                'companies' => 'c_mod_companies_records',
+                'partners'  => 'c_mod_partners_records',
+                'contacts'  => 'c_mod_contacts_records',
+                'leads'     => 'c_mod_leads_records',
+                'structure' => 'c_mod_structure_records',
+                default     => null,
+            },
+            AppTier::Shop => null,
+        };
+    }
+
+    public static function hasColumn(?PDO $pdo, string $table, string $column): bool
+    {
+        if ($pdo === null) {
+            return false;
+        }
+        $cols = SqlTableSchemaHelper::getTableColumns($pdo, $table);
+
+        return $cols === [] || isset($cols[$column]);
+    }
+
+    /** @return array{inner: string, sub: string} */
+    public static function resolveExtraOwnershipSelect(?PDO $pdo, string $table, bool $enabled): array
+    {
+        if (!$enabled || $pdo === null) {
+            return ['inner' => '', 'sub' => ''];
+        }
+        $cols = SqlTableSchemaHelper::getTableColumns($pdo, $table);
+        $inner = [];
+        $sub = [];
+        foreach (['owner', 'co_owners', 'company_id', 'special_access'] as $col) {
+            if (isset($cols[$col])) {
+                $inner[] = "`r`.`{$col}`";
+                $sub[] = "sub.{$col}";
+            }
+        }
+
+        return [
+            'inner' => $inner !== [] ? ', ' . implode(', ', $inner) : '',
+            'sub'   => $sub !== [] ? ', ' . implode(', ', $sub) : '',
+        ];
+    }
+
+    /** @param array<string, mixed> $params */
+    public static function buildRecordScopeSql(
+        ?PDO $pdo,
+        SecurityFilterClauseBuilder $securityFilterBuilder,
+        string $table,
+        string $module,
+        ?PermissionContext $context,
+        ?PermissionGuard $guard,
+        array &$params
+    ): string {
+        if ($context === null || !$context->isAuthenticated() || $guard === null || $pdo === null) {
+            return self::DENY_CLAUSE;
+        }
+
+        $clauses = [];
+        $hdClause = self::resolveHelpdeskCompanyClause($pdo, $table, $module, $context, $guard, $params);
+        if ($hdClause === self::DENY_CLAUSE) {
+            return self::DENY_CLAUSE;
+        }
+        if ($hdClause !== null) {
+            $clauses[] = $hdClause;
+        }
+
+        $ownerClause = self::resolveOwnerScopeClause(
+            $pdo,
+            $securityFilterBuilder,
+            $table,
+            $module,
+            $context,
+            $guard,
+            $params
+        );
+        if ($ownerClause !== null) {
+            $clauses[] = $ownerClause;
+        }
+
+        return $clauses !== [] ? ' AND ' . implode(' AND ', $clauses) : '';
+    }
+
+    /** @param array<string, mixed> $params */
+    private static function resolveHelpdeskCompanyClause(
+        PDO $pdo,
+        string $table,
+        string $module,
+        PermissionContext $context,
+        PermissionGuard $guard,
+        array &$params
+    ): ?string {
+        if (
+            $context->actorTierId !== AppTier::Helpdesk->tierId()
+            || $guard->canTool($context, 'global_record_scope')
+        ) {
+            return null;
+        }
+        $actorCompany = $context->actorCompanyId ?? 0;
+        if ($actorCompany <= 0) {
+            return self::DENY_CLAUSE;
+        }
+        $params[':map_hd_company_id'] = $actorCompany;
+        $col = self::DENY_CLAUSE;
+        if ($module === 'companies') {
+            $col = '`r`.`id` = :map_hd_company_id';
+        } elseif (self::hasColumn($pdo, $table, 'company_id')) {
+            $col = '`r`.`company_id` = :map_hd_company_id';
+        }
+
+        return $col;
+    }
+
+    /** @param array<string, mixed> $params */
+    private static function resolveOwnerScopeClause(
+        PDO $pdo,
+        SecurityFilterClauseBuilder $securityFilterBuilder,
+        string $table,
+        string $module,
+        PermissionContext $context,
+        PermissionGuard $guard,
+        array &$params
+    ): ?string {
+        $modMeta = new ModuleMetadata(
+            0, 'crud', $module, $module, '/' . $module, '', '', '1.0', true, '', $table, 'r', 'id'
+        );
+        if (!self::hasColumn($pdo, $table, 'owner') || !$guard->shouldApplyOwnerScope($modMeta, $context)) {
+            return null;
+        }
+        if (!self::canRunSecurityFilterSubqueries($pdo, $table)) {
+            $params[':map_owner_uid'] = $context->actorUserId;
+
+            return '`r`.`owner` = :map_owner_uid';
+        }
+
+        return $securityFilterBuilder->buildOwnerCondition($modMeta, $context, $params);
+    }
+
+    private static function canRunSecurityFilterSubqueries(PDO $pdo, string $table): bool
+    {
+        if ((string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'sqlite') {
+            return true;
+        }
+        $prefix = preg_match('/^([phcs]_)/', $table, $m) ? $m[1] : 'c_';
+
+        return SqlTableSchemaHelper::getTableColumns($pdo, $prefix . 'core_access_user_owners') !== [];
+    }
+}

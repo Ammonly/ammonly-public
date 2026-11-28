@@ -1,0 +1,42 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/form/time_picker.twig
+  @description Enterprise Time Picker control with manual input and iOS/Android visual wheel picker.
+  @package Ammonly\Core\Engine\UiTypes
+#}
+{% set time_val = record[field.fieldKey]|default(field.defaultValue|default('')) %}
+{% if time_val and time_val|length > 5 %}
+    {% set time_val = time_val|slice(0, 5) %}
+{% endif %}
+
+{% if is_readonly_mode or (view_mode is defined and view_mode == 'detail') %}
+    <div class="form-control form-control-sm d-flex align-items-center justify-content-between">
+        <span class="engine-field-value-text font-monospace">{{ time_val|default('-')|e('html') }}</span>
+        <i class="bi bi-clock text-secondary opacity-50 ms-auto" aria-hidden="true"></i>
+    </div>
+{% else %}
+    <div class="engine-field-input-wrapper position-relative flex-grow-1 d-flex align-items-center"
+         id="group-{{ field.fieldKey|e('html_attr') }}">
+        <input type="text"
+               class="form-control form-control-sm font-monospace js-time-picker-input pe-4"
+               id="field-{{ field.fieldKey|e('html_attr') }}"
+               name="{{ field.fieldKey|e('html_attr') }}"
+               value="{{ time_val|e('html_attr') }}"
+               placeholder="08:00"
+               maxlength="5"
+               pattern="([01]?[0-9]|2[0-3]):[0-5][0-9]"
+               autocomplete="off"
+               data-time-picker="true"
+               {% if field.isMandatory %}required{% endif %}>
+        <button type="button"
+                class="btn btn-sm btn-icon btn-ghost-secondary p-0 border-0 shadow-none
+                       position-absolute end-0 me-2 js-trigger-time-picker"
+                id="btn-time-{{ field.fieldKey|e('html_attr') }}"
+                data-target="field-{{ field.fieldKey|e('html_attr') }}"
+                title="{{ 'Select time'|trans('app')|default('Select time') }}"
+                aria-label="{{ 'Select time'|trans('app')|default('Select time') }}">
+            <i class="bi bi-clock text-secondary" aria-hidden="true"></i>
+        </button>
+    </div>
+{% endif %}

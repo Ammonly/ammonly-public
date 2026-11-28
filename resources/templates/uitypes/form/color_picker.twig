@@ -1,0 +1,114 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/form/color_picker.twig
+  @description UiType Form Template for Color Picker with generator and custom color palette.
+  @var FieldMetadata field            The active field metadata.
+  @var array         record           The active record payload.
+  @var bool          is_readonly_mode Whether the field is in read-only mode.
+  @var string        view_mode        Current view mode ('create', 'edit', 'detail', 'modal_create').
+#}
+{% set current_color = record[field.fieldKey]|default(field.defaultValue|default('primary')) %}
+{% set palette = [
+    {'name': 'primary',   'label': 'Blue',        'hex': '#206bc4'},
+    {'name': 'success',   'label': 'Green',       'hex': '#2fb344'},
+    {'name': 'warning',   'label': 'Orange',      'hex': '#f59f00'},
+    {'name': 'danger',    'label': 'Red',         'hex': '#d63939'},
+    {'name': 'info',      'label': 'Light blue',  'hex': '#4299e1'},
+    {'name': 'indigo',    'label': 'Indigo',      'hex': '#4263eb'},
+    {'name': 'purple',    'label': 'Purple',      'hex': '#ae3ec9'},
+    {'name': 'pink',      'label': 'Pink',        'hex': '#d6336c'},
+    {'name': 'teal',      'label': 'Teal',        'hex': '#0ca678'},
+    {'name': 'secondary', 'label': 'Gray',        'hex': '#6c757d'}
+] %}
+
+{% set is_hex_color = (current_color starts with '#') %}
+{% set active_item = null %}
+{% for item in palette %}
+    {% if item.name == current_color or item.hex == current_color %}
+        {% set active_item = item %}
+    {% endif %}
+{% endfor %}
+
+{% set active_hex = is_hex_color ? current_color : (active_item ? active_item.hex : '#206bc4') %}
+{% set active_label = is_hex_color ? current_color : (active_item ? active_item.label : current_color) %}
+
+{% if view_mode is defined and view_mode == 'detail' %}
+    <div class="form-control form-control-sm d-flex align-items-center gap-2 engine-color-control-height"
+         id="color-detail-container-{{ field.fieldKey|e('html_attr') }}">
+        <span class="rounded-circle d-inline-block border flex-shrink-0 engine-color-swatch-inline
+                     engine-color-swatch--{{ active_item ? active_item.name : 'primary' }}"
+              data-color-hex="{{ active_hex|e('html_attr') }}"></span>
+        <span class="text-capitalize engine-field-value-text font-monospace small">
+            {{ is_hex_color ? current_color : (active_label|trans('field')|default(active_label)) }}
+        </span>
+        <input type="hidden"
+               id="detail-field-{{ field.fieldKey|e('html_attr') }}"
+               name="{{ field.fieldKey|e('html_attr') }}"
+               value="{{ current_color|e('html_attr') }}">
+    </div>
+{% else %}
+    <div class="form-control form-control-sm d-flex align-items-center justify-content-between p-1 gap-1
+                engine-color-picker-control"
+         id="color-picker-group-{{ field.fieldKey|e('html_attr') }}">
+        {# Swatches Container #}
+        <div class="d-flex align-items-center gap-1 overflow-hidden engine-color-swatches-wrapper flex-grow-1"
+             id="swatches-wrapper-{{ field.fieldKey|e('html_attr') }}">
+            {% for item in palette %}
+                {% set is_active = (current_color == item.name or current_color == item.hex) %}
+                <button type="button"
+                        class="engine-color-swatch-inline engine-color-swatch--{{ item.name|e('html_attr') }}
+                               border-0 rounded-circle p-0 d-inline-flex
+                               align-items-center justify-content-center {% if is_active %}active{% endif %}"
+                        data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                        data-color-value="{{ item.name|e('html_attr') }}"
+                        data-color-hex="{{ item.hex|e('html_attr') }}"
+                        data-color-label="{{ item.label|trans('field')|default(item.label)|e('html_attr') }}"
+                        title="{{ item.label|trans('field')|default(item.label)|e('html_attr') }} ({{ item.hex }})"
+                        aria-label="{{ item.label|trans('field')|default(item.label)|e('html_attr') }}"
+                        aria-pressed="{{ is_active ? 'true' : 'false' }}"
+                        {% if is_readonly_mode %}disabled{% endif %}>
+                    <i class="bi bi-check2 text-white engine-swatch-check {% if not is_active %}d-none{% endif %}"
+                       aria-hidden="true"></i>
+                </button>
+            {% endfor %}
+        </div>
+
+        {# Controls: Generator Button + Native Picker #}
+        <div class="d-flex align-items-center gap-1 flex-shrink-0 ms-1">
+            <button type="button"
+                    class="btn btn-sm btn-icon btn-ghost-secondary engine-btn-generate-colors"
+                    id="btn-gen-colors-{{ field.fieldKey|e('html_attr') }}"
+                    data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                    title="{{ 'generate_colors'|trans('action')|default('Generate more color suggestions') }}"
+                    aria-label="{{ 'generate_colors'|trans('action')|default('Generate more color suggestions') }}"
+                    {% if is_readonly_mode %}disabled{% endif %}>
+                <i class="bi bi-arrow-repeat fs-6" aria-hidden="true"></i>
+            </button>
+            <input type="color"
+                   class="form-control form-control-color engine-color-native-picker"
+                   id="native-color-{{ field.fieldKey|e('html_attr') }}"
+                   data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                   value="{{ active_hex|e('html_attr') }}"
+                   title="{{ 'choose_custom_color'|trans('action')|default('Choose custom color') }}"
+                   aria-label="{{ 'choose_custom_color'|trans('action')|default('Choose custom color') }}"
+                   {% if is_readonly_mode %}disabled{% endif %}>
+            <input type="text"
+                   class="form-control form-control-sm font-monospace text-uppercase px-1 py-0
+                          engine-color-hex-input text-center"
+                   id="hex-input-{{ field.fieldKey|e('html_attr') }}"
+                   data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                   value="{{ active_hex|e('html_attr') }}"
+                   maxlength="7"
+                   placeholder="#206BC4"
+                   title="{{ 'color_hex_code'|trans('app')|default('Color HEX code') }}"
+                   {% if is_readonly_mode %}disabled{% endif %}>
+        </div>
+
+        <input type="hidden"
+               id="field-{{ field.fieldKey|e('html_attr') }}"
+               name="{{ field.fieldKey|e('html_attr') }}"
+               value="{{ current_color|e('html_attr') }}"
+               {% if is_readonly_mode %}disabled{% endif %}>
+    </div>
+{% endif %}

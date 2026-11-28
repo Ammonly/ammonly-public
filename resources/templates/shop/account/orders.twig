@@ -1,0 +1,211 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/account/orders.twig
+  @description Customer account order history list view with responsive mobile cards (`_record_card.twig`).
+  @var array orders
+#}
+{% extends 'shop/layout.twig' %}
+{% import 'shop/macros/ui.twig' as ui %}
+
+{% block title %}
+    {{- 'order_history_title'|trans('shop')|default('Order History') -}}
+    {{ ' - ' ~ app_name|default('Ammonly Store')|e('html') }}
+{% endblock %}
+
+{% block content %}
+{% set acc_base = shop_base|default('/shop') %}
+<div class="container-xl py-4 py-md-5">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+        <div>
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-2">
+                    <li class="breadcrumb-item">
+                        <a href="{{ acc_base|e('html_attr') }}">
+                            {{- 'breadcrumb_store'|trans('shop')|default('Store') -}}
+                        </a>
+                    </li>
+                    <li class="breadcrumb-item">
+                        <a href="{{ acc_base|e('html_attr') }}/account">
+                            {{- 'account_breadcrumb'|trans('shop')|default('Account') -}}
+                        </a>
+                    </li>
+                    <li class="breadcrumb-item active" aria-current="page">
+                        {{ 'account_orders_kpi'|trans('shop')|default('Orders') }}
+                    </li>
+                </ol>
+            </nav>
+            <h1 class="h2 fw-extrabold shop-text-heading mb-0">
+                {{ 'order_history_title'|trans('shop')|default('Order History') }}
+            </h1>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-12 col-lg-3">
+            {% include 'shop/account/_sidebar.twig' with {'active_nav': 'orders'} %}
+        </div>
+
+        <div class="col-12 col-lg-9">
+            <section class="shop-surface-card overflow-hidden">
+                {% if orders is empty %}
+                    <div class="p-4">
+                        {{ ui.empty_state({
+                            'icon': 'inbox',
+                            'title': 'order_history_title'|trans('shop')|default('Order History'),
+                            'text': 'account_no_orders_history'|trans('shop')
+                                |default('No order history on this account.'),
+                            'cta_label': 'go_to_offer'|trans('shop')|default('View Offer'),
+                            'cta_href': acc_base ~ '/products'
+                        }) }}
+                    </div>
+                {% else %}
+                    <div class="d-md-none p-3 d-flex flex-column gap-3">
+                        {% for ord in orders %}
+                            {% set is_paid = ord.payment_status == 'paid' %}
+                            {% include 'shop/account/_record_card.twig' with {
+                                'title': ord.order_number,
+                                'title_href': acc_base ~ '/account/orders/' ~ ord.id,
+                                'mono_title': true,
+                                'subtitle': ord.created_at|date('d.m.Y H:i'),
+                                'order_status': ord.status,
+                                'badge_label': is_paid
+                                    ? ('payment_paid_badge'|trans('shop')|default('Paid'))
+                                    : ('payment_awaiting_badge'|trans('shop')|default('Awaiting payment')),
+                                'badge_kind': is_paid ? 'featured' : 'low-stock',
+                                'pairs': [
+                                    {
+                                        'label': 'th_unit_gross'|trans('shop')|default('Gross Price'),
+                                        'value': (ord.total_gross|user_number(2)) ~ ' ' ~ ord.currency,
+                                        'strong': true
+                                    }
+                                ],
+                                'actions': [
+                                    {
+                                        'label': 'account_buy_again_btn'|trans('shop')|default('Buy again'),
+                                        'post_action': acc_base ~ '/account/orders/' ~ ord.id ~ '/reorder',
+                                        'variant': 'secondary',
+                                        'icon': 'arrow-repeat'
+                                    },
+                                    {
+                                        'label': 'download_pdf_btn'|trans('shop')|default('PDF'),
+                                        'href': acc_base ~ '/account/orders/' ~ ord.id ~ '/pdf',
+                                        'variant': 'ghost',
+                                        'icon': 'file-earmark-pdf'
+                                    },
+                                    {
+                                        'label': 'details'|trans('shop')|default('Details'),
+                                        'href': acc_base ~ '/account/orders/' ~ ord.id,
+                                        'variant': 'primary'
+                                    }
+                                ]
+                            } %}
+                        {% endfor %}
+                    </div>
+
+                    <div class="d-none d-md-block table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead>
+                                <tr class="shop-text-muted small text-uppercase">
+                                    <th class="ps-4">{{ 'order_number_col'|trans('shop')|default('Order No.') }}</th>
+                                    <th>{{ 'order_date_col'|trans('shop')|default('Order Date') }}</th>
+                                    <th>{{ 'payment_col'|trans('shop')|default('Payment') }}</th>
+                                    <th>{{ 'fulfillment_status_col'|trans('shop')|default('Fulfillment Status') }}</th>
+                                    <th>{{ 'th_unit_gross'|trans('shop')|default('Gross Price') }}</th>
+                                    <th class="text-end pe-4">{{ 'actions_col'|trans('shop')|default('Actions') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for ord in orders %}
+                                <tr>
+                                    <td class="ps-4">
+                                        <a href="{{ acc_base|e('html_attr') }}/account/orders/{{ ord.id }}"
+                                           class="fw-bold font-monospace shop-text-heading text-decoration-none">
+                                            {{- ord.order_number|e('html') -}}
+                                        </a>
+                                    </td>
+                                    <td class="shop-text-muted small tabular-nums">
+                                        {{- ord.created_at|date('d.m.Y H:i') -}}
+                                    </td>
+                                    <td>
+                                        {% if ord.payment_status == 'paid' %}
+                                            {{ ui.badge(
+                                                'featured',
+                                                'payment_paid_badge'|trans('shop')|default('Paid')
+                                            ) }}
+                                        {% else %}
+                                            {{ ui.badge(
+                                                'low-stock',
+                                                'payment_awaiting_badge'|trans('shop')|default('Awaiting payment')
+                                            ) }}
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        {% include 'shop/partials/_order_status_badge.twig' with {
+                                            'status': ord.status
+                                        } only %}
+                                    </td>
+                                    <td class="tabular-nums">
+                                        <strong class="shop-text-heading">
+                                            {{- ord.total_gross|user_number(2) }} {{ ord.currency|e('html') -}}
+                                        </strong>
+                                    </td>
+                                    <td class="text-end pe-4">
+                                        <div class="d-inline-flex gap-1.5 align-items-center">
+                                            <form action="{{ (acc_base ~ '/account/orders/' ~ ord.id ~ '/reorder')
+                                                |e('html_attr') }}"
+                                                  method="POST"
+                                                  class="m-0">
+                                                {{ csrf_field() }}
+                                                {{ ui.button(
+                                                    'account_buy_again_btn'|trans('shop')|default('Buy again'),
+                                                    {
+                                                        'variant': 'secondary',
+                                                        'size': 'sm',
+                                                        'type': 'submit',
+                                                        'icon': 'arrow-repeat'
+                                                    }
+                                                ) }}
+                                            </form>
+                                            {{ ui.button('download_pdf_btn'|trans('shop')|default('PDF'), {
+                                                'variant': 'ghost',
+                                                'size': 'sm',
+                                                'href': acc_base ~ '/account/orders/' ~ ord.id ~ '/pdf',
+                                                'icon': 'file-earmark-pdf'
+                                            }) }}
+                                            {{ ui.button('details'|trans('shop')|default('Details'), {
+                                                'variant': 'primary',
+                                                'size': 'sm',
+                                                'href': acc_base ~ '/account/orders/' ~ ord.id
+                                            }) }}
+                                        </div>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    {% if total_pages|default(1) > 1 %}
+                        <nav class="p-3 border-top shop-border-subtle d-flex justify-content-between align-items-center"
+                             aria-label="{{ ('order_history_title'|trans('shop')
+                                 |default('Order History'))|e('html_attr') }}">
+                            <span class="small shop-text-muted tabular-nums">
+                                {{ current_page|default(1) }} / {{ total_pages }}
+                            </span>
+                            <div class="d-flex gap-1">
+                                {% for p in 1..total_pages %}
+                                    <a href="{{ acc_base|e('html_attr') }}/account/orders?page={{ p }}"
+                                       class="shop-btn shop-btn--sm {{ p == current_page|default(1)
+                                           ? 'shop-btn--primary' : 'shop-btn--ghost' }}">
+                                        {{- p -}}
+                                    </a>
+                                {% endfor %}
+                            </div>
+                        </nav>
+                    {% endif %}
+                {% endif %}
+            </section>
+        </div>
+    </div>
+</div>
+{% endblock %}

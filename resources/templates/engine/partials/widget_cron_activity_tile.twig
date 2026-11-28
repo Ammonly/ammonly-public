@@ -1,0 +1,241 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/widget_cron_activity_tile.twig
+  @description Modern analytical Apache ECharts widget for CRON execution history, success rates, and runtimes.
+  @var int record_id Primary key of the CRON task record.
+  @var array record Record data payload.
+  @var array cron_data Aggregated metrics, chart series, and recent logs.
+#}
+{% set current_range = cron_data.range|default('24h') %}
+{% set current_chart_type = cron_data.chart_type|default('bar') %}
+{% set summary = cron_data.summary|default({
+    'total_runs': 0,
+    'success_runs': 0,
+    'fail_runs': 0,
+    'success_rate_percent': 100.0,
+    'avg_duration_ms': 0,
+    'min_duration_ms': 0,
+    'max_duration_ms': 0
+}) %}
+{% set is_success_perfect = summary.fail_runs == 0 and summary.total_runs > 0 %}
+{% set badge_class = summary.fail_runs > 0 ? 'bg-danger-subtle text-danger-emphasis border-danger-subtle' :
+    'bg-success-subtle text-success-emphasis border-success-subtle' %}
+
+<div class="card h-100 shadow-sm border border-secondary-subtle widget-chart-card cron-activity-card"
+     id="widget-cron-activity-tile-{{ record_id }}"
+     data-relation-id="record_cron_activity"
+     data-widget-type="chart"
+     data-cron-id="{{ record_id }}">
+
+    {# Widget Header #}
+    <header class="card-header py-1.5 px-3 bg-body-tertiary d-flex align-items-center
+                   justify-content-between gap-2 border-bottom user-select-none widget-drag-handle">
+        <div class="d-flex align-items-center gap-1.5 overflow-hidden flex-nowrap me-auto min-w-0">
+            <span class="text-primary d-inline-flex align-items-center flex-shrink-0">
+                <i class="bi bi-cpu widget-title-icon fs-5" aria-hidden="true"></i>
+            </span>
+            <h4 class="card-title widget-title m-0 text-truncate fw-semibold min-w-0 flex-shrink-1"
+                title="{{ 'CRON Execution'|trans('app')|default('CRON Execution') }}">
+                {{ 'CRON Execution'|trans('app')|default('CRON Execution') }}
+            </h4>
+            <span class="badge {{ badge_class }} border rounded-pill px-2 py-0.5 fs-xs fw-medium flex-shrink-0">
+                <i class="bi {{ summary.fail_runs > 0 ? 'bi-exclamation-triangle' : 'bi-check-circle' }} me-1"
+                   aria-hidden="true"></i>
+                {{ summary.success_rate_percent }}%
+            </span>
+            <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle rounded-pill
+                         px-1.5 py-0.5 fs-xs fw-medium flex-shrink-0 widget-range-badge js-cron-range-badge">
+                {{ cron_data.range_label|default('cron_last_24h'|trans('app')|default('Last 24h')) }}
+            </span>
+        </div>
+
+        {# Header Toolbar Actions #}
+        <div class="d-flex align-items-center gap-1 flex-shrink-0">
+            {# 1. Chart Presentation Type Dropdown #}
+            <div class="dropdown d-inline-flex align-items-center">
+                <button type="button"
+                        class="btn btn-icon btn-sm btn-ghost-secondary widget-header-btn btn-chart-type-toggle"
+                        data-bs-toggle="dropdown"
+                        aria-expanded="false"
+                        title="{{ 'chart_type'|trans('app')|default('Chart type') }}"
+                        aria-label="{{ 'chart_type'|trans('app')|default('Chart type') }}">
+                    <i class="bi bi-bar-chart-steps" aria-hidden="true"></i>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow-lg">
+                    <li>
+                        <h6 class="dropdown-header py-1 text-uppercase fs-xs text-secondary">
+                            {{ 'chart_type'|trans('app')|default('Chart type') }}
+                        </h6>
+                    </li>
+                    {% set chart_types = [
+                        {'id': 'bar', 'icon': 'bi bi-bar-chart-line-fill', 'name': ('Vertical bar'|trans)},
+                        {'id': 'stacked_bar', 'icon': 'bi bi-stack', 'name': ('Stacked bar'|trans)},
+                        {'id': 'line', 'icon': 'bi bi-graph-up', 'name': ('line_chart'|trans('app')|default('Line'))},
+                        {'id': 'area', 'icon': 'bi bi-activity', 'name': ('area_chart'|trans('app')|default('Area'))}
+                    ] %}
+                    {% for cron_type in chart_types %}
+                    <li>
+                        <button type="button"
+                                class="dropdown-item d-flex align-items-center justify-content-between gap-2
+                                       js-switch-cron-type {{ current_chart_type == cron_type.id ? 'active' : '' }}"
+                                data-cron-id="{{ record_id }}"
+                                data-chart-type="{{ cron_type.id }}">
+                            <span class="d-inline-flex align-items-center gap-2">
+                                <i class="{{ cron_type.icon }}" aria-hidden="true"></i>
+                                <span>{{ cron_type.name }}</span>
+                            </span>
+                            <i class="bi bi-check2 check-icon {{ current_chart_type == cron_type.id ? '' : 'd-none' }}"
+                               aria-hidden="true"></i>
+                        </button>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </div>
+
+            {# 2. Date Range Filter Dropdown #}
+            <div class="dropdown d-inline-flex align-items-center">
+                <button type="button"
+                        class="btn btn-icon btn-sm btn-ghost-secondary widget-header-btn btn-date-range-toggle"
+                        data-bs-toggle="dropdown"
+                        aria-expanded="false"
+                        title="{{ 'time_range'|trans('app')|default('Time range') }}"
+                        aria-label="{{ 'time_range'|trans('app')|default('Time range') }}">
+                    <i class="bi bi-calendar-range" aria-hidden="true"></i>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow-lg">
+                    <li>
+                        <h6 class="dropdown-header py-1 text-uppercase fs-xs text-secondary">
+                            {{ 'time_range'|trans('app')|default('Time range') }}
+                        </h6>
+                    </li>
+                    {% set cron_ranges = [
+                        {'id': '1h', 'name': ('cron_range_1h'|trans('app')|default('Last 1 hour'))},
+                        {'id': '6h', 'name': ('cron_range_6h'|trans('app')|default('Last 6 hours'))},
+                        {'id': '12h', 'name': ('cron_range_12h'|trans('app')|default('Last 12 hours'))},
+                        {'id': '24h', 'name': ('cron_range_24h'|trans('app')|default('Last 24 hours'))},
+                        {'id': '7d', 'name': ('cron_range_7d'|trans('app')|default('Last 7 days'))},
+                        {'id': '30d', 'name': ('cron_range_30d'|trans('app')|default('Last 30 days'))},
+                        {'id': 'all', 'name': ('All time'|trans)}
+                    ] %}
+                    {% for r_item in cron_ranges %}
+                    <li>
+                        <button type="button"
+                                class="dropdown-item d-flex align-items-center justify-content-between gap-2
+                                       js-switch-cron-range {{ current_range == r_item.id ? 'active' : '' }}"
+                                data-cron-id="{{ record_id }}"
+                                data-range="{{ r_item.id }}">
+                            <span class="d-inline-flex align-items-center gap-2">
+                                <i class="bi bi-clock-history" aria-hidden="true"></i>
+                                <span>{{ r_item.name }}</span>
+                            </span>
+                            <i class="bi bi-check2 check-icon {{ current_range == r_item.id ? '' : 'd-none' }}"
+                               aria-hidden="true"></i>
+                        </button>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </div>
+
+            {# 3. Refresh Button #}
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary widget-header-btn js-refresh-cron-chart"
+                    title="{{ 'Refresh'|trans('action')|default('Refresh') }}"
+                    aria-label="{{ 'Refresh'|trans('action')|default('Refresh') }}"
+                    data-cron-id="{{ record_id }}">
+                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+            </button>
+
+            {# 4. Auto-height Button #}
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary widget-header-btn js-widget-auto-height"
+                    data-widget-id="widget-cron-activity"
+                    title="{{ 'Fit height'|trans('action')|default('Fit height') }}"
+                    aria-label="{{ 'Fit height'|trans('action')|default('Fit height') }}">
+                <i class="bi bi-arrows-vertical" aria-hidden="true"></i>
+            </button>
+
+            {# 5. Widget Manage Actions Dropdown #}
+            {% include 'engine/partials/widget_header_menu.twig' with {
+                'widget_id': 'widget-cron-activity'
+            } %}
+        </div>
+    </header>
+
+    {# Widget Body #}
+    <div class="card-body p-2.5 d-flex flex-column position-relative overflow-hidden">
+        {# KPI Summary Strip #}
+        <div class="row g-2 mb-2 flex-shrink-0 cron-kpi-summary-row">
+            <div class="col-6 col-sm-3">
+                <div class="p-2 rounded bg-body-tertiary border border-secondary-subtle text-center">
+                    <span class="text-secondary fs-xs text-uppercase fw-semibold d-block">
+                        {{ 'Runs'|trans('app')|default('Runs') }}
+                    </span>
+                    <span class="fs-4 fw-bold text-body js-kpi-total-runs">
+                        {{ summary.total_runs }}
+                    </span>
+                </div>
+            </div>
+            <div class="col-6 col-sm-3">
+                <div class="p-2 rounded bg-body-tertiary border border-secondary-subtle text-center">
+                    <span class="text-secondary fs-xs text-uppercase fw-semibold d-block">
+                        {{ 'Success'|trans('app')|default('Success') }}
+                    </span>
+                    <span class="fs-4 fw-bold text-success js-kpi-success-runs">
+                        {{ summary.success_runs }}
+                    </span>
+                </div>
+            </div>
+            <div class="col-6 col-sm-3">
+                <div class="p-2 rounded bg-body-tertiary border border-secondary-subtle text-center">
+                    <span class="text-secondary fs-xs text-uppercase fw-semibold d-block">
+                        {{ 'Errors'|trans('app')|default('Errors') }}
+                    </span>
+                    <span class="fs-4 fw-bold {{ summary.fail_runs > 0 ? 'text-danger' : 'text-body' }}
+                                 js-kpi-fail-runs">
+                        {{ summary.fail_runs }}
+                    </span>
+                </div>
+            </div>
+            <div class="col-6 col-sm-3">
+                <div class="p-2 rounded bg-body-tertiary border border-secondary-subtle text-center"
+                     title="Min: {{ summary.min_duration_ms }} ms, Max: {{ summary.max_duration_ms }} ms">
+                    <span class="text-secondary fs-xs text-uppercase fw-semibold d-block">
+                        {{ 'Average time'|trans('app')|default('Average time') }}
+                    </span>
+                    <span class="fs-4 fw-bold text-primary js-kpi-avg-duration">
+                        {{ summary.avg_duration_ms }} <small class="fs-xs fw-normal">ms</small>
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        {# Apache ECharts Container Canvas #}
+        <div class="chart-container-wrapper flex-grow-1 position-relative w-100">
+            <div class="ammonly-chart-container ammonly-chart-canvas w-100 h-100 js-cron-echarts-canvas"
+                 id="chart-cron-activity-{{ record_id }}"
+                 data-cron-id="{{ record_id }}"
+                 data-chart-type="{{ current_chart_type }}"
+                 data-chart-range="{{ current_range }}"
+                 data-chart-data="{{ cron_data.chart_data|default({})|json_encode(15)|e('html_attr') }}"
+                 aria-label="{{ 'CRON execution chart'|trans }}"
+                 role="img">
+            </div>
+        </div>
+
+        {# Recent Executions Dropdown / Accordion Strip #}
+        {% if cron_data.recent_logs is defined and cron_data.recent_logs|length > 0 %}
+        <div class="mt-2 pt-2 border-top flex-shrink-0">
+            <div class="d-flex align-items-center justify-content-between small text-secondary">
+                <span class="fw-semibold fs-xs text-uppercase">
+                    {{ 'recent_executions'|trans('app')|default('Recent executions') }}
+                </span>
+                <span class="fs-xs">
+                    {{ cron_data.recent_logs[0].created_at|default('')|slice(0, 19) }}
+                    ({{ cron_data.recent_logs[0].duration_ms|default(0) }} ms)
+                </span>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>

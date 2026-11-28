@@ -1,0 +1,254 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/layouts/_browser_extension_setup_modal.twig
+  @description Modal dialog for managing zero-auth browser extension pairings and one-time ZIP downloads.
+#}
+<div class="modal modal-blur fade"
+     id="modal-browser-extension-setup"
+     tabindex="-1"
+     aria-labelledby="modal-bext-setup-title"
+     aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header border-bottom border-secondary-subtle py-3 px-4">
+                <div class="d-flex align-items-center gap-3">
+                    <span class="avatar avatar-md rounded-circle bg-primary-lt text-primary shadow-sm">
+                        <i class="bi bi-puzzle-fill fs-2" aria-hidden="true"></i>
+                    </span>
+                    <div>
+                        <h3 class="modal-title fs-2 fw-bold text-body mb-0" id="modal-bext-setup-title">
+                            {{ 'bext_setup_title'|trans('app')|default('Browser Extension (CRM Contacts)') }}
+                        </h3>
+                        <small class="text-secondary">
+                            {{ 'bext_setup_subtitle'|trans('app')|default('Zero-auth offline contact capture') }}
+                        </small>
+                    </div>
+                </div>
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        title="{{ 'Close'|trans }}"
+                        aria-label="{{ 'Close'|trans }}"></button>
+            </div>
+
+            <div class="modal-body p-4">
+                <div class="alert alert-info border-info-subtle d-flex align-items-start gap-3 mb-4">
+                    <i class="bi bi-shield-lock-fill fs-2 text-info flex-shrink-0" aria-hidden="true"></i>
+                    <div class="min-w-0">
+                        <div class="fw-bold text-body">
+                            {{ 'bext_security_notice_title'|trans('app')
+                                |default('OWASP ASVS 5.0 Zero-Auth Protection') }}
+                        </div>
+                        <div class="small text-secondary">
+                            {{ 'bext_security_notice_desc'|trans('app')
+                                |default('The extension key never grants login or API access to CRM.') }}
+                        </div>
+                    </div>
+                </div>
+
+                <nav class="mb-4"
+                     aria-label="{{ 'bext_setup_title'|trans('app')|default('Browser Extension')|e('html_attr') }}">
+                    <div class="nav nav-tabs nav-fill border-secondary-subtle" role="tablist">
+                        <button class="nav-link active fw-semibold d-flex align-items-center
+                                       justify-content-center gap-2"
+                                id="tab-bext-paired-list"
+                                data-bs-toggle="tab"
+                                data-bs-target="#panel-bext-paired-list"
+                                type="button"
+                                role="tab"
+                                aria-controls="panel-bext-paired-list"
+                                aria-selected="true">
+                            <i class="bi bi-window-stack" aria-hidden="true"></i>
+                            <span>{{ 'bext_tab_paired_list'|trans('app')|default('Paired browsers') }}</span>
+                        </button>
+                        <button class="nav-link fw-semibold d-flex align-items-center justify-content-center gap-2"
+                                id="tab-bext-new-package"
+                                data-bs-toggle="tab"
+                                data-bs-target="#panel-bext-new-package"
+                                type="button"
+                                role="tab"
+                                aria-controls="panel-bext-new-package"
+                                aria-selected="false">
+                            <i class="bi bi-file-earmark-zip" aria-hidden="true"></i>
+                            <span>
+                                {{ 'bext_tab_new_package'|trans('app')|default('Download preconfigured plugin') }}
+                            </span>
+                        </button>
+                    </div>
+                </nav>
+
+                <div class="tab-content">
+                    <div class="tab-pane fade show active"
+                         id="panel-bext-paired-list"
+                         role="tabpanel"
+                         aria-labelledby="tab-bext-paired-list">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <span class="text-secondary small">
+                                {{ 'bext_active_pairings_label'|trans('app')|default('Paired browser instances:') }}
+                            </span>
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-primary d-flex align-items-center gap-1"
+                                    id="btn-bext-switch-to-new">
+                                <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                                <span>{{ 'bext_btn_add_browser'|trans('app')|default('Pair new browser') }}</span>
+                            </button>
+                        </div>
+
+                        <div id="bext-pairings-list-container" class="d-flex flex-column gap-2">
+                            <div class="text-center py-4 text-secondary">
+                                <output class="spinner-border spinner-border-sm text-primary mb-2 d-block mx-auto"
+                                        aria-label="{{ 'Loading'|trans|e('html_attr') }}"></output>
+                                <div>
+                                    {{ 'bext_loading_pairings'|trans('app')|default('Loading paired browsers...') }}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="tab-pane fade"
+                         id="panel-bext-new-package"
+                         role="tabpanel"
+                         aria-labelledby="tab-bext-new-package">
+                        <div id="bext-create-form-section">
+                            <div class="mb-3">
+                                <label class="form-label text-secondary small" for="input-bext-device-label">
+                                    {{ 'bext_device_label'|trans('app')|default('Browser / workstation label') }}
+                                </label>
+                                <input type="text"
+                                       class="form-control"
+                                       id="input-bext-device-label"
+                                       value="Chrome Workstation"
+                                       placeholder="{{ 'bext_device_placeholder'|trans('app')
+                                           |default('e.g. Office Chrome PC')|e('html_attr') }}"
+                                       maxlength="100">
+                            </div>
+                            <button type="button"
+                                    class="btn btn-primary w-100 d-flex align-items-center justify-content-center gap-2"
+                                    id="btn-bext-generate-package">
+                                <i class="bi bi-shield-check" aria-hidden="true"></i>
+                                <span>
+                                    {{ 'bext_btn_generate_zip'|trans('app')
+                                        |default('Generate pairing key & prepare .zip package') }}
+                                </span>
+                            </button>
+                        </div>
+
+                        <div id="bext-download-result-section" class="d-none mt-3">
+                            <div class="card bg-body-tertiary border p-3 mb-3">
+                                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                                    <h4 class="text-body mb-0" id="bext-result-title">
+                                        {{ 'bext_pkg_ready_title'|trans('app')|default('Preconfigured package ready') }}
+                                    </h4>
+                                    <code id="bext-result-key-hint" class="badge bg-primary-lt text-primary">-</code>
+                                </div>
+                                <p class="text-secondary small mb-3">
+                                    {{ 'bext_firefox_xpi_desc'|trans('app')
+                                        |default('Firefox natively recognizes .xpi packages and prompts to install.') }}
+                                </p>
+                                <div class="d-flex flex-wrap gap-2 mb-3">
+                                    <a href="#install-xpi"
+                                       id="btn-bext-install-xpi"
+                                       class="btn btn-primary flex-grow-1 d-flex align-items-center
+                                              justify-content-center gap-2">
+                                        <i class="bi bi-browser-firefox" aria-hidden="true"></i>
+                                        <span>
+                                            {{ 'bext_btn_install_xpi'|trans('app')
+                                                |default('Install in Firefox (.xpi)') }}
+                                        </span>
+                                    </a>
+                                    <a href="#save-xpi"
+                                       id="btn-bext-save-xpi"
+                                       class="btn btn-outline-secondary d-flex align-items-center
+                                              justify-content-center gap-2"
+                                       download="ammonly-crm-contacts-extension.xpi">
+                                        <i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i>
+                                        <span>
+                                            {{ 'bext_btn_save_xpi'|trans('app')|default('Save .xpi file') }}
+                                        </span>
+                                    </a>
+                                </div>
+                                <div class="alert alert-success border-success-subtle py-2 px-3 small mb-3"
+                                     id="bext-web-handshake-ready-hint">
+                                    <i class="bi bi-lightning-charge-fill me-1" aria-hidden="true"></i>
+                                    {{ 'bext_zero_clipboard_ready_hint'|trans('app')
+                                        |default('1-Click Web-Handshake active: click Pair in extension sidebar.') }}
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label small text-secondary mb-1" for="input-bext-pairing-token">
+                                        {{ 'bext_pairing_token_label'|trans('app')
+                                            |default('Fallback manual pairing token (AMMONLY-BEXT-v1):') }}
+                                    </label>
+                                    <div class="input-group input-group-sm">
+                                        <input type="password"
+                                               id="input-bext-pairing-token"
+                                               class="form-control font-monospace"
+                                               readonly
+                                               value="">
+                                        <button type="button"
+                                                id="btn-bext-copy-token"
+                                                class="btn btn-outline-primary">
+                                            <i class="bi bi-clipboard me-1" aria-hidden="true"></i>
+                                            <span>
+                                                {{ 'bext_btn_copy_token'|trans('app')|default('Copy pairing token') }}
+                                            </span>
+                                        </button>
+                                    </div>
+                                </div>
+                                <hr class="my-3">
+                                <p class="text-secondary small mb-2">
+                                    {{ 'bext_pkg_ready_desc'|trans('app')
+                                        |default('Or download the preconfigured .zip archive for Chrome / Edge.') }}
+                                </p>
+                                <a href="#download-extension"
+                                   id="btn-bext-download-zip"
+                                   class="btn btn-success w-100 d-flex align-items-center justify-content-center gap-2"
+                                   download="ammonly-crm-contacts-extension.zip">
+                                    <i class="bi bi-download" aria-hidden="true"></i>
+                                    <span>
+                                        {{ 'bext_btn_download_zip'|trans('app')
+                                            |default('Download preconfigured extension (.zip)') }}
+                                    </span>
+                                </a>
+                            </div>
+
+                            <div class="card border p-3">
+                                <h5 class="fw-semibold text-body mb-2">
+                                    {{ 'bext_install_steps_title'|trans('app')
+                                        |default('Quick installation in Chrome / Edge / Brave:') }}
+                                </h5>
+                                <ol class="small text-secondary ps-3 mb-0 d-flex flex-column gap-1">
+                                    <li>
+                                        {{ 'bext_install_step_1'|trans('app')|default('Extract the .zip archive.') }}
+                                    </li>
+                                    <li>
+                                        {{ 'bext_install_step_2'|trans('app')|default('Open chrome://extensions.') }}
+                                    </li>
+                                    <li>
+                                        {{ 'bext_install_step_3'|trans('app')|default('Click Load unpacked.') }}
+                                    </li>
+                                    <li>
+                                        {{ 'bext_install_step_4'|trans('app')|default('Open Side Panel to capture.') }}
+                                    </li>
+                                </ol>
+                            </div>
+
+                            <button type="button"
+                                    class="btn btn-outline-secondary w-100 mt-3"
+                                    id="btn-bext-back-to-form">
+                                <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>
+                                <span>{{ 'bext_btn_pair_another'|trans('app')|default('Pair another browser') }}</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer border-top border-secondary-subtle py-2 px-4">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                    {{ 'Close'|trans }}
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

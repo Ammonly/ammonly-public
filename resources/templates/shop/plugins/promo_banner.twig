@@ -1,0 +1,120 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/plugins/promo_banner.twig
+  @description Promotional CTA Banner supporting `default`, `card`, `minimal`, `split`, 2-3 tile grid, and countdown.
+  @var string variant Display variant (`default`|`card`|`minimal`|`split`).
+  @var string title Banner heading.
+  @var string description Banner copy.
+  @var string badge Optional eyebrow badge text.
+  @var string badge_icon Sanitized icon class.
+  @var list<string> bullets Optional feature bullet strings.
+  @var string cta_label Optional primary CTA label.
+  @var string cta_url Sanitized CTA href.
+  @var string cta_icon Optional CTA trailing icon.
+  @var string image_url Optional validated local image URL.
+  @var string image_alt Image alt text.
+  @var string countdown_until Optional ISO-8601 UTC deadline.
+  @var list<array<string, string>> tiles Optional 2-3 promo tiles.
+#}
+{% import 'shop/macros/ui.twig' as ui %}
+{% set var_cls = variant|default('default') %}
+
+{% if tiles is defined and tiles is not empty %}
+    <section class="shop-promo-tiles shop-promo-tiles--cols-{{ tiles|length > 2 ? 3 : 2 }}">
+        {% for tile in tiles %}
+            <article class="shop-card shop-promo-tile">
+                {% if tile.image_url|default('') != '' %}
+                    <div class="shop-promo-tile__media">
+                        <img src="{{ tile.image_url|e('html_attr') }}"
+                             alt="{{ tile.title|e('html_attr') }}"
+                             width="640" height="360"
+                             loading="lazy" decoding="async"
+                             class="shop-promo-tile__img">
+                    </div>
+                {% endif %}
+                <div class="shop-promo-tile__body">
+                    {% if tile.badge|default('') != '' %}
+                        {{ ui.badge('sale', tile.badge) }}
+                    {% endif %}
+                    <h3 class="shop-promo-tile__title">{{ tile.title }}</h3>
+                    {% if tile.description|default('') != '' %}
+                        <p class="shop-promo-tile__desc">{{ tile.description }}</p>
+                    {% endif %}
+                    {% if tile.cta_label|default('') != '' %}
+                        <div class="shop-promo-tile__cta">
+                            {{ ui.button(tile.cta_label, {
+                                'variant': 'primary',
+                                'size': 'sm',
+                                'href': tile.cta_url|default('#'),
+                                'icon_after': 'arrow-right'
+                            }) }}
+                        </div>
+                    {% endif %}
+                </div>
+            </article>
+        {% endfor %}
+    </section>
+{% else %}
+    <section class="shop-promo-banner shop-promo-banner--{{ var_cls|e('html_attr') }}">
+        <div class="shop-promo-banner__grid{{ image_url|default('') != '' ? ' shop-promo-banner__grid--media' : '' }}">
+            <div class="shop-promo-banner__copy">
+                <div class="shop-promo-banner__meta">
+                    {% if badge|default('') != '' %}
+                        {{ ui.badge('featured', badge, {'icon': badge_icon|default('')}) }}
+                    {% endif %}
+                    {% if countdown_until|default('') != '' %}
+                        {% set cd_end = 'countdown_ended'|trans('shop')|default('Offer ended') %}
+                        <span class="shop-promo-countdown tabular-nums"
+                              data-countdown-until="{{ countdown_until|e('html_attr') }}"
+                              data-label-d="{{ 'countdown_days'|trans('shop')|default('d')|e('html_attr') }}"
+                              data-label-h="{{ 'countdown_hours'|trans('shop')|default('h')|e('html_attr') }}"
+                              data-label-m="{{ 'countdown_minutes'|trans('shop')|default('m')|e('html_attr') }}"
+                              data-label-s="{{ 'countdown_seconds'|trans('shop')|default('s')|e('html_attr') }}"
+                              data-label-ended="{{ cd_end|e('html_attr') }}">
+                            <i class="bi bi-clock" aria-hidden="true"></i>
+                            <span data-countdown-display>--:--:--</span>
+                        </span>
+                    {% endif %}
+                </div>
+
+                {% if title|default('') != '' %}
+                    <h3 class="shop-promo-banner__title">{{ title }}</h3>
+                {% endif %}
+                {% if description|default('') != '' %}
+                    <p class="shop-promo-banner__desc">{{ description }}</p>
+                {% endif %}
+
+                {% if bullets is defined and bullets is not empty %}
+                    <ul class="shop-promo-banner__bullets">
+                        {% for bullet in bullets %}
+                            <li>
+                                <i class="bi bi-check-circle-fill" aria-hidden="true"></i>
+                                <span>{{ bullet }}</span>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% endif %}
+
+                {% if cta_label|default('') != '' %}
+                    <div class="shop-promo-banner__actions">
+                        {{ ui.button(cta_label, {
+                            'variant': var_cls == 'minimal' ? 'secondary' : 'primary',
+                            'href': cta_url|default('#'),
+                            'icon_after': cta_icon|default('arrow-right')
+                        }) }}
+                    </div>
+                {% endif %}
+            </div>
+
+            {% if image_url|default('') != '' %}
+                <div class="shop-promo-banner__media">
+                    <img src="{{ image_url|e('html_attr') }}"
+                         alt="{{ image_alt|default(title)|e('html_attr') }}"
+                         width="640" height="400"
+                         loading="lazy" decoding="async"
+                         class="shop-promo-banner__img">
+                </div>
+            {% endif %}
+        </div>
+    </section>
+{% endif %}

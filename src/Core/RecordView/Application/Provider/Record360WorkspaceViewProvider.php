@@ -1,0 +1,112 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\RecordView\Application\Provider;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\RecordView\Application\Service\Relation360PortfolioHydrator;
+use App\Core\RecordView\Domain\Contract\RecordViewProviderInterface;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
+use PDO;
+
+/**
+ * Custom Record View Workspace Provider (`record_360_workspace`) rendering a modern,
+ * relation-driven 4-zone 360° summary view across CRM and Helpdesk modules.
+ */
+final readonly class Record360WorkspaceViewProvider implements RecordViewProviderInterface
+{
+    public const string PROVIDER_KEY = 'record_360_workspace';
+
+    private Relation360PortfolioHydrator $hydrator;
+
+    public function __construct(
+        private ?PDO $pdo = null,
+        private ?PermissionGuard $guard = null,
+        private ?string $defaultPrefix = null,
+        ?Relation360PortfolioHydrator $hydrator = null,
+    ) {
+        $this->hydrator = $hydrator ?? new Relation360PortfolioHydrator();
+    }
+
+    public function getProviderKey(): string
+    {
+        return self::PROVIDER_KEY;
+    }
+
+    public function getTemplatePath(): string
+    {
+        return 'engine/record_360/workspace_360.twig';
+    }
+
+    /** {@inheritdoc} */
+    public function getStylesheets(): array
+    {
+        return ['/assets/css/engine-record-360.css'];
+    }
+
+    /** {@inheritdoc} */
+    public function getScripts(): array
+    {
+        return ['/assets/engine/record/record-360-workspace.js'];
+    }
+
+    /** {@inheritdoc} */
+    public function buildViewContext(
+        string $moduleName,
+        int $recordId,
+        array $record,
+        PermissionContext $context,
+        ?string $level = null,
+    ): array {
+        $cfg = is_array($record['_record_view_config'] ?? null) ? $record['_record_view_config'] : [];
+        if ($this->pdo === null || $this->guard === null || !$context->isAuthenticated()) {
+            return [
+                'workspace_360' => $this->hydrator->emptyWorkspace($moduleName, $recordId),
+            ];
+        }
+
+        $prefix = $this->resolveActiveTierPrefix($context, $level);
+
+        return [
+            'workspace_360' => $this->hydrator->hydrateWorkspace(
+                $this->pdo,
+                $prefix,
+                $moduleName,
+                $recordId,
+                array_merge($record, ['_record_view_config' => $cfg]),
+                $context,
+                $this->guard
+            ),
+        ];
+    }
+
+    private function resolveActiveTierPrefix(PermissionContext $context, ?string $level): string
+    {
+        $actorTier = AppTier::tryFromTierId($context->actorTierId);
+        if ($actorTier !== null && !$actorTier->isPanel()) {
+            return $actorTier->prefix();
+        }
+        $mapped = match (strtolower(trim((string) $level))) {
+            'panel'    => 'p_',
+            'helpdesk' => 'h_',
+            'crm'      => 'c_',
+            'shop'     => 's_',
+            default    => null,
+        };
+        if ($mapped !== null) {
+            return $mapped;
+        }
+        $candidate = ($this->defaultPrefix !== null && in_array($this->defaultPrefix, ['p_', 'h_', 'c_', 's_'], true))
+            ? $this->defaultPrefix
+            : trim((new TierPrefixResolver())->resolvePrefix());
+
+        return in_array($candidate, ['p_', 'h_', 'c_', 's_'], true) ? $candidate : 'c_';
+    }
+}

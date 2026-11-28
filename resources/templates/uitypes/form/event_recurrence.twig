@@ -1,0 +1,187 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/form/event_recurrence.twig
+  @description UiTypee Form Template for RFC 5545 CalDAV event recurrence rules.
+  @var FieldMetadata field            The active field metadata.
+  @var array         record           The active record payload.
+  @var bool          is_readonly_mode Whether the field is in read-only mode.
+  @var string        view_mode        Current view mode ('create', 'edit', 'detail', 'modal_create').
+#}
+{% set current_rrule = record[field.fieldKey]|default(field.defaultValue|default('')) %}
+
+{% if view_mode is defined and view_mode == 'detail' %}
+    <div
+        class="form-control form-control-sm bg-body-tertiary d-flex align-items-center
+               gap-2 engine-recurrence-control-height">
+        <i class="bi bi-arrow-repeat opacity-75" aria-hidden="true"></i>
+        <span class="small font-monospace text-truncate">
+            {{ current_rrule ? current_rrule : ('does_not_repeat'|trans('app')|default('Does not repeat')) }}
+        </span>
+    </div>
+{% else %}
+    <div class="engine-recurrence-widget w-100 p-2 rounded border bg-body-tertiary"
+         id="recurrence-widget-{{ field.fieldKey|e('html_attr') }}"
+         data-field-key="{{ field.fieldKey|e('html_attr') }}">
+        <input type="hidden"
+               id="field-{{ field.fieldKey|e('html_attr') }}"
+               name="{{ field.fieldKey|e('html_attr') }}"
+               value="{{ current_rrule|e('html_attr') }}"
+               class="engine-recurrence-rrule-input"
+               {% if is_readonly_mode %}disabled{% endif %}>
+
+        {# Quick Frequency Preset Dropdown #}
+        <div class="mb-2">
+            <select class="form-select form-select-sm engine-recurrence-preset-select"
+                    id="recurrence-preset-{{ field.fieldKey|e('html_attr') }}"
+                    {% if is_readonly_mode %}disabled{% endif %}>
+                <option value="NONE" {% if current_rrule == '' %}selected{% endif %}>
+                    {{ 'does_not_repeat'|trans('app')|default('Does not repeat') }}
+                </option>
+                <option value="FREQ=DAILY" {% if current_rrule == 'FREQ=DAILY' %}selected{% endif %}>
+                    {{ 'repeat_daily'|trans('app')|default('Codziennie') }}
+                </option>
+                <option value="FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"
+                        {% if current_rrule == 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR' %}selected{% endif %}>
+                    {{ 'repeat_workdays'|trans('app')
+                       |default('Every weekday (Mon-Fri)') }}
+                </option>
+                <option value="FREQ=WEEKLY"
+                        {% if 'FREQ=WEEKLY' in current_rrule
+                            and 'MO,TU,WE,TH,FR' not in current_rrule %}selected{% endif %}>
+                    {{ 'repeat_weekly'|trans('app')|default('Weekly') }}
+                </option>
+                <option value="FREQ=MONTHLY" {% if 'FREQ=MONTHLY' in current_rrule %}selected{% endif %}>
+                    {{ 'repeat_monthly'|trans('app')|default('Monthly') }}
+                </option>
+                <option value="FREQ=YEARLY" {% if 'FREQ=YEARLY' in current_rrule %}selected{% endif %}>
+                    {{ 'repeat_yearly'|trans('app')|default('Co rok') }}
+                </option>
+            </select>
+        </div>
+
+        {# Weekday Selection Checkboxes (shown when weekly frequency) #}
+        <div class="engine-recurrence-weekdays-block d-none p-2 rounded border bg-body mb-2"
+             id="recurrence-weekdays-{{ field.fieldKey|e('html_attr') }}">
+            <div class="small fw-semibold text-secondary mb-1">
+                {{ 'repeat_on_days'|trans('app')|default('Powtarzaj w dni') }}:
+            </div>
+            <div class="d-flex flex-wrap gap-1.5">
+                {% set days = [
+                    {'code': 'MO', 'label': 'Pn'},
+                    {'code': 'TU', 'label': 'Wt'},
+                    {'code': 'WE', 'label': ('Wed'|trans)},
+                    {'code': 'TH', 'label': 'Cz'},
+                    {'code': 'FR', 'label': 'Pt'},
+                    {'code': 'SA', 'label': 'So'},
+                    {'code': 'SU', 'label': 'Nd'}
+                ] %}
+                {% for d in days %}
+                    {% set is_checked = (d.code in current_rrule) %}
+                    {% set day_id = 'recurrence-day-' ~ field.fieldKey ~ '-' ~ d.code %}
+                    <label class="btn btn-sm btn-outline-primary py-0 px-2 engine-recurrence-day-label"
+                           for="{{ day_id|e('html_attr') }}">
+                        <input type="checkbox"
+                               id="{{ day_id|e('html_attr') }}"
+                               class="d-none engine-recurrence-day-check"
+                               value="{{ d.code }}"
+                               aria-label="{{ d.label }}"
+                               {% if is_checked %}checked{% endif %}
+                               {% if is_readonly_mode %}disabled{% endif %}>
+                        <span>{{ d.label }}</span>
+                    </label>
+                {% endfor %}
+            </div>
+        </div>
+
+        {# Recurrence End Condition (Koniec powtarzania) #}
+        {% set has_until = 'UNTIL=' in current_rrule %}
+        {% set has_count = 'COUNT=' in current_rrule %}
+        {% set default_end_mode = has_until ? 'UNTIL' : 'COUNT' %}
+        <div class="engine-recurrence-end-block {% if current_rrule == '' %}d-none{% endif %}
+                    p-2 rounded border bg-body mb-2"
+             id="recurrence-end-block-{{ field.fieldKey|e('html_attr') }}">
+            <div class="small fw-semibold text-secondary mb-1.5">
+                <i class="bi bi-hourglass-split me-1" aria-hidden="true"></i>
+                {{ 'recurrence_end_label'|trans('app')|default('Koniec powtarzania') }}:
+            </div>
+            <div class="d-flex flex-column gap-2 ms-1">
+                {# Option 1: After N occurrences (Count) #}
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <div class="form-check form-check-inline m-0">
+                        <input class="form-check-input engine-recurrence-end-radio"
+                               type="radio"
+                               name="recurrence_end_mode_{{ field.fieldKey|e('html_attr') }}"
+                               id="end-mode-count-{{ field.fieldKey|e('html_attr') }}"
+                               value="COUNT"
+                               {% if default_end_mode == 'COUNT' %}checked{% endif %}
+                               {% if is_readonly_mode %}disabled{% endif %}>
+                        <label class="form-check-label small" for="end-mode-count-{{ field.fieldKey|e('html_attr') }}">
+                            {{ 'end_after'|trans('app')|default('After number of occurrences') }}:
+                        </label>
+                    </div>
+                    <div class="input-group input-group-sm engine-recurrence-count-group">
+                        <label for="recurrence-count-{{ field.fieldKey|e('html_attr') }}" class="visually-hidden">
+                            {{ 'repeat_count'|trans('app')|default('Number of occurrences') }}
+                        </label>
+                        <input type="number"
+                               min="1"
+                               max="500"
+                               class="form-control form-control-sm engine-recurrence-count-input"
+                               id="recurrence-count-{{ field.fieldKey|e('html_attr') }}"
+                               aria-label="{{ 'repeat_count'|trans('app')|default('Number of occurrences') }}"
+                               value="10"
+                               {% if is_readonly_mode %}disabled{% endif %}>
+                        <span class="input-group-text small px-1.5">{{ 'times'|trans('app')|default('razy') }}</span>
+                    </div>
+                </div>
+
+                {# Option 2: On date (Until) #}
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <div class="form-check form-check-inline m-0">
+                        <input class="form-check-input engine-recurrence-end-radio"
+                               type="radio"
+                               name="recurrence_end_mode_{{ field.fieldKey|e('html_attr') }}"
+                               id="end-mode-until-{{ field.fieldKey|e('html_attr') }}"
+                               value="UNTIL"
+                               {% if default_end_mode == 'UNTIL' %}checked{% endif %}
+                               {% if is_readonly_mode %}disabled{% endif %}>
+                        <label class="form-check-label small" for="end-mode-until-{{ field.fieldKey|e('html_attr') }}">
+                            {{ 'end_on_date'|trans('app')|default('W dniu') }}:
+                        </label>
+                    </div>
+                    <label for="recurrence-until-{{ field.fieldKey|e('html_attr') }}" class="visually-hidden">
+                        {{ 'repeat_until_date'|trans('app')|default('Recurrence end date') }}
+                    </label>
+                    <input type="date"
+                           class="form-control form-control-sm engine-recurrence-until-input"
+                           id="recurrence-until-{{ field.fieldKey|e('html_attr') }}"
+                           aria-label="{{ 'repeat_until_date'|trans('app')|default('Recurrence end date') }}"
+                           {% if is_readonly_mode %}disabled{% endif %}>
+                </div>
+
+                {# Option 3: Never #}
+                <div class="form-check m-0">
+                    <input class="form-check-input engine-recurrence-end-radio"
+                           type="radio"
+                           name="recurrence_end_mode_{{ field.fieldKey|e('html_attr') }}"
+                           id="end-mode-never-{{ field.fieldKey|e('html_attr') }}"
+                           value="NEVER"
+                           {% if is_readonly_mode %}disabled{% endif %}>
+                    <label class="form-check-label small text-secondary"
+                           for="end-mode-never-{{ field.fieldKey|e('html_attr') }}">
+                        {{ 'end_never'|trans('app')|default('Nigdy (bezterminowo)') }}
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        {# Recurrence Summary Badge #}
+        <div class="small text-secondary mt-1 d-flex align-items-center gap-1.5">
+            <i class="bi bi-info-circle opacity-75" aria-hidden="true"></i>
+            <span class="engine-recurrence-summary-text" id="recurrence-summary-{{ field.fieldKey|e('html_attr') }}">
+                {{ current_rrule ? ('CalDAV rule:'|trans ~ current_rrule) : 'Wydarzenie jednorazowe' }}
+            </span>
+        </div>
+    </div>
+{% endif %}

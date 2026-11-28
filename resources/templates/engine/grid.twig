@@ -1,0 +1,130 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file engine/grid.twig
+  @description Universal Module Grid View Template for Metadata-Driven Date Engine.
+               Renders a dynamic HTMX-powered DateGrid for any module defined in the metadata system.
+               All column definitions come from FieldMetadata, column visibility from FilterMetadata.
+  @var ModuleMetadata module  The module metadata object.
+  @var FieldMetadata[] fields All field metadata for this module, ordered by sort_order.
+  @var FilterMetadata filter  The active filter defining visible columns.
+#}
+{% extends 'layouts/admin_main.twig' %}
+
+{% block styles %}
+    <link rel="stylesheet" href="{{ asset('/assets/engine/grid/grid-selection.css') }}">
+    {% if module.supportsCards() %}
+    <link rel="stylesheet" href="{{ asset('/assets/engine/grid/grid-cards.css') }}">
+    {% endif %}
+    {% if module.hasGrid %}
+    <link rel="stylesheet" href="/assets/vendor/gridstack/gridstack.min.css">
+    <link rel="stylesheet" href="/assets/vendor/leaflet/leaflet.css">
+    <link rel="stylesheet" href="{{ asset('/assets/engine/grid/map-widget.css') }}">
+    <link rel="stylesheet" href="{{ asset('/assets/modules/dashboard/dashboard-widgets.css') }}">
+    {% endif %}
+    {% if module.hasCalendar %}
+    <link rel="stylesheet" href="/assets/vendor/event-calendar/event-calendar.min.css">
+    <link rel="stylesheet" href="{{ asset('/assets/vendor/ammonly/engine-calendar.min.css') }}">
+    {% endif %}
+    {% if module.hasKanban %}
+    <link rel="stylesheet" href="{{ asset('/assets/engine/kanban/ammonly-kanban.css') }}">
+    <link rel="stylesheet" href="{{ asset('/assets/engine/kanban/ammonly-kanban-cards.css') }}">
+    {% endif %}
+    {% if module.hasGantt %}
+    <link rel="stylesheet" href="{{ asset('/assets/engine/gantt/ammonly-gantt.css') }}">
+    {% endif %}
+    {% if module.hasTree %}
+    <link rel="stylesheet" href="{{ asset('/assets/css/engine-configuration-boards.css') }}">
+    {% endif %}
+    {% for css_path in module.getAssetList('grid_styles') %}
+    <link rel="stylesheet" href="{{ asset(css_path) }}">
+    {% endfor %}
+{% endblock %}
+
+{% block workspace_breadcrumbs %}
+    {% set bc_theme = active_theme|default('tabler') %}
+    {% if has_configured_plugins() %}
+        {% if count_position('breadcrumbs', bc_theme) > 0 %}
+            {{ render_position('breadcrumbs', bc_theme, {'module': module, 'view_type': 'list'}) }}
+        {% endif %}
+    {% else %}
+        {% include 'engine/partials/breadcrumbs.twig' with {'module': module, 'view_type': 'list'} %}
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+<section class="w-100 p-0 m-0 engine-module-section"
+         data-module-name="{{ module.name|e('html_attr') }}"
+         aria-label="{{ module.label|trans('module')|default(module.name)|e('html_attr') }}">
+
+    {% set activeInst = active_instance() %}
+    {% if activeInst and module.supportsInstanceBanner() %}
+        <div class="alert alert-info d-flex align-items-center mb-2">
+            <i class="bi bi-hdd-network-fill fs-3 me-3 text-info"></i>
+            <div>
+                <h4 class="alert-title mb-0">
+                    {{ 'client_instance_configuration'|trans('app')|default('Client instance configuration') }}:
+                    {{ activeInst.name|e('html') }}
+                </h4>
+                <div class="text-body-secondary small">
+                    {{ 'You are managing mailboxes for instance'|trans }} <code>{{ activeInst.name|e('html') }}</code>
+                    (ID: {{ activeInst.id|e('html') }}).
+                    {{ 'domain'|trans('app')|default('Domain') }}:
+                    <code>{{ activeInst.instanceDomain|e('html') }}</code> |
+                    {{ 'database'|trans('app')|default('Database') }}:
+                    <code>{{ activeInst.dbName|default('')|e('html') }}</code>
+                </div>
+            </div>
+        </div>
+    {% elseif module.supportsInstanceBanner() and app_profile|default('panel') == 'panel' %}
+        <div class="alert alert-secondary d-flex align-items-center mb-2">
+            <i class="bi bi-info-circle-fill fs-3 me-3 text-primary"></i>
+            <div>
+                <h4 class="alert-title mb-0">
+                    {{ 'local_admin_mode'|trans('app')|default('Local administrator mode') }}
+                </h4>
+                <div class="text-body-secondary small">
+                    {{ ('You are viewing local mailboxes. Use the context switcher in the header bar to manage '
+                        ~ 'mailboxes for a selected client.')|trans }}
+                </div>
+            </div>
+        </div>
+    {% endif %}
+
+    {# 2. Filter Tabs Toolbar (Bootstrap Tabs docked flush onto the card below) #}
+    <div class="align-items-end justify-content-between flex-wrap gap-1 mb-0 p-0 position-relative
+                engine-tabs-toolbar">
+        {% include '@app/engine/partials/grid_toolbar_tabs.twig' %}
+        {% include '@app/engine/partials/grid_toolbar_actions.twig' %}
+    </div>
+
+    {# 3A. Integrated Module Card: List & Cards Collection Container #}
+    {% set show_collection_card = (module.hasList or module.supportsCards())
+        and (module.defaultView in ['list', 'cards']) %}
+    <article class="card shadow-sm border-secondary-subtle engine-grid-card
+                    {{ show_collection_card ? '' : 'd-none' }}"
+             id="view-list-container-{{ module.name|e('html_attr') }}"
+             aria-label="{{ module.label|trans('module')|e('html') }} Date Container">
+
+        <div class="card-body p-0 position-relative">
+            {% include '@app/engine/partials/grid_alphabet_bar.twig' %}
+            {% include '@app/engine/partials/grid_table.twig' %}
+            {% if module.supportsCards() %}
+                {% include '@app/engine/partials/grid_cards_workspace.twig' %}
+            {% endif %}
+        </div>
+
+        {% include '@app/engine/partials/grid_pagination.twig' %}
+    </article>
+
+    {# 3B-3E. Alternative View Containers (Gridstack, Calendar, Kanban, Gantt) #}
+    {% include '@app/engine/partials/grid_views_containers.twig' %}
+
+    {# 4-5. Modals (Dynamic, Delete Confirmation, Bulk Actions) #}
+    {% include '@app/engine/partials/grid_modals.twig' %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+    {% include '@app/engine/partials/grid_scripts.twig' %}
+{% endblock %}

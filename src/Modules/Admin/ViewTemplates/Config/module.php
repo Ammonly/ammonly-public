@@ -1,0 +1,43 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+return [
+    'id' => 1080,
+    'name' => 'view_templates',
+    'label' => 'Templates',
+    'type' => 'crud',
+    'table_name' => 'p_core_view_template_records',
+    'table_alias' => 'vt',
+    'primary_key' => 'id',
+    'version' => '1.0.0',
+    'route_url' => '/system/view-templates',
+    'api_endpoint' => '/htmx/engine/view_templates/list',
+    'icon_class' => 'bi bi-layout-text-window-reverse',
+    'description' => 'Joomla-style universal view templates and WYSIWYG layout definitions',
+    'tier' => 'panel',
+    'is_panel_managed' => true,
+    'allowed_profiles' => ['panel', 'helpdesk', 'crm', 'shop'],
+    'menu' => [
+        'parent' => 'navigation',
+        'parent_label' => 'Navigation & Appearance',
+        'parent_icon' => 'bi bi-layout-sidebar-inset',
+        'label' => 'Templates',
+        'icon' => 'bi bi-layout-text-window-reverse',
+        'route' => '/system/view-templates',
+        'sort_order' => 8,
+    ],
+    'dependencies' => [],
+    'permissions' => [
+        'access' => 'Access view templates',
+        'create' => 'Create view template',
+        'edit' => 'Edit view template',
+        'delete' => 'Delete view template',
+    ],
+    'settings' => [],
+    'cron' => [],
+];

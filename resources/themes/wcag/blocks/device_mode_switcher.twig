@@ -1,0 +1,26 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/wcag/blocks/device_mode_switcher.twig
+  @description WCAG 2.2 AAA override for `DeviceModeSwitcherPluginBlock` (`topbar` or `form`).
+#}
+<div class="ammonly-plugin-device-mode wcag-dock-device-group"
+     role="radiogroup"
+     aria-label="{{ group_label|e('html_attr') }}">
+    {% for mode in modes %}
+    <input type="radio"
+           class="btn-check"
+           name="ui_mode"
+           form="login-form"
+           id="{{ mode.id|e('html_attr') }}"
+           value="{{ mode.val|e('html_attr') }}"
+           autocomplete="off"{% if mode.checked %} checked{% endif %}>
+    <label class="btn wcag-a11y-btn d-inline-flex align-items-center gap-1{{ mode.checked ? ' is-active' : '' }}"
+           for="{{ mode.id|e('html_attr') }}"
+           title="{{ mode.label|e('html_attr') }}"
+           aria-label="{{ mode.label|e('html_attr') }}">
+        <i class="bi {{ mode.icon|e('html_attr') }}" aria-hidden="true"></i>
+        {% if not is_compact_pill %}<span>{{ mode.label }}</span>{% endif %}
+    </label>
+    {% endfor %}
+</div>

@@ -1,0 +1,228 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/*
+ * Ammonly Tier 4 Storefront — Checkout v2, Summary Sidebar, Confirmation & Tracking Stylesheet.
+ * Clean Commerce 2026: token-driven, zero !important, zero `parent :is(...)`, full 4-theme + WCAG AAA parity.
+ */
+
+/* 1. Compact 1-Line Checkout Stepper (fixes 390px mobile wrap & stray connector) */
+.shop-checkout-steps__list {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: nowrap;
+    gap: var(--shop-space-2);
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+.shop-checkout-steps__node {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+}
+
+.shop-step-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+@media (max-width: 575.98px) {
+    .shop-checkout-steps {
+        padding: var(--shop-space-2) var(--shop-space-3);
+    }
+
+    .shop-checkout-steps__list {
+        gap: var(--shop-space-1);
+    }
+
+    .shop-step-item {
+        gap: 0.35rem;
+        font-size: var(--shop-fs-xs);
+    }
+
+    .shop-step-circle {
+        width: 24px;
+        height: 24px;
+        font-size: 0.7rem;
+    }
+
+    .shop-step-divider {
+        flex: 1 1 8px;
+        min-width: 8px;
+    }
+}
+
+/* 2. Uncluttered Summary Sidebar, Unified Coupon Box, Shipping Estimator & B2B Overflow */
+.shop-cart-summary__top {
+    padding-bottom: var(--shop-space-4);
+    border-bottom: 1px solid var(--shop-border);
+}
+
+.shop-cart-summary__total {
+    font-size: var(--shop-fs-xl);
+    font-weight: 800;
+    color: var(--shop-text-primary);
+}
+
+.shop-cart-summary__rows {
+    padding-block: var(--shop-space-3);
+}
+
+.shop-summary-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--shop-space-2);
+    padding-block: var(--shop-space-1);
+}
+
+.shop-coupon-box,
+.shop-b2b-more {
+    border: 1px solid var(--shop-border);
+    border-radius: var(--shop-radius-md);
+    background: var(--shop-bg-muted);
+    margin-top: var(--shop-space-3);
+}
+
+.shop-coupon-box__summary,
+.shop-b2b-more__summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--shop-space-2);
+    padding: var(--shop-space-3);
+    font-size: var(--shop-fs-sm);
+    font-weight: 600;
+    color: var(--shop-text-primary);
+    cursor: pointer;
+    list-style: none;
+}
+
+.shop-coupon-box__summary::-webkit-details-marker,
+.shop-b2b-more__summary::-webkit-details-marker {
+    display: none;
+}
+
+.shop-coupon-box__chevron {
+    transition: transform var(--shop-dur-fast) var(--shop-ease-out);
+}
+
+details[open] > summary .shop-coupon-box__chevron {
+    transform: rotate(180deg);
+}
+
+.shop-coupon-box__body,
+.shop-b2b-more__menu {
+    padding: 0 var(--shop-space-3) var(--shop-space-3);
+}
+
+.shop-b2b-more__menu {
+    display: flex;
+    flex-direction: column;
+    gap: var(--shop-space-1);
+}
+
+.shop-coupon-box__row {
+    display: flex;
+    align-items: center;
+    gap: var(--shop-space-2);
+}
+
+.shop-shipping-estimator {
+    margin-top: var(--shop-space-3);
+    padding: var(--shop-space-3);
+    border: 1px solid var(--shop-border);
+    border-radius: var(--shop-radius-md);
+    background: var(--shop-bg-muted);
+}
+
+.shop-shipping-estimator__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--shop-space-2);
+    font-size: var(--shop-fs-xs);
+    font-weight: 700;
+    color: var(--shop-text-secondary);
+    margin-bottom: var(--shop-space-2);
+}
+
+.shop-shipping-estimator__cost {
+    font-size: var(--shop-fs-sm);
+    color: var(--shop-text-primary);
+}
+
+.shop-shipping-estimator__grid {
+    display: grid;
+    grid-template-columns: 1fr 7.5rem;
+    gap: var(--shop-space-2);
+}
+
+/* 3. Checkout Trust Strip & Order Confirmation Pay Banner */
+.shop-address-pick-card {
+    height: auto;
+    padding: var(--shop-space-2) var(--shop-space-3);
+    white-space: normal;
+}
+
+.shop-checkout-trust__promises {
+    display: grid;
+    gap: var(--shop-space-1);
+    font-size: var(--shop-fs-xs);
+    color: var(--shop-text-secondary);
+}
+
+.shop-checkout-trust__promises li {
+    display: flex;
+    align-items: center;
+    gap: var(--shop-space-2);
+}
+
+.shop-payment-trust-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--shop-space-2);
+    padding-top: var(--shop-space-2);
+}
+
+.shop-payment-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.25rem 0.55rem;
+    border-radius: var(--shop-radius-sm);
+    border: 1px solid var(--shop-border-strong);
+    background: var(--shop-bg-muted);
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--shop-text-secondary);
+}
+
+.shop-confirm-pay-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--shop-space-3);
+    padding: var(--shop-space-4);
+    border-radius: var(--shop-radius-lg);
+    background: var(--shop-color-primary-soft);
+    border: 1px solid color-mix(in oklch, var(--shop-color-primary) 35%, transparent);
+}
+
+.shop-transfer-box {
+    border-inline-start: 3px solid var(--shop-color-primary);
+}
+
+/* 4. WCAG 2.2 AAA High-Contrast Overrides */
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-coupon-box,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-b2b-more,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-shipping-estimator,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-checkout-steps {
+    border-width: 2px;
+    border-color: var(--shop-border-strong);
+    box-shadow: none;
+}

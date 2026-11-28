@@ -1,0 +1,170 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/detail_card_footer.twig
+  @description Record Detail Card Footer with quick metadata actions and CRUD controls.
+  @var ModuleMetadata module            Active module metadata.
+  @var array          record            Record data payload.
+  @var int            record_id         Record primary key.
+  @var string         record_title      Record display title.
+  @var string|null    return_url        Return redirect URL.
+  @var bool           has_hierarchy     Whether module has hierarchy tree.
+  @var bool           is_system_record  Whether record is system-protected.
+#}
+{% types {
+    module: 'App\\Core\\Engine\\Domain\\Model\\ModuleMetadata',
+    record: 'array',
+    record_id: 'int|string',
+    record_title?: 'string|null',
+    return_url?: 'string|null',
+    has_hierarchy?: 'bool',
+    is_system_record?: 'bool',
+} %}
+{% set contextual_route = module is defined and module is not null ? module.routeUrl|default('') : '' %}
+{% set current_base = base_path|default('') %}
+{% if current_base and not (contextual_route starts with current_base) %}
+    {% set route_suffix = contextual_route starts with '/' ? contextual_route : ('/' ~ contextual_route) %}
+    {% set contextual_route = current_base ~ route_suffix %}
+{% endif %}
+{% set tier_param = (current_level is defined and current_level != '')
+    ? '&tier=' ~ (current_level|e('url')) : '' %}
+{% set tier_query = (current_level is defined and current_level != '')
+    ? '?tier=' ~ (current_level|e('url')) : '' %}
+{% set is_system_readonly = is_system_record|default(false)
+    or record.is_system|default(0) == 1
+    or record.is_readonly|default(0) == 1 %}
+<div class="card-footer bg-body-tertiary py-2 px-3 border-top
+            d-flex justify-content-between align-items-center gap-2 flex-wrap">
+    {# Left side: Presentation Modes + Quick record meta actions (Hierarchy, Map) #}
+    <div class="d-flex align-items-center gap-1 flex-wrap engine-footer-left-actions">
+        <div class="d-flex align-items-center gap-1 engine-footer-modes-wrapper">
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary btn-toggle-create-mode"
+                    id="btn-toggle-detail-mode"
+                    data-mode="tabs"
+                    title="{{ 'more_options'|trans('action')|default('More options') }}"
+                    aria-label="{{ 'more_options'|trans('action')|default('More options') }}">
+                <i class="bi bi-sliders2 fs-4" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        {% if module.getAssetFlag('supports_hierarchy_modal') or has_hierarchy|default(false) %}
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary"
+                    id="btn-record-hierarchy-footer-{{ record_id }}"
+                    data-bs-toggle="modal"
+                    data-bs-target="#modal-record-hierarchy"
+                    data-module="{{ module.name|e('html_attr') }}"
+                    data-record-id="{{ record_id|e('html_attr') }}"
+                    title="{{ 'hierarchy'|trans('general')|default('Hierarchy') }}"
+                    aria-label="{{ 'hierarchy'|trans('general')|default('Hierarchy') }}">
+                <i class="bi bi-diagram-3 fs-4" aria-hidden="true"></i>
+            </button>
+        {% endif %}
+        {% if module.getGeocodingFlag('supports_map_link') or module.supportsGeocoding() %}
+            <a href="{{ current_base }}/maps?module={{ module.name|e('html_attr') }}&id={{ record_id|e('html_attr') }}"
+               class="btn btn-icon btn-sm btn-ghost-secondary"
+               id="btn-record-map-{{ record_id }}"
+               title="{{ 'show_on_map'|trans('general')|default('Show on map') }}"
+               aria-label="{{ 'show_on_map'|trans('general')|default('Show on map') }}">
+                <i class="bi bi-geo-alt fs-4" aria-hidden="true"></i>
+            </a>
+        {% endif %}
+    </div>
+
+    {# Right side: CRUD Actions #}
+    <div class="d-flex align-items-center gap-1 ms-auto record-footer-crud-actions">
+        {% set builder_prefix = module.getAssetString('builder_url_prefix') %}
+        {% if builder_prefix != '' %}
+            <a href="{{ current_base }}{{ builder_prefix }}{{ record_id }}{{ tier_query }}"
+               class="btn btn-icon btn-sm btn-ghost-primary"
+               id="btn-footer-builder-{{ record_id }}"
+               title="{{ 'block_builder'|trans('app')|default('Block Builder') }}"
+               aria-label="{{ 'block_builder'|trans('app')|default('Block Builder') }}">
+                <i class="bi bi-grid-1x2 fs-4" aria-hidden="true"></i>
+            </a>
+        {% endif %}
+        {% if module.isCalendarModule() or (module.calendarConfig.supports_invite|default(false)) %}
+            <div class="btn-group btn-group-sm" role="group" aria-label="Calendar Actions">
+                <button type="button"
+                        class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1"
+                        id="btn-footer-calendar-invite-{{ record_id }}"
+                        hx-get="{{ current_base }}/htmx/mail/compose?module={{ module.name|e('html_attr') }}{{
+                            '&record_id=' ~ record_id ~ '&action=invite' }}"
+                        hx-target="#global-mail-compose-container"
+                        hx-swap="innerHTML"
+                        title="{{ 'Send invitation'|trans('calendar') }}">
+                    <i class="bi bi-calendar-plus text-primary" aria-hidden="true"></i>
+                    <span>{{ 'Send invitation'|trans('calendar') }}</span>
+                </button>
+            </div>
+        {% endif %}
+        {% if is_system_readonly %}
+            <span class="badge bg-secondary-subtle text-secondary-emphasis border d-inline-flex
+                         align-items-center gap-1 py-1 px-2"
+                  id="badge-system-record-footer"
+                  title="{{ 'System record (read-only)'|trans('general')
+                      |default('System record (read-only)') }}">
+                <i class="bi bi-shield-lock" aria-hidden="true"></i>
+                <span>{{ 'system'|trans('general')|default('System') }}</span>
+            </span>
+            <a href="{{ (contextual_route
+                    ~ '/create?duplicate_from=' ~ record_id
+                    ~ tier_param
+                    ~ '&return_url=' ~ (return_url
+                        |default(contextual_route ~ '/' ~ record_id ~ tier_query))
+                        |url_encode)|e('html_attr') }}"
+               class="btn btn-icon btn-sm btn-ghost-secondary"
+               id="btn-duplicate-record-{{ record_id }}"
+               title="{{ 'duplicate'|trans('action')|default('Duplicate') }}"
+               aria-label="{{ 'duplicate'|trans('action')|default('Duplicate') }}">
+                <i class="bi bi-copy fs-4" aria-hidden="true"></i>
+            </a>
+        {% elseif module.isWritable() %}
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-danger btn-delete-record"
+                    id="btn-delete-record-{{ record_id }}"
+                    data-record-id="{{ record_id }}"
+                    data-module="{{ module.name|e('html_attr') }}"
+                    data-record-title="{{ record_title|default('#' ~ record_id)|e('html_attr') }}"
+                    data-redirect-url="{{ return_url|default(contextual_route ~ tier_query)|e('html_attr') }}"
+                    title="{{ 'delete'|trans('action')|default('Delete') }}"
+                    aria-label="{{ 'delete'|trans('action')|default('Delete') }}">
+                <i class="bi bi-trash fs-4" aria-hidden="true"></i>
+            </button>
+            <a href="{{ (contextual_route
+                    ~ '/create?duplicate_from=' ~ record_id
+                    ~ tier_param
+                    ~ '&return_url=' ~ (return_url
+                        |default(contextual_route ~ '/' ~ record_id ~ tier_query))
+                        |url_encode)|e('html_attr') }}"
+               class="btn btn-icon btn-sm btn-ghost-secondary"
+               id="btn-duplicate-record-{{ record_id }}"
+               title="{{ 'duplicate'|trans('action')|default('Duplicate') }}"
+               aria-label="{{ 'duplicate'|trans('action')|default('Duplicate') }}">
+                <i class="bi bi-copy fs-4" aria-hidden="true"></i>
+            </a>
+            {% set wizard_cls = module.getAssetString('wizard_edit_class') %}
+            {% if wizard_cls != '' %}
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-primary {{ wizard_cls|e('html_attr') }}"
+                    id="btn-wizard-edit-record-{{ record_id }}"
+                    data-record-id="{{ record_id }}"
+                    title="{{ 'edit_in_wizard'|trans('action')|default('Edit in Wizard') }}"
+                    aria-label="{{ 'edit_in_wizard'|trans('action')|default('Edit in Wizard') }}">
+                <i class="bi bi-magic fs-4" aria-hidden="true"></i>
+            </button>
+            {% endif %}
+            <a href="{{ (contextual_route
+                    ~ '/' ~ record_id ~ '/edit?return_url='
+                    ~ (contextual_route ~ '/' ~ record_id ~ tier_query)|url_encode
+                    ~ tier_param)|e('html_attr') }}"
+               class="btn btn-icon btn-sm btn-ghost-primary"
+               id="btn-edit-record-{{ record_id }}"
+               title="{{ 'edit'|trans('action')|default('Edit') }}"
+               aria-label="{{ 'edit'|trans('action')|default('Edit') }}">
+                <i class="bi bi-pencil fs-4" aria-hidden="true"></i>
+            </a>
+        {% endif %}
+    </div>
+</div>

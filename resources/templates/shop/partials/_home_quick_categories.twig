@@ -1,0 +1,32 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/_home_quick_categories.twig
+  @description Horizontal quick-jump category pill strip beneath hero showcase using shop_base.
+#}
+{% set base = shop_base|default('/shop') %}
+{% if categories is defined and categories is not empty %}
+    {% set qc_aria = 'home_quick_categories_aria'|trans('shop')|default('Quick category navigation') %}
+    <nav class="mb-4 pb-1" aria-label="{{ qc_aria|e('html_attr') }}">
+        <div class="shop-discipline-strip">
+            {% for cat in categories|slice(0, 8) %}
+                <a href="{{ base ~ '/category/' ~ (cat.slug|e('url')) }}"
+                   class="shop-discipline-pill">
+                    <img src="{{ cat.imageUrl|default('/assets/images/shop/category-fallback.webp')|e('html_attr') }}"
+                         alt="{{ cat.categoryName|e('html_attr') }}"
+                         width="30" height="30" class="shop-discipline-thumb"
+                         loading="lazy" decoding="async">
+                    <span class="shop-discipline-label">{{ cat.categoryName }}</span>
+                    <span class="shop-discipline-count tabular-nums">
+                        {{- cat.productsCount + cat.servicesCount -}}
+                    </span>
+                </a>
+            {% endfor %}
+            <a href="{{ base ~ '/categories' }}" class="shop-discipline-pill shop-discipline-pill--all">
+                <i class="bi bi-grid-3x3-gap" aria-hidden="true"></i>
+                <span class="shop-discipline-label">
+                    {{- 'categories_all_link'|trans('shop')|default('All categories') -}}
+                </span>
+            </a>
+        </div>
+    </nav>
+{% endif %}

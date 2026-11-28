@@ -1,0 +1,128 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/language_translations_modal.twig
+  @description Modal dialog for adding new translation keys and messages.
+  @var array record Active language record data.
+#}
+<div class="modal fade"
+     id="modal-add-translation"
+     tabindex="-1"
+     aria-labelledby="modal-add-translation-title"
+     aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title d-flex align-items-center gap-2" id="modal-add-translation-title">
+                    <i class="bi bi-plus-circle text-primary" aria-hidden="true"></i>
+                    <span>{{ 'add_translation_key'|trans('action')|default('New translation') }}</span>
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="
+                {{ 'Close'|trans }}"></button>
+            </div>
+            <form id="form-add-translation" novalidate>
+                {{ csrf_field()|raw }}
+                <div class="modal-body">
+                    <div class="alert alert-danger d-none py-2 px-3 small"
+                         id="modal-add-trans-error"
+                         role="alert"></div>
+
+                    <div class="row g-3">
+                        {# Category #}
+                        <div class="col-12 col-md-5">
+                            <label for="modal-trans-category" class="form-label required">
+                                {{ 'category'|trans('field')|default('Category') }}
+                            </label>
+                            <input type="text"
+                                   class="form-control form-control-sm"
+                                   id="modal-trans-category"
+                                   name="category"
+                                   list="modal-trans-category-list"
+                                   placeholder="{{ 'e.g. app, module, action, field'|trans }}"
+                                   required>
+                            <datalist id="modal-trans-category-list">
+                                <option value="app">app</option>
+                                <option value="module">module</option>
+                                <option value="field">field</option>
+                                <option value="action">action</option>
+                                <option value="general">general</option>
+                                <option value="user">user</option>
+                                <option value="menu">menu</option>
+                            </datalist>
+                            <div class="invalid-feedback">{{ 'Select or enter a category.'|trans }}</div>
+                        </div>
+
+                        {# Message Key #}
+                        <div class="col-12 col-md-7">
+                            <label for="modal-trans-key" class="form-label required">
+                                {{ 'message_key'|trans('field')|default('Message Key') }}
+                            </label>
+                            <input type="text"
+                                   class="form-control form-control-sm font-monospace"
+                                   id="modal-trans-key"
+                                   name="message_key"
+                                   placeholder="{{ 'e.g. save_changes, invoice_number'|trans }}"
+                                   required>
+                            <div class="invalid-feedback">{{ 'Enter a unique translation key.'|trans }}</div>
+                        </div>
+
+                        {# English Default Message #}
+                        <div class="col-12">
+                            <label for="modal-trans-default-en" class="form-label required">
+                                <span class="badge bg-secondary-subtle text-secondary-emphasis me-1">EN</span>
+                                {{ 'default_message'|trans('field')|default('Default message (English)') }}
+                            </label>
+                            <textarea class="form-control form-control-sm"
+                                      id="modal-trans-default-en"
+                                      name="default_message"
+                                      rows="2"
+                                      placeholder="English reference message..."
+                                      required></textarea>
+                            <div class="invalid-feedback">{{ 'English text is required.'|trans }}</div>
+                        </div>
+
+                        {# Current Language Translation #}
+                        <div class="col-12">
+                            <label for="modal-trans-current-val" class="form-label">
+                                <span class="badge bg-primary-subtle text-primary-emphasis me-1"
+                                             id="modal-trans-lang-code">
+                                    {{ record.code|default('')|upper }}
+                                </span>
+                                <span id="modal-trans-lang-name">{{ record.name|default('Translation'|trans) }}</span>
+                            </label>
+                            <textarea class="form-control form-control-sm"
+                                      id="modal-trans-current-val"
+                                      name="translation"
+                                      rows="2"
+                                      placeholder="{{ 'Translation in active language...'|trans }}"></textarea>
+                        </div>
+
+                        {# Description #}
+                        <div class="col-12">
+                            <label for="modal-trans-description" class="form-label text-secondary small">
+                                {{ 'description'|trans('field')
+                                    |default('Description') }}
+                            </label>
+                            <input type="text"
+                                   class="form-control form-control-sm"
+                                   id="modal-trans-description"
+                                   name="description"
+                                   placeholder="{{ 'Where this string appears in the system...'|trans }}">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-sm btn-ghost-secondary" data-bs-dismiss="modal">
+                        {{ 'cancel'|trans('action')|default('Cancel') }}
+                    </button>
+                    <button type="submit"
+                            class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1"
+                            id="btn-save-new-trans">
+                        <i class="bi bi-check-lg" aria-hidden="true"></i>
+                        <span>{{ 'save'|trans('action')|default('Save') }}</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

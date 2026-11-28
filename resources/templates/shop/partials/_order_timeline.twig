@@ -1,0 +1,43 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/_order_timeline.twig
+  @description Shared 5-stage order fulfillment timeline reused across `order_tracking.twig` and `order_detail.twig`.
+  @var string status
+#}
+{% set tl_status = status|default('placed')|lower|trim %}
+{% set tl_cancelled = tl_status in ['cancelled', 'refunded'] %}
+{% set tl_rank = {
+    'pending': 1,
+    'new': 1,
+    'placed': 1,
+    'confirmed': 2,
+    'paid': 2,
+    'processing': 3,
+    'shipped': 4,
+    'delivered': 5,
+    'completed': 5
+}[tl_status]|default(1) %}
+{% set tl_steps = [
+    {'rank': 1, 'icon': 'bi-receipt', 'label': 'order_step_placed'|trans('shop')|default('Placed')},
+    {'rank': 2, 'icon': 'bi-patch-check', 'label': 'order_step_confirmed'|trans('shop')|default('Confirmed')},
+    {'rank': 3, 'icon': 'bi-box-seam', 'label': 'order_step_processing'|trans('shop')|default('In Preparation')},
+    {'rank': 4, 'icon': 'bi-truck', 'label': 'order_step_shipped'|trans('shop')|default('Dispatched')},
+    {'rank': 5, 'icon': 'bi-check2-circle', 'label': 'order_step_delivered'|trans('shop')|default('Delivered')}
+] %}
+{% if not tl_cancelled %}
+    <ol class="shop-order-timeline list-unstyled mb-0"
+        aria-label="{{ 'tracking_timeline_title'|trans('shop')|default('Order progress')|e('html_attr') }}">
+        {% for step in tl_steps %}
+            {% set step_cls = tl_rank > step.rank
+                ? 'is-done'
+                : (tl_rank == step.rank ? 'is-current' : '') %}
+            <li class="shop-timeline-step {{ step_cls }}"
+                {%- if tl_rank == step.rank %} aria-current="step"{% endif %}>
+                <div class="d-flex align-items-center gap-2 fw-semibold">
+                    <i class="bi {{ step.icon }}" aria-hidden="true"></i>
+                    <span>{{ step.label }}</span>
+                </div>
+            </li>
+        {% endfor %}
+    </ol>
+{% endif %}

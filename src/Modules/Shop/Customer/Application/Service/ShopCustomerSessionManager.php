@@ -1,0 +1,176 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\Shop\Customer\Application\Service;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Modules\Shop\Customer\Domain\Model\ShopCustomer;
+use Psr\Http\Message\ServerRequestInterface;
+use Yiisoft\Session\SessionInterface;
+
+/**
+ * Manages isolated storefront customer authentication sessions.
+ *
+ * Dedicated strictly to Tier 4 (Shop) customer state, avoiding contamination with Admin/CRM sessions.
+ *
+ * @package App\Modules\Shop\Customer\Application\Service
+ */
+final class ShopCustomerSessionManager
+{
+    private const string SESSION_KEY_CUSTOMER_ID = 'shop_customer_id';
+    private const string SESSION_KEY_CUSTOMER_EMAIL = 'shop_customer_email';
+    private const string SESSION_KEY_CUSTOMER_NAME = 'shop_customer_name';
+    private const string SESSION_KEY_CUSTOMER_DATA = 'shop_customer';
+    private const string SESSION_KEY_TIER_ID = 'auth_tier_id';
+    private const string SESSION_KEY_USER_TYPE = 'user_type';
+    private const string SESSION_KEY_AUTH_LOG_ID = 'auth_log_id';
+    private const string USER_TYPE_CUSTOMER = 'customer';
+    private const int SHOP_TIER_ID = 4;
+
+    public function __construct(
+        private readonly ?ShopCustomerAuthAuditService $authAuditService = null,
+        private readonly ?\App\Core\Template\Application\Service\TierShellTemplateResolver $shellResolver = null,
+    ) {
+    }
+
+    /**
+     * Resolves authenticated customer ID from PSR-7 request session or attributes.
+     */
+    public function getAuthenticatedCustomerId(
+        ServerRequestInterface $request,
+        ?SessionInterface $session = null
+    ): ?int {
+        if ($session !== null) {
+            $id = $session->get(self::SESSION_KEY_CUSTOMER_ID);
+            if ($id !== null && is_numeric($id) && (int) $id > 0) {
+                return (int) $id;
+            }
+        }
+
+        $attrId = $request->getAttribute(self::SESSION_KEY_CUSTOMER_ID);
+        if ($attrId !== null && is_numeric($attrId) && (int) $attrId > 0) {
+            return (int) $attrId;
+        }
+
+        return null;
+    }
+
+    /**
+     * Resolves authenticated customer summary array from session for storefront header rendering.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function getCustomerSessionData(
+        ServerRequestInterface $request,
+        ?SessionInterface $session = null
+    ): ?array {
+        $id = $this->getAuthenticatedCustomerId($request, $session);
+        if ($id === null) {
+            return null;
+        }
+        if ($session === null) {
+            return ['id' => $id];
+        }
+        $data = $session->get(self::SESSION_KEY_CUSTOMER_DATA);
+
+        return is_array($data) ? $data : [
+            'id'        => $id,
+            'email'     => (string) ($session->get(self::SESSION_KEY_CUSTOMER_EMAIL) ?? ''),
+            'full_name' => (string) ($session->get(self::SESSION_KEY_CUSTOMER_NAME) ?? ''),
+        ];
+    }
+
+    /**
+     * Registers authenticated customer into storefront session.
+     */
+    public function login(SessionInterface $session, ShopCustomer $customer, ?int $authLogId = null): void
+    {
+        if (!$session->isActive()) {
+            $session->open();
+        }
+
+        $session->regenerateId();
+        $session->set(self::SESSION_KEY_CUSTOMER_ID, $customer->id);
+        $session->set(self::SESSION_KEY_CUSTOMER_EMAIL, $customer->email);
+        $session->set(self::SESSION_KEY_CUSTOMER_NAME, $customer->fullName());
+        $session->set(self::SESSION_KEY_TIER_ID, self::SHOP_TIER_ID);
+        $session->set(self::SESSION_KEY_USER_TYPE, self::USER_TYPE_CUSTOMER);
+        if ($authLogId !== null && $authLogId > 0) {
+            $session->set(self::SESSION_KEY_AUTH_LOG_ID, $authLogId);
+        } else {
+            $session->remove(self::SESSION_KEY_AUTH_LOG_ID);
+        }
+        $session->set(self::SESSION_KEY_CUSTOMER_DATA, [
+            'id'           => $customer->id,
+            'email'        => $customer->email,
+            'first_name'   => $customer->firstName,
+            'last_name'    => $customer->lastName,
+            'full_name'    => $customer->fullName(),
+            'account_type' => $customer->accountType,
+            'company_name' => $customer->companyName,
+            'is_b2b'       => $customer->isB2B(),
+        ]);
+    }
+
+    /**
+     * Records customer login/registration audit log and opens authenticated customer session.
+     */
+    public function loginWithAudit(
+        SessionInterface $session,
+        ShopCustomer $customer,
+        ServerRequestInterface $request,
+        bool $isRegistration = false
+    ): ?int {
+        $hadChoice = \App\Core\Template\Application\Service\UserLoginTemplateSyncService::hasExplicitLoginChoice(
+            $request,
+            $session
+        );
+        $authLogId = $this->authAuditService?->recordLoginSuccess($request, $customer, $isRegistration);
+        $this->login($session, $customer, $authLogId);
+        \App\Core\Template\Application\Service\UserLoginTemplateSyncService::synchronizeOnLogin(
+            $this->shellResolver,
+            $customer->id,
+            $request,
+            $session,
+            $hadChoice
+        );
+
+        return $authLogId;
+    }
+
+    /**
+     * Alias for login() to support both naming conventions.
+     */
+    public function loginCustomer(SessionInterface $session, ShopCustomer $customer, ?int $authLogId = null): void
+    {
+        $this->login($session, $customer, $authLogId);
+    }
+
+    /**
+     * Terminates storefront customer session.
+     */
+    public function logout(SessionInterface $session, ?ServerRequestInterface $request = null): void
+    {
+        $rawId = $session->get(self::SESSION_KEY_CUSTOMER_ID);
+        $customerId = ($rawId !== null && is_numeric($rawId) && (int) $rawId > 0) ? (int) $rawId : null;
+        if ($customerId !== null && $this->authAuditService !== null) {
+            $rawEmail = $session->get(self::SESSION_KEY_CUSTOMER_EMAIL);
+            $this->authAuditService->recordLogout($request, $customerId, is_string($rawEmail) ? $rawEmail : null);
+        }
+
+        $session->remove(self::SESSION_KEY_CUSTOMER_ID);
+        $session->remove(self::SESSION_KEY_CUSTOMER_EMAIL);
+        $session->remove(self::SESSION_KEY_CUSTOMER_NAME);
+        $session->remove(self::SESSION_KEY_CUSTOMER_DATA);
+        $session->remove(self::SESSION_KEY_TIER_ID);
+        $session->remove(self::SESSION_KEY_USER_TYPE);
+        $session->remove(self::SESSION_KEY_AUTH_LOG_ID);
+        if ($session->isActive()) {
+            $session->destroy();
+        }
+    }
+}

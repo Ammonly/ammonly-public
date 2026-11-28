@@ -1,0 +1,47 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+return [
+    'name' => 'calendar',
+    'label' => 'Calendar',
+    'type' => 'crud',
+    'version' => '1.0.0',
+    'table_name' => 'c_mod_calendar_records',
+    'table_alias' => 'cal',
+    'route_url' => '/calendar',
+    'api_endpoint' => '/htmx/engine/calendar/list',
+    'icon_class' => 'bi bi-calendar3',
+    'description' => 'Meeting, task, and calendar event management module',
+    'tier' => 'crm',
+    'default_view' => 'calendar',
+    'has_list' => true,
+    'has_grid' => false,
+    'has_calendar' => true,
+    'allowed_profiles' => array(0 => 'crm'),
+
+    'menu' => [
+        'parent' => 'virtual_desk',
+        'parent_label' => 'Virtual Desk',
+        'parent_icon' => 'bi bi-laptop',
+        'sort_order' => 10,
+        'label' => 'Calendar',
+        'icon' => 'bi bi-calendar3',
+    ],
+    'dependencies' => array (
+    ),
+    'permissions' => array (
+      'access' => 'Access calendar module',
+      'create' => 'Create calendar event',
+      'edit' => 'Edit calendar event',
+      'delete' => 'Delete calendar event',
+    ),
+    'settings' => array (
+    ),
+    'cron' => array (
+    ),
+];

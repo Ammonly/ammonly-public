@@ -1,0 +1,19 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/wcag/layouts/_footer.twig
+  @description Pure position-driven WCAG 2.2 AAA footer bar (`footer` position).
+#}
+<footer class="wcag-footer p-3 mt-auto mb-0 d-print-none"
+        role="contentinfo"
+        aria-label="{{ 'Footer'|trans('app')|default('Footer')|e('html_attr') }}">
+    {% if has_configured_plugins() %}
+        {{ render_position('footer', 'wcag') }}
+    {% else %}
+        {{ render_plugin(
+            'ui_system_footer_status',
+            {},
+            'App\\Modules\\About\\Presentation\\Block\\SystemFooterStatusPluginBlock'
+        ) }}
+    {% endif %}
+</footer>

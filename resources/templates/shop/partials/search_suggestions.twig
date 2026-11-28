@@ -1,0 +1,195 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/search_suggestions.twig
+  @description Clean Commerce 2-column predictive search combobox panel with product thumbnails (`object-fit: contain`),
+               category chips, localized `|user_number` prices, and Design System v2 quick actions.
+#}
+{% import 'shop/macros/ui.twig' as ui %}
+{% set base_url = shop_base|default(base_path|default('/shop')) %}
+{% set sq = search_results.query|default('') %}
+{% set total = search_results.total_count|default(0) %}
+{% set products = search_results.products|default([]) %}
+{% set services = search_results.services|default([]) %}
+{% set categories = search_results.categories|default([]) %}
+{% set articles = search_results.articles|default([]) %}
+{% set prod_chip = 'hdr_search_category_product'|trans('shop')|default('Product') %}
+{% set srv_chip = 'hdr_search_category_service'|trans('shop')|default('Service') %}
+{% set add_lbl = 'add_to_cart_btn'|trans('shop')|default('Add') %}
+{% set opt_lbl = 'select_variant_btn'|trans('shop')|default('Options') %}
+
+{% if sq is not empty %}
+<div class="shop-search-panel"
+     role="listbox"
+     aria-label="{{ 'search_results_title'|trans('shop')|default('Search suggestions')|e('html_attr') }}">
+    {% if total > 0 %}
+        <div class="shop-search-panel__grid{{ (categories is empty and articles is empty) ? ' is-single' : '' }}">
+            {% if categories is not empty or articles is not empty %}
+                <div class="shop-search-panel__aside">
+                    {% if categories is not empty %}
+                        <div class="shop-search-group">
+                            <div class="shop-search-group__title">
+                                <i class="bi bi-layers" aria-hidden="true"></i>
+                                <span>{{ 'search_group_categories'|trans('shop')|default('Categories') }}</span>
+                            </div>
+                            {% for item in categories %}
+                                {% set safe_u = item.url|default(base_url)|safe_storefront_url(base_url) %}
+                                <a href="{{ safe_u|e('html_attr') }}"
+                                   role="option"
+                                   aria-selected="false"
+                                   data-search-option="1"
+                                   class="shop-search-item">
+                                    <span class="shop-search-item__title text-truncate">{{ item.title }}</span>
+                                    <i class="bi bi-arrow-right-short shop-search-item__arrow" aria-hidden="true"></i>
+                                </a>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                    {% if articles is not empty %}
+                        <div class="shop-search-group">
+                            <div class="shop-search-group__title">
+                                <i class="bi bi-journal-text" aria-hidden="true"></i>
+                                <span>{{ 'search_group_articles'|trans('shop')|default('Articles & Guides') }}</span>
+                            </div>
+                            {% for item in articles %}
+                                {% set safe_u = item.url|default(base_url)|safe_storefront_url(base_url) %}
+                                <a href="{{ safe_u|e('html_attr') }}"
+                                   role="option"
+                                   aria-selected="false"
+                                   data-search-option="1"
+                                   class="shop-search-item">
+                                    <span class="shop-search-item__title text-truncate">{{ item.title }}</span>
+                                    <i class="bi bi-arrow-right-short shop-search-item__arrow" aria-hidden="true"></i>
+                                </a>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                </div>
+            {% endif %}
+
+            <div class="shop-search-panel__main">
+                {% if products is not empty %}
+                    <div class="shop-search-group">
+                        <div class="shop-search-group__title">
+                            <i class="bi bi-box-seam" aria-hidden="true"></i>
+                            <span>{{ 'search_group_products'|trans('shop')|default('Products') }}</span>
+                        </div>
+                        {% for item in products %}
+                            {% set safe_u = item.url|default(base_url)|safe_storefront_url(base_url) %}
+                            {% set thumb_u = item.thumbnail_url|default('')|safe_storefront_url('') %}
+                            {% set item_cat = item.category_name|default(prod_chip) %}
+                            {% set item_curr = item.currency|default(base_currency|default('')) %}
+                            <div class="shop-search-product">
+                                <a href="{{ safe_u|e('html_attr') }}"
+                                   role="option"
+                                   aria-selected="false"
+                                   data-search-option="1"
+                                   class="shop-search-item shop-search-item--product">
+                                    <span class="shop-search-thumb">
+                                        {% if thumb_u != '' %}
+                                            <img src="{{ thumb_u|e('html_attr') }}"
+                                                 alt="{{ item.title|e('html_attr') }}"
+                                                 width="44"
+                                                 height="44"
+                                                 loading="lazy">
+                                        {% else %}
+                                            <i class="bi bi-box-seam" aria-hidden="true"></i>
+                                        {% endif %}
+                                    </span>
+                                    <span class="shop-search-item__meta">
+                                        <span class="shop-search-item__title text-truncate">{{ item.title }}</span>
+                                        <span class="shop-search-item__sub">
+                                            {{ ui.badge('neutral', item_cat, {'class': 'shop-search-cat-chip'}) }}
+                                            {% if item.sku|default('') != '' %}
+                                                <span class="shop-search-item__sku">{{ item.sku }}</span>
+                                            {% endif %}
+                                        </span>
+                                    </span>
+                                    {% if item.price is defined and item.price is not null %}
+                                        <span class="shop-search-item__price tabular-nums">
+                                            {{ item.price|user_number(2) }} {{ item_curr }}
+                                        </span>
+                                    {% endif %}
+                                </a>
+                                <div class="shop-search-product__act">
+                                    {% if item.is_available|default(true) and not item.has_variants|default(false) %}
+                                        <form action="{{ base_url|e('html_attr') }}/cart/add"
+                                              method="POST"
+                                              hx-post="{{ base_url|e('html_attr') }}/cart/add"
+                                              hx-swap="none"
+                                              class="m-0">
+                                            {{ csrf_field()|raw }}
+                                            <input type="hidden" name="product_id" value="{{ item.id }}">
+                                            <input type="hidden" name="quantity" value="1">
+                                            {{ ui.icon_button('cart-plus', add_lbl, {
+                                                'variant': 'primary',
+                                                'size': 'sm',
+                                                'type': 'submit'
+                                            }) }}
+                                        </form>
+                                    {% elseif item.has_variants|default(false) %}
+                                        {{ ui.button(opt_lbl, {
+                                            'variant': 'ghost',
+                                            'size': 'sm',
+                                            'href': safe_u
+                                        }) }}
+                                    {% endif %}
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+
+                {% if services is not empty %}
+                    <div class="shop-search-group">
+                        <div class="shop-search-group__title">
+                            <i class="bi bi-wrench-adjustable-circle" aria-hidden="true"></i>
+                            <span>{{ 'search_group_services'|trans('shop')|default('Services') }}</span>
+                        </div>
+                        {% for item in services %}
+                            {% set safe_u = item.url|default(base_url)|safe_storefront_url(base_url) %}
+                            {% set item_curr = item.currency|default(base_currency|default('')) %}
+                            <a href="{{ safe_u|e('html_attr') }}"
+                               role="option"
+                               aria-selected="false"
+                               data-search-option="1"
+                               class="shop-search-item shop-search-item--service">
+                                <span class="shop-search-item__meta">
+                                    <span class="shop-search-item__title text-truncate">{{ item.title }}</span>
+                                    <span class="shop-search-item__sub">
+                                        {{ ui.badge('neutral', srv_chip, {'class': 'shop-search-cat-chip'}) }}
+                                    </span>
+                                </span>
+                                {% if item.price is defined and item.price is not null %}
+                                    <span class="shop-search-item__price tabular-nums">
+                                        {{ item.price|user_number(2) }} {{ item_curr }}
+                                    </span>
+                                {% endif %}
+                            </a>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="shop-search-panel__footer">
+            <a href="{{ base_url|e('html_attr') }}/search?q={{ sq|url_encode }}"
+               role="option"
+               aria-selected="false"
+               data-search-option="1"
+               class="shop-btn shop-btn--link shop-search-panel__all">
+                <span>
+                    {{- 'search_view_all_results'|trans('shop', {'count': total})|default(
+                        'View all results (' ~ total ~ ')'
+                    ) -}}
+                </span>
+                <i class="bi bi-arrow-right" aria-hidden="true"></i>
+            </a>
+        </div>
+    {% else %}
+        <div class="shop-search-panel__empty" role="status">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <span>{{ 'search_empty_title'|trans('shop')|default('No results found') }}</span>
+        </div>
+    {% endif %}
+</div>
+{% endif %}

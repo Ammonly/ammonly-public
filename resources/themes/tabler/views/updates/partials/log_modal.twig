@@ -1,0 +1,85 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/updates/partials/log_modal.twig
+  @description Modal dialog displaying detailed update metadata and step-by-step execution log.
+#}
+<div class="modal modal-blur fade show d-block"
+     id="update-execution-log-modal"
+     tabindex="-1"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="update-log-modal-title">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable" role="document">
+        <div class="modal-content shadow-lg border">
+            <div class="modal-header py-2">
+                <h3 class="modal-title h4 m-0 d-flex align-items-center gap-2" id="update-log-modal-title">
+                    <i class="bi bi-journal-code text-primary" aria-hidden="true"></i>
+                    <span>{{ 'Update Execution Log'|trans('app') }} — v{{ record.version }}</span>
+                </h3>
+                <button type="button"
+                        class="btn-close"
+                        data-close-update-modal="1"
+                        title="{{ 'Close'|trans('app')|default('Close')|e('html_attr') }}"
+                        aria-label="{{ 'Close'|trans('app')|default('Close')|e('html_attr') }}"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-2 mb-3 small">
+                    <div class="col-6 col-md-4">
+                        <div class="text-secondary">{{ 'Tier'|trans('app')|default('Tier') }}</div>
+                        <div class="fw-semibold text-uppercase">{{ record.profile }}</div>
+                    </div>
+                    <div class="col-6 col-md-4">
+                        <div class="text-secondary">{{ 'Signing Key ID'|trans('app') }}</div>
+                        <div class="font-monospace">{{ record.signing_key_id|default('—') }}</div>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <div class="text-secondary">{{ 'Backup Archive'|trans('app') }}</div>
+                        <div class="font-monospace text-truncate">{{ record.backup_reference|default('—') }}</div>
+                    </div>
+                    {% if record.package_checksum %}
+                        <div class="col-12">
+                            <div class="text-secondary">SHA-256</div>
+                            <code class="d-block text-break">{{ record.package_checksum }}</code>
+                        </div>
+                    {% endif %}
+                </div>
+
+                <h4 class="h5 fw-semibold mb-2">{{ 'Execution Steps'|trans('app') }}</h4>
+                {% if record.execution_log is defined and record.execution_log|length > 0 %}
+                    <div class="table-responsive border rounded">
+                        <table class="table table-sm table-vcenter m-0 small">
+                            <thead>
+                                <tr>
+                                    <th>{{ 'Step'|trans('app')|default('Step') }}</th>
+                                    <th>{{ 'Details'|trans('app')|default('Details') }}</th>
+                                    <th>{{ 'Timestamp'|trans('app')|default('Timestamp') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for entry in record.execution_log %}
+                                    <tr>
+                                        <td><code class="fw-semibold">{{ entry.step }}</code></td>
+                                        <td>{{ entry.message }}</td>
+                                        <td class="font-monospace text-secondary">{{ entry.timestamp }}</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <div class="text-secondary small">
+                        {{ 'No step-level log entries recorded for this version.'|trans('app') }}
+                    </div>
+                {% endif %}
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button"
+                        class="btn btn-secondary btn-sm"
+                        data-close-update-modal="1">
+                    {{ 'Close'|trans('app')|default('Close') }}
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

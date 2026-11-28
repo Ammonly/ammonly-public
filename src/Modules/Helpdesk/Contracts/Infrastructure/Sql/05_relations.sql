@@ -1,0 +1,21 @@
+-- For full copyright and license information, please see the LICENSE.md file.
+
+SET NAMES utf8mb4;
+
+-- ============================================================================
+-- Helpdesk Tier Module: Contracts - 1:M Relations (Module 2051)
+-- ============================================================================
+
+INSERT INTO `p_core_relation_1m_records`
+(`id`, `name`, `label`, `source_module_id`, `target_module_id`, `target_field_key`,
+ `target_module_ids`, `relation_type`, `allowed_actions`, `is_active`, `sort_order`,
+ `created_by`, `owner`)
+VALUES
+(2004, 'hd_contracts_tickets', 'Tickets', 2051, 2050, 'contract_id', NULL, '1:M',
+ '["create","select","refresh"]', 1, 10, 1, 1),
+(2005, 'hd_contracts_documents', 'Documents', 2051, 2079, 'contract_id', NULL, '1:M',
+ '["create","select","refresh"]', 1, 20, 1, 1)
+ON DUPLICATE KEY UPDATE
+    `label`              = VALUES(`label`),
+    `target_module_ids`  = VALUES(`target_module_ids`),
+    `allowed_actions`    = VALUES(`allowed_actions`);

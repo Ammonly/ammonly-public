@@ -1,0 +1,342 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file engine-grid-canvas.css
+ * @description Gridstack 12/12 Canvas, item containers, resize handles, and drag handles.
+ * @module EngineStyles/GridCanvas
+ */
+
+/* Gridstack 12/12 Canvas & Workspace Styling */
+.gridstack-workspace-card {
+    min-height: calc(100vh - 210px);
+    min-height: calc(100dvh - 210px);
+    background-color: var(--tblr-card-bg, #ffffff);
+    border-radius: var(--tblr-border-radius, 8px);
+    border: 1px solid var(--tblr-border-color);
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow: hidden;
+    box-sizing: border-box;
+    transition: background-color 0.2s ease;
+}
+
+[data-bs-theme="dark"] .gridstack-workspace-card {
+    background-color: var(--tblr-card-bg, #1e293b);
+    border-color: rgba(255, 255, 255, 0.08);
+}
+
+.gridstack-workspace-card .card-body {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: hidden;
+    box-sizing: border-box;
+    padding: 0;
+}
+
+/* 12-Column Grid Canvas */
+.grid-stack {
+    min-height: calc(100vh - 250px);
+    min-height: calc(100dvh - 250px);
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    background-image: radial-gradient(var(--tblr-border-color, rgba(0, 0, 0, 0.04)) 1px, transparent 0);
+    background-size: 24px 24px;
+    background-position: -19px -19px;
+}
+
+[data-bs-theme="dark"] .grid-stack {
+    background-image: radial-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 0);
+}
+
+.grid-stack > .grid-stack-item {
+    padding: 8px;
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease;
+}
+
+.grid-stack-item-content {
+    background: var(--tblr-card-bg, #ffffff);
+    border: 1px solid var(--tblr-border-color, rgba(0, 0, 0, 0.1));
+    border-radius: 8px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    width: 100%;
+    position: relative;
+    inset: 0;
+}
+
+[data-bs-theme="dark"] .grid-stack-item-content {
+    background: #111827;
+    border-color: rgba(255, 255, 255, 0.08);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+/* Restrict widget resize handle strictly to bottom-right corner (SE) */
+.grid-stack-item > .ui-resizable-handle:not(.ui-resizable-se),
+.engine-record-gridstack .grid-stack-item > .ui-resizable-handle:not(.ui-resizable-se) {
+    display: none;
+    pointer-events: none;
+}
+
+/* Card footer inside GridStack widgets maintains clearance for the corner resize grip */
+.grid-stack-item .card-footer {
+    padding-right: 2.5rem;
+}
+
+/* Accessible High-Contrast Widget Resize / Expand Handle (WCAG 2.2 AAA) */
+.grid-stack > .grid-stack-item > .ui-resizable-se,
+.engine-record-gridstack .grid-stack-item > .ui-resizable-se,
+.grid-stack-item > .ui-resizable-se {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    right: 14px;
+    bottom: 14px;
+    z-index: 90;
+    cursor: se-resize;
+    transform: none;
+    border: none;
+    background-color: transparent;
+    box-shadow: none;
+    border-radius: 0;
+    background-image: url("/assets/images/icons/widget-resize-light.svg");
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: 13px 13px;
+    opacity: 0.65;
+    transition: opacity 0.15s ease, filter 0.15s ease;
+}
+
+/* When widget contains a footer, align resize handle with footer actions row */
+.grid-stack-item:has(.card-footer) > .ui-resizable-se,
+.grid-stack-item:has(.dashboard-widget__footer) > .ui-resizable-se {
+    bottom: 20px;
+    right: 14px;
+}
+
+html:not([data-wcag-contrast="high"]) body:not(#wcag-app)
+.grid-stack > .grid-stack-item > .ui-resizable-se:hover,
+html:not([data-wcag-contrast="high"]) body:not(#wcag-app)
+.engine-record-gridstack .grid-stack-item > .ui-resizable-se:hover,
+html:not([data-wcag-contrast="high"]) body:not(#wcag-app)
+.grid-stack-item:not(.ui-resizable-disabled):not(.ui-draggable-dragging) > .ui-resizable-se:hover,
+html:not([data-wcag-contrast="high"]) body:not(#wcag-app)
+.grid-stack-item.ui-resizable-resizing > .ui-resizable-se {
+    opacity: 1;
+    transform: none;
+    background-image: url("/assets/images/icons/widget-resize-hover.svg");
+}
+
+/* Dark Theme Contrast Immunity */
+[data-bs-theme="dark"] .grid-stack > .grid-stack-item > .ui-resizable-se,
+[data-bs-theme="dark"] .engine-record-gridstack .grid-stack-item > .ui-resizable-se,
+[data-bs-theme="dark"] .grid-stack-item > .ui-resizable-se {
+    background-color: transparent;
+    border: none;
+    box-shadow: none;
+    background-image: url("/assets/images/icons/widget-resize-dark.svg");
+    opacity: 0.75;
+    transform: none;
+}
+
+html:not([data-wcag-contrast="high"]) body:not(#wcag-app)
+[data-bs-theme="dark"] .grid-stack > .grid-stack-item > .ui-resizable-se:hover,
+html:not([data-wcag-contrast="high"]) body:not(#wcag-app)
+[data-bs-theme="dark"] .engine-record-gridstack .grid-stack-item > .ui-resizable-se:hover,
+html:not([data-wcag-contrast="high"]) body:not(#wcag-app) [data-bs-theme="dark"]
+.grid-stack-item:not(.ui-resizable-disabled):not(.ui-draggable-dragging) > .ui-resizable-se:hover,
+html:not([data-wcag-contrast="high"]) body:not(#wcag-app) [data-bs-theme="dark"]
+.grid-stack-item.ui-resizable-resizing > .ui-resizable-se {
+    opacity: 1;
+    transform: none;
+    background-image: url("/assets/images/icons/widget-resize-hover-dark.svg");
+}
+
+/* WCAG High-Contrast Mode */
+html[data-wcag-contrast="high"] .grid-stack-item > .ui-resizable-se,
+body#wcag-app .grid-stack-item > .ui-resizable-se,
+html[data-wcag-contrast="high"] .grid-stack > .grid-stack-item > .ui-resizable-se,
+body#wcag-app .grid-stack > .grid-stack-item > .ui-resizable-se,
+html[data-wcag-contrast="high"] .engine-record-gridstack .grid-stack-item > .ui-resizable-se,
+body#wcag-app .engine-record-gridstack .grid-stack-item > .ui-resizable-se {
+    background-color: transparent;
+    border: none;
+    box-shadow: none;
+    opacity: 1;
+    transform: none;
+    background-image: url("/assets/images/icons/widget-resize-contrast.svg");
+}
+
+html[data-wcag-contrast="high"] .grid-stack-item > .ui-resizable-se:hover,
+body#wcag-app .grid-stack-item > .ui-resizable-se:hover,
+html[data-wcag-contrast="high"] .grid-stack > .grid-stack-item > .ui-resizable-se:hover,
+body#wcag-app .grid-stack > .grid-stack-item > .ui-resizable-se:hover,
+html[data-wcag-contrast="high"] .engine-record-gridstack .grid-stack-item > .ui-resizable-se:hover,
+body#wcag-app .engine-record-gridstack .grid-stack-item > .ui-resizable-se:hover,
+html[data-wcag-contrast="high"] .grid-stack-item.ui-resizable-resizing > .ui-resizable-se,
+body#wcag-app .grid-stack-item.ui-resizable-resizing > .ui-resizable-se {
+    background-color: transparent;
+    border: none;
+    box-shadow: none;
+    opacity: 1;
+    transform: none;
+    background-image: url("/assets/images/icons/widget-resize-contrast.svg");
+    filter: drop-shadow(0 0 2px #ffff00);
+}
+
+/* Enhanced Gridstack Item & Drag Handle Styling */
+.widget-header-draggable {
+    cursor: grab;
+    user-select: none;
+}
+
+.widget-header-draggable:active {
+    cursor: grabbing;
+}
+
+.widget-drag-handle {
+    cursor: grab;
+    font-size: 1.25rem;
+    opacity: 0.6;
+    transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.widget-header-draggable:hover .widget-drag-handle {
+    opacity: 1;
+    color: var(--tblr-primary, #206bc4);
+}
+
+/* Empty Canvas Placeholder Guide */
+.gridstack-placeholder-banner {
+    border: 1px dashed var(--tblr-border-color, rgba(0, 0, 0, 0.15));
+    border-radius: 8px;
+    padding: 1.75rem 1.25rem;
+    text-align: center;
+    margin: 1rem auto;
+    max-width: 640px;
+    box-sizing: border-box;
+    background: transparent;
+}
+
+[data-bs-theme="dark"] .gridstack-placeholder-banner {
+    border-color: rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.02);
+}
+
+/* Add filter (+) button inside tabs */
+.engine-add-filter-btn {
+    transition: color 0.2s ease, transform 0.2s ease;
+}
+
+.engine-add-filter-btn:hover {
+    color: var(--tblr-primary, #206bc4);
+    transform: scale(1.15);
+}
+
+/* Add Record (+) and Add Widget docked tab-action buttons on the right toolbar */
+.engine-add-record-btn {
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    min-height: 34px;
+    padding: 0;
+    margin: 0;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--tblr-border-color, #e2e8f0);
+    border-radius: var(--tblr-border-radius, 6px) var(--tblr-border-radius, 6px) 0 0;
+    background-color: var(--tblr-card-bg, #ffffff);
+    color: var(--tblr-secondary-color, #64748b);
+    text-decoration: none;
+    -webkit-appearance: none;
+    appearance: none;
+    cursor: pointer;
+    outline: 2px solid transparent;
+    box-shadow: none;
+    transition: color 0.15s ease-in-out, background-color 0.15s ease-in-out, border-color 0.15s ease-in-out;
+}
+
+.engine-add-record-btn.d-none,
+.engine-add-record-btn[hidden] {
+    display: none;
+}
+
+.engine-add-record-btn i {
+    font-size: 1.05rem;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.engine-add-record-btn:hover {
+    color: var(--tblr-primary, #206bc4);
+    background-color: var(--am-tier-accent-soft, rgba(32, 107, 196, 0.08));
+    border-color: var(--am-tier-accent-border, var(--tblr-primary, #206bc4));
+    border-bottom-color: var(--tblr-border-color, #e2e8f0);
+    text-decoration: none;
+}
+
+.engine-add-record-btn:focus-visible {
+    color: var(--tblr-primary, #206bc4);
+    outline: 2px solid var(--tblr-primary, #206bc4);
+    outline-offset: 2px;
+    text-decoration: none;
+}
+
+[data-bs-theme="dark"] .engine-add-record-btn {
+    background-color: var(--tblr-card-bg, #111a2e);
+    border-color: var(--tblr-border-color, rgba(255, 255, 255, 0.12));
+    color: #94a3b8;
+}
+
+[data-bs-theme="dark"] .engine-add-record-btn:hover {
+    color: #70a6ff;
+    background-color: #1e2c4a;
+    border-color: rgba(112, 166, 255, 0.4);
+    border-bottom-color: var(--tblr-border-color, rgba(255, 255, 255, 0.12));
+}
+
+@media (pointer: coarse) {
+    .engine-add-record-btn {
+        width: 44px;
+        height: 44px;
+        min-width: 44px;
+        min-height: 44px;
+    }
+}
+
+/* Gridstack 14 Print Dashboard Ergonomics */
+@media print {
+    .gridstack-workspace-card,
+    .grid-stack {
+        min-height: 0;
+        background-image: none;
+        border: none;
+        box-shadow: none;
+    }
+
+    .grid-stack > .grid-stack-item {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+
+    .grid-stack-item > .ui-resizable-handle,
+    .widget-drag-handle,
+    .engine-add-record-btn {
+        display: none;
+    }
+}

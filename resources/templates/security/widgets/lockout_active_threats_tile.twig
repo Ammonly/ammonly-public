@@ -1,0 +1,175 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file security/widgets/lockout_active_threats_tile.twig
+  @description Gridstack tile showing live active lockouts with instant Unlock action and top aggressive IPs.
+  @var RelationGridMetadata relation
+  @var array active_lockouts
+  @var array top_ips
+  @var bool can_unlock
+  @var string tier
+#}
+<div class="card h-100 shadow-sm border border-secondary-subtle widget-list-card"
+     id="widget-tile-{{ relation.id }}"
+     data-relation-id="{{ relation.id }}"
+     data-widget-type="security-threats">
+    <header class="card-header py-1 px-3 bg-body-tertiary d-flex align-items-center
+                   justify-content-between gap-2 border-bottom user-select-none widget-drag-handle">
+        <div class="d-flex align-items-center gap-2 overflow-hidden flex-fill min-w-0">
+            <span class="text-danger d-inline-flex align-items-center flex-shrink-0">
+                <i class="bi bi-exclamation-octagon-fill widget-title-icon" aria-hidden="true"></i>
+            </span>
+            <h4 class="card-title widget-title m-0 text-truncate fw-semibold"
+                title="{{ relation.label|trans('security')|default(relation.label)|e('html_attr') }}">
+                {{ relation.label|trans('security')|default(relation.label)|e('html') }}
+            </h4>
+            <span class="badge bg-danger-lt text-danger rounded-pill flex-shrink-0">
+                {{ active_lockouts|length }} {{ 'active'|trans('security') }}
+            </span>
+        </div>
+        <div class="d-flex align-items-center gap-1 flex-shrink-0">
+            <button type="button"
+                    class="btn btn-sm btn-outline-secondary py-0 px-2 js-lockout-drilldown-filter"
+                    data-filter-key="active_lockouts"
+                    title="{{ 'Open in List View'|trans('security') }}"
+                    aria-label="{{ 'Open in List View'|trans('security') }}">
+                <i class="bi bi-list-ul me-1" aria-hidden="true"></i>
+                <span>{{ 'List'|trans('app')|default('List') }}</span>
+            </button>
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary widget-header-btn"
+                    data-widget-action="refresh"
+                    data-module-name="account_lockouts"
+                    data-relation-id="{{ relation.id }}"
+                    title="{{ 'refresh'|trans('action')|default('Refresh') }}"
+                    aria-label="{{ 'refresh'|trans('action')|default('Refresh') }}">
+                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+            </button>
+        </div>
+    </header>
+    <div class="card-body p-0 overflow-auto">
+        <div class="row g-0 h-100">
+            <div class="col-12 col-xl-7 border-end-xl border-secondary-subtle">
+                <div class="px-3 py-2 bg-body-secondary border-bottom small fw-semibold text-uppercase text-secondary">
+                    <i class="bi bi-shield-lock me-1 text-danger" aria-hidden="true"></i>
+                    {{ 'Currently Locked Accounts'|trans('security') }}
+                </div>
+                {% if active_lockouts is empty %}
+                <div class="p-4 text-center text-secondary">
+                    <i class="bi bi-shield-check text-success fs-2 d-block mb-1" aria-hidden="true"></i>
+                    <span class="small">{{ 'No active account lockouts in this tier.'|trans('security') }}</span>
+                </div>
+                {% else %}
+                <div class="table-responsive">
+                    <table class="table table-sm table-vcenter card-table mb-0">
+                        <thead>
+                            <tr>
+                                <th>{{ 'Identifier'|trans('security') }}</th>
+                                <th>{{ 'Type'|trans('security') }}</th>
+                                <th>{{ 'Source IP'|trans('security') }}</th>
+                                <th>{{ 'Locked Until'|trans('security') }}</th>
+                                <th class="text-end">{{ 'Action'|trans('security') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in active_lockouts %}
+                            <tr>
+                                <td>
+                                    <a href="/panel/security/lockouts/{{ item.id }}?tier={{ tier|url_encode }}"
+                                       class="fw-medium text-decoration-none">
+                                        {{ item.login_identifier|e('html') }}
+                                    </a>
+                                    <div class="small text-secondary">
+                                        #{{ item.id }} · {{ item.failed_attempts_count }}
+                                        {{ 'attempts'|trans('security') }}
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="badge bg-danger-lt text-danger">
+                                        {{ item.lockout_type|trans('picklist')|default(item.lockout_type)|e('html') }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <code>{{ item.primary_ip|e('html') }}</code>
+                                    {% if item.ip_count > 1 %}
+                                    <span class="badge bg-secondary-lt text-secondary ms-1">
+                                        +{{ item.ip_count - 1 }}
+                                    </span>
+                                    {% endif %}
+                                </td>
+                                <td class="small">
+                                    {% if item.is_permanent %}
+                                    <span class="badge bg-purple-lt text-purple">
+                                        {{ 'Until Admin Unlocks'|trans('security') }}
+                                    </span>
+                                    {% else %}
+                                    {{ item.locked_until|e('html') }}
+                                    {% endif %}
+                                </td>
+                                <td class="text-end">
+                                    {% if can_unlock and item.is_user_active %}
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-success py-0 px-2 js-unlock-lockout-btn"
+                                            data-record-id="{{ item.id }}"
+                                            data-tier="{{ tier|e('html_attr') }}"
+                                            title="{{ 'Unlock Account'|trans('security') }}"
+                                            aria-label="{{ 'Unlock Account'|trans('security') }} #{{ item.id }}">
+                                        <i class="bi bi-unlock-fill me-1" aria-hidden="true"></i>
+                                        <span>{{ 'Unlock'|trans('security') }}</span>
+                                    </button>
+                                    {% elseif not item.is_user_active %}
+                                    <span class="badge bg-secondary-lt text-secondary"
+                                          title="{{ 'Account is inactive'|trans('security') }}">
+                                        {{ 'Account Inactive'|trans('security') }}
+                                    </span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% endif %}
+            </div>
+            <div class="col-12 col-xl-5">
+                <div class="px-3 py-2 bg-body-secondary border-bottom small fw-semibold text-uppercase text-secondary">
+                    <i class="bi bi-router me-1 text-warning" aria-hidden="true"></i>
+                    {{ 'Top Aggressive Source IPs (24h)'|trans('security') }}
+                </div>
+                {% if top_ips is empty %}
+                <div class="p-4 text-center text-secondary">
+                    <i class="bi bi-check2-circle text-success fs-2 d-block mb-1" aria-hidden="true"></i>
+                    <span class="small">
+                        {{ 'No failed authentication bursts in the last 24h.'|trans('security') }}
+                    </span>
+                </div>
+                {% else %}
+                <div class="table-responsive">
+                    <table class="table table-sm table-vcenter card-table mb-0">
+                        <thead>
+                            <tr>
+                                <th>{{ 'IP Address'|trans('security') }}</th>
+                                <th class="text-center">{{ 'Failed'|trans('security') }}</th>
+                                <th class="text-center">{{ 'Targets'|trans('security') }}</th>
+                                <th>{{ 'Last Seen'|trans('security') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for ipItem in top_ips %}
+                            <tr>
+                                <td><code>{{ ipItem.ip_address|e('html') }}</code></td>
+                                <td class="text-center">
+                                    <span class="badge bg-warning-lt text-warning">{{ ipItem.failed_attempts }}</span>
+                                </td>
+                                <td class="text-center">{{ ipItem.targeted_accounts }}</td>
+                                <td class="small text-secondary">{{ ipItem.last_seen_at|slice(0, 19)|e('html') }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>

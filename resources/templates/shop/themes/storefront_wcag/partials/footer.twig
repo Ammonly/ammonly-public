@@ -1,0 +1,67 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/shop/themes/storefront_wcag/partials/footer.twig
+  @description Storefront WCAG 2.2 AAA structured high-contrast footer driven by canonical positions.
+#}
+{% set sf_cfg = storefront_config|default({}) %}
+{% set brand_label = sf_cfg.display_company_name|default(app_name|default('Ammonly Store')) %}
+{% set privacy_href = (sf_cfg.privacy_url|default('/shop/privacy-policy'))
+    |safe_storefront_url('/shop/privacy-policy') %}
+{% set foot_pos_ctx = pos_ctx|default({'menu_item_id': 0, 'language_code': current_locale|default('pl')}) %}
+{% set visible_footer_menu = (storefront_footer_menu is defined and storefront_footer_menu is iterable)
+    ? (storefront_footer_menu|filter(item => item.show_in_menu|default(1) != 0))
+    : [] %}
+{% set footer_groups = visible_footer_menu|filter(
+    item => item.type|default('') == 'group' or (item.children is defined and item.children is not empty)
+) %}
+{% set footer_flat_links = visible_footer_menu|filter(
+    item => not (item.type|default('') == 'group' or (item.children is defined and item.children is not empty))
+) %}
+<footer class="shop-footer shop-footer-wcag mt-5 py-5" role="contentinfo">
+    <div class="container-xl">
+        <div class="row g-4 pb-3">
+            <div class="col-12 col-lg-4">
+                <h2 class="h5 fw-bold mb-2">{{ brand_label }}</h2>
+                {% set foot_about_html = render_position('footer-about', 'shop', foot_pos_ctx) %}
+                {% if foot_about_html|trim != '' %}
+                    {{ foot_about_html }}
+                {% else %}
+                    <p class="small mb-3">
+                        {{ 'footer_about_text'|trans('shop')|default('Accessible enterprise storefront.') }}
+                    </p>
+                    {% if sf_cfg.has_seller_identity|default(false) %}
+                        <address class="small mb-2 fst-normal d-flex flex-column gap-1">
+                            {% if sf_cfg.company_name|default('') != '' %}
+                                <strong>{{ sf_cfg.company_name|e('html') }}</strong>
+                            {% endif %}
+                            {% if sf_cfg.contact_email|default('') != '' %}
+                                <a href="mailto:{{ sf_cfg.contact_email|e('html_attr') }}">
+                                    {{ sf_cfg.contact_email|e('html') }}
+                                </a>
+                            {% endif %}
+                        </address>
+                    {% endif %}
+                {% endif %}
+                {{ render_position('footer-col-1', 'shop', foot_pos_ctx) }}
+            </div>
+            <div class="col-12 col-lg-5">
+                {% include 'shop/partials/_footer_nav_groups.twig' %}
+                {{ render_position('footer-col-2', 'shop', foot_pos_ctx) }}
+                {{ render_position('footer-col-3', 'shop', foot_pos_ctx) }}
+            </div>
+            <div class="col-12 col-lg-3">
+                <h3 class="h6 fw-bold mb-2">{{ 'newsletter_title'|trans('shop')|default('Newsletter') }}</h3>
+                {% include 'shop/plugins/_newsletter_form.twig' with {
+                    'container_id': 'newsletter-form-wcag',
+                    'form_source': 'shop_footer_wcag',
+                    'category_code': sf_cfg.newsletter_default_category|default('shop_news'),
+                    'privacy_href': privacy_href
+                } %}
+                {{ render_position('footer-col-4', 'shop', foot_pos_ctx) }}
+                {{ render_position('footer', 'shop', foot_pos_ctx) }}
+            </div>
+        </div>
+        {% include 'shop/partials/_footer_legal_bar.twig' %}
+    </div>
+</footer>

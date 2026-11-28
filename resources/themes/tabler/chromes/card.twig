@@ -1,0 +1,16 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/chromes/card.twig
+  @description Precision Modern SaaS card chrome for Tabler layout modules and plugins.
+#}
+{% set tag = module_tag|default('div') %}
+{% set h_tag = heading_tag|default('h3') %}
+<{{ tag }} class="card ammonly-chrome-card mb-3 {{ css_classes|default('')|e('html_attr') }}">
+    {% if show_title|default(false) and title|default('') != '' %}
+    <div class="card-header ammonly-chrome-card__header {{ header_class|default('')|e('html_attr') }}">
+        <{{ h_tag }} class="card-title mb-0">{{ title }}</{{ h_tag }}>
+    </div>
+    {% endif %}
+    <div class="card-body ammonly-chrome-card__body">{{ content }}</div>
+</{{ tag }}>

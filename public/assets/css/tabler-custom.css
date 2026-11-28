@@ -1,0 +1,16 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file Tabler UI Custom Enhancements Index.
+ *
+ * Imports modularized Tabler custom enhancements including sidebar navigation,
+ * themes, topbar layouts, inventory tables, component cards, and dark mode palette.
+ */
+
+@import url("./tabler-custom-sidebar.css");
+@import url("./tabler-custom-theme.css");
+@import url("./tabler-custom-layout.css");
+@import url("./tabler-custom-inventory.css");
+@import url("./tabler-custom-components.css");
+@import url("./tabler-custom-htmx.css");
+@import url("./tabler-custom-dark.css");

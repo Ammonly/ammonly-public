@@ -1,0 +1,348 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/modal_customize_cards.twig
+  @description Modal dialog for customizing Business Card (`cards`) slots, field order (SortableJS), and live preview.
+#}
+
+<div class="modal fade"
+     id="modal-customize-cards"
+     tabindex="-1"
+     aria-labelledby="modal-customize-cards-title"
+     aria-modal="true"
+     role="dialog">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header border-bottom py-3 px-4 bg-body-tertiary">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-person-vcard text-primary fs-3" aria-hidden="true"></i>
+                    <div>
+                        <h5 class="modal-title fw-semibold m-0" id="modal-customize-cards-title">
+                            {{ 'configure_cards'|trans('action')|default('Configure Business Card') }}
+                        </h5>
+                        <small class="text-secondary">
+                            {{ filter.label|trans('filter')|default(filter.label)|e('html') }}
+                            {% if has_custom %}
+                                <span class="badge bg-warning-subtle text-warning-emphasis ms-1">
+                                    {{ 'customized'|trans('app')|default('Customized') }}
+                                </span>
+                            {% endif %}
+                        </small>
+                    </div>
+                </div>
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="{{ 'close'|trans('action')|default('Close') }}">
+                </button>
+            </div>
+
+            <div class="modal-body p-4">
+                <div class="row g-4">
+                    {# Left Column: Card Slots, Density & Sortable Body Fields #}
+                    <div class="col-12 col-lg-7">
+                        {# 1. Density & Display Switches #}
+                        <div class="p-3 rounded-2 border bg-body-tertiary mb-3">
+                            <div class="row g-2 align-items-center">
+                                <div class="col-12 col-sm-5">
+                                    <label for="card-cfg-density" class="form-label small fw-semibold mb-1">
+                                        {{ 'card_density'|trans('app')|default('Card size & density') }}
+                                    </label>
+                                    <select class="form-select form-select-sm js-card-cfg-input" id="card-cfg-density">
+                                        <option value="compact"
+                                            {{ card_config.density == 'compact' ? 'selected' : '' }}>
+                                            {{ 'density_compact'|trans('app')|default('Compact (4-5 per row)') }}
+                                        </option>
+                                        <option value="standard"
+                                            {{ card_config.density == 'standard' ? 'selected' : '' }}>
+                                            {{ 'density_standard'|trans('app')|default('Standard (3-4 per row)') }}
+                                        </option>
+                                        <option value="comfortable"
+                                            {{ card_config.density == 'comfortable' ? 'selected' : '' }}>
+                                            {{ 'density_comfortable'|trans('app')|default('Wide (2-3 per row)') }}
+                                        </option>
+                                    </select>
+                                </div>
+                                <div class="col-12 col-sm-7">
+                                    <div class="d-flex flex-column gap-1 pt-1">
+                                        <div class="form-check form-switch m-0">
+                                            <input class="form-check-input js-card-cfg-input cursor-pointer"
+                                                   type="checkbox"
+                                                   id="card-cfg-show-labels"
+                                                   {% if card_config.showLabels %}checked{% endif %}>
+                                            <label class="form-check-label small cursor-pointer"
+                                                   for="card-cfg-show-labels">
+                                                {{ 'card_show_field_labels'|trans('app')
+                                                    |default('Show field names next to values') }}
+                                            </label>
+                                        </div>
+                                        <div class="form-check form-switch m-0">
+                                            <input class="form-check-input js-card-cfg-input cursor-pointer"
+                                                   type="checkbox"
+                                                   id="card-cfg-hide-empty"
+                                                   {% if card_config.hideEmpty %}checked{% endif %}>
+                                            <label class="form-check-label small cursor-pointer"
+                                                   for="card-cfg-hide-empty">
+                                                {{ 'card_hide_empty_fields'|trans('app')
+                                                    |default('Hide empty fields on card') }}
+                                            </label>
+                                        </div>
+                                        <div class="form-check form-switch m-0">
+                                            <input class="form-check-input js-card-cfg-input cursor-pointer"
+                                                   type="checkbox"
+                                                   id="card-cfg-quick-actions"
+                                                   {% if card_config.showQuickActions %}checked{% endif %}>
+                                            <label class="form-check-label small cursor-pointer"
+                                                   for="card-cfg-quick-actions">
+                                                {{ 'card_show_quick_actions'|trans('app')
+                                                    |default('Show quick contact buttons (Email / Phone)') }}
+                                            </label>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        {# 2. Header Identity Slots #}
+                        <div class="row g-2 mb-3">
+                            {% set title_first = card_config.titleFields[0]|default('') %}
+                            {% set title_second = card_config.titleFields[1]|default('none') %}
+                            <div class="col-12 col-sm-6">
+                                <label for="card-cfg-title-1" class="form-label small fw-semibold mb-1">
+                                    {{ 'card_primary_title'|trans('app')|default('Primary title (field 1)') }}
+                                </label>
+                                <select class="form-select form-select-sm js-card-cfg-input" id="card-cfg-title-1">
+                                    {% for f in eligible_fields %}
+                                        <option value="{{ f.fieldKey|e('html_attr') }}"
+                                                {{ title_first == f.fieldKey ? 'selected' : '' }}>
+                                            {{ f.label|trans('field')|default(f.label)|e('html') }}
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-12 col-sm-6">
+                                <label for="card-cfg-title-2" class="form-label small fw-semibold mb-1">
+                                    {{ 'card_secondary_title'|trans('app')
+                                        |default('Primary title (optional field 2)') }}
+                                </label>
+                                <select class="form-select form-select-sm js-card-cfg-input" id="card-cfg-title-2">
+                                    <option value="none">{{ 'none'|trans('app')|default('— None —') }}</option>
+                                    {% for f in eligible_fields %}
+                                        <option value="{{ f.fieldKey|e('html_attr') }}"
+                                                {{ title_second == f.fieldKey ? 'selected' : '' }}>
+                                            {{ f.label|trans('field')|default(f.label)|e('html') }}
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-12 col-sm-6">
+                                <label for="card-cfg-subtitle-field" class="form-label small fw-semibold mb-1">
+                                    {{ 'card_subtitle_slot'|trans('app')|default('Subtitle (e.g. Job title)') }}
+                                </label>
+                                <select class="form-select form-select-sm js-card-cfg-input"
+                                        id="card-cfg-subtitle-field">
+                                    <option value="none">{{ 'none'|trans('app')|default('— None —') }}</option>
+                                    {% for f in eligible_fields %}
+                                        <option value="{{ f.fieldKey|e('html_attr') }}"
+                                            {{ card_config.subtitleField == f.fieldKey ? 'selected' : '' }}>
+                                            {{ f.label|trans('field')|default(f.label)|e('html') }}
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-12 col-sm-6">
+                                <label for="card-cfg-badge-field" class="form-label small fw-semibold mb-1">
+                                    {{ 'card_badge_slot'|trans('app')|default('Status badge') }}
+                                </label>
+                                <select class="form-select form-select-sm js-card-cfg-input" id="card-cfg-badge-field">
+                                    <option value="none">{{ 'none'|trans('app')|default('— None —') }}</option>
+                                    {% for f in eligible_fields %}
+                                        <option value="{{ f.fieldKey|e('html_attr') }}"
+                                            {{ card_config.badgeField == f.fieldKey ? 'selected' : '' }}>
+                                            {{ f.label|trans('field')|default(f.label)|e('html') }}
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-12 col-sm-6">
+                                <label for="card-cfg-avatar-field" class="form-label small fw-semibold mb-1">
+                                    {{ 'card_avatar_slot'|trans('app')|default('Avatar / Photo') }}
+                                </label>
+                                <select class="form-select form-select-sm js-card-cfg-input" id="card-cfg-avatar-field">
+                                    <option value="none"
+                                        {{ (card_config.avatarField is null or card_config.avatarField == 'none')
+                                            ? 'selected' : '' }}>
+                                        {{ 'initials_only'|trans('app')|default('Initials badge') }}
+                                    </option>
+                                    {% for f in avatar_fields %}
+                                        <option value="{{ f.fieldKey|e('html_attr') }}"
+                                            {{ card_config.avatarField == f.fieldKey ? 'selected' : '' }}>
+                                            {{ f.label|trans('field')|default(f.label)|e('html') }}
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-12 col-sm-6">
+                                <label for="card-cfg-letter-field" class="form-label small fw-semibold mb-1">
+                                    {{ 'letter_filter'|trans('app')|default('Alphabet bar (A-Z)') }}
+                                </label>
+                                <select class="form-select form-select-sm" id="card-cfg-letter-field">
+                                    <option value="none"
+                                        {{ active_letter_field|default('none') == 'none' ? 'selected' : '' }}>
+                                        {{ 'none'|trans('app')|default('— Disabled —') }}
+                                    </option>
+                                    {% for f in letter_fields %}
+                                        <option value="{{ f.fieldKey|e('html_attr') }}"
+                                            {{ active_letter_field|default('none') == f.fieldKey ? 'selected' : '' }}>
+                                            {{ f.label|trans('field')|default(f.label)|e('html') }}
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        </div>
+
+                        {# 3. Search + Sortable Body Fields List #}
+                        <div class="mb-2">
+                            <label for="card-fields-search-input" class="visually-hidden">
+                                {{ 'search_fields'|trans('action')|default('Search field...') }}
+                            </label>
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text bg-body border-end-0">
+                                    <i class="bi bi-search text-secondary" aria-hidden="true"></i>
+                                </span>
+                                <input type="search"
+                                       class="form-control form-control-sm border-start-0 ps-1"
+                                       id="card-fields-search-input"
+                                       placeholder="{{ 'search_fields_placeholder'|trans('action')
+                                           |default('Search fields...') }}"
+                                       autocomplete="off">
+                            </div>
+                        </div>
+
+                        <div class="d-flex justify-content-between align-items-center mb-2 px-1">
+                            <span class="text-secondary small fw-medium text-uppercase">
+                                {{ 'card_body_fields_order'|trans('app')
+                                    |default('Visible card details (drag to reorder, max 12)') }}
+                            </span>
+                            <span class="badge bg-body-secondary text-secondary small"
+                                  id="selected-card-fields-counter">
+                                0 / 12
+                            </span>
+                        </div>
+
+                        <ul class="list-group list-group-flush border rounded-2 engine-columns-sortable-list
+                                   ammonly-card-fields-sortable"
+                            id="card-fields-sortable-list"
+                            data-module="{{ module.name|e('html_attr') }}"
+                            data-filter-id="{{ filter.id|e('html_attr') }}"
+                            role="listbox"
+                            aria-label="{{ 'card_body_fields_order'|trans('app')|default('Card fields') }}">
+                            {% for item in modal_fields %}
+                                {% set field = item.field %}
+                                {% set is_checked = item.is_checked %}
+                                <li class="list-group-item d-flex align-items-center justify-content-between py-2 px-3
+                                           card-field-item {{
+                                               is_checked ? 'bg-body' : 'bg-body-tertiary text-body-secondary'
+                                           }}"
+                                    data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                                    data-field-label="{{ field.label|trans('field')|lower|e('html_attr') }}"
+                                    role="option"
+                                    aria-selected="{{ is_checked ? 'true' : 'false' }}">
+                                    <div class="d-flex align-items-center gap-2 flex-grow-1 overflow-hidden me-2">
+                                        <span class="card-field-drag-handle cursor-grab text-secondary p-1"
+                                              title="{{ 'drag_to_reorder'|trans('action')|default('Drag to reorder') }}"
+                                              aria-hidden="true">
+                                            <i class="bi bi-grip-vertical fs-5"></i>
+                                        </span>
+                                        <div class="form-check m-0 d-flex align-items-center">
+                                            <input class="form-check-input card-field-checkbox m-0 cursor-pointer"
+                                                   type="checkbox"
+                                                   id="card-chk-{{ field.fieldKey|e('html_attr') }}"
+                                                   value="{{ field.fieldKey|e('html_attr') }}"
+                                                   {% if is_checked %}checked{% endif %}>
+                                            <label class="form-check-label ms-2 cursor-pointer text-truncate fw-medium"
+                                                   for="card-chk-{{ field.fieldKey|e('html_attr') }}">
+                                                <i class="{{ field.getIconClass()|e('html_attr') }} text-secondary me-2"
+                                                   aria-hidden="true"></i>
+                                                {{ field.label|trans('field')|default(field.label)|e('html') }}
+                                            </label>
+                                        </div>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                                        <span class="badge bg-secondary-subtle text-secondary-emphasis small me-1">
+                                            {{ field.uitypeName|e('html') }}
+                                        </span>
+                                        <div class="btn-group btn-group-sm" role="group">
+                                            {% set up_lbl = 'move_up'|trans('action')|default('Move up') %}
+                                            {% set down_lbl = 'move_down'|trans('action')|default('Move down') %}
+                                            <button type="button"
+                                                    class="btn btn-sm btn-ghost-secondary px-1 py-0
+                                                           btn-move-card-field-up"
+                                                    title="{{ up_lbl|e('html_attr') }}"
+                                                    aria-label="{{ up_lbl|e('html_attr') }}">
+                                                <i class="bi bi-arrow-up-short fs-5" aria-hidden="true"></i>
+                                            </button>
+                                            <button type="button"
+                                                    class="btn btn-sm btn-ghost-secondary px-1 py-0
+                                                           btn-move-card-field-down"
+                                                    title="{{ down_lbl|e('html_attr') }}"
+                                                    aria-label="{{ down_lbl|e('html_attr') }}">
+                                                <i class="bi bi-arrow-down-short fs-5" aria-hidden="true"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+
+                    {# Right Column: Live Interactive Card Preview #}
+                    <div class="col-12 col-lg-5">
+                        <div class="ammonly-card-preview-pane p-3 rounded-2 border bg-body-tertiary h-100">
+                            <div class="d-flex align-items-center justify-content-between mb-3">
+                                <span class="text-secondary small fw-semibold text-uppercase">
+                                    <i class="bi bi-eye me-1" aria-hidden="true"></i>
+                                    {{ 'live_preview'|trans('app')|default('Live Card Preview') }}
+                                </span>
+                                <span class="badge bg-primary-subtle text-primary-emphasis small"
+                                      id="card-preview-density-badge">
+                                    {{ card_config.density|e('html') }}
+                                </span>
+                            </div>
+                            <div id="card-config-live-preview" class="ammonly-card-preview-stage"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer border-top py-2.5 px-4 bg-body-tertiary
+                        d-flex justify-content-between align-items-center">
+                <div>
+                    {% if has_custom %}
+                        <button type="button"
+                                class="btn btn-sm btn-outline-warning btn-modal-reset-cards"
+                                data-module="{{ module.name|e('html_attr') }}"
+                                data-filter-id="{{ filter.id|e('html_attr') }}">
+                            <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>
+                            {{ 'reset_to_default'|trans('action')|default('Restore defaults') }}
+                        </button>
+                    {% endif %}
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button"
+                            class="btn btn-sm btn-outline-secondary"
+                            data-bs-dismiss="modal">
+                        {{ 'cancel'|trans('action')|default('Cancel') }}
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm btn-primary btn-modal-save-cards"
+                            data-module="{{ module.name|e('html_attr') }}"
+                            data-filter-id="{{ filter.id|e('html_attr') }}">
+                        <i class="bi bi-check-lg me-1" aria-hidden="true"></i>
+                        {{ 'save'|trans('action')|default('Save') }}
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

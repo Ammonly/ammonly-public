@@ -1,0 +1,46 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/shop/partials/_theme_preview_bar.twig
+  @description Storefront live theme preview banner with quick preset switch links and exit action.
+#}
+{% types {
+    preview_path: 'string',
+    active_code: 'string',
+    active_name: 'string',
+    preview_token: 'string',
+    themes: 'iterable'
+} %}
+{% set switcher_themes = themes is not empty ? themes : [
+    {'code': 'shop_theme_orbital_pro', 'label': 'Storefront Pro'},
+    {'code': 'shop_theme_atelier_editorial', 'label': 'Atelier Editorial'},
+    {'code': 'shop_theme_pulse_bento', 'label': 'Pulse Bento'}
+] %}
+{% set tok_qs = preview_token != '' ? ('&pv_token=' ~ (preview_token|e('url'))) : '' %}
+
+<div class="shop-preview-bar py-1.5 px-3" role="region" aria-label="{{ 'Template preview'|trans('app') }}">
+    <div class="container-xl d-flex flex-wrap align-items-center justify-content-between gap-2 extra-small">
+        <div class="hstack gap-2">
+            <span class="shop-preview-badge">
+                <i class="bi bi-eye-fill me-1" aria-hidden="true"></i>{{ 'Template preview'|trans('app') }}
+            </span>
+            <strong class="shop-preview-title">{{ active_name }}</strong>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-1">
+            {% for sw_item in switcher_themes %}
+                {% set sw_code = sw_item.code|default('') %}
+                {% set sw_pkg = sw_item.package_code|default('') %}
+                {% if sw_code != '' and sw_code != 'shop_theme_wcag_aaa' and sw_pkg != 'template_storefront_wcag' %}
+                    <a href="{{ preview_path|e('html_attr') }}?shop_theme={{ sw_code|e('url') }}{{ tok_qs }}"
+                       data-shop-exit-preview="1"
+                       class="shop-preview-switch {{ active_code == sw_code ? 'is-active' : '' }}">
+                        {{- sw_item.label|default(sw_item.name|default(sw_code))|e('html') -}}
+                    </a>
+                {% endif %}
+            {% endfor %}
+            <a href="{{ preview_path|e('html_attr') }}" data-shop-exit-preview="1" class="shop-preview-exit ms-1">
+                <i class="bi bi-x-lg me-1" aria-hidden="true"></i>{{ 'Exit preview'|trans('app') }}
+            </a>
+        </div>
+    </div>
+</div>

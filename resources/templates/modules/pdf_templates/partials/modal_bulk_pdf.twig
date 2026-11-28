@@ -1,0 +1,112 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/modules/pdf_templates/partials/modal_bulk_pdf.twig
+  @description Interactive Tabler modal for mass/bulk record PDF export and compilation.
+#}
+<div class="modal fade"
+     id="modal-bulk-pdf"
+     tabindex="-1"
+     aria-labelledby="modal-bulk-pdf-title"
+     aria-hidden="true">
+    <div class="modal-dialog modal-md modal-dialog-centered">
+        <form class="modal-content shadow border-secondary-subtle"
+              method="POST"
+              action="/pdf/bulk-download">
+            <input type="hidden" name="module_name" value="{{ module_name }}">
+            <input type="hidden" name="record_ids" value="{{ record_ids }}">
+            {{ csrf_field()|raw }}
+
+            <div class="modal-header bg-body-tertiary py-2.5 px-3 border-bottom
+                        d-flex align-items-center justify-content-between">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-file-earmark-pdf-fill text-danger fs-3" aria-hidden="true"></i>
+                    <div>
+                        <h3 class="modal-title fs-5 fw-semibold mb-0" id="modal-bulk-pdf-title">
+                            {{ 'export_to_pdf'|trans('action')|default('Export to PDF') }}
+                        </h3>
+                        <div class="text-secondary fs-7">
+                            {{ 'selected_records'|trans('app')|default('Selected records:') }}
+                            <strong>{{ count }}</strong>
+                        </div>
+                    </div>
+                </div>
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="{{ 'close'|trans('app')|default('Close') }}"></button>
+            </div>
+
+            <div class="modal-body p-3 d-flex flex-column gap-3">
+                {% if templates is empty %}
+                    <div class="alert alert-warning d-flex align-items-start gap-2.5 p-3 mb-0 border-warning-subtle">
+                        <i class="bi bi-exclamation-triangle-fill text-warning fs-3 flex-shrink-0 mt-0.5"
+                           aria-hidden="true"></i>
+                        <div class="flex-grow-1">
+                            <h4 class="alert-title mb-1 text-warning-emphasis">
+                                {{ 'no_pdf_templates_title'|trans('app')|default('No PDF templates available') }}
+                            </h4>
+                            <p class="text-secondary small mb-2">
+                                {{ 'no_pdf_templates_desc'|trans('app')
+                                    |default('No PDF print templates exist for this module. You cannot export.') }}
+                            </p>
+                            <a href="/pdf-templates"
+                               class="btn btn-sm btn-outline-warning d-inline-flex align-items-center gap-1">
+                                <i class="bi bi-plus-circle" aria-hidden="true"></i>
+                                <span>{{ 'create_template'|trans('action')|default('Create PDF Template') }}</span>
+                            </a>
+                        </div>
+                    </div>
+                {% else %}
+                    <div>
+                        <label for="bulk-pdf-template" class="form-label fw-semibold fs-7 mb-1">
+                            {{ 'select_template'|trans('app')|default('Select print template:') }}
+                        </label>
+                        <select class="form-select form-select-sm"
+                                id="bulk-pdf-template"
+                                name="template_id"
+                                required>
+                            {% for tpl in templates %}
+                                <option value="{{ tpl.id }}" {{ loop.first ? 'selected' : '' }}>
+                                    {{ tpl.name }} ({{ tpl.pageFormat|default('A4') }})
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="card p-2.5 bg-body-tertiary border">
+                        <div class="form-check">
+                            <input class="form-check-input"
+                                   type="radio"
+                                   name="export_mode"
+                                   id="export-mode-combined"
+                                   value="combined"
+                                   checked>
+                            <label class="form-check-label fs-7 fw-semibold" for="export-mode-combined">
+                                {{ 'merge_multipage_pdf'|trans('app')
+                                    |default('Merge into single multi-page PDF document') }}
+                            </label>
+                            <div class="form-text text-secondary fs-8 mt-0">
+                                {{ 'all_records_page_breaks'|trans('app')
+                                    |default('All selected records compiled into one file with page breaks.') }}
+                            </div>
+                        </div>
+                    </div>
+                {% endif %}
+            </div>
+
+            <div class="modal-footer bg-body-tertiary py-2 px-3 border-top d-flex justify-content-between">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">
+                    {{ 'cancel'|trans('action')|default('Cancel') }}
+                </button>
+                <button type="submit"
+                        class="btn btn-sm btn-primary"
+                        id="btn-submit-bulk-pdf"
+                        {{ templates is empty ? 'disabled' : '' }}>
+                    <i class="bi bi-file-earmark-arrow-down me-1" aria-hidden="true"></i>
+                    {{ 'generate_pdf'|trans('action')|default('Generate & Download PDF') }}
+                </button>
+            </div>
+        </form>
+    </div>
+</div>

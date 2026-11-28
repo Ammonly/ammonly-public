@@ -1,0 +1,389 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file dashboard.css
+ * @description Core styles for Dashboard shell, widget cards, headers, and responsive reflow.
+ * Follows BEM conventions and WCAG 2.2 AA standards with dual theme support.
+ */
+
+/* ==========================================================================
+   1. Layout & Header
+   ========================================================================== */
+
+.dashboard-section {
+    min-height: calc(100vh - 120px);
+    min-height: calc(100dvh - 120px);
+    container-type: inline-size;
+}
+
+.dashboard-header-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: var(--tblr-border-radius, 8px);
+    background: var(--tblr-primary-bg-subtle, rgba(32, 107, 196, 0.1));
+    border: 1px solid var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.08));
+}
+
+/* ==========================================================================
+   2. Dashboard Widget Cards
+   ========================================================================== */
+
+.dashboard-widget {
+    border-radius: var(--tblr-border-radius, 8px);
+    transition: box-shadow 0.2s ease, border-color 0.2s ease;
+    overflow: hidden;
+}
+
+.dashboard-widget:hover {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+}
+
+.dashboard-widget .card-header,
+.widget-calendar-card .card-header,
+.widget-chart-card .card-header,
+.widget-list-card .card-header,
+.widget-map-card .card-header,
+.grid-stack-item .card-header {
+    min-height: 38px;
+    height: 38px;
+    max-height: 38px;
+    padding: 0.25rem 0.65rem;
+    box-sizing: border-box;
+    position: relative;
+    z-index: 30;
+    cursor: grab;
+    user-select: none;
+}
+
+.dashboard-widget .card-header:active,
+.widget-calendar-card .card-header:active,
+.widget-chart-card .card-header:active,
+.widget-list-card .card-header:active,
+.widget-map-card .card-header:active,
+.grid-stack-item .card-header:active,
+.widget-header-draggable:active,
+.widget-drag-handle:active {
+    cursor: grabbing;
+}
+
+.grid-stack-item .card-header .widget-title,
+.grid-stack-item .card-header .widget-range-badge,
+.grid-stack-item .card-header .widget-counter-badge,
+.grid-stack-item .card-header .widget-title-icon,
+.grid-stack-item .card-header .text-primary,
+.widget-drag-handle > *:not(.dropdown):not(button):not(a):not(.btn) {
+    pointer-events: none;
+}
+
+.grid-stack-item .card-header .dropdown,
+.grid-stack-item .card-header .btn,
+.grid-stack-item .card-header button,
+.grid-stack-item .card-header a {
+    pointer-events: auto;
+    cursor: pointer;
+}
+
+.dashboard-widget .card-body,
+.widget-calendar-card .card-body,
+.widget-chart-card .card-body,
+.widget-list-card .card-body,
+.widget-map-card .card-body,
+.grid-stack-item .card-body {
+    position: relative;
+    z-index: 1;
+}
+
+.grid-stack-item:has(.dropdown-menu.show),
+.grid-stack-item.widget-dropdown-open,
+.grid-stack-item:focus-within {
+    z-index: 100;
+}
+
+.grid-stack-item:has(.dropdown-menu.show) > .grid-stack-item-content,
+.grid-stack-item.widget-dropdown-open > .grid-stack-item-content {
+    overflow: visible;
+}
+
+.dashboard-widget .card-title,
+.widget-calendar-card .card-title,
+.widget-title {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+    margin: 0;
+}
+
+.dashboard-widget .card-header i.widget-title-icon,
+.dashboard-widget .card-header .text-primary > i,
+.dashboard-widget .card-header .text-danger > i,
+.widget-calendar-card .card-header i.widget-title-icon,
+.widget-calendar-card .card-header .text-primary > i,
+.widget-calendar-card .card-header .text-danger > i {
+    font-size: 0.875rem;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.dashboard-widget .card-header .badge,
+.widget-calendar-card .card-header .badge,
+.widget-counter-badge {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    min-width: 1.2rem;
+    height: 1.2rem;
+    padding: 0 0.35rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    border-radius: 999px;
+    box-sizing: border-box;
+}
+
+.card-header .dropdown,
+.grid-stack-item .card-header .dropdown,
+.dashboard-widget .card-header .dropdown {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    padding: 0;
+    line-height: 1;
+    vertical-align: middle;
+}
+
+.dashboard-widget .card-header .btn-icon, .grid-stack-item .card-header .btn-icon,
+.grid-stack-item .card-footer .btn-icon, .widget-calendar-card .card-header .btn-icon,
+.widget-header-btn {
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    min-height: 28px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    border-radius: 6px;
+    color: #475569;
+    background: transparent;
+    border: 1px solid transparent;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.dashboard-widget .card-header .btn-icon:hover, .grid-stack-item .card-header .btn-icon:hover,
+.grid-stack-item .card-footer .btn-icon:hover, .widget-calendar-card .card-header .btn-icon:hover,
+.widget-header-btn:hover, .widget-header-btn[aria-expanded="true"] {
+    color: #0f172a;
+    background-color: #e2e8f0;
+    border-color: #cbd5e1;
+}
+
+.dashboard-widget .card-header .btn-icon i, .grid-stack-item .card-header .btn-icon i,
+.grid-stack-item .card-footer .btn-icon i, .widget-calendar-card .card-header .btn-icon i,
+.widget-header-btn i {
+    font-size: 1.05rem;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    vertical-align: 0;
+    margin: 0;
+    padding: 0;
+}
+
+.dashboard-widget .card-header .btn-icon i::before, .grid-stack-item .card-header .btn-icon i::before,
+.grid-stack-item .card-footer .btn-icon i::before, .widget-calendar-card .card-header .btn-icon i::before,
+.widget-header-btn i::before {
+    vertical-align: 0;
+    line-height: 1;
+}
+
+[data-bs-theme="dark"] .dashboard-widget .card-header .btn-icon,
+[data-bs-theme="dark"] .grid-stack-item .card-header .btn-icon,
+[data-bs-theme="dark"] .grid-stack-item .card-footer .btn-icon,
+[data-bs-theme="dark"] .widget-calendar-card .card-header .btn-icon,
+[data-bs-theme="dark"] .widget-header-btn {
+    color: #cbd5e1;
+}
+
+[data-bs-theme="dark"] .dashboard-widget .card-header .btn-icon:hover,
+[data-bs-theme="dark"] .grid-stack-item .card-header .btn-icon:hover,
+[data-bs-theme="dark"] .grid-stack-item .card-footer .btn-icon:hover,
+[data-bs-theme="dark"] .widget-calendar-card .card-header .btn-icon:hover,
+[data-bs-theme="dark"] .widget-header-btn:hover,
+[data-bs-theme="dark"] .widget-header-btn[aria-expanded="true"] {
+    color: #ffffff;
+    background-color: #334155;
+    border-color: rgba(255, 255, 255, 0.2);
+}
+
+.widget-calendar-card {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+}
+
+.dashboard-widget__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: 240px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scroll-margin-top: 80px;
+}
+
+.dashboard-widget__footer {
+    min-height: 40px;
+    border-top: 1px solid var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.08));
+    background-color: var(--tblr-bg-surface-secondary, rgba(0, 0, 0, 0.02));
+}
+
+.btn-load-more-widget:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+    pointer-events: none;
+}
+
+/* Scrollbar polish */
+.dashboard-widget__body::-webkit-scrollbar {
+    width: 6px;
+}
+
+.dashboard-widget__body::-webkit-scrollbar-thumb {
+    background: var(--tblr-border-color, rgba(0, 0, 0, 0.15));
+    border-radius: 3px;
+}
+
+/* ==========================================================================
+   3. Responsive & WCAG 2.2 Reflow
+   ========================================================================== */
+
+@media (max-width: 576px) {
+    .dashboard-section {
+        padding-left: 0.5rem;
+        padding-right: 0.5rem;
+    }
+
+    .dashboard-widget__body {
+        max-height: 380px;
+    }
+
+    .btn-open-event-modal {
+        padding: 0.75rem 0.5rem;
+        gap: 0.5rem;
+    }
+
+    #dashboard-event-modal .modal-footer {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    #dashboard-event-modal .modal-footer > div {
+        width: 100%;
+        display: flex;
+        justify-content: stretch;
+    }
+
+    #dashboard-event-modal .modal-footer button {
+        flex-grow: 1;
+    }
+}
+
+@media (max-width: 991px), (pointer: coarse) {
+    .dashboard-calendar-item__actions {
+        opacity: 1;
+    }
+}
+
+/* Accessible High-Contrast Widget Resize Handle (WCAG 2.2 AAA) */
+.grid-stack-item .card-footer {
+    padding-right: 2.5rem;
+}
+
+.grid-stack-item > .ui-resizable-se {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    right: 14px;
+    bottom: 14px;
+    z-index: 90;
+    cursor: se-resize;
+    transform: none;
+    border: none;
+    background-color: transparent;
+    box-shadow: none;
+    border-radius: 0;
+    background-image: url("/assets/images/icons/widget-resize-light.svg");
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: 13px 13px;
+    opacity: 0.65;
+    transition: opacity 0.15s ease, filter 0.15s ease;
+}
+
+/* When widget contains a footer, align resize handle with footer actions row */
+.grid-stack-item:has(.card-footer) > .ui-resizable-se,
+.grid-stack-item:has(.dashboard-widget__footer) > .ui-resizable-se {
+    bottom: 20px;
+    right: 14px;
+}
+
+html:not([data-wcag-contrast="high"]) body:not(#wcag-app)
+.grid-stack-item:not(.ui-resizable-disabled):not(.ui-draggable-dragging) > .ui-resizable-se:hover,
+html:not([data-wcag-contrast="high"]) body:not(#wcag-app)
+.grid-stack-item.ui-resizable-resizing > .ui-resizable-se {
+    opacity: 1;
+    transform: none;
+    background-image: url("/assets/images/icons/widget-resize-hover.svg");
+}
+
+/* Dark Theme Contrast Immunity */
+[data-bs-theme="dark"] .grid-stack-item > .ui-resizable-se {
+    background-color: transparent;
+    border: none;
+    box-shadow: none;
+    background-image: url("/assets/images/icons/widget-resize-dark.svg");
+    opacity: 0.75;
+    transform: none;
+}
+
+html:not([data-wcag-contrast="high"]) body:not(#wcag-app) [data-bs-theme="dark"]
+.grid-stack-item:not(.ui-resizable-disabled):not(.ui-draggable-dragging) > .ui-resizable-se:hover,
+html:not([data-wcag-contrast="high"]) body:not(#wcag-app) [data-bs-theme="dark"]
+.grid-stack-item.ui-resizable-resizing > .ui-resizable-se {
+    opacity: 1;
+    transform: none;
+    background-image: url("/assets/images/icons/widget-resize-hover-dark.svg");
+}
+
+/* WCAG High-Contrast Mode */
+html[data-wcag-contrast="high"] .grid-stack-item > .ui-resizable-se,
+body#wcag-app .grid-stack-item > .ui-resizable-se {
+    background-color: transparent;
+    border: none;
+    box-shadow: none;
+    opacity: 1;
+    transform: none;
+    background-image: url("/assets/images/icons/widget-resize-contrast.svg");
+}
+
+html[data-wcag-contrast="high"] .grid-stack-item:not(.ui-resizable-disabled) > .ui-resizable-se:hover,
+html[data-wcag-contrast="high"] .grid-stack-item.ui-resizable-resizing > .ui-resizable-se,
+body#wcag-app .grid-stack-item:not(.ui-resizable-disabled) > .ui-resizable-se:hover,
+body#wcag-app .grid-stack-item.ui-resizable-resizing > .ui-resizable-se {
+    background-color: transparent;
+    border: none;
+    box-shadow: none;
+    opacity: 1;
+    transform: none;
+    background-image: url("/assets/images/icons/widget-resize-contrast.svg");
+    filter: drop-shadow(0 0 2px #ffff00);
+}
+

@@ -1,0 +1,96 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/users/partials/user_access_matrix_tab.twig
+  @description Read-only precalculated access permissions matrix tab for user detail view.
+  @var int         record_id Primary key ID of the user record.
+  @var array       record    User record data.
+  @var bool        readonly  Readonly flag.
+  @var bool        is_system System record flag.
+#}
+<section class="user-access-panel card shadow-sm border-0 flex-grow-1"
+         id="user-access-matrix-panel-{{ record_id|e('html_attr') }}"
+         data-user-id="{{ record_id|e('html_attr') }}"
+         aria-label="{{ 'user_access_matrix'|trans('app')|default('Access Permissions Matrix') }}">
+
+    {# Card Toolbar: Status Badge & Live Search Controls #}
+    <header class="card-header bg-body-tertiary py-2.5 px-3 border-bottom
+                   d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <i class="bi bi-shield-check text-primary fs-5" aria-hidden="true"></i>
+            <h3 class="card-title m-0 fw-semibold text-body">
+                {{ 'user_access_matrix_title'|trans('app')|default('Access Permissions Matrix') }}
+            </h3>
+            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle"
+                  id="user-access-cache-badge"
+                  title="Permissions loaded directly from precalculated acache materialized view">
+                <i class="bi bi-lightning-charge-fill me-1" aria-hidden="true"></i>acache: materialized
+            </span>
+            <span class="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle">
+                <i class="bi bi-eye me-1" aria-hidden="true"></i>Read-only
+            </span>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+            <div class="btn-group btn-group-sm" role="group" aria-label="View filters">
+                <button type="button" class="btn btn-outline-secondary active user-access-filter-btn"
+                        data-filter="all">All</button>
+                <button type="button" class="btn btn-outline-secondary user-access-filter-btn"
+                        data-filter="crud">CRUD Only</button>
+                <button type="button" class="btn btn-outline-secondary user-access-filter-btn"
+                        data-filter="granted">With Access</button>
+            </div>
+        </div>
+    </header>
+
+    {# Access Matrix Table Container #}
+    <div class="table-responsive flex-grow-1">
+        <table class="table table-vcenter user-access-matrix m-0">
+            <thead class="user-access-matrix__header">
+                <tr>
+                    <th class="ps-3 w-40 align-middle">
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text bg-body-tertiary border-end-0 py-1 px-2">
+                                <i class="bi bi-search text-secondary small" aria-hidden="true"></i>
+                            </span>
+                            <input type="search"
+                                   class="form-control form-control-sm border-start-0 py-1 px-2
+                                          user-access-matrix__search-input"
+                                   id="user-access-modules-search"
+                                   placeholder="Search module..."
+                                   autocomplete="off"
+                                   aria-label="Search module">
+                        </div>
+                    </th>
+                    <th class="text-center align-middle user-matrix-col-base">
+                        <span class="small fw-semibold text-secondary">Base Level</span>
+                    </th>
+                    <th class="text-center align-middle user-matrix-col-action">
+                        <span class="small fw-semibold text-secondary">Read</span>
+                    </th>
+                    <th class="text-center align-middle user-matrix-col-action">
+                        <span class="small fw-semibold text-secondary">Create</span>
+                    </th>
+                    <th class="text-center align-middle user-matrix-col-action">
+                        <span class="small fw-semibold text-secondary">Edit</span>
+                    </th>
+                    <th class="text-center align-middle user-matrix-col-action">
+                        <span class="small fw-semibold text-secondary">Delete</span>
+                    </th>
+                    <th class="pe-3 align-middle">
+                        <span class="small fw-semibold text-secondary">Scope (acache)</span>
+                    </th>
+                </tr>
+            </thead>
+            <tbody id="user-access-matrix-tbody">
+                <tr>
+                    <td colspan="7" class="text-center py-5 text-secondary">
+                        <div class="spinner-border spinner-border-sm text-primary me-2" role="status"
+                             aria-hidden="true"></div>
+                        <span>Loading precalculated permissions...</span>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</section>

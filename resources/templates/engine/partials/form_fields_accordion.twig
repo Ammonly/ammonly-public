@@ -1,0 +1,88 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/form_fields_accordion.twig
+  @description Record Form Fields Collapsible Accordion & Section Cards layout.
+  @var SectionMetadata[] active_sections List of active sections with visible fields.
+  @var FieldMetadata[]   fields          List of module fields.
+  @var string            view_mode       Current view mode ('create', 'edit', 'detail', etc.).
+#}
+{% set sec_scope_id = (module.name|default('mod')) ~ '-' ~ (record_id|default('new')) %}
+{% set vm = view_mode|default('create') %}
+{% set default_open_all = (accordion_open_all|default(false)) %}
+
+{% if active_sections|length > 1 %}
+<div class="engine-section-accordion d-flex flex-column gap-1.5 mb-2"
+     id="record-section-accordion-{{ sec_scope_id }}">
+    {% for section in active_sections %}
+        {% set is_sec_open = default_open_all or loop.first %}
+        {% set sec_label = section.label|trans('section')|default(section.label) %}
+        {% set collapse_id = 'sec-collapse-' ~ section.id ~ '-' ~ sec_scope_id %}
+        {% set heading_id = 'sec-heading-' ~ section.id ~ '-' ~ sec_scope_id %}
+
+        <div class="engine-section-accordion__item" id="accordion-item-{{ section.id }}-{{ sec_scope_id }}">
+            {# Collapsible Section Header Bar #}
+            <button type="button"
+                    class="btn engine-section-accordion__header {% if not is_sec_open %}collapsed{% endif %}"
+                    id="{{ heading_id }}"
+                    data-bs-toggle="collapse"
+                    data-bs-target="#{{ collapse_id }}"
+                    aria-expanded="{% if is_sec_open %}true{% else %}false{% endif %}"
+                    aria-controls="{{ collapse_id }}"
+                    title="{{ sec_label|e('html_attr') }}">
+                <span class="engine-section-accordion__title d-flex align-items-center gap-2">
+                    <i class="{{ section.getIconClass()|default('bi bi-folder2-open') }}
+                              engine-section-accordion__icon text-primary opacity-75"
+                       aria-hidden="true"></i>
+                    <span class="engine-section-accordion__label-text">{{ sec_label }}</span>
+                </span>
+                <i class="bi bi-chevron-right engine-section-accordion__chevron" aria-hidden="true"></i>
+            </button>
+
+            {# Framed Collapsible Section Body #}
+            <div id="{{ collapse_id }}"
+                 class="collapse engine-section-accordion__collapse {% if is_sec_open %}show{% endif %}"
+                 aria-labelledby="{{ heading_id }}"
+                 role="region">
+                <div class="engine-section-accordion__body">
+                    <div class="d-flex flex-column engine-form-fields-stack">
+                        {% set sec_fields = section.getVisibleFields(fields, vm, loop.first,
+                                                              known_section_ids|default([])) %}
+                        {% for field in sec_fields %}
+                            {% include 'engine/partials/form_field_row.twig' with {
+                                'field': field,
+                                'record': record,
+                                'record_id': record_id|default(record.id|default('')),
+                                'module': module|default(null),
+                                'view_mode': view_mode,
+                                'module_options': module_options,
+                                'user_options': user_options,
+                                'current_user_id': current_user_id
+                            } %}
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    {% endfor %}
+</div>
+{% else %}
+    {% set single_section = active_sections|first %}
+    <div class="d-flex flex-column gap-1.5 w-100 mb-2">
+        {% set sec_fields = single_section
+            ? single_section.getVisibleFields(fields, vm, true, known_section_ids|default([]))
+            : fields %}
+        {% for field in sec_fields %}
+            {% include 'engine/partials/form_field_row.twig' with {
+                'field': field,
+                'record': record,
+                'record_id': record_id|default(record.id|default('')),
+                'module': module|default(null),
+                'view_mode': view_mode,
+                'module_options': module_options,
+                'user_options': user_options,
+                'current_user_id': current_user_id
+            } %}
+        {% endfor %}
+    </div>
+{% endif %}

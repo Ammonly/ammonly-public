@@ -1,0 +1,239 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/checkout_b2b_fields.twig
+  @description B2B company invoice and VAT/VIES fields partial with section-billing autocomplete and inputmode.
+#}
+{% set b2b_errs = field_errors|default({}) %}
+<div id="b2b-fields" class="col-12{% if form_data.order_type|default('b2c') != 'b2b' %} d-none{% endif %}">
+    <div class="shop-surface-inset p-3 rounded-3">
+        <div class="d-flex align-items-center gap-2 mb-2 shop-text-heading">
+            <i class="bi bi-building-check fs-5" aria-hidden="true"></i>
+            <span class="fw-bold">
+                {{- 'b2b_company_headline'|trans('shop')|default('Company Registration & VAT Details') -}}
+            </span>
+        </div>
+        <p class="extra-small shop-text-muted mb-3">
+            {{- 'b2b_eu_reverse_charge_hint'|trans('shop')|default(
+                'EU VAT VIES reverse-charge (0% VAT) applies automatically for verified non-PL EU VAT IDs.'
+            ) -}}
+        </p>
+        <div class="row g-3">
+            {% set err_vat = b2b_errs.vat_id|default('') %}
+            <div class="col-md-5">
+                <label class="form-label small fw-semibold shop-text-heading" for="vat-id-input">
+                    {{ 'vat_id_label'|trans('shop')|default('Company Tax ID (NIP):') }}
+                    <span class="text-danger" aria-hidden="true">*</span>
+                </label>
+                <div class="input-group">
+                    <input type="text"
+                           id="vat-id-input"
+                           name="vat_id"
+                           class="form-control shop-input{{ err_vat != '' ? ' is-invalid' : '' }}"
+                           inputmode="numeric"
+                           autocomplete="section-billing off"
+                           {% if err_vat != '' %}aria-invalid="true" aria-describedby="vat-id-input-error"{% endif %}
+                           placeholder="{{ ('vat_id_placeholder'|trans('shop')
+                               |default('e.g. PL5250001098'))|e('html_attr') }}"
+                           maxlength="20"
+                           value="{{ form_data.vat_id|default('')|e('html_attr') }}">
+                    <button type="button"
+                            class="shop-btn shop-btn--secondary shop-btn--sm"
+                            id="nip-lookup-btn"
+                            title="{{ 'lookup_nip_btn'|trans('shop')|default('Fetch company details')|e('html_attr') }}"
+                            aria-label="{{ ('lookup_nip_btn'|trans('shop')
+                                |default('Fetch company details'))|e('html_attr') }}">
+                        <i class="bi bi-search" aria-hidden="true"></i>
+                    </button>
+                </div>
+                {% if err_vat != '' %}
+                    <div id="vat-id-input-error" class="checkout-field-error" role="alert">
+                        <i class="bi bi-exclamation-circle-fill flex-shrink-0" aria-hidden="true"></i>
+                        <span>{{ err_vat|e('html') }}</span>
+                    </div>
+                {% endif %}
+            </div>
+
+            {% set err_cmp = b2b_errs.company_name|default('') %}
+            <div class="col-md-7">
+                <label class="form-label small fw-semibold shop-text-heading" for="company-name-input">
+                    {{ 'company_name_label'|trans('shop')|default('Company Legal Name:') }}
+                    <span class="text-danger" aria-hidden="true">*</span>
+                </label>
+                <input type="text"
+                       id="company-name-input"
+                       name="company_name"
+                       class="form-control shop-input{{ err_cmp != '' ? ' is-invalid' : '' }}"
+                       autocomplete="section-billing organization"
+                       {% if err_cmp != '' %}aria-invalid="true" aria-describedby="company-name-input-error"{% endif %}
+                       placeholder="{{ ('company_name_placeholder'|trans('shop')
+                           |default('e.g. Acme Corp LLC'))|e('html_attr') }}"
+                       value="{{ form_data.company_name|default('')|e('html_attr') }}">
+                {% if err_cmp != '' %}
+                    <div id="company-name-input-error" class="checkout-field-error" role="alert">
+                        <i class="bi bi-exclamation-circle-fill flex-shrink-0" aria-hidden="true"></i>
+                        <span>{{ err_cmp|e('html') }}</span>
+                    </div>
+                {% endif %}
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label small fw-semibold shop-text-heading" for="company-street-input">
+                    {{ 'checkout_street_name_label'|trans('shop')|default('Street:') }}
+                    <span class="text-danger" aria-hidden="true">*</span>
+                </label>
+                <input type="text"
+                       id="company-street-input"
+                       name="company_street"
+                       class="form-control shop-input"
+                       autocomplete="section-billing address-line1"
+                       placeholder="{{ ('checkout_street_name_placeholder'|trans('shop')
+                           |default('Main Street'))|e('html_attr') }}"
+                       value="{{ form_data.company_street|default('')|e('html_attr') }}">
+            </div>
+
+            <div class="col-6 col-md-3">
+                <label class="form-label small fw-semibold shop-text-heading" for="company-building-input">
+                    {{ 'b2b_building_label'|trans('shop')|default('Building No.') }}
+                    <span class="text-danger" aria-hidden="true">*</span>
+                </label>
+                <input type="text"
+                       id="company-building-input"
+                       name="company_building_number"
+                       class="form-control shop-input"
+                       autocomplete="section-billing address-line2"
+                       placeholder="{{ 'checkout_building_placeholder'|trans('shop')|default('10A')|e('html_attr') }}"
+                       value="{{ form_data.company_building_number|default('')|e('html_attr') }}">
+            </div>
+
+            <div class="col-6 col-md-3">
+                <label class="form-label small fw-semibold shop-text-heading" for="company-apartment-input">
+                    {{ 'b2b_apartment_label'|trans('shop')|default('Suite / Unit') }}
+                </label>
+                <input type="text"
+                       id="company-apartment-input"
+                       name="company_apartment_number"
+                       class="form-control shop-input"
+                       autocomplete="section-billing address-line3"
+                       placeholder="{{ ('checkout_apartment_placeholder'|trans('shop')
+                           |default('Suite 4'))|e('html_attr') }}"
+                       value="{{ form_data.company_apartment_number|default('')|e('html_attr') }}">
+            </div>
+
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold shop-text-heading" for="company-postal-input">
+                    {{ 'postal_code_label'|trans('shop')|default('Postal code:') }}
+                    <span class="text-danger" aria-hidden="true">*</span>
+                </label>
+                <input type="text"
+                       id="company-postal-input"
+                       name="company_postal_code"
+                       class="form-control shop-input"
+                       inputmode="numeric"
+                       autocomplete="section-billing postal-code"
+                       placeholder="{{ 'postal_code_placeholder'|trans('shop')|default('00-001')|e('html_attr') }}"
+                       maxlength="10"
+                       value="{{ form_data.company_postal_code|default('')|e('html_attr') }}">
+            </div>
+
+            <div class="col-md-5">
+                <label class="form-label small fw-semibold shop-text-heading" for="company-city-input">
+                    {{ 'city_label'|trans('shop')|default('City:') }}
+                    <span class="text-danger" aria-hidden="true">*</span>
+                </label>
+                <input type="text"
+                       id="company-city-input"
+                       name="company_city"
+                       class="form-control shop-input"
+                       autocomplete="section-billing address-level2"
+                       placeholder="{{ 'city_placeholder'|trans('shop')|default('Warsaw')|e('html_attr') }}"
+                       value="{{ form_data.company_city|default('')|e('html_attr') }}">
+            </div>
+
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold shop-text-heading" for="company-country-select">
+                    {{ 'checkout_country_label'|trans('shop')|default('Country:') }}
+                    <span class="text-danger" aria-hidden="true">*</span>
+                </label>
+                {% set b2b_countries = shippable_countries|default(
+                    storefront_config.shippable_countries|default(['PL', 'DE', 'FR', 'CZ', 'NL', 'SK'])
+                ) %}
+                <select id="company-country-select"
+                        name="company_country"
+                        autocomplete="section-billing country"
+                        class="form-select shop-input">
+                    {% set c_cnt = form_data.company_country|default('PL') %}
+                    {% for b_code in b2b_countries %}
+                        {% set b_key = 'country_name_' ~ (b_code|lower) %}
+                        {% set b_tr = b_key|trans('shop') %}
+                        <option value="{{ b_code|e('html_attr') }}" {% if c_cnt == b_code %}selected{% endif %}>
+                            {{- (dyn_cnt_labels[b_code]|default(b_tr != b_key ? b_tr : b_code))|e('html') -}}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-12">
+                <label class="form-label small fw-semibold shop-text-heading" for="buyer-order-ref-input">
+                    {{ 'b2b_po_reference_label'|trans('shop')|default('Purchase Order / PO Reference (optional):') }}
+                </label>
+                <input type="text"
+                       id="buyer-order-ref-input"
+                       name="buyer_order_reference"
+                       class="form-control shop-input"
+                       maxlength="64"
+                       placeholder="{{ ('b2b_po_reference_placeholder'|trans('shop')
+                           |default('e.g. PO-2026-0042'))|e('html_attr') }}"
+                       value="{{ form_data.buyer_order_reference|default('')|e('html_attr') }}">
+            </div>
+
+            <div class="col-12">
+                <div class="d-flex flex-wrap gap-4 extra-small shop-text-muted">
+                    <div class="form-check m-0">
+                        <input class="form-check-input"
+                               type="checkbox"
+                               id="ksef-jst-flag"
+                               name="jst_flag"
+                               value="1"
+                               {% if form_data.jst_flag|default(false) %}checked{% endif %}>
+                        <label class="form-check-label cursor-pointer" for="ksef-jst-flag">
+                            {{- 'ksef_jst_flag_label'|trans('shop')|default(
+                                'Subordinate local government unit (KSeF JST)'
+                            ) -}}
+                        </label>
+                    </div>
+                    <div class="form-check m-0">
+                        <input class="form-check-input"
+                               type="checkbox"
+                               id="ksef-gv-flag"
+                               name="gv_flag"
+                               value="1"
+                               {% if form_data.gv_flag|default(false) %}checked{% endif %}>
+                        <label class="form-check-label cursor-pointer" for="ksef-gv-flag">
+                            {{- 'ksef_gv_flag_label'|trans('shop')|default('VAT Group member (KSeF GV)') -}}
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-12">
+                <div class="form-check">
+                    <input class="form-check-input"
+                           type="checkbox"
+                           id="same-shipping-address-toggle"
+                           name="same_shipping_address"
+                           value="1"
+                           {% if form_data.same_shipping_address|default('1') == '1' %}checked{% endif %}>
+                    <label class="form-check-label small fw-semibold shop-text-heading cursor-pointer"
+                           for="same-shipping-address-toggle">
+                        <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>
+                        <span>
+                            {{- 'checkout_same_shipping_label'|trans('shop')|default(
+                                'Delivery address is the same as company billing address'
+                            ) -}}
+                        </span>
+                    </label>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,107 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\Template\Application\Service;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Security\Path\SafeStoragePathResolver;
+
+/**
+ * Joomla 5 style Physical Storefront Package Override Resolver.
+ *
+ * Separates Physical Template Package (`package_code`: `template_storefront_pro`, `template_storefront_atelier`,
+ * `template_storefront_bento`, or custom packages) from Database Template Style records (`#1080` `view_templates`).
+ * Resolves `shop/themes/{package_slug}/{relative}` overrides when present on disk, falling back to `shop/{relative}`.
+ *
+ * @package App\Core\Template\Application\Service
+ */
+final readonly class StorefrontPackageTemplateResolver
+{
+    private const string SAFE_PACKAGE_SLUG_PATTERN = '/^[a-z0-9_-]{2,64}$/i';
+    private const string SAFE_REL_TWIG_PATTERN = '/^[a-z0-9_\/-]+\.twig$/i';
+
+    /** @var array<string, string> Preset -> physical theme directory fallback when `package_code` is custom. */
+    private const array PRESET_THEME_FALLBACK = [
+        'orbital-pro'       => 'storefront_pro',
+        'atelier-editorial' => 'storefront_atelier',
+        'pulse-bento'       => 'storefront_bento',
+        'wcag-aaa'          => 'storefront_wcag',
+    ];
+
+    private string $themesRoot;
+
+    public function __construct(?string $templatesBasePath = null)
+    {
+        $base = $templatesBasePath ?? dirname(__DIR__, 5) . '/resources/templates';
+        $this->themesRoot = rtrim($base, '/\\') . '/shop/themes';
+    }
+
+    /**
+     * Normalizes a `package_code` (e.g. `template_storefront_atelier`) or style `preset` into a physical theme slug.
+     */
+    public static function normalizeThemeSlug(?string $packageCode, ?string $preset = null): ?string
+    {
+        $raw = strtolower(trim((string) $packageCode));
+        if (str_starts_with($raw, 'template_')) {
+            $raw = substr($raw, 9);
+        }
+        if ($raw !== '' && $raw !== 'custom' && $raw !== 'layout_tabler'
+            && preg_match(self::SAFE_PACKAGE_SLUG_PATTERN, $raw) === 1
+        ) {
+            return $raw;
+        }
+
+        $cleanPreset = strtolower(trim((string) $preset));
+
+        return self::PRESET_THEME_FALLBACK[$cleanPreset] ?? null;
+    }
+
+    /**
+     * Resolves a logical storefront Twig path (e.g. `partials/hero.twig` or `shop/home.twig`) against the active
+     * physical package directory (`shop/themes/{slug}/...`), falling back to the base `shop/...` template.
+     */
+    public function resolve(string $logicalTwigPath, ?string $packageCode = null, ?string $preset = null): string
+    {
+        $relative = $this->normalizeShopRelativeTwigPath($logicalTwigPath);
+        if ($relative === null) {
+            return ltrim(trim($logicalTwigPath), '/');
+        }
+
+        $fallback = 'shop/' . $relative;
+        $slug = self::normalizeThemeSlug($packageCode, $preset);
+        if ($slug === null || !is_dir($this->themesRoot)) {
+            return $fallback;
+        }
+
+        $candidateRel = $slug . '/' . $relative;
+        $safeFile = SafeStoragePathResolver::resolve($this->themesRoot, $candidateRel);
+
+        return ($safeFile !== null && is_file($safeFile) && is_readable($safeFile))
+            ? ('shop/themes/' . $candidateRel)
+            : $fallback;
+    }
+
+    private function normalizeShopRelativeTwigPath(string $rawPath): ?string
+    {
+        $trimmed = ltrim(trim($rawPath), '/');
+        if (
+            $trimmed === ''
+            || str_contains($trimmed, '..')
+            || str_contains($trimmed, '//')
+            || str_contains($trimmed, '\\')
+            || preg_match(self::SAFE_REL_TWIG_PATTERN, $trimmed) !== 1
+        ) {
+            return null;
+        }
+
+        if (str_starts_with($trimmed, 'shop/themes/')) {
+            return null;
+        }
+
+        return str_starts_with($trimmed, 'shop/') ? substr($trimmed, 5) : $trimmed;
+    }
+}

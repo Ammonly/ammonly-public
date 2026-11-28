@@ -1,0 +1,368 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/breadcrumbs.twig
+  @description Universal Breadcrumbs Navigation Bar with view status indicator and back navigation.
+  @var ModuleMetadata module       Active module metadata.
+  @var string         view_type    Current view type ('list'|'create'|'detail'|'edit').
+  @var string|null    record_title Optional current record title.
+  @var int|null       record_id    Optional current record primary key.
+#}
+{% types {
+    module?: 'App\\Core\\Engine\\Domain\\Model\\ModuleMetadata|null',
+    view_type: 'string',
+    record_title?: 'string|null',
+    record_id?: 'int|string|null',
+} %}
+{% set contextual_route = module is defined and module is not null ? module.routeUrl|default('') : '' %}
+{% set current_base = base_path|default('') %}
+{% if current_base and not (contextual_route starts with current_base) %}
+    {% set route_suffix = contextual_route starts with '/' ? contextual_route : ('/' ~ contextual_route) %}
+    {% set contextual_route = current_base ~ route_suffix %}
+{% endif %}
+{% set tier_query = current_level is defined and current_level != ''
+    ? ('?tier=' ~ current_level|url_encode) : '' %}
+<div class="engine-breadcrumbs-bar d-flex align-items-center justify-content-between w-100">
+    <div class="d-flex align-items-center flex-wrap gap-2">
+        <nav aria-label="breadcrumb" class="d-inline-flex align-items-center">
+            <ol class="breadcrumb m-0 p-0 d-inline-flex align-items-center small gap-1">
+                <li class="breadcrumb-item d-inline-flex align-items-center">
+                    <a href="{{ current_base }}/dashboard"
+                       class="engine-breadcrumb-link text-decoration-none d-inline-flex align-items-center
+                              engine-breadcrumb-home-link"
+                       title="{{ 'home'|trans('app')|default('Home') }}">
+                        <i class="bi bi-house-door" aria-hidden="true"></i>
+                        <span class="visually-hidden">{{ 'home'|trans('app')|default('Home') }}</span>
+                    </a>
+                </li>
+
+                {% if module is defined and module is not null %}
+                    {% if view_type == 'list' or view_type == 'grid' %}
+                        {% set badge_mode = view_type == 'grid'
+                            ? 'grid'
+                            : (module.defaultView is defined
+                                and module.defaultView in ['grid', 'cards', 'calendar', 'kanban', 'gantt', 'tree']
+                                    ? module.defaultView
+                                    : 'list') %}
+                        <li class="breadcrumb-item active d-inline-flex align-items-center fw-semibold text-body"
+                            aria-current="page">
+                            <i class="{{ module.getIconClass is defined
+                                ? module.getIconClass()|e('html_attr')
+                                : (module.getIconClass|default('bi bi-table')|e('html_attr')) }} me-1"
+                               aria-hidden="true"></i>
+                            <span>{{ module.label|trans('module')|default(module.label)|e('html') }}</span>
+                            <span class="ms-1 fw-normal opacity-75"
+                                  id="breadcrumb-view-badge-{{ module.name|default('grid')|e('html_attr') }}">
+                                ({{ badge_mode|trans('app')|default(badge_mode) }})
+                            </span>
+                        </li>
+                    {% else %}
+                        <li class="breadcrumb-item d-inline-flex align-items-center">
+                            <a href="{{ (contextual_route ~ tier_query)|e('html_attr') }}"
+                               class="engine-breadcrumb-link text-decoration-none
+                                      d-inline-flex align-items-center gap-1">
+                                <i class="{{ module.getIconClass()|e('html_attr') }}" aria-hidden="true"></i>
+                                <span>{{ module.label|trans('module')|e('html') }}</span>
+                            </a>
+                        </li>
+                    {% endif %}
+                {% endif %}
+
+                {% if view_type == 'create' %}
+                    <li class="breadcrumb-item active d-inline-flex align-items-center fw-semibold text-body"
+                        aria-current="page">
+                        <span>{{ 'new_record'|trans('app') }}</span>
+                        <span class="ms-1 fw-normal opacity-75">({{ 'create'|trans('action') }})</span>
+                    </li>
+                {% elseif view_type == 'detail' %}
+                    <li class="breadcrumb-item active d-inline-flex align-items-center fw-semibold text-body"
+                        aria-current="page">
+                        <span class="text-truncate d-inline-block engine-breadcrumb-label"
+                              title="{{ record_title|default('#' ~ record_id)|e('html_attr') }}">
+                            {{ record_title|default('#' ~ record_id)|e('html') }}
+                        </span>
+                    </li>
+                {% elseif view_type == 'edit' %}
+                    {% if record_id is defined and record_id is not null %}
+                        <li class="breadcrumb-item d-inline-flex align-items-center">
+                            <a href="{{ (contextual_route ~ '/' ~ record_id ~ tier_query)|e('html_attr') }}"
+                               class="engine-breadcrumb-link text-decoration-none">
+                                {{ record_title|default('#' ~ record_id)|e('html') }}
+                            </a>
+                        </li>
+                    {% endif %}
+                    <li class="breadcrumb-item active d-inline-flex align-items-center fw-semibold text-body"
+                        aria-current="page">
+                        <span>{{ 'edit'|trans('action') }}</span>
+                    </li>
+                {% endif %}
+            </ol>
+        </nav>
+
+        {# Left Actions: Back button and Record Navigation placed directly next to breadcrumb path #}
+        {% if view_type == 'detail' %}
+            <div class="d-inline-flex align-items-center gap-2">
+                {# Back button positioned directly next to active record title #}
+                <a href="{{ return_url|default(contextual_route ~ tier_query)|e('html_attr') }}"
+                   class="btn btn-sm btn-icon btn-ghost-secondary py-0 px-1 pe-auto engine-breadcrumbs-action-btn"
+                   id="btn-breadcrumbs-back"
+                   title="{{ 'back'|trans('action')|default('Return') }}"
+                   aria-label="{{ 'back'|trans('action')|default('Return') }}">
+                    <i class="bi bi-arrow-left fs-5" aria-hidden="true"></i>
+                </a>
+
+                {% if navigation is defined and navigation is not null and navigation.totalRecords > 0 %}
+                    <div class="vr my-1 d-none d-sm-block engine-breadcrumbs-vr"></div>
+                    {% set nav_qs = query_string|default(request.uri.query|default('')) %}
+                    {% set nav_base = contextual_route %}
+                    <div class="d-flex align-items-center gap-1 record-breadcrumbs-navigation">
+                        <span class="d-inline-flex align-items-center gap-1 engine-record-breadcrumbs-nav small">
+                            {% if navigation.hasPrev() %}
+                                <a href="{{ (nav_base ~ '/' ~ navigation.prevId
+                                        ~ (nav_qs ? '?' ~ nav_qs : ''))|e('html_attr') }}"
+                                   class="btn btn-sm btn-icon btn-ghost-secondary p-0 pe-auto
+                                          engine-breadcrumbs-action-btn"
+                                   id="btn-nav-prev-record"
+                                   title="{{ 'previous_record'|trans('action')
+                                       |default('Previous record (Alt + Left)') }}"
+                                   aria-label="{{ 'previous_record'|trans('action')|default('Previous record') }}">
+                                    <i class="bi bi-chevron-left fs-5" aria-hidden="true"></i>
+                                </a>
+                            {% else %}
+                                <span class="btn btn-sm btn-icon btn-ghost-secondary p-0
+                                             opacity-50 pe-none engine-breadcrumbs-action-btn"
+                                      id="btn-nav-prev-record"
+                                      aria-hidden="true">
+                                    <i class="bi bi-chevron-left fs-5"></i>
+                                </span>
+                            {% endif %}
+                            <span class="px-1 user-select-none fw-semibold engine-record-counter"
+                                  id="nav-record-counter">
+                                <span id="nav-current-pos">{{ navigation.currentPosition }}</span>
+                                <span class="mx-0.5 opacity-75">/</span>
+                                <span id="nav-total-records">{{ navigation.totalRecords }}</span>
+                            </span>
+                            {% if navigation.hasNext() %}
+                                <a href="{{ (nav_base ~ '/' ~ navigation.nextId
+                                        ~ (nav_qs ? '?' ~ nav_qs : ''))|e('html_attr') }}"
+                                   class="btn btn-sm btn-icon btn-ghost-secondary p-0 pe-auto
+                                          engine-breadcrumbs-action-btn"
+                                   id="btn-nav-next-record"
+                                   title="{{ 'next_record'|trans('action')
+                                       |default('Next record (Alt + Right)') }}"
+                                   aria-label="{{ 'next_record'|trans('action')|default('Next record') }}">
+                                    <i class="bi bi-chevron-right fs-5" aria-hidden="true"></i>
+                                </a>
+                            {% else %}
+                                <span class="btn btn-sm btn-icon btn-ghost-secondary p-0
+                                             opacity-50 pe-none engine-breadcrumbs-action-btn"
+                                      id="btn-nav-next-record"
+                                      aria-hidden="true">
+                                    <i class="bi bi-chevron-right fs-5"></i>
+                                </span>
+                            {% endif %}
+                        </span>
+                    </div>
+                {% endif %}
+            </div>
+        {% elseif view_type == 'edit' %}
+            <div class="d-inline-flex align-items-center">
+                {# Back button positioned directly next to edit title #}
+                <a href="{{ return_url|default(contextual_route ~ '/' ~ record_id ~ tier_query)|e('html_attr') }}"
+                   class="btn btn-sm btn-icon btn-ghost-secondary py-0 px-1 pe-auto engine-breadcrumbs-action-btn"
+                   id="btn-breadcrumbs-back"
+                   title="{{ 'back'|trans('action')|default('Return') }}"
+                   aria-label="{{ 'back'|trans('action')|default('Return') }}">
+                    <i class="bi bi-arrow-left fs-5" aria-hidden="true"></i>
+                </a>
+            </div>
+        {% elseif view_type == 'create' and module is defined and module is not null %}
+            <div class="d-inline-flex align-items-center">
+                {# Back button positioned directly next to new record title #}
+                <a href="{{ return_url|default(contextual_route ~ tier_query)|e('html_attr') }}"
+                   class="btn btn-sm btn-icon btn-ghost-secondary py-0 px-1 pe-auto engine-breadcrumbs-action-btn"
+                   id="btn-breadcrumbs-back"
+                   title="{{ 'back'|trans('action')|default('Return') }}"
+                   aria-label="{{ 'back'|trans('action')|default('Return') }}">
+                    <i class="bi bi-arrow-left fs-5" aria-hidden="true"></i>
+                </a>
+            </div>
+        {% endif %}
+    </div>
+
+    {# Right Side: Unified Context-Aware View Switcher (Collection vs Record) & Record Widgets Menu #}
+    <div class="ms-auto ps-2 d-flex align-items-center gap-2 engine-breadcrumbs-right-slot">
+        {% include 'engine/partials/breadcrumb_view_switcher.twig' %}
+        {% if view_type in ['detail', 'edit'] and not (is_custom_record_view|default(false)) %}
+            {% set is_summary_hidden = record_widgets_config is defined
+                and record_widgets_config.isWidgetHidden('widget-fields-summary') %}
+            {% set is_relations_hidden = record_widgets_config is defined
+                and record_widgets_config.isWidgetHidden('widget-relations') %}
+            {% set is_translations_hidden = record_widgets_config is defined
+                and record_widgets_config.isWidgetHidden('widget-translations') %}
+            {% set is_checklist_hidden = record_widgets_config is defined
+                and record_widgets_config.isWidgetHidden('widget-checklist') %}
+            <div class="dropdown">
+                <button type="button"
+                        class="btn btn-sm btn-outline-secondary dropdown-toggle
+                               d-inline-flex align-items-center"
+                        id="btn-record-widget-actions"
+                        data-bs-toggle="dropdown"
+                        data-bs-auto-close="outside"
+                        aria-expanded="false"
+                        title="{{ 'widget_actions'|trans('action')|default('Widget actions') }}"
+                        aria-label="{{ 'widget_actions'|trans('action')|default('Widget actions') }}">
+                    <i class="bi bi-grid-3x3-gap-fill text-primary me-2" aria-hidden="true"></i>
+                    <span>{{ 'Widgets'|trans('app')|default('Widgets') }}</span>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end p-2 shadow-lg border-secondary-subtle
+                           engine-widget-selector-menu"
+                    aria-labelledby="btn-record-widget-actions">
+                    <li>
+                        <h6 class="dropdown-header px-3 py-1.5 text-uppercase fw-bold fs-xs text-secondary">
+                            {{ 'Record widgets'|trans('app')|default('Record widgets') }}
+                        </h6>
+                    </li>
+                    <li class="mb-1">
+                        <label class="dropdown-item engine-widget-selector-item d-flex align-items-center
+                                      justify-content-between py-2 px-3 m-0 cursor-pointer rounded-2"
+                               for="chk-widget-fields-summary">
+                            <span class="d-flex align-items-center gap-2">
+                                <i class="bi bi-file-earmark-text text-primary fs-5" aria-hidden="true"></i>
+                                <span class="fw-medium text-body">
+                                    {{ 'Default record summary'|trans('app')
+                                        |default('Default record summary') }}
+                                </span>
+                            </span>
+                            <span class="form-check form-switch m-0 ms-3 p-0 d-inline-flex align-items-center">
+                                <input class="form-check-input js-toggle-widget-item m-0 cursor-pointer"
+                                       type="checkbox"
+                                       id="chk-widget-fields-summary"
+                                       data-widget-id="widget-fields-summary"
+                                       {% if not is_summary_hidden %}checked{% endif %}>
+                            </span>
+                        </label>
+                    </li>
+                    <li class="mb-1">
+                        <label class="dropdown-item engine-widget-selector-item d-flex align-items-center
+                                      justify-content-between py-2 px-3 m-0 cursor-pointer rounded-2"
+                               for="chk-widget-relations">
+                            <span class="d-flex align-items-center gap-2">
+                                <i class="bi bi-folder2-open text-primary fs-5" aria-hidden="true"></i>
+                                <span class="fw-medium text-body">
+                                    {{ 'Default record tabs'|trans('app')
+                                        |default('Default record tabs') }}
+                                </span>
+                            </span>
+                            <span class="form-check form-switch m-0 ms-3 p-0 d-inline-flex align-items-center">
+                                <input class="form-check-input js-toggle-widget-item m-0 cursor-pointer"
+                                       type="checkbox"
+                                       id="chk-widget-relations"
+                                       data-widget-id="widget-relations"
+                                       {% if not is_relations_hidden %}checked{% endif %}>
+                            </span>
+                        </label>
+                    </li>
+                    {% if module.supportsTranslationsWidget() %}
+                        <li class="mb-1">
+                            <label class="dropdown-item engine-widget-selector-item d-flex align-items-center
+                                          justify-content-between py-2 px-3 m-0 cursor-pointer rounded-2"
+                                   for="chk-widget-translations">
+                                <span class="d-flex align-items-center gap-2">
+                                    <i class="bi bi-translate text-primary fs-5" aria-hidden="true"></i>
+                                    <span class="fw-medium text-body">
+                                        {{ 'Translations'|trans('app')|default('Translations') }}
+                                    </span>
+                                </span>
+                                <span class="form-check form-switch m-0 ms-3 p-0 d-inline-flex align-items-center">
+                                    <input class="form-check-input js-toggle-widget-item m-0 cursor-pointer"
+                                           type="checkbox"
+                                           id="chk-widget-translations"
+                                           data-widget-id="widget-translations"
+                                           {% if not is_translations_hidden %}checked{% endif %}>
+                                </span>
+                            </label>
+                        </li>
+                    {% endif %}
+                    {% if module is defined and module is not null and module.supportsCronActivity() %}
+                    <li class="mb-1">
+                        <label class="dropdown-item engine-widget-selector-item d-flex align-items-center
+                                      justify-content-between py-2 px-3 m-0 cursor-pointer rounded-2"
+                               for="chk-widget-cron-activity">
+                            <span class="d-flex align-items-center gap-2">
+                                <i class="bi bi-graph-up text-primary fs-5" aria-hidden="true"></i>
+                                <span class="fw-medium text-body">
+                                    {{ 'CRON Activity (24h Chart)'|trans('cron') }}
+                                </span>
+                            </span>
+                            <span class="form-check form-switch m-0 ms-3 p-0 d-inline-flex align-items-center">
+                                <input class="form-check-input js-toggle-widget-item m-0 cursor-pointer"
+                                       type="checkbox"
+                                       id="chk-widget-cron-activity"
+                                       data-widget-id="widget-cron-activity"
+                                       {% if not (record_widgets_config is defined
+                                           and record_widgets_config.isWidgetHidden('widget-cron-activity')) %}
+                                           checked
+                                       {% endif %}>
+                            </span>
+                        </label>
+                    </li>
+                    {% endif %}
+                    {% if has_checklist|default(false) %}
+                        <li class="mb-1">
+                            <label class="dropdown-item engine-widget-selector-item d-flex align-items-center
+                                          justify-content-between py-2 px-3 m-0 cursor-pointer rounded-2"
+                                   for="chk-widget-checklist">
+                                <span class="d-flex align-items-center gap-2">
+                                    <i class="bi bi-list-check text-primary fs-5" aria-hidden="true"></i>
+                                    <span class="fw-medium text-body">
+                                        {{ 'Checklist'|trans('module')|default('Checklist') }}
+                                    </span>
+                                </span>
+                                <span class="form-check form-switch m-0 ms-3 p-0 d-inline-flex align-items-center">
+                                    <input class="form-check-input js-toggle-widget-item m-0 cursor-pointer"
+                                           type="checkbox"
+                                           id="chk-widget-checklist"
+                                           data-widget-id="widget-checklist"
+                                           {% if not is_checklist_hidden %}checked{% endif %}>
+                                </span>
+                            </label>
+                        </li>
+                    {% endif %}
+                    {% for cw in custom_record_widgets|default([]) %}
+                        <li class="mb-1">
+                            <label class="dropdown-item engine-widget-selector-item d-flex align-items-center
+                                          justify-content-between py-2 px-3 m-0 cursor-pointer rounded-2"
+                                   for="chk-{{ cw.dom_id|e('html_attr') }}">
+                                <span class="d-flex align-items-center gap-2">
+                                    <i class="bi bi-grid-1x2 text-primary fs-5" aria-hidden="true"></i>
+                                    <span class="fw-medium text-body">{{ cw.label|e('html') }}</span>
+                                </span>
+                                <span class="form-check form-switch m-0 ms-3 p-0 d-inline-flex align-items-center">
+                                    <input class="form-check-input js-toggle-widget-item m-0 cursor-pointer"
+                                           type="checkbox"
+                                           id="chk-{{ cw.dom_id|e('html_attr') }}"
+                                           data-widget-id="{{ cw.dom_id|e('html_attr') }}"
+                                           {% if not (cw.is_hidden|default(false)) %}checked{% endif %}>
+                                </span>
+                            </label>
+                        </li>
+                    {% endfor %}
+                    <li><hr class="dropdown-divider my-2"></li>
+                    <li>
+                        <button type="button"
+                                class="dropdown-item d-flex align-items-center gap-2 py-2 px-3 text-danger rounded-2"
+                                id="btn-breadcrumbs-grid-reset"
+                                data-action="reset-grid-layout"
+                                title="{{ 'reset_layout'|trans('action')|default('Reset layout') }}">
+                            <i class="bi bi-arrow-counterclockwise text-danger fs-5" aria-hidden="true"></i>
+                            <span class="fw-medium">
+                                {{ 'Reset layout'|trans('action')|default('Reset layout') }}
+                            </span>
+                        </button>
+                    </li>
+                </ul>
+            </div>
+        {% endif %}
+    </div>
+</div>

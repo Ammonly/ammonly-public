@@ -1,0 +1,75 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/widget_entrance_effect_menu.twig
+  @description Reusable dropdown items for selecting widget entrance animation effect.
+  @var string widget_id The unique ID or key of the widget.
+#}
+{% if show_divider|default(true) %}
+    <li><hr class="dropdown-divider my-1"></li>
+{% endif %}
+<li>
+    <h6 class="dropdown-header px-3 py-1 text-uppercase fw-semibold fs-xs">
+        {{ 'Entrance animation'|trans('app')|default('Entrance animation') }}
+    </h6>
+</li>
+<li>
+    <button type="button"
+            class="dropdown-item small py-1 px-3 d-flex align-items-center gap-2
+                   js-set-widget-effect widget-effect-option"
+            data-widget-id="{{ widget_id }}"
+            data-effect="fade-in">
+        <i class="bi bi-circle-half text-secondary" aria-hidden="true"></i>
+        <span>{{ 'Czysty Fade-In'|trans('app')|default('Czysty Fade-In') }}</span>
+    </button>
+</li>
+<li>
+    <button type="button"
+            class="dropdown-item small py-1 px-3 d-flex align-items-center gap-2
+                   js-set-widget-effect widget-effect-option"
+            data-widget-id="{{ widget_id }}"
+            data-effect="scale-up">
+        <i class="bi bi-arrows-angle-expand text-secondary" aria-hidden="true"></i>
+        <span>{{ 'Scale-Up (Zoom)'|trans('app')|default('Scale-Up (Zoom)') }}</span>
+    </button>
+</li>
+<li>
+    <button type="button"
+            class="dropdown-item small py-1 px-3 d-flex align-items-center gap-2
+                   js-set-widget-effect widget-effect-option"
+            data-widget-id="{{ widget_id }}"
+            data-effect="slide-down">
+        <i class="bi bi-arrow-down-short text-secondary" aria-hidden="true"></i>
+        <span>{{ 'Slide-Down'|trans('app')|default('Slide-Down') }}</span>
+    </button>
+</li>
+<li>
+    <button type="button"
+            class="dropdown-item small py-1 px-3 d-flex align-items-center gap-2
+                   js-set-widget-effect widget-effect-option"
+            data-widget-id="{{ widget_id }}"
+            data-effect="slide-up">
+        <i class="bi bi-arrow-up-short text-secondary" aria-hidden="true"></i>
+        <span>{{ 'Slide-Up'|trans('app')|default('Slide-Up') }}</span>
+    </button>
+</li>
+<li>
+    <button type="button"
+            class="dropdown-item small py-1 px-3 d-flex align-items-center gap-2
+                   js-set-widget-effect widget-effect-option"
+            data-widget-id="{{ widget_id }}"
+            data-effect="blur-in">
+        <i class="bi bi-eye text-secondary" aria-hidden="true"></i>
+        <span>{{ 'Blur-In'|trans('app')|default('Blur-In') }}</span>
+    </button>
+</li>
+<li>
+    <button type="button"
+            class="dropdown-item small py-1 px-3 d-flex align-items-center gap-2
+                   js-set-widget-effect widget-effect-option"
+            data-widget-id="{{ widget_id }}"
+            data-effect="none">
+        <i class="bi bi-slash-circle text-secondary" aria-hidden="true"></i>
+        <span>{{ 'No animation'|trans('app')|default('No animation') }}</span>
+    </button>
+</li>

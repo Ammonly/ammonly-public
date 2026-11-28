@@ -1,0 +1,331 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/product.twig
+  @description Product Detail Page (PDP) v2 with gallery & multi-image lightbox, conversion-first
+               buy box, per-axis variant selectors, desktop/mobile sticky CTA, tabs/accordions, and cross-sell.
+#}
+{% extends "shop/layout.twig" %}
+{% import 'shop/macros/ui.twig' as ui %}
+
+{% block title %}{{ product.productName|e('html') }}{% endblock %}
+
+{% block meta_description %}{{
+    product.shortDescription|default(product.productName)|striptags
+}}{% endblock %}
+
+{% block og_type %}product{% endblock %}
+{% block og_image %}{{ product.primaryImageUrl|default('/assets/images/shop/og-default.webp') }}{% endblock %}
+
+{% block content %}
+{% set shop_base = base_path|default('/shop') %}
+{% set pdp_cfg = style_config|default({}) %}
+{% set pdp_side = sidebar_position|default(pdp_cfg.sidebar_position|default('right')) %}
+{% set pos_ctx = (pos_ctx|default({}))|merge({'menu_item_id': 0, 'language_code': current_locale|default('pl')}) %}
+{% set pdp_curr = product.currency|default(base_currency|default(storefront_config.currency|default('PLN'))) %}
+{% set active_var = active_variant|default(null) %}
+{% set eff_gross = pdp_effective_gross is defined ? pdp_effective_gross : product.salesPriceGross %}
+{% set eff_net = pdp_effective_net is defined ? pdp_effective_net : product.salesPriceNet %}
+{% set eff_regular = regular_price_gross|default(null) %}
+{% set has_discount = eff_regular is not null and (eff_regular + 0) > (eff_gross + 0) %}
+{% set eff_discount = pdp_discount_pct|default(
+    has_discount and eff_regular > 0 ? (((eff_regular - eff_gross) / eff_regular) * 100)|round(0, 'common') : null
+) %}
+{% set fallback_img = product.primaryImageUrl|default('/assets/images/shop/placeholder-product.webp') %}
+{% set eff_media = gallery_media|default([]) %}
+{% if eff_media is empty %}
+    {% set eff_media = [{
+        'url': fallback_img, 'thumb_url': fallback_img, 'alt': product.productName,
+        'type': 'image', 'poster_url': fallback_img, 'width': 800, 'height': 800
+    }] %}
+{% endif %}
+{% set main_img = active_var and active_var.thumbnailUrl|default('') != ''
+    ? active_var.thumbnailUrl
+    : eff_media[0].url|default(fallback_img) %}
+{% set eff_sku = active_var and active_var.variantSku|default('') != '' ? active_var.variantSku : product.sku %}
+{% set eff_avail = active_var
+    ? (product.isAvailableForSale() and active_var.isActive and active_var.isInStock())
+    : product.isAvailableForSale() %}
+
+<div class="container-xl py-4">
+    <nav aria-label="breadcrumb" class="mb-4">
+        <ol class="breadcrumb mb-0">
+            <li class="breadcrumb-item">
+                <a href="{{ shop_base|e('html_attr') }}">{{ 'breadcrumb_store'|trans('shop')|default('Store') }}</a>
+            </li>
+            <li class="breadcrumb-item">
+                <a href="{{ (shop_base ~ '/products')|e('html_attr') }}">
+                    {{ 'breadcrumb_catalog'|trans('shop')|default('Product catalog') }}
+                </a>
+            </li>
+            {% if category is defined and category %}
+                <li class="breadcrumb-item">
+                    <a href="{{ (shop_base ~ '/category/' ~ category.slug|e('url'))|e('html_attr') }}">
+                        {{ category.categoryName|default(category.name)|e('html') }}
+                    </a>
+                </li>
+            {% endif %}
+            <li class="breadcrumb-item active" aria-current="page">{{ product.productName|e('html') }}</li>
+        </ol>
+    </nav>
+
+    <div class="row g-4 g-lg-5 align-items-start">
+        <div class="col-12 col-lg-7 {{ pdp_side == 'left' ? 'order-lg-2' : 'order-lg-1' }}">
+            {% include 'shop/partials/_product_gallery.twig' %}
+        </div>
+
+        <div class="col-12 col-lg-5 {{ pdp_side == 'left' ? 'order-lg-1' : 'order-lg-2' }}">
+            <div class="shop-card pdp-buybox pdp-details-sticky">
+                {# 1. Brand + SKU + Title (H1) + Rating summary #}
+                <div class="pdp-meta-row">
+                    {% if product.supplierName %}
+                        <a href="{{ (shop_base ~ '/supplier/' ~ product.supplierSlug|e('url'))|e('html_attr') }}"
+                           class="pdp-brand-link">
+                            <i class="bi bi-building" aria-hidden="true"></i>
+                            <span>{{ product.supplierName|e('html') }}</span>
+                        </a>
+                    {% elseif product.brandName %}
+                        <span class="pdp-brand-link">{{ product.brandName|e('html') }}</span>
+                    {% endif %}
+                    {% if eff_sku %}
+                        <span class="pdp-sku-meta">
+                            {{ 'sku_prefix'|trans('shop')|default('SKU') }}:
+                            <strong id="product-sku-display" class="font-monospace">{{ eff_sku|e('html') }}</strong>
+                        </span>
+                    {% endif %}
+                </div>
+
+                <h1 class="pdp-title">{{ product.productName|e('html') }}</h1>
+
+                {% if reviews_count is defined and reviews_count > 0 %}
+                    <a href="#reviews-pane" class="pdp-rating-link" id="jump-to-reviews">
+                        {{ ui.stars(average_rating, reviews_count, {'show_value': true}) }}
+                    </a>
+                {% endif %}
+
+                {% if product.shortDescription %}
+                    <p class="pdp-short-desc">{{ product.shortDescription|e('html') }}</p>
+                {% endif %}
+
+                {# 2. Price Block (Gross incl. VAT + Regular/Discount + Net excl. VAT + Omnibus 30d) #}
+                <div class="pdp-price-panel">
+                    {% set omni_tpl = 'shop_price_omnibus_30d'|trans('shop', {'price': '__PRICE__'}) %}
+                    <div class="shop-price shop-price--lg {{ has_discount ? 'shop-price--sale' : '' }}"
+                         id="pdp-price-root">
+                        <span class="shop-price__current"
+                              id="product-price-gross-display"
+                              data-price-gross="{{ eff_gross }}"
+                              data-price-net="{{ eff_net }}"
+                              data-currency="{{ pdp_curr|e('html_attr') }}">
+                            {{- eff_gross|user_currency(pdp_curr) -}}
+                        </span>
+                        <span class="pdp-vat-tag">
+                            {{- 'pdp_gross_incl_vat_notice'|trans('shop', {'taxRate': product.taxRate}) -}}
+                        </span>
+                        <span class="shop-price__regular {{ has_discount ? '' : 'd-none' }}"
+                              id="pdp-regular-price-display">
+                            {%- if has_discount -%}{{ eff_regular|user_currency(pdp_curr) }}{%- endif -%}
+                        </span>
+                        <span class="shop-price__discount {{ has_discount and eff_discount ? '' : 'd-none' }}"
+                              id="pdp-discount-badge">
+                            {%- if has_discount and eff_discount -%}-{{ eff_discount }}%{%- endif -%}
+                        </span>
+                        <span class="shop-price__net">
+                            {{ 'price_net_prefix'|trans('shop')|default('Net price:') }}
+                            <strong id="product-price-net-display"
+                                    data-price-net-sub="{{ eff_net }}"
+                                    data-price-gross-sub="{{ eff_gross }}"
+                                    data-price-no-suffix="1">
+                                {{- eff_net|user_number(2) }} {{ pdp_curr -}}
+                            </strong>
+                            ({{ 'pdp_net_plus_vat_notice'|trans('shop', {'taxRate': product.taxRate}) }})
+                        </span>
+                        {% set has_omni = omnibus is defined and omnibus and omnibus.isDiscounted %}
+                        <span class="shop-price__omnibus {{ has_omni ? '' : 'd-none' }}"
+                              id="pdp-omnibus-price"
+                              data-omnibus-tpl="{{ omni_tpl|e('html_attr') }}">
+                            {%- if has_omni -%}
+                                {{ 'shop_price_omnibus_30d'|trans('shop', {
+                                    'price': omnibus.lowestPrice30DaysGross|user_currency(pdp_curr)
+                                }) }}
+                            {%- endif -%}
+                        </span>
+                    </div>
+                    {% if unit_price_display is defined and unit_price_display %}
+                        <div class="extra-small shop-text-muted tabular-nums mt-1" id="pdp-unit-price">
+                            {{ 'unit_price_label'|trans('shop')|default('Unit price:') }}
+                            <strong>{{ unit_price_display|e('html') }}</strong>
+                        </div>
+                    {% endif %}
+                </div>
+
+                {# 3. Variants + 4. Quantity Stepper & Primary/Secondary CTAs #}
+                <form action="{{ (shop_base ~ '/cart/add')|e('html_attr') }}" method="POST"
+                      hx-post="{{ (shop_base ~ '/cart/add')|e('html_attr') }}" hx-swap="none"
+                      id="pdp-add-form">
+                    {{ csrf_field() }}
+                    <input type="hidden" name="item_type" value="product">
+                    <input type="hidden" name="item_id" value="{{ product.id }}">
+
+                    {% include 'shop/partials/_product_variants.twig' %}
+
+                    <div id="pdp-primary-cta-sentinel">
+                        {% if product.isAvailableForSale() %}
+                            <div class="pdp-cta-row">
+                                {% set qty_lbl = 'quantity_label'|trans('shop')|default('Quantity') %}
+                                <div class="shop-qty" aria-label="{{ qty_lbl|e('html_attr') }}">
+                                    <button type="button" class="shop-qty__btn" id="pdp-qty-minus"
+                                            aria-label="{{ 'pdp_decrease_qty'|trans('shop')|default('Decrease') }}"
+                                            title="{{ 'pdp_decrease_qty'|trans('shop')|default('Decrease') }}">
+                                        &minus;
+                                    </button>
+                                    <input type="number" id="pdp-qty" name="quantity"
+                                           class="shop-qty__input" value="1" min="1" max="99"
+                                           aria-label="{{ qty_lbl|e('html_attr') }}">
+                                    <button type="button" class="shop-qty__btn" id="pdp-qty-plus"
+                                            aria-label="{{ 'pdp_increase_qty'|trans('shop')|default('Increase') }}"
+                                            title="{{ 'pdp_increase_qty'|trans('shop')|default('Increase') }}">
+                                        +
+                                    </button>
+                                </div>
+                                {{ ui.button('add_to_cart_btn'|trans('shop')|default('Add to cart'), {
+                                    'variant': 'primary', 'size': 'lg', 'type': 'submit',
+                                    'id': 'pdp-add-submit-btn', 'icon': 'cart-plus',
+                                    'disabled': not eff_avail, 'class': 'flex-grow-1'
+                                }) }}
+                                {% set pdp_in_wl = product.id in (wishlist_product_ids|default([])) %}
+                                {% set pdp_wl_add = 'wishlist_add_btn'|trans('shop')|default('Add to wishlist') %}
+                                {% set pdp_wl_rem = 'wishlist_remove_btn'|trans('shop')
+                                    |default('Remove from wishlist') %}
+                                {% set pdp_wl_err = 'wishlist_toast_error'|trans('shop')
+                                    |default('Could not update wishlist.') %}
+                                {% set pdp_wl_ico = pdp_in_wl ? 'heart-fill' : 'heart' %}
+                                {% set pdp_wl_lbl = pdp_in_wl ? pdp_wl_rem : pdp_wl_add %}
+                                {% set pdp_wl_cls = 'shop-wishlist-btn shop-wishlist-btn--pdp'
+                                    ~ (pdp_in_wl ? ' is-active' : '') %}
+                                {{ ui.icon_button(pdp_wl_ico, pdp_wl_lbl, {
+                                    'variant': 'secondary',
+                                    'size': 'lg',
+                                    'id': 'pdp-wishlist-toggle-btn',
+                                    'pressed': pdp_in_wl,
+                                    'class': pdp_wl_cls,
+                                    'attrs': {
+                                        'data-shop-wishlist-toggle': product.id,
+                                        'data-label-add': pdp_wl_add,
+                                        'data-label-remove': pdp_wl_rem,
+                                        'data-toast-error': pdp_wl_err
+                                    }
+                                }) }}
+                            </div>
+                        {% endif %}
+                    </div>
+                </form>
+
+                <div class="pdp-cta-secondary">
+                    {{ ui.button('pdp_request_quote_btn'|trans('shop')|default('Request quote'), {
+                        'variant': 'secondary', 'block': true, 'id': 'pdp-ask-question-btn',
+                        'icon': 'chat-dots', 'attrs': {
+                            'data-bs-toggle': 'offcanvas',
+                            'data-bs-target': '#pdp-chat-offcanvas',
+                            'aria-controls': 'pdp-chat-offcanvas'
+                        }
+                    }) }}
+                </div>
+
+                {# 5. Stock & Delivery ETA + 6. Trust List + 7. Collapsible B2B Modules #}
+                {% include 'shop/partials/_product_pdp_extras.twig' with {'mode': 'buybox'} %}
+                {% include 'shop/partials/_product_pdp_extras.twig' with {'mode': 'reassurance'} %}
+                {% include 'shop/partials/_product_pdp_extras.twig' with {'mode': 'b2b_modules'} %}
+                {{ render_position('product-below-buybox', 'shop', pos_ctx) }}
+            </div>
+        </div>
+    </div>
+
+    {% include 'shop/partials/product_tabs.twig' %}
+    {% include 'shop/partials/_product_pdp_extras.twig' with {'mode': 'fbt'} %}
+
+    {% if related_products is defined and related_products is not empty %}
+        <section class="mt-5 pt-2">
+            {{ ui.section_head({
+                'eyebrow': 'pdp_related_eyebrow'|trans('shop')|default('Recommended Assortment'),
+                'title': 'pdp_related_title'|trans('shop')|default('Related Products in This Category'),
+                'action_label': category is defined and category ? category.categoryName|default(category.name) : '',
+                'action_href': category is defined and category
+                    ? (shop_base ~ '/category/' ~ category.slug|e('url'))
+                    : ''
+            }) }}
+            <div class="shop-scroller" data-shop-scroller="1">
+                <button type="button" class="shop-scroller__btn shop-scroller__btn--prev"
+                        data-scroller-prev="1"
+                        aria-label="{{ 'pdp_carousel_prev'|trans('shop')|default('Scroll left') }}"
+                        title="{{ 'pdp_carousel_prev'|trans('shop')|default('Scroll left') }}">
+                    <i class="bi bi-chevron-left" aria-hidden="true"></i>
+                </button>
+                <div class="shop-scroller__track" data-scroller-track="1">
+                    {% for rel in related_products %}
+                        {% include shop_theme_template('partials/_product_card.twig') with {'prod': rel} %}
+                    {% endfor %}
+                </div>
+                <button type="button" class="shop-scroller__btn shop-scroller__btn--next"
+                        data-scroller-next="1"
+                        aria-label="{{ 'pdp_carousel_next'|trans('shop')|default('Scroll right') }}"
+                        title="{{ 'pdp_carousel_next'|trans('shop')|default('Scroll right') }}">
+                    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                </button>
+            </div>
+        </section>
+    {% endif %}
+
+    {% include 'shop/partials/_product_pdp_extras.twig' with {'mode': 'footer'} %}
+    <div class="mt-4">{{ render_position('product-bottom', 'shop', pos_ctx) }}</div>
+</div>
+
+{# Desktop + Mobile Sticky Add-to-Cart Bar (revealed via IntersectionObserver) #}
+<div id="pdp-sticky-bar"
+     class="shop-sticky-bar pdp-sticky-bar is-hidden"
+     role="region"
+     aria-label="{{ 'pdp_sticky_bar_aria'|trans('shop')|default('Quick purchase bar')|e('html_attr') }}"
+     aria-hidden="true">
+    <div class="pdp-sticky-bar__inner">
+        <div class="pdp-sticky-bar__product">
+            <img id="pdp-sticky-thumb" src="{{ main_img|e('html_attr') }}" alt=""
+                 width="44" height="44" loading="lazy" class="pdp-sticky-bar__thumb">
+            <div class="min-w-0">
+                <div class="pdp-sticky-bar__title">{{ product.productName|e('html') }}</div>
+                <div class="pdp-sticky-bar__variant" id="pdp-sticky-variant">
+                    {%- if active_var -%}{{ active_var.variantName|e('html') }}{%- endif -%}
+                </div>
+            </div>
+        </div>
+        <div class="pdp-sticky-bar__buy">
+            <span class="pdp-sticky-bar__price"
+                  id="mobile-price-display"
+                  data-price-gross="{{ eff_gross }}"
+                  data-price-net="{{ eff_net }}">
+                {{- eff_gross|user_number(2) }} {{ pdp_curr -}}
+            </span>
+            {% if product.isAvailableForSale() %}
+                {{ ui.button('add_to_cart_btn'|trans('shop')|default('Add to cart'), {
+                    'variant': 'primary', 'type': 'submit', 'id': 'pdp-sticky-submit-btn',
+                    'icon': 'cart-plus', 'disabled': not eff_avail,
+                    'attrs': {'form': 'pdp-add-form'}
+                }) }}
+            {% else %}
+                {{ ui.button('notify_short_btn'|trans('shop')|default('Notify'), {
+                    'variant': 'secondary', 'href': '#notify-available'
+                }) }}
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block shop_portal_modals %}
+    {% include 'shop/partials/product_inquiry_drawer.twig' %}
+{% endblock %}
+
+{% block scripts %}
+<script {{ csp_script_attr() }} src="{{ asset('/assets/js/shop-pdp.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/js/shop-pdp-variants.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/js/shop-pdp-lightbox.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/js/shop-pdp-sections.js') }}" defer></script>
+{% endblock %}

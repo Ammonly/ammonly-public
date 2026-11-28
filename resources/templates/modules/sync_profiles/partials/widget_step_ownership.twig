@@ -1,0 +1,219 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/modules/sync_profiles/partials/widget_step_ownership.twig
+  @description Step 3 Per-Direction Ownership, Virtual User & Shared With (`shared_with`) Governance Studio.
+  @var object profile          Sync profile entity.
+  @var array  selected_module  Active module pair configuration.
+  @var array  ownership_policy Resolved per-direction ownership policy (`source_to_target`, `target_to_source`).
+#}
+{% macro render_direction_card(pfx, from_tier, to_tier, dir_pol) %}
+    {% set sw = dir_pol.shared_with|default({}) %}
+    {% set own = dir_pol.owner|default({}) %}
+    {% set co = dir_pol.co_owners|default({}) %}
+    {% set sw_sources = sw.sources|default([]) %}
+    {% set primary_strat = own.strategy_chain[0]|default('inherit_related_entity_owner') %}
+    {% set prio_csv = (own.entity_priority|default(['company', 'contact', 'partner', 'supplier']))|join(',') %}
+    {% set fixed_co_csv = (co.fixed_user_ids|default([]))|join(',') %}
+    <div class="card bg-body border-secondary-subtle shadow-sm h-100">
+        <div class="card-header bg-body-tertiary py-2 px-3 d-flex align-items-center justify-content-between">
+            <span class="fw-bold small text-uppercase d-flex align-items-center gap-2">
+                <span class="badge bg-blue text-white">{{ from_tier|upper }}</span>
+                <i class="bi bi-arrow-right text-secondary" aria-hidden="true"></i>
+                <span class="badge bg-purple text-white">{{ to_tier|upper }}</span>
+            </span>
+        </div>
+        <div class="card-body p-3 d-flex flex-column gap-3 small">
+            {# 1. Shared With (External Emails) #}
+            <div class="p-2 border rounded bg-body-tertiary">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <span class="fw-bold text-body">
+                        <i class="bi bi-envelope-at text-primary me-1" aria-hidden="true"></i>
+                        {{ 'sync_shared_with_section'|trans }}
+                    </span>
+                    <label class="form-check form-switch m-0">
+                        <input type="checkbox" class="form-check-input" name="{{ pfx }}shared_enabled" value="1"
+                               {% if sw.enabled|default(true) %}checked{% endif %}>
+                        <span class="visually-hidden">{{ 'sync_enable_shared_with'|trans }}</span>
+                    </label>
+                </div>
+                <div class="vstack gap-1 mb-2">
+                    {% set src_opts = {
+                        'source_owner_user': 'sync_src_owner_email',
+                        'source_co_owner_users': 'sync_src_co_owners_emails',
+                        'passthrough_shared_with': 'sync_src_shared_with',
+                        'related_contacts_all': 'sync_related_contacts_emails',
+                        'source_customer_payload': 'sync_payload_guest_email'
+                    } %}
+                    {% for s_key, s_label in src_opts %}
+                        <label class="form-check m-0">
+                            <input type="checkbox" class="form-check-input" name="{{ pfx }}shared_sources[]"
+                                   value="{{ s_key }}" {% if s_key in sw_sources %}checked{% endif %}>
+                            <span class="form-check-label">{{ s_label|trans }}</span>
+                        </label>
+                    {% endfor %}
+                </div>
+                <select name="{{ pfx }}merge_mode" class="form-select form-select-sm"
+                        aria-label="{{ 'sync_shared_with_section'|trans }}">
+                    <option value="append_unique"
+                            {% if sw.merge_mode|default('append_unique') == 'append_unique' %}selected{% endif %}>
+                        {{ 'sync_merge_append_unique'|trans }}
+                    </option>
+                    <option value="replace" {% if sw.merge_mode|default('') == 'replace' %}selected{% endif %}>
+                        {{ 'sync_merge_replace'|trans }}
+                    </option>
+                </select>
+            </div>
+
+            {# 2. Target Owner Strategy #}
+            <div class="p-2 border rounded bg-body-tertiary">
+                <label class="form-label fw-bold mb-1" for="{{ pfx }}owner-strat">
+                    <i class="bi bi-person-badge text-primary me-1" aria-hidden="true"></i>
+                    {{ 'sync_owner_strategy_label'|trans }}
+                </label>
+                <select id="{{ pfx }}owner-strat" name="{{ pfx }}owner_strategy"
+                        class="form-select form-select-sm mb-2">
+                    <option value="inherit_related_entity_owner"
+                            {% if primary_strat == 'inherit_related_entity_owner' %}selected{% endif %}>
+                        {{ 'sync_strat_entity_owner'|trans }}
+                    </option>
+                    <option value="match_target_user_by_email"
+                            {% if primary_strat == 'match_target_user_by_email' %}selected{% endif %}>
+                        {{ 'sync_strat_actor_email'|trans }}
+                    </option>
+                    <option value="fixed_target_user"
+                            {% if primary_strat == 'fixed_target_user' %}selected{% endif %}>
+                        {{ 'sync_strat_fixed_user'|trans }}
+                    </option>
+                </select>
+                <div class="row g-2 mb-2">
+                    <div class="col-7">
+                        <label class="form-label small mb-1" for="{{ pfx }}entity-prio">
+                            {{ 'sync_entity_priority_label'|trans }}
+                        </label>
+                        <input id="{{ pfx }}entity-prio" type="text" name="{{ pfx }}entity_priority"
+                               class="form-control form-control-sm" value="{{ prio_csv|e('html_attr') }}">
+                    </div>
+                    <div class="col-5">
+                        <label class="form-label small mb-1" for="{{ pfx }}fallback-uid">
+                            {{ 'sync_fallback_user_label'|trans }}
+                        </label>
+                        <input id="{{ pfx }}fallback-uid" type="number" min="0" name="{{ pfx }}fallback_user_id"
+                               class="form-control form-control-sm"
+                               value="{{ own.fallback_user_id|default(1)|e('html_attr') }}">
+                    </div>
+                </div>
+                <div class="vstack gap-1">
+                    <label class="form-check m-0">
+                        <input type="checkbox" class="form-check-input" name="{{ pfx }}auto_virtual" value="1"
+                               {% if own.auto_provision_virtual|default(false) %}checked{% endif %}>
+                        <span class="form-check-label">{{ 'sync_auto_virtual_label'|trans }}</span>
+                    </label>
+                    <label class="form-check m-0">
+                        <input type="checkbox" class="form-check-input" name="{{ pfx }}preserve_owner" value="1"
+                               {% if own.preserve_owner_on_update|default(true) %}checked{% endif %}>
+                        <span class="form-check-label">{{ 'sync_preserve_owner_label'|trans }}</span>
+                    </label>
+                </div>
+            </div>
+
+            {# 3. Target Co-Owners Strategy #}
+            <div class="p-2 border rounded bg-body-tertiary">
+                <label class="form-label fw-bold mb-1" for="{{ pfx }}co-strat">
+                    <i class="bi bi-people text-primary me-1" aria-hidden="true"></i>
+                    {{ 'sync_co_owners_strategy_label'|trans }}
+                </label>
+                <div class="row g-2">
+                    <div class="col-8">
+                        {% set co_strat = co.strategy|default('none') %}
+                        <select id="{{ pfx }}co-strat" name="{{ pfx }}co_owners_strategy"
+                                class="form-select form-select-sm">
+                            <option value="none" {% if co_strat == 'none' %}selected{% endif %}>
+                                {{ 'sync_co_none'|trans }}
+                            </option>
+                            <option value="inherit_related_entity_co_owners"
+                                    {% if co_strat == 'inherit_related_entity_co_owners' %}selected{% endif %}>
+                                {{ 'sync_co_entity_co_owners'|trans }}
+                            </option>
+                            <option value="match_shared_emails_to_target_users"
+                                    {% if co_strat == 'match_shared_emails_to_target_users' %}selected{% endif %}>
+                                {{ 'sync_co_matched_emails'|trans }}
+                            </option>
+                            <option value="fixed_target_users"
+                                    {% if co_strat == 'fixed_target_users' %}selected{% endif %}>
+                                {{ 'sync_co_fixed_users'|trans }}
+                            </option>
+                        </select>
+                    </div>
+                    <div class="col-4">
+                        <input type="text" name="{{ pfx }}co_owners_fixed_ids"
+                               class="form-control form-control-sm"
+                               placeholder="ID: 2,5"
+                               aria-label="{{ 'sync_co_fixed_users'|trans }}"
+                               value="{{ fixed_co_csv|e('html_attr') }}">
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endmacro %}
+
+{% import _self as own_ui %}
+{% set m_src_tier = selected_module.source_tier|default(source_tier|default('crm')) %}
+{% set m_dst_tier = selected_module.target_tier|default(target_tier|default('helpdesk')) %}
+<section class="d-flex flex-column flex-grow-1 overflow-auto bg-body-tertiary p-3"
+         aria-label="{{ 'Ownership rules'|trans|default('Ownership rules') }}">
+    {% set own_update_url = base_path|default('') ~ '/htmx/sync/profiles/' ~ profile.id
+        ~ '/module/' ~ selected_module.id ~ '/update' %}
+    <form method="post"
+          action="{{ own_update_url }}"
+          hx-post="{{ own_update_url }}"
+          hx-target="#sync-profile-manager-root"
+          class="d-flex flex-column gap-3 m-0">
+        {{ csrf_field() }}
+        <input type="hidden" name="return_step" value="3">
+        <input type="hidden" name="direction" value="{{ selected_module.direction|e('html_attr') }}">
+        <input type="hidden" name="sync_sub_entities" value="{{ selected_module.sync_sub_entities ? '1' : '0' }}">
+        <input type="hidden" name="filter_criteria"
+               value="{{ selected_module.filter_criteria|default('')|e('html_attr') }}">
+        <input type="hidden" name="source_tier" value="{{ m_src_tier|e('html_attr') }}">
+        <input type="hidden" name="target_tier" value="{{ m_dst_tier|e('html_attr') }}">
+
+        <div class="row g-3">
+            <div class="col-12 col-lg-6">
+                {{ own_ui.render_direction_card(
+                    's2t_',
+                    m_src_tier,
+                    m_dst_tier,
+                    ownership_policy.source_to_target|default({})
+                ) }}
+            </div>
+            <div class="col-12 col-lg-6">
+                {{ own_ui.render_direction_card(
+                    't2s_',
+                    m_dst_tier,
+                    m_src_tier,
+                    ownership_policy.target_to_source|default({})
+                ) }}
+            </div>
+        </div>
+
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 p-2 bg-body border rounded">
+            <div class="d-flex flex-wrap align-items-center gap-3 small">
+                <label class="form-check form-check-inline m-0">
+                    <input type="checkbox" name="sync_linked_emails" value="1" class="form-check-input"
+                           {% if ownership_policy.sync_linked_emails|default(true) %}checked{% endif %}>
+                    <span class="form-check-label">{{ 'Linked Emails'|trans }}</span>
+                </label>
+                <label class="form-check form-check-inline m-0">
+                    <input type="checkbox" name="require_sync_flag" value="1" class="form-check-input"
+                           {% if ownership_policy.require_sync_flag|default(true) %}checked{% endif %}>
+                    <span class="form-check-label">{{ 'Require Synchronization flag'|trans }}</span>
+                </label>
+            </div>
+            <button type="submit" class="btn btn-sm btn-primary d-flex align-items-center gap-2 shadow-sm">
+                <i class="bi bi-check2-circle" aria-hidden="true"></i>
+                <span>{{ 'sync_save_ownership_rules'|trans }}</span>
+            </button>
+        </div>
+    </form>
+</section>

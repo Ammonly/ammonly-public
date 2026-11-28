@@ -1,0 +1,286 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/*
+ * Ammonly Tier 4 Storefront — Customer Account v2 & Auth Modernization Stylesheet.
+ * Clean Commerce 2026: horizontal mobile pill tabs, reusable record cards, pending payment banner,
+ * high-contrast saved-cart badge (>= 4.5:1), unclipped email input, and expandable registration details.
+ */
+
+/* 1. Mobile Horizontal Scrollable Account Pill Tabs (< 992px) */
+.shop-account-mobile-tabs {
+    margin-inline: calc(var(--shop-space-1) * -1);
+}
+
+.shop-account-mobile-tabs__track {
+    display: flex;
+    align-items: center;
+    gap: var(--shop-space-2);
+    padding: var(--shop-space-1);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scrollbar-width: thin;
+}
+
+.shop-account-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--shop-space-2);
+    min-height: 44px;
+    padding: 0 var(--shop-space-3);
+    border-radius: var(--shop-radius-pill);
+    border: 1px solid var(--shop-border-strong);
+    background: var(--shop-bg-surface);
+    color: var(--shop-text-secondary);
+    font-size: var(--shop-fs-sm);
+    font-weight: 600;
+    white-space: nowrap;
+    text-decoration: none;
+    flex-shrink: 0;
+    scroll-snap-align: start;
+    cursor: pointer;
+    transition: background-color var(--shop-dur-fast) var(--shop-ease-out),
+        border-color var(--shop-dur-fast) var(--shop-ease-out),
+        color var(--shop-dur-fast) var(--shop-ease-out);
+}
+
+.shop-account-pill:hover {
+    background: var(--shop-bg-muted);
+    color: var(--shop-text-primary);
+}
+
+.shop-account-pill:focus-visible {
+    outline: 2px solid var(--shop-color-primary);
+    outline-offset: 2px;
+}
+
+.shop-account-pill.is-active {
+    background: var(--shop-color-primary);
+    border-color: var(--shop-color-primary);
+    color: var(--shop-color-primary-fg);
+}
+
+.shop-account-pill--danger {
+    color: var(--shop-color-danger);
+}
+
+.shop-account-pill__count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.35rem;
+    height: 1.35rem;
+    padding-inline: 0.35rem;
+    border-radius: var(--shop-radius-pill);
+    font-size: 0.72rem;
+    font-weight: 700;
+    background: var(--shop-bg-muted);
+    color: var(--shop-text-primary);
+}
+
+.shop-account-pill.is-active .shop-account-pill__count {
+    background: var(--shop-bg-surface);
+    color: var(--shop-text-primary);
+}
+
+/* 2. Reusable Mobile Account Record Card (`account/_record_card.twig`) */
+.shop-record-card {
+    padding: var(--shop-space-4);
+    border-radius: var(--shop-radius-md);
+    background: var(--shop-bg-surface);
+    border: 1px solid var(--shop-border);
+}
+
+.shop-record-card__header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--shop-space-2);
+}
+
+.shop-record-card__title {
+    font-size: var(--shop-fs-base);
+    font-weight: 700;
+    color: var(--shop-text-primary);
+    text-decoration: none;
+    display: block;
+}
+
+.shop-record-card__title:hover {
+    color: var(--shop-color-primary);
+    text-decoration: underline;
+}
+
+.shop-record-card__meta {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--shop-space-2) var(--shop-space-3);
+    margin: var(--shop-space-3) 0 0;
+    padding-top: var(--shop-space-3);
+    border-top: 1px solid var(--shop-border);
+}
+
+.shop-record-card__pair {
+    min-width: 0;
+}
+
+.shop-record-card__label {
+    font-size: var(--shop-fs-xs);
+    color: var(--shop-text-muted);
+    font-weight: 500;
+    margin: 0;
+}
+
+.shop-record-card__value {
+    font-size: var(--shop-fs-sm);
+    color: var(--shop-text-secondary);
+    margin: 0.1rem 0 0;
+    overflow-wrap: anywhere;
+}
+
+.shop-record-card__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--shop-space-2);
+    margin-top: var(--shop-space-3);
+    padding-top: var(--shop-space-3);
+    border-top: 1px solid var(--shop-border);
+}
+
+/* 3. Dashboard Pending Payment Banner, KPI Icon Box & Order Detail More Actions Dropdown */
+.shop-pending-payment-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--shop-space-3);
+    padding: var(--shop-space-3) var(--shop-space-4);
+    border-radius: var(--shop-radius-lg);
+    background: color-mix(in oklch, var(--shop-color-warning) 12%, var(--shop-bg-surface));
+    border: 1px solid color-mix(in oklch, var(--shop-color-warning) 45%, transparent);
+}
+
+.shop-kpi-tile__icon {
+    width: 42px;
+    height: 42px;
+    border-radius: var(--shop-radius-md);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: 1.15rem;
+    background: var(--shop-color-primary-soft);
+    color: var(--shop-color-primary);
+}
+
+.shop-actions-dropdown {
+    min-width: 220px;
+    background: var(--shop-bg-surface);
+    border: 1px solid var(--shop-border-strong);
+    border-radius: var(--shop-radius-md);
+    box-shadow: var(--shop-shadow-2);
+    padding: var(--shop-space-1);
+}
+
+.shop-actions-dropdown .dropdown-item {
+    border-radius: var(--shop-radius-sm);
+    padding: var(--shop-space-2) var(--shop-space-3);
+    font-size: var(--shop-fs-sm);
+    color: var(--shop-text-primary);
+}
+
+.shop-actions-dropdown .dropdown-item:hover {
+    background: var(--shop-bg-muted);
+}
+
+/* 4. Responsive Return / RMA Item-Selection Cards */
+.shop-form-item-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--shop-space-2);
+}
+
+.shop-form-item-card {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--shop-space-3);
+    padding: var(--shop-space-3);
+    border-radius: var(--shop-radius-md);
+    background: var(--shop-bg-muted);
+    border: 1px solid var(--shop-border);
+}
+
+.shop-form-item-card__qty {
+    width: 6.5rem;
+    flex-shrink: 0;
+}
+
+.shop-form-item-card__serial {
+    flex: 1 1 180px;
+    min-width: 160px;
+}
+
+/* 5. Auth Modernization: High-Contrast Saved Cart Badge (>= 4.5:1), Unclipped Email & Optional Register */
+.shop-auth-cart-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.25rem 0.7rem;
+    border-radius: var(--shop-radius-pill);
+    background: var(--shop-color-primary);
+    color: var(--shop-color-primary-fg);
+    font-size: var(--shop-fs-xs);
+    font-weight: 700;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.shop-auth-email-input {
+    width: 100%;
+    min-width: 0;
+    text-overflow: ellipsis;
+}
+
+.shop-register-optional {
+    border: 1px solid var(--shop-border-strong);
+    border-radius: var(--shop-radius-md);
+    background: var(--shop-bg-muted);
+}
+
+.shop-register-optional__summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--shop-space-2);
+    padding: var(--shop-space-3);
+    font-size: var(--shop-fs-sm);
+    font-weight: 600;
+    color: var(--shop-text-primary);
+    cursor: pointer;
+    list-style: none;
+}
+
+.shop-register-optional__summary::-webkit-details-marker {
+    display: none;
+}
+
+.shop-register-optional__body {
+    padding: 0 var(--shop-space-3) var(--shop-space-3);
+}
+
+/* 6. WCAG 2.2 AAA Overrides */
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-account-pill,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-record-card,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-pending-payment-banner,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-form-item-card,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-register-optional {
+    border-width: 2px;
+    border-color: var(--shop-border-strong);
+    box-shadow: none;
+}
+
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-account-pill:focus-visible {
+    outline-width: 3px;
+}

@@ -1,0 +1,165 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/extension_tabs.twig
+  @description Shared extension tabs toolbar with 3-dots mode toggle and action icons for engine record views.
+  @var ModuleMetadata module    The active module metadata.
+  @var array|null     record    Current record data (optional).
+  @var int|null       record_id Current record primary key ID.
+  @var string         view_mode Mode: 'create' | 'edit' | 'detail'.
+#}
+{% set active_tabs = module.getExtensionTabs(view_mode|default('detail')) %}
+{% if visible_relation_keys|default([]) is not empty %}
+    {% set filtered_tabs = active_tabs|filter(
+        t => (t.id|lower in visible_relation_keys) or (t.target_module_name|default('')|lower in visible_relation_keys)
+    ) %}
+    {% if filtered_tabs is not empty %}{% set active_tabs = filtered_tabs %}{% endif %}
+{% endif %}
+{% set show_tabs_header = not (hide_tab_headers|default(false))
+    and (active_tabs is not empty or (detail_actions is not empty and record_id)) %}
+{% if show_tabs_header %}
+    <div class="card-header record-detail-card-header extension-tabs-toolbar bg-transparent px-3 border-bottom
+                d-flex align-items-center justify-content-between gap-2 overflow-hidden flex-shrink-0"
+         id="extension-tabs-header-{{ module.name|e('html_attr') }}">
+
+        {# Left: Horizontal Auto-fit Mode Toggle #}
+        <div class="d-flex align-items-center flex-shrink-0 me-2">
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary btn-tab-mode-toggle btn-extension-mode-toggle"
+                    id="btn-tabs-mode-toggle-{{ module.name|e('html_attr') }}"
+                    data-action="toggle-extension-tabs-mode"
+                    title="{{ 'toggle_tabs_mode'|trans('app')|default('Toggle tabs mode') }}"
+                    aria-label="{{ 'toggle_tabs_mode'|trans('app')|default('Toggle tabs mode') }}">
+                <i class="bi bi-arrows-vertical fs-5" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        {# Center: Nav Tabs List #}
+        <div class="d-flex align-items-center h-100 flex-grow-1 overflow-hidden me-2">
+            <ul class="nav nav-tabs card-header-tabs extension-nav-tabs
+                       m-0 h-100 align-items-center flex-nowrap"
+                id="extension-tabs-{{ module.name|e('html_attr') }}"
+                role="tablist">
+                {% for tab in active_tabs %}
+                    <li class="nav-item" role="presentation">
+                        <button type="button"
+                                class="nav-link {% if loop.first %}active{% endif %}
+                                       d-inline-flex align-items-center gap-2
+                                       text-primary fw-semibold extension-tab-pill"
+                                id="tab-btn-{{ tab.id|e('html_attr') }}"
+                                data-bs-toggle="tab"
+                                data-bs-target="#tab-content-{{ tab.id|e('html_attr') }}"
+                                role="tab"
+                                aria-controls="tab-content-{{ tab.id|e('html_attr') }}"
+                                aria-selected="{% if loop.first %}true{% else %}false{% endif %}"
+                                title="{{ tab.label|trans(tab.category|default('app'))|default(tab.label) }}">
+                            <i class="{{ tab.icon|default('bi bi-folder')|e('html_attr') }} fs-5"></i>
+                            <span class="extension-tab-label">
+                                {{ tab.label|trans(tab.category|default('app'))|default(tab.label) }}
+                            </span>
+                        </button>
+                    </li>
+                {% endfor %}
+            </ul>
+        </div>
+
+        {# Right: Document Action Icons & Record Detail Actions Dropdown #}
+        <div class="d-flex align-items-center gap-2 flex-shrink-0 ms-auto">
+            {% if record_id and module.name|lower in ['quotes', 'orders', 'invoices'] %}
+                <div class="d-flex align-items-center gap-1 record-header-doc-actions">
+                    <button type="button"
+                            class="btn btn-icon btn-sm btn-ghost-secondary btn-inventory-toggle-fullscreen"
+                            id="btn-header-fullscreen-record-{{ record_id }}"
+                            data-record-id="{{ record_id }}"
+                            data-bs-toggle="tooltip"
+                            title="{{ 'Full screen'|trans }}"
+                            aria-label="{{ 'Full screen'|trans }}">
+                        <i class="bi bi-arrows-fullscreen fs-4 btn-fs-icon" aria-hidden="true"></i>
+                    </button>
+                    <button type="button"
+                            class="btn btn-icon btn-sm btn-ghost-secondary"
+                            id="btn-header-print-record-{{ record_id }}"
+                            hx-get="{{ base_path|default('') }}/htmx/pdf/{{ module.name|lower|e('html_attr')
+                                }}/print-modal/{{ record_id }}"
+                            hx-target="#modal-print-record-container"
+                            hx-swap="innerHTML"
+                            data-bs-toggle="tooltip"
+                            title="{{ 'Print'|trans }}">
+                        <i class="bi bi-printer fs-4" aria-hidden="true"></i>
+                    </button>
+                    <button type="button"
+                            class="btn btn-icon btn-sm btn-ghost-secondary text-danger"
+                            id="btn-header-pdf-record-{{ record_id }}"
+                            hx-get="{{ base_path|default('') }}/htmx/pdf/{{ module.name|lower|e('html_attr')
+                                }}/print-modal/{{ record_id }}?action=download"
+                            hx-target="#modal-print-record-container"
+                            hx-swap="innerHTML"
+                            data-bs-toggle="tooltip"
+                            title="{{ 'Download PDF'|trans }}">
+                        <i class="bi bi-file-earmark-pdf fs-4" aria-hidden="true"></i>
+                    </button>
+                    <button type="button"
+                            class="btn btn-icon btn-sm btn-ghost-secondary text-primary"
+                            id="btn-header-mail-record-{{ record_id }}"
+                            hx-get="{{ base_path|default('') }}/htmx/mail/compose?module={{
+                                module.name|lower|e('html_attr') }}&record_id={{ record_id }}&attach_pdf=1"
+                            hx-target="#global-mail-compose-container"
+                            hx-swap="innerHTML"
+                            data-bs-toggle="tooltip"
+                            title="{{ 'Send email'|trans }}">
+                        <i class="bi bi-envelope fs-4" aria-hidden="true"></i>
+                    </button>
+                </div>
+            {% endif %}
+
+            {% if detail_actions is not empty and record_id %}
+                <div class="dropdown d-inline-block">
+                    <button type="button"
+                            class="btn btn-sm btn-outline-secondary dropdown-toggle
+                                   d-inline-flex align-items-center gap-1.5"
+                            id="dropdown-record-actions-{{ module.name|e('html_attr') }}"
+                            data-bs-toggle="dropdown"
+                            aria-expanded="false">
+                        <i class="bi bi-gear-fill" aria-hidden="true"></i>
+                        <span>{{ 'actions'|trans('app')|default('Actions') }}</span>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow-sm"
+                        aria-labelledby="dropdown-record-actions-{{ module.name|e('html_attr') }}">
+                        {% for action in detail_actions %}
+                            <li>
+                                <button type="button"
+                                        class="dropdown-item d-flex align-items-center gap-2
+                                               {{ action.buttonClass|e('html_attr') }} btn-record-detail-action"
+                                        data-action-name="{{ action.name|e('html_attr') }}"
+                                        data-handler-key="{{ action.handlerKey|e('html_attr') }}"
+                                        data-module="{{ module.name|e('html_attr') }}"
+                                        data-record-id="{{ record_id|e('html_attr') }}"
+                                        {% if action.confirmationRequired %}
+                                            data-confirm="true"
+                                            data-confirm-message="{{ action.confirmationMessage|default(
+                                                ('Are you sure you want to perform this '
+                                                ~ 'action?')|trans)|e('html_attr') }}"
+                                        {% endif %}>
+                                    {% if action.iconClass %}
+                                        <i class="{{ action.iconClass|e('html_attr') }}" aria-hidden="true"></i>
+                                    {% endif %}
+                                    <span>{{ action.label|trans('action')|default(action.label) }}</span>
+                                </button>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            {% endif %}
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary js-widget-auto-height"
+                    data-widget-id="widget-relations"
+                    title="{{ 'Fit height'|trans('action')|default('Fit height') }}"
+                    aria-label="{{ 'Fit height'|trans('action')|default('Fit height') }}">
+                <i class="bi bi-arrows-vertical fs-5" aria-hidden="true"></i>
+            </button>
+            {% include 'engine/partials/widget_header_menu.twig' with {
+                'widget_id': 'widget-relations'
+            } %}
+        </div>
+    </div>
+{% endif %}

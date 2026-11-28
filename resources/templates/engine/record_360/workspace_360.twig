@@ -1,0 +1,79 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/record_360/workspace_360.twig
+  @description Modern 4-Zone Relation-Driven 360° Record Workspace (`record_360_workspace`).
+               Zone 1 (12/12): Hero Ribbon, 4 Relation KPIs & Collapsible All-Fields Drawer.
+               Zone 2 (8/12):  Grouped Domain Relation Portfolio Cards + Quiet Quick-Create Pills.
+               Zone 3 (8/12):  Unified 360° Chronological Timeline with Child Roll-Up & Quick Note.
+               Zone 4 (4/12):  Operational Right Rail (Checklist, Next Steps/Tasks, Stakeholders).
+#}
+{% set ws = workspace_360|default({}) %}
+{% set current_base = base_path|default('') %}
+{% set mod_route = module is defined and module is not null ? module.routeUrl|default('') : '' %}
+{% if current_base and mod_route != '' and not (mod_route starts with current_base) %}
+    {% set mod_route = current_base ~ (mod_route starts with '/' ? mod_route : ('/' ~ mod_route)) %}
+{% endif %}
+{% set tier_query = (current_level is defined and current_level != '')
+    ? '?tier=' ~ (current_level|url_encode) : '' %}
+{% set tier_param = (current_level is defined and current_level != '')
+    ? '&tier=' ~ (current_level|url_encode) : '' %}
+
+<div class="engine-r360-workspace"
+     id="record-360-workspace-{{ module.name|e('html_attr') }}-{{ record_id|e('html_attr') }}"
+     data-r360-workspace="1"
+     data-module="{{ module.name|e('html_attr') }}"
+     data-record-id="{{ record_id|e('html_attr') }}"
+     data-base-path="{{ current_base|e('html_attr') }}">
+
+    {# Zone 1: Full-Width Hero Ribbon + 4 Relation KPIs + Collapsible Fields Accordion #}
+    {% include 'engine/record_360/_hero_ribbon.twig' with {
+        'ws': ws,
+        'module': module,
+        'record': record,
+        'record_id': record_id,
+        'record_title': record_title|default('#' ~ record_id),
+        'fields': fields|default([]),
+        'sections': sections|default([]),
+        'module_options': module_options|default({}),
+        'user_options': user_options|default({}),
+        'current_user_id': current_user_id|default(null),
+        'mod_route': mod_route,
+        'tier_query': tier_query,
+        'tier_param': tier_param,
+        'current_base': current_base
+    } %}
+
+    {# Asymmetric 8/12 + 4/12 Operational Grid #}
+    <div class="row g-3 mt-0 align-items-start">
+        <div class="col-12 col-xl-8 d-flex flex-column gap-3">
+            {# Zone 2: Grouped Domain Relation Portfolio Cards #}
+            {% include 'engine/record_360/_portfolio_groups.twig' with {
+                'ws': ws,
+                'module': module,
+                'record_id': record_id,
+                'current_base': current_base
+            } %}
+
+            {# Zone 3: Unified 360° Timeline with Child Roll-Up #}
+            {% include 'engine/record_360/_timeline_360.twig' with {
+                'ws': ws,
+                'module': module,
+                'record_id': record_id,
+                'current_base': current_base
+            } %}
+        </div>
+
+        <div class="col-12 col-xl-4 d-flex flex-column gap-3">
+            {# Zone 4: Right Operational Rail (Checklist, Next Steps, Stakeholders) #}
+            {% include 'engine/record_360/_right_rail.twig' with {
+                'ws': ws,
+                'module': module,
+                'record_id': record_id,
+                'has_checklist': has_checklist|default(false),
+                'checklist_state': checklist_state|default(null),
+                'current_base': current_base
+            } %}
+        </div>
+    </div>
+</div>

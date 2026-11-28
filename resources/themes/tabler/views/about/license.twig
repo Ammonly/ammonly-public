@@ -1,0 +1,374 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+    @file resources/themes/tabler/views/about/license.twig
+    @description Official Ammonly Platform License view.
+    Renders structured, formatted legal documents (LICENSE, licenses/TERMS.md, licenses/LICENSE-GPL)
+    with an interactive switcher between the official legally binding English version (EN)
+    and an explicitly marked unofficial Polish informational translation (PL).
+#}
+{% extends 'layouts/admin_main.twig' %}
+
+{% block workspace_breadcrumbs %}{% endblock %}
+
+{% block content %}
+{% set activeLang = active_license_lang|default('en') == 'pl' ? 'pl' : 'en' %}
+{% set docs = documents|default({}) %}
+<section class="w-100 p-0 m-0 engine-module-section about-license-root"
+         id="about-license-root"
+         data-module-name="about_licenses"
+         data-active-lang="{{ activeLang }}"
+         data-active-doc="busl"
+         aria-labelledby="page-title-license">
+
+    {# 1. Breadcrumbs Bar #}
+    <div class="engine-breadcrumbs-bar d-flex align-items-center justify-content-between w-100">
+        <div class="d-flex align-items-center flex-wrap gap-2">
+            <nav aria-label="{{ 'breadcrumb'|trans('app')|default('Breadcrumb') }}"
+                 class="d-inline-flex align-items-center">
+                <ol class="breadcrumb m-0 p-0 d-inline-flex align-items-center small gap-1">
+                    <li class="breadcrumb-item d-inline-flex align-items-center">
+                        <a href="{{ base_path|default('') }}/dashboard"
+                           class="text-secondary text-decoration-none d-inline-flex align-items-center
+                                  engine-breadcrumb-home-link"
+                           title="{{ 'home'|trans('app')|default('Home') }}">
+                            <i class="bi bi-house-door" aria-hidden="true"></i>
+                            <span class="visually-hidden">{{ 'home'|trans('app')|default('Home') }}</span>
+                        </a>
+                    </li>
+                    <li class="breadcrumb-item d-inline-flex align-items-center">
+                        <span class="text-secondary">{{ 'system'|trans('app')|default('System') }}</span>
+                    </li>
+                    <li class="breadcrumb-item active d-inline-flex align-items-center fw-semibold text-body"
+                        aria-current="page">
+                        <i class="bi bi-file-earmark-code me-1 text-primary" aria-hidden="true"></i>
+                        <span id="page-title-license">
+                            {{- 'ui.page_title'|trans('license')|default(page_title|default('License')) -}}
+                        </span>
+                    </li>
+                </ol>
+            </nav>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge bg-green-lt fs-7 px-2 py-1">
+                <i class="bi bi-patch-check me-1" aria-hidden="true"></i>
+                {{ license_type|default('BUSL-1.1 -> GPL-3.0') }}
+            </span>
+        </div>
+    </div>
+
+    {# 2. Main License Card #}
+    <div class="card border shadow-sm mb-3">
+        <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-3 py-3">
+            <div class="d-flex align-items-center gap-3">
+                <div class="avatar avatar-md bg-primary-subtle text-primary-emphasis rounded">
+                    <i class="bi bi-file-earmark-text fs-2" aria-hidden="true"></i>
+                </div>
+                <div>
+                    <h3 class="card-title m-0 fw-bold">
+                        {{ 'ui.system_license_heading'|trans('license')|default('System License') }}
+                        — {{ system_name|default('Ammonly Platform') }}
+                    </h3>
+                    <p class="text-secondary small m-0">
+                        {{ copyright|default('Copyright (c) 2026 ammonly.com') }}
+                    </p>
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <div class="about-license-lang-switch"
+                     role="group"
+                     aria-label="{{ 'ui.official_en_switch'|trans('license')|default('Official License (EN)') }}">
+                    <button type="button"
+                            class="btn btn-sm about-license-lang-btn {{ activeLang == 'en' ? 'is-active' : '' }}"
+                            data-license-lang-btn="en"
+                            aria-pressed="{{ activeLang == 'en' ? 'true' : 'false' }}">
+                        <i class="bi bi-patch-check-fill text-success" aria-hidden="true"></i>
+                        <span>{{ 'ui.official_en_switch'|trans('license')|default('Official License (EN)') }}</span>
+                        <span class="badge bg-green-lt text-success-emphasis ms-1">
+                            {{- 'ui.binding_badge'|trans('license')|default('Official & Binding') -}}
+                        </span>
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm about-license-lang-btn {{ activeLang == 'pl' ? 'is-active' : '' }}"
+                            data-license-lang-btn="pl"
+                            aria-pressed="{{ activeLang == 'pl' ? 'true' : 'false' }}">
+                        <i class="bi bi-translate text-warning" aria-hidden="true"></i>
+                        <span>
+                            {{- 'ui.unofficial_pl_switch'|trans('license')
+                                |default('Polish Translation (Unofficial)') -}}
+                        </span>
+                        <span class="badge bg-yellow-lt text-warning-emphasis ms-1">
+                            {{- 'ui.unofficial_badge'|trans('license')|default('Unofficial') -}}
+                        </span>
+                    </button>
+                </div>
+
+                <button type="button"
+                        class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1"
+                        id="btn-copy-license"
+                        data-copy-success="{{ 'ui.copied_toast'|trans('license')|default('License text copied.') }}"
+                        data-copy-error="{{ 'ui.copy_failed_toast'|trans('license')|default('Copy failed.') }}">
+                    <i class="bi bi-clipboard" aria-hidden="true"></i>
+                    <span>{{ 'ui.copy_active_btn'|trans('license')|default('Copy active text') }}</span>
+                </button>
+            </div>
+        </div>
+
+        {# Metadata Summary Strip #}
+        <div class="card-body border-bottom py-3 bg-body-tertiary">
+            <div class="row g-3">
+                <div class="col-sm-6 col-md-3">
+                    <div class="text-secondary small">
+                        {{ 'ui.software_label'|trans('license')|default('Software') }}
+                    </div>
+                    <div class="fw-semibold">{{ system_name|default('Ammonly Platform') }}</div>
+                </div>
+                <div class="col-sm-6 col-md-3">
+                    <div class="text-secondary small">
+                        {{ 'ui.license_type_label'|trans('license')|default('License Model') }}
+                    </div>
+                    <div class="fw-semibold text-success d-inline-flex align-items-center gap-1">
+                        <i class="bi bi-shield-check" aria-hidden="true"></i>
+                        <span>{{ license_type|default('BUSL-1.1 -> GPL-3.0') }}</span>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-md-3">
+                    <div class="text-secondary small">
+                        {{ 'ui.copyright_holder_label'|trans('license')|default('Copyright Holder') }}
+                    </div>
+                    <div class="fw-semibold">{{ copyright|default('Copyright (c) 2026 ammonly.com') }}</div>
+                </div>
+                <div class="col-sm-6 col-md-3">
+                    <div class="text-secondary small">
+                        {{ 'ui.source_files_label'|trans('license')|default('Repository License Files') }}
+                    </div>
+                    <div class="font-monospace small text-body">
+                        {{ license_files|default('LICENSE, licenses/TERMS.md, licenses/LICENSE-GPL') }}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {# Language Legal Binding Status Banner #}
+        <div class="card-body border-bottom py-3">
+            <div class="alert alert-warning m-0 about-license-status-banner
+                        {{ activeLang == 'pl' ? '' : 'd-none' }}"
+                 data-license-banner="pl"
+                 role="status">
+                <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 w-100">
+                    <div class="d-flex align-items-start gap-2 about-license-banner-copy">
+                        <i class="bi bi-exclamation-triangle-fill fs-3 text-warning mt-1" aria-hidden="true"></i>
+                        <div>
+                            <div class="fw-bold mb-1">
+                                {{- 'ui.unofficial_alert_title'|trans('license')
+                                    |default('Unofficial Translation — Official License Is in English (EN)') -}}
+                            </div>
+                            <div class="small text-body-secondary">
+                                {{- 'ui.unofficial_alert_body'|trans('license')
+                                    |default('Informational translation only; English (EN) version is binding.') -}}
+                            </div>
+                        </div>
+                    </div>
+                    <button type="button"
+                            class="btn btn-sm btn-warning fw-semibold flex-shrink-0"
+                            data-switch-to-en="1">
+                        <i class="bi bi-patch-check me-1" aria-hidden="true"></i>
+                        <span>
+                            {{- 'ui.switch_to_official_cta'|trans('license')
+                                |default('View official English version (EN)') -}}
+                        </span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="alert alert-success m-0 about-license-status-banner
+                        {{ activeLang == 'en' ? '' : 'd-none' }}"
+                 data-license-banner="en"
+                 role="status">
+                <div class="d-flex align-items-start gap-2">
+                    <i class="bi bi-patch-check-fill fs-3 text-success mt-1" aria-hidden="true"></i>
+                    <div>
+                        <div class="fw-bold mb-1">
+                            {{- 'ui.official_alert_title'|trans('license')
+                                |default('Official Legally Binding License (English — EN)') -}}
+                        </div>
+                        <div class="small text-body-secondary">
+                            {{- 'ui.official_alert_body'|trans('license')
+                                |default('Canonical, legally binding English license documents.') -}}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {# Document Selector Tabs #}
+        <div class="card-header border-bottom-0 pt-3 pb-0 px-4 bg-body">
+            <div class="nav nav-tabs card-header-tabs about-license-doc-tabs"
+                 role="tablist"
+                 aria-label="{{ 'ui.source_files_label'|trans('license')|default('Repository License Files') }}">
+                <button type="button"
+                        class="nav-link active d-inline-flex align-items-center gap-2"
+                        id="license-tab-busl"
+                        role="tab"
+                        aria-selected="true"
+                        aria-controls="license-panel-busl"
+                        tabindex="0"
+                        data-license-doc-tab="busl">
+                    <i class="bi bi-journal-code" aria-hidden="true"></i>
+                    <span>{{ 'ui.tab_busl'|trans('license')|default('1. Primary License (BUSL-1.1)') }}</span>
+                    <code class="about-license-tab-file">LICENSE</code>
+                </button>
+                <button type="button"
+                        class="nav-link d-inline-flex align-items-center gap-2"
+                        id="license-tab-terms"
+                        role="tab"
+                        aria-selected="false"
+                        aria-controls="license-panel-terms"
+                        tabindex="-1"
+                        data-license-doc-tab="terms">
+                    <i class="bi bi-file-earmark-ruled" aria-hidden="true"></i>
+                    <span>{{ 'ui.tab_terms'|trans('license')|default('2. Commercial & Production Terms') }}</span>
+                    <code class="about-license-tab-file">licenses/TERMS.md</code>
+                </button>
+                <button type="button"
+                        class="nav-link d-inline-flex align-items-center gap-2"
+                        id="license-tab-gpl"
+                        role="tab"
+                        aria-selected="false"
+                        aria-controls="license-panel-gpl"
+                        tabindex="-1"
+                        data-license-doc-tab="gpl">
+                    <i class="bi bi-unlock" aria-hidden="true"></i>
+                    <span>{{ 'ui.tab_gpl'|trans('license')|default('3. Change License (GNU GPL v3.0)') }}</span>
+                    <code class="about-license-tab-file">licenses/LICENSE-GPL</code>
+                </button>
+            </div>
+        </div>
+
+        {# Formatted Document Panels #}
+        <div class="card-body p-4 about-license-panel-container">
+            {# Panel 1: Primary License (BUSL-1.1) #}
+            <div id="license-panel-busl"
+                 role="tabpanel"
+                 aria-labelledby="license-tab-busl"
+                 data-license-doc-panel="busl">
+                <article data-license-doc-lang="en"
+                         class="{{ activeLang == 'en' ? '' : 'd-none' }}"
+                         lang="en">
+                    {% include 'about/partials/_license_blocks.twig' with {
+                        blocks: docs.en.busl.blocks|default([])
+                    } only %}
+                </article>
+                <article data-license-doc-lang="pl"
+                         class="{{ activeLang == 'pl' ? '' : 'd-none' }}"
+                         lang="pl">
+                    {% include 'about/partials/_license_blocks.twig' with {
+                        blocks: docs.pl.busl.blocks|default([])
+                    } only %}
+                </article>
+            </div>
+
+            {# Panel 2: Commercial & Production Use Terms (licenses/TERMS.md) #}
+            <div id="license-panel-terms"
+                 class="d-none"
+                 role="tabpanel"
+                 aria-labelledby="license-tab-terms"
+                 data-license-doc-panel="terms">
+                <article data-license-doc-lang="en"
+                         class="{{ activeLang == 'en' ? '' : 'd-none' }}"
+                         lang="en">
+                    {% include 'about/partials/_license_blocks.twig' with {
+                        blocks: docs.en.terms.blocks|default([])
+                    } only %}
+                </article>
+                <article data-license-doc-lang="pl"
+                         class="{{ activeLang == 'pl' ? '' : 'd-none' }}"
+                         lang="pl">
+                    {% include 'about/partials/_license_blocks.twig' with {
+                        blocks: docs.pl.terms.blocks|default([])
+                    } only %}
+                </article>
+            </div>
+
+            {# Panel 3: Change License (GNU GPL v3.0 — licenses/LICENSE-GPL) #}
+            <div id="license-panel-gpl"
+                 class="d-none"
+                 role="tabpanel"
+                 aria-labelledby="license-tab-gpl"
+                 data-license-doc-panel="gpl">
+                <article data-license-doc-lang="en"
+                         class="{{ activeLang == 'en' ? '' : 'd-none' }}"
+                         lang="en">
+                    {% include 'about/partials/_license_blocks.twig' with {
+                        blocks: docs.en.gpl.blocks|default([])
+                    } only %}
+                </article>
+                <article data-license-doc-lang="pl"
+                         class="{{ activeLang == 'pl' ? '' : 'd-none' }}"
+                         lang="pl">
+                    <div class="about-license-fsf-box mb-4" role="note">
+                        <div class="fw-bold mb-1 d-flex align-items-center gap-2">
+                            <i class="bi bi-info-circle-fill text-primary" aria-hidden="true"></i>
+                            <span>
+                                {{- 'ui.gpl_fsf_notice_title'|trans('license')
+                                    |default('Official FSF Rule on GNU GPL v3.0 Translations') -}}
+                            </span>
+                        </div>
+                        <p class="small text-body-secondary m-0">
+                            {{- 'ui.gpl_fsf_notice_body'|trans('license')
+                                |default('FSF does not approve GPL translations as legally binding.') -}}
+                        </p>
+                    </div>
+                    {% include 'about/partials/_license_blocks.twig' with {
+                        blocks: docs.pl.gpl.summary_blocks|default([])
+                    } only %}
+                    <hr class="my-4">
+                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+                        <h4 class="about-license-h4 m-0">
+                            {{- 'ui.gpl_verbatim_heading'|trans('license')
+                                |default('Official Verbatim GNU General Public License v3.0 (English — Binding)') -}}
+                        </h4>
+                        <span class="badge bg-green-lt text-success-emphasis">
+                            {{- 'ui.binding_badge'|trans('license')|default('Official & Binding') -}}
+                        </span>
+                    </div>
+                    <div lang="en">
+                        {% include 'about/partials/_license_blocks.twig' with {
+                            blocks: docs.pl.gpl.blocks|default([])
+                        } only %}
+                    </div>
+                </article>
+            </div>
+
+            {# Hidden Raw Plaintext Buffers for Exact Clipboard Copy #}
+            {% for langKey, langDocs in docs %}
+                {% for docKey, docPayload in langDocs %}
+                    <textarea class="d-none"
+                              readonly
+                              tabindex="-1"
+                              aria-hidden="true"
+                              data-license-raw="{{ langKey }}:{{ docKey }}"
+                              data-license-file="{{ docPayload.file|default('') }}"
+                    >{{ docPayload.raw|default('') }}</textarea>
+                {% endfor %}
+            {% endfor %}
+        </div>
+
+        <div class="card-footer d-flex flex-wrap align-items-center justify-content-between gap-2 py-2
+                    text-secondary small">
+            <span>
+                {{- 'ui.footer_summary'|trans('license')
+                    |default('Official software licensing documentation for Ammonly Platform') -}}
+            </span>
+            <span class="font-monospace" id="about-license-active-file">
+                {{- activeLang == 'pl' ? 'LICENSE (PL)' : 'LICENSE' -}}
+            </span>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script {{ csp_script_attr() }} src="{{ asset('/assets/modules/about/about-license.js') }}" defer></script>
+{% endblock %}

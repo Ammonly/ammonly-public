@@ -1,0 +1,109 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/grid_toolbar_view_modes.twig
+  @description Adaptive right-aligned breadcrumb view switcher for collection modes
+               (List, Grid, Calendar, Kanban, Gantt, Tree):
+               renders 1-click segmented pills when 2-3 modes exist, and a compact dropdown for >=4 modes or mobile.
+  @var ModuleMetadata module Active module metadata.
+#}
+{% set available_views = module.availableViews|default([]) %}
+{% if available_views|length > 1 %}
+    {% set current_view_id = module.defaultView|default('list') %}
+    {% set current_view_obj = null %}
+    {% for v in available_views %}
+        {% if v.id == current_view_id %}
+            {% set current_view_obj = v %}
+        {% endif %}
+    {% endfor %}
+    {% if current_view_obj is null %}
+        {% set current_view_obj = available_views[0] %}
+    {% endif %}
+    {% set use_inline_pills = available_views|length <= 3 %}
+    {% set mod_name_attr = module.name|e('html_attr') %}
+    {% set active_label = current_view_obj.label|trans('app')|default(current_view_obj.label) %}
+
+    <div class="d-inline-flex align-items-center engine-view-mode-switcher"
+         id="view-mode-selector-{{ mod_name_attr }}"
+         data-module="{{ mod_name_attr }}">
+        <select class="d-none engine-select-view-mode"
+                id="view-mode-select-{{ mod_name_attr }}"
+                data-module="{{ mod_name_attr }}"
+                aria-hidden="true"
+                tabindex="-1">
+            {% for view in available_views %}
+                <option value="{{ view.id|e('html_attr') }}"
+                        data-icon="{{ view.icon|e('html_attr') }}"
+                        {{ current_view_obj.id == view.id ? 'selected' : '' }}>
+                    {{ view.label|trans('app')|default(view.label) }}
+                </option>
+            {% endfor %}
+        </select>
+
+        {% if use_inline_pills %}
+            <div class="d-none d-md-inline-flex align-items-center gap-1 engine-record-view-mode-group"
+                 role="group"
+                 aria-label="{{ 'choose_view_mode'|trans('app')|default('Select view mode')|e('html_attr') }}">
+                {% for view in available_views %}
+                    {% set is_active_view = (view.id == current_view_obj.id) %}
+                    {% set v_label = view.label|trans('app')|default(view.label) %}
+                    <button type="button"
+                            class="js-btn-record-layout engine-btn-view-mode engine-breadcrumb-pill-btn
+                                   small fw-medium d-inline-flex align-items-center gap-1
+                                   {% if is_active_view %}active{% endif %}"
+                            data-view-mode="{{ view.id|e('html_attr') }}"
+                            data-view-index="{{ loop.index }}"
+                            data-icon="{{ view.icon|e('html_attr') }}"
+                            data-label="{{ v_label|e('html_attr') }}"
+                            aria-pressed="{{ is_active_view ? 'true' : 'false' }}"
+                            title="{{ (v_label ~ ' (Alt+' ~ loop.index ~ ')')|e('html_attr') }}">
+                        <i class="{{ view.icon|e('html_attr') }}" aria-hidden="true"></i>
+                        <span>{{ v_label|e('html') }}</span>
+                    </button>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        <div class="dropdown engine-view-mode-dropdown {{ use_inline_pills ? 'd-inline-flex d-md-none' : '' }}">
+            <button type="button"
+                    class="btn btn-sm engine-view-mode-toggle dropdown-toggle"
+                    id="btn-view-mode-{{ mod_name_attr }}"
+                    data-bs-toggle="dropdown"
+                    aria-expanded="false"
+                    aria-haspopup="true"
+                    title="{{ 'choose_view_mode'|trans('app')|default('Select view mode')|e('html_attr') }}"
+                    aria-label="{{ 'choose_view_mode'|trans('app')|default('Select view mode')|e('html_attr') }}">
+                <i class="{{ current_view_obj.icon|e('html_attr') }} engine-view-mode-toggle-icon"
+                   id="view-mode-toggle-icon-{{ mod_name_attr }}"
+                   aria-hidden="true"></i>
+                <span class="engine-view-mode-toggle-label"
+                      id="view-mode-toggle-label-{{ mod_name_attr }}">
+                    {{ active_label|e('html') }}
+                </span>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end shadow-sm engine-view-mode-menu"
+                aria-labelledby="btn-view-mode-{{ mod_name_attr }}">
+                <li class="dropdown-header engine-view-mode-header">
+                    {{ 'view_mode'|trans('app')|default('View') }}
+                </li>
+                {% for view in available_views %}
+                    {% set is_active_view = (view.id == current_view_obj.id) %}
+                    {% set v_label = view.label|trans('app')|default(view.label) %}
+                    <li>
+                        <button type="button"
+                                class="dropdown-item engine-btn-view-mode {% if is_active_view %}active{% endif %}"
+                                data-view-mode="{{ view.id|e('html_attr') }}"
+                                data-view-index="{{ loop.index }}"
+                                data-icon="{{ view.icon|e('html_attr') }}"
+                                data-label="{{ v_label|e('html_attr') }}">
+                            <i class="{{ view.icon|e('html_attr') }} engine-view-item-icon" aria-hidden="true"></i>
+                            <span class="engine-view-item-label">{{ v_label|e('html') }}</span>
+                            <i class="bi bi-check2 engine-view-item-check {% if not is_active_view %}d-none{% endif %}"
+                               aria-hidden="true"></i>
+                        </button>
+                    </li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+{% endif %}

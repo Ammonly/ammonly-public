@@ -1,0 +1,246 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/engine/partials/cms_plugin_studio_tab.twig
+  @description Adaptive 8/12 Plugin Studio dispatching cleanly by `plugin_archetype(record)`:
+               - `html_content`: Visual HTML Studio (WYSIWYG + Snippets + Live Store Tokens)
+               - `structured_visual`: Visual Block Studio (Hero Banner, Feature Pillars, Promo, Announcement)
+               - `dynamic_config`: Dynamic Module Source Configurator + Shortcut Link
+               - `system_fixed`: Built-in System Plugin Status & Placement Quick-Controls
+#}
+{% set arch = plugin_archetype(record|default({})) %}
+{% set editor_mode = arch.editor_mode|default('html_content') %}
+{% set can_edit_plugin = (view_mode|default('detail') in ['create', 'edit'])
+    or (module is defined and module.isWritable() and can_action('edit', module.name)) %}
+{% set active_tier_slug = current_level|default(active_tier|default('panel')) %}
+{% set plugin_params = plugin_params_data(record|default({})) %}
+
+<div class="d-flex flex-column h-100 cms-plugin-studio-root">
+    {# Archetype Identity Header #}
+    <div class="px-3 py-2 border-bottom bg-body d-flex align-items-center justify-content-between flex-wrap gap-2">
+        {% set b_tone = arch.badge_tone|default('primary') %}
+        <div class="d-flex align-items-center gap-2 min-w-0">
+            <span class="badge bg-{{ b_tone }}-lt text-{{ b_tone }}
+                         d-inline-flex align-items-center gap-1 px-2 py-1">
+                <i class="{{ arch.icon|default('bi bi-plug')|e('html_attr') }}" aria-hidden="true"></i>
+                <span>{{ arch.badge_label|default('Plugin')|trans('app')|default(arch.badge_label) }}</span>
+            </span>
+            <span class="small text-secondary text-truncate"
+                  title="{{ arch.summary|default('')|e('html_attr') }}">
+                {{ arch.summary|default('')|trans('app')|default(arch.summary) }}
+            </span>
+        </div>
+        <div class="d-flex align-items-center gap-2 flex-shrink-0">
+            {% if record.position_code|default('') != '' %}
+                <span class="badge bg-secondary-lt text-secondary font-monospace"
+                      title="{{ 'Template Position (TPL)'|trans('field')|default('Template Position') }}">
+                    <i class="bi bi-pin-map me-1" aria-hidden="true"></i>{{ record.position_code|e('html') }}
+                </span>
+            {% endif %}
+            {% if arch.source_url|default('') != '' %}
+                {% set src_href = (base_path|default('') ~ arch.source_url ~ '?tier=' ~ active_tier_slug) %}
+                <a href="{{ src_href|e('html_attr') }}" class="btn btn-xs btn-outline-primary">
+                    <i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>
+                    <span>{{ arch.source_label|default('Open Source')|trans('app')|default(arch.source_label) }}</span>
+                </a>
+            {% endif %}
+        </div>
+    </div>
+
+    {# Dispatch by Plugin Archetype #}
+    {% if editor_mode == 'html_content' %}
+        {% set initial_plugin_html = plugin_html_content(record|default({})) %}
+        {% include 'engine/partials/cms_html_studio_core.twig' with {
+            'module': module,
+            'record': record|default({}),
+            'record_id': record_id|default(0),
+            'view_mode': view_mode|default('detail'),
+            'studio_field': 'content_html',
+            'initial_html': initial_plugin_html,
+            'studio_kind': 'plugin_html',
+            'preview_url': '',
+            'sync_params_html': true
+        } %}
+    {% elseif editor_mode == 'structured_visual' %}
+        <section class="flex-grow-1 overflow-auto p-3 js-cms-block-studio"
+                 data-schema-kind="{{ arch.schema_kind|default('promo_banner')|e('html_attr') }}"
+                 data-module="{{ module.name|e('html_attr') }}"
+                 data-record-id="{{ record_id|default(0)|e('html_attr') }}"
+                 data-view-mode="{{ view_mode|default('detail')|e('html_attr') }}"
+                 data-tier="{{ active_tier_slug|e('html_attr') }}"
+                 data-base-path="{{ base_path|default('')|e('html_attr') }}"
+                 data-can-edit="{{ can_edit_plugin ? '1' : '0' }}"
+                 data-initial-params="{{ plugin_params|json_encode(15)|e('html_attr') }}"
+                 aria-label="{{ 'Visual Block Builder'|trans('app')|default('Visual Block Builder') }}">
+            <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+                <div>
+                    <h3 class="h5 mb-0 fw-semibold">
+                        {{ 'Visual Block Configuration'|trans('app')|default('Visual Block Configuration') }}
+                    </h3>
+                    <div class="extra-small text-secondary">
+                        {{ 'Edit headlines, icons, buttons, and cards without touching raw JSON.'|trans('app')
+                            |default('Edit headlines, icons, buttons, and cards without touching raw JSON.') }}
+                    </div>
+                </div>
+                {% if can_edit_plugin and view_mode|default('detail') == 'detail' and record_id|default(0) > 0 %}
+                    <button type="button" class="btn btn-sm btn-primary js-block-studio-save">
+                        <i class="bi bi-check2-circle me-1" aria-hidden="true"></i>
+                        <span>{{ 'Save Block'|trans('app')|default('Save Block') }}</span>
+                    </button>
+                {% endif %}
+            </div>
+            <div class="row g-3">
+                <div class="col-12 col-xl-7">
+                    <div class="card border-secondary-subtle">
+                        <div class="card-body p-3 js-block-studio-fields"></div>
+                    </div>
+                </div>
+                <div class="col-12 col-xl-5">
+                    <div class="card border-secondary-subtle bg-body-tertiary">
+                        <div class="card-header py-2 px-3 small fw-semibold text-uppercase text-secondary">
+                            <i class="bi bi-eye me-1" aria-hidden="true"></i>
+                            {{ 'Live Block Preview'|trans('app')|default('Live Block Preview') }}
+                        </div>
+                        <div class="card-body p-3 js-block-studio-preview"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="extra-small text-secondary mt-2 js-block-studio-status" role="status" aria-live="polite"></div>
+        </section>
+    {% else %}
+        {# System Fixed OR Dynamic Module Plugin Quick Placement & Behavior Card #}
+        <section class="flex-grow-1 overflow-auto p-3 js-cms-plugin-quick-card"
+                 data-editor-mode="{{ editor_mode|e('html_attr') }}"
+                 data-module="{{ module.name|e('html_attr') }}"
+                 data-record-id="{{ record_id|default(0)|e('html_attr') }}"
+                 data-view-mode="{{ view_mode|default('detail')|e('html_attr') }}"
+                 data-tier="{{ active_tier_slug|e('html_attr') }}"
+                 data-base-path="{{ base_path|default('')|e('html_attr') }}"
+                 data-can-edit="{{ can_edit_plugin ? '1' : '0' }}"
+                 data-config-fields="{{ arch.config_fields|default([])|json_encode(15)|e('html_attr') }}"
+                 data-initial-params="{{ plugin_params|json_encode(15)|e('html_attr') }}"
+                 aria-label="{{ 'Plugin Placement & Display Settings'|trans('app')
+                     |default('Plugin Placement & Display Settings') }}">
+            <div class="card border-secondary-subtle mb-3">
+                <div class="card-header bg-body-tertiary py-2 px-3 d-flex align-items-center justify-content-between">
+                    <span class="fw-semibold small">
+                        <i class="{{ arch.icon|default('bi bi-sliders')|e('html_attr') }} text-primary me-1"
+                           aria-hidden="true"></i>
+                        {% if editor_mode == 'system_fixed' %}
+                            {{ 'Built-in System Plugin Controls'|trans('app')
+                                |default('Built-in System Plugin Controls') }}
+                        {% else %}
+                            {{ 'Dynamic Module Plugin Settings'|trans('app')
+                                |default('Dynamic Module Plugin Settings') }}
+                        {% endif %}
+                    </span>
+                    {% if can_edit_plugin and view_mode|default('detail') == 'detail' and record_id|default(0) > 0 %}
+                        <button type="button" class="btn btn-sm btn-primary js-plugin-quick-save">
+                            <i class="bi bi-check2-circle me-1" aria-hidden="true"></i>
+                            <span>{{ 'Save Settings'|trans('app')|default('Save Settings') }}</span>
+                        </button>
+                    {% endif %}
+                </div>
+                <div class="card-body p-3">
+                    <div class="alert alert-info py-2 px-3 small mb-3 d-flex align-items-start gap-2">
+                        <i class="bi bi-info-circle-fill mt-0.5 flex-shrink-0" aria-hidden="true"></i>
+                        <div>
+                            {% if editor_mode == 'system_fixed' %}
+                                {{ 'cms_plugin_system_help'|trans('app')
+                                    |default('Built-in system plugin. Adjust position or visibility below.') }}
+                            {% else %}
+                                {{ 'cms_plugin_dynamic_help'|trans('app')
+                                    |default('Live module plugin. Configure position, variant, and options below.') }}
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <div class="row g-3">
+                        <div class="col-12 col-md-6">
+                            <label class="form-label small fw-semibold" for="pq-position-{{ record_id|default(0) }}">
+                                {{ 'Template Position (TPL)'|trans('field')|default('Template Position') }}
+                            </label>
+                            <input type="text" class="form-control form-control-sm js-pq-field"
+                                   id="pq-position-{{ record_id|default(0) }}"
+                                   data-pq-key="position_code"
+                                   value="{{ record.position_code|default('')|e('html_attr') }}"
+                                   {% if not can_edit_plugin %}disabled{% endif %}>
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label small fw-semibold" for="pq-variant-{{ record_id|default(0) }}">
+                                {{ 'Display Variant'|trans('field')|default('Display Variant') }}
+                            </label>
+                            <select class="form-select form-select-sm js-pq-field"
+                                    id="pq-variant-{{ record_id|default(0) }}"
+                                    data-pq-key="display_variant"
+                                    {% if not can_edit_plugin %}disabled{% endif %}>
+                                {% set cur_var = record.display_variant|default('default') %}
+                                {% for v in arch.supported_variants|default(['default']) %}
+                                    <option value="{{ v|e('html_attr') }}" {{ cur_var == v ? 'selected' : '' }}>
+                                        {{ v|e('html') }}
+                                    </option>
+                                {% endfor %}
+                                {% if cur_var not in arch.supported_variants|default(['default']) %}
+                                    <option value="{{ cur_var|e('html_attr') }}" selected>
+                                        {{ cur_var|e('html') }}
+                                    </option>
+                                {% endif %}
+                            </select>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <label class="form-label small fw-semibold" for="pq-access-{{ record_id|default(0) }}">
+                                {{ 'Visibility Access'|trans('field')|default('Visibility Access') }}
+                            </label>
+                            {% set cur_acc = record.view_access|default('guest') %}
+                            <select class="form-select form-select-sm js-pq-field"
+                                    id="pq-access-{{ record_id|default(0) }}"
+                                    data-pq-key="view_access"
+                                    {% if not can_edit_plugin %}disabled{% endif %}>
+                                {% for acc in ['guest', 'public', 'guest_only', 'authenticated', 'b2b_only', 'admin'] %}
+                                    <option value="{{ acc }}" {{ cur_acc == acc ? 'selected' : '' }}>
+                                        {{ acc|e('html') }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <label class="form-label small fw-semibold" for="pq-order-{{ record_id|default(0) }}">
+                                {{ 'Sort Order'|trans('field')|default('Sort Order') }}
+                            </label>
+                            <input type="number" class="form-control form-control-sm js-pq-field"
+                                   id="pq-order-{{ record_id|default(0) }}"
+                                   data-pq-key="sort_order"
+                                   value="{{ record.sort_order|default(1)|e('html_attr') }}"
+                                   {% if not can_edit_plugin %}disabled{% endif %}>
+                        </div>
+                        <div class="col-12 col-md-4 d-flex align-items-end gap-3 pb-1">
+                            <label class="form-check form-switch mb-0">
+                                <input type="checkbox" class="form-check-input js-pq-field"
+                                       data-pq-key="is_active"
+                                       {{ record.is_active|default(1) == 1 ? 'checked' : '' }}
+                                       {% if not can_edit_plugin %}disabled{% endif %}>
+                                <span class="form-check-label small fw-semibold">
+                                    {{ 'Active'|trans('field')|default('Active') }}
+                                </span>
+                            </label>
+                            <label class="form-check form-switch mb-0">
+                                <input type="checkbox" class="form-check-input js-pq-field"
+                                       data-pq-key="show_title"
+                                       {{ record.show_title|default(0) == 1 ? 'checked' : '' }}
+                                       {% if not can_edit_plugin %}disabled{% endif %}>
+                                <span class="form-check-label small fw-semibold">
+                                    {{ 'Show Title'|trans('field')|default('Show Title') }}
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+
+                    {% if arch.config_fields|default([]) is not empty %}
+                        <hr class="my-3">
+                        <div class="row g-2 js-plugin-dynamic-params"></div>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="extra-small text-secondary js-plugin-quick-status" role="status" aria-live="polite"></div>
+        </section>
+    {% endif %}
+</div>

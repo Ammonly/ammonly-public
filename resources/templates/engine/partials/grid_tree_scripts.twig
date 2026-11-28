@@ -1,0 +1,12 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/grid_tree_scripts.twig
+  @description Module-specific Configuration / Tree view scripts loaded from ModuleMetadata::assets.
+  @var ModuleMetadata module Current module metadata.
+#}
+{% if module.hasTree %}
+    {% for js_path in module.getAssetList('tree_scripts') %}
+<script {{ csp_script_attr() }} src="{{ asset(js_path) }}" defer></script>
+    {% endfor %}
+{% endif %}

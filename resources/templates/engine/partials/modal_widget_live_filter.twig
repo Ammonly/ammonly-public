@@ -1,0 +1,103 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/modal_widget_live_filter.twig
+  @description Full-width (.modal-xxl) live DataGrid column-filter configurator for analytical and list widgets.
+#}
+<div class="modal modal-blur fade"
+     id="modal-widget-live-filter"
+     tabindex="-1"
+     aria-labelledby="modal-widget-live-filter-title"
+     aria-hidden="true">
+    <div class="modal-dialog modal-xxl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content shadow-lg border-secondary-subtle">
+            <div class="modal-header border-bottom py-2.5 px-4 bg-body-tertiary">
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                    <span class="avatar avatar-sm bg-primary-subtle text-primary-emphasis rounded-2 flex-shrink-0">
+                        <i class="bi bi-sliders fs-4" aria-hidden="true"></i>
+                    </span>
+                    <div class="min-w-0">
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <h5 class="modal-title fw-semibold m-0 text-truncate"
+                                id="modal-widget-live-filter-title">
+                                {{ 'configure_widget_filters'|trans('action')
+                                    |default('Configure Live Widget Filters') }}
+                            </h5>
+                            <span class="badge bg-secondary-subtle text-secondary-emphasis border
+                                         border-secondary-subtle"
+                                  id="widget-live-filter-module-badge"></span>
+                            <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle"
+                                  id="widget-live-filter-total-badge">0</span>
+                        </div>
+                        <div class="text-body-secondary small">
+                            {{ 'widget_live_filter_hint'|trans('app')|default(
+                                'Filter live module records below using column inputs or @tokens and apply to widget.'
+                            ) }}
+                        </div>
+                    </div>
+                </div>
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="{{ 'close'|trans('action')|default('Close') }}"></button>
+            </div>
+
+            <div class="modal-body p-0 d-flex flex-column">
+                <div class="px-4 py-2 border-bottom bg-body d-flex align-items-center justify-content-between
+                            flex-wrap gap-2">
+                    <div class="d-flex align-items-center flex-wrap gap-1">
+                        <span class="text-body-secondary small fw-medium me-1">
+                            {{ 'quick_tokens'|trans('app')|default('Tokens:') }}
+                        </span>
+                        {% set token_chips = [
+                            '@today', '@yesterday', '@this_week', '@last_7_days',
+                            '@last_30_days', '@this_month', '@current_user', '@null', '@not_null'
+                        ] %}
+                        {% for chip in token_chips %}
+                            <button type="button"
+                                    class="btn btn-sm btn-ghost-secondary py-0.5 px-2 font-monospace fs-xs
+                                           btn-widget-live-token"
+                                    data-token="{{ chip }}">
+                                {{ chip }}
+                            </button>
+                        {% endfor %}
+                    </div>
+                    <button type="button"
+                            class="btn btn-sm btn-outline-secondary py-0.5 px-2"
+                            id="btn-clear-widget-live-filters">
+                        <i class="bi bi-x-circle me-1" aria-hidden="true"></i>
+                        {{ 'clear_filters'|trans('action')|default('Clear Filters') }}
+                    </button>
+                </div>
+
+                <div class="table-responsive flex-grow-1" id="widget-live-filter-table-wrapper">
+                    <table class="table table-sm table-vcenter table-hover card-table mb-0"
+                           id="widget-live-filter-table"
+                           aria-label="{{ 'live_filter_preview'|trans('app')|default('Live filter preview') }}">
+                        <thead id="widget-live-filter-thead"></thead>
+                        <tbody id="widget-live-filter-tbody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="modal-footer py-2 px-4 bg-body-tertiary d-flex justify-content-between align-items-center">
+                <a href="{{ base_path|default('') }}/dashboard"
+                   data-action="open-widget-filtered-list"
+                   class="btn btn-sm btn-ghost-primary d-none"
+                   id="btn-widget-live-open-full-list">
+                    <i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>
+                    {{ 'open_filtered_list'|trans('action')|default('Open full list') }}
+                </a>
+                <div class="d-flex align-items-center gap-2 ms-auto">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">
+                        {{ 'cancel'|trans('action')|default('Cancel') }}
+                    </button>
+                    <button type="button" class="btn btn-primary btn-sm" id="btn-apply-widget-live-filters">
+                        <i class="bi bi-check2-circle me-1" aria-hidden="true"></i>
+                        {{ 'apply_to_widget'|trans('action')|default('Apply to Widget') }}
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

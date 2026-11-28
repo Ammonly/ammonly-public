@@ -1,0 +1,316 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/currencies/index.twig
+  @description Dynamic Currencies Management view with live NBP exchange rates sync and rate history.
+#}
+{% extends "layouts/admin_main.twig" %}
+
+{% block workspace_breadcrumbs %}{% endblock %}
+
+{% block content %}
+<section class="w-100 p-0 m-0 engine-module-section"
+         data-module-name="currencies"
+         aria-labelledby="page-title-currencies">
+
+    {# 1. Breadcrumbs Bar (Top of the page - matching standard CRUD) #}
+    <div class="engine-breadcrumbs-bar d-flex align-items-center justify-content-between w-100">
+        <div class="d-flex align-items-center flex-wrap gap-2">
+            <nav aria-label="{{ 'breadcrumb'|trans('app')|default('Navigation') }}"
+                 class="d-inline-flex align-items-center">
+                <ol class="breadcrumb m-0 p-0 d-inline-flex align-items-center small gap-1">
+                    <li class="breadcrumb-item d-inline-flex align-items-center">
+                        <a href="{{ base_path|default('') }}/dashboard"
+                           class="text-secondary text-decoration-none d-inline-flex align-items-center gap-1"
+                           title="{{ 'home'|trans('app')|default('Home') }}">
+                            <i class="bi bi-house-door" aria-hidden="true"></i>
+                            <span class="visually-hidden">{{ 'home'|trans('app')|default('Home') }}</span>
+                        </a>
+                    </li>
+                    <li class="breadcrumb-item d-inline-flex align-items-center">
+                        <span class="text-secondary">{{ 'settings'|trans('app')|default('Settings') }}</span>
+                    </li>
+                    <li class="breadcrumb-item active d-inline-flex align-items-center fw-semibold text-body"
+                        aria-current="page">
+                        <i class="bi bi-currency-exchange me-1 text-primary" aria-hidden="true"></i>
+                        <span id="page-title-currencies">
+                            {{ 'Currencies'|trans('menu')|default('Currencies') }}
+                        </span>
+                    </li>
+                </ol>
+            </nav>
+        </div>
+
+        {# Action Buttons on Right #}
+        <div class="d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-outline-primary"
+                    data-bs-toggle="modal" data-bs-target="#modal-add-currency">
+                <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>
+                {{ 'Add currency'|trans }}
+            </button>
+            <button type="button" class="btn btn-sm btn-primary"
+                    id="btn-sync-nbp-rates"
+                    hx-post="{{ base_path|default('') }}/api/v1/currencies/sync-nbp"
+                    hx-target="#sync-status-alert"
+                    hx-swap="innerHTML">
+                <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>
+                {{ 'Fetch current NBP rates'|trans }}
+            </button>
+        </div>
+    </div>
+
+    <div id="sync-status-alert"></div>
+
+    <div class="card mb-3 bg-body-tertiary border-secondary-subtle">
+        <div class="card-body py-2 px-3">
+            <div class="row align-items-center">
+                <div class="col-auto">
+                    <span class="avatar avatar-sm bg-primary-subtle text-primary-emphasis rounded">
+                        <i class="bi bi-bank fs-3" aria-hidden="true"></i>
+                    </span>
+                </div>
+                <div class="col">
+                    <div class="fw-semibold">{{ 'National Bank of Poland'|trans }} &bull; {{ 'Table A'|trans }}</div>
+                    <div class="text-secondary small">
+                        {{ 'Table No.:'|trans }}
+                        <span class="badge bg-secondary-subtle text-secondary-emphasis font-monospace">
+                            {{ nbp_table_no }}
+                        </span>
+                        &bull; {{ 'Publication date:'|trans }}
+                        <span class="fw-bold font-monospace">{{ effective_date }}</span>
+                        &bull; {{ 'Base currency:'|trans }} <span class="badge bg-success-subtle text-success-emphasis">
+                        {{ 'PLN'|trans }}</span>
+                    </div>
+                </div>
+                <div class="col-auto">
+                    <span class="badge bg-success-lt text-success px-2.5 py-1.5 border border-success-subtle
+                                 fw-semibold d-inline-flex align-items-center">
+                        <i class="bi bi-check-circle me-1" aria-hidden="true"></i>
+                        {{ 'Integration active'|trans }}
+                    </span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card w-100">
+        <div class="card-header border-bottom-0 pb-0">
+            <ul class="nav nav-tabs card-header-tabs" data-bs-toggle="tabs" role="tablist">
+                <li class="nav-item" role="presentation">
+                    <a href="#tab-currencies-list" class="nav-link active" data-bs-toggle="tab"
+                       aria-selected="true" role="tab">
+                        <i class="bi bi-list-check me-1" aria-hidden="true"></i>
+                        {{ 'Supported currencies'|trans }} ({{ currencies|length }})
+                    </a>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <a href="#tab-rates-history" class="nav-link" data-bs-toggle="tab"
+                       aria-selected="false" role="tab" tabindex="-1">
+                        <i class="bi bi-clock-history me-1" aria-hidden="true"></i>
+                        {{ 'NBP Exchange Rate History'|trans }} ({{ rate_history|length }})
+                    </a>
+                </li>
+            </ul>
+        </div>
+        <div class="tab-content">
+            <div class="tab-pane active show" id="tab-currencies-list" role="tabpanel">
+                <div class="table-responsive">
+                    <table class="table table-vcenter card-table table-striped">
+                        <thead>
+                            <tr>
+                                <th class="w-1">#</th>
+                                <th>{{ 'Code'|trans }}</th>
+                                <th>{{ 'Currency name'|trans }}</th>
+                                <th class="text-center w-10">{{ 'Symbol'|trans }}</th>
+                                <th class="text-end w-15">{{ 'Mid rate (NBP)'|trans }}</th>
+                                <th>{{ 'NBP Table'|trans }}</th>
+                                <th>{{ 'Rate date'|trans }}</th>
+                                <th class="text-center w-10">{{ 'Status'|trans }}</th>
+                                <th class="text-end w-10">{{ 'Actions'|trans }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% set currencyCsrfToken = csrf_token() %}
+                            {% for currency in currencies %}
+                                <tr>
+                                    <td class="text-secondary font-monospace small">{{ loop.index }}</td>
+                                    <td>
+                                        <span class="badge bg-blue-lt font-monospace fs-5 px-2 py-1">
+                                            {{ currency.code }}
+                                        </span>
+                                        {% if currency.isBase %}
+                                            <span class="badge bg-success-lt ms-1">{{ 'Base'|trans }}</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="fw-semibold">{{ currency.name }}</td>
+                                    <td class="text-center font-monospace fs-4 fw-bold text-secondary">
+                                        {{ currency.symbol }}
+                                    </td>
+                                    <td class="text-end font-monospace fw-bold">
+                                        {% if currency.isBase %}
+                                            <span class="text-secondary">1.000000</span>
+                                        {% else %}
+                                            <span class="text-primary">
+                                                {{ currency.exchangeRate|number_format(4, '.', ' ') }}
+                                            </span>
+                                            <span class="text-secondary small">PLN</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="font-monospace text-secondary small">
+                                        {{ currency.nbpTableNo|default('-') }}
+                                    </td>
+                                    <td class="font-monospace text-secondary small">
+                                        {{ currency.effectiveDate|default('-') }}
+                                    </td>
+                                    <td class="text-center">
+                                        {% if currency.isActive %}
+                                            <span class="badge bg-success-lt text-success">{{ 'Active'|trans }}</span>
+                                        {% else %}
+                                            <span class="badge bg-secondary-lt text-secondary">
+                                                {{ 'Inactive'|trans }}
+                                            </span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-end">
+                                        {% if not currency.isBase %}
+                                            <form method="POST"
+                                                  action="{{ base_path|default('') }}/settings/currencies/delete"
+                                                  class="d-inline">
+                                                <input type="hidden" name="_csrf" value="{{ currencyCsrfToken }}">
+                                                <input type="hidden" name="id" value="{{ currency.id }}">
+                                                <button type="submit" class="btn btn-sm btn-outline-danger"
+                                                        title="{{ 'Delete currency'|trans }}"
+                                                        aria-label="{{ 'Delete currency'|trans }}"
+                                                        data-confirm="
+                                                        {{ 'Delete currency'|trans }} {{ currency.code }}?">
+                                                    <i class="bi bi-trash" aria-hidden="true"></i>
+                                                </button>
+                                            </form>
+                                        {% else %}
+                                            <span class="text-secondary small fst-italic">{{ 'Base'|trans }}</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% else %}
+                                <tr>
+                                    <td colspan="9" class="text-center py-4 text-secondary">
+                                        {{ 'No currencies defined in the system.'|trans }}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="tab-pane" id="tab-rates-history" role="tabpanel">
+                <div class="table-responsive">
+                    <table class="table table-vcenter card-table table-striped">
+                        <thead>
+                            <tr>
+                                <th class="w-1">#</th>
+                                <th>{{ 'Publication date'|trans }}</th>
+                                <th>{{ 'NBP Table'|trans }}</th>
+                                <th>{{ 'Currency'|trans }}</th>
+                                <th class="text-end">{{ 'Mid rate'|trans }}</th>
+                                <th>{{ 'Source'|trans }}</th>
+                                <th>{{ 'Recorded at'|trans }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for h in rate_history %}
+                                <tr>
+                                    <td class="text-secondary font-monospace small">{{ loop.index }}</td>
+                                    <td class="font-monospace fw-bold">{{ h.effective_date }}</td>
+                                    <td class="font-monospace text-secondary small">{{ h.nbp_table_no }}</td>
+                                    <td>
+                                        <span class="badge bg-blue-lt font-monospace px-2 py-1">
+                                            {{ h.currency_code }}
+                                        </span>
+                                    </td>
+                                    <td class="text-end font-monospace fw-bold text-primary">
+                                        {{ h.exchange_rate|number_format(4, '.', ' ') }}
+                                        <span class="text-secondary small">PLN</span>
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-secondary-subtle text-secondary-emphasis">
+                                            {{ h.source }}
+                                        </span>
+                                    </td>
+                                    <td class="font-monospace text-secondary small">{{ h.created_at }}</td>
+                                </tr>
+                            {% else %}
+                                <tr>
+                                    <td colspan="7" class="text-center py-4 text-secondary">
+                                        {{ 'No saved NBP exchange rate history. Fetch rates to save.'|trans }}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+{# Modal: Add currency #}
+<div class="modal fade" id="modal-add-currency" tabindex="-1" aria-labelledby="modal-add-currency-title"
+     aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form method="POST" action="{{ base_path|default('') }}/settings/currencies/add">
+                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="modal-add-currency-title">
+                        <i class="bi bi-plus-circle me-1 text-primary" aria-hidden="true"></i>
+                        {{ 'Add new currency'|trans }}
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="
+                    {{ 'Close'|trans }}"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label required">{{ 'Currency code (ISO 4217, 3 letters)'|trans }}</label>
+                        <input type="text" name="code" class="form-control font-monospace text-uppercase"
+                               placeholder="{{ 'e.g. CHF, JPY, CZK, GBP'|trans }}" maxlength="3" required
+                               pattern="^[A-Za-z]{3}$">
+                        <div class="form-hint">{{ 'Standard 3-letter ISO currency code.'|trans }}</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label required">{{ 'Currency name'|trans }}</label>
+                        <input type="text" name="name" class="form-control"
+                               placeholder="{{ 'e.g. Swiss Franc'|trans }}" required>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label">{{ 'Currency symbol'|trans }}</label>
+                            <input type="text" name="symbol" class="form-control font-monospace"
+                                   placeholder="{{ 'e.g. Fr., ¥, Kč'|trans }}" maxlength="8">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label">{{ 'Initial rate (PLN)'|trans }}</label>
+                            <input type="number" name="exchange_rate" class="form-control font-monospace"
+                                   placeholder="1.0000" step="0.0001" min="0.0001" value="1.0000">
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" name="is_active" value="1" checked>
+                            <span class="form-check-label">{{ 'Currency active in system'|trans }}</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                        {{ 'Cancel'|trans }}
+                    </button>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-check-lg me-1" aria-hidden="true"></i>
+                        {{ 'Save currency'|trans }}
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

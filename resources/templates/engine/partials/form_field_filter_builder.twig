@@ -1,0 +1,73 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/form_field_filter_builder.twig
+  @description Visual Filter Builder widgets (visible_fields, conditions, default_sort).
+#}
+{% if field.uitypeName == 'fields_selector' or field.fieldKey == 'visible_fields' %}
+    {% include 'uitypes/form/fields_selector.twig' %}
+
+{% elseif field.fieldKey == 'conditions' %}
+    {% set initial_conds_val = (record[field.fieldKey] is defined
+        ? (record[field.fieldKey] is iterable
+            ? record[field.fieldKey]|json_encode(15)
+            : record[field.fieldKey])
+        : '[]') %}
+    <div class="filter-conditions-builder-widget w-100"
+         id="filter-conditions-widget"
+         data-initial-val="{{ initial_conds_val|e('html_attr') }}"
+         data-readonly="{{ is_readonly_mode ? '1' : '0' }}">
+        <input type="hidden"
+               id="field-{{ field.fieldKey|e('html_attr') }}"
+               name="{{ field.fieldKey|e('html_attr') }}"
+               value="{{ initial_conds_val|e('html_attr') }}"
+               {% if is_readonly_mode %}disabled{% endif %}>
+        {% if is_readonly_mode %}
+            <div class="p-2 bg-body-tertiary rounded border w-100">
+                {% set raw_conds = record[field.fieldKey] %}
+                {% set parsed_conds = raw_conds is iterable
+                    ? raw_conds
+                    : (raw_conds|default('[]')|json_decode|default([])) %}
+                {% if parsed_conds is iterable and parsed_conds|length > 0 %}
+                    <div class="d-flex flex-column gap-1.5">
+                        {% for cond in parsed_conds %}
+                            <div class="d-flex align-items-center gap-2 p-1.5 bg-body
+                                        rounded border border-secondary-subtle">
+                                <span class="badge bg-secondary-subtle text-secondary-emphasis font-monospace">
+                                    {{ loop.index }}
+                                </span>
+                                <span class="fw-medium font-monospace text-body">
+                                    {{ cond.field|default('?') }}
+                                </span>
+                                <span class="badge bg-info-subtle text-info-emphasis font-monospace">
+                                    {{ cond.operator|default('equals') }}
+                                </span>
+                                {% if (cond.value ?? '') != '' %}
+                                    <span class="badge bg-body-tertiary text-body border font-monospace">
+                                        {{ cond.value }}
+                                    </span>
+                                {% endif %}
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <span class="text-secondary small fst-italic">
+                        {{ 'no_conditions_defined'|trans('app')
+                            |default('None dodatkowych conditions (all records)') }}
+                    </span>
+                {% endif %}
+            </div>
+        {% else %}
+            <div id="filter-conditions-container" class="mb-2"></div>
+            <button type="button"
+                    class="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-1"
+                    id="btn-add-condition-row">
+                <i class="bi bi-plus-lg"></i>
+                <span>{{ 'add_condition'|trans('action')|default('Add warunek') }}</span>
+            </button>
+        {% endif %}
+    </div>
+
+{% elseif field.fieldKey == 'default_sort' or field.uitypeName == 'field_sort_selector' %}
+    {% include 'uitypes/form/field_sort_selector.twig' %}
+{% endif %}

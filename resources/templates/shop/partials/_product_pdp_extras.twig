@@ -1,0 +1,343 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/_product_pdp_extras.twig
+  @description PDP v2 modular blocks: Stock & Delivery ETA strip + Out-of-Stock Alert (`buybox`),
+               Trust list (`reassurance`), Collapsible B2B `<details>` (`b2b_modules`),
+               Frequently Bought Together (`fbt`), Recently Viewed carousel & Multi-Image Lightbox (`footer`).
+#}
+{% import 'shop/macros/ui.twig' as ui %}
+{% set shop_base = base_path|default('/shop') %}
+{% set pdp_curr = product.currency|default(base_currency|default(storefront_config.currency|default('PLN'))) %}
+
+{% if mode|default('buybox') == 'buybox' %}
+    {% set eff_avail_box = eff_avail is defined ? eff_avail : product.isAvailableForSale() %}
+    {% set pdp_low_cnt = low_stock_count|default(null) %}
+    {% set pdp_cutoff = storefront_config.shipping_cutoff|default(null) %}
+
+    <div class="pdp-eta-strip" data-shipping-cutoff-banner="1">
+        <span id="pdp-stock-badge"
+              data-lbl-avail="{{ 'available_label'|trans('shop')|default('Available')|e('html_attr') }}"
+              data-lbl-unavail="{{ 'unavailable_label'|trans('shop')|default('Unavailable')|e('html_attr') }}"
+              data-lbl-low="{{ 'pdp_only_x_left'|trans('shop', {'count': '__COUNT__'})|e('html_attr') }}">
+            {% if not eff_avail_box %}
+                {{ ui.badge('neutral', 'unavailable_label'|trans('shop')|default('Unavailable'), {
+                    'icon': 'x-circle'
+                }) }}
+            {% elseif pdp_low_cnt %}
+                {{ ui.badge('low-stock', 'pdp_only_x_left'|trans('shop', {'count': pdp_low_cnt}), {
+                    'icon': 'exclamation-triangle'
+                }) }}
+            {% else %}
+                {{ ui.badge('featured', 'available_label'|trans('shop')|default('Available'), {
+                    'icon': 'check2-circle'
+                }) }}
+            {% endif %}
+        </span>
+
+        {% if product.isAvailableForSale() and pdp_cutoff %}
+            <span class="d-inline-flex align-items-center gap-1 small">
+                <i class="bi bi-clock-history" aria-hidden="true"></i>
+                {% if pdp_cutoff.same_day_eligible %}
+                    <span>
+                        {{ 'cutoff_same_day_msg'|trans('shop', {
+                            'hours': pdp_cutoff.remaining_hours,
+                            'minutes': pdp_cutoff.remaining_minutes
+                        })|default(
+                            'Order within ' ~ pdp_cutoff.remaining_hours ~ 'h '
+                            ~ pdp_cutoff.remaining_minutes ~ 'm for same-day dispatch'
+                        ) }}
+                    </span>
+                {% else %}
+                    {% set day_key = 'cutoff_day_' ~ pdp_cutoff.next_dispatch_day %}
+                    {% set day_lbl = day_key|trans('shop')|default(pdp_cutoff.next_dispatch_day) %}
+                    <span>
+                        {{ 'cutoff_next_day_msg'|trans('shop', {'day': day_lbl})|default(
+                            'Next courier dispatch: ' ~ day_lbl
+                        ) }}
+                    </span>
+                {% endif %}
+            </span>
+        {% endif %}
+    </div>
+
+    {% if not product.isAvailableForSale() or product.hasVariants %}
+        <div id="notify-available"
+             class="pdp-price-panel mb-3 {{ eff_avail_box ? 'd-none' : '' }}">
+            <div class="small fw-bold mb-2">
+                <i class="bi bi-bell me-1" aria-hidden="true"></i>
+                <span>{{ 'notify_when_available'|trans('shop')|default('Notify me when available') }}</span>
+            </div>
+            <div class="d-flex flex-wrap gap-2" data-stock-alert-box="{{ product.id }}"
+                 data-invalid-email-msg="{{ 'pdp_stock_alert_invalid_email'|trans('shop')|e('html_attr') }}"
+                 data-saved-msg="{{ 'pdp_stock_alert_saved'|trans('shop')|e('html_attr') }}">
+                <input type="email" class="form-control shop-input flex-grow-1"
+                       id="pdp-stock-alert-email" required autocomplete="email"
+                       aria-label="{{ 'email_label'|trans('shop')|default('Email') }}"
+                       aria-describedby="pdp-stock-alert-feedback"
+                       placeholder="{{ 'tracking_email_placeholder'|trans('shop')|default('name@example.com') }}">
+                {{ ui.button('notify_short_btn'|trans('shop')|default('Notify'), {
+                    'variant': 'primary', 'size': 'sm', 'id': 'pdp-stock-alert-btn'
+                }) }}
+            </div>
+            <div id="pdp-stock-alert-feedback" class="extra-small mt-2 d-none" role="status" aria-live="polite"></div>
+        </div>
+    {% endif %}
+
+{% elseif mode == 'reassurance' %}
+    {% set free_min = storefront_config.free_shipping_threshold|default(0) %}
+    {% set ret_days = storefront_config.return_window_days|default(14) %}
+    <ul class="pdp-trust-list">
+        {% if free_min > 0 %}
+            <li>
+                <i class="bi bi-truck" aria-hidden="true"></i>
+                <span>
+                    {{ 'free_shipping_min_dynamic'|trans('shop', {
+                        'amount': free_min|number_format(0, ',', ' '),
+                        'currency': pdp_curr
+                    })|default('Free shipping from ' ~ free_min ~ ' ' ~ pdp_curr) }}
+                </span>
+            </li>
+        {% endif %}
+        <li>
+            <i class="bi bi-arrow-return-left" aria-hidden="true"></i>
+            <span>{{ 'pdp_trust_returns'|trans('shop', {'days': ret_days}) }}</span>
+        </li>
+        <li>
+            <i class="bi bi-receipt-cutoff" aria-hidden="true"></i>
+            <span>{{ 'company_purchase_vat'|trans('shop')|default('Business purchase with VAT invoice') }}</span>
+        </li>
+        <li>
+            <i class="bi bi-shield-check" aria-hidden="true"></i>
+            <span>{{ 'official_guarantee'|trans('shop')|default('Official manufacturer warranty') }}</span>
+        </li>
+    </ul>
+
+{% elseif mode == 'b2b_modules' %}
+    {% set has_vol = volume_tiers|default([]) is not empty %}
+    {% set has_cpq = cpq_fields|default([]) is not empty %}
+    {% set has_bnd = bundle_services|default([]) is not empty %}
+    {% if has_vol or has_cpq or has_bnd %}
+        <div class="pdp-b2b-stack">
+            {% if has_vol %}
+                <details class="pdp-b2b-details">
+                    <summary class="pdp-b2b-details__summary">
+                        <span>
+                            <i class="bi bi-layers-half me-2" aria-hidden="true"></i>
+                            {{- 'pdp_b2b_volume_summary'|trans('shop')|default('Volume & B2B pricing tiers') -}}
+                        </span>
+                        <i class="bi bi-chevron-down pdp-b2b-details__chevron" aria-hidden="true"></i>
+                    </summary>
+                    <div class="pdp-b2b-details__body">
+                        <div class="d-flex flex-wrap gap-2">
+                            {% for tier in volume_tiers %}
+                                <span class="shop-badge shop-badge--neutral tabular-nums">
+                                    <strong>{{ tier.min_quantity }}+ {{ product.unit|e('html') }}:</strong>
+                                    <span>{{ tier.unit_price_gross|user_number(2) }} {{ pdp_curr }}</span>
+                                </span>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </details>
+            {% endif %}
+
+            {% if has_cpq %}
+                {% set cpq_has_req = false %}
+                {% for fld in cpq_fields %}{% if fld.required %}{% set cpq_has_req = true %}{% endif %}{% endfor %}
+                <details class="pdp-b2b-details" {% if cpq_has_req %}open{% endif %} data-cpq-customizer="1">
+                    <summary class="pdp-b2b-details__summary">
+                        <span>
+                            <i class="bi bi-rulers me-2" aria-hidden="true"></i>
+                            {{- 'pdp_b2b_cpq_summary'|trans('shop')|default('Custom configuration (CPQ)') -}}
+                        </span>
+                        <i class="bi bi-chevron-down pdp-b2b-details__chevron" aria-hidden="true"></i>
+                    </summary>
+                    <div class="pdp-b2b-details__body">
+                        {% for fld in cpq_fields %}
+                            <div class="mb-2">
+                                <label class="form-label extra-small fw-semibold mb-1"
+                                       for="cpq-field-{{ fld.code|e('html_attr') }}">
+                                    {{ fld.label|e('html') }}
+                                    {% if fld.required %}<span class="text-danger">*</span>{% endif %}
+                                </label>
+                                {% if fld.type == 'file' %}
+                                    <input type="file" id="cpq-field-{{ fld.code|e('html_attr') }}"
+                                           class="form-control form-control-sm shop-input"
+                                           accept=".pdf,.png,.jpg,.jpeg,.webp,.dxf"
+                                           data-cpq-file-input="{{ fld.code|e('html_attr') }}">
+                                    <input type="hidden" form="pdp-add-form"
+                                           name="cpq_options[{{ fld.code|e('html_attr') }}]"
+                                           id="cpq-hash-{{ fld.code|e('html_attr') }}">
+                                    <div class="extra-small shop-text-muted mt-1 d-none"
+                                         id="cpq-status-{{ fld.code|e('html_attr') }}" aria-live="polite"></div>
+                                {% else %}
+                                    <input type="{{ fld.type == 'number' ? 'number' : 'text' }}"
+                                           id="cpq-field-{{ fld.code|e('html_attr') }}"
+                                           form="pdp-add-form"
+                                           name="cpq_options[{{ fld.code|e('html_attr') }}]"
+                                           {% if fld.required %}required{% endif %}
+                                           class="form-control form-control-sm shop-input">
+                                {% endif %}
+                            </div>
+                        {% endfor %}
+                    </div>
+                </details>
+            {% endif %}
+
+            {% if has_bnd %}
+                <details class="pdp-b2b-details">
+                    <summary class="pdp-b2b-details__summary">
+                        <span>
+                            <i class="bi bi-tools me-2" aria-hidden="true"></i>
+                            {{- 'pdp_b2b_bundles_summary'|trans('shop')|default(
+                                'Implementation & SLA service bundles'
+                            ) -}}
+                        </span>
+                        <i class="bi bi-chevron-down pdp-b2b-details__chevron" aria-hidden="true"></i>
+                    </summary>
+                    <div class="pdp-b2b-details__body">
+                        {% for bsrv in bundle_services %}
+                            {% set bsrv_curr = bsrv.currency|default(pdp_curr) %}
+                            <div class="pdp-bundle-item">
+                                <a href="{{ (shop_base ~ '/service/' ~ bsrv.slug|e('url'))|e('html_attr') }}"
+                                   class="pdp-bundle-item__title">
+                                    {{ bsrv.serviceName|e('html') }}
+                                </a>
+                                <div class="pdp-bundle-item__actions">
+                                    <span class="extra-small fw-bold tabular-nums">
+                                        +{{ bsrv.salesPriceGross|user_number(2) }} {{ bsrv_curr }}
+                                    </span>
+                                    <form action="{{ (shop_base ~ '/cart/add')|e('html_attr') }}" method="POST"
+                                          hx-post="{{ (shop_base ~ '/cart/add')|e('html_attr') }}"
+                                          hx-swap="none" class="m-0">
+                                        {{ csrf_field() }}
+                                        <input type="hidden" name="item_type" value="service">
+                                        <input type="hidden" name="service_id" value="{{ bsrv.id }}">
+                                        <input type="hidden" name="quantity" value="1">
+                                        {{ ui.button('add_to_cart_btn'|trans('shop')|default('Add'), {
+                                            'variant': 'secondary', 'size': 'sm', 'type': 'submit', 'icon': 'plus'
+                                        }) }}
+                                    </form>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                </details>
+            {% endif %}
+        </div>
+    {% endif %}
+
+{% elseif mode == 'fbt' %}
+    {% if bundle_services|default([]) is not empty %}
+        <section class="shop-card pdp-fbt-section">
+            {{ ui.section_head({
+                'eyebrow': 'pdp_fbt_eyebrow'|trans('shop')|default('Recommended add-ons'),
+                'title': 'pdp_fbt_heading'|trans('shop')|default('Frequently bought together')
+            }) }}
+            <div class="pdp-fbt-grid">
+                {% for bsrv in bundle_services %}
+                    {% set bsrv_curr = bsrv.currency|default(pdp_curr) %}
+                    <div class="pdp-review-card d-flex flex-column justify-content-between gap-3">
+                        <div>
+                            <div class="d-flex align-items-center gap-2 mb-2">
+                                <span class="shop-service-icon" aria-hidden="true">
+                                    <i class="bi bi-tools"></i>
+                                </span>
+                                <a href="{{ (shop_base ~ '/service/' ~ bsrv.slug|e('url'))|e('html_attr') }}"
+                                   class="pdp-bundle-item__title">
+                                    {{ bsrv.serviceName|e('html') }}
+                                </a>
+                            </div>
+                            {% if bsrv.shortDescription %}
+                                <p class="extra-small shop-text-muted mb-0">{{ bsrv.shortDescription|e('html') }}</p>
+                            {% endif %}
+                        </div>
+                        <div class="d-flex align-items-center justify-content-between gap-2 pt-2 border-top">
+                            <span class="fw-bold tabular-nums">
+                                +{{ bsrv.salesPriceGross|user_number(2) }} {{ bsrv_curr }}
+                            </span>
+                            <form action="{{ (shop_base ~ '/cart/add')|e('html_attr') }}" method="POST"
+                                  hx-post="{{ (shop_base ~ '/cart/add')|e('html_attr') }}"
+                                  hx-swap="none" class="m-0">
+                                {{ csrf_field() }}
+                                <input type="hidden" name="item_type" value="service">
+                                <input type="hidden" name="service_id" value="{{ bsrv.id }}">
+                                <input type="hidden" name="quantity" value="1">
+                                {{ ui.button('add_to_cart_btn'|trans('shop')|default('Add'), {
+                                    'variant': 'secondary', 'size': 'sm', 'type': 'submit', 'icon': 'cart-plus'
+                                }) }}
+                            </form>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        </section>
+    {% endif %}
+
+{% elseif mode == 'footer' %}
+    {% if recently_viewed|default([]) is not empty %}
+        <section class="mt-5 pt-2">
+            {{ ui.section_head({
+                'title': 'recently_viewed_heading'|trans('shop')|default('Recently Viewed Products')
+            }) }}
+            <div class="shop-scroller" data-shop-scroller="1">
+                <button type="button" class="shop-scroller__btn shop-scroller__btn--prev"
+                        data-scroller-prev="1"
+                        aria-label="{{ 'pdp_carousel_prev'|trans('shop')|default('Scroll left') }}"
+                        title="{{ 'pdp_carousel_prev'|trans('shop')|default('Scroll left') }}">
+                    <i class="bi bi-chevron-left" aria-hidden="true"></i>
+                </button>
+                <div class="shop-scroller__track" data-scroller-track="1">
+                    {% for rv in recently_viewed %}
+                        {% include shop_theme_template('partials/_product_card.twig') with {'prod': rv} %}
+                    {% endfor %}
+                </div>
+                <button type="button" class="shop-scroller__btn shop-scroller__btn--next"
+                        data-scroller-next="1"
+                        aria-label="{{ 'pdp_carousel_next'|trans('shop')|default('Scroll right') }}"
+                        title="{{ 'pdp_carousel_next'|trans('shop')|default('Scroll right') }}">
+                    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                </button>
+            </div>
+        </section>
+    {% endif %}
+
+    <dialog id="pdp-lightbox-dialog" class="pdp-lightbox"
+            aria-label="{{ product.productName|e('html_attr') }}">
+        <div class="pdp-lightbox__inner">
+            <div class="pdp-lightbox__head">
+                <strong class="pdp-lightbox__title">{{ product.productName|e('html') }}</strong>
+                <div class="pdp-lightbox__controls">
+                    <span class="pdp-lightbox__counter" id="pdp-lightbox-counter" aria-live="polite">
+                        1 / {{ eff_media|default([])|length ?: 1 }}
+                    </span>
+                    {{ ui.icon_button('zoom-in', 'pdp_gallery_zoom_in'|trans('shop')|default('Zoom in'), {
+                        'variant': 'secondary', 'size': 'sm', 'id': 'pdp-lightbox-zoom-btn', 'pressed': false,
+                        'attrs': {
+                            'data-zoom-in-label': 'pdp_gallery_zoom_in'|trans('shop')|default('Zoom in'),
+                            'data-zoom-out-label': 'pdp_gallery_zoom_out'|trans('shop')|default('Zoom out')
+                        }
+                    }) }}
+                    {{ ui.icon_button('x-lg', 'close'|trans('shop')|default('Close'), {
+                        'variant': 'ghost', 'size': 'sm', 'id': 'pdp-lightbox-close'
+                    }) }}
+                </div>
+            </div>
+            <div class="pdp-lightbox__stage" id="pdp-lightbox-stage">
+                {{ ui.icon_button('chevron-left', 'pdp_gallery_prev'|trans('shop')|default('Previous image'), {
+                    'variant': 'secondary', 'id': 'pdp-lightbox-prev',
+                    'class': 'pdp-lightbox__nav pdp-lightbox__nav--prev'
+                }) }}
+                <img id="pdp-lightbox-img" src="{{ main_img|default(product.primaryImageUrl)|e('html_attr') }}"
+                     alt="{{ product.productName|e('html_attr') }}"
+                     class="pdp-lightbox__img">
+                <video id="pdp-lightbox-video" class="pdp-lightbox__video d-none"
+                       controls playsinline preload="metadata"></video>
+                {{ ui.icon_button('chevron-right', 'pdp_gallery_next'|trans('shop')|default('Next image'), {
+                    'variant': 'secondary', 'id': 'pdp-lightbox-next',
+                    'class': 'pdp-lightbox__nav pdp-lightbox__nav--next'
+                }) }}
+            </div>
+            <div class="pdp-lightbox__thumbs" id="pdp-lightbox-thumbs"></div>
+        </div>
+    </dialog>
+{% endif %}

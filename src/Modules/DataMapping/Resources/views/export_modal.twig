@@ -1,0 +1,176 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/data_exchange/export_modal.twig
+  @description Modal dialog for configuring and initiating tabular data export (CSV, XLSX).
+  @var ModuleMetadata module
+  @var FieldMetadata[] fields
+  @var string scope
+  @var string selected_ids
+#}
+<div class="modal fade data-exchange-export-modal"
+     id="modal-data-export-{{ module.name|e('html_attr') }}"
+     data-package-export="{{ has_package_export|default(false) ? '1' : '0' }}"
+     tabindex="-1"
+     aria-labelledby="modal-export-title-{{ module.name|e('html_attr') }}"
+     aria-hidden="true"
+     data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content shadow-lg border-secondary-subtle">
+            <form method="POST"
+                  action="/htmx/engine/{{ module.name|e('html_attr') }}/export-download"
+                  id="form-data-export-{{ module.name|e('html_attr') }}">
+                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                <input type="hidden" name="scope" value="{{ scope|default('all')|e('html_attr') }}">
+                <input type="hidden" name="selected_ids" value="{{ selected_ids|default('')|e('html_attr') }}">
+
+                <div class="modal-header bg-body-tertiary border-bottom py-2.5 px-3">
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="bi bi-file-earmark-arrow-down-fill text-primary fs-4" aria-hidden="true"></i>
+                        <h2 class="modal-title m-0 fs-5 fw-semibold"
+                            id="modal-export-title-{{ module.name|e('html_attr') }}">
+                            {{ 'export_data'|trans('action')|default('Export Data') }} -
+                            <span class="fw-normal text-secondary">{{ module.label|trans('module')|e('html') }}</span>
+                        </h2>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"
+                            aria-label="{{ 'close'|trans('app')|default('Close') }}"></button>
+                </div>
+
+                <div class="modal-body p-3">
+                    {# Export Format Selector #}
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold" for="export-format-{{ module.name|e('html_attr') }}">
+                            {{ 'file_format'|trans('app')|default('File Format') }}
+                        </label>
+                        <div class="d-flex flex-wrap gap-3">
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="format"
+                                       id="format-xlsx-{{ module.name|e('html_attr') }}" value="xlsx" checked>
+                                <label class="form-check-label d-flex align-items-center gap-1.5"
+                                       for="format-xlsx-{{ module.name|e('html_attr') }}">
+                                    <i class="bi bi-file-earmark-excel text-success fs-5" aria-hidden="true"></i>
+                                    <span>Excel (.xlsx)</span>
+                                </label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="format"
+                                       id="format-csv-{{ module.name|e('html_attr') }}" value="csv">
+                                <label class="form-check-label d-flex align-items-center gap-1.5"
+                                       for="format-csv-{{ module.name|e('html_attr') }}">
+                                    <i class="bi bi-file-earmark-text text-primary fs-5" aria-hidden="true"></i>
+                                    <span>CSV (.csv)</span>
+                                </label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="format"
+                                       id="format-json-{{ module.name|e('html_attr') }}" value="json">
+                                <label class="form-check-label d-flex align-items-center gap-1.5"
+                                       for="format-json-{{ module.name|e('html_attr') }}">
+                                    <i class="bi bi-filetype-json text-warning fs-5" aria-hidden="true"></i>
+                                    <span>JSON (.json)</span>
+                                </label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="format"
+                                       id="format-xml-{{ module.name|e('html_attr') }}" value="xml">
+                                <label class="form-check-label d-flex align-items-center gap-1.5"
+                                       for="format-xml-{{ module.name|e('html_attr') }}">
+                                    <i class="bi bi-filetype-xml text-info fs-5" aria-hidden="true"></i>
+                                    <span>XML (.xml)</span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    {% if has_package_export|default(false) %}
+                        <div class="package-options-hint d-none alert alert-info py-2 px-3 mb-3 small">
+                            <i class="bi bi-box-seam me-1" aria-hidden="true"></i>
+                            {{ 'package_export_format_hint'|trans('app')
+                                |default('Exports complete portable specification package (JSON/XML).') }}
+                        </div>
+                    {% endif %}
+
+                    {# CSV Options (Hidden by default for XLSX) #}
+                    <div class="csv-options-container d-none mb-3 p-2 bg-body-tertiary rounded border"
+                         id="csv-options-{{ module.name|e('html_attr') }}">
+                        <div class="row g-2">
+                            <div class="col-6">
+                                <label class="form-label small mb-1"
+                                       for="export-del-{{ module.name|e('html_attr') }}">
+                                    {{ 'delimiter'|trans('app')|default('Delimiter') }}
+                                </label>
+                                <select class="form-select form-select-sm" name="delimiter"
+                                        id="export-del-{{ module.name|e('html_attr') }}">
+                                    <option value="," selected>{{ 'comma'|trans('app')|default('Comma (,)') }}</option>
+                                    <option value=";">{{ 'semicolon'|trans('app')|default('Semicolon (;)') }}</option>
+                                    <option value="\t">{{ 'tab'|trans('app')|default('Tab (\\t)') }}</option>
+                                </select>
+                            </div>
+                            <div class="col-6 d-flex align-items-end">
+                                <div class="form-check mb-1.5">
+                                    <input class="form-check-input" type="checkbox" name="include_bom"
+                                           id="export-bom-{{ module.name|e('html_attr') }}" value="1" checked>
+                                    <label class="form-check-label small"
+                                           for="export-bom-{{ module.name|e('html_attr') }}">
+                                        {{ 'utf8_bom'|trans('app')|default('UTF-8 BOM') }}
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {# Export Fields Selection #}
+                    <div class="mb-3 tabular-columns-container">
+                        <div class="d-flex justify-content-between align-items-center mb-1.5">
+                            <label class="form-label fw-semibold m-0">
+                                {{ 'columns_to_export'|trans('app')|default('Columns to Export') }}
+                            </label>
+                            <div class="d-flex gap-2">
+                                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none btn-sel-all">
+                                    {{ 'select_all'|trans('app')|default('All') }}
+                                </button>
+                                <span class="text-body-secondary">|</span>
+                                <button type="button"
+                                        class="btn btn-link btn-sm p-0 text-decoration-none btn-desel-all">
+                                    {{ 'deselect_all'|trans('app')|default('None') }}
+                                </button>
+                            </div>
+                        </div>
+                        <div class="export-fields-scroll-box border rounded p-2 overflow-y-auto">
+                            <div class="row g-1">
+                                {% for field in fields %}
+                                    {% if not field.isSystem %}
+                                        <div class="col-6">
+                                            <div class="form-check form-check-sm">
+                                                <input class="form-check-input export-field-checkbox" type="checkbox"
+                                                       name="fields[]" value="{{ field.fieldKey|e('html_attr') }}"
+                                                       id="exp-fld-{{ module.name|e('html_attr') }}-{{ field.id }}"
+                                                       checked>
+                                                <label class="form-check-label small text-truncate d-block"
+                                                       for="exp-fld-{{ module.name|e('html_attr') }}-{{ field.id }}"
+                                                       title="{{ field.label|e('html_attr') }}">
+                                                    {{ field.label|e('html') }}
+                                                </label>
+                                            </div>
+                                        </div>
+                                    {% endif %}
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-footer bg-body-tertiary border-top py-2 px-3">
+                    <button type="button" class="btn btn-ghost-secondary" data-bs-dismiss="modal">
+                        {{ 'cancel'|trans('action')|default('Cancel') }}
+                    </button>
+                    <button type="submit" class="btn btn-primary d-flex align-items-center gap-1.5">
+                        <i class="bi bi-download" aria-hidden="true"></i>
+                        <span>{{ 'download_export'|trans('action')|default('Download File') }}</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

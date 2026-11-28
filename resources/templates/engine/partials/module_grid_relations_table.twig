@@ -1,0 +1,210 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/module_grid_relations_table.twig
+  @description Rendered table of GRID widget placement relations for modules or widgets.
+  @var array   records        List of grid relation records.
+  @var int|null module_id     Optional module ID filter.
+  @var int|null widget_id     Optional widget ID filter.
+  @var string   return_url    Return URL for navigation.
+  @var boolean  is_widget_view Whether rendered inside system_widgets context.
+#}
+{% set current_base = base_path|default('') %}
+{% if records is empty %}
+    <div class="card-body p-4 d-flex flex-column align-items-center justify-content-center text-center flex-grow-1">
+        <i class="bi bi-grid-1x2 fs-1 text-secondary opacity-50 mb-2" aria-hidden="true"></i>
+        <div class="fw-medium text-body mb-1">
+            {% if is_widget_view %}
+                {{ 'widget_no_placements'|trans('app')|default('No active module placements') }}
+            {% else %}
+                {{ 'module_no_grid_widgets'|trans('app')|default('No widgets configured for this module') }}
+            {% endif %}
+        </div>
+        <div class="small text-secondary mb-3 engine-max-w-420">
+            {% if is_widget_view %}
+                {{ 'widget_no_placements_desc'|trans('app')|default(
+                    'This widget is currently not embedded in any module GRID view.'
+                ) }}
+            {% else %}
+                {{ 'module_no_grid_widgets_desc'|trans('app')|default(
+                    'Add widgets to display analytics, tables, or metrics on this module GRID view.'
+                ) }}
+            {% endif %}
+        </div>
+        {% if is_widget_view %}
+            {% set create_url = current_base ~ '/system/relations-grid/create?widget_id='
+                ~ widget_id ~ '&return_url=' ~ return_url|e('url') %}
+            <a href="{{ create_url }}"
+               class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1">
+                <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                <span>{{ 'add_placement'|trans('action')|default('Add to Module') }}</span>
+            </a>
+        {% else %}
+            {% set create_url = current_base ~ '/system/relations-grid/create?module_id='
+                ~ module_id ~ '&return_url=' ~ return_url|e('url') %}
+            <a href="{{ create_url }}"
+               class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1">
+                <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                <span>{{ 'add_widget_relation'|trans('action')|default('Add Widget to GRID') }}</span>
+            </a>
+        {% endif %}
+    </div>
+{% else %}
+    <div class="table-responsive h-100">
+        <table class="table table-vcenter table-hover table-nowrap card-table mb-0"
+               id="module-grid-relations-table"
+               aria-label="{{ 'module_grid_widgets'|trans('app')|default('Grid Widgets') }}">
+            <thead>
+                <tr class="text-secondary small text-uppercase border-bottom">
+                    <th scope="col" class="text-center py-2 engine-action-col-header" aria-label="Actions">
+                        <i class="bi bi-gear fs-5" aria-hidden="true"></i>
+                    </th>
+                    <th scope="col" class="py-2">
+                        {{ 'label'|trans('field')|default('Label') }}
+                    </th>
+                    <th scope="col" class="py-2">
+                        {{ 'key'|trans('field')|default('Key') }}
+                    </th>
+                    <th scope="col" class="py-2">
+                        {% if is_widget_view %}
+                            {{ 'module'|trans('field')|default('Target Module') }}
+                        {% else %}
+                            {{ 'widget'|trans('field')|default('Widget') }}
+                        {% endif %}
+                    </th>
+                    <th scope="col" class="text-center py-2">
+                        {{ 'size'|trans('field')|default('Size & Grid') }}
+                    </th>
+                    <th scope="col" class="text-center py-2">
+                        {{ 'sort_order'|trans('field')|default('Order') }}
+                    </th>
+                    <th scope="col" class="text-center py-2">
+                        {{ 'status'|trans('field')|default('Status') }}
+                    </th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in records %}
+                    {% set edit_url = current_base ~ '/system/relations-grid/'
+                        ~ r.id ~ '/edit?return_url=' ~ return_url|e('url') %}
+                    {% set detail_url = current_base ~ '/system/relations-grid/'
+                        ~ r.id ~ '?return_url=' ~ return_url|e('url') %}
+                    {% set delete_url = current_base ~ '/htmx/engine/system_relations_grid/' ~ r.id %}
+                    <tr class="align-middle">
+                        <td class="text-center py-2 px-1 engine-action-col position-relative col-actions-sm">
+                            <div class="dropdown d-inline-block">
+                                <button type="button"
+                                        class="btn btn-icon btn-ghost-secondary btn-sm p-1 rounded"
+                                        data-bs-toggle="dropdown"
+                                        aria-expanded="false"
+                                        title="{{ 'actions'|trans('action')|default('Actions') }}"
+                                        aria-label="{{ 'actions'|trans('action')|default('Actions') }} {{ r.label }}">
+                                    <i class="bi bi-three-dots-vertical fs-5" aria-hidden="true"></i>
+                                </button>
+                                <ul class="dropdown-menu dropdown-menu-start shadow-sm border-secondary-subtle p-1">
+                                    <li>
+                                        <a class="dropdown-item d-flex align-items-center gap-2 py-1 px-2 rounded"
+                                           href="{{ edit_url }}">
+                                            <i class="bi bi-pencil text-primary" aria-hidden="true"></i>
+                                            <span>{{ 'edit'|trans('action')|default('Edit') }}</span>
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a class="dropdown-item d-flex align-items-center gap-2 py-1 px-2 rounded"
+                                           href="{{ detail_url }}">
+                                            <i class="bi bi-eye text-secondary" aria-hidden="true"></i>
+                                            <span>{{ 'details'|trans('action')|default('Details') }}</span>
+                                        </a>
+                                    </li>
+                                    <li><hr class="dropdown-divider my-1"></li>
+                                    <li>
+                                        <button type="button"
+                                                class="dropdown-item text-danger d-flex align-items-center gap-2
+                                                       py-1 px-2 rounded btn-del-grid-relation"
+                                                hx-delete="{{ delete_url }}"
+                                                hx-confirm="{{ 'confirm_remove_widget_relation'|trans('action')|default(
+                                                    'Are you sure you want to remove this widget placement?'
+                                                ) }}"
+                                                hx-target="closest tr"
+                                                hx-swap="outerHTML swap:300ms"
+                                                title="{{ 'delete'|trans('action')|default('Delete') }}"
+                                                aria-label="{{ 'delete'|trans('action')|default('Delete') }} {{
+                                                    r.label }}">
+                                            <i class="bi bi-trash" aria-hidden="true"></i>
+                                            <span>{{ 'delete'|trans('action')|default('Delete') }}</span>
+                                        </button>
+                                    </li>
+                                </ul>
+                            </div>
+                        </td>
+                        <td class="py-2">
+                            <a href="{{ detail_url }}" class="fw-semibold text-body text-decoration-none">
+                                {{ r.label }}
+                            </a>
+                            {% if r.is_locked %}
+                                <i class="bi bi-lock-fill text-warning ms-1"
+                                   title="{{ 'locked'|trans('app')|default('Locked') }}"
+                                   aria-hidden="true"></i>
+                            {% endif %}
+                        </td>
+                        <td class="py-2">
+                            <code class="field-key-badge small text-break">{{ r.name }}</code>
+                        </td>
+                        <td class="py-2">
+                            {% if is_widget_view %}
+                                <div class="d-flex align-items-center gap-2">
+                                    <i class="{{ r.module_icon|default('bi bi-box') }} text-primary"
+                                       aria-hidden="true"></i>
+                                    <span class="text-body fw-medium">
+                                        {{ r.module_label|default(r.module_name) }}
+                                    </span>
+                                </div>
+                            {% else %}
+                                <div class="d-flex align-items-center gap-2">
+                                    <i class="bi bi-grid-3x3-gap text-primary" aria-hidden="true"></i>
+                                    <span class="text-body fw-medium">
+                                        {{ r.widget_label|default(r.widget_name) }}
+                                    </span>
+                                    {% if r.widget_category %}
+                                        <span class="badge bg-secondary-subtle text-secondary-emphasis fs-7">
+                                            {{ r.widget_category }}
+                                        </span>
+                                    {% endif %}
+                                </div>
+                            {% endif %}
+                        </td>
+                        <td class="text-center py-2">
+                            <span class="badge bg-secondary-subtle text-body border border-secondary-subtle
+                                         font-monospace fs-7">
+                                {{ r.width }} &times; {{ r.height }}
+                            </span>
+                            <span class="small text-secondary ms-1">
+                                (X: {{ r.pos_x }}, Y: {{ r.pos_y }})
+                            </span>
+                        </td>
+                        <td class="text-center py-2 text-secondary small">
+                            {{ r.sort_order }}
+                        </td>
+                        <td class="text-center py-2">
+                            {% set is_rec_available = r.special_access is defined
+                                ? (r.special_access == 1 or r.special_access == '1')
+                                : (r.is_active|default(0) == 1 or r.is_active|default('') == '1') %}
+                            {% if is_rec_available %}
+                                <span class="badge bg-success-subtle text-success-emphasis border
+                                             border-success-subtle fs-7">
+                                    {{ 'active'|trans('app')|default('Active') }}
+                                </span>
+                            {% else %}
+                                <span class="badge bg-secondary-subtle text-secondary-emphasis border
+                                             border-secondary-subtle
+                                             fs-7">
+                                    {{ 'inactive'|trans('app')|default('Inactive') }}
+                                </span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% endif %}

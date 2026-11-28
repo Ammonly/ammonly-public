@@ -1,0 +1,187 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/account/assets.twig
+  @description Customer Portal: My Devices, Serial Numbers, Warranties and Instant Digital Licenses
+               with responsive mobile cards (`_record_card.twig`).
+#}
+{% extends 'shop/layout.twig' %}
+{% import 'shop/macros/ui.twig' as ui %}
+
+{% block title %}{{ 'portal_assets_nav'|trans('shop')|default('Devices & Licenses') }}{% endblock %}
+
+{% block content %}
+{% set acc_base = shop_base|default('/shop') %}
+<div class="container-xl py-4">
+    <div class="row g-4">
+        <div class="col-lg-3">
+            {% include 'shop/account/_sidebar.twig' with {'active_nav': 'assets'} %}
+        </div>
+        <div class="col-lg-9">
+            <h1 class="h3 fw-bold shop-text-heading mb-3 d-flex align-items-center gap-2">
+                <i class="bi bi-hdd-network" aria-hidden="true"></i>
+                <span>{{ 'portal_assets_heading'|trans('shop')
+                    |default('My Devices, Warranties & Digital Licenses') }}</span>
+            </h1>
+
+            <section class="shop-surface-card p-4 mb-4">
+                <h2 class="h5 fw-bold shop-text-heading mb-3 d-flex align-items-center gap-2">
+                    <i class="bi bi-key" aria-hidden="true"></i>
+                    <span>{{ 'portal_digitals_heading'|trans('shop')
+                        |default('Paid Digital Licenses & Downloads') }}</span>
+                </h2>
+                {% if digital_deliveries|default([]) is empty %}
+                    <p class="small shop-text-muted mb-0">
+                        {{- 'portal_digitals_empty'|trans('shop')
+                            |default(
+                                'No digital licenses unlocked yet. Downloads appear immediately after payment.'
+                            ) -}}
+                    </p>
+                {% else %}
+                    <div class="d-md-none d-flex flex-column gap-3">
+                        {% for dig in digital_deliveries %}
+                            {% set dig_actions = dig.download_url ? [{
+                                'label': 'portal_download_btn'|trans('shop')|default('Download'),
+                                'href': dig.download_url,
+                                'variant': 'primary',
+                                'icon': 'download'
+                            }] : [] %}
+                            {% include 'shop/account/_record_card.twig' with {
+                                'title': dig.digital_name,
+                                'subtitle': dig.order_number,
+                                'pairs': [
+                                    {
+                                        'label': 'portal_license_key_col'|trans('shop')|default('License Key'),
+                                        'value': dig.license_key|default('INCLUDED'),
+                                        'mono': true
+                                    }
+                                ],
+                                'actions': dig_actions
+                            } %}
+                        {% endfor %}
+                    </div>
+
+                    <div class="d-none d-md-block table-responsive">
+                        <table class="table table-sm align-middle mb-0 small">
+                            <thead>
+                                <tr>
+                                    <th>{{ 'th_product'|trans('shop')|default('Product') }}</th>
+                                    <th>{{ 'portal_license_key_col'|trans('shop')|default('License Key') }}</th>
+                                    <th class="text-end"></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for dig in digital_deliveries %}
+                                    <tr>
+                                        <td>
+                                            <strong>{{ dig.digital_name|e('html') }}</strong>
+                                            <div class="extra-small shop-text-muted font-monospace">
+                                                {{ dig.order_number|e('html') }}
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <code class="font-monospace">
+                                                {{ dig.license_key|default('INCLUDED')|e('html') }}
+                                            </code>
+                                        </td>
+                                        <td class="text-end">
+                                            {% if dig.download_url %}
+                                                {{ ui.button('portal_download_btn'|trans('shop')|default('Download'), {
+                                                    'variant': 'primary',
+                                                    'size': 'sm',
+                                                    'href': dig.download_url,
+                                                    'icon': 'download'
+                                                }) }}
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% endif %}
+            </section>
+
+            <section class="shop-surface-card p-4">
+                <h2 class="h5 fw-bold shop-text-heading mb-3 d-flex align-items-center gap-2">
+                    <i class="bi bi-cpu" aria-hidden="true"></i>
+                    <span>{{ 'portal_sold_items_heading'|trans('shop')
+                        |default('Registered Devices, Serial Numbers & Warranties') }}</span>
+                </h2>
+                {% if sold_assets|default([]) is empty %}
+                    <p class="small shop-text-muted mb-0">
+                        {{- 'portal_sold_items_empty'|trans('shop')
+                            |default('No registered serial numbers or warranty assets on your account yet.') -}}
+                    </p>
+                {% else %}
+                    <div class="d-md-none d-flex flex-column gap-3">
+                        {% for ast in sold_assets %}
+                            {% set rma_href = acc_base ~ '/account/tickets/create?category=complaint'
+                                ~ '&sold_item_id=' ~ ast.id
+                                ~ (ast.order_id|default(0) > 0 ? ('&order_id=' ~ ast.order_id) : '') %}
+                            {% include 'shop/account/_record_card.twig' with {
+                                'title': ast.sold_item_name,
+                                'subtitle': ast.sold_item_no,
+                                'pairs': [
+                                    {
+                                        'label': 'portal_serial_col'|trans('shop')|default('Serial / ID'),
+                                        'value': ast.identifier|default('--'),
+                                        'mono': true
+                                    },
+                                    {
+                                        'label': 'portal_warranty_col'|trans('shop')|default('Warranty Until'),
+                                        'value': ast.expiry_date|default('--')
+                                    }
+                                ],
+                                'actions': [
+                                    {
+                                        'label': 'portal_report_rma_btn'|trans('shop')|default('Report RMA'),
+                                        'href': rma_href,
+                                        'variant': 'secondary'
+                                    }
+                                ]
+                            } %}
+                        {% endfor %}
+                    </div>
+
+                    <div class="d-none d-md-block table-responsive">
+                        <table class="table table-sm align-middle mb-0 small">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>{{ 'portal_serial_col'|trans('shop')|default('Serial / ID') }}</th>
+                                    <th>{{ 'portal_warranty_col'|trans('shop')|default('Warranty Until') }}</th>
+                                    <th class="text-end"></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for ast in sold_assets %}
+                                    <tr>
+                                        <td>
+                                            <strong>{{ ast.sold_item_name|e('html') }}</strong>
+                                            <div class="extra-small shop-text-muted font-monospace">
+                                                {{ ast.sold_item_no|e('html') }}
+                                            </div>
+                                        </td>
+                                        <td class="font-monospace">{{ ast.identifier|default('--')|e('html') }}</td>
+                                        <td class="tabular-nums">{{ ast.expiry_date|default('--')|e('html') }}</td>
+                                        <td class="text-end">
+                                            {% set rma_href = acc_base ~ '/account/tickets/create?category=complaint'
+                                                ~ '&sold_item_id=' ~ ast.id
+                                                ~ (ast.order_id|default(0) > 0 ? ('&order_id=' ~ ast.order_id) : '') %}
+                                            {{ ui.button('portal_report_rma_btn'|trans('shop')|default('Report RMA'), {
+                                                'variant': 'secondary',
+                                                'size': 'sm',
+                                                'href': rma_href
+                                            }) }}
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% endif %}
+            </section>
+        </div>
+    </div>
+</div>
+{% endblock %}

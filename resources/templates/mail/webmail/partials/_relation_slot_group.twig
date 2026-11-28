@@ -1,0 +1,108 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/_relation_slot_group.twig
+  @description Polymorphic CRM relation slot (`party`, `process`, or `subprocess`) with HTMX search & unlink.
+#}
+{% types {
+    slot_key: 'string',
+    col_class: 'string',
+    mailbox_id: 'int|string',
+    folder: 'string',
+    uid: 'int|string',
+    linked: 'array|object|null',
+    linked_icon: 'string',
+    linked_color: 'string',
+    linked_label: 'string',
+    toggle_title: 'string',
+    search_aria: 'string',
+    options: 'array'
+} %}
+{% set default_opt = options[0] %}
+<div class="{{ col_class|e('html_attr') }}">
+    <div class="input-group input-group-sm webmail-rel-group">
+        {% if linked %}
+            <span class="input-group-text bg-body-tertiary fw-semibold extra-small text-truncate">
+                <i class="bi {{ linked_icon|e('html_attr') }} text-{{ linked_color|e('html_attr') }} me-1"
+                   aria-hidden="true"></i>
+                {{- linked_label -}}
+            </span>
+            <div class="form-control form-control-sm webmail-rel-linked-box hstack text-truncate px-2">
+                <a href="{{ linked.url|default('#')|e('html_attr') }}"
+                   target="_blank"
+                   rel="noopener noreferrer"
+                   class="fw-semibold text-decoration-none text-truncate"
+                   title="{{ linked.name|e('html_attr') }}">
+                    {{ linked.name|e('html') }}
+                </a>
+            </div>
+            {% set unlink_vals = {
+                mailbox_id: mailbox_id,
+                folder: folder,
+                uid: uid,
+                type: slot_key,
+                view: 'bar'
+            }|json_encode(15) %}
+            <button type="button"
+                    class="btn btn-sm btn-outline-danger webmail-rel-unlink-btn"
+                    hx-post="/htmx/mail/message/relations/unlink"
+                    hx-vals='{{ unlink_vals|e('html_attr') }}'
+                    hx-target="#webmail-relations-bar-{{ uid|e('html_attr') }}"
+                    hx-swap="outerHTML"
+                    title="{{ 'Unlink'|trans|e('html_attr') }}"
+                    aria-label="{{ 'Unlink'|trans|e('html_attr') }}">
+                <i class="bi bi-x-lg" aria-hidden="true"></i>
+            </button>
+        {% else %}
+            <div class="dropdown">
+                <button type="button"
+                        class="btn btn-sm btn-outline-secondary dropdown-toggle webmail-rel-type-toggle
+                               rounded-end-0 hstack"
+                        data-bs-toggle="dropdown"
+                        aria-expanded="false"
+                        title="{{ toggle_title|e('html_attr') }}">
+                    <i class="bi {{ default_opt.icon|e('html_attr') }} me-1 opacity-75" aria-hidden="true"></i>
+                    <span class="webmail-rel-type-label extra-small">{{ default_opt.label }}</span>
+                </button>
+                <ul class="dropdown-menu shadow-sm p-1 webmail-rel-type-menu">
+                    {% for opt in options %}
+                        <li>
+                            <button type="button"
+                                    class="dropdown-item hstack gap-2 extra-small webmail-rel-type-option
+                                           {{ loop.first ? 'active' : '' }}"
+                                    data-type="{{ opt.type|e('html_attr') }}"
+                                    data-label="{{ opt.label|e('html_attr') }}"
+                                    data-icon="{{ opt.icon|e('html_attr') }}"
+                                    data-placeholder="{{ opt.placeholder|e('html_attr') }}">
+                                <i class="bi {{ opt.icon|e('html_attr') }}
+                                          text-{{ opt.color|e('html_attr') }} opacity-75"
+                                   aria-hidden="true"></i>
+                                <span>{{ opt.label }}</span>
+                            </button>
+                        </li>
+                    {% endfor %}
+                </ul>
+            </div>
+            {% set search_url = '/htmx/mail/message/relations/search?type=' ~ (default_opt.type|e('url'))
+                ~ '&mailbox_id=' ~ (mailbox_id|e('url')) ~ '&folder=' ~ (folder|e('url'))
+                ~ '&uid=' ~ (uid|e('url')) ~ '&view=bar' %}
+            <input type="text"
+                   class="form-control form-control-sm webmail-rel-search-input"
+                   placeholder="{{ default_opt.placeholder|e('html_attr') }}"
+                   hx-get="{{ search_url|e('html_attr') }}"
+                   hx-trigger="keyup changed delay:300ms"
+                   hx-target="#search-results-{{ slot_key|e('html_attr') }}-{{ uid|e('html_attr') }}"
+                   hx-swap="innerHTML"
+                   autocomplete="off"
+                   aria-label="{{ search_aria|e('html_attr') }}">
+            <button type="button"
+                    class="btn btn-sm btn-outline-secondary webmail-rel-picker-btn"
+                    title="{{ 'Search'|trans|e('html_attr') }}"
+                    aria-label="{{ 'Search'|trans|e('html_attr') }}">
+                <i class="bi bi-search opacity-75" aria-hidden="true"></i>
+            </button>
+            <div id="search-results-{{ slot_key|e('html_attr') }}-{{ uid|e('html_attr') }}"
+                 class="webmail-rel-results-dropdown position-absolute start-0 w-100 rounded-bottom"></div>
+        {% endif %}
+    </div>
+</div>

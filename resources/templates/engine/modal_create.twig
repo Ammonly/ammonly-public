@@ -1,0 +1,169 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/modal_create.twig
+  @description Universal Modal Record Creation / Duplication View.
+               Rendered via HTMX fetch into #engine-modal-container.
+               Field controls are driven by the shared form_fields.twig partial.
+  @var ModuleMetadata  module         The active module metadata.
+  @var FieldMetadata[] fields         All field metadata definitions for this module.
+  @var array           record         Initial record data (prefilled when duplicating).
+  @var array           module_options Options for module_reference fields.
+  @var array           user_options   Options for user_reference fields.
+  @var int|null        current_user_id Currently authenticated user ID.
+#}
+{% set tier_q = (current_level is defined and current_level != '') ? 'tier=' ~ (current_level|e('url')) : '' %}
+<div class="modal fade" id="engine-record-modal" tabindex="-1"
+     aria-labelledby="engine-modal-title" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <form id="record-modal-form"
+              class="modal-content shadow-xl engine-modal-content border border-secondary-subtle"
+              method="post"
+              action="{% if record_id is defined and record_id > 0
+                  %}{{ base_path|default('') }}/htmx/engine/{{ module.name|e('html_attr') }}/{{
+                      record_id|e('html_attr') }}{{ tier_q ? ('?' ~ tier_q) : '' }}{%
+                  else %}{{ base_path|default('') }}/htmx/engine/{{ module.name|e('html_attr') }}{%
+                  if source_module is defined and source_module and source_id is defined and source_id
+                  %}?source_module={{ source_module|e('url') }}&source_id={{ source_id|e('url') }}{{
+                      tier_q ? ('&' ~ tier_q) : '' }}{%
+                  elseif tier_q %}?{{ tier_q }}{% endif %}{% endif %}"
+              data-module="{{ module.name|e('html_attr') }}"
+              data-mode="{% if record_id is defined and record_id > 0 %}edit{% else %}create{% endif %}"
+              novalidate>
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            {% if current_level is defined and current_level != '' %}
+                <input type="hidden" name="tier" value="{{ current_level|e('html_attr') }}">
+            {% endif %}
+            {% if source_module is defined and source_module and source_id is defined and source_id %}
+                <input type="hidden" name="source_module" value="{{ source_module|e('html_attr') }}">
+                <input type="hidden" name="source_id" value="{{ source_id|e('html_attr') }}">
+            {% endif %}
+            {% if duplicate_from is defined and duplicate_from %}
+                <input type="hidden" name="duplicate_from" id="duplicate_from"
+                       value="{{ duplicate_from|e('html_attr') }}">
+            {% endif %}
+
+            {# Modal Header with Action Buttons #}
+            <div class="modal-header bg-body-tertiary border-bottom py-2.5 px-3
+                        justify-content-between align-items-center">
+                <div class="d-flex align-items-center gap-2 min-w-0 text-truncate me-2">
+                    <i class="{{ module.getIconClass()|e('html_attr') }} text-primary fs-5"
+                       aria-hidden="true"></i>
+                    <h2 class="modal-title m-0 fs-5 fw-semibold text-body text-truncate" id="engine-modal-title">
+                        <span>{{ module.label|trans('module')|e('html') }}</span>
+                        <span class="text-secondary opacity-50 mx-1">/</span>
+                        <span class="fw-normal text-secondary text-truncate" id="engine-modal-subtitle">
+                            {% if record_id is defined and record_id > 0 %}
+                                {{ 'edit_record'|trans('action')|default('Edit rekord') }}
+                            {% else %}
+                                {{ 'add_record'|trans('action')|default('Add rekord') }}
+                            {% endif %}
+                        </span>
+                    </h2>
+                </div>
+                <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                    <button type="button"
+                            class="btn btn-icon btn-sm btn-ghost-secondary btn-modal-expand-full"
+                            data-module="{{ module.name|e('html_attr') }}"
+                            data-route-url="{{ module.routeUrl|e('html_attr') }}"
+                            title="{{ 'open_full_form'|trans('action')|default('Otworz w pelnym widoku') }}"
+                            aria-label="{{ 'open_full_form'|trans('action')|default('Otworz w pelnym widoku') }}">
+                        <i class="bi bi-arrows-angle-expand" aria-hidden="true"></i>
+                    </button>
+                    <button type="button" class="btn btn-icon btn-sm btn-ghost-secondary"
+                            data-bs-dismiss="modal"
+                            title="{{ 'cancel'|trans('action')|default('Cancel') }}"
+                            aria-label="{{ 'cancel'|trans('action')|default('Cancel') }}">
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    </button>
+                    <button type="submit"
+                            class="btn btn-icon btn-sm btn-ghost-primary btn-modal-submit"
+                            title="{{ 'save'|trans('action')|default('Save') }}"
+                            aria-label="{{ 'save'|trans('action')|default('Save') }}">
+                        <i class="bi bi-check-lg" aria-hidden="true"></i>
+                    </button>
+                </div>
+            </div>
+
+            {# Modal Body with Scroll Support #}
+            <div class="modal-body p-3">
+                <div id="modal-form-alert-container"></div>
+
+                {# Form Fields — rendered by shared partial (DRY) #}
+                {% include 'engine/partials/form_fields.twig' with {
+                    'module': module,
+                    'fields': fields,
+                    'sections': sections|default([]),
+                    'record': record,
+                    'view_mode': 'modal_create',
+                    'create_mode': create_mode|default('quick'),
+                    'module_options': module_options,
+                    'user_options': user_options,
+                    'current_user_id': current_user_id
+                } %}
+            </div>
+
+            {# Modal Footer with Action Buttons #}
+            <div class="modal-footer bg-body-tertiary border-top py-2.5 px-3
+                        justify-content-between align-items-center">
+                <div class="d-flex align-items-center gap-1.5 engine-footer-modes-wrapper">
+                    <button type="button"
+                            class="btn btn-icon btn-sm btn-ghost-secondary btn-toggle-create-mode"
+                            id="btn-modal-toggle-create-mode"
+                            data-mode="tabs"
+                            title="{{ 'more_options'|trans('action')|default('More options') }}"
+                            aria-label="{{ 'more_options'|trans('action')|default('More options') }}">
+                        <i class="bi bi-sliders2 fs-4" aria-hidden="true"></i>
+                    </button>
+
+                    <div class="vr my-1 opacity-25 engine-footer-divider d-none d-lg-block"></div>
+
+                    {# Segmented Layout Mode Switcher: Center Modal / Right-Side Modal / 4/12 Side Panel #}
+                    <div class="btn-group btn-group-sm engine-layout-mode-group d-none d-lg-inline-flex" role="group"
+                         aria-label="{{ 'presentation_mode'|trans('action')|default('Tryb prezentacji') }}">
+                        <button type="button"
+                                class="btn btn-icon btn-sm btn-ghost-secondary js-btn-layout-mode js-mode-center active"
+                                data-layout-mode="center"
+                                data-module="{{ module.name|e('html_attr') }}"
+                                disabled
+                                title="{{ 'mode_modal_center'|trans('action')|default('Center') }}"
+                                aria-label="{{ 'mode_modal_center'|trans('action')|default('Center') }}">
+                            <i class="bi bi-window" aria-hidden="true"></i>
+                        </button>
+                        <button type="button"
+                                class="btn btn-icon btn-sm btn-ghost-secondary js-btn-layout-mode js-mode-side"
+                                data-layout-mode="side"
+                                data-module="{{ module.name|e('html_attr') }}"
+                                title="{{ 'mode_modal_right'|trans('action')|default('Right') }}"
+                                aria-label="{{ 'mode_modal_right'|trans('action')|default('Right') }}">
+                            <i class="bi bi-layout-sidebar-reverse" aria-hidden="true"></i>
+                        </button>
+                        <button type="button"
+                                class="btn btn-icon btn-sm btn-ghost-secondary js-btn-layout-mode js-mode-docked"
+                                data-layout-mode="docked"
+                                data-module="{{ module.name|e('html_attr') }}"
+                                title="{{ 'mode_panel_docked'|trans('action')|default('Docked') }}"
+                                aria-label="{{ 'mode_panel_docked'|trans('action')|default('Docked') }}">
+                            <i class="bi bi-layout-split" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-1">
+                    <button type="button" class="btn btn-icon btn-sm btn-ghost-secondary"
+                            data-bs-dismiss="modal"
+                            title="{{ 'cancel'|trans('action')|default('Cancel') }}"
+                            aria-label="{{ 'cancel'|trans('action')|default('Cancel') }}">
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    </button>
+                    <button type="submit"
+                            class="btn btn-icon btn-sm btn-ghost-primary btn-modal-submit"
+                            id="btn-modal-submit-record"
+                            title="{{ 'save'|trans('action')|default('Save') }}"
+                            aria-label="{{ 'save'|trans('action')|default('Save') }}">
+                        <i class="bi bi-check-lg" aria-hidden="true"></i>
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>

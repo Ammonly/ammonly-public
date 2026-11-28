@@ -1,0 +1,162 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/plugins/hero/bento_mosaic.twig
+  @description Asymmetric Multi-Tile Bento Mosaic Hero for `storefront_bento`.
+  @var array<string, mixed> slide Normalized slide payload.
+  @var list<object> categories Optional accessible categories list.
+  @var int slide_index Zero-based slide index.
+  @var bool is_in_slider True when wrapped inside slider.twig.
+  @var string hero_id Unique DOM ID.
+  @var string shop_base Storefront base path.
+#}
+{% import 'shop/macros/ui.twig' as ui %}
+{% set is_first = slide_index|default(0) == 0 %}
+{% set heading_tag = is_first ? 'h1' : 'h2' %}
+{% set tag_name = is_in_slider|default(false) ? 'div' : 'section' %}
+{% set base = shop_base|default('/shop') %}
+
+<{{ tag_name }} class="ammonly-hero shop-hero-bento"
+    {%- if not is_in_slider|default(false) %}
+    id="{{ hero_id|default('ammonlyHero')|e('html_attr') }}"
+    data-hero-variant="bento_mosaic"
+    {%- endif %}>
+    <div class="container-xl">
+        <div class="shop-bento-hero-grid">
+            <div class="shop-bento-tile shop-bento-tile--main">
+                {% if slide.badge_lead|default('') != '' or slide.badge_tag|default('') != '' %}
+                    <div class="shop-bento-pill-badge">
+                        <span class="status-dot" aria-hidden="true"></span>
+                        {% if slide.badge_lead|default('') != '' %}
+                            <span>{{ slide.badge_lead }}</span>
+                        {% endif %}
+                        {% if slide.badge_tag|default('') != '' %}
+                            {{ ui.badge('featured', slide.badge_tag) }}
+                        {% endif %}
+                    </div>
+                {% endif %}
+
+                {% if slide.countdown_until|default('') != '' %}
+                    <div class="shop-hero-countdown"
+                         data-countdown-until="{{ slide.countdown_until|e('html_attr') }}"
+                         data-label-d="{{ 'countdown_days'|trans('shop')|default('d')|e('html_attr') }}"
+                         data-label-h="{{ 'countdown_hours'|trans('shop')|default('h')|e('html_attr') }}"
+                         data-label-m="{{ 'countdown_minutes'|trans('shop')|default('m')|e('html_attr') }}"
+                         data-label-s="{{ 'countdown_seconds'|trans('shop')|default('s')|e('html_attr') }}"
+                         data-label-ended="{{ 'countdown_ended'|trans('shop')|default('Offer ended')|e('html_attr') }}">
+                        <i class="bi bi-clock" aria-hidden="true"></i>
+                        <span class="shop-hero-countdown__timer tabular-nums" data-countdown-display>--:--:--</span>
+                    </div>
+                {% endif %}
+
+                <{{ heading_tag }} class="hero-title shop-bento-headline">
+                    {{- slide.title_lead -}}
+                    {%- if slide.title_accent|default('') != '' %}
+                        <span class="shop-hero-accent">{{ slide.title_accent }}</span>
+                    {%- endif -%}
+                </{{ heading_tag }}>
+
+                {% if slide.subtitle|default('') != '' %}
+                    <p class="hero-subtitle shop-bento-subtitle">{{ slide.subtitle }}</p>
+                {% endif %}
+
+                <div class="shop-bento-actions">
+                    {% if slide.primary_label|default('') != '' %}
+                        {{ ui.button(slide.primary_label, {
+                            'variant': 'primary',
+                            'href': slide.primary_url|default('#categories'),
+                            'icon_after': 'arrow-right'
+                        }) }}
+                    {% endif %}
+                    {% if slide.secondary_label|default('') != '' %}
+                        {{ ui.button(slide.secondary_label, {
+                            'variant': 'ghost',
+                            'href': slide.secondary_url|default('/shop/services')
+                        }) }}
+                    {% endif %}
+                </div>
+
+                {% if categories is defined and categories is not empty %}
+                    <div class="shop-bento-cat-row">
+                        {% for cat in categories|slice(0, 4) %}
+                            <a href="{{ base ~ '/category/' ~ (cat.slug|e('url')) }}" class="shop-bento-cat-chip">
+                                <i class="bi bi-grid-1x2" aria-hidden="true"></i>
+                                <span>{{ cat.categoryName|default(cat.name) }}</span>
+                            </a>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            </div>
+
+            {% if slide.prod_img|default('') != '' or slide.prod_name|default('') != '' %}
+                <div class="shop-bento-tile shop-bento-tile--spotlight">
+                    <div class="shop-bento-spotlight-head">
+                        {% if slide.card_tag|default('') != '' %}
+                            <span class="shop-bento-spotlight-tag">{{ slide.card_tag }}</span>
+                        {% endif %}
+                        {% if slide.stock_label|default('') != '' %}
+                            <span class="stock-status">
+                                <i class="bi bi-check-circle-fill" aria-hidden="true"></i>
+                                <span>{{ slide.stock_label }}</span>
+                            </span>
+                        {% endif %}
+                    </div>
+
+                    {% if slide.prod_img|default('') != '' %}
+                        {% set safe_prod_url = slide.prod_url|default('/shop/products')
+                            |safe_storefront_url('/shop/products') %}
+                        <a href="{{ safe_prod_url|e('html_attr') }}"
+                           class="shop-bento-spotlight-img-wrap text-decoration-none">
+                            {% if slide.mobile_image|default('') != '' %}
+                                <picture>
+                                    <source media="(max-width: 767.98px)"
+                                            srcset="{{ slide.mobile_image|e('html_attr') }}">
+                                    <img src="{{ slide.prod_img|e('html_attr') }}"
+                                         alt="{{ slide.prod_name|default(slide.title_lead)|e('html_attr') }}"
+                                         width="480"
+                                         height="320"
+                                         loading="{{ is_first ? 'eager' : 'lazy' }}"
+                                         {%- if is_first %} fetchpriority="high"{% endif %}
+                                         decoding="async"
+                                         class="shop-bento-spotlight-img">
+                                </picture>
+                            {% else %}
+                                <img src="{{ slide.prod_img|e('html_attr') }}"
+                                     alt="{{ slide.prod_name|default(slide.title_lead)|e('html_attr') }}"
+                                     width="480"
+                                     height="320"
+                                     loading="{{ is_first ? 'eager' : 'lazy' }}"
+                                     {%- if is_first %} fetchpriority="high"{% endif %}
+                                     decoding="async"
+                                     class="shop-bento-spotlight-img">
+                            {% endif %}
+                        </a>
+                    {% endif %}
+
+                    <div class="shop-bento-spotlight-foot">
+                        <div class="min-w-0">
+                            {% if slide.prod_sku|default('') != '' %}
+                                <div class="sku-tag">{{ slide.prod_sku }}</div>
+                            {% endif %}
+                            {% if slide.prod_name|default('') != '' %}
+                                <h2 class="shop-bento-spotlight-title">{{ slide.prod_name }}</h2>
+                            {% endif %}
+                            {% if slide.gross_str|default('') != '' %}
+                                <div class="shop-bento-spotlight-price tabular-nums">
+                                    <span>{{ slide.gross_str }}</span>
+                                    {% if slide.net_str|default('') != '' %}
+                                        <span class="shop-bento-spotlight-net">({{ slide.net_str }})</span>
+                                    {% endif %}
+                                </div>
+                            {% endif %}
+                        </div>
+                        {% set view_lbl = 'hero_view_product'|trans('shop')|default('View product') %}
+                        {{ ui.icon_button('arrow-up-right', view_lbl, {
+                            'variant': 'primary',
+                            'href': slide.prod_url|default('/shop/products')
+                        }) }}
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</{{ tag_name }}>

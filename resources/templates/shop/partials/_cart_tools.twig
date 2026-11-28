@@ -1,0 +1,260 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/_cart_tools.twig
+  @description Cart v2 tools: unified coupon partial, country+postal shipping estimator,
+               eWallet/gift card, B2B collapsible overflow menu (B2B context only), and Save for Later.
+#}
+{% set ct_base = shop_base|default('/shop') %}
+{% set ct_b2b = is_b2b_context|default(
+    (customer is defined and customer and customer.isB2b|default(false))
+    or (sub_layout|default('') == 'b2b_quick_order')
+    or (visitor_context.is_b2b|default(false))
+) %}
+{% set ct_curr = cart.currency|default(base_currency|default(storefront_config.currency|default(''))) %}
+
+{% if tool_zone|default('sidebar') == 'sidebar' %}
+    {% include 'shop/partials/_coupon_box.twig' with {
+        'mode': 'cart',
+        'applied_coupon_code': applied_coupon_code|default(''),
+        'coupon_error': coupon_error|default(false),
+        'coupon_calc': coupon_calc|default(null)
+    } %}
+
+    {% if ewallet_summary is defined and ewallet_summary %}
+        <div class="shop-summary-row extra-small">
+            <span class="shop-text-muted">
+                <i class="bi bi-wallet2 me-1" aria-hidden="true"></i>eWallet
+            </span>
+            <strong class="shop-text-heading tabular-nums">
+                {{ ewallet_summary.available_gross|user_number(2) }} {{ ewallet_summary.currency|e('html') }}
+            </strong>
+        </div>
+    {% endif %}
+
+    {% if customer is defined and customer %}
+        <details class="shop-coupon-box"
+                 {% if gift_card_applied|default(false) or gift_card_error|default(false) %}open{% endif %}>
+            <summary class="shop-coupon-box__summary">
+                <span class="d-inline-flex align-items-center gap-2">
+                    <i class="bi bi-gift" aria-hidden="true"></i>
+                    <span>{{ 'redeem_gift_card_toggle'|trans('shop')|default('Redeem Gift Card to eWallet') }}</span>
+                </span>
+                <i class="bi bi-chevron-down shop-coupon-box__chevron" aria-hidden="true"></i>
+            </summary>
+            <div class="shop-coupon-box__body">
+                <form action="{{ ct_base|e('html_attr') }}/cart/gift-card"
+                      method="POST"
+                      class="shop-coupon-box__row m-0">
+                    {{ csrf_field() }}
+                    <input type="text"
+                           name="gift_card_code"
+                           class="form-control form-control-sm shop-input text-uppercase"
+                           aria-label="{{ 'redeem_gift_card_toggle'|trans('shop')|default('Gift Card Code') }}"
+                           placeholder="GIFT-XXXX">
+                    <button type="submit" class="shop-btn shop-btn--secondary shop-btn--sm">
+                        {{ 'apply_btn'|trans('shop')|default('Apply') }}
+                    </button>
+                </form>
+                {% if gift_card_applied|default(false) %}
+                    <div class="extra-small text-success mt-2" role="status">
+                        {{ 'gift_card_credited_msg'|trans('shop')|default('Gift card credited to your eWallet!') }}
+                    </div>
+                {% elseif gift_card_error|default(false) %}
+                    <div class="extra-small text-danger mt-2" role="alert">
+                        {{ 'gift_card_invalid_msg'|trans('shop')|default('Gift card is invalid or already redeemed.') }}
+                    </div>
+                {% endif %}
+            </div>
+        </details>
+    {% endif %}
+
+    {% set est_thresh = free_shipping_threshold|default(storefront_config.free_shipping_threshold|default(0)) %}
+    {% set est_countries = shippable_countries|default(
+        storefront_config.shippable_countries|default(['PL', 'DE', 'CZ', 'SK', 'AT', 'NL', 'FR'])
+    ) %}
+    <div class="shop-shipping-estimator"
+         data-shipping-estimator
+         data-cart-gross="{{ cart.totalGross }}"
+         data-currency="{{ ct_curr|e('html_attr') }}"
+         data-free-threshold="{{ est_thresh }}">
+        <div class="shop-shipping-estimator__head">
+            <span class="d-inline-flex align-items-center gap-1.5">
+                <i class="bi bi-truck" aria-hidden="true"></i>
+                <span>{{ 'shipping_estimator_title'|trans('shop')|default('Shipping Estimator') }}</span>
+            </span>
+            <strong class="shop-shipping-estimator__cost tabular-nums" data-ship-est-output>--</strong>
+        </div>
+        <div class="shop-shipping-estimator__grid">
+            <div>
+                <label class="visually-hidden" for="cart-ship-est-country">
+                    {{ 'cart_shipping_country_label'|trans('shop')|default('Destination country') }}
+                </label>
+                <select id="cart-ship-est-country"
+                        class="form-select form-select-sm shop-input"
+                        data-ship-est-country>
+                    {% for cc in est_countries %}
+                        {% set c_key = 'country_name_' ~ (cc|lower) %}
+                        {% set c_tr = c_key|trans('shop') %}
+                        <option value="{{ cc|e('html_attr') }}" {% if cc == 'PL' %}selected{% endif %}>
+                            {{- (c_tr != c_key ? c_tr : cc)|e('html') -}}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="visually-hidden" for="cart-ship-est-postal">
+                    {{ 'cart_shipping_postal_label'|trans('shop')|default('Postal code') }}
+                </label>
+                <input type="text"
+                       id="cart-ship-est-postal"
+                       class="form-control form-control-sm shop-input"
+                       data-ship-est-postal
+                       inputmode="numeric"
+                       autocomplete="postal-code"
+                       maxlength="10"
+                       placeholder="{{ ('cart_shipping_postal_placeholder'|trans('shop')
+                           |default('00-001'))|e('html_attr') }}">
+            </div>
+        </div>
+        <div class="mt-2">
+            <label class="visually-hidden" for="cart-ship-est-method">
+                {{ 'shipping_method_label'|trans('shop')|default('Shipping method') }}
+            </label>
+            <select id="cart-ship-est-method"
+                    class="form-select form-select-sm shop-input"
+                    data-ship-est-method>
+                {% for sm in shipping_methods|default([]) %}
+                    {% if sm.delivery_type|default('courier') != 'electronic' %}
+                        {% set sm_key = 'shipping_method_' ~ sm.code %}
+                        {% set sm_tr = sm_key|trans('shop') %}
+                        {% set sm_cnt = sm.allowed_countries|default([])|json_encode(15) %}
+                        <option value="{{ sm.code|e('html_attr') }}"
+                                data-rate="{{ sm.price_gross|default(sm.base_price_gross|default(0)) }}"
+                                data-free-eligible="{{ sm.free_shipping_eligible|default(true) ? '1' : '0' }}"
+                                data-allowed-countries="{{ sm_cnt|e('html_attr') }}">
+                            {{- (sm_tr != sm_key ? sm_tr : sm.name)|e('html') -}}
+                        </option>
+                    {% endif %}
+                {% endfor %}
+            </select>
+        </div>
+    </div>
+
+    {% if ct_b2b %}
+        <details class="shop-b2b-more" data-cart-b2b-tools="1">
+            <summary class="shop-b2b-more__summary">
+                <span class="d-inline-flex align-items-center gap-2">
+                    <i class="bi bi-briefcase" aria-hidden="true"></i>
+                    <span>{{ 'cart_more_options_b2b'|trans('shop')|default('More B2B options') }}</span>
+                </span>
+                <i class="bi bi-chevron-down shop-coupon-box__chevron" aria-hidden="true"></i>
+            </summary>
+            <div class="shop-b2b-more__menu">
+                <a href="{{ ct_base|e('html_attr') }}/cart/quote-pdf"
+                   class="shop-btn shop-btn--ghost shop-btn--sm shop-btn--block justify-content-start">
+                    <i class="bi bi-file-earmark-pdf text-danger" aria-hidden="true"></i>
+                    <span>{{ 'download_cart_quote_pdf'|trans('shop')|default('Preliminary Offer (PDF)') }}</span>
+                </a>
+                <form action="{{ ct_base|e('html_attr') }}/b2b/rfq" method="POST" class="m-0">
+                    {{ csrf_field() }}
+                    <button type="submit"
+                            class="shop-btn shop-btn--ghost shop-btn--sm shop-btn--block justify-content-start">
+                        <i class="bi bi-briefcase" aria-hidden="true"></i>
+                        <span>{{ 'b2b_request_rfq_btn'|trans('shop')|default('Request B2B Quote (RFQ)') }}</span>
+                    </button>
+                </form>
+                <form action="{{ ct_base|e('html_attr') }}/cart/share" method="POST" class="m-0">
+                    {{ csrf_field() }}
+                    <button type="submit"
+                            class="shop-btn shop-btn--ghost shop-btn--sm shop-btn--block justify-content-start">
+                        <i class="bi bi-share" aria-hidden="true"></i>
+                        <span>{{ 'b2b_share_cart_btn'|trans('shop')|default('Share Cart') }}</span>
+                    </button>
+                </form>
+                <form action="{{ ct_base|e('html_attr') }}/b2b/request-approval" method="POST" class="m-0">
+                    {{ csrf_field() }}
+                    <button type="submit"
+                            class="shop-btn shop-btn--ghost shop-btn--sm shop-btn--block justify-content-start">
+                        <i class="bi bi-check2-square" aria-hidden="true"></i>
+                        <span>{{ 'b2b_submit_approval_btn'|trans('shop')|default('Manager Approval') }}</span>
+                    </button>
+                </form>
+                <form action="{{ ct_base|e('html_attr') }}/account/lists/save"
+                      method="POST"
+                      class="shop-coupon-box__row pt-2 border-top m-0">
+                    {{ csrf_field() }}
+                    <input type="text"
+                           name="list_name"
+                           class="form-control form-control-sm shop-input"
+                           aria-label="{{ 'portal_save_list_placeholder'|trans('shop')|default('Shopping list name') }}"
+                           placeholder="{{ ('portal_save_list_placeholder'|trans('shop')
+                               |default('Save as B2B list...'))|e('html_attr') }}">
+                    <button type="submit" class="shop-btn shop-btn--secondary shop-btn--sm">
+                        {{ 'portal_save_list_btn'|trans('shop')|default('Save List') }}
+                    </button>
+                </form>
+            </div>
+        </details>
+    {% endif %}
+{% elseif tool_zone == 'below_items' %}
+    {% if ct_b2b %}
+        <div class="shop-surface-card p-3 mt-3">
+            <details>
+                <summary class="small fw-bold shop-text-heading cursor-pointer d-flex align-items-center gap-2">
+                    <i class="bi bi-upc-scan" aria-hidden="true"></i>
+                    <span>{{ 'cart_b2b_quick_sku_heading'|trans('shop')|default('Quick order by SKU / CSV') }}</span>
+                </summary>
+                <form action="{{ ct_base|e('html_attr') }}/cart/quick-order"
+                      method="POST"
+                      enctype="multipart/form-data"
+                      class="mt-3">
+                    {{ csrf_field() }}
+                    <textarea name="sku_lines"
+                              rows="2"
+                              class="form-control form-control-sm shop-input font-monospace mb-2"
+                              aria-label="SKU;QTY"
+                              placeholder="SKU-001;5&#10;SKU-002;10"></textarea>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <input type="file"
+                               name="sku_csv_file"
+                               accept=".csv,.txt"
+                               class="form-control form-control-sm shop-input w-auto"
+                               aria-label="{{ ('quick_sku_csv_file_label'|trans('shop')
+                                   |default('Upload SKU CSV file'))|e('html_attr') }}">
+                        <button type="submit" class="shop-btn shop-btn--primary shop-btn--sm">
+                            <i class="bi bi-plus-circle" aria-hidden="true"></i>
+                            <span>{{ 'quick_sku_add_btn'|trans('shop')|default('Add SKUs to Cart') }}</span>
+                        </button>
+                    </div>
+                </form>
+            </details>
+        </div>
+    {% endif %}
+
+    {% if saved_items|default([]) is not empty %}
+        <div id="saved-for-later" class="shop-surface-card p-3 mt-3">
+            <h3 class="h6 fw-bold shop-text-heading mb-2 d-flex align-items-center gap-2">
+                <i class="bi bi-bookmark-star" aria-hidden="true"></i>
+                <span>{{ 'saved_for_later_heading'|trans('shop')|default('Saved for Later') }}</span>
+                <span class="shop-badge shop-badge--neutral tabular-nums">{{ saved_items|length }}</span>
+            </h3>
+            <div class="d-flex flex-column gap-2">
+                {% for sv in saved_items %}
+                    <div class="d-flex align-items-center justify-content-between gap-2 border-top pt-2 small">
+                        <div class="min-w-0">
+                            <strong class="shop-text-heading">{{ sv.item_name|e('html') }}</strong>
+                            <span class="extra-small shop-text-muted ms-1">(&times;{{ sv.quantity }})</span>
+                        </div>
+                        <form action="{{ ct_base|e('html_attr') }}/cart/move-to-cart" method="POST" class="m-0">
+                            {{ csrf_field() }}
+                            <input type="hidden" name="saved_id" value="{{ sv.id }}">
+                            <button type="submit" class="shop-btn shop-btn--secondary shop-btn--sm">
+                                {{ 'move_to_cart_btn'|trans('shop')|default('Move to cart') }}
+                            </button>
+                        </form>
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+    {% endif %}
+{% endif %}

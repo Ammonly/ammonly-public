@@ -1,0 +1,17 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/auth/login.twig
+  @description Pure position-driven authentication view delegating 100% of form rendering to
+               `AuthLoginFormPluginBlock` (`login` position / `blocks/auth_login_form.twig`).
+#}
+{% extends (active_shell_template.login_twig_template|default('layouts/guest_auth.twig')) %}
+
+{% block content %}
+{% if has_configured_plugins() and has_position('login') %}
+    {{ render_position('login') }}
+{% else %}
+    {% set wrap_card = active_shell_template.uses_main_shell_for_login|default(false) %}
+    {% include 'blocks/auth_login_form.twig' with {'wrap_in_card': wrap_card} %}
+{% endif %}
+{% endblock %}

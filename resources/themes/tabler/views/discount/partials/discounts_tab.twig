@@ -1,0 +1,103 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/discount/partials/discounts_tab.twig
+  @description Tabular list of discount rates with HTMX toggle and delete actions.
+#}
+<div class="table-responsive">
+    <table class="table table-vcenter card-table table-striped table-hover">
+        <thead>
+            <tr>
+                <th>{{ 'col_code'|trans('discount')|default('Discount Code') }}</th>
+                <th>{{ 'col_name'|trans('discount')|default('Display Name') }}</th>
+                <th>{{ 'col_type'|trans('discount')|default('Type') }}</th>
+                <th>{{ 'col_value'|trans('discount')|default('Value') }}</th>
+                <th>{{ 'col_default'|trans('discount')|default('Default') }}</th>
+                <th>{{ 'col_status'|trans('discount')|default('Status') }}</th>
+                <th class="w-1 text-end">{{ 'col_actions'|trans('app')|default('Actions') }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for discount in discounts %}
+            <tr>
+                <td>
+                    <span class="badge bg-muted-lt text-secondary font-monospace border-0">
+                        {{ discount.discountCode|e('html') }}
+                    </span>
+                </td>
+                <td class="text-secondary fw-medium">
+                    {{ discount.discountName|e('html') }}
+                </td>
+                <td class="text-secondary">
+                    {% if discount.discountType.value == 'percent' %}
+                        <span class="badge bg-blue-lt">{{ 'Percent'|trans('discount')|default('Percent') }}</span>
+                    {% else %}
+                        <span class="badge bg-cyan-lt">{{ 'Amount'|trans('discount')|default('Amount') }}</span>
+                    {% endif %}
+                </td>
+                <td class="font-monospace text-secondary">
+                    {% if discount.discountType.value == 'percent' %}
+                        {{ discount.discountValue|number_format(2) }}%
+                    {% else %}
+                        {{ discount.discountValue|number_format(2) }}
+                    {% endif %}
+                </td>
+                <td>
+                    {% if discount.isDefault %}
+                        <span class="badge bg-green-lt">
+                            <i class="bi bi-check-circle me-1"></i>
+                            {{ 'is_default'|trans('discount')|default('Default') }}
+                        </span>
+                    {% else %}
+                        <span class="text-body-secondary small">&mdash;</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <button type="button"
+                            class="badge {{ discount.isActive ? 'bg-success-lt' : 'bg-danger-lt' }} border-0"
+                            hx-post="{{ base_path|default('') }}/htmx/discount/rate-toggle/{{ discount.id }}"
+                            hx-target="#tab-discounts"
+                            hx-swap="innerHTML"
+                            title="{{ 'toggle_status'|trans('app')|default('Toggle Status') }}">
+                        {% if discount.isActive %}
+                            {{ 'active'|trans('app')|default('Active') }}
+                        {% else %}
+                            {{ 'inactive'|trans('app')|default('Inactive') }}
+                        {% endif %}
+                    </button>
+                </td>
+                <td class="text-end">
+                    <div class="btn-list flex-nowrap justify-content-end">
+                        <button type="button"
+                                class="btn btn-sm btn-outline-secondary"
+                                hx-get="{{ base_path|default('') }}/htmx/discount/rate-modal/{{ discount.id }}"
+                                hx-target="#discount-modal-container"
+                                hx-swap="innerHTML"
+                                aria-label="{{ 'edit'|trans('app')|default('Edit')|e('html_attr') }}"
+                                title="{{ 'edit'|trans('app')|default('Edit')|e('html_attr') }}">
+                            <i class="bi bi-pencil" aria-hidden="true"></i>
+                        </button>
+                        <button type="button"
+                                class="btn btn-sm btn-outline-danger"
+                                hx-delete="{{ base_path|default('') }}/htmx/discount/rate-delete/{{ discount.id }}"
+                                hx-target="#tab-discounts"
+                                hx-swap="innerHTML"
+                                hx-confirm="{{ 'confirm_delete'|trans('discount')|default('Delete this discount?') }}"
+                                aria-label="{{ 'delete'|trans('app')|default('Delete')|e('html_attr') }}"
+                                title="{{ 'delete'|trans('app')|default('Delete')|e('html_attr') }}">
+                            <i class="bi bi-trash" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                </td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="7" class="text-center py-4 text-body-secondary">
+                    <i class="bi bi-info-circle fs-3 d-block mb-2 text-secondary"></i>
+                    {{ 'no_discounts'|trans('discount')|default('No discount rates configured.') }}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>

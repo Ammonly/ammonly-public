@@ -1,0 +1,26 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+define('AMMONLY_APP', true);
+
+if (PHP_SAPI !== 'cli') {
+    exit('This script can only be executed from the command line.');
+}
+
+umask(0027);
+
+$basePath = dirname(__DIR__);
+require_once $basePath . '/vendor/autoload.php';
+
+use App\Core\Console\Command\DatabaseBackupCommand;
+use Symfony\Component\Console\Application;
+
+$app = new Application('Ammonly Database Backup CLI', '2.0.0-engine');
+$command = new DatabaseBackupCommand($basePath);
+$app->add($command);
+$app->setDefaultCommand($command->getName() ?? 'system:backup-db', true);
+exit($app->run());

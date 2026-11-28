@@ -1,0 +1,331 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file src/Modules/Automation/Resources/views/partials/checklist_manager_board.twig
+  @description Visual Stage & Checklist Designer (`?view_mode=tree`) for Module #108 (`checklist`).
+  @var ModuleMetadata module Active module metadata.
+#}
+{% set is_panel_host = app_profile|default('') in ['panel', 'admin', ''] %}
+{% set current_base = base_path|default('') %}
+{% set chk_route = module.routeUrl|default('/automation/checklist') %}
+{% if current_base and not (chk_route starts with current_base) %}
+    {% set chk_route = current_base ~ (chk_route starts with '/' ? chk_route : ('/' ~ chk_route)) %}
+{% endif %}
+<article id="view-tree-container-{{ module.name|e('html_attr') }}"
+         class="card shadow-sm border-secondary-subtle engine-view-tree-card mb-3
+                {{ module.defaultView != 'tree' ? 'd-none' : '' }}"
+         data-module-name="{{ module.name|e('html_attr') }}"
+         data-module-route="{{ chk_route|e('html_attr') }}"
+         data-tier="{{ current_level|default('')|e('html_attr') }}"
+         aria-label="{{ 'Checklist Configuration'|trans('app')|default('Checklist Configuration') }}">
+
+    {# Top Configuration Toolbar #}
+    <div class="card-header px-3 py-2 bg-transparent border-bottom d-flex align-items-center
+                justify-content-between flex-wrap gap-2">
+        <div class="d-flex align-items-center flex-wrap gap-2">
+            <div class="d-flex align-items-center gap-2">
+                <span class="avatar avatar-sm bg-primary-subtle text-primary-emphasis">
+                    <i class="bi bi-list-check" aria-hidden="true"></i>
+                </span>
+                <div>
+                    <div class="text-secondary chk-eyebrow">
+                        {{ 'Target Module'|trans('app')|default('Target Module') }}
+                    </div>
+                    <select class="form-select form-select-sm fw-semibold chk-designer-module-select"
+                            id="chk-designer-module-select"
+                            aria-label="{{ 'Target Module'|trans('app')|default('Target Module') }}"></select>
+                </div>
+            </div>
+
+            <div class="vr mx-1 d-none d-md-block"></div>
+
+            <div>
+                <div class="text-secondary chk-eyebrow">
+                    {{ 'Stage Dictionary Field'|trans('app')|default('Stage Dictionary Field') }}
+                </div>
+                <select class="form-select form-select-sm chk-designer-field-select"
+                        id="chk-designer-field-select"
+                        aria-label="{{ 'Stage Dictionary Field'|trans('app')
+                            |default('Stage Dictionary Field') }}"></select>
+            </div>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge bg-secondary-subtle text-body border border-secondary-subtle chk-tabular-nums"
+                  id="chk-designer-total-badge">0</span>
+            <button type="button"
+                    class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
+                    id="chk-designer-refresh-btn"
+                    title="{{ 'Refresh'|trans('action')|default('Refresh') }}"
+                    aria-label="{{ 'Refresh'|trans('action')|default('Refresh') }}">
+                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+                <span class="d-none d-sm-inline">{{ 'Refresh'|trans('action')|default('Refresh') }}</span>
+            </button>
+        </div>
+    </div>
+
+    {# 3-Pane Stage & Checklist Workspace #}
+    <div class="card-body p-0">
+        <div class="row g-0 chk-designer-grid">
+            {# 1. Left Rail: Dictionary Stages #}
+            <aside class="col-12 col-lg-3 border-end chk-designer-stages-col"
+                   aria-label="{{ 'Process Stages'|trans('app')|default('Process Stages') }}">
+                <div class="px-3 py-2 border-bottom d-flex align-items-center justify-content-between">
+                    <span class="fw-semibold small text-uppercase text-secondary">
+                        {{ 'Process Stages'|trans('app')|default('Process Stages') }}
+                    </span>
+                    <span class="badge bg-secondary-subtle text-secondary-emphasis chk-tabular-nums"
+                          id="chk-designer-stage-count">0</span>
+                </div>
+                <div class="list-group list-group-flush chk-designer-stage-rail"
+                     id="chk-designer-stage-rail"
+                     role="listbox"
+                     aria-label="{{ 'Process Stages'|trans('app')|default('Process Stages') }}"></div>
+            </aside>
+
+            {# 2. Center Canvas: Fast Quick-Add + Search + Stage Checklist Items #}
+            <section class="col-12 col-lg-5 border-end d-flex flex-column chk-designer-items-col"
+                     aria-label="{{ 'Stage Checklist Items'|trans('app')|default('Stage Checklist Items') }}">
+                <div class="p-3 border-bottom bg-body-tertiary d-flex flex-column gap-2">
+                    <form id="chk-designer-quick-form" class="d-flex align-items-center gap-2" novalidate>
+                        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                        <input type="text"
+                               id="chk-designer-quick-name"
+                               class="form-control form-control-sm"
+                               maxlength="255"
+                               placeholder="{{ ('Add checklist item for active stage and press Enter...')
+                                   |trans('app')|default('Add checklist item and press Enter...') }}"
+                               aria-label="{{ 'Checklist item name'|trans('app')|default('Checklist item name') }}">
+                        <select id="chk-designer-quick-mode"
+                                class="form-select form-select-sm chk-quick-mode-select"
+                                aria-label="{{ 'Enforcement Mode'|trans('app')|default('Enforcement Mode') }}">
+                            <option value="optional">{{ 'Optional'|trans('app')|default('Optional') }}</option>
+                            <option value="soft_warning">{{ 'Warning'|trans('app')|default('Warning') }}</option>
+                            <option value="hard_block">{{ 'Required'|trans('app')|default('Required') }}</option>
+                        </select>
+                        <button type="submit"
+                                class="btn btn-sm btn-primary flex-shrink-0 d-inline-flex align-items-center gap-1"
+                                id="chk-designer-quick-submit">
+                            <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                            <span>{{ 'Add'|trans('action')|default('Add') }}</span>
+                        </button>
+                    </form>
+
+                    <div class="input-icon">
+                        <span class="input-icon-addon"><i class="bi bi-search" aria-hidden="true"></i></span>
+                        <input type="search"
+                               id="chk-designer-search"
+                               class="form-control form-control-sm"
+                               placeholder="{{ 'Filter checklist items...'|trans('app')
+                                   |default('Filter checklist items...') }}"
+                               aria-label="{{ 'Filter checklist items...'|trans('app')
+                                   |default('Filter checklist items...') }}">
+                    </div>
+                </div>
+
+                <div class="px-3 py-2 d-none" id="chk-designer-feedback" role="status" aria-live="polite"></div>
+
+                <div class="flex-grow-1 overflow-auto p-3 chk-designer-items-list"
+                     id="chk-designer-items-list"
+                     tabindex="0"></div>
+            </section>
+
+            {# 3. Right Inspector: Item Rules, Dependencies & Visual Condition Builders #}
+            <aside class="col-12 col-lg-4 d-flex flex-column chk-designer-inspector-col"
+                   aria-label="{{ 'Item Inspector'|trans('app')|default('Item Inspector') }}">
+                <div id="chk-designer-inspector-empty"
+                     class="p-4 text-center text-secondary my-auto">
+                    <i class="bi bi-sliders2 fs-1 d-block mb-2 opacity-50" aria-hidden="true"></i>
+                    <div class="fw-medium text-body mb-1">
+                        {{ 'Select a checklist item'|trans('app')|default('Select a checklist item') }}
+                    </div>
+                    <div class="small">
+                        {{ ('Click any item to configure hints, parent hierarchy, dependencies, and field '
+                            ~ 'conditions.')|trans('app')
+                            |default('Click any item to configure hints, dependencies, and field conditions.') }}
+                    </div>
+                </div>
+
+                <form id="chk-designer-inspector-form" class="d-none d-flex flex-column h-100" novalidate>
+                    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                    <div class="px-3 py-2 border-bottom d-flex align-items-center justify-content-between gap-2">
+                        <div class="min-w-0">
+                            <div class="d-flex align-items-center gap-1">
+                                <span class="text-secondary chk-eyebrow" id="chk-insp-code">CHK</span>
+                                <span class="badge bg-warning-subtle text-warning-emphasis d-none"
+                                      id="chk-insp-dirty-badge">
+                                    {{ 'Unsaved'|trans('app')|default('Unsaved') }}
+                                </span>
+                            </div>
+                            <div class="fw-semibold text-body text-truncate">
+                                {{ 'Item Settings & Conditions'|trans('app')|default('Item Settings & Conditions') }}
+                            </div>
+                        </div>
+                        <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                            <a href="{{ chk_route|e('html_attr') }}"
+                               class="btn btn-icon btn-sm btn-ghost-secondary"
+                               id="chk-insp-record-link"
+                               title="{{ 'Open record'|trans('app')|default('Open record') }}"
+                               aria-label="{{ 'Open record'|trans('app')|default('Open record') }}">
+                                <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                            </a>
+                            <button type="button"
+                                    class="btn btn-icon btn-sm btn-ghost-secondary"
+                                    id="chk-insp-duplicate-btn"
+                                    title="{{ 'Duplicate'|trans('action')|default('Duplicate') }}"
+                                    aria-label="{{ 'Duplicate'|trans('action')|default('Duplicate') }}">
+                                <i class="bi bi-copy" aria-hidden="true"></i>
+                            </button>
+                            <button type="button"
+                                    class="btn btn-sm btn-ghost-danger px-2"
+                                    id="chk-insp-delete-btn"
+                                    title="{{ 'Delete'|trans('action')|default('Delete') }}"
+                                    aria-label="{{ 'Delete'|trans('action')|default('Delete') }}">
+                                <i class="bi bi-trash" aria-hidden="true"></i>
+                                <span class="d-none ms-1 small" id="chk-insp-delete-confirm-lbl">
+                                    {{ 'Confirm?'|trans('app')|default('Confirm?') }}
+                                </span>
+                            </button>
+                            <button type="submit"
+                                    class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1"
+                                    id="chk-insp-save-btn"
+                                    title="{{ 'Save (Ctrl+S)'|trans('app')|default('Save (Ctrl+S)') }}">
+                                <i class="bi bi-check-lg" aria-hidden="true"></i>
+                                <span>{{ 'Save'|trans('action')|default('Save') }}</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="p-3 overflow-auto flex-grow-1 chk-designer-inspector-body">
+                        <input type="hidden" id="chk-insp-id">
+
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold mb-1" for="chk-insp-name">
+                                {{ 'Name'|trans('field')|default('Name') }}
+                            </label>
+                            <input type="text" id="chk-insp-name" class="form-control form-control-sm" required>
+                        </div>
+
+                        <div class="row g-2 mb-3">
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold mb-1" for="chk-insp-stage">
+                                    {{ 'Stage'|trans('app')|default('Stage') }}
+                                </label>
+                                <select id="chk-insp-stage" class="form-select form-select-sm"></select>
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold mb-1" for="chk-insp-mode">
+                                    {{ 'Enforcement Mode'|trans('app')|default('Enforcement Mode') }}
+                                </label>
+                                <select id="chk-insp-mode" class="form-select form-select-sm">
+                                    <option value="optional">{{ 'Optional'|trans('app')|default('Optional') }}</option>
+                                    <option value="soft_warning">
+                                        {{ 'Warning on Stage'|trans('app')|default('Warning on Stage') }}
+                                    </option>
+                                    <option value="hard_block">
+                                        {{ 'Required for Stage'|trans('app')|default('Required for Stage') }}
+                                    </option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="row g-2 mb-3 align-items-end">
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold mb-1" for="chk-insp-weight">
+                                    {{ 'Progress Weight'|trans('app')|default('Progress Weight') }}
+                                </label>
+                                <input type="number"
+                                       id="chk-insp-weight"
+                                       class="form-control form-control-sm chk-tabular-nums"
+                                       min="0"
+                                       max="100"
+                                       value="10">
+                            </div>
+                            <div class="col-6">
+                                <label class="form-check form-switch mb-1">
+                                    <input class="form-check-input" type="checkbox" id="chk-insp-active" checked>
+                                    <span class="form-check-label small fw-semibold">
+                                        {{ 'Active'|trans('field')|default('Active') }}
+                                    </span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="row g-2 mb-3">
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold mb-1" for="chk-insp-parent">
+                                    {{ 'Parent Item (Sub-task)'|trans('app')|default('Parent Item (Sub-task)') }}
+                                </label>
+                                <select id="chk-insp-parent" class="form-select form-select-sm"></select>
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold mb-1" for="chk-insp-depends">
+                                    {{ 'Prerequisite Item'|trans('app')|default('Prerequisite Item') }}
+                                </label>
+                                <select id="chk-insp-depends" class="form-select form-select-sm"></select>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold mb-1" for="chk-insp-hint">
+                                <i class="bi bi-lightbulb text-warning me-1" aria-hidden="true"></i>
+                                {{ 'Item Playbook Hint'|trans('app')|default('Item Playbook Hint') }}
+                            </label>
+                            <textarea id="chk-insp-hint"
+                                      class="form-control form-control-sm"
+                                      rows="2"
+                                      placeholder="{{ ('Tip displayed when clicking the lightbulb icon...')
+                                          |trans('app')|default('Tip displayed on lightbulb click...') }}"></textarea>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold mb-1" for="chk-insp-stage-hint">
+                                <i class="bi bi-compass text-info me-1" aria-hidden="true"></i>
+                                {{ 'Stage Guidance Hint'|trans('app')|default('Stage Guidance Hint') }}
+                            </label>
+                            <textarea id="chk-insp-stage-hint"
+                                      class="form-control form-control-sm"
+                                      rows="2"
+                                      placeholder="{{ ('Overall playbook tip for this stage header...')
+                                          |trans('app')|default('Overall tip for this stage header...') }}"></textarea>
+                        </div>
+
+                        {# Visual Condition Builder 1: Visibility Conditions #}
+                        <div class="mb-3 p-2 border rounded bg-body-tertiary">
+                            <div class="d-flex align-items-center justify-content-between mb-2">
+                                <span class="small fw-semibold">
+                                    {{ 'Visibility Conditions'|trans('app')|default('Visibility Conditions') }}
+                                </span>
+                                <button type="button"
+                                        class="btn btn-sm btn-ghost-primary py-0 px-2"
+                                        id="chk-add-vis-cond-btn">
+                                    <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>
+                                    {{ 'Rule'|trans('app')|default('Rule') }}
+                                </button>
+                            </div>
+                            <input type="hidden" id="chk-insp-vis-json" value="[]">
+                            <div id="chk-insp-vis-rows" class="d-flex flex-column gap-2"></div>
+                        </div>
+
+                        {# Visual Condition Builder 2: Completion Conditions #}
+                        <div class="mb-2 p-2 border rounded bg-body-tertiary">
+                            <div class="d-flex align-items-center justify-content-between mb-2">
+                                <span class="small fw-semibold">
+                                    {{ 'Required Field Conditions'|trans('app')|default('Required Field Conditions') }}
+                                </span>
+                                <button type="button"
+                                        class="btn btn-sm btn-ghost-primary py-0 px-2"
+                                        id="chk-add-comp-cond-btn">
+                                    <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>
+                                    {{ 'Rule'|trans('app')|default('Rule') }}
+                                </button>
+                            </div>
+                            <input type="hidden" id="chk-insp-comp-json" value="[]">
+                            <div id="chk-insp-comp-rows" class="d-flex flex-column gap-2"></div>
+                        </div>
+                    </div>
+                </form>
+            </aside>
+        </div>
+    </div>
+</article>

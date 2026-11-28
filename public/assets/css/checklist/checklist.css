@@ -1,0 +1,365 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file public/assets/css/checklist/checklist.css
+ * @description Stylesheet for the universal stage-based Checklist Record Widget (`widget-checklist`),
+ *              Related Checklist Execution Tab (`related_checklist`), and 3-Pane Admin Designer (`tree`).
+ */
+
+.chk-tabular-nums { font-variant-numeric: tabular-nums; }
+
+.chk-eyebrow {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    line-height: 1.2;
+}
+
+.chk-stage-banner { background-color: var(--tblr-bg-surface-secondary, #f8fafc); }
+
+.chk-stage-dot {
+    width: 0.75rem;
+    height: 0.75rem;
+    border-radius: 999px;
+    flex-shrink: 0;
+    box-shadow: 0 0 0 3px rgba(32, 107, 196, 0.14);
+}
+
+.chk-stepper-strip {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 0.125rem;
+    margin-bottom: 0.5rem;
+}
+
+.chk-stepper-strip::-webkit-scrollbar { display: none; }
+
+.chk-stepper-step {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.15rem 0.45rem;
+    border-radius: 999px;
+    border: 1px solid var(--tblr-border-color, #cbd5e1);
+    background-color: var(--tblr-bg-surface, #ffffff);
+    color: var(--tblr-secondary, #64748b);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    line-height: 1.25;
+    white-space: nowrap;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.chk-stepper-step.is-complete {
+    border-color: #86efac;
+    background-color: #ecfdf5;
+    color: #166534;
+}
+
+.chk-stepper-step.is-current {
+    border-color: var(--tblr-primary, #206bc4);
+    background-color: var(--tblr-primary, #206bc4);
+    color: #ffffff;
+    font-weight: 600;
+}
+
+.chk-progress-track {
+    height: 0.4375rem;
+    border-radius: 999px;
+    overflow: hidden;
+    background-color: var(--tblr-border-color, #e2e8f0);
+}
+
+.chk-progress-fill {
+    width: 100%;
+    transform-origin: left center;
+    transform: scaleX(0);
+    transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.chk-w-0 { transform: scaleX(0); }
+.chk-w-5 { transform: scaleX(0.05); }
+.chk-w-10 { transform: scaleX(0.1); }
+.chk-w-15 { transform: scaleX(0.15); }
+.chk-w-20 { transform: scaleX(0.2); }
+.chk-w-25 { transform: scaleX(0.25); }
+.chk-w-30 { transform: scaleX(0.3); }
+.chk-w-35 { transform: scaleX(0.35); }
+.chk-w-40 { transform: scaleX(0.4); }
+.chk-w-45 { transform: scaleX(0.45); }
+.chk-w-50 { transform: scaleX(0.5); }
+.chk-w-55 { transform: scaleX(0.55); }
+.chk-w-60 { transform: scaleX(0.6); }
+.chk-w-65 { transform: scaleX(0.65); }
+.chk-w-70 { transform: scaleX(0.7); }
+.chk-w-75 { transform: scaleX(0.75); }
+.chk-w-80 { transform: scaleX(0.8); }
+.chk-w-85 { transform: scaleX(0.85); }
+.chk-w-90 { transform: scaleX(0.9); }
+.chk-w-95 { transform: scaleX(0.95); }
+.chk-w-100 { transform: scaleX(1); }
+
+.chk-filter-group .btn {
+    padding: 0.1875rem 0.45rem;
+    font-size: 0.75rem;
+    border: 1px solid var(--tblr-border-color, #cbd5e1);
+    color: var(--tblr-secondary, #64748b);
+    background-color: var(--tblr-bg-surface, #ffffff);
+}
+
+.chk-filter-group .btn.active {
+    background-color: var(--tblr-primary, #206bc4);
+    border-color: var(--tblr-primary, #206bc4);
+    color: #ffffff;
+    font-weight: 600;
+}
+
+.chk-filter-count { font-size: 0.6875rem; opacity: 0.85; margin-left: 0.15rem; }
+.chk-stage-group { margin-bottom: 0.5rem; scroll-margin-block: 5rem; }
+.chk-stage-header-bar { display: flex; align-items: stretch; gap: 0.25rem; }
+
+.chk-stage-header {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.45rem 0.65rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--tblr-border-color, #e2e8f0);
+    background-color: var(--tblr-bg-surface-secondary, #f1f5f9);
+    color: var(--tblr-body-color, #1e293b);
+    font-weight: 600;
+    font-size: 0.8125rem;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.chk-stage-header.is-current {
+    background-color: var(--tblr-primary, #4f46e5);
+    border-color: var(--tblr-primary, #4f46e5);
+    color: #ffffff;
+}
+
+.chk-stage-header.is-complete:not(.is-current) {
+    background-color: rgba(47, 179, 68, 0.1);
+    border-color: rgba(47, 179, 68, 0.35);
+}
+
+.chk-stage-hint-trigger {
+    min-width: 2rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--tblr-border-color, #e2e8f0);
+    background-color: var(--tblr-bg-surface-secondary, #f1f5f9);
+}
+
+.chk-stage-items {
+    padding: 0.375rem 0.125rem 0.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.chk-item-row {
+    padding: 0.45rem 0.5rem;
+    border-radius: 0.425rem;
+    border: 1px solid transparent;
+    background-color: var(--tblr-bg-surface, #ffffff);
+    scroll-margin-block: 5rem;
+    transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.chk-item-row.is-subtask {
+    margin-left: 1.125rem;
+    border-left: 2px solid var(--tblr-border-color, #cbd5e1);
+    border-top-left-radius: 0.125rem;
+    border-bottom-left-radius: 0.125rem;
+}
+
+.chk-item-row.is-completed .chk-item-title {
+    text-decoration: line-through;
+    color: var(--tblr-secondary, #64748b);
+}
+
+.chk-item-row.is-highlighted {
+    border-color: var(--tblr-warning, #f59f00);
+    background-color: rgba(245, 159, 0, 0.14);
+}
+
+.chk-checkbox {
+    width: 1.125rem;
+    height: 1.125rem;
+    margin-top: 0.125rem;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.chk-checkbox:disabled { cursor: not-allowed; opacity: 0.55; }
+
+.chk-hint-btn,
+.chk-note-btn {
+    min-width: 1.625rem;
+    min-height: 1.625rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.125rem 0.3rem;
+    line-height: 1;
+    border-radius: 0.35rem;
+    border: 0;
+    background: transparent;
+    color: var(--tblr-secondary, #64748b);
+    cursor: pointer;
+}
+
+.chk-note-btn.has-note {
+    color: var(--tblr-primary, #206bc4);
+    background-color: rgba(32, 107, 196, 0.12);
+}
+
+.chk-hint-box {
+    margin-top: 0.375rem;
+    padding: 0.45rem 0.6rem;
+    border-radius: 0.375rem;
+    font-size: 0.75rem;
+    background-color: rgba(245, 159, 0, 0.1);
+    border-left: 3px solid var(--tblr-warning, #f59f00);
+    color: var(--tblr-body-color, #1e293b);
+}
+
+.chk-lock-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin-top: 0.25rem;
+    padding: 0.125rem 0.45rem;
+    border-radius: 999px;
+    font-size: 0.6875rem;
+    border: 1px solid rgba(245, 159, 0, 0.45);
+    background-color: rgba(245, 159, 0, 0.1);
+    color: var(--tblr-body-color, #1e293b);
+    cursor: pointer;
+}
+
+.chk-note-editor {
+    margin-top: 0.4rem;
+    padding-top: 0.35rem;
+    border-top: 1px dashed var(--tblr-border-color, #cbd5e1);
+}
+
+.chk-rel-search-wrap { min-width: 14rem; }
+.chk-designer-tier-select { min-width: 7.5rem; }
+.chk-designer-module-select, .chk-designer-field-select { min-width: 12.5rem; }
+.chk-quick-mode-select { max-width: 9.5rem; }
+.chk-designer-grid { min-height: 36rem; }
+.chk-designer-stages-col, .chk-designer-items-col, .chk-designer-inspector-col { max-height: 44rem; }
+.chk-designer-stage-btn { cursor: pointer; text-align: left; }
+
+.chk-designer-stage-btn.active {
+    background-color: rgba(32, 107, 196, 0.12);
+    color: var(--tblr-primary, #206bc4);
+    border-left: 3px solid var(--tblr-primary, #206bc4);
+    font-weight: 600;
+}
+
+.chk-designer-item-card {
+    border: 1px solid var(--tblr-border-color, #dce1e7);
+    border-radius: 0.5rem;
+    padding: 0.6rem 0.75rem;
+    margin-bottom: 0.5rem;
+    background-color: var(--tblr-bg-surface, #ffffff);
+    cursor: pointer;
+    scroll-margin-block: 5rem;
+    transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.chk-designer-item-card.is-selected {
+    border-color: var(--tblr-primary, #206bc4);
+    box-shadow: 0 0 0 2px rgba(32, 107, 196, 0.2);
+}
+
+.chk-designer-item-card.is-subtask { margin-left: 1.5rem; }
+
+.chk-stage-header:focus-visible,
+.chk-stepper-step:focus-visible,
+.chk-hint-btn:focus-visible,
+.chk-note-btn:focus-visible,
+.chk-lock-chip:focus-visible,
+.chk-designer-item-card:focus-visible {
+    outline: 2px solid var(--tblr-primary, #206bc4);
+    outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .chk-stage-header:hover,
+    .chk-stepper-step:hover,
+    .chk-designer-item-card:hover {
+        border-color: var(--tblr-primary, #206bc4);
+    }
+
+    .chk-item-row:hover {
+        background-color: var(--tblr-bg-surface-secondary, #f8fafc);
+        border-color: var(--tblr-border-color, #e2e8f0);
+    }
+
+    .chk-hint-btn:hover,
+    .chk-note-btn:hover {
+        color: var(--tblr-primary, #206bc4);
+        background-color: rgba(32, 107, 196, 0.12);
+    }
+}
+
+[data-bs-theme="dark"] .chk-stepper-step.is-complete,
+body.theme-dark .chk-stepper-step.is-complete {
+    background-color: #0f291e;
+    border-color: rgba(34, 197, 94, 0.35);
+    color: #86efac;
+}
+
+[data-bs-theme="dark"] .chk-hint-box,
+body.theme-dark .chk-hint-box,
+[data-bs-theme="dark"] .chk-lock-chip,
+body.theme-dark .chk-lock-chip {
+    background-color: #2c2208;
+    border-color: rgba(234, 179, 8, 0.35);
+    color: #fde047;
+}
+
+[data-bs-theme="dark"] .chk-designer-stage-btn.active,
+body.theme-dark .chk-designer-stage-btn.active {
+    background-color: #172554;
+    color: #70a6ff;
+}
+
+:root[data-theme="wcag"] .chk-stage-dot,
+body.theme-wcag .chk-stage-dot,
+:root[data-theme="wcag"] .chk-designer-item-card,
+body.theme-wcag .chk-designer-item-card {
+    box-shadow: none;
+}
+
+:root[data-theme="wcag"] .chk-stage-header,
+body.theme-wcag .chk-stage-header,
+:root[data-theme="wcag"] .chk-designer-item-card,
+body.theme-wcag .chk-designer-item-card {
+    border-width: 2px;
+}
+
+@media (pointer: coarse) {
+    .chk-checkbox { width: 1.375rem; height: 1.375rem; }
+    .chk-hint-btn, .chk-note-btn { min-width: 2.75rem; min-height: 2.75rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .chk-progress-fill, .chk-stepper-step, .chk-stage-header, .chk-item-row, .chk-designer-item-card {
+        transition: none;
+    }
+}

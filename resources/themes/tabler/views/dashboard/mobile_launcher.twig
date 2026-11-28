@@ -1,0 +1,141 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/dashboard/mobile_launcher.twig
+  @description Dynamic CBAC-authorized mobile module launcher iterating over database menu items.
+  @package Ammonly\Dashboard
+#}
+{% macro render_launcher_card(node, base_prefix) %}
+    {% set raw_url = node.route_url|default(node.routeUrl|default('')) %}
+    {% if raw_url != '' and raw_url != '#' %}
+        {% set href_url = (base_prefix and not (raw_url starts with base_prefix) and not (raw_url starts with 'http'))
+            ? (base_prefix ~ (raw_url starts with '/' ? raw_url : ('/' ~ raw_url)))
+            : raw_url %}
+        {% set label_txt = (node.label|default('')|trans('menu'))|default(node.label|default('')) %}
+        {% set icon_cls = node.icon_class|default(node.iconClass|default('bi bi-grid')) %}
+        <div class="col-6 mobile-module-item" data-search-term="{{ label_txt|lower|e('html_attr') }}">
+            <a href="{{ href_url|e('html_attr') }}"
+               class="card card-link h-100 border-secondary-subtle shadow-none p-2.5 text-decoration-none">
+                <div class="d-flex align-items-center gap-2.5">
+                    <span class="avatar avatar-sm bg-primary-subtle text-primary-emphasis rounded-2">
+                        <i class="{{ icon_cls|e('html_attr') }} fs-4" aria-hidden="true"></i>
+                    </span>
+                    <div class="text-truncate">
+                        <div class="fw-semibold text-body text-truncate">{{ label_txt|e('html') }}</div>
+                    </div>
+                </div>
+            </a>
+        </div>
+    {% endif %}
+{% endmacro %}
+
+{% import _self as launcher %}
+{% set current_base = base_path|default('') %}
+{% set raw_menu = menu_items|default(sidebar_menu|default(authorized_menu_tree())) %}
+{% set flat_shortcuts = [] %}
+{% set menu_groups = [] %}
+
+{% for top in raw_menu %}
+    {% set top_type = top.type|default('view') %}
+    {% set top_children = top.children|default([]) %}
+    {% if top_type in ['header', 'category'] %}
+        {% for sub in top_children %}
+            {% if sub.type|default('view') == 'group' and sub.children|default([]) is not empty %}
+                {% set menu_groups = menu_groups|merge([sub]) %}
+                {% for leaf in sub.children %}
+                    {% if leaf.route_url|default(leaf.routeUrl|default('')) not in ['', '#'] %}
+                        {% set flat_shortcuts = flat_shortcuts|merge([leaf]) %}
+                    {% endif %}
+                {% endfor %}
+            {% elseif sub.route_url|default(sub.routeUrl|default('')) not in ['', '#'] %}
+                {% set flat_shortcuts = flat_shortcuts|merge([sub]) %}
+            {% endif %}
+        {% endfor %}
+    {% elseif top_type == 'group' and top_children is not empty %}
+        {% set menu_groups = menu_groups|merge([top]) %}
+        {% for leaf in top_children %}
+            {% if leaf.route_url|default(leaf.routeUrl|default('')) not in ['', '#'] %}
+                {% set flat_shortcuts = flat_shortcuts|merge([leaf]) %}
+            {% endif %}
+        {% endfor %}
+    {% elseif top.route_url|default(top.routeUrl|default('')) not in ['', '#'] %}
+        {% set flat_shortcuts = flat_shortcuts|merge([top]) %}
+    {% endif %}
+{% endfor %}
+
+<section class="mobile-launcher-container w-100 px-3 py-2" aria-labelledby="mobile-launcher-title">
+    <div class="mobile-launcher-header mb-3">
+        <div class="d-flex align-items-center justify-content-between">
+            <div>
+                <span class="text-secondary small text-uppercase fw-bold letter-spacing-1">
+                    {{ 'now'|date('l, d F') }}
+                </span>
+                <h1 class="h2 fw-bold mb-0 text-body" id="mobile-launcher-title">
+                    {{ 'app.hello'|trans('app')|default('Hello') }}, {{ current_user.name|default('User'|trans) }}!
+                </h1>
+            </div>
+            <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle px-2.5 py-1.5
+                         rounded-pill">
+                <i class="bi bi-phone me-1" aria-hidden="true"></i>Mobile
+            </span>
+        </div>
+    </div>
+
+    <div class="mobile-launcher-search mb-3">
+        <div class="input-icon">
+            <span class="input-icon-addon">
+                <i class="bi bi-search text-secondary" aria-hidden="true"></i>
+            </span>
+            <input type="search"
+                   class="form-control form-control-lg rounded-3 shadow-none border-secondary-subtle"
+                   id="mobile-module-filter-input"
+                   placeholder="{{ 'search.modules'|trans('app')|default('Search module or feature...') }}"
+                   aria-label="{{ 'search.modules'|trans('app')|default('Search module') }}"
+                   autocomplete="off">
+        </div>
+    </div>
+
+    {% if flat_shortcuts is not empty %}
+    <div class="mobile-quick-pills d-flex gap-2 overflow-x-auto pb-2 mb-3" aria-label="{{ 'Quick access'|trans }}">
+        {% for pill in flat_shortcuts|slice(0, 4) %}
+            {% set p_raw = pill.route_url|default(pill.routeUrl|default('#')) %}
+            {% set p_href = (current_base and not (p_raw starts with current_base) and not (p_raw starts with 'http'))
+                ? (current_base ~ (p_raw starts with '/' ? p_raw : ('/' ~ p_raw)))
+                : p_raw %}
+            {% set p_label = (pill.label|default('')|trans('menu'))|default(pill.label|default('')) %}
+            {% set p_icon = pill.icon_class|default(pill.iconClass|default('bi bi-circle')) %}
+            <a href="{{ p_href|e('html_attr') }}"
+               class="btn btn-sm btn-outline-primary rounded-pill text-nowrap px-3 py-1.5 d-flex gap-1.5">
+                <i class="{{ p_icon|e('html_attr') }}" aria-hidden="true"></i>
+                <span>{{ p_label|e('html') }}</span>
+            </a>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="mobile-modules-list d-flex flex-column gap-3" id="mobile-modules-accordion">
+        {% for grp in menu_groups %}
+            {% set grp_label = (grp.label|default('')|trans('menu'))|default(grp.label|default('')) %}
+            {% set grp_icon = grp.icon_class|default(grp.iconClass|default('bi bi-folder')) %}
+            <div class="mobile-launcher-group">
+                <h2 class="h5 text-uppercase text-secondary fw-bold mb-2 d-flex align-items-center gap-1.5">
+                    <i class="{{ grp_icon|e('html_attr') }} text-primary" aria-hidden="true"></i>
+                    <span>{{ grp_label|e('html') }}</span>
+                </h2>
+                <div class="row g-2">
+                    {% for child in grp.children|default([]) %}
+                        {% if child.type|default('view') not in ['separator', 'divider'] %}
+                            {{ launcher.render_launcher_card(child, current_base) }}
+                        {% endif %}
+                    {% endfor %}
+                </div>
+            </div>
+        {% else %}
+            <div class="row g-2">
+                {% for node in flat_shortcuts %}
+                    {{ launcher.render_launcher_card(node, current_base) }}
+                {% endfor %}
+            </div>
+        {% endfor %}
+    </div>
+</section>

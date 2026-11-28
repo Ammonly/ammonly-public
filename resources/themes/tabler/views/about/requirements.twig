@@ -1,0 +1,319 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/about/requirements.twig
+  @description Dedicated System Requirements & Security Audit View.
+#}
+{% extends "layouts/admin_main.twig" %}
+
+{% block workspace_breadcrumbs %}{% endblock %}
+
+{% block content %}
+<section class="w-100 p-0 m-0 engine-module-section"
+         data-module-name="about_requirements"
+         aria-labelledby="page-title-requirements">
+
+    {# 1. Breadcrumbs Bar (Top of the page - matching standard CRUD) #}
+    <div class="engine-breadcrumbs-bar d-flex align-items-center justify-content-between w-100">
+        <div class="d-flex align-items-center flex-wrap gap-2">
+            <nav aria-label="{{ 'breadcrumb'|trans('app')|default('Nawigacja') }}"
+                 class="d-inline-flex align-items-center">
+                <ol class="breadcrumb m-0 p-0 d-inline-flex align-items-center small gap-1">
+                    <li class="breadcrumb-item d-inline-flex align-items-center">
+                        <a href="{{ base_path|default('') }}/dashboard"
+                           class="text-secondary text-decoration-none d-inline-flex align-items-center
+                                  engine-breadcrumb-home-link"
+                           title="{{ 'home'|trans('app')|default('Home') }}">
+                            <i class="bi bi-house-door" aria-hidden="true"></i>
+                            <span class="visually-hidden">{{ 'home'|trans('app')|default('Home') }}</span>
+                        </a>
+                    </li>
+                    <li class="breadcrumb-item d-inline-flex align-items-center">
+                        <span class="text-secondary">{{ 'server'|trans('app')|default('Serwer') }}</span>
+                    </li>
+                    <li class="breadcrumb-item active d-inline-flex align-items-center fw-semibold text-body"
+                        aria-current="page">
+                        <i class="bi bi-cpu me-1 text-primary" aria-hidden="true"></i>
+                        <span id="page-title-requirements">{{ page_title|default('Wymagania i audyt') }}</span>
+                    </li>
+                </ol>
+            </nav>
+        </div>
+
+        {# Action Buttons & Refresh on Right #}
+        <div class="d-flex align-items-center gap-2">
+            {% if last_refresh is defined %}
+            <span class="text-secondary small d-none d-md-inline font-tabular">
+                <i class="bi bi-clock-history me-1" aria-hidden="true"></i>
+                {% if is_cached %}
+                    <span class="badge bg-secondary-subtle text-secondary-emphasis me-1">{{ 'Cache'|trans }}</span>
+                {% else %}
+                    <span class="badge bg-success-subtle text-success-emphasis me-1">{{ 'Live'|trans }}</span>
+                {% endif %}
+                {{ last_refresh }}
+            </span>
+            {% endif %}
+            <a href="?tier={{ active_tier|default('panel') }}&force_refresh=1"
+               class="btn btn-sm btn-primary"
+               title="{{ 'Fetch latest data from server'|trans }}">
+                <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>
+                {{ 'Re-run diagnostics'|trans }}
+            </a>
+        </div>
+    </div>
+
+    {# Active Tier Environment Banner #}
+    <div class="w-100 mb-3">
+        {% if server_status == 'offline' %}
+            <div class="alert alert-danger shadow-sm border-0 d-flex align-items-center justify-content-between p-3"
+                 role="alert">
+                <div class="d-flex align-items-center gap-3">
+                    <span class="avatar bg-danger text-white rounded">
+                        <i class="bi bi-exclamation-octagon-fill fs-3" aria-hidden="true"></i>
+                    </span>
+                    <div>
+                        <h4 class="alert-title mb-1 fw-bold">
+                            {{ 'Serwer dedykowany tieru ' ~ active_tier_name|default(active_tier|default('tier')) }}
+                            {{ 'is unavailable'|trans }}
+                        </h4>
+                        <div class="text-secondary small">
+                            {{ 'Failed to establish REST API connection with target node:'|trans }}
+                            <code class="text-danger fw-semibold">{{ target_url }}</code>
+                            {% if meta.error is defined and meta.error %}
+                                &bull; <span class="text-body-secondary">{{ meta.error }}</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+                <a href="?tier={{ active_tier|default('panel') }}&force_refresh=1" class="btn btn-sm btn-danger">
+                    <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>
+                    {{ 'Retry'|trans }}
+                </a>
+            </div>
+        {% else %}
+            <div class="card card-sm shadow-sm border-0 bg-body-tertiary">
+                <div class="card-body py-2 px-3">
+                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge bg-primary-subtle text-primary-emphasis p-2">
+                                <i class="{{ active_tier_icon|default('bi bi-hdd-rack') }} me-1"
+                                   aria-hidden="true"></i>
+                                <strong class="fs-6">
+                                    {{ active_tier_name|default(active_tier|default('Panel')) }}
+                                </strong>
+                            </span>
+                            <span class="text-secondary small">
+                                {% if is_remote %}
+                                    <i class="bi bi-cloud-check text-info me-1" aria-hidden="true"></i>
+                                    {{ 'Remote server node:'|trans }}
+                                    <code class="text-body fw-semibold">{{ target_url }}</code>
+                                {% else %}
+                                    <i class="bi bi-cpu text-success me-1" aria-hidden="true"></i>
+                                    {{ 'Local control panel instance'|trans }}
+                                {% endif %}
+                            </span>
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge bg-success-subtle text-success-emphasis">
+                                <i class="bi bi-check-circle-fill me-1" aria-hidden="true"></i>
+                                {{ is_remote ? ('API node online'|trans) : ('Local environment active'|trans) }}
+                            </span>
+                            {% if is_cached %}
+                                <span class="badge bg-secondary-subtle text-secondary-emphasis"
+                                      title="{{ 'Results loaded from cache buffer'|trans }}">
+                                    <i class="bi bi-lightning-charge me-1" aria-hidden="true"></i>
+                                    {{ 'Cache'|trans }}
+                                </span>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+    </div>
+
+    {# 2. Summary Counter Cards #}
+    <div class="w-100 mb-3">
+        <div class="row row-cards mb-3">
+        <div class="col-sm-6 col-lg-3">
+            <div class="card card-sm shadow-sm border-0">
+                <div class="card-body">
+                    <div class="row align-items-center">
+                        <div class="col-auto">
+                            <span class="bg-success-subtle text-success-emphasis avatar avatar-md rounded">
+                                <i class="bi bi-check-circle-fill fs-3" aria-hidden="true"></i>
+                            </span>
+                        </div>
+                        <div class="col">
+                            <div class="font-weight-medium font-tabular fs-3 fw-bold text-success">
+                                {{ summary.passed|default(0) }}
+                            </div>
+                            <div class="text-secondary small">
+                                {{ 'Zgodne parametry' }}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-sm-6 col-lg-3">
+            <div class="card card-sm shadow-sm border-0">
+                <div class="card-body">
+                    <div class="row align-items-center">
+                        <div class="col-auto">
+                            <span class="bg-warning-subtle text-warning-emphasis avatar avatar-md rounded">
+                                <i class="bi bi-exclamation-triangle-fill fs-3" aria-hidden="true"></i>
+                            </span>
+                        </div>
+                        <div class="col">
+                            <div class="font-weight-medium font-tabular fs-3 fw-bold text-warning">
+                                {{ summary.warnings|default(0) }}
+                            </div>
+                            <div class="text-secondary small">
+                                {{ 'Zalecane optymalizacje' }}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-sm-6 col-lg-3">
+            <div class="card card-sm shadow-sm border-0">
+                <div class="card-body">
+                    <div class="row align-items-center">
+                        <div class="col-auto">
+                            <span class="bg-danger-subtle text-danger-emphasis avatar avatar-md rounded">
+                                <i class="bi bi-x-octagon-fill fs-3" aria-hidden="true"></i>
+                            </span>
+                        </div>
+                        <div class="col">
+                            <div class="font-weight-medium font-tabular fs-3 fw-bold text-danger">
+                                {{ summary.failures|default(0) }}
+                            </div>
+                            <div class="text-secondary small">
+                                {{ 'Critical issues'|trans }}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-sm-6 col-lg-3">
+            <div class="card card-sm shadow-sm border-0">
+                <div class="card-body">
+                    <div class="row align-items-center">
+                        <div class="col-auto">
+                            <span class="bg-primary-subtle text-primary-emphasis avatar avatar-md rounded">
+                                <i class="bi bi-heart-pulse-fill fs-3" aria-hidden="true"></i>
+                            </span>
+                        </div>
+                        <div class="col">
+                            <div class="font-weight-medium font-tabular fs-3 fw-bold text-primary">
+                                {{ summary.health_score|default(100) }}%
+                            </div>
+                            <div class="text-secondary small">
+                                {{ 'Compliance and security score'|trans }}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+    {# Category Tabs Navigation #}
+    <div class="card shadow-sm border-0">
+        <header class="card-header border-bottom p-2 bg-body-tertiary">
+            <ul class="nav nav-tabs card-header-tabs border-bottom-0 gap-1"
+                id="requirements-tabs"
+                role="tablist">
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link py-2 px-3 {% if active_tab == 'overview' %}active{% endif %}"
+                            id="tab-btn-overview"
+                            data-bs-toggle="tab"
+                            data-bs-target="#pane-overview"
+                            type="button"
+                            role="tab"
+                            aria-controls="pane-overview"
+                            aria-selected="{% if active_tab == 'overview' %}true{% else %}false{% endif %}">
+                        <i class="bi bi-grid-fill me-1 text-primary" aria-hidden="true"></i>
+                        {{ 'All sections'|trans }}
+                        <span class="badge bg-secondary-subtle text-secondary-emphasis ms-1">
+                            {{ summary.total_checks|default(0) }}
+                        </span>
+                    </button>
+                </li>
+                {% for catKey, catData in categories %}
+                    {% set isCurrentActive = (active_tab == catKey) %}
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link py-2 px-3 {% if isCurrentActive %}active{% endif %}"
+                                id="tab-btn-{{ catKey }}"
+                                data-bs-toggle="tab"
+                                data-bs-target="#pane-{{ catKey }}"
+                                type="button"
+                                role="tab"
+                                aria-controls="pane-{{ catKey }}"
+                                aria-selected="{% if isCurrentActive %}true{% else %}false{% endif %}">
+                            <i class="{{ catData.icon|default('bi bi-gear') }} me-1" aria-hidden="true"></i>
+                            {{ catData.label }}
+                            <span class="badge bg-secondary-subtle text-secondary-emphasis ms-1">
+                                {{ catData.items|length }}
+                            </span>
+                        </button>
+                    </li>
+                {% endfor %}
+            </ul>
+        </header>
+
+        <div class="card-body p-0">
+            <div class="tab-content" id="requirements-tab-content">
+                {# Overview Pane: Displays all categories stacked #}
+                <section class="tab-pane fade {% if active_tab == 'overview' %}show active{% endif %}"
+                         id="pane-overview"
+                         role="tabpanel"
+                         aria-labelledby="tab-btn-overview">
+                    {% for catKey, catData in categories %}
+                        <article class="p-3 border-bottom {% if not loop.first %}mt-2{% endif %}">
+                            <div class="d-flex align-items-center justify-content-between mb-3">
+                                <h2 class="h3 mb-0 d-flex align-items-center gap-2">
+                                    <i class="{{ catData.icon|default('bi bi-gear') }} text-primary"
+                                       aria-hidden="true"></i>
+                                    {{ catData.label }}
+                                </h2>
+                                <span class="badge bg-secondary-subtle text-secondary-emphasis">
+                                    {{ catData.items|length }} {{ 'tests'|trans }}
+                                </span>
+                            </div>
+                            {% include 'about/partials/checks_table.twig' with {'items': catData.items} %}
+                        </article>
+                    {% endfor %}
+                </section>
+
+                {# Individual Category Panes #}
+                {% for catKey, catData in categories %}
+                    {% set isCurrentActive = (active_tab == catKey) %}
+                    <section class="tab-pane fade {% if isCurrentActive %}show active{% endif %} p-3"
+                             id="pane-{{ catKey }}"
+                             role="tabpanel"
+                             aria-labelledby="tab-btn-{{ catKey }}">
+                        <div class="d-flex align-items-center justify-content-between mb-3">
+                            <h2 class="h3 mb-0 d-flex align-items-center gap-2">
+                                <i class="{{ catData.icon|default('bi bi-gear') }} text-primary" aria-hidden="true"></i>
+                                {{ catData.label }}
+                            </h2>
+                            <span class="badge bg-secondary-subtle text-secondary-emphasis">
+                                {{ catData.items|length }} {{ 'parameters in this section'|trans }}
+                            </span>
+                        </div>
+                        {% include 'about/partials/checks_table.twig' with {'items': catData.items} %}
+                    </section>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

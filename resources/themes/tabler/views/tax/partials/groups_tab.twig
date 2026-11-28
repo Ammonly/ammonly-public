@@ -1,0 +1,74 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/tax/partials/groups_tab.twig
+  @description Multi-Tax Groups management partial.
+#}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h3 class="card-title m-0">
+            {{ 'groups_heading'|trans('tax')|default('Tax Groups (Multi-Component Taxes)') }}
+        </h3>
+        <span class="text-body-secondary small">
+            {{ 'groups_subheading'|trans('tax')|default(
+                'Combine multiple parallel or compound tax rates into a single selectable group.'
+            ) }}
+        </span>
+    </div>
+</div>
+
+<div class="table-responsive">
+    <table class="table table-vcenter table-hover table-striped">
+        <thead>
+            <tr>
+                <th>{{ 'col_group_code'|trans('tax')|default('Group Code') }}</th>
+                <th>{{ 'col_group_name'|trans('tax')|default('Group Name') }}</th>
+                <th>{{ 'col_group_desc'|trans('tax')|default('Description') }}</th>
+                <th>{{ 'col_group_components'|trans('tax')|default('Included Tax Components') }}</th>
+                <th class="text-center">{{ 'col_active'|trans('tax')|default('Active') }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for group in groups %}
+                <tr>
+                    <td class="fw-bold font-monospace text-primary">
+                        {{ group.groupCode|e('html') }}
+                    </td>
+                    <td class="fw-medium">
+                        {{ group.groupName|e('html') }}
+                    </td>
+                    <td class="text-body-secondary small">
+                        {{ group.description|default('—')|e('html') }}
+                    </td>
+                    <td>
+                        <div class="d-flex flex-wrap gap-1">
+                            {% for item in group.items %}
+                                <span class="badge bg-blue-lt">
+                                    {{ item.taxRate.taxName|default(item.taxRateId)|e('html') }}
+                                    ({{ item.taxRate.ratePercent|default(0)|number_format(2) }}%)
+                                    {% if item.isCompound %}
+                                        <i class="bi bi-layers ms-1" title="Compound calculation"></i>
+                                    {% endif %}
+                                </span>
+                            {% else %}
+                                <span class="text-body-secondary small">No items</span>
+                            {% endfor %}
+                        </div>
+                    </td>
+                    <td class="text-center">
+                        <span class="badge {{ group.isActive ? 'bg-success-lt' : 'bg-secondary-lt' }}">
+                            {{ group.isActive ? 'Active' : 'Inactive' }}
+                        </span>
+                    </td>
+                </tr>
+            {% else %}
+                <tr>
+                    <td colspan="5" class="text-center py-4 text-body-secondary">
+                        <i class="bi bi-collection fs-2 d-block mb-2"></i>
+                        {{ 'no_groups'|trans('tax')|default('No multi-tax groups created yet.') }}
+                    </td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>

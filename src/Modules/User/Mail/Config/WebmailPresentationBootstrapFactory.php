@@ -1,0 +1,244 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\Mail\Config;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Engine\Application\Security\PermissionContextFactory;
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Template\Application\Service\TemplateVariableResolver;
+use App\Modules\Documents\Application\Service\DocumentFileValidator;
+use App\Modules\Integrations\Application\Service\EmailSecurityScanner;
+use App\Modules\Mail\Application\Contract\EmailContextAssociationServiceInterface;
+use App\Modules\Mail\Application\Service\Association\EmailContextCrmResolver;
+use App\Modules\Mail\Application\Service\WebmailAuthService;
+use App\Modules\Mail\Application\Service\WebmailFolderService;
+use App\Modules\Mail\Application\Service\WebmailMessageService;
+use App\Modules\Mail\Application\Service\WebmailSenderService;
+use App\Modules\Mail\Domain\Contract\WebmailSenderServiceInterface;
+use App\Modules\Mail\Domain\Repository\MailRepositoryInterface;
+use App\Modules\Mail\Infrastructure\Repository\SqlMailRepository;
+use App\Modules\Mail\Infrastructure\Repository\SqlMailTemplateRepository;
+use App\Modules\Mail\Infrastructure\Repository\SqlWebmailCalendarInviteRepository;
+use App\Modules\Mail\Infrastructure\Repository\SqlWebmailRecipientLookupRepository;
+use App\Modules\Mail\Infrastructure\Repository\SqlWebmailVcardContactImporter;
+use App\Modules\Mail\Presentation\Htmx\WebmailAttachmentAndReceiptHtmxController;
+use App\Modules\Mail\Presentation\Htmx\WebmailAttachmentStagingService;
+use App\Modules\Mail\Presentation\Htmx\WebmailCalendarInviteEnricher;
+use App\Modules\Mail\Presentation\Htmx\WebmailHtmxController;
+use App\Modules\Mail\Presentation\Htmx\WebmailTemplateLookupService;
+use App\Modules\Mail\Presentation\Security\WebmailPermissionAuthorizer;
+use App\Modules\Pdf\Application\Service\PdfGeneratorServiceInterface;
+use App\Modules\Pdf\Domain\Repository\PdfTemplateRepositoryInterface;
+use Nyholm\Psr7\Factory\Psr17Factory;
+use PDO;
+use Psr\Container\ContainerInterface;
+use Psr\Http\Message\ResponseFactoryInterface;
+use Twig\Environment as TwigEnvironment;
+use Yiisoft\Session\SessionInterface;
+use Yiisoft\User\CurrentUser;
+
+/**
+ * Assembles fully wired Webmail HTMX controllers across DI and Bootstrap providers.
+ */
+final readonly class WebmailPresentationBootstrapFactory
+{
+    public static function createFromContainer(ContainerInterface $c): WebmailHtmxController
+    {
+        return self::createHtmxController([
+            'twig'                => $c->get(TwigEnvironment::class),
+            'current_user'        => $c->get(CurrentUser::class),
+            'response_factory'    => $c->get(Psr17Factory::class),
+            'auth_service'        => $c->get(WebmailAuthService::class),
+            'folder_service'      => $c->get(WebmailFolderService::class),
+            'message_service'     => $c->get(WebmailMessageService::class),
+            'sender_service'      => $c->get(WebmailSenderService::class),
+            'mail_repo'           => $c->get(SqlMailRepository::class),
+            'pdo'                 => self::getOptional($c, PDO::class),
+            'security_scanner'    => self::getOptional($c, EmailSecurityScanner::class),
+            'association_service' => self::getOptional($c, EmailContextAssociationServiceInterface::class),
+            'pdf_generator'       => self::getOptional($c, PdfGeneratorServiceInterface::class),
+            'pdf_template_repo'   => self::getOptional($c, PdfTemplateRepositoryInterface::class),
+            'permission_guard'    => self::getOptional($c, PermissionGuard::class),
+            'session'             => self::getOptional($c, SessionInterface::class),
+            'context_factory'     => self::getOptional($c, PermissionContextFactory::class),
+            'encryption'          => self::getOptional(
+                $c,
+                \App\Core\Security\Encryption\EncryptionServiceInterface::class
+            ),
+            'oauth_token_service' => self::getOptional(
+                $c,
+                \App\Modules\Mail\Application\Service\Auth\WebmailOAuth2TokenService::class
+            ),
+        ]);
+    }
+
+    /**
+     * @param array<string, mixed> $deps
+     */
+    public static function createHtmxController(array $deps): WebmailHtmxController
+    {
+        /** @var TwigEnvironment $twig */
+        $twig = $deps['twig'];
+        /** @var CurrentUser $currentUser */
+        $currentUser = $deps['current_user'];
+        /** @var ResponseFactoryInterface $responseFactory */
+        $responseFactory = $deps['response_factory'];
+        /** @var WebmailAuthService $authService */
+        $authService = $deps['auth_service'];
+        /** @var WebmailFolderService $folderService */
+        $folderService = $deps['folder_service'];
+        /** @var WebmailMessageService $messageService */
+        $messageService = $deps['message_service'];
+        /** @var WebmailSenderServiceInterface $senderService */
+        $senderService = $deps['sender_service'];
+        /** @var MailRepositoryInterface $mailRepo */
+        $mailRepo = $deps['mail_repo'];
+
+        $pdo = self::typed($deps, 'pdo', PDO::class);
+        $scanner = self::typed($deps, 'security_scanner', EmailSecurityScanner::class)
+            ?? new EmailSecurityScanner();
+        $associationService = self::typed(
+            $deps,
+            'association_service',
+            EmailContextAssociationServiceInterface::class
+        );
+        $pdfGenerator = self::typed($deps, 'pdf_generator', PdfGeneratorServiceInterface::class);
+        $pdfTemplateRepo = self::typed($deps, 'pdf_template_repo', PdfTemplateRepositoryInterface::class);
+        $permissionGuard = self::typed($deps, 'permission_guard', PermissionGuard::class);
+        $session = self::typed($deps, 'session', SessionInterface::class);
+        $resolvedContextFactory = self::resolveContextFactory($deps, $session, $pdo);
+
+        [$crmResolver, $templateRepo, $variableResolver, $recipientLookupRepo, $inviteRepo, $vcardImporter] =
+            self::buildPdoCollaborators($pdo, $permissionGuard);
+
+        $stagingService = new WebmailAttachmentStagingService(
+            $mailRepo,
+            $pdfGenerator,
+            $pdfTemplateRepo,
+            $recipientLookupRepo,
+            $variableResolver,
+            null,
+            $permissionGuard,
+            new DocumentFileValidator(),
+            $templateRepo
+        );
+        $calendarEnricher = new WebmailCalendarInviteEnricher(
+            $twig,
+            $currentUser,
+            $stagingService,
+            $inviteRepo,
+            $permissionGuard
+        );
+        $templateLookupService = new WebmailTemplateLookupService($templateRepo, $variableResolver, $permissionGuard);
+        $authorizer = new WebmailPermissionAuthorizer($permissionGuard, $resolvedContextFactory);
+        $receiptController = new WebmailAttachmentAndReceiptHtmxController(
+            $twig,
+            $currentUser,
+            $responseFactory,
+            $authService,
+            $messageService,
+            $senderService,
+            $vcardImporter
+        );
+
+        return new WebmailHtmxController(
+            twig: $twig,
+            currentUser: $currentUser,
+            responseFactory: $responseFactory,
+            authService: $authService,
+            folderService: $folderService,
+            messageService: $messageService,
+            senderService: $senderService,
+            mailRepo: $mailRepo,
+            securityScanner: $scanner,
+            associationService: $associationService,
+            pdfGenerator: $pdfGenerator,
+            pdfTemplateRepo: $pdfTemplateRepo,
+            permissionGuard: $permissionGuard,
+            contextFactory: $resolvedContextFactory,
+            crmResolver: $crmResolver,
+            recipientRepo: $recipientLookupRepo,
+            authorizer: $authorizer,
+            stagingService: $stagingService,
+            calendarEnricher: $calendarEnricher,
+            templateLookupService: $templateLookupService,
+            receiptController: $receiptController,
+            encryption: self::typed(
+                $deps,
+                'encryption',
+                \App\Core\Security\Encryption\EncryptionServiceInterface::class
+            ),
+            oauthTokenService: self::typed(
+                $deps,
+                'oauth_token_service',
+                \App\Modules\Mail\Application\Service\Auth\WebmailOAuth2TokenService::class
+            ),
+            session: $session,
+        );
+    }
+
+    /**
+     * @template T of object
+     * @param array<string, mixed> $deps
+     * @param class-string<T>      $type
+     * @return T|null
+     */
+    private static function typed(array $deps, string $key, string $type): ?object
+    {
+        $val = $deps[$key] ?? null;
+
+        return $val instanceof $type ? $val : null;
+    }
+
+    /**
+     * @param array<string, mixed> $deps
+     */
+    private static function resolveContextFactory(
+        array $deps,
+        ?SessionInterface $session,
+        ?PDO $pdo
+    ): ?PermissionContextFactory {
+        $explicit = self::typed($deps, 'context_factory', PermissionContextFactory::class);
+        if ($explicit !== null) {
+            return $explicit;
+        }
+
+        return ($session !== null || $pdo !== null) ? new PermissionContextFactory($session, $pdo) : null;
+    }
+
+    /**
+     * @return array{
+     *     0: ?EmailContextCrmResolver,
+     *     1: ?SqlMailTemplateRepository,
+     *     2: ?TemplateVariableResolver,
+     *     3: ?SqlWebmailRecipientLookupRepository,
+     *     4: ?SqlWebmailCalendarInviteRepository,
+     *     5: ?SqlWebmailVcardContactImporter
+     * }
+     */
+    private static function buildPdoCollaborators(?PDO $pdo, ?PermissionGuard $guard): array
+    {
+        if ($pdo === null) {
+            return [null, null, null, null, null, null];
+        }
+
+        return [
+            new EmailContextCrmResolver($pdo, null, null, null, null, null, $guard),
+            new SqlMailTemplateRepository($pdo),
+            new TemplateVariableResolver($pdo),
+            new SqlWebmailRecipientLookupRepository($pdo, null, $guard),
+            new SqlWebmailCalendarInviteRepository($pdo, null, $guard),
+            new SqlWebmailVcardContactImporter($pdo, null, $guard),
+        ];
+    }
+
+    private static function getOptional(ContainerInterface $c, string $id): mixed
+    {
+        return $c->has($id) ? $c->get($id) : null;
+    }
+}

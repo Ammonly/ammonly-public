@@ -1,0 +1,348 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file Tabler UI Enterprise Color Themes & Header Bar
+ */
+
+/* Dark Mode Palette (global tokens read from the theme root) */
+[data-bs-theme="dark"] {
+    --tblr-body-bg: #090d16;
+    --tblr-bg-surface: #111a2e;
+    --tblr-bg-surface-secondary: #16223c;
+    --tblr-bg-surface-tertiary: #1e2c4a;
+    --tblr-card-bg: #111a2e;
+    --tblr-border-color: rgba(255, 255, 255, 0.10);
+    --tblr-border-color-translucent: rgba(255, 255, 255, 0.06);
+    --tblr-body-color: #f8fafc;
+    --tblr-secondary-color: #94a3b8;
+}
+
+/* Component tokens: Tabler re-declares these on the component itself */
+[data-bs-theme="dark"] .table {
+    --tblr-table-border-color: rgba(255, 255, 255, 0.08);
+    --tblr-table-hover-bg: rgba(255, 255, 255, 0.04);
+}
+
+[data-bs-theme="dark"] .dropdown-menu {
+    --tblr-dropdown-bg: #1e293b;
+    --tblr-dropdown-border-color: rgba(255, 255, 255, 0.1);
+    --tblr-dropdown-link-color: #cbd5e1;
+    --tblr-dropdown-link-hover-color: #ffffff;
+    --tblr-dropdown-link-hover-bg: #2d3b4f;
+    --tblr-dropdown-link-active-bg: var(--tblr-primary);
+    --tblr-dropdown-link-active-color: #ffffff;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+[data-bs-theme="dark"] aside.navbar-vertical,
+[data-bs-theme="dark"] .navbar-vertical,
+[data-bs-theme="dark"] aside.navbar-vertical > .container-fluid {
+    background-color: #0b1120;
+    border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+[data-bs-theme="dark"] .navbar-vertical .nav-link {
+    color: #94a3b8;
+    border-radius: 6px;
+    margin: 0;
+    transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+[data-bs-theme="dark"] .navbar-vertical .nav-link:hover {
+    color: #ffffff;
+    background-color: #1e293b;
+}
+
+[data-bs-theme="dark"] #sidebar-menu .dropdown-menu .dropdown-item:not(.active) {
+    color: #94a3b8;
+}
+
+[data-bs-theme="dark"] #sidebar-menu .dropdown-menu .dropdown-item:not(.active):hover {
+    color: #ffffff;
+    background-color: #273548;
+}
+
+[data-bs-theme="dark"] .navbar-vertical .nav-item.active > .nav-link,
+[data-bs-theme="dark"] .navbar-vertical .nav-link.active {
+    color: #ffffff;
+    background-color: color-mix(in srgb, var(--tblr-primary) 22%, transparent);
+    font-weight: 600;
+}
+
+[data-bs-theme="dark"] .navbar:not(.navbar-vertical) {
+    background: rgba(15, 23, 42, 0.85);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+[data-bs-theme="dark"] .card {
+    background-color: #111a2e;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    box-shadow: 0 4px 12px -2px rgba(0, 0, 0, 0.4), 0 2px 4px -2px rgba(0, 0, 0, 0.2);
+}
+
+[data-bs-theme="dark"] .card:hover {
+    border-color: rgba(255, 255, 255, 0.16);
+}
+
+[data-bs-theme="dark"] .list-group-item {
+    background-color: var(--tblr-card-bg, #1e293b);
+    color: var(--tblr-body-color, #f8fafc);
+    border-color: rgba(255, 255, 255, 0.07);
+}
+
+[data-bs-theme="dark"] .list-group-flush > .list-group-item {
+    background-color: transparent;
+}
+
+[data-bs-theme="dark"] .list-group-item-action:hover,
+[data-bs-theme="dark"] .list-group-item-action:focus {
+    background-color: #273548;
+    color: #ffffff;
+}
+
+[data-bs-theme="dark"] .modal-content {
+    background-color: #1e293b;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #f8fafc;
+}
+
+[data-bs-theme="dark"] .modal-header,
+[data-bs-theme="dark"] .modal-footer {
+    border-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-bs-theme="dark"] .modal-footer.bg-body-tertiary {
+    background-color: rgba(255, 255, 255, 0.02);
+}
+
+/* Light Mode Palette (global tokens read from the theme root) */
+[data-bs-theme="light"] {
+    --tblr-body-bg: #f4f6fa;
+    --tblr-bg-surface: #ffffff;
+    --tblr-bg-surface-secondary: #f1f5f9;
+    --tblr-bg-surface-tertiary: #f8fafc;
+    --tblr-card-bg: #ffffff;
+    --tblr-border-color: #e2e8f0;
+    --tblr-border-color-translucent: rgba(15, 23, 42, 0.06);
+    --tblr-body-color: #0f172a;
+    --tblr-secondary-color: #64748b;
+}
+
+[data-bs-theme="light"] .table {
+    --tblr-table-border-color: #edf0f5;
+    --tblr-table-hover-bg: rgba(15, 23, 42, 0.025);
+}
+
+[data-bs-theme="light"] .dropdown-menu {
+    --tblr-dropdown-bg: #ffffff;
+    --tblr-dropdown-border-color: #e2e8f0;
+    --tblr-dropdown-link-color: #334155;
+    --tblr-dropdown-link-hover-color: #0f172a;
+    --tblr-dropdown-link-hover-bg: #f1f5f9;
+    --tblr-dropdown-link-active-bg: var(--tblr-primary);
+    --tblr-dropdown-link-active-color: #ffffff;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06);
+}
+
+[data-bs-theme="light"] aside.navbar-vertical,
+[data-bs-theme="light"] .navbar-vertical,
+[data-bs-theme="light"] aside.navbar-vertical > .container-fluid {
+    background-color: #ffffff;
+    border-right: 1px solid #e2e8f0;
+}
+
+[data-bs-theme="light"] .navbar-vertical .nav-link {
+    color: #475569;
+    border-radius: 6px;
+    margin: 0;
+    transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+[data-bs-theme="light"] .navbar-vertical .nav-link:hover {
+    color: #0f172a;
+    background-color: #f1f5f9;
+}
+
+[data-bs-theme="light"] #sidebar-menu .dropdown-menu .dropdown-item:not(.active) {
+    color: #475569;
+}
+
+[data-bs-theme="light"] #sidebar-menu .dropdown-menu .dropdown-item:not(.active):hover {
+    color: #0f172a;
+    background-color: #f1f5f9;
+}
+
+[data-bs-theme="light"] .navbar-vertical .nav-item.active > .nav-link,
+[data-bs-theme="light"] .navbar-vertical .nav-link.active {
+    color: var(--tblr-primary);
+    background-color: color-mix(in srgb, var(--tblr-primary) 10%, transparent);
+    font-weight: 600;
+}
+
+[data-bs-theme="light"] .navbar:not(.navbar-vertical) {
+    background: rgba(255, 255, 255, 0.88);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid #e2e8f0;
+}
+
+/* Table Headers: column headers only (row headers in tbody keep normal casing) */
+.table thead th {
+    font-size: 0.6875rem;
+    letter-spacing: 0.05em;
+    border-bottom: 1px solid var(--tblr-border-color);
+}
+
+/* Table rows: subtle hover feedback that never overrides a selected (.table-active) row */
+.table > tbody > tr:not(.table-active):hover > * {
+    --tblr-table-bg-state: var(--tblr-table-hover-bg);
+}
+
+/* Top Navigation Header Bar */
+.page-header-topbar {
+    height: 52px;
+    min-height: 52px;
+    max-height: 52px;
+    display: flex;
+    align-items: center;
+    padding: 0 0.5rem;
+    position: sticky;
+    top: 0;
+    z-index: 1040;
+    transition: background-color 0.2s ease, border-color 0.2s ease;
+    border-bottom: 1px solid var(--tblr-border-color, #e2e8f0);
+}
+
+[data-bs-theme="dark"] .page-header-topbar {
+    background: rgba(13, 20, 36, 0.88);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+[data-bs-theme="light"] .page-header-topbar {
+    background: rgba(255, 255, 255, 0.88);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid #e2e8f0;
+}
+
+[data-bs-theme="light"] .card {
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05), 0 1px 2px -1px rgba(0, 0, 0, 0.05);
+}
+
+[data-bs-theme="light"] .card:hover {
+    border-color: #cbd5e1;
+}
+
+.card {
+    border-radius: 8px;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    min-width: 0;
+    max-width: 100%;
+    width: 100%;
+    overflow: hidden;
+    box-sizing: border-box;
+}
+
+/* Buttons and native inputs already use --tblr-border-radius (user "corner radius" setting).
+   Tom Select is aligned to the same token so every control shares one radius. */
+.ts-control {
+    border-radius: var(--tblr-border-radius);
+}
+
+@keyframes spin-360 {
+    from {
+        transform: rotate(0deg);
+    }
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.spin-icon {
+    display: inline-block;
+    animation: spin-360 0.8s linear infinite;
+}
+
+/* Relational Entity Link (Grid & Detail View) */
+.engine-relation-link,
+a.engine-relation-link {
+    color: var(--tblr-primary, #066fd1);
+    text-decoration: none;
+    font-weight: 500;
+    transition: color 0.15s ease-in-out, text-decoration 0.15s ease-in-out;
+}
+
+.engine-relation-link:hover,
+.engine-relation-link:focus,
+a.engine-relation-link:hover,
+a.engine-relation-link:focus {
+    color: var(--tblr-primary-text, #0054a6);
+    text-decoration: underline;
+}
+
+/* ==========================================================================
+   Dark Mode Accessible Form Controls (WCAG 2.1 AA Contrast Ratio >= 4.5:1)
+   ========================================================================== */
+
+[data-bs-theme="dark"] .form-label,
+[data-bs-theme="dark"] .col-form-label {
+    color: #cbd5e1;
+}
+
+[data-bs-theme="dark"] .form-control,
+[data-bs-theme="dark"] .form-select {
+    color: #f8fafc;
+    -webkit-text-fill-color: #f8fafc;
+    background-color: #111827;
+    border-color: rgba(255, 255, 255, 0.16);
+}
+
+[data-bs-theme="dark"] .form-control:focus,
+[data-bs-theme="dark"] .form-select:focus {
+    color: #ffffff;
+    -webkit-text-fill-color: #ffffff;
+    background-color: #0b1120;
+    border-color: var(--tblr-primary);
+    box-shadow: 0 0 0 2px rgba(var(--tblr-primary-rgb), 0.35);
+}
+
+[data-bs-theme="dark"] .form-control::placeholder,
+[data-bs-theme="dark"] input::placeholder,
+[data-bs-theme="dark"] textarea::placeholder {
+    color: #94a3b8;
+    -webkit-text-fill-color: #94a3b8;
+    opacity: 1;
+}
+
+[data-bs-theme="dark"] .form-control:disabled,
+[data-bs-theme="dark"] .form-control[readonly],
+[data-bs-theme="dark"] .form-select:disabled {
+    color: #94a3b8;
+    -webkit-text-fill-color: #94a3b8;
+    background-color: #161f30;
+    border-color: rgba(255, 255, 255, 0.08);
+    cursor: default;
+}
+
+/* ==========================================================================
+   Universal Accessibility & Focus Clearance (WCAG 2.2 SC 2.4.11 / 2.4.12)
+   Prevents interactive elements from being obscured by fixed headers/footers
+   ========================================================================== */
+
+a,
+button,
+input,
+select,
+textarea,
+summary,
+[tabindex]:not([tabindex="-1"]) {
+    scroll-margin-top: 80px;
+    scroll-margin-bottom: 80px;
+}
+
+:focus-visible {
+    outline: 2px solid var(--tblr-primary, #206bc4);
+    outline-offset: 2px;
+}

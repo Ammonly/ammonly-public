@@ -1,0 +1,30 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/wcag/layouts/partials/_system_messages.twig
+  @description WCAG 2.2 AAA self-contained system alert/status flash messages (`<jdoc:include type="message" />`).
+#}
+<div id="system-message-container">
+{% if flash_error is defined and flash_error %}
+<div class="alert alert-danger d-flex align-items-start gap-2 mb-3 fw-bold" role="alert">
+    <i class="bi bi-exclamation-octagon-fill mt-1 flex-shrink-0" aria-hidden="true"></i>
+    <div class="flex-grow-1">{{ flash_error }}</div>
+</div>
+{% endif %}
+
+{% if flash_warning is defined and flash_warning %}
+<div class="alert alert-warning d-flex align-items-start gap-2 mb-3 fw-bold" role="status" aria-live="polite">
+    <i class="bi bi-exclamation-triangle-fill mt-1 flex-shrink-0" aria-hidden="true"></i>
+    <div class="flex-grow-1">{{ flash_warning }}</div>
+</div>
+{% endif %}
+
+{% if flash_success is defined and flash_success %}
+<div class="alert alert-success d-flex align-items-start gap-2 mb-3 fw-bold" role="status" aria-live="polite">
+    <i class="bi bi-check-circle-fill mt-1 flex-shrink-0" aria-hidden="true"></i>
+    <div class="flex-grow-1">{{ flash_success }}</div>
+</div>
+{% endif %}
+</div>
+<div class="toast-container position-fixed bottom-0 end-0 p-3 z-toast" id="global-toast-container"></div>
+<div role="status" aria-live="polite" aria-atomic="true" class="visually-hidden" id="a11y-live-region"></div>

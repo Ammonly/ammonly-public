@@ -1,0 +1,388 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file engine-mobile-template.css
+ * @description Dedicated modern mobile phone template for Ammonly Client SaaS application.
+ *              Enforces 100% full-screen mobile UX, 100dvh, >=44px touch targets, and WCAG AA contrast.
+ */
+
+:root {
+  --mobile-header-height: 54px;
+  --mobile-nav-height: 62px;
+  --mobile-tap-target-min: 44px;
+  --mobile-border-radius: 12px;
+}
+
+/* Mobile Application Shell & Viewport */
+.mobile-app-shell {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--tblr-bg-surface-secondary, #f8fafc);
+  -webkit-text-size-adjust: 100%;
+}
+
+.mobile-app-header {
+  height: var(--mobile-header-height);
+  background-color: rgba(var(--tblr-body-bg-rgb, 255, 255, 255), 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--tblr-border-color, #e2e8f0);
+}
+
+.mobile-header-btn {
+  width: var(--mobile-tap-target-min);
+  height: var(--mobile-tap-target-min);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mobile-header-title-link {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+.mobile-header-title {
+  min-width: 0;
+  flex: 1 1 auto;
+  max-width: 100%;
+  font-size: 1.05rem;
+}
+
+/* Main Content Area */
+.mobile-main-content {
+  padding-bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom, 16px) + 16px);
+  padding-top: 8px;
+  width: 100%;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+}
+
+/* Fixed Bottom Navigation Bar */
+.mobile-bottom-nav {
+  height: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  background-color: rgba(var(--tblr-body-bg-rgb, 255, 255, 255), 0.95);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-top: 1px solid var(--tblr-border-color, #e2e8f0);
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.05);
+}
+
+.mobile-nav-item {
+  min-width: 56px;
+  height: var(--mobile-tap-target-min);
+  border-radius: 8px;
+  transition: transform 0.15s ease, color 0.15s ease;
+  color: var(--tblr-secondary, #64748b);
+  position: relative;
+}
+
+.mobile-nav-item:active {
+  transform: scale(0.92);
+}
+
+.mobile-nav-item.active,
+.mobile-nav-item[aria-current="page"] {
+  color: var(--tblr-primary, #206bc4);
+  font-weight: 600;
+}
+
+.mobile-nav-icon {
+  line-height: 1;
+}
+
+.mobile-nav-label {
+  font-size: 0.75rem;
+  line-height: 1.1;
+  margin-top: 2px;
+}
+
+/* Floating Action Button (Quick Add) */
+.mobile-nav-action-fab {
+  width: 48px;
+  height: 48px;
+  margin-top: -18px;
+  border: 3px solid var(--tblr-bg-surface, #ffffff);
+  box-shadow: 0 4px 12px rgba(32, 107, 196, 0.35);
+  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.mobile-nav-action-fab:active {
+  transform: scale(0.9) rotate(45deg);
+}
+
+/* Mobile Launcher Dashboard */
+.mobile-launcher-container {
+  max-width: 100%;
+}
+
+.mobile-module-card {
+  border-radius: var(--mobile-border-radius);
+  border: 1px solid var(--tblr-border-color, #e2e8f0);
+  background-color: var(--tblr-bg-surface, #ffffff);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+  min-height: 64px;
+}
+
+.mobile-module-card:active {
+  transform: scale(0.98);
+  background-color: var(--tblr-bg-surface-tertiary, #f1f5f9);
+}
+
+.mobile-icon-box {
+  width: 46px;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* Mobile DataGrid & Card Stream View */
+@media (max-width: 768px) {
+  .engine-tabs-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .engine-tabs-toolbar .nav-tabs {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .engine-tabs-toolbar .nav-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .engine-tabs-toolbar .nav-link {
+    white-space: nowrap;
+    padding: 8px 14px;
+  }
+
+  /* Mobile & Tablet DataGrid: Fluid Horizontal Scroll with Sticky Header & Action Column */
+  .mobile-app-shell .table-responsive,
+  body.ui-mode-tablet .table-responsive {
+    border-radius: var(--mobile-border-radius);
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+  }
+
+  .mobile-app-shell .card-table,
+  body.ui-mode-tablet .card-table {
+    white-space: nowrap;
+    font-size: 0.875rem;
+  }
+
+  .mobile-app-shell .card-table thead th,
+  body.ui-mode-tablet .card-table thead th {
+    position: sticky;
+    top: 0;
+    background-color: var(--tblr-bg-surface-tertiary, #f8fafc);
+    z-index: 2;
+    padding: 10px 12px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .mobile-app-shell .card-table tbody td,
+  body.ui-mode-tablet .card-table tbody td {
+    padding: 12px;
+    vertical-align: middle;
+    min-height: 48px;
+  }
+
+  .mobile-app-shell .card-table th.engine-action-col,
+  .mobile-app-shell .card-table td:first-child,
+  body.ui-mode-tablet .card-table th.engine-action-col,
+  body.ui-mode-tablet .card-table td:first-child {
+    position: sticky;
+    left: 0;
+    background-color: var(--tblr-bg-surface, #ffffff);
+    z-index: 1;
+    box-shadow: 2px 0 6px -2px rgba(0, 0, 0, 0.08);
+  }
+
+  .mobile-app-shell .card-table th.engine-selection-col,
+  .mobile-app-shell .card-table td:last-child,
+  body.ui-mode-tablet .card-table th.engine-selection-col,
+  body.ui-mode-tablet .card-table td:last-child {
+    position: sticky;
+    right: 0;
+    background-color: var(--tblr-bg-surface, #ffffff);
+    z-index: 1;
+    box-shadow: -2px 0 6px -2px rgba(0, 0, 0, 0.08);
+  }
+}
+
+/* Mobile Form Touch Controls */
+.mobile-app-shell .form-control,
+.mobile-app-shell .form-select {
+  min-height: 46px;
+  font-size: 1rem; /* >=16px prevents iOS automatic zoom */
+  border-radius: 8px;
+}
+
+.mobile-app-shell .btn {
+  min-height: var(--mobile-tap-target-min);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Sticky Action Footer for Create / Edit Forms */
+.mobile-form-actions-sticky {
+  position: fixed;
+  bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom, 0px));
+  inset-inline: 0;
+  background-color: rgba(var(--tblr-body-bg-rgb, 255, 255, 255), 0.95);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-top: 1px solid var(--tblr-border-color, #e2e8f0);
+  padding: 10px 16px;
+  z-index: 1010;
+  display: flex;
+  gap: 8px;
+}
+
+/* Dark Theme Adjustments for Contrast Compliance (WCAG 2.2 AA) */
+[data-bs-theme="dark"] .mobile-app-shell {
+  background-color: var(--tblr-bg-surface-dark, #151f2c);
+}
+
+[data-bs-theme="dark"] .mobile-app-header,
+[data-bs-theme="dark"] .mobile-bottom-nav,
+[data-bs-theme="dark"] .mobile-form-actions-sticky {
+  background-color: rgba(21, 31, 44, 0.92);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-bs-theme="dark"] .mobile-nav-action-fab {
+  border-color: #1e293b;
+}
+
+[data-bs-theme="dark"] .mobile-module-card {
+  background-color: #1e293b;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-bs-theme="dark"] .mobile-module-card:active {
+  background-color: #273548;
+}
+
+/* Mobile Detail Views & Spatial Notebook Tabs */
+.mobile-app-shell .spatial-notebook-tabs,
+.mobile-app-shell .nav-tabs-alt {
+  overflow-x: auto;
+  flex-wrap: nowrap;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.mobile-app-shell .spatial-notebook-tabs::-webkit-scrollbar,
+.mobile-app-shell .nav-tabs-alt::-webkit-scrollbar {
+  display: none;
+}
+
+.mobile-app-shell .spatial-notebook-tabs .nav-link,
+.mobile-app-shell .nav-tabs-alt .nav-link {
+  white-space: nowrap;
+  padding: 10px 16px;
+  font-size: 0.9rem;
+}
+
+.mobile-app-shell .record-header-actions {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* ==========================================================================
+   Tablet Presentation Mode (.ui-mode-tablet / .theme-tablet)
+   ========================================================================== */
+body.ui-mode-tablet .page-wrapper {
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+}
+
+body.ui-mode-tablet .dashboard-section .grid-stack-item {
+  min-height: 280px;
+}
+
+body.ui-mode-tablet .btn {
+  min-height: 42px;
+  min-width: 42px;
+}
+
+body.ui-mode-tablet .table > tbody > tr > td,
+body.ui-mode-tablet .table > thead > tr > th {
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+  font-size: 0.95rem;
+}
+
+body.ui-mode-tablet .sidebar-wrapper {
+  transition: width 0.25s ease-in-out;
+}
+
+body.ui-mode-tablet .page-header-topbar {
+  padding: 0.5rem 1rem;
+}
+
+body.ui-mode-tablet .dashboard-grid {
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+}
+
+@media (max-width: 1024px) {
+  body.ui-mode-tablet .grid-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    height: auto;
+  }
+
+  body.ui-mode-tablet .grid-stack-item {
+    position: static;
+    width: 100%;
+    transform: none;
+    margin-bottom: 0.75rem;
+  }
+}
+
+/* Card-Stream Responsive View for Small Mobile Screens (< 480px) */
+@container engineGrid (max-width: 480px) {
+  .card-table thead tr:last-child { display: none; }
+  .card-table tbody td::before {
+    content: attr(data-label);
+    font-weight: 600;
+    font-size: 0.75rem;
+    color: var(--tblr-secondary, #64748b);
+    display: block;
+    margin-bottom: 0.15rem;
+  }
+}
+
+/* WCAG Contrast-Immune Utilities & High-Contrast Support */
+.text-purple { color: #6f42c1; }
+[data-bs-theme="dark"] .text-purple { color: #d8b4fe; }
+.btn-outline-purple { color: #6f42c1; border-color: #6f42c1; }
+.btn-outline-purple:hover { color: #ffffff; background-color: #6f42c1; }
+[data-bs-theme="dark"] .btn-outline-purple { color: #d8b4fe; border-color: #d8b4fe; }
+
+@media (forced-colors: active) {
+  .mobile-bottom-nav,
+  .mobile-app-header,
+  .mobile-nav-action-fab {
+    forced-color-adjust: auto;
+    border: 1px solid ButtonText;
+  }
+}
+
+

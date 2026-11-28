@@ -1,0 +1,275 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/product_tabs.twig
+  @description PDP v2 content sections: pill tabs on desktop (>=992px), accessible accordions on mobile (<992px).
+#}
+{% set pdp_cfg = style_config|default({}) %}
+{% set show_specs = pdp_cfg.show_specs|default(true) %}
+{% set show_reviews = pdp_cfg.show_reviews|default(true) %}
+{% set show_faq = pdp_cfg.show_faq|default(true) %}
+{% set has_matrix = product.hasVariants and product.variants|length > 1 %}
+{% set has_manuals = kb_manuals|default([]) is not empty %}
+
+<div class="shop-card pdp-tabs-card" id="pdp-sections-root">
+    <ul class="nav pdp-nav-tabs" id="pdpTab" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link active" id="desc-tab" data-bs-toggle="tab"
+                    data-bs-target="#desc" type="button" role="tab" aria-controls="desc" aria-selected="true">
+                <i class="bi bi-file-earmark-text" aria-hidden="true"></i>
+                <span>{{ 'tab_description'|trans('shop')|default('Product Description') }}</span>
+            </button>
+        </li>
+        {% if show_specs %}
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="spec-tab" data-bs-toggle="tab"
+                        data-bs-target="#spec" type="button" role="tab" aria-controls="spec" aria-selected="false">
+                    <i class="bi bi-sliders" aria-hidden="true"></i>
+                    <span>{{ 'tab_specification'|trans('shop')|default('Specifications & Data') }}</span>
+                </button>
+            </li>
+        {% endif %}
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="shipping-tab" data-bs-toggle="tab"
+                    data-bs-target="#shipping" type="button" role="tab"
+                    aria-controls="shipping" aria-selected="false">
+                <i class="bi bi-box-seam" aria-hidden="true"></i>
+                <span>{{ 'tab_shipping'|trans('shop')|default('Shipping & Payment') }}</span>
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="gpsr-tab" data-bs-toggle="tab"
+                    data-bs-target="#gpsr-pane" type="button" role="tab"
+                    aria-controls="gpsr-pane" aria-selected="false">
+                <i class="bi bi-shield-check" aria-hidden="true"></i>
+                <span>{{ 'tab_gpsr_safety'|trans('shop')|default('Product Safety (GPSR)') }}</span>
+            </button>
+        </li>
+        {% if has_matrix %}
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="variant-matrix-tab" data-bs-toggle="tab"
+                        data-bs-target="#variant-matrix-pane" type="button" role="tab"
+                        aria-controls="variant-matrix-pane" aria-selected="false">
+                    <i class="bi bi-table" aria-hidden="true"></i>
+                    <span>{{ 'tab_variant_matrix'|trans('shop')|default('Wholesale Matrix') }}</span>
+                </button>
+            </li>
+        {% endif %}
+        {% if has_manuals %}
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="manuals-tab" data-bs-toggle="tab"
+                        data-bs-target="#manuals-pane" type="button" role="tab"
+                        aria-controls="manuals-pane" aria-selected="false">
+                    <i class="bi bi-journal-bookmark" aria-hidden="true"></i>
+                    <span>
+                        {{ 'tab_manuals_docs'|trans('shop')|default('Guides & Manuals') }}
+                        ({{ kb_manuals|length }})
+                    </span>
+                </button>
+            </li>
+        {% endif %}
+        {% if show_reviews %}
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="reviews-tab" data-bs-toggle="tab"
+                        data-bs-target="#reviews-pane" type="button" role="tab"
+                        aria-controls="reviews-pane" aria-selected="false">
+                    <i class="bi bi-star" aria-hidden="true"></i>
+                    <span>
+                        {{ 'reviews_tab_title'|trans('shop')|default('Customer Reviews') }}
+                        ({{ reviews_count|default(0) }})
+                    </span>
+                </button>
+            </li>
+        {% endif %}
+        {% if show_faq %}
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="faq-tab" data-bs-toggle="tab"
+                        data-bs-target="#faq-pane" type="button" role="tab"
+                        aria-controls="faq-pane" aria-selected="false">
+                    <i class="bi bi-patch-question" aria-hidden="true"></i>
+                    <span>
+                        {{ 'qa_tab_title'|trans('shop')|default('Questions & Answers') }}
+                        ({{ faq_count|default(0) }})
+                    </span>
+                </button>
+            </li>
+        {% endif %}
+    </ul>
+
+    <div class="tab-content" id="pdpTabContent">
+        <section class="pdp-tab-section">
+            <button type="button" class="pdp-accordion-trigger" data-pdp-acc-target="#desc"
+                    aria-expanded="true" aria-controls="desc">
+                <span>
+                    <i class="bi bi-file-earmark-text me-2" aria-hidden="true"></i>
+                    {{- 'tab_description'|trans('shop')|default('Product Description') -}}
+                </span>
+                <i class="bi bi-chevron-down pdp-accordion-chevron" aria-hidden="true"></i>
+            </button>
+            <div class="tab-pane fade show active" id="desc" role="tabpanel" aria-labelledby="desc-tab">
+                {% if product.fullDescription %}
+                    <div class="lh-lg shop-prose">{{ product.fullDescription|raw }}</div>
+                {% else %}
+                    <p class="shop-text-muted lh-lg mb-0">{{
+                        product.shortDescription
+                        |default('no_detailed_description'|trans('shop')|default('No detailed description available.'))
+                        |e('html')
+                    }}</p>
+                {% endif %}
+            </div>
+        </section>
+
+        {% if show_specs %}
+            <section class="pdp-tab-section">
+                <button type="button" class="pdp-accordion-trigger" data-pdp-acc-target="#spec"
+                        aria-expanded="false" aria-controls="spec">
+                    <span>
+                        <i class="bi bi-sliders me-2" aria-hidden="true"></i>
+                        {{- 'tab_specification'|trans('shop')|default('Specifications & Data') -}}
+                    </span>
+                    <i class="bi bi-chevron-down pdp-accordion-chevron" aria-hidden="true"></i>
+                </button>
+                <div class="tab-pane fade" id="spec" role="tabpanel" aria-labelledby="spec-tab">
+                    {% include 'shop/partials/_product_tabs_tables.twig' with {'table_mode': 'specs'} %}
+                </div>
+            </section>
+        {% endif %}
+
+        <section class="pdp-tab-section">
+            <button type="button" class="pdp-accordion-trigger" data-pdp-acc-target="#shipping"
+                    aria-expanded="false" aria-controls="shipping">
+                <span>
+                    <i class="bi bi-box-seam me-2" aria-hidden="true"></i>
+                    {{- 'tab_shipping'|trans('shop')|default('Shipping & Payment') -}}
+                </span>
+                <i class="bi bi-chevron-down pdp-accordion-chevron" aria-hidden="true"></i>
+            </button>
+            <div class="tab-pane fade" id="shipping" role="tabpanel" aria-labelledby="shipping-tab">
+                {% set ship_cut = storefront_config.shipping_cutoff|default({}) %}
+                <p class="small shop-text-muted mb-3">
+                    {{ storefront_config.shipping_description|default(
+                        'pdp_shipping_desc_neutral'|trans('shop')
+                    )|e('html') }}
+                </p>
+                {% if ship_cut.same_day_eligible|default(false) %}
+                    <div class="small fw-semibold tabular-nums">
+                        <i class="bi bi-clock-history me-1" aria-hidden="true"></i>
+                        {{ 'cutoff_same_day_msg'|trans('shop', {
+                            'hours': ship_cut.remaining_hours|default(0),
+                            'minutes': ship_cut.remaining_minutes|default(0)
+                        }) }}
+                    </div>
+                {% elseif ship_cut.next_dispatch_day|default('') != '' %}
+                    {% set ship_day_key = 'cutoff_day_' ~ ship_cut.next_dispatch_day %}
+                    <div class="small shop-text-muted">
+                        <i class="bi bi-calendar-check me-1" aria-hidden="true"></i>
+                        {{ 'cutoff_next_day_msg'|trans('shop', {
+                            'day': ship_day_key|trans('shop')|default(ship_cut.next_dispatch_day)
+                        }) }}
+                    </div>
+                {% else %}
+                    <div class="small shop-text-muted">
+                        <i class="bi bi-calendar-check me-1" aria-hidden="true"></i>
+                        {{ 'shipping_dispatch_next_business_day'|trans('shop')|default(
+                            'Next scheduled dispatch: next business day (Mon-Fri).'
+                        ) }}
+                    </div>
+                {% endif %}
+            </div>
+        </section>
+
+        <section class="pdp-tab-section">
+            <button type="button" class="pdp-accordion-trigger" data-pdp-acc-target="#gpsr-pane"
+                    aria-expanded="false" aria-controls="gpsr-pane">
+                <span>
+                    <i class="bi bi-shield-check me-2" aria-hidden="true"></i>
+                    {{- 'tab_gpsr_safety'|trans('shop')|default('Product Safety (GPSR)') -}}
+                </span>
+                <i class="bi bi-chevron-down pdp-accordion-chevron" aria-hidden="true"></i>
+            </button>
+            <div class="tab-pane fade" id="gpsr-pane" role="tabpanel" aria-labelledby="gpsr-tab">
+                {% include 'shop/partials/_product_tabs_tables.twig' with {'table_mode': 'gpsr'} %}
+            </div>
+        </section>
+
+        {% if has_matrix %}
+            <section class="pdp-tab-section">
+                <button type="button" class="pdp-accordion-trigger" data-pdp-acc-target="#variant-matrix-pane"
+                        aria-expanded="false" aria-controls="variant-matrix-pane">
+                    <span>
+                        <i class="bi bi-table me-2" aria-hidden="true"></i>
+                        {{- 'tab_variant_matrix'|trans('shop')|default('Wholesale Matrix') -}}
+                    </span>
+                    <i class="bi bi-chevron-down pdp-accordion-chevron" aria-hidden="true"></i>
+                </button>
+                <div class="tab-pane fade" id="variant-matrix-pane" role="tabpanel"
+                     aria-labelledby="variant-matrix-tab">
+                    {% include 'shop/partials/_product_tabs_tables.twig' with {'table_mode': 'matrix'} %}
+                </div>
+            </section>
+        {% endif %}
+
+        {% if has_manuals %}
+            <section class="pdp-tab-section">
+                <button type="button" class="pdp-accordion-trigger" data-pdp-acc-target="#manuals-pane"
+                        aria-expanded="false" aria-controls="manuals-pane">
+                    <span>
+                        <i class="bi bi-journal-bookmark me-2" aria-hidden="true"></i>
+                        {{- 'tab_manuals_docs'|trans('shop')|default('Guides & Manuals') }} ({{ kb_manuals|length }})
+                    </span>
+                    <i class="bi bi-chevron-down pdp-accordion-chevron" aria-hidden="true"></i>
+                </button>
+                <div class="tab-pane fade" id="manuals-pane" role="tabpanel" aria-labelledby="manuals-tab">
+                    <div class="row g-3">
+                        {% for manual in kb_manuals %}
+                            <div class="col-12 col-md-6">
+                                <div class="pdp-review-card h-100">
+                                    <h4 class="h6 fw-bold mb-1">
+                                        <i class="bi bi-file-earmark-medical me-1" aria-hidden="true"></i>
+                                        <span>{{ manual.title|e('html') }}</span>
+                                    </h4>
+                                    {% if manual.summary|default('') != '' %}
+                                        <p class="extra-small shop-text-muted mb-0">{{ manual.summary|e('html') }}</p>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </section>
+        {% endif %}
+
+        {% if show_reviews %}
+            <section class="pdp-tab-section">
+                <button type="button" class="pdp-accordion-trigger" data-pdp-acc-target="#reviews-pane"
+                        aria-expanded="false" aria-controls="reviews-pane">
+                    <span>
+                        <i class="bi bi-star me-2" aria-hidden="true"></i>
+                        {{- 'reviews_tab_title'|trans('shop')|default('Customer Reviews') }}
+                        ({{ reviews_count|default(0) }})
+                    </span>
+                    <i class="bi bi-chevron-down pdp-accordion-chevron" aria-hidden="true"></i>
+                </button>
+                <div class="tab-pane fade" id="reviews-pane" role="tabpanel" aria-labelledby="reviews-tab">
+                    {% include 'shop/partials/product_reviews.twig' %}
+                </div>
+            </section>
+        {% endif %}
+
+        {% if show_faq %}
+            <section class="pdp-tab-section">
+                <button type="button" class="pdp-accordion-trigger" data-pdp-acc-target="#faq-pane"
+                        aria-expanded="false" aria-controls="faq-pane">
+                    <span>
+                        <i class="bi bi-patch-question me-2" aria-hidden="true"></i>
+                        {{- 'qa_tab_title'|trans('shop')|default('Questions & Answers') }}
+                        ({{ faq_count|default(0) }})
+                    </span>
+                    <i class="bi bi-chevron-down pdp-accordion-chevron" aria-hidden="true"></i>
+                </button>
+                <div class="tab-pane fade" id="faq-pane" role="tabpanel" aria-labelledby="faq-tab">
+                    {% include 'shop/partials/product_chat_faq.twig' %}
+                </div>
+            </section>
+        {% endif %}
+    </div>
+</div>

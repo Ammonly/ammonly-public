@@ -1,0 +1,261 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/folders_tree.twig
+  @description Multi-account folder tree with Cache-First immediate render and background sync.
+#}
+{% from 'mail/webmail/partials/folder_item_macro.twig' import renderFolderItem %}
+
+<div class="webmail-folders-tree" id="webmail-folders-tree">
+    {% set accountsList = folder_tree|length > 0 ? folder_tree : mailboxes %}
+    {% for node in accountsList %}
+        {% set mbox = node.mailbox is defined ? node.mailbox : node %}
+        {% set folders = node.folders ?? null %}
+        {% set nodeError = node.error ?? null %}
+        {% set cached = mbox.cachedFolders ?? null %}
+        {% set effectiveFolders = folders ?? cached %}
+        {% set isExpanded = (expanded_mailbox_ids is defined and expanded_mailbox_ids|length > 0)
+            ? (mbox.id in expanded_mailbox_ids)
+            : ((active_mailbox_id is defined and active_mailbox_id > 0)
+                ? (active_mailbox_id == mbox.id)
+                : loop.first) %}
+        {% set isAccountActive = (active_mailbox_id is defined and active_mailbox_id == mbox.id) %}
+        {% set emailLocalPart = (mbox.email|split('@')|first)|trim %}
+        {% set shortAccountName = emailLocalPart != '' ? emailLocalPart : (mbox.name|default(mbox.email)) %}
+        {% set accountTooltip = (mbox.name and mbox.name != mbox.email)
+            ? (mbox.name ~ ' <' ~ mbox.email ~ '>')
+            : mbox.email %}
+        {% set accountUnseen = 0 %}
+        {% if effectiveFolders is iterable %}
+            {% for fItem in effectiveFolders %}
+                {% set accountUnseen = accountUnseen + (fItem.unseenMessages|default(0)) %}
+                {% if fItem.children is defined and fItem.children is iterable %}
+                    {% for subItem in fItem.children %}
+                        {% set accountUnseen = accountUnseen + (subItem.unseenMessages|default(0)) %}
+                    {% endfor %}
+                {% endif %}
+            {% endfor %}
+        {% endif %}
+        <div class="webmail-account-group {{ isAccountActive ? 'is-active-account' : '' }}"
+             data-mailbox-id="{{ mbox.id }}">
+            {# Compact Account Header: local-part before @ + 3-dots vertical actions menu #}
+            <div class="webmail-account-header d-flex align-items-center justify-content-between
+                        {{ not isExpanded ? 'collapsed' : '' }}
+                        {{ isAccountActive ? 'is-active' : '' }}"
+                 {% if accountsList|length > 1 %}draggable="true"{% endif %}
+                 data-mailbox-id="{{ mbox.id }}"
+                 data-bs-target="#account-folders-{{ mbox.id }}"
+                 aria-expanded="{{ isExpanded ? 'true' : 'false' }}">
+                <div class="d-flex align-items-center text-truncate webmail-account-toggle
+                            flex-grow-1 cursor-pointer min-w-0"
+                     title="{{ accountTooltip|e('html_attr') }}">
+                    <i class="bi bi-chevron-down text-body-secondary account-caret flex-shrink-0"
+                       aria-hidden="true"></i>
+                    <span class="webmail-account-label fw-semibold text-truncate flex-grow-1 min-w-0 {{
+                        isAccountActive ? 'text-primary' : '' }}"
+                          title="{{ accountTooltip|e('html_attr') }}">
+                        <bdi>{{ shortAccountName|e('html') }}</bdi>
+                    </span>
+                </div>
+                <div class="d-flex align-items-center flex-shrink-0 webmail-account-actions">
+                    <span class="badge bg-primary text-white rounded-pill webmail-account-unread-badge
+                                 {{ accountUnseen > 0 ? '' : 'd-none' }}"
+                          data-account-unread="{{ accountUnseen }}">
+                        {{ accountUnseen > 99 ? '99+' : accountUnseen }}
+                    </span>
+                    <span id="webmail-account-status-{{ mbox.id }}">
+                        {% if nodeError %}
+                            <span class="webmail-account-error-dot text-danger"
+                                  title="{{ nodeError|e('html_attr') }}">
+                                <i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i>
+                            </span>
+                        {% endif %}
+                    </span>
+
+                    {% set infoUrl = '/htmx/mail/info?mailbox_id=' ~ mbox.id %}
+                    {% set addRootUrl = '/htmx/mail/folder/modal?mailbox_id=' ~ mbox.id ~ '&mode=create' %}
+                    {% set settingsUrl = '/htmx/mail/settings?mailbox_id=' ~ mbox.id %}
+                    {% set syncAccountUrl = '/htmx/mail/folders/account?mailbox_id=' ~ mbox.id
+                        ~ '&active_mailbox_id=' ~ active_mailbox_id
+                        ~ '&folder=' ~ active_folder|e('url') ~ '&sync=1' %}
+
+                    <div class="dropend">
+                        <button type="button"
+                                class="btn btn-icon btn-sm btn-ghost-secondary account-action-trigger"
+                                data-bs-toggle="dropdown"
+                                data-bs-auto-close="true"
+                                data-bs-boundary="window"
+                                data-bs-offset="[0, 2]"
+                                data-bs-popper-config='{"strategy":"fixed"}'
+                                aria-expanded="false"
+                                data-stop-propagation="true"
+                                title="{{ 'Mailbox options'|trans }} ({{ mbox.email|e('html_attr') }})"
+                                aria-label="{{ 'Mailbox options'|trans }} {{ mbox.email|e('html_attr') }}">
+                            <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
+                        </button>
+                        <div class="dropdown-menu webmail-account-menu shadow-lg border rounded-3 p-1">
+                            <div class="px-2.5 py-1.5 border-bottom mb-1">
+                                <div class="fw-semibold extra-small text-body text-truncate"
+                                     title="{{ mbox.email|e('html_attr') }}">
+                                    <bdi>{{ mbox.email|e('html') }}</bdi>
+                                </div>
+                                <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
+                                    {% if mbox.isDefault %}
+                                        <span class="badge bg-warning-subtle text-warning-emphasis
+                                                     border border-warning-subtle extra-small">
+                                            <i class="bi bi-star-fill me-1" aria-hidden="true"></i>{{ 'Primary'|trans }}
+                                        </span>
+                                    {% endif %}
+                                    {% if mbox.isShared %}
+                                        <span class="badge bg-info-subtle text-info-emphasis
+                                                     border border-info-subtle extra-small">
+                                            <i class="bi bi-briefcase me-1" aria-hidden="true"></i>
+                                            {{ 'Shared mailbox'|trans }}
+                                        </span>
+                                    {% endif %}
+                                </div>
+                            </div>
+
+                            <button type="button"
+                                    class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-2.5 rounded-2"
+                                    hx-get="{{ syncAccountUrl }}"
+                                    hx-target="#account-folders-{{ mbox.id }}"
+                                    hx-swap="innerHTML"
+                                    title="{{ 'Check new mail'|trans }}">
+                                <i class="bi bi-arrow-clockwise text-primary" aria-hidden="true"></i>
+                                <span class="fw-medium">{{ 'Check new mail'|trans }}</span>
+                            </button>
+
+                            {# 1. Move Up / Down (if multiple mailboxes) #}
+                            {% if accountsList|length > 1 %}
+                                {% if not loop.first %}
+                                    {% set moveUpUrl = '/htmx/mail/accounts/move?mailbox_id='
+                                        ~ mbox.id ~ '&direction=up' %}
+                                    <button type="button"
+                                            class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-2.5
+                                                   rounded-2"
+                                            hx-post="{{ moveUpUrl }}"
+                                            hx-target="#webmail-folders-tree"
+                                            hx-swap="outerHTML"
+                                            title="{{ 'Move mailbox up'|trans }}">
+                                        <i class="bi bi-arrow-up text-body-secondary" aria-hidden="true"></i>
+                                        <span class="fw-medium">{{ 'Move up'|trans }}</span>
+                                    </button>
+                                {% endif %}
+                                {% if not loop.last %}
+                                    {% set moveDownUrl = '/htmx/mail/accounts/move?mailbox_id='
+                                        ~ mbox.id ~ '&direction=down' %}
+                                    <button type="button"
+                                            class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-2.5
+                                                   rounded-2"
+                                            hx-post="{{ moveDownUrl }}"
+                                            hx-target="#webmail-folders-tree"
+                                            hx-swap="outerHTML"
+                                            title="{{ 'Move mailbox down'|trans }}">
+                                        <i class="bi bi-arrow-down text-body-secondary" aria-hidden="true"></i>
+                                        <span class="fw-medium">{{ 'Move down'|trans }}</span>
+                                    </button>
+                                {% endif %}
+                            {% endif %}
+
+                            <div class="dropdown-divider my-1"></div>
+
+                            {# 2. Mailbox Features #}
+                            <button type="button"
+                                    class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-2.5 rounded-2"
+                                    hx-get="{{ addRootUrl }}"
+                                    hx-target="#webmail-folder-modal-container"
+                                    hx-swap="innerHTML"
+                                    title="{{ 'New folder'|trans }}"
+                                    aria-label="{{ 'New folder'|trans }} {{ mbox.email|e('html_attr') }}">
+                                <i class="bi bi-folder-plus text-success" aria-hidden="true"></i>
+                                <span class="fw-medium">{{ 'New folder'|trans }}</span>
+                            </button>
+                            <button type="button"
+                                    class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-2.5 rounded-2"
+                                    hx-get="{{ infoUrl }}"
+                                    hx-target="#webmail-info-modal-container"
+                                    hx-swap="innerHTML"
+                                    title="{{ 'Mailbox info and storage quota'|trans }}"
+                                    aria-label="{{ 'Mailbox info'|trans }} {{ mbox.email|e('html_attr') }}">
+                                <i class="bi bi-info-circle text-info" aria-hidden="true"></i>
+                                <span class="fw-medium">{{ 'Info and quota'|trans }}</span>
+                            </button>
+                            <button type="button"
+                                    class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-2.5 rounded-2"
+                                    hx-get="{{ settingsUrl }}"
+                                    hx-target="#webmail-settings-modal-container"
+                                    hx-swap="innerHTML"
+                                    title="{{ 'Mailbox settings'|trans }}"
+                                    aria-label="{{ 'Settings for'|trans }} {{ mbox.email|e('html_attr') }}">
+                                <i class="bi bi-gear text-body-secondary" aria-hidden="true"></i>
+                                <span class="fw-medium">{{ 'Settings'|trans }}</span>
+                            </button>
+                            <div class="dropdown-divider my-1"></div>
+                            {% set unassignModalUrl = '/htmx/mail/account/unassign-modal?mailbox_id=' ~ mbox.id %}
+                            <button type="button"
+                                    class="dropdown-item text-danger d-flex align-items-center gap-2
+                                           py-1.5 px-2.5 rounded-2"
+                                    hx-get="{{ unassignModalUrl }}"
+                                    hx-target="#webmail-unassign-modal-container"
+                                    hx-swap="innerHTML"
+                                    title="{{ 'Disconnect mailbox from account'|trans }}"
+                                    aria-label="{{ 'Disconnect mailbox'|trans }} {{ mbox.email|e('html_attr') }}">
+                                <i class="bi bi-person-x text-danger" aria-hidden="true"></i>
+                                <span class="fw-medium text-danger">
+                                    {{ 'unassign_mailbox'|trans('mail')|default('Disconnect mailbox') }}
+                                </span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {# Folder List Container (Cache-First with Background Revalidation) #}
+            {% set accountFoldersUrl = '/htmx/mail/folders/account?mailbox_id=' ~ mbox.id
+                ~ '&active_mailbox_id=' ~ active_mailbox_id
+                ~ '&folder=' ~ active_folder|e('url') %}
+            <div class="collapse {{ isExpanded ? 'show' : '' }}"
+                 id="account-folders-{{ mbox.id }}"
+                 {% if effectiveFolders is null and isExpanded %}
+                     hx-get="{{ accountFoldersUrl }}"
+                     hx-trigger="load, mailLoadFolders"
+                     hx-swap="innerHTML"
+                 {% elseif effectiveFolders is null %}
+                     hx-get="{{ accountFoldersUrl }}"
+                     hx-trigger="shown.bs.collapse once, mailLoadFolders"
+                     hx-swap="innerHTML"
+                 {% else %}
+                     hx-get="{{ accountFoldersUrl }}"
+                     hx-trigger="mailLoadFolders"
+                     hx-swap="innerHTML"
+                 {% endif %}>
+                {% if effectiveFolders is not null %}
+                    <ul class="list-unstyled mb-0 ps-0 webmail-folders-list">
+                        {% for folder in effectiveFolders %}
+                            {{ renderFolderItem(
+                                folder,
+                                mbox,
+                                active_mailbox_id,
+                                active_folder,
+                                loop.first,
+                                loop.last
+                            ) }}
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <div class="py-1.5 ps-2 text-body-secondary extra-small d-flex align-items-center gap-1.5">
+                        <div class="spinner-border spinner-border-sm text-primary" aria-hidden="true">
+                        </div>
+                        <span>{{ 'Loading folders...'|trans }}</span>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    {% else %}
+        <div class="text-center py-4 text-body-secondary small">
+            <i class="bi bi-inbox fs-1 d-block mb-2 text-secondary" aria-hidden="true"></i>
+            {{ 'No mailboxes configured.'|trans }}
+        </div>
+    {% endfor %}
+</div>

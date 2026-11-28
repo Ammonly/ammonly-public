@@ -1,0 +1,176 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file widget_list_tile.twig
+  @description Render template for dynamic record list widgets in Gridstack tiles.
+  @var RelationGridMetadata relation
+  @var array list_data
+  @var string icon_class
+#}
+<div class="card h-100 shadow-sm border border-secondary-subtle widget-list-card"
+     id="widget-tile-{{ relation.id }}"
+     data-relation-id="{{ relation.id }}"
+     data-widget-type="list">
+    <header class="card-header py-1 px-3 bg-body-tertiary d-flex align-items-center
+                   justify-content-between gap-2 border-bottom user-select-none widget-drag-handle">
+        <div class="d-flex align-items-center gap-2 overflow-hidden flex-fill min-w-0">
+            <span class="text-primary d-inline-flex align-items-center flex-shrink-0">
+                <i class="{{ icon_class|default('bi bi-list-ul') }} widget-title-icon" aria-hidden="true"></i>
+            </span>
+            <h4 class="card-title widget-title m-0 text-truncate fw-semibold"
+                title="{{ relation.label|e('html_attr') }}">
+                {{ relation.label|e('html') }}
+            </h4>
+            {% set totalCount = list_data.total|default(list_data.records|length) %}
+            <span class="badge bg-secondary-subtle text-secondary-emphasis rounded-pill widget-counter-badge
+                         flex-shrink-0"
+                  title="{{ 'total_records'|trans('app')|default('Total Records') }}: {{ totalCount }}">
+                {{ totalCount }}
+            </span>
+        </div>
+        <div class="d-flex align-items-center gap-1 flex-shrink-0">
+            {% set src_mod = relation.widgetParams.source_module|default(relation.widgetParams.module|default('')) %}
+            {% if src_mod != '' %}
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary widget-header-btn btn-configure-widget-filters"
+                    data-relation-id="{{ relation.id }}"
+                    data-source-module="{{ src_mod|e('html_attr') }}"
+                    data-widget-params="{{ relation.widgetParams|json_encode(15)|e('html_attr') }}"
+                    title="{{ 'configure_widget_filters'|trans('action')|default('Configure live filters') }}"
+                    aria-label="{{ 'configure_widget_filters'|trans('action')|default('Configure live filters') }}">
+                <i class="bi bi-sliders" aria-hidden="true"></i>
+            </button>
+            {% endif %}
+            {% if list_data.route_url is defined and list_data.route_url %}
+            <a href="{{ list_data.route_url }}"
+               class="btn btn-icon btn-sm btn-ghost-secondary widget-header-btn"
+               title="{{ 'view_all'|trans('action')|default('View all') }}"
+               aria-label="{{ 'view_all'|trans('action')|default('View all') }}">
+                <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+            </a>
+            {% endif %}
+            <div class="dropdown d-inline-flex align-items-center">
+                <button type="button"
+                        class="btn btn-icon btn-sm btn-ghost-secondary widget-header-btn"
+                        data-bs-toggle="dropdown"
+                        aria-expanded="false"
+                        title="{{ 'actions'|trans('action')|default('Actions') }}"
+                        aria-label="{{ 'actions'|trans('action')|default('Actions') }}">
+                    <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end widget-actions-dropdown shadow-lg">
+                    <li>
+                        <button type="button"
+                                class="dropdown-item widget-action-item widget-action-item--reset
+                                       d-flex align-items-center gap-2 btn-reset-single-widget"
+                                data-relation-id="{{ relation.id }}"
+                                title="{{ 'reset_widget'|trans('action')|default('Reset widget') }}">
+                            <i class="bi bi-arrow-counterclockwise widget-action-item__icon" aria-hidden="true"></i>
+                            <span class="widget-action-item__label">
+                                {{ 'reset_widget'|trans('action')|default('Reset widget') }}
+                            </span>
+                        </button>
+                    </li>
+                    <li><hr class="dropdown-divider my-1"></li>
+                    <li>
+                        <button type="button"
+                                class="dropdown-item widget-action-item d-flex align-items-center gap-2
+                                       btn-move-widget-tab"
+                                data-relation-id="{{ relation.id }}">
+                            <i class="bi bi-folder-symlink widget-action-item__icon" aria-hidden="true"></i>
+                            <span class="widget-action-item__label">
+                                {{ 'move_to_tab'|trans('action')|default('Move to tab...') }}
+                            </span>
+                        </button>
+                    </li>
+                    <li>
+                        <button type="button"
+                                class="dropdown-item widget-action-item widget-action-item--warning
+                                       d-flex align-items-center gap-2 btn-hide-grid-widget"
+                                data-relation-id="{{ relation.id }}">
+                            <i class="bi bi-eye-slash widget-action-item__icon" aria-hidden="true"></i>
+                            <span class="widget-action-item__label">
+                                {{ 'hide_widget'|trans('action')|default('Hide widget') }}
+                            </span>
+                        </button>
+                    </li>
+                    <li><hr class="dropdown-divider my-1"></li>
+                    <li>
+                        <button type="button"
+                                class="dropdown-item widget-action-item widget-action-item--danger
+                                       d-flex align-items-center gap-2 btn-remove-grid-widget"
+                                data-relation-id="{{ relation.id }}">
+                            <i class="bi bi-trash widget-action-item__icon" aria-hidden="true"></i>
+                            <span class="widget-action-item__label">
+                                {{ 'remove_widget'|trans('action')|default('Remove widget') }}
+                            </span>
+                        </button>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </header>
+    <div class="card-body p-0 d-flex flex-column table-responsive widget-list-card__body">
+        {% if list_data.records is empty %}
+        <div class="p-4 text-center text-body-secondary small my-auto">
+            <i class="bi bi-inbox fs-2 d-block mb-1 text-secondary"></i>
+            <span>{{ 'no_records_found'|trans('app')|default('No records found.') }}</span>
+        </div>
+        {% else %}
+        <table class="table table-vcenter table-sm table-striped table-hover m-0 w-100">
+            <thead>
+                <tr class="text-secondary small">
+                    {% for col in list_data.columns %}
+                    {% set isNarrowCol = col.fieldKey in ['method', 'http_method', 'status', 'id', 'type']
+                        or col.columnName in ['method', 'http_method', 'status', 'id', 'type'] %}
+                    <th scope="col"
+                        class="py-2 px-2.5 fw-semibold {{ isNarrowCol ? 'widget-col-narrow' : 'widget-col-main' }}">
+                        {{ col.label|trans('field')|default(col.label) }}
+                    </th>
+                    {% endfor %}
+                    <th scope="col" class="w-1 text-end pe-2"></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in list_data.records %}
+                <tr>
+                    {% for col in list_data.columns %}
+                    {% set isNarrowCol = col.fieldKey in ['method', 'http_method', 'status', 'id', 'type']
+                        or col.columnName in ['method', 'http_method', 'status', 'id', 'type'] %}
+                    {% set cellVal = row[col.fieldKey]|default(row[col.columnName])|default('-') %}
+                    <td class="py-2 px-2.5 {{ isNarrowCol ? 'widget-col-narrow' : 'widget-col-main' }}">
+                        {% if cellVal in ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS'] %}
+                            {% set badgeClass = {
+                                'GET': 'bg-blue-subtle text-blue border-blue-subtle',
+                                'POST': 'bg-green-subtle text-green border-green-subtle',
+                                'PUT': 'bg-warning-subtle text-warning-emphasis border-warning-subtle',
+                                'DELETE': 'bg-danger-subtle text-danger-emphasis border-danger-subtle',
+                                'PATCH': 'bg-purple-subtle text-purple border-purple-subtle'
+                            }[cellVal]|default('bg-secondary-subtle text-secondary-emphasis border-secondary-subtle') %}
+                            <span class="badge {{ badgeClass }} font-monospace text-uppercase px-1.5 py-0.5 fw-bold">
+                                {{ cellVal }}
+                            </span>
+                        {% else %}
+                            <span class="widget-cell-value text-break" title="{{ cellVal|e('html_attr') }}">
+                                {{ cellVal|e('html') }}
+                            </span>
+                        {% endif %}
+                    </td>
+                    {% endfor %}
+                    <td class="text-end pe-2 py-2">
+                        {% if list_data.route_url and row.id is defined %}
+                        <a href="{{ list_data.route_url }}/{{ row.id }}"
+                           class="btn btn-icon btn-sm btn-ghost-primary"
+                           title="{{ 'open'|trans('action')|default('Open') }}"
+                           aria-label="{{ 'open'|trans('action')|default('Open') }}">
+                            <i class="bi bi-arrow-right-short fs-4" aria-hidden="true"></i>
+                        </a>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}
+    </div>
+</div>

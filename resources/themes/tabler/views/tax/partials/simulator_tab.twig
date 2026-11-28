@@ -1,0 +1,164 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/tax/partials/simulator_tab.twig
+  @description Interactive Live Tax Simulator for diagnosing determination rules and calculation results.
+#}
+<div class="row g-3">
+    <div class="col-lg-5">
+        <div class="card border">
+            <div class="card-header border-bottom py-2">
+                <h3 class="card-title text-success">
+                    <i class="bi bi-play-circle me-2"></i>
+                    {{ 'sim_heading'|trans('tax')|default('Transaction Input Parameters') }}
+                </h3>
+            </div>
+            <div class="card-body">
+                <form id="tax-simulator-form"
+                      method="POST"
+                      action="{{ base_path|default('') }}/htmx/tax/simulate"
+                      hx-post="{{ base_path|default('') }}/htmx/tax/simulate"
+                      hx-target="#simulator-results"
+                      hx-trigger="input changed delay:300ms, change, submit">
+                    {{ csrf_field()|raw }}
+                    <div class="row g-2 mb-2">
+                        <div class="col-sm-6">
+                            <label class="form-label required">
+                                {{ 'sim_unit_price'|trans('tax')|default('Unit Price') }}
+                            </label>
+                            <input type="number" step="0.01" name="unit_price"
+                                   class="form-control font-monospace" value="100.00" required>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label required">
+                                {{ 'sim_quantity'|trans('tax')|default('Quantity') }}
+                            </label>
+                            <input type="number" step="0.01" name="quantity"
+                                   class="form-control font-monospace" value="1.00" required>
+                        </div>
+                    </div>
+
+                    <div class="row g-2 mb-2">
+                        <div class="col-sm-6">
+                            <label class="form-label">
+                                {{ 'sim_discount'|trans('tax')|default('Line Discount') }}
+                            </label>
+                            <input type="number" step="0.01" name="discount"
+                                   class="form-control font-monospace" value="0.00">
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label">
+                                {{ 'sim_cost_price'|trans('tax')|default('Cost Price (Margin)') }}
+                            </label>
+                            <input type="number" step="0.01" name="cost_price"
+                                   class="form-control font-monospace" placeholder="Optional">
+                        </div>
+                    </div>
+
+                    <div class="mb-2">
+                        <label class="form-label">
+                            {{ 'col_customer_type'|trans('tax')|default('Customer Type') }}
+                        </label>
+                        <select name="customer_type" class="form-select">
+                            <option value="b2b" selected>
+                                {{ 'cust_b2b'|trans('tax')|default('B2B (Companies)') }}
+                            </option>
+                            <option value="b2c">
+                                {{ 'cust_b2c'|trans('tax')|default('B2C (Consumers)') }}
+                            </option>
+                        </select>
+                    </div>
+
+                    <div class="mb-2">
+                        <label class="form-label">
+                            {{ 'col_geo_zone'|trans('tax')|default('Geographical Zone') }}
+                        </label>
+                        <select name="geo_zone" class="form-select">
+                            <option value="domestic" selected>
+                                {{ 'geo_domestic'|trans('tax')|default('Domestic (PL)') }}
+                            </option>
+                            <option value="eu_vat">
+                                {{ 'geo_eu_vat'|trans('tax')|default('Intra-EU (EU VAT)') }}
+                            </option>
+                            <option value="eu_consumer">
+                                {{ 'geo_eu_consumer'|trans('tax')|default('EU Consumer (OSS)') }}
+                            </option>
+                            <option value="export_world">
+                                {{ 'geo_export'|trans('tax')|default('Export (World)') }}
+                            </option>
+                        </select>
+                    </div>
+
+                    <div class="mb-2">
+                        <label class="form-label">
+                            {{ 'col_item_type'|trans('tax')|default('Item Classification') }}
+                        </label>
+                        <select name="item_type" class="form-select">
+                            <option value="product" selected>
+                                {{ 'item_product'|trans('tax')|default('Physical Product') }}
+                            </option>
+                            <option value="service">
+                                {{ 'item_service'|trans('tax')|default('Service (IT, Licenses)') }}
+                            </option>
+                            <option value="margin_goods">
+                                {{ 'item_margin'|trans('tax')|default('Used Goods (VAT Margin)') }}
+                            </option>
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">
+                            {{ 'sim_manual_override'|trans('tax')|default('Manual Tax Rate Override') }}
+                        </label>
+                        <select name="tax_rate_id" class="form-select">
+                            <option value="">
+                                {{ 'sim_auto_matrix'|trans('tax')|default('-- Auto-Determine by Matrix --') }}
+                            </option>
+                            {% for rate in rates %}
+                                <option value="{{ rate.id }}">
+                                    {{ rate.taxCode }} - {{ rate.taxName }} ({{ rate.ratePercent }}%)
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <hr class="my-2">
+
+                    <div class="row g-2 mb-2">
+                        <div class="col-sm-6">
+                            <label class="form-label">
+                                {{ 'sim_shipping'|trans('tax')|default('Shipping Cost') }}
+                            </label>
+                            <input type="number" step="0.01" name="shipping_net"
+                                   class="form-control font-monospace" value="0.00">
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label">
+                                {{ 'sim_global_discount'|trans('tax')|default('Global Discount') }}
+                            </label>
+                            <input type="number" step="0.01" name="global_discount"
+                                   class="form-control font-monospace" value="0.00">
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-success w-100 mt-2">
+                        <i class="bi bi-arrow-repeat me-1"></i>
+                        {{ 'sim_recalculate'|trans('tax')|default('Recalculate Now') }}
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div id="simulator-results"
+             hx-post="{{ base_path|default('') }}/htmx/tax/simulate"
+             hx-include="#tax-simulator-form"
+             hx-trigger="load">
+            <div class="text-center py-5 text-body-secondary">
+                <div class="spinner-border spinner-border-sm text-primary mb-2" role="status"></div>
+                <div>{{ 'sim_loading'|trans('tax')|default('Calculating simulation...') }}</div>
+            </div>
+        </div>
+    </div>
+</div>

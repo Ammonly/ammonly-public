@@ -1,0 +1,108 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/newsletter/confirm.twig
+  @description Scanner-safe GET/POST Double Opt-In confirmation page for Storefront Newsletter.
+  @var string token Raw token from query string (GET only).
+  @var array<string, mixed> inspection Read-only token inspection state.
+  @var bool confirmed Whether POST confirmation succeeded.
+  @var bool submit_done Whether POST mutation was executed.
+#}
+{% extends 'shop/layout.twig' %}
+
+{% block title %}
+    {{- 'newsletter_confirm_page_title'|trans('shop')|default('Confirm Newsletter Subscription') -}}
+{% endblock %}
+
+{% block content %}
+<div class="container-xl py-4 py-md-5">
+    <div class="row justify-content-center">
+        <div class="col-12 col-md-8 col-lg-6">
+            <div class="shop-surface-card p-4 p-md-5 rounded-4" role="region" aria-live="polite"
+                 aria-label="{{ 'newsletter_confirm_page_title'|trans('shop')
+                     |default('Confirm Newsletter Subscription')|e('html_attr') }}">
+                {% if subscribe_sent|default(false) %}
+                    <div class="text-center">
+                        <i class="bi bi-envelope-paper-heart fs-1 text-info d-block mb-3" aria-hidden="true"></i>
+                        <h1 class="h4 fw-bold shop-text-heading mb-2">
+                            {{ 'newsletter_check_inbox_heading'|trans('shop')|default('Check your inbox') }}
+                        </h1>
+                        <p class="shop-text-muted mb-4">
+                            {{ 'newsletter_doi_sent_anti_enum_msg'|trans('shop')|default(
+                                'If the address can receive updates, we have sent a confirmation link (valid for 24h).'
+                            ) }}
+                        </p>
+                        <a href="/shop" class="btn btn-shop-primary px-4">
+                            {{ 'newsletter_back_to_store'|trans('shop')|default('Back to Store') }}
+                        </a>
+                    </div>
+                {% elseif submit_done and confirmed %}
+                    <div class="text-center">
+                        <i class="bi bi-check-circle-fill fs-1 text-success d-block mb-3" aria-hidden="true"></i>
+                        <h1 class="h4 fw-bold shop-text-heading mb-2">
+                            {{ 'newsletter_confirmed_heading'|trans('shop')|default('Subscription confirmed') }}
+                        </h1>
+                        <p class="shop-text-muted mb-4">
+                            {{ 'newsletter_confirmed_body'|trans('shop')|default(
+                                'Thank you! Your selected newsletter categories are now active.'
+                            ) }}
+                        </p>
+                        <div class="d-flex flex-wrap justify-content-center gap-2">
+                            <a href="/shop" class="btn btn-shop-primary px-4">
+                                {{ 'newsletter_back_to_store'|trans('shop')|default('Back to Store') }}
+                            </a>
+                            <a href="/shop/newsletter/unsubscribe" class="btn btn-outline-secondary px-3">
+                                {{ 'footer_newsletter_unsubscribe'|trans('shop')|default('Manage or unsubscribe') }}
+                            </a>
+                        </div>
+                    </div>
+                {% elseif not submit_done and inspection.valid|default(false) %}
+                    <h1 class="h4 fw-bold shop-text-heading mb-2">
+                        {{ 'newsletter_confirm_heading'|trans('shop')|default('Confirm your newsletter subscription') }}
+                    </h1>
+                    <p class="shop-text-muted mb-3">
+                        {{ 'newsletter_confirm_for_email'|trans('shop')|default('Account:') }}
+                        <strong>{{ inspection.masked_email|e('html') }}</strong>
+                    </p>
+                    {% if inspection.categories is not empty %}
+                    <div class="mb-4 p-3 rounded-3 border">
+                        <div class="extra-small text-uppercase fw-semibold shop-text-muted mb-2">
+                            {{ 'newsletter_selected_categories_label'|trans('shop')|default('Selected categories') }}
+                        </div>
+                        <div class="d-flex flex-wrap gap-2">
+                            {% for catLabel in inspection.categories %}
+                                <span class="badge bg-primary-lt text-primary">{{ catLabel|e('html') }}</span>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endif %}
+                    <form action="/shop/newsletter/confirm" method="POST">
+                        {{ csrf_field() }}
+                        <input type="hidden" name="token" value="{{ token|e('html_attr') }}">
+                        <button type="submit" class="btn btn-shop-primary w-100 py-2 fw-semibold">
+                            <i class="bi bi-check2-circle me-1" aria-hidden="true"></i>
+                            {{ 'newsletter_confirm_submit_btn'|trans('shop')|default('Confirm subscription') }}
+                        </button>
+                    </form>
+                {% else %}
+                    <div class="text-center">
+                        <i class="bi bi-clock-history fs-1 text-warning d-block mb-3" aria-hidden="true"></i>
+                        <h1 class="h4 fw-bold shop-text-heading mb-2">
+                            {{ 'newsletter_token_expired_heading'|trans('shop')|default(
+                                'Verification link expired or already used'
+                            ) }}
+                        </h1>
+                        <p class="shop-text-muted mb-4">
+                            {{ 'newsletter_token_expired_body'|trans('shop')|default(
+                                'Confirmation links are single-use and valid for 24 hours. Please subscribe again.'
+                            ) }}
+                        </p>
+                        <a href="/shop" class="btn btn-shop-primary px-4">
+                            {{ 'newsletter_back_to_store'|trans('shop')|default('Back to Store') }}
+                        </a>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

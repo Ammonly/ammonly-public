@@ -1,0 +1,38 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+$shopInvoicesIcon = 'bi bi-receipt-cutoff';
+
+return [
+    'id' => 141,
+    'name' => 'shop_invoices',
+    'label' => 'Invoices',
+    'type' => 'crud',
+    'version' => '1.0.0',
+    'is_active' => 0,
+    'table_name' => 's_mod_invoices_records',
+    'table_alias' => 'sinv',
+    'route_url' => '/shop/account/invoices',
+    'api_endpoint' => '/htmx/engine/shop_invoices/list',
+    'icon_class' => $shopInvoicesIcon,
+    'description' => 'Storefront customer account invoices and visualizations (disabled by default)',
+    'tier_id' => 4,
+    'tier' => 'shop',
+    'allowed_profiles' => ['shop'],
+    'menu' => [
+        'parent' => 'shop_sales_group',
+        'parent_label' => 'Sales',
+        'parent_icon' => 'bi bi-bag-check',
+        'sort_order' => 3,
+        'label' => 'Invoices',
+        'icon' => $shopInvoicesIcon,
+    ],
+    'has_list' => 1,
+    'has_grid' => 1,
+    'default_view' => 'list',
+];

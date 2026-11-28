@@ -1,0 +1,144 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/_catalog_toolbar.twig
+  @description Catalog top toolbar with Sort dropdown (moved out of sidebar), view switcher,
+               removable active filter chips + "Clear all", and sticky mobile "Filter (n) · Sort" bar.
+#}
+{% import 'shop/partials/_catalog_plural.twig' as plural %}
+{% set shop_base = base_path|default('/shop') %}
+{% set toolbar_base = pagination_base_url|default(shop_base ~ '/products') %}
+{% set active_sort = current_sort|default(filters.sort|default('newest')) %}
+{% set active_view = view_mode|default('grid') %}
+{% set show_views = show_view_switcher is defined ? show_view_switcher : true %}
+{% set v_urls = view_urls|default({}) %}
+{% set flt_count = active_filter_count|default(active_filter_pills|default([])|length) %}
+{% set clear_url = clear_all_url|default(toolbar_base) %}
+{% set count_val = total_count|default(products|default([])|length) %}
+
+<div class="shop-mobile-catalog-bar d-lg-none" role="region"
+     aria-label="{{ 'catalog_mobile_filter_sort'|trans('shop')|default('Filter & Sort')|e('html_attr') }}">
+    <button type="button"
+            class="shop-btn shop-btn--secondary shop-mobile-catalog-bar__filter"
+            data-bs-toggle="offcanvas" data-bs-target="#shopCatalogFiltersOffcanvas"
+            aria-controls="shopCatalogFiltersOffcanvas">
+        <i class="bi bi-sliders2" aria-hidden="true"></i>
+        <span>{{ 'catalog_mobile_filters_btn'|trans('shop')|default('Filter') }}</span>
+        {% if flt_count > 0 %}
+            <span class="shop-badge shop-badge--featured tabular-nums">{{ flt_count }}</span>
+        {% endif %}
+    </button>
+    <div class="shop-mobile-catalog-bar__sort">
+        <label class="visually-hidden" for="catalog-mobile-sort">
+            {{ 'catalog_sort_label'|trans('shop')|default('Sort by') }}
+        </label>
+        <select id="catalog-mobile-sort" name="sort"
+                class="form-select shop-input shop-toolbar-sort-select"
+                data-catalog-sort-select="1"
+                hx-get="{{ toolbar_base|e('html_attr') }}"
+                hx-trigger="change"
+                hx-target="#catalog-workspace" hx-select="#catalog-workspace"
+                hx-swap="outerHTML" hx-push-url="true"
+                hx-include="#shopCatalogFilterForm [name]:not([name='sort'])"
+                hx-indicator="#catalog-loading-indicator">
+            <option value="newest" {% if active_sort == 'newest' %}selected{% endif %}>
+                {{ 'sort_newest'|trans('shop')|default('Newest') }}
+            </option>
+            <option value="price_asc" {% if active_sort == 'price_asc' %}selected{% endif %}>
+                {{ 'sort_price_asc'|trans('shop')|default('Price: Low to High') }}
+            </option>
+            <option value="price_desc" {% if active_sort == 'price_desc' %}selected{% endif %}>
+                {{ 'sort_price_desc'|trans('shop')|default('Price: High to Low') }}
+            </option>
+            <option value="name_asc" {% if active_sort == 'name_asc' %}selected{% endif %}>
+                {{ 'sort_name_asc'|trans('shop')|default('Name A-Z') }}
+            </option>
+        </select>
+    </div>
+</div>
+
+<div class="shop-catalog-toolbar mb-3">
+    <div class="shop-catalog-toolbar__count" aria-live="polite">
+        <strong class="shop-text-heading tabular-nums">{{ plural.plural_count(count_val, 'products') }}</strong>
+    </div>
+
+    <div class="shop-catalog-toolbar__controls">
+        <div class="shop-toolbar-sort d-none d-lg-inline-flex align-items-center gap-2">
+            <label class="shop-toolbar-sort__label" for="catalog-toolbar-sort">
+                {{ 'catalog_sort_label'|trans('shop')|default('Sort by') }}
+            </label>
+            <select id="catalog-toolbar-sort" name="sort"
+                    class="form-select form-select-sm shop-input shop-toolbar-sort-select"
+                    data-catalog-sort-select="1"
+                    hx-get="{{ toolbar_base|e('html_attr') }}"
+                    hx-trigger="change"
+                    hx-target="#catalog-workspace" hx-select="#catalog-workspace"
+                    hx-swap="outerHTML" hx-push-url="true"
+                    hx-include="#shopCatalogFilterForm [name]:not([name='sort'])"
+                    hx-indicator="#catalog-loading-indicator">
+                <option value="newest" {% if active_sort == 'newest' %}selected{% endif %}>
+                    {{ 'sort_newest'|trans('shop')|default('Newest') }}
+                </option>
+                <option value="price_asc" {% if active_sort == 'price_asc' %}selected{% endif %}>
+                    {{ 'sort_price_asc'|trans('shop')|default('Price: Low to High') }}
+                </option>
+                <option value="price_desc" {% if active_sort == 'price_desc' %}selected{% endif %}>
+                    {{ 'sort_price_desc'|trans('shop')|default('Price: High to Low') }}
+                </option>
+                <option value="name_asc" {% if active_sort == 'name_asc' %}selected{% endif %}>
+                    {{ 'sort_name_asc'|trans('shop')|default('Name A-Z') }}
+                </option>
+            </select>
+        </div>
+
+        {% if show_views %}
+            <div class="shop-view-toggle-group" role="group"
+                 aria-label="{{ 'view_grid'|trans('shop')|default('Grid View')|e('html_attr') }}">
+                <a href="{{ v_urls.grid|default(toolbar_base)|e('html_attr') }}"
+                   class="shop-view-toggle-btn{{ active_view == 'grid' ? ' is-active' : '' }}"
+                   {% if active_view == 'grid' %}aria-current="true"{% endif %}>
+                    <i class="bi bi-grid-3x3-gap" aria-hidden="true"></i>
+                    <span>{{ 'view_grid'|trans('shop')|default('Grid') }}</span>
+                </a>
+                <a href="{{ v_urls.list|default(toolbar_base ~ '?view=list')|e('html_attr') }}"
+                   class="shop-view-toggle-btn{{ active_view == 'list' ? ' is-active' : '' }}"
+                   {% if active_view == 'list' %}aria-current="true"{% endif %}>
+                    <i class="bi bi-list-ul" aria-hidden="true"></i>
+                    <span>{{ 'view_list'|trans('shop')|default('List') }}</span>
+                </a>
+                <a href="{{ v_urls.matrix|default(toolbar_base ~ '?view=matrix')|e('html_attr') }}"
+                   class="shop-view-toggle-btn{{ active_view == 'matrix' ? ' is-active' : '' }}"
+                   {% if active_view == 'matrix' %}aria-current="true"{% endif %}>
+                    <i class="bi bi-table" aria-hidden="true"></i>
+                    <span>{{ 'view_b2b_matrix'|trans('shop')|default('B2B Matrix') }}</span>
+                </a>
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+{% if active_filter_pills|default([]) is not empty %}
+    <div class="shop-active-filters-bar mb-3" role="region"
+         aria-label="{{ 'catalog_active_filters_aria'|trans('shop')|default('Active filters')|e('html_attr') }}">
+        {% set rm_flt_lbl = 'remove_filter'|trans('shop')|default('Remove filter') %}
+        {% for pill in active_filter_pills %}
+            <a href="{{ pill.remove_url|safe_storefront_url(toolbar_base)|e('html_attr') }}"
+               hx-get="{{ pill.remove_url|safe_storefront_url(toolbar_base)|e('html_attr') }}"
+               hx-target="#catalog-workspace" hx-select="#catalog-workspace"
+               hx-swap="outerHTML" hx-push-url="true"
+               hx-indicator="#catalog-loading-indicator"
+               class="shop-chip is-active"
+               aria-label="{{ rm_flt_lbl|e('html_attr') }}: {{ pill.label|e('html_attr') }}">
+                <span>{{ pill.label|e('html') }}</span>
+                <span class="shop-chip__remove" aria-hidden="true">&times;</span>
+            </a>
+        {% endfor %}
+        <a href="{{ clear_url|safe_storefront_url(toolbar_base)|e('html_attr') }}"
+           hx-get="{{ clear_url|safe_storefront_url(toolbar_base)|e('html_attr') }}"
+           hx-target="#catalog-workspace" hx-select="#catalog-workspace"
+           hx-swap="outerHTML" hx-push-url="true"
+           hx-indicator="#catalog-loading-indicator"
+           class="shop-btn shop-btn--link shop-btn--sm">
+            {{- 'catalog_clear_all_filters'|trans('shop')|default('Clear all') -}}
+        </a>
+    </div>
+{% endif %}

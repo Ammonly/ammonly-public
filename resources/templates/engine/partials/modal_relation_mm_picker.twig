@@ -1,0 +1,200 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/modal_relation_mm_picker.twig
+  @description Full DateGrid modal picker dialog for selecting and linking candidate records in M:M relation.
+  @var string         source_module_name Source module machine name.
+  @var int            source_record_id   Source record primary key.
+  @var string         target_module_name Target module machine name.
+  @var ModuleMetadata target_module      Target module metadata.
+  @var RelationMmMetadata relation       Relation definition metadata.
+  @var FieldMetadata[] fields            Target module visible fields.
+  @var array          records            List of candidate records.
+  @var int            total              Total matching records.
+  @var int            page               Current page number.
+  @var int            per_page           Records per page.
+  @var int            total_pages        Total number of pages.
+  @var string         sort_field         Current sort field key.
+  @var string         sort_order         Current sort order ('ASC' | 'DESC').
+  @var array          column_filters     Active column filters.
+  @var string         query              General search query.
+#}
+<div class="modal-header py-2.5 px-3 border-bottom d-flex align-items-center justify-content-between bg-body-tertiary"
+     id="relation-mm-picker-header"
+     data-source-module="{{ source_module_name|e('html_attr') }}"
+     data-source-id="{{ source_record_id }}"
+     data-target-module="{{ target_module_name|e('html_attr') }}"
+     data-page="{{ page }}"
+     data-per-page="{{ per_page }}"
+     data-total-pages="{{ total_pages }}"
+     data-sort-field="{{ sort_field|e('html_attr') }}"
+     data-sort-order="{{ sort_order|e('html_attr') }}">
+    <div class="d-flex align-items-center gap-2">
+        <i class="{{ target_module.iconClass|default('bi bi-folder-symlink')|e('html_attr') }} text-primary fs-3"
+           aria-hidden="true"></i>
+        <h3 class="modal-title fs-5 fw-semibold m-0 text-body" id="relation-mm-picker-modal-title">
+            {{ 'select_record'|trans('action')|default('Select record') }}:
+            <span class="text-primary">{{ target_module.label|default(relation.label)|e('html') }}</span>
+        </h3>
+        <span class="badge bg-primary-subtle text-primary-emphasis rounded-pill px-2 py-1 ms-1"
+              id="badge-relation-mm-total-count"
+              title="total number available records">
+            {{ total }}
+        </span>
+    </div>
+    <button type="button"
+            class="btn-close"
+            data-bs-dismiss="modal"
+            aria-label="{{ 'close'|trans('action')|default('Close') }}"></button>
+</div>
+
+<div class="modal-body p-0 position-relative">
+    {# Loading Overlay for HTMX / JS pagination and filtering #}
+    <div id="relation-mm-picker-loading-overlay"
+         class="position-absolute top-0 start-0 w-100 h-100 bg-body bg-opacity-50
+                d-none align-items-center justify-content-center z-3"
+         aria-hidden="true">
+        <output class="spinner-border text-primary"
+                aria-label="{{ 'loading'|trans('app')|default('Loading...') }}">
+            <span class="visually-hidden">{{ 'loading'|trans('app')|default('Loading...') }}</span>
+        </output>
+    </div>
+
+    {# DateGrid Table #}
+    <div class="table-responsive engine-min-h-280 engine-max-h-480 overflow-y-auto">
+        <table class="table table-vcenter table-hover table-nowrap card-table mb-0"
+               id="table-relation-mm-picker"
+               aria-label="{{ target_module.label|default('Date Grid')|e('html') }}">
+            <thead class="sticky-top bg-body-tertiary z-2">
+                {# Row 1: Column Titles & Sort Headers #}
+                <tr>
+                    <th scope="col" class="text-center py-2 px-1 engine-action-col engine-col-w-85">
+                        <span class="small text-secondary fw-bold text-uppercase">
+                            {{ 'action'|trans('action')|default('Akcja') }}
+                        </span>
+                    </th>
+                    {% for field in fields %}
+                        <th scope="col"
+                            class="cursor-pointer engine-sort-header th-mm-sort py-2 px-2"
+                            data-field="{{ field.fieldKey|e('html_attr') }}"
+                            data-module="{{ target_module_name|e('html_attr') }}"
+                            title="Sort po: {{ field.label|e('html_attr') }}"
+                            aria-sort="{% if sort_field == field.fieldKey %}{{
+                                sort_order == 'ASC' ? 'ascending' : 'descending'
+                            }}{% else %}none{% endif %}">
+                            <span class="fw-semibold">{{ field.label|trans('field')|e('html') }}</span>
+                            {% if sort_field == field.fieldKey %}
+                                <i class="bi bi-chevron-{{ sort_order == 'ASC' ? 'up' : 'down' }}
+                                          text-primary ms-1 small"
+                                   aria-hidden="true"></i>
+                            {% else %}
+                                <i class="bi bi-chevron-expand ms-1 text-secondary small" aria-hidden="true"></i>
+                            {% endif %}
+                        </th>
+                    {% endfor %}
+                </tr>
+
+                {# Row 2: Column Search Filters #}
+                <tr class="bg-body-tertiary border-bottom">
+                    <th scope="col" class="py-1 px-1 text-center align-middle engine-action-col">
+                        <button type="button"
+                                class="btn btn-sm btn-ghost-secondary p-1 border-0 rounded btn-clear-mm-filters"
+                                id="btn-clear-mm-filters"
+                                title="{{ 'clear_filters'|trans('action')|default('Clear Filters') }}"
+                                aria-label="{{ 'clear_filters'|trans('action')|default('Clear Filters') }}">
+                            <i class="bi bi-x-circle fs-5" aria-hidden="true"></i>
+                            <span class="visually-hidden">
+                                {{ 'clear_filters'|trans('action')|default('Clear Filters') }}
+                            </span>
+                        </button>
+                    </th>
+                    {% for field in fields %}
+                        <th scope="col" class="py-1 px-2 border-bottom-0">
+                            <label for="filter-mm-{{ field.fieldKey|e('html_attr') }}" class="visually-hidden">
+                                {{ 'filter_by'|trans('app')|default('Filter') }} {{ field.label|e('html') }}
+                            </label>
+                            <input type="text"
+                                   class="form-control form-control-sm input-mm-col-filter"
+                                   id="filter-mm-{{ field.fieldKey|e('html_attr') }}"
+                                   data-field="{{ field.fieldKey|e('html_attr') }}"
+                                   placeholder="{{ field.label|trans('field')|e('html_attr') }}..."
+                                   value="{{ column_filters[field.fieldKey]|default('')|e('html_attr') }}"
+                                   autocomplete="off">
+                        </th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody id="tbody-relation-mm-candidates">
+                {% include 'engine/partials/modal_relation_mm_picker_rows.twig' with {
+                    'source_module_name': source_module_name,
+                    'source_record_id': source_record_id,
+                    'target_module_name': target_module_name,
+                    'fields': fields,
+                    'records': records,
+                    'total': total
+                } %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{# Modal Footer with Pagination Bar #}
+<div class="modal-footer py-2 px-3 bg-body-tertiary border-top d-flex align-items-center
+            justify-content-between flex-wrap gap-2"
+     id="relation-mm-picker-footer">
+    <div class="d-flex align-items-center gap-2 text-secondary small">
+        <span>
+            {{ 'page'|trans('app')|default('Page') }}
+            <strong class="text-body" id="text-mm-picker-current-page">{{ page }}</strong>
+            {{ 'of'|trans('app')|default('z') }}
+            <strong class="text-body" id="text-mm-picker-total-pages">{{ total_pages }}</strong>
+        </span>
+        <span class="text-body-secondary">|</span>
+        <span>
+            {{ 'total_records'|trans('app')|default('in total') }}:
+            <strong class="text-body" id="text-mm-picker-total-records">{{ total }}</strong>
+        </span>
+    </div>
+
+    <div class="d-flex align-items-center gap-2">
+        {# Pagination Buttons #}
+        <nav class="btn-group btn-group-sm" aria-label="Pagination">
+            <button type="button"
+                    class="btn btn-outline-secondary btn-mm-page"
+                    data-page="1"
+                    title="{{ 'first_page'|trans('action')|default('First page') }}"
+                    aria-label="{{ 'first_page'|trans('action')|default('First page') }}"
+                    {% if page <= 1 %}disabled{% endif %}>
+                <i class="bi bi-chevron-double-left" aria-hidden="true"></i>
+            </button>
+            <button type="button"
+                    class="btn btn-outline-secondary btn-mm-page"
+                    data-page="{{ page - 1 }}"
+                    title="{{ 'previous_page'|trans('action')|default('Previous page') }}"
+                    aria-label="{{ 'previous_page'|trans('action')|default('Previous page') }}"
+                    {% if page <= 1 %}disabled{% endif %}>
+                <i class="bi bi-chevron-left" aria-hidden="true"></i>
+            </button>
+            <button type="button"
+                    class="btn btn-outline-secondary btn-mm-page"
+                    data-page="{{ page + 1 }}"
+                    title="{{ 'next_page'|trans('action')|default('Next page') }}"
+                    aria-label="{{ 'next_page'|trans('action')|default('Next page') }}"
+                    {% if page >= total_pages %}disabled{% endif %}>
+                <i class="bi bi-chevron-right" aria-hidden="true"></i>
+            </button>
+            <button type="button"
+                    class="btn btn-outline-secondary btn-mm-page"
+                    data-page="{{ total_pages }}"
+                    title="{{ 'last_page'|trans('action')|default('Last page') }}"
+                    aria-label="{{ 'last_page'|trans('action')|default('Last page') }}"
+                    {% if page >= total_pages %}disabled{% endif %}>
+                <i class="bi bi-chevron-double-right" aria-hidden="true"></i>
+            </button>
+        </nav>
+
+        <button type="button" class="btn btn-sm btn-secondary ms-2" data-bs-dismiss="modal">
+            {{ 'close'|trans('action')|default('Close') }}
+        </button>
+    </div>
+</div>

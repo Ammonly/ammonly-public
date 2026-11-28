@@ -1,0 +1,262 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/modal_module_wizard_step5.twig
+  @description Step 5 of the Module Builder Wizard: Views, Presentation Options & Live SQL DDL Preview.
+#}
+<div class="builder-step" id="mw-step-5" data-mw-step-pane="5">
+    <div class="row g-3">
+        {# Left Column: Available Views, Presentation & Lifecycle #}
+        <div class="col-lg-6">
+            <div class="card border-secondary-subtle shadow-sm mb-3">
+                <div class="card-header bg-body-tertiary py-2 px-3 fw-semibold small d-flex align-items-center gap-2">
+                    <i class="bi bi-layout-wtf text-primary" aria-hidden="true"></i>
+                    <span>{{ 'Available Views & Presentation'|trans('module')
+                        |default('Available Views & Presentation') }}</span>
+                </div>
+                <div class="card-body p-3">
+                    <div class="row g-2 mb-3">
+                        <div class="col-sm-6">
+                            <label class="p-2 border rounded bg-body-tertiary d-flex align-items-center
+                                          justify-content-between cursor-pointer w-100 m-0"
+                                   for="mw-view-list">
+                                <span class="small fw-medium">
+                                    <i class="bi bi-table text-primary me-1.5" aria-hidden="true"></i>
+                                    {{ 'DataGrid List View'|trans('module')|default('DataGrid List View') }}
+                                </span>
+                                <input class="form-check-input m-0"
+                                       type="checkbox"
+                                       id="mw-view-list"
+                                       name="has_list"
+                                       value="1"
+                                       checked>
+                            </label>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="p-2 border rounded bg-body-tertiary d-flex align-items-center
+                                          justify-content-between cursor-pointer w-100 m-0"
+                                   for="mw-view-grid">
+                                <span class="small fw-medium">
+                                    <i class="bi bi-grid-3x3-gap text-primary me-1.5" aria-hidden="true"></i>
+                                    {{ 'Tiles / Cards Grid'|trans('module')|default('Tiles / Cards Grid') }}
+                                </span>
+                                <input class="form-check-input m-0"
+                                       type="checkbox"
+                                       id="mw-view-grid"
+                                       name="has_grid"
+                                       value="1"
+                                       checked>
+                            </label>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="p-2 border rounded bg-body-tertiary d-flex align-items-center
+                                          justify-content-between cursor-pointer w-100 m-0"
+                                   for="mw-view-kanban">
+                                <span class="small fw-medium">
+                                    <i class="bi bi-kanban text-info me-1.5" aria-hidden="true"></i>
+                                    {{ 'Kanban Board'|trans('module')|default('Kanban Board') }}
+                                </span>
+                                <input class="form-check-input m-0"
+                                       type="checkbox"
+                                       id="mw-view-kanban"
+                                       name="has_kanban"
+                                       value="1">
+                            </label>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="p-2 border rounded bg-body-tertiary d-flex align-items-center
+                                          justify-content-between cursor-pointer w-100 m-0"
+                                   for="mw-view-calendar">
+                                <span class="small fw-medium">
+                                    <i class="bi bi-calendar3 text-success me-1.5" aria-hidden="true"></i>
+                                    {{ 'Calendar View'|trans('module')|default('Calendar View') }}
+                                </span>
+                                <input class="form-check-input m-0"
+                                       type="checkbox"
+                                       id="mw-view-calendar"
+                                       name="has_calendar"
+                                       value="1">
+                            </label>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="p-2 border rounded bg-body-tertiary d-flex align-items-center
+                                          justify-content-between cursor-pointer w-100 m-0"
+                                   for="mw-view-gantt">
+                                <span class="small fw-medium">
+                                    <i class="bi bi-bar-chart-steps text-warning me-1.5" aria-hidden="true"></i>
+                                    {{ 'Gantt Timeline'|trans('module')|default('Gantt Timeline') }}
+                                </span>
+                                <input class="form-check-input m-0"
+                                       type="checkbox"
+                                       id="mw-view-gantt"
+                                       name="has_gantt"
+                                       value="1">
+                            </label>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="p-2 border rounded bg-body-tertiary d-flex align-items-center
+                                          justify-content-between cursor-pointer w-100 m-0"
+                                   for="mw-view-tree">
+                                <span class="small fw-medium">
+                                    <i class="bi bi-diagram-2 text-purple me-1.5" aria-hidden="true"></i>
+                                    {{ 'Hierarchy / Tree'|trans('module')|default('Hierarchy / Tree') }}
+                                </span>
+                                <input class="form-check-input m-0"
+                                       type="checkbox"
+                                       id="mw-view-tree"
+                                       name="has_tree"
+                                       value="1">
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="row g-3">
+                        <div class="col-sm-6">
+                            <label for="mw-default-view" class="form-label small fw-semibold mb-1">
+                                {{ 'Default Initial View'|trans('module')|default('Default Initial View') }}
+                            </label>
+                            <select class="form-select form-select-sm" id="mw-default-view" name="default_view">
+                                <option value="list" selected>
+                                    {{ 'List (DataGrid Table)'|trans('module')|default('List (DataGrid Table)') }}
+                                </option>
+                                <option value="grid">
+                                    {{ 'Grid (Cards)'|trans('module')|default('Grid (Cards)') }}
+                                </option>
+                                <option value="kanban">
+                                    {{ 'Kanban Board'|trans('module')|default('Kanban Board') }}
+                                </option>
+                                <option value="calendar">
+                                    {{ 'Calendar'|trans('module')|default('Calendar') }}
+                                </option>
+                                <option value="gantt">
+                                    {{ 'Gantt Chart'|trans('module')|default('Gantt Chart') }}
+                                </option>
+                                <option value="tree">
+                                    {{ 'Tree Hierarchy'|trans('module')|default('Tree Hierarchy') }}
+                                </option>
+                            </select>
+                        </div>
+                        <div class="col-sm-6">
+                            <label for="mw-presentation-mode" class="form-label small fw-semibold mb-1">
+                                {{ 'Record Creation Mode'|trans('module')|default('Record Creation Mode') }}
+                            </label>
+                            <select class="form-select form-select-sm"
+                                    id="mw-presentation-mode"
+                                    name="create_presentation_mode">
+                                <option value="page" selected>
+                                    {{ 'Full Page (/create)'|trans('module')|default('Full Page (/create)') }}
+                                </option>
+                                <option value="drawer">
+                                    {{ 'Side Drawer (Offcanvas)'|trans('module')|default('Side Drawer (Offcanvas)') }}
+                                </option>
+                                <option value="modal">
+                                    {{ 'Centered Modal Window'|trans('module')|default('Centered Modal Window') }}
+                                </option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {# Metadata & Lifecycle Card #}
+            <div class="card border-secondary-subtle shadow-sm">
+                <div class="card-header bg-body-tertiary py-2 px-3 fw-semibold small d-flex align-items-center gap-2">
+                    <i class="bi bi-sliders text-primary" aria-hidden="true"></i>
+                    <span>{{ 'Lifecycle & Access State'|trans('module')
+                        |default('Lifecycle & Access State') }}</span>
+                </div>
+                <div class="card-body p-3">
+                    <div class="row g-3">
+                        <div class="col-sm-6">
+                            <label for="mw-version" class="form-label small fw-semibold mb-1">
+                                {{ 'Module Version'|trans('module')|default('Module Version') }}
+                            </label>
+                            <input type="text"
+                                   class="form-control form-control-sm font-monospace"
+                                   id="mw-version"
+                                   name="version"
+                                   value="1.0.0">
+                        </div>
+                        <div class="col-sm-6">
+                            <label for="mw-special-access" class="form-label small fw-semibold mb-1">
+                                {{ 'Access State (special_access)'|trans('module')
+                                    |default('Access State (special_access)') }}
+                            </label>
+                            <select class="form-select form-select-sm"
+                                    id="mw-special-access"
+                                    name="special_access">
+                                <option value="1" selected>
+                                    {{ '1 — Available (Active)'|trans('module')|default('1 — Available (Active)') }}
+                                </option>
+                                <option value="0">
+                                    {{ '0 — Hidden / Blocked'|trans('module')|default('0 — Hidden / Blocked') }}
+                                </option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {# Right Column: Live Module Summary & SQL DDL Preview #}
+        <div class="col-lg-6">
+            <div class="card border-primary-subtle shadow-sm h-100">
+                <div class="card-header bg-primary-subtle text-primary-emphasis py-2 px-3 fw-semibold small
+                            d-flex align-items-center justify-content-between">
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="bi bi-code-square" aria-hidden="true"></i>
+                        <span>{{ 'Live Module Summary & SQL DDL Preview'|trans('module')
+                            |default('Live Module Summary & SQL DDL Preview') }}</span>
+                    </div>
+                    <span class="badge bg-primary text-white fs-7" id="mw-preview-tier-badge">CRM</span>
+                </div>
+                <div class="card-body p-3 d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="p-2.5 border rounded bg-body mb-3 shadow-sm
+                                    d-flex align-items-center justify-content-between">
+                            <div class="d-flex align-items-center gap-2.5">
+                                <span class="uitype-tile-icon-box">
+                                    <i class="bi bi-box-seam fs-5" id="mw-preview-icon" aria-hidden="true"></i>
+                                </span>
+                                <div>
+                                    <div class="fw-bold small" id="mw-preview-label">New Module</div>
+                                    <div class="text-secondary font-monospace fs-7"
+                                         id="mw-preview-route">/new_module</div>
+                                </div>
+                            </div>
+                            <span class="badge bg-secondary-subtle text-secondary-emphasis font-monospace fs-7"
+                                  id="mw-preview-type-badge">crud</span>
+                        </div>
+
+                        <dl class="row small mb-3 g-1.5">
+                            <dt class="col-5 text-secondary">{{ 'Physical Table:'|trans('module') }}</dt>
+                            <dd class="col-7 font-monospace text-primary mb-0" id="mw-summary-table">-</dd>
+
+                            <dt class="col-5 text-secondary">{{ 'Sections / Fields:'|trans('module') }}</dt>
+                            <dd class="col-7 fw-semibold mb-0" id="mw-summary-structure">-</dd>
+
+                            <dt class="col-5 text-secondary">{{ 'Enabled Views:'|trans('module') }}</dt>
+                            <dd class="col-7 text-body mb-0" id="mw-summary-views">-</dd>
+                        </dl>
+
+                        <div class="text-secondary fs-7 text-uppercase fw-bold mb-1">
+                            {{ 'Generated SQL Schema Preview'|trans('module')
+                                |default('Generated SQL Schema Preview') }}
+                        </div>
+                        <pre class="bg-dark text-light p-2.5 rounded font-monospace fs-7 mb-0 overflow-auto"
+                             id="mw-ddl-preview">CREATE TABLE ...</pre>
+                    </div>
+
+                    <div class="alert alert-success bg-success-subtle border-success-subtle text-success
+                                py-2 px-2.5 small mb-0 mt-3 d-flex align-items-center gap-2">
+                        <i class="bi bi-database-check fs-5 flex-shrink-0" aria-hidden="true"></i>
+                        <span class="fs-7">
+                            {% set ddl_msg = 'Physical table, fields, filter, permissions, and menu will be created.' %}
+                            {{ ddl_msg|trans('module')|default(ddl_msg) }}
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

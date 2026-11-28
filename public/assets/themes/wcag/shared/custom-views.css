@@ -1,0 +1,231 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/*
+ * Ammonly WCAG 2.2 AAA Theme - Custom Views & Modules Optimization
+ * Covers Calendar, Webmail 3-Pane, PDF & Mail Template Builders, Module Builder Wizard,
+ * Inventory Compact Line Items Tables, Summary Cards, and Data Mapping.
+ */
+
+/* 1. Calendar (EventCalendar & Interactive Schedule) ------------------------------------------- */
+html body#wcag-app .engine-view-calendar-card {
+  background-color: var(--w-bg); border: 1px dashed var(--w-line); border-radius: 6px;
+}
+html body#wcag-app .ec {
+  --ec-bg-color: var(--w-bg); --ec-text-color: var(--w-text); --ec-border-color: var(--w-line);
+  --ec-button-text-color: var(--w-accent); --ec-button-active-text-color: var(--w-accent-fg);
+  --ec-button-active-bg-color: var(--w-accent); --ec-now-indicator-color: var(--w-danger);
+  --ec-today-bg-color: var(--w-row-hover); background-color: var(--w-bg); color: var(--w-text);
+}
+html body#wcag-app .ec :is(.ec-day-header, .ec-time, .ec-title) {
+  color: var(--w-text); font-weight: 700;
+}
+html body#wcag-app .ec .ec-button {
+  min-height: 36px; min-width: 36px; color: var(--w-accent); background-color: transparent;
+  border: 1px solid var(--w-line); border-radius: 4px; font-weight: 600;
+}
+html body#wcag-app .ec .ec-button:is(:hover, :focus-visible) {
+  color: var(--w-accent-fg); background-color: var(--w-accent); border-color: var(--w-accent);
+}
+html body#wcag-app .ec .ec-button.ec-active {
+  color: var(--w-accent-fg); background-color: var(--w-accent); border-color: var(--w-accent); font-weight: 700;
+}
+html body#wcag-app .ec :is(.ec-today, .ec-highlight) {
+  background-color: var(--w-row-hover); outline: 2px solid var(--w-accent); outline-offset: -2px;
+}
+html body#wcag-app .ec-event {
+  border: 1px solid var(--w-line); border-radius: 4px; font-weight: 600;
+}
+html[data-wcag-contrast="high"] body#wcag-app .ec-event {
+  background-color: var(--w-row-hover); color: var(--w-accent); border: 2px solid var(--w-accent);
+}
+html[data-wcag-contrast="high"] body#wcag-app .ec-event:hover {
+  background-color: var(--w-accent); color: var(--w-accent-fg);
+}
+html[data-wcag-contrast="high"] body#wcag-app .ec-event:hover * { color: var(--w-accent-fg); }
+html body#wcag-app :is(.engine-calendar-offcanvas, #modal-calendar-quick-status) {
+  background-color: var(--w-bg); color: var(--w-text); border: 1px solid var(--w-line);
+}
+
+/* 2. Webmail (3-Pane Workspace, Folders, Messages & Preview) ------------------------------------ */
+html body#wcag-app :is(.webmail-workspace, .webmail-folders-pane, .webmail-list-pane,
+  .webmail-preview-pane) {
+  background-color: var(--w-bg); color: var(--w-text);
+}
+html body#wcag-app .webmail-resizer {
+  background-color: var(--w-line); width: 2px; opacity: 1;
+}
+html body#wcag-app .webmail-resizer:is(:hover, .is-resizing) {
+  background-color: var(--w-accent); width: 3px;
+}
+html body#wcag-app .webmail-folder-item :is(.nav-link, .webmail-folder-link) {
+  color: var(--w-text); border-radius: 4px; min-height: 38px; display: flex; align-items: center;
+}
+html body#wcag-app .webmail-folder-item :is(.nav-link, .webmail-folder-link):hover {
+  color: var(--w-accent-fg); background-color: var(--w-accent);
+}
+html body#wcag-app .webmail-folder-item.active > :is(.nav-link, .webmail-folder-link),
+html body#wcag-app .webmail-folder-link.active {
+  color: var(--w-accent-fg); background-color: var(--w-accent); font-weight: 700;
+}
+html body#wcag-app .webmail-folder-item.active > :is(.nav-link, .webmail-folder-link) * {
+  color: var(--w-accent-fg);
+}
+html body#wcag-app :is(.webmail-message-row, .webmail-message-item) {
+  border-bottom: 1px dashed var(--w-line); color: var(--w-text); background-color: transparent;
+}
+html body#wcag-app :is(.webmail-message-row, .webmail-message-item):hover {
+  background-color: var(--w-row-hover);
+}
+html body#wcag-app :is(.webmail-message-row, .webmail-message-item):is(.is-selected, .active) {
+  background-color: var(--w-row-hover); outline: 2px solid var(--w-accent); outline-offset: -2px;
+}
+html body#wcag-app :is(.webmail-message-row, .webmail-message-item).is-unread {
+  font-weight: 700; color: var(--w-text);
+}
+html body#wcag-app .webmail-preview-toolbar {
+  background-color: var(--w-bg); border-bottom: 1px dashed var(--w-line);
+}
+html body#wcag-app :is(.webmail-btn-action, .webmail-preview-toolbar .btn,
+  .webmail-list-toolbar .btn) {
+  min-height: 36px; color: var(--w-accent); background: transparent; border: 1px solid transparent;
+}
+html body#wcag-app :is(.webmail-btn-action, .webmail-preview-toolbar .btn,
+  .webmail-list-toolbar .btn):hover {
+  color: var(--w-accent-fg); background-color: var(--w-accent); border-color: var(--w-accent);
+}
+html body#wcag-app :is(.webmail-iframe-container, .webmail-message-body) {
+  border: 1px dashed var(--w-line); border-radius: 6px; background-color: var(--w-bg);
+}
+html body#wcag-app .webmail-security-banner {
+  border: 2px solid var(--w-line); background: transparent; color: var(--w-text);
+}
+html body#wcag-app :is(.webmail-compose-drawer, .webmail-compose-offcanvas) {
+  background-color: var(--w-bg); color: var(--w-text); border: 1px solid var(--w-line);
+  border-inline-start: 4px solid var(--w-accent);
+}
+html body#wcag-app :is(.webmail-compose-drawer, .webmail-compose-offcanvas) .offcanvas-header {
+  background-color: transparent; border-bottom: 1px dashed var(--w-line);
+}
+html body#wcag-app .webmail-editable-content {
+  background-color: var(--w-bg); color: var(--w-text); border: 1px solid var(--w-field-line);
+  padding: 0.75rem; border-radius: 4px;
+}
+html body#wcag-app .webmail-editable-content:focus {
+  border-color: var(--w-focus); outline: 2px solid var(--w-focus); outline-offset: 1px;
+}
+
+/* 3. PDF & Template Builder (A4 Sheet & Palette) ------------------------------------------------ */
+html body#wcag-app .template-builder {
+  background-color: var(--w-bg); border: 1px dashed var(--w-line); border-radius: 8px;
+}
+html body#wcag-app .template-builder__toolbar {
+  background-color: var(--w-bg); border-bottom: 1px dashed var(--w-line);
+}
+html body#wcag-app .template-builder__palette {
+  background-color: var(--w-bg); border-inline-end: 1px dashed var(--w-line);
+}
+html body#wcag-app .template-builder__block-item {
+  background-color: var(--w-bg); color: var(--w-text); border: 1px solid var(--w-line);
+  border-radius: 6px; min-height: 38px;
+}
+html body#wcag-app .template-builder__block-item:is(:hover, :focus-visible) {
+  border-color: var(--w-accent); outline: 2px solid var(--w-accent); outline-offset: 1px;
+  color: var(--w-accent);
+}
+html body#wcag-app .template-builder__palette-group-header {
+  color: var(--w-label); font-weight: 700;
+}
+html[data-wcag-contrast="high"] body#wcag-app .template-builder__a4-sheet {
+  border: 2px dashed var(--w-line); box-shadow: none;
+}
+
+/* 4. Module Builder Wizard (Stepper, Nodes & UiType Tiles) --------------------------------------- */
+html body#wcag-app .module-builder__stepper {
+  background-color: var(--w-bg); border: 1px dashed var(--w-line); border-radius: 6px;
+}
+html body#wcag-app .module-builder__stepper-track {
+  background-color: var(--w-line); height: 2px;
+}
+html body#wcag-app .module-builder__step-circle {
+  background-color: var(--w-bg); border: 2px solid var(--w-line); color: var(--w-label);
+}
+html body#wcag-app .module-builder__step-node--active .module-builder__step-circle {
+  background-color: var(--w-accent); border-color: var(--w-accent); color: var(--w-accent-fg);
+  font-weight: 700;
+}
+html body#wcag-app .module-builder__step-node--active .module-builder__step-circle * {
+  color: var(--w-accent-fg);
+}
+html body#wcag-app .module-builder__step-node--completed .module-builder__step-circle {
+  background-color: var(--w-bg); border-color: var(--w-accent); color: var(--w-accent);
+  font-weight: 700;
+}
+html body#wcag-app .module-builder__step-title {
+  color: var(--w-text); font-weight: 600;
+}
+html body#wcag-app .uitype-card {
+  background-color: var(--w-bg); color: var(--w-text); border: 1px solid var(--w-line);
+  border-radius: 6px; min-height: 72px;
+}
+html body#wcag-app .uitype-card:hover {
+  border-color: var(--w-accent); outline: 2px solid var(--w-accent); outline-offset: 1px;
+}
+html body#wcag-app .uitype-card--selected {
+  border-color: var(--w-accent); outline: 2px solid var(--w-accent); outline-offset: 2px;
+  background-color: var(--w-row-hover);
+}
+html body#wcag-app .uitype-card__name { color: var(--w-text); font-weight: 700; }
+html body#wcag-app .uitype-card__category { color: var(--w-label); }
+
+/* 5. Inventory & Orders / Quotes (Line Items Table & Summary Cards) ------------------------------ */
+html body#wcag-app .inventory-table-compact {
+  border-collapse: collapse; border-color: var(--w-line);
+}
+html body#wcag-app .inventory-table-compact th {
+  color: var(--w-label); border-bottom: 2px solid var(--w-line); font-weight: 700;
+}
+html body#wcag-app .inventory-table-compact td {
+  border-color: var(--w-line);
+}
+html body#wcag-app .inventory-table-compact :is(.form-control-sm, .form-select-sm,
+  .input-group-sm > .form-control, .input-group-sm > .form-select) {
+  background-color: var(--w-bg); color: var(--w-text); border: 1px solid var(--w-field-line);
+  min-height: 32px; border-radius: 4px;
+}
+html body#wcag-app .inventory-table-compact :is(.form-control-sm, .form-select-sm):focus {
+  border-color: var(--w-focus); outline: 2px solid var(--w-focus); outline-offset: 1px;
+}
+html body#wcag-app .inventory-row-actions {
+  opacity: 1; visibility: visible;
+}
+html body#wcag-app .inventory-table-compact :is(.btn-row-actions, .btn-icon-compact) {
+  color: var(--w-accent); min-width: 32px; min-height: 32px; display: inline-flex;
+  align-items: center; justify-content: center;
+}
+html body#wcag-app .inventory-table-compact :is(.btn-row-actions, .btn-icon-compact):hover {
+  color: var(--w-accent-fg); background-color: var(--w-accent); border-radius: 4px;
+}
+html body#wcag-app .inventory-table-compact :is(.btn-row-actions, .btn-icon-compact):hover * {
+  color: var(--w-accent-fg);
+}
+html body#wcag-app .inventory-group-header-row {
+  background-color: var(--w-row-hover); color: var(--w-text); border-top: 2px solid var(--w-line);
+  font-weight: 700;
+}
+html body#wcag-app :is(.inventory-summary-card, .inventory-editor-wrapper .card) {
+  background-color: var(--w-bg); color: var(--w-text); border: 1px dashed var(--w-line);
+}
+html body#wcag-app :is(.inventory-summary-card, .inventory-editor-wrapper .card) .card-header {
+  background-color: transparent; border-bottom: 1px dashed var(--w-line);
+}
+html body#wcag-app .inventory-summary-total {
+  color: var(--w-accent); font-weight: 700;
+}
+
+/* 6. Data Mapping Rules Table ------------------------------------------------------------------- */
+html body#wcag-app #mapping-edit-form .card {
+  background-color: var(--w-bg); border: 1px dashed var(--w-line);
+}
+html body#wcag-app #mapping-edit-form table {
+  border-color: var(--w-line);
+}

@@ -1,0 +1,75 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/wcag/layouts/_header.twig
+  @description Pure position-driven WCAG 2.2 AAA top navigation bar (`brand` in top_nav, `search`, `menu`, `status`).
+#}
+{% set is_sticky_header = active_shell_template.sticky_header|default(true) %}
+{% set is_top_nav = (shell_layout_mode|default('sidebar_left')) == 'top_nav' %}
+<header class="px-3 d-print-none w-100 d-flex align-items-center {{ is_sticky_header ? 'sticky-top' : '' }}"
+        id="page-header-topbar"
+        role="banner"
+        aria-label="{{ 'top_navigation_and_search'|trans('app')|default('Top navigation and search')|e('html_attr') }}">
+    <div class="d-flex align-items-center justify-content-between w-100 gap-2">
+        <div class="d-flex align-items-center gap-2 flex-grow-1 topbar-search-col min-w-0">
+            {% if not is_top_nav and admin_show_sidebar|default(true) %}
+            <button class="btn wcag-a11y-btn d-lg-none px-2 py-1 flex-shrink-0"
+                    type="button"
+                    data-bs-toggle="offcanvas"
+                    data-bs-target="#sidebar-menu-offcanvas"
+                    aria-controls="sidebar-menu-offcanvas"
+                    aria-label="{{ 'ui_toggle_navigation'|trans('app')|default('Toggle navigation')|e('html_attr') }}">
+                <i class="bi bi-list fs-4" aria-hidden="true"></i>
+                <span class="ms-1 fw-bold">Menu</span>
+            </button>
+            {% endif %}
+
+            {% if is_top_nav %}
+            <div class="d-flex align-items-center me-2 flex-shrink-0">
+                {% if has_configured_plugins() %}
+                    {{ render_position('brand', 'wcag', {'display_variant': 'horizontal_bar'}) }}
+                {% else %}
+                    {{ render_plugin(
+                        'ui_brand_identity',
+                        {'display_variant': 'horizontal_bar'},
+                        'App\\Modules\\Admin\\ViewTemplates\\Presentation\\Block\\BrandIdentityPluginBlock'
+                    ) }}
+                {% endif %}
+            </div>
+            {% endif %}
+
+            {% if has_configured_plugins() %}
+                {{ render_position('search', 'wcag') }}
+                {{ render_position('menu', 'wcag') }}
+            {% else %}
+                {{ render_plugin(
+                    'ui_global_search',
+                    {},
+                    'App\\Core\\Search\\Presentation\\Block\\GlobalSearchPluginBlock'
+                ) }}
+            {% endif %}
+        </div>
+
+        <div class="d-flex align-items-center gap-2 ms-auto flex-wrap justify-content-end">
+            {% if has_configured_plugins() %}
+                {{ render_position('status', 'wcag', {'chrome': 'dock_pill'}) }}
+            {% else %}
+                {{ render_plugin(
+                    'ui_shell_ai_copilot',
+                    {},
+                    'App\\Core\\Assistant\\Presentation\\Block\\AiCopilotLauncherPluginBlock'
+                ) }}
+                {{ render_plugin(
+                    'ui_user_profile_launcher',
+                    {},
+                    'App\\Modules\\User\\Presentation\\Block\\UserProfileLauncherPluginBlock'
+                ) }}
+                {{ render_plugin(
+                    'ui_logout_action',
+                    {},
+                    'App\\Modules\\User\\Presentation\\Block\\LogoutActionPluginBlock'
+                ) }}
+            {% endif %}
+        </div>
+    </div>
+</header>

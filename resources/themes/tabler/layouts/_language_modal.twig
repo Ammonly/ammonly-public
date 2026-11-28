@@ -1,0 +1,63 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{# 
+  @file resources/themes/tabler/layouts/_language_modal.twig
+  @description System language switcher modal dialog.
+#}
+<div class="modal fade"
+     id="languageModal"
+     tabindex="-1"
+     aria-labelledby="languageModalLabel"
+     aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header border-bottom py-3">
+                <h5 class="modal-title d-flex align-items-center gap-2" id="languageModalLabel">
+                    <i class="bi bi-translate text-primary"></i>
+                    {{ 'app.select_language'|trans|default('Select language') }}
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-3">
+                <div class="mb-3">
+                    <label for="languageSearchInput" class="visually-hidden">
+                        {{ 'app.search'|trans|default('Search') }}
+                    </label>
+                    <input type="search"
+                           class="form-control form-control-sm"
+                           id="languageSearchInput"
+                           placeholder="{{ 'app.search'|trans }}..."
+                           autocomplete="off"
+                           aria-label="{{ 'app.search'|trans }}">
+                </div>
+                <div class="list-group list-group-flush gap-1" id="languageModalList">
+                    {% if available_languages is defined and available_languages is not empty %}
+                        {% for lang in available_languages %}
+                            <button type="button"
+                                    class="list-group-item list-group-item-action d-flex
+                                           justify-content-between align-items-center rounded
+                                           px-3 py-2 border-0 language-option-item
+                                           {% if current_locale == lang.code %}
+                                               bg-primary-subtle active-lang text-primary fw-bold
+                                           {% endif %}"
+                                    data-switch-locale="{{ lang.code|e('html_attr') }}">
+                                <div class="d-flex align-items-center gap-2">
+                                    <i class="{{ lang.flag_icon|default('bi bi-globe')|e('html_attr') }} fs-4"></i>
+                                    <div class="text-start">
+                                        <span class="d-block">{{ lang.native_name|e('html') }}</span>
+                                        <small class="text-secondary opacity-75 d-block">
+                                            {{ lang.name|e('html') }}
+                                        </small>
+                                    </div>
+                                </div>
+                                {% if current_locale == lang.code %}
+                                    <i class="bi bi-check-circle-fill text-primary fs-5"></i>
+                                {% endif %}
+                            </button>
+                        {% endfor %}
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

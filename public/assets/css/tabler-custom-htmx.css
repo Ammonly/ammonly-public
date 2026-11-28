@@ -1,0 +1,60 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file Tabler UI HTMX 2.0 Integration & Micro-Animations
+ *
+ * Provides native Tabler loading spinners, disabled interaction states,
+ * and view transition animation baselines for HTMX requests.
+ */
+
+/* ==========================================================================
+   HTMX Request Button Loading Spinner & Interaction Lock
+   ========================================================================== */
+.btn.htmx-request,
+button.htmx-request {
+    position: relative;
+    color: transparent;
+    text-shadow: none;
+    pointer-events: none;
+    user-select: none;
+}
+
+@keyframes htmx-btn-loader {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.btn.htmx-request::after,
+button.htmx-request::after {
+    content: "";
+    animation: htmx-btn-loader 0.6s linear infinite;
+    display: block;
+    position: absolute;
+    width: 1rem;
+    height: 1rem;
+    top: calc(50% - 0.5rem);
+    left: calc(50% - 0.5rem);
+    border-radius: 50%;
+    border: 2px solid var(--tblr-btn-color, var(--tblr-body-color, #1e293b));
+    border-right-color: transparent;
+}
+
+/* Ensure icons inside loading button are hidden during active HTMX request */
+.btn.htmx-request i,
+.btn.htmx-request svg,
+button.htmx-request i,
+button.htmx-request svg {
+    visibility: hidden;
+}
+
+/* ==========================================================================
+   HTMX View Transitions Baselines (WCAG 2.2 prefers-reduced-motion respected)
+   ========================================================================== */
+@media (prefers-reduced-motion: no-preference) {
+    ::view-transition-old(root),
+    ::view-transition-new(root) {
+        animation-duration: 150ms;
+        animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    }
+}

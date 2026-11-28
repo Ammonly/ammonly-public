@@ -1,0 +1,237 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/page.twig
+  @description Configurable CMS article template with swappable sidebars, semantic heading tags, and sticky TOC.
+  @var object|array page
+  @var array nav_pages
+#}
+{% extends "shop/layout.twig" %}
+
+{% set layout_cfg = style_config|default({}) %}
+{% set containerClass = layout_cfg.container_size|default('container-xl') %}
+{% set showBreadcrumbs = layout_cfg.show_breadcrumbs|default(true) %}
+{% set rawSidePos = sidebar_position|default(page.sidebarPosition|default('left')) %}
+{% set sidePos = rawSidePos == 'default' ? (layout_cfg.show_sidebar|default(true) ? 'left' : 'none') : rawSidePos %}
+{% set pos_ctx = (pos_ctx|default({}))|merge({
+    'menu_item_id': menu_route.menuItemId|default(0),
+    'language_code': page.languageCode|default(current_locale|default('pl')),
+    'current_slug': page.slug|default(''),
+    'nav_pages': nav_pages|default([]),
+    'headings': article_headings|default([])
+}) %}
+{% set hasLeftContent = (nav_pages|default([]) is not empty) or has_position('sidebar-left', 'shop', pos_ctx) %}
+{% set hasRightContent = has_position('sidebar-right', 'shop', pos_ctx) %}
+{% set showSidebar = sidePos != 'none' and (hasLeftContent or hasRightContent) %}
+
+{% block title %}{{ (page_title|default(page.title))|e('html') }}{% endblock %}
+
+{% block content %}
+<div class="{{ containerClass|e('html_attr') }} py-4 py-md-5">
+    {% if showBreadcrumbs %}
+        <nav aria-label="Breadcrumb" class="mb-4">
+            <ol class="breadcrumb mb-0">
+                <li class="breadcrumb-item">
+                    <a href="/shop">{{ 'breadcrumb_store'|trans('shop')|default('Store') }}</a>
+                </li>
+                <li class="breadcrumb-item">
+                    <a href="/shop/pages">
+                        {{ 'information_pages'|trans('shop')|default('Information Pages') }}
+                    </a>
+                </li>
+                <li class="breadcrumb-item active" aria-current="page">{{ page.title|e('html') }}</li>
+            </ol>
+        </nav>
+    {% endif %}
+
+    {% set allowedHeadingTags = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] %}
+    {% if menu_route is defined and menu_route and menu_route.showPageHeading and menu_route.pageHeading %}
+        {% set rawMenuHtag = menu_route.pageHeadingTag|default('h1')|lower %}
+        {% if rawMenuHtag != 'hidden' %}
+            {% set menuHtag = rawMenuHtag in allowedHeadingTags ? rawMenuHtag : 'h1' %}
+            <div class="cms-menu-page-heading mb-4">
+                <{{ menuHtag }} class="display-5 fw-extrabold shop-text-heading mb-0">
+                    {{- menu_route.pageHeading|e('html') -}}
+                </{{ menuHtag }}>
+            </div>
+        {% endif %}
+    {% endif %}
+
+    <div class="row g-4">
+        {% if showSidebar %}
+        <aside class="col-12 {{ sidePos == 'both' ? 'col-lg-3 order-lg-1' : (
+            sidePos == 'right' ? 'col-lg-3 order-lg-2' : 'col-lg-3 order-lg-1'
+        ) }}"
+               aria-label="{{ 'cms_article_sidebar'|trans('shop')
+                   |default('Article sidebar navigation')|e('html_attr') }}">
+            <div class="shop-toc-sticky">
+                {% if nav_pages|default([]) is not empty %}
+                <div class="shop-surface-card p-3 rounded-4 mb-4">
+                    <h3 class="h6 fw-bold shop-text-heading text-uppercase tracking-wide px-2 mb-3">
+                        <i class="bi bi-file-earmark-text me-1 text-info" aria-hidden="true"></i>
+                        {{ 'help_and_info'|trans('shop')|default('Help & Information') }}
+                    </h3>
+                    <nav class="shop-account-nav"
+                         aria-label="{{ 'cms_info_pages_nav'|trans('shop')
+                             |default('Information pages')|e('html_attr') }}">
+                        {% for nav_page in nav_pages %}
+                            <a href="/shop/{{ nav_page.slug|e('url') }}"
+                               class="nav-link d-flex align-items-center justify-content-between
+                                      {{ nav_page.slug == page.slug ? 'active' : '' }}">
+                                <span>{{ nav_page.title|e('html') }}</span>
+                                {% if nav_page.slug == page.slug %}
+                                    <i class="bi bi-chevron-right small" aria-hidden="true"></i>
+                                {% endif %}
+                            </a>
+                        {% endfor %}
+                    </nav>
+                </div>
+                {% endif %}
+                {% set sb_ctx = pos_ctx|merge({'chrome': shop_default_chrome|default('card')}) %}
+                {{ render_position(sidePos == 'right' ? 'sidebar-right' : 'sidebar-left', 'shop', sb_ctx) }}
+            </div>
+        </aside>
+        {% endif %}
+
+        {% set mainColClass = not showSidebar
+            ? 'col-12'
+            : (sidePos == 'both'
+                ? 'col-12 col-lg-6 order-lg-2'
+                : (sidePos == 'right' ? 'col-12 col-lg-9 order-lg-1' : 'col-12 col-lg-9 order-lg-2')) %}
+        <div class="{{ mainColClass }}">
+            <article class="shop-surface-card shop-hud-frame p-4 p-md-5 rounded-4">
+                {% set safe_art_img = page.imageUrl|default('')|safe_storefront_url('') %}
+                {% if safe_art_img != '' %}
+                    <figure class="shop-article-cover-wrap rounded-4 overflow-hidden mb-4">
+                        <img src="{{ safe_art_img|e('html_attr') }}"
+                             alt="{{ (page.imageAlt|default(page.title))|e('html_attr') }}"
+                             class="shop-article-cover">
+                    </figure>
+                {% endif %}
+
+                {% set rawTitleTag = page.titleTag|default('h1')|lower %}
+                {% set titleTag = rawTitleTag == 'hidden'
+                    ? 'hidden'
+                    : (rawTitleTag in allowedHeadingTags ? rawTitleTag : 'h1') %}
+                {% set infoPos = page.infoBlockPosition|default('above') %}
+                {% if titleTag != 'hidden' or page.subtitle or infoPos in ['above', 'both'] %}
+                <header class="border-bottom shop-border-subtle pb-4 mb-4">
+                    {% if page.subtitle is defined and page.subtitle %}
+                        <span class="shop-hud-chip mb-2">{{ page.subtitle|e('html') }}</span>
+                    {% endif %}
+
+                    {% if titleTag != 'hidden' %}
+                        <{{ titleTag }} class="display-6 fw-extrabold shop-text-heading mb-3">
+                            {{- page.title|e('html') -}}
+                        </{{ titleTag }}>
+                    {% endif %}
+
+                    {% if infoPos in ['above', 'both'] and (page.updatedAt or page.createdAt or page.authorName) %}
+                        <div class="d-flex flex-wrap align-items-center gap-3 small shop-text-muted">
+                            {% if page.updatedAt or page.createdAt %}
+                                <span class="d-inline-flex align-items-center gap-1">
+                                    <i class="bi bi-clock-history text-info" aria-hidden="true"></i>
+                                    <span>{{ 'last_updated_at'|trans('shop')|default('Last updated:') }}</span>
+                                    <time class="fw-semibold tabular-nums"
+                                          datetime="{{ (page.updatedAt|default(page.createdAt))|date('c') }}">
+                                        {{ (page.updatedAt|default(page.createdAt))|date('d.m.Y') }}
+                                    </time>
+                                </span>
+                            {% endif %}
+                            {% if page.authorName is defined and page.authorName %}
+                                <span class="d-inline-flex align-items-center gap-1">
+                                    <i class="bi bi-person text-info" aria-hidden="true"></i>
+                                    {{- page.authorName|e('html') -}}
+                                </span>
+                            {% endif %}
+                        </div>
+                    {% endif %}
+                </header>
+                {% endif %}
+
+                {% set introMode = page.introDisplayMode|default('both') %}
+                {% set introFormat = page.introTag|default('callout') %}
+                {% if page.excerpt and introMode in ['both', 'article_only'] %}
+                    {% if introFormat == 'p_lead' %}
+                        <p class="lead shop-text-heading fw-normal mb-4">{{ page.excerpt|e('html') }}</p>
+                    {% elseif introFormat == 'blockquote' %}
+                        <blockquote class="blockquote border-start border-info border-3 ps-3 mb-4 shop-text-heading">
+                            <p class="mb-0">{{ page.excerpt|e('html') }}</p>
+                        </blockquote>
+                    {% elseif introFormat == 'h2_lead' %}
+                        <h2 class="h4 fw-semibold shop-text-muted mb-4 lh-base">{{ page.excerpt|e('html') }}</h2>
+                    {% else %}
+                        <div class="shop-surface-inset border-start border-info border-3
+                                    mb-4 py-3 px-4 rounded-end-3">
+                            <p class="mb-0 fs-5 lh-base shop-text-heading">{{ page.excerpt|e('html') }}</p>
+                        </div>
+                    {% endif %}
+                {% endif %}
+
+                {% if (page.showToc|default(false)) and (article_headings|default([]) is not empty) %}
+                    <nav aria-label="{{ 'cms_table_of_contents'|trans('shop')
+                             |default('Table of Contents')|e('html_attr') }}"
+                         class="cms-article-toc shop-surface-inset rounded-3 p-3 mb-4">
+                        <h2 class="h6 fw-bold text-uppercase tracking-wide shop-text-muted mb-2">
+                            <i class="bi bi-list-nested me-2 text-info" aria-hidden="true"></i>
+                            {{ 'cms_table_of_contents'|trans('shop')|default('On this page') }}
+                        </h2>
+                        <ol class="list-unstyled mb-0 small">
+                            {% for h in article_headings %}
+                                <li class="py-1 {{ h.level >= 3 ? 'ps-3' : 'fw-semibold' }}">
+                                    <a href="#{{ h.id|e('html_attr') }}"
+                                       class="shop-tree-link text-decoration-none d-inline-flex
+                                              align-items-center gap-1 px-2 py-1 rounded-2">
+                                        <i class="bi bi-hash text-info" aria-hidden="true"></i>
+                                        <span>{{ h.text|e('html') }}</span>
+                                    </a>
+                                </li>
+                            {% endfor %}
+                        </ol>
+                    </nav>
+                {% endif %}
+
+                <div class="shop-page-body shop-prose">
+                    {{ page.content|raw }}
+                </div>
+
+                {% if infoPos in ['below', 'both'] %}
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2
+                                small shop-text-muted mt-4 pt-3 border-top shop-border-subtle">
+                        {% if page.authorName is defined and page.authorName %}
+                            <span>
+                                <i class="bi bi-person me-1" aria-hidden="true"></i>{{ page.authorName|e('html') }}
+                            </span>
+                        {% endif %}
+                        {% if page.hits is defined %}
+                            <span class="tabular-nums">
+                                <i class="bi bi-eye me-1" aria-hidden="true"></i>{{ page.hits|default(0) }}
+                            </span>
+                        {% endif %}
+                    </div>
+                {% endif %}
+
+                <footer class="border-top shop-border-subtle mt-5 pt-4 d-flex flex-wrap
+                               justify-content-between align-items-center gap-3">
+                    <a href="/shop" class="btn btn-shop-ghost btn-sm px-3 d-inline-flex align-items-center gap-1">
+                        <i class="bi bi-arrow-left" aria-hidden="true"></i>
+                        <span>{{ 'back_to_store'|trans('shop')|default('Back to store') }}</span>
+                    </a>
+                    <a href="/shop/products"
+                       class="btn btn-shop-primary btn-sm px-4 d-inline-flex align-items-center gap-1">
+                        <i class="bi bi-grid-fill" aria-hidden="true"></i>
+                        <span>{{ 'go_to_catalog'|trans('shop')|default('Go to catalog') }}</span>
+                    </a>
+                </footer>
+            </article>
+        </div>
+
+        {% if showSidebar and sidePos == 'both' %}
+        <aside class="col-12 col-lg-3 order-lg-3"
+               aria-label="{{ 'region_sidebar_right'|trans('shop')|default('Secondary sidebar')|e('html_attr') }}">
+            {% set sb_right_ctx = pos_ctx|merge({'chrome': shop_default_chrome|default('card')}) %}
+            {{ render_position('sidebar-right', 'shop', sb_right_ctx) }}
+        </aside>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

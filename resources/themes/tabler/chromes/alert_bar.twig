@@ -1,0 +1,15 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/chromes/alert_bar.twig
+  @description Full-width announcement / banner chrome for `customtop` and `below-top` positions.
+#}
+{% set tag = module_tag|default('div') %}
+<{{ tag }} class="ammonly-chrome-alert-bar {{ css_classes|default('')|e('html_attr') }}">
+    {% if show_title|default(false) and title|default('') != '' %}
+    <strong class="ammonly-chrome-alert-bar__title me-2 {{ header_class|default('')|e('html_attr') }}">
+        {{ title }}
+    </strong>
+    {% endif %}
+    <div class="ammonly-chrome-alert-bar__body">{{ content }}</div>
+</{{ tag }}>

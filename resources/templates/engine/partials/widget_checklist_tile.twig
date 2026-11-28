@@ -1,0 +1,183 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/widget_checklist_tile.twig
+  @description Stage-driven Checklist Record Widget (#9 `widget-checklist`) inside the 12-column GridStack canvas.
+  @var ModuleMetadata module          Active module metadata.
+  @var int            record_id       Active record primary key.
+  @var array|null     checklist_state Initial SSR evaluation payload.
+#}
+{% set chk = checklist_state|default({'has_checklist': false, 'stages': [], 'progress': {'percent': 0}}) %}
+{% set chk_json = chk|json_encode(15) %}
+{% set prog = chk.progress|default({}) %}
+{% set cur_stage = chk.current_stage|default({'value': '', 'label': 'Open', 'color': 'secondary'}) %}
+{% set allowed_colors = [
+    'primary', 'secondary', 'success', 'danger', 'warning', 'info',
+    'blue', 'azure', 'indigo', 'purple', 'pink', 'red', 'orange', 'yellow', 'lime', 'green', 'teal', 'cyan'
+] %}
+{% set raw_color = cur_stage.color|default('secondary')|lower %}
+{% set safe_color = raw_color in allowed_colors ? raw_color : 'secondary' %}
+{% set nxt_stage = chk.next_stage|default(null) %}
+{% set done_cnt = prog.completed_count|default(0) %}
+{% set total_cnt = prog.total_count|default(0) %}
+{% set pct = prog.percent|default(0) %}
+
+<div class="grid-stack-item engine-record-widget-item {% if is_checklist_hidden|default(false) %}d-none{% endif %}"
+     id="item-widget-checklist"
+     gs-id="widget-checklist"
+     gs-x="{{ checklist_layout.x|default(4) }}"
+     gs-y="{{ checklist_layout.y|default(0) }}"
+     gs-w="{{ checklist_layout.w|default(3) }}"
+     gs-h="{{ checklist_layout.h|default(12) }}"
+     gs-min-w="3"
+     gs-min-h="4">
+    <div class="grid-stack-item-content card shadow-sm border-secondary-subtle h-100 overflow-hidden
+                ammonly-checklist-card"
+         id="ammonly-checklist-widget"
+         data-module="{{ module.name|e('html_attr') }}"
+         data-record-id="{{ record_id|e('html_attr') }}"
+         data-tier="{{ current_level|default('')|e('html_attr') }}"
+         data-initial-state="{{ chk_json|e('html_attr') }}">
+
+        <div class="visually-hidden" aria-live="polite" data-chk-sr-status></div>
+
+        <div class="card-header record-detail-card-header bg-transparent px-3 py-2 border-bottom
+                    d-flex align-items-center justify-content-between gap-2">
+            <div class="d-flex align-items-center gap-2 min-w-0">
+                <i class="bi bi-list-check text-primary fs-4 flex-shrink-0" aria-hidden="true"></i>
+                <h2 class="card-title m-0 fs-4 fw-semibold text-body text-truncate">
+                    {{ 'Checklist'|trans('module')|default('Checklist') }}
+                </h2>
+                <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle
+                             chk-tabular-nums"
+                      data-chk-counter>{{ done_cnt }} / {{ total_cnt }}</span>
+            </div>
+            <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                <button type="button"
+                        class="btn btn-icon btn-sm btn-ghost-secondary js-widget-auto-height"
+                        data-widget-id="widget-checklist"
+                        title="{{ 'Fit height'|trans('action')|default('Fit height') }}"
+                        aria-label="{{ 'Fit height'|trans('action')|default('Fit height') }}">
+                    <i class="bi bi-arrows-vertical fs-4" aria-hidden="true"></i>
+                </button>
+                {% include 'engine/partials/widget_header_menu.twig' with {
+                    'widget_id': 'widget-checklist'
+                } %}
+            </div>
+        </div>
+
+        <div class="card-body p-0 d-flex flex-column overflow-hidden">
+            {# Stage Banner, Interactive Pipeline Stepper & Weighted Progress #}
+            <div class="px-3 py-2 border-bottom chk-stage-banner">
+                <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                    <div class="d-flex align-items-center gap-2 min-w-0">
+                        <span class="chk-stage-dot bg-{{ safe_color }}" data-chk-stage-dot></span>
+                        <div class="min-w-0">
+                            <div class="text-secondary chk-eyebrow" data-chk-stage-field-label>
+                                {{ chk.stage_field_label|default('Stage')|e('html') }}
+                            </div>
+                            <div class="fw-semibold text-body text-truncate" data-chk-stage-label>
+                                {{ cur_stage.label|default('Open')|e('html') }}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                        <button type="button"
+                                class="btn btn-sm btn-success py-1 px-2 chk-next-stage-btn
+                                       {{ (chk.can_advance_current_stage|default(false)
+                                           and chk.can_update_record|default(false)) ? '' : 'd-none' }}"
+                                data-chk-action="advance-next-stage"
+                                title="{{ 'Advance to next stage'|trans('app')|default('Advance to next stage') }}">
+                            <span data-chk-next-stage-text>
+                                {{ nxt_stage ? nxt_stage.label|e('html') : ('Next stage'|trans('app')) }}
+                            </span>
+                            <i class="bi bi-arrow-right-short ms-1" aria-hidden="true"></i>
+                        </button>
+
+                        <div class="dropdown {{ chk.can_update_record|default(false) ? '' : 'd-none' }}"
+                             data-chk-stage-dropdown-wrap>
+                            <button type="button"
+                                    class="btn btn-sm btn-ghost-primary py-1 px-2 dropdown-toggle"
+                                    data-bs-toggle="dropdown"
+                                    aria-expanded="false"
+                                    title="{{ 'Change stage'|trans('app')|default('Change stage') }}">
+                                {{ 'Change'|trans('app')|default('Change') }}
+                            </button>
+                            <div class="dropdown-menu dropdown-menu-end shadow-sm chk-stage-menu"
+                                 data-chk-stage-menu></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="chk-stepper-strip"
+                     data-chk-stepper
+                     role="list"
+                     aria-label="{{ 'Process Stages'|trans('app')|default('Process Stages') }}"></div>
+
+                <div class="d-flex align-items-center justify-content-between small mb-1">
+                    <span class="text-secondary">
+                        {{ 'Process completion'|trans('app')|default('Process completion') }}
+                    </span>
+                    <span class="fw-semibold text-body chk-tabular-nums" data-chk-percent>{{ pct }}%</span>
+                </div>
+                <div class="progress progress-sm chk-progress-track"
+                     role="progressbar"
+                     aria-label="{{ 'Process completion'|trans('app')|default('Process completion') }}"
+                     aria-valuenow="{{ pct }}"
+                     aria-valuemin="0"
+                     aria-valuemax="100"
+                     data-chk-progressbar>
+                    <div class="progress-bar bg-primary chk-progress-fill chk-w-{{ ((pct // 5) * 5) }}"
+                         data-chk-progress-fill></div>
+                </div>
+
+                {# Focus Filter Pills + Expand/Collapse & History Actions #}
+                <div class="d-flex align-items-center justify-content-between gap-1 mt-2 pt-1">
+                    <div class="btn-group btn-group-sm chk-filter-group"
+                         role="group"
+                         aria-label="{{ 'Filter checklist items'|trans('app')|default('Filter checklist items') }}">
+                        <button type="button" class="btn btn-sm active" data-chk-filter="all">
+                            {{ 'All'|trans('app')|default('All') }}
+                            <span class="chk-filter-count chk-tabular-nums"
+                                  data-chk-filter-count="all">{{ total_cnt }}</span>
+                        </button>
+                        <button type="button" class="btn btn-sm" data-chk-filter="pending">
+                            {{ 'Pending'|trans('app')|default('Pending') }}
+                            <span class="chk-filter-count chk-tabular-nums" data-chk-filter-count="pending">0</span>
+                        </button>
+                        <button type="button" class="btn btn-sm" data-chk-filter="required">
+                            {{ 'Required'|trans('app')|default('Required') }}
+                            <span class="chk-filter-count chk-tabular-nums" data-chk-filter-count="required">0</span>
+                        </button>
+                    </div>
+                    <div class="d-flex align-items-center gap-1">
+                        <button type="button"
+                                class="btn btn-icon btn-sm btn-ghost-secondary"
+                                data-chk-action="toggle-all-stages"
+                                title="{{ 'Expand or collapse all stages'|trans('app')
+                                    |default('Expand or collapse all stages') }}"
+                                aria-label="{{ 'Expand or collapse all stages'|trans('app')
+                                    |default('Expand or collapse all stages') }}">
+                            <i class="bi bi-arrows-expand" aria-hidden="true"></i>
+                        </button>
+                        <button type="button"
+                                class="btn btn-icon btn-sm btn-ghost-secondary"
+                                data-chk-action="open-related-tab"
+                                title="{{ 'Execution log'|trans('app')|default('Execution log') }}"
+                                aria-label="{{ 'Execution log'|trans('app')|default('Execution log') }}">
+                            <i class="bi bi-clock-history" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            {# Inline Alert Banner for Stage Blocks / Warnings #}
+            <div class="px-3 pt-2 d-none" data-chk-alert-wrap role="alert" aria-live="polite"></div>
+
+            {# Scrollable Stage Accordions Container #}
+            <div class="flex-grow-1 overflow-auto engine-widget-scrollable p-2 chk-stages-scroll"
+                 data-chk-stages-list></div>
+        </div>
+    </div>
+</div>

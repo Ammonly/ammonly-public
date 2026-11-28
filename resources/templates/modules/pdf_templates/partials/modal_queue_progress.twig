@@ -1,0 +1,46 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/modules/pdf_templates/partials/modal_queue_progress.twig
+  @description Asynchronous batch PDF generation queue progress modal.
+  @var string|int $queue_id Active batch generation queue identifier.
+#}
+<div class="modal modal-blur fade show d-block"
+     id="modal-pdf-queue"
+     tabindex="-1"
+     role="dialog"
+     aria-modal="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    {{ 'Bulk PDF Document Generation'|trans }}
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"
+                        aria-label="{{ 'Close'|trans }}"></button>
+            </div>
+
+            <div class="modal-body p-4">
+                <div class="pdf-queue-poller" hx-get="{{ base_path|default('') }}/htmx/pdf/queue/status/{{ queue_id }}"
+                     hx-trigger="load delay:1s" hx-swap="outerHTML">
+                    <div class="d-flex justify-content-between mb-2">
+                        <span class="fw-bold">{{ 'Starting generation...'|trans }}</span>
+                        <span class="text-secondary">0% (0 / {{ total_count }})</span>
+                    </div>
+                    <div class="progress progress-lg mb-2">
+                        <div class="progress-bar progress-bar-indeterminate bg-primary" role="progressbar"></div>
+                    </div>
+                    <small class="text-secondary d-block text-center">
+                        {{ 'Generating ZIP archive for module'|trans }} {{ module_name }}. {{ 'Please wait...'|trans }}
+                    </small>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary ms-auto" data-bs-dismiss="modal">
+                    {{ 'Close window'|trans }}
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

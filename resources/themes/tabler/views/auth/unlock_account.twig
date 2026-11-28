@@ -1,0 +1,57 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/auth/unlock_account.twig
+  @description Tabler self-service account unlock confirmation view (non-destructive GET + CSRF-guarded POST).
+  @var string token Single-use unlock token.
+  @var bool is_valid Whether the unlock token passed non-destructive pre-validation.
+  @var string|null error Optional validation or expiration error message.
+  @var string|null base_path Tier base URI prefix.
+#}
+{% extends 'layouts/guest_auth.twig' %}
+
+{% block content %}
+<div class="text-center mb-4">
+    <div class="mb-3">
+        <span class="avatar avatar-lg bg-primary-lt text-primary rounded-circle">
+            <i class="bi bi-unlock-fill fs-2" aria-hidden="true"></i>
+        </span>
+    </div>
+    <h1 class="h2 fw-bold mb-1">{{ 'unlock_account_title'|trans('auth') }}</h1>
+    <p class="text-secondary small mb-0">{{ 'unlock_account_subtitle'|trans('auth') }}</p>
+</div>
+
+{% if error or not is_valid %}
+    <div class="alert alert-danger rounded-3 d-flex align-items-center mb-3" role="alert">
+        <i class="bi bi-exclamation-triangle-fill me-2 flex-shrink-0" aria-hidden="true"></i>
+        <div class="small fw-semibold">
+            {{ error ? error|e('html') : ('unlock_account_invalid_link'|trans('auth')) }}
+        </div>
+    </div>
+{% else %}
+    <div class="alert alert-info rounded-3 d-flex align-items-start gap-2 small mb-4" role="note">
+        <i class="bi bi-shield-check fs-5 flex-shrink-0" aria-hidden="true"></i>
+        <div>{{ 'unlock_account_banner'|trans('auth') }}</div>
+    </div>
+
+    <form action="{{ base_path|default('') }}/unlock-account" method="POST" id="unlock-account-form" novalidate>
+        {{ csrf_field()|raw }}
+        <input type="hidden" name="token" value="{{ token|e('html_attr') }}">
+
+        <button type="submit"
+                id="btn-unlock-account-submit"
+                class="btn auth-submit-btn w-100"
+                data-loading-text="{{ 'unlocking_account'|trans('auth')|e('html_attr') }}">
+            <i class="bi bi-unlock-fill" aria-hidden="true"></i>
+            <span data-submit-label>{{ 'unlock_account_confirm_cta'|trans('auth') }}</span>
+        </button>
+    </form>
+{% endif %}
+
+<div class="text-center mt-3 small">
+    <a href="{{ base_path|default('') }}/login" class="text-secondary text-decoration-none fw-medium">
+        <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>
+        <span>{{ 'back_to_login'|trans('auth') }}</span>
+    </a>
+</div>
+{% endblock %}

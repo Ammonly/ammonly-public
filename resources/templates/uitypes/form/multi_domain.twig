@@ -1,0 +1,58 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/form/multi_domain.twig
+  @description Multi-Domain TomSelect Tag Input & Badge Display Component.
+  @var FieldMetadata field
+  @var array         record
+  @var bool          is_readonly_mode
+  @var string        view_mode
+#}
+{% set raw_domains = record[field.fieldKey]|default([]) %}
+{% if raw_domains is iterable %}
+    {% set domain_items = raw_domains %}
+{% elseif raw_domains is not empty and raw_domains|slice(0, 1) == '[' %}
+    {% set domain_items = raw_domains|json_decode|default([]) %}
+{% elseif raw_domains is not empty %}
+    {% set domain_items = raw_domains|split(',') %}
+{% else %}
+    {% set domain_items = [] %}
+{% endif %}
+
+{% if view_mode is defined and view_mode == 'detail' %}
+    <div class="d-flex flex-wrap gap-1 align-items-center py-1">
+        {% set has_domains = false %}
+        {% for dom in domain_items %}
+            {% set clean_dom = dom|trim %}
+            {% if clean_dom is not empty %}
+                {% set has_domains = true %}
+                <span class="badge bg-primary-subtle text-primary-emphasis border d-inline-flex align-items-center
+                             gap-1">
+                    <i class="bi bi-globe2 small" aria-hidden="true"></i>
+                    {{ clean_dom|e('html') }}
+                </span>
+            {% endif %}
+        {% endfor %}
+        {% if not has_domains %}
+            <span class="text-secondary">-</span>
+        {% endif %}
+    </div>
+{% else %}
+    <select class="form-select form-select-sm engine-domain-tomselect"
+            id="field-{{ field.fieldKey|e('html_attr') }}"
+            name="{{ field.fieldKey|e('html_attr') }}[]"
+            multiple
+            data-placeholder="{{ field.placeholder
+                |default('Type a domain and press Enter (e.g. example.com)...'|trans)|e('html_attr') }}"
+            {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+            {% if is_readonly_mode %}disabled readonly{% endif %}>
+        {% for dom in domain_items %}
+            {% set clean_dom = dom|trim %}
+            {% if clean_dom is not empty %}
+                <option value="{{ clean_dom|e('html_attr') }}" selected>
+                    {{ clean_dom|e('html') }}
+                </option>
+            {% endif %}
+        {% endfor %}
+    </select>
+{% endif %}

@@ -1,0 +1,315 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file engine-forms-pickers-poly.css
+ * @description Date/datetime pickers, color swatches, and polymorphic relations.
+ * @module EngineStyles/Forms
+ */
+
+.engine-color-swatch-size {
+    width: 38px;
+    height: 32px;
+}
+
+/* ==========================================================================
+   HTML5 Date & Datetime-Local Picker Theming (Chromium & Native Controls)
+   ========================================================================== */
+
+input[type="date"],
+input[type="datetime-local"],
+input[type="time"] {
+    accent-color: var(--tblr-primary, #206bc4);
+}
+
+[data-bs-theme="dark"] input[type="date"],
+[data-bs-theme="dark"] input[type="datetime-local"],
+[data-bs-theme="dark"] input[type="time"] {
+    color-scheme: dark;
+    accent-color: var(--tblr-primary, #206bc4);
+}
+
+[data-bs-theme="light"] input[type="date"],
+[data-bs-theme="light"] input[type="datetime-local"],
+[data-bs-theme="light"] input[type="time"] {
+    color-scheme: light;
+    accent-color: var(--tblr-primary, #206bc4);
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="datetime-local"]::-webkit-calendar-picker-indicator,
+input[type="time"]::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+    opacity: 0.75;
+    transition: opacity 0.15s ease-in-out, transform 0.1s ease-in-out;
+    padding: 2px;
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator:hover,
+input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover,
+input[type="time"]::-webkit-calendar-picker-indicator:hover {
+    opacity: 1;
+    transform: scale(1.1);
+}
+
+[data-bs-theme="dark"] input[type="date"],
+[data-bs-theme="dark"] input[type="datetime-local"],
+[data-bs-theme="dark"] input[type="time"],
+.theme-dark input[type="date"],
+.theme-dark input[type="datetime-local"],
+.theme-dark input[type="time"] {
+    color-scheme: dark;
+}
+
+[data-bs-theme="dark"] input[type="date"]::-webkit-calendar-picker-indicator,
+[data-bs-theme="dark"] input[type="datetime-local"]::-webkit-calendar-picker-indicator,
+[data-bs-theme="dark"] input[type="time"]::-webkit-calendar-picker-indicator,
+.theme-dark input[type="date"]::-webkit-calendar-picker-indicator,
+.theme-dark input[type="datetime-local"]::-webkit-calendar-picker-indicator,
+.theme-dark input[type="time"]::-webkit-calendar-picker-indicator {
+    filter: brightness(0) invert(1);
+    opacity: 0.85;
+}
+
+[data-bs-theme="dark"] input[type="date"]::-webkit-calendar-picker-indicator:hover,
+[data-bs-theme="dark"] input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover,
+[data-bs-theme="dark"] input[type="time"]::-webkit-calendar-picker-indicator:hover,
+.theme-dark input[type="date"]::-webkit-calendar-picker-indicator:hover,
+.theme-dark input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover,
+.theme-dark input[type="time"]::-webkit-calendar-picker-indicator:hover {
+    opacity: 1;
+    filter: brightness(0) invert(1) drop-shadow(0 0 1px rgba(255, 255, 255, 0.8));
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-bs-theme="light"]) input[type="date"]::-webkit-calendar-picker-indicator,
+    :root:not([data-bs-theme="light"]) input[type="datetime-local"]::-webkit-calendar-picker-indicator,
+    :root:not([data-bs-theme="light"]) input[type="time"]::-webkit-calendar-picker-indicator {
+        filter: brightness(0) invert(1);
+        opacity: 0.85;
+    }
+}
+
+/* ==========================================================================
+   Polymorphic Relation Component (UiType 7008)
+   ========================================================================== */
+
+.engine-form-field-group .engine-poly-dropdown-wrapper.engine-field-label-addon,
+.engine-form-field-group .engine-poly-dropdown-wrapper,
+.engine-poly-dropdown-wrapper.engine-field-label-addon,
+.engine-poly-dropdown-wrapper {
+    flex: 0 0 32%;
+    width: 32%;
+    min-width: 110px;
+    max-width: 190px;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: stretch;
+    position: relative;
+    padding: 0;
+    margin: 0;
+    border-radius: 0;
+    border: 1px solid var(--tblr-border-color, #e2e8f0);
+    border-left: 1px solid var(--tblr-border-color, #e2e8f0);
+    border-right: 1px solid var(--tblr-border-color, #e2e8f0);
+    background-color: var(--tblr-bg-surface-secondary, #f8fafc);
+    border-color: var(--tblr-border-color, #e2e8f0);
+    color: var(--tblr-secondary-color, #64748b);
+    overflow: visible;
+}
+
+.engine-form-field-group .engine-poly-dropdown-wrapper .engine-poly-module-btn,
+.engine-poly-dropdown-wrapper .engine-poly-module-btn {
+    width: 100%;
+    min-width: 100%;
+    max-width: 100%;
+    height: 100%;
+    min-height: 28px;
+    max-height: 28px;
+    line-height: 26px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 0.5rem;
+    border: none;
+    background: transparent;
+    color: inherit;
+    user-select: none;
+    cursor: pointer;
+    box-sizing: border-box;
+    font-size: 0.78125rem;
+    font-weight: 500;
+}
+
+.engine-poly-dropdown-wrapper .engine-poly-module-btn::after {
+    display: none;
+}
+
+.engine-poly-dropdown-wrapper .engine-poly-module-btn:hover,
+.engine-poly-dropdown-wrapper .engine-poly-module-btn:focus,
+.engine-poly-dropdown-wrapper .engine-poly-module-btn[aria-expanded="true"] {
+    background-color: rgba(0, 0, 0, 0.04);
+    color: var(--tblr-primary, #206bc4);
+}
+
+[data-bs-theme="dark"] .engine-form-field-group .engine-poly-dropdown-wrapper,
+[data-bs-theme="dark"] .engine-poly-dropdown-wrapper {
+    background-color: #1a2234;
+    border-color: rgba(255, 255, 255, 0.12);
+    border-right-color: rgba(255, 255, 255, 0.12);
+    color: #94a3b8;
+}
+
+[data-bs-theme="dark"] .engine-poly-dropdown-wrapper .engine-poly-module-btn:hover,
+[data-bs-theme="dark"] .engine-poly-dropdown-wrapper .engine-poly-module-btn:focus,
+[data-bs-theme="dark"] .engine-poly-dropdown-wrapper .engine-poly-module-btn[aria-expanded="true"] {
+    background-color: #1e293b;
+    color: #ffffff;
+}
+
+.engine-polymorphic-module-menu {
+    min-width: 190px;
+    max-width: 260px;
+    border-radius: 4px;
+    border: 1px solid var(--tblr-border-color, #ced4da);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    z-index: 1060;
+}
+
+.engine-polymorphic-menu-header {
+    padding: 0.25rem 0.65rem 0.35rem 0.65rem;
+    margin-bottom: 0.35rem;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--tblr-secondary-color, #64748b);
+    border-bottom: 1px solid var(--tblr-border-color, #e2e8f0);
+    user-select: none;
+}
+
+[data-bs-theme="dark"] .engine-polymorphic-menu-header {
+    color: #94a3b8;
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+.engine-polymorphic-module-list {
+    max-height: 220px;
+    overflow-y: auto;
+}
+
+.engine-polymorphic-module-item {
+    display: block;
+    width: 100%;
+    padding: 0.35rem 0.65rem;
+    font-size: 0.875rem;
+    text-align: left;
+    background: none;
+    border: none;
+    color: var(--tblr-body-color, #1e293b);
+    border-radius: 3px;
+    cursor: pointer;
+    transition: background-color 0.1s ease;
+}
+
+.engine-polymorphic-module-item:hover {
+    background-color: var(--tblr-bg-surface-secondary, #f1f5f9);
+}
+
+.engine-polymorphic-module-item.active {
+    background-color: #0b3b49;
+    color: #ffffff;
+    font-weight: 500;
+}
+
+.engine-polymorphic-group .ts-wrapper,
+.engine-polymorphic-group .ts-wrapper.form-control,
+.engine-polymorphic-group .ts-wrapper.form-select {
+    flex: 1 1 auto;
+    width: 1%;
+    min-width: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    padding: 0;
+    margin: 0;
+    height: 28px;
+    min-height: 28px;
+    max-height: 28px;
+    box-sizing: border-box;
+}
+
+.engine-polymorphic-group .ts-wrapper .ts-control {
+    border: 1px solid var(--tblr-border-color, #e2e8f0);
+    border-left: 0;
+    border-right: 1px solid var(--tblr-border-color, #e2e8f0);
+    border-radius: 0;
+    background-color: var(--tblr-card-bg, #ffffff);
+    height: 28px;
+    min-height: 28px;
+    max-height: 28px;
+    line-height: 26px;
+    padding: 0 8px;
+    padding-right: 22px;
+    font-size: 0.8125rem;
+    color: #334155;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+}
+
+[data-bs-theme="dark"] .engine-polymorphic-group .ts-wrapper .ts-control {
+    background-color: #111827;
+    border-color: rgba(255, 255, 255, 0.12);
+    color: #f8fafc;
+    -webkit-text-fill-color: #f8fafc;
+}
+
+.engine-polymorphic-group .ts-wrapper.has-items .ts-control {
+    cursor: default;
+}
+
+.engine-polymorphic-group .ts-wrapper:not(.has-items) .ts-control {
+    cursor: text;
+}
+
+.engine-polymorphic-group .ts-wrapper:not(.has-items) .ts-control > input {
+    display: inline-block;
+    width: 100%;
+    min-width: 60px;
+    opacity: 1;
+    pointer-events: auto;
+    cursor: text;
+}
+
+.engine-polymorphic-group .ts-wrapper .ts-control input::placeholder {
+    color: var(--tblr-secondary-color, #94a3b8);
+    opacity: 0.8;
+}
+
+[data-bs-theme="dark"] .engine-polymorphic-group .ts-wrapper .ts-control input::placeholder {
+    color: #94a3b8;
+    -webkit-text-fill-color: #94a3b8;
+    opacity: 1;
+}
+
+.engine-polymorphic-group .ts-wrapper.has-items .ts-control > .item {
+    font-weight: 500;
+    color: var(--tblr-body-color, #1e293b);
+    padding-left: 0;
+}
+
+[data-bs-theme="dark"] .engine-polymorphic-group .ts-wrapper.has-items .ts-control > .item {
+    color: #e2e8f0;
+}
+
+/* Dark theme support for Polymorphic Module Picker Menu */
+[data-bs-theme="dark"] .engine-polymorphic-module-menu {
+    background-color: #1f2937;
+    border-color: #374151;
+    color: #f1f5f9;
+}
+
+[data-bs-theme="dark"] .engine-polymorphic-module-item {
+    color: #f1f5f9;
+}

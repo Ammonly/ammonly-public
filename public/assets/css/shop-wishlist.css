@@ -1,0 +1,205 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/*
+ * Storefront Wishlist / Favorites UI (Tier 4 Shop)
+ * Covers Product Card heart slot, PDP Buy Box toggle, header & drawer live badge,
+ * and `/shop/account/wishlist` responsive grid across Light, Dark, and WCAG AAA themes.
+ */
+
+/* 1. Heart Toggle Button (Product Cards + PDP Buy Box) */
+.shop-wishlist-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--shop-space-1);
+    color: var(--shop-text-secondary);
+    transition: color var(--shop-dur-fast) var(--shop-ease-out),
+        background-color var(--shop-dur-fast) var(--shop-ease-out),
+        border-color var(--shop-dur-fast) var(--shop-ease-out),
+        transform var(--shop-dur-fast) var(--shop-ease-out);
+}
+
+.shop-wishlist-btn:hover {
+    color: var(--shop-color-danger);
+    border-color: color-mix(in oklch, var(--shop-color-danger) 40%, var(--shop-border));
+}
+
+.shop-wishlist-btn:active {
+    transform: scale(0.94);
+}
+
+.shop-wishlist-btn.is-active {
+    color: var(--shop-color-danger);
+    background: color-mix(in oklch, var(--shop-color-danger) 12%, var(--shop-bg-surface));
+    border-color: color-mix(in oklch, var(--shop-color-danger) 42%, var(--shop-border));
+}
+
+.shop-wishlist-btn.is-active:hover {
+    color: var(--shop-color-danger);
+    background: color-mix(in oklch, var(--shop-color-danger) 18%, var(--shop-bg-surface));
+}
+
+.shop-wishlist-btn[data-wishlist-busy="1"] {
+    opacity: 0.72;
+    pointer-events: none;
+}
+
+.shop-wishlist-btn--pdp {
+    flex-shrink: 0;
+    min-width: 3rem;
+    min-height: 3rem;
+    border-radius: var(--shop-radius-md);
+}
+
+/* 2. Header & Drawer Wishlist Indicator + Live Badge */
+.shop-wishlist-header-link {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--shop-space-1);
+    text-decoration: none;
+}
+
+.shop-wishlist-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.25rem;
+    height: 1.25rem;
+    padding: 0 0.35rem;
+    font-size: var(--shop-fs-xs);
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    color: var(--shop-color-primary-fg);
+    background: var(--shop-color-danger);
+    border-radius: var(--shop-radius-pill);
+}
+
+.shop-wishlist-header-link .shop-wishlist-badge {
+    position: absolute;
+    top: -0.25rem;
+    right: -0.25rem;
+    border: 2px solid var(--shop-bg-surface);
+}
+
+.shop-wishlist-badge[hidden],
+.shop-wishlist-badge.is-empty {
+    display: none;
+}
+
+/* 3. Account Wishlist Page Layout & Responsive Grid */
+.shop-wishlist-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--shop-space-3);
+    padding: var(--shop-space-4);
+    border-bottom: 1px solid var(--shop-border);
+}
+
+.shop-wishlist-count-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--shop-space-2);
+    font-size: var(--shop-fs-sm);
+    font-weight: 600;
+    color: var(--shop-text-secondary);
+}
+
+.shop-wishlist-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--shop-space-3);
+    padding: var(--shop-space-4);
+}
+
+.shop-wishlist-item {
+    display: flex;
+    flex-direction: column;
+    gap: var(--shop-space-2);
+    min-width: 0;
+}
+
+.shop-wishlist-item__footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--shop-space-2);
+}
+
+.shop-wishlist-item__remove {
+    width: 100%;
+}
+
+@media (min-width: 768px) {
+    .shop-wishlist-grid {
+        gap: var(--shop-space-4);
+    }
+}
+
+@media (min-width: 992px) {
+    .shop-wishlist-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+/* 4. Coarse Touch Targets (>= 44x44px) */
+@media (pointer: coarse) {
+    .shop-wishlist-btn,
+    .shop-wishlist-header-link {
+        min-width: 44px;
+        min-height: 44px;
+    }
+}
+
+/* 5. Reduced Motion Compliance */
+@media (prefers-reduced-motion: reduce) {
+    .shop-wishlist-btn {
+        transition-duration: 0.01ms;
+    }
+
+    .shop-wishlist-btn:active {
+        transform: none;
+    }
+}
+
+/* 6. Dark Mode Refinements */
+:is(:root[data-bs-theme="dark"], body.shop-body-dark) .shop-wishlist-btn.is-active {
+    background: color-mix(in oklch, var(--shop-color-danger) 22%, var(--shop-bg-surface));
+    border-color: color-mix(in oklch, var(--shop-color-danger) 55%, var(--shop-border));
+}
+
+/* 7. WCAG 2.2 AAA High-Contrast Overrides (7:1, 2px borders, 3px focus, zero shadows) */
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-wishlist-btn {
+    color: var(--shop-text-primary);
+    background: var(--shop-bg-surface);
+    border: 2px solid var(--shop-border-strong);
+    box-shadow: none;
+}
+
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-wishlist-btn.is-active {
+    color: var(--shop-bg-canvas);
+    background: var(--shop-text-primary);
+    border: 2px solid var(--shop-text-primary);
+}
+
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-wishlist-btn:focus-visible,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"])
+    .shop-wishlist-header-link:focus-visible {
+    outline: 3px solid var(--shop-color-primary);
+    outline-offset: 2px;
+}
+
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-wishlist-badge {
+    color: var(--shop-bg-canvas);
+    background: var(--shop-text-primary);
+    border: 2px solid var(--shop-bg-canvas);
+}
+
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-wishlist-toolbar {
+    border-bottom: 2px solid var(--shop-border-strong);
+}

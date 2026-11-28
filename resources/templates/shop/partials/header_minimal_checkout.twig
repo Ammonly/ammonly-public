@@ -1,0 +1,66 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/header_minimal_checkout.twig
+  @description Distraction-Free SSL Checkout & Customer Auth Header with theme toggle & preserved cart indicator.
+#}
+{% set is_auth_header = is_shop_auth|default(false)
+    or (active_path|default('') starts with '/shop/login')
+    or (active_path|default('') starts with '/shop/register')
+    or (active_path|default('') starts with '/shop/forgot-password')
+    or (active_path|default('') starts with '/shop/reset-password') %}
+{% set resolved_cart_qty = cart_count|default(cart_items_count|default(0)) %}
+<header class="navbar shop-navbar-dark border-bottom py-2">
+    <div class="container-xl d-flex flex-wrap align-items-center justify-content-between gap-3">
+        {% set sf_cfg = storefront_config|default({}) %}
+        {% set brand_label = sf_cfg.display_company_name|default(app_name|default('Ammonly Store')) %}
+        <a class="navbar-brand d-inline-flex align-items-center m-0"
+           href="{{ shop_base|default('/shop')|safe_storefront_url('/shop')|e('html_attr') }}"
+           aria-label="{{ brand_label|e('html_attr') }}">
+            {% include 'shop/partials/_brand_logo.twig' with {
+                'sf_cfg': sf_cfg,
+                'brand_label': brand_label,
+                'logo_class': 'shop-brand-logo',
+                'logo_width': 186,
+                'logo_height': 34
+            } %}
+        </a>
+        <div class="d-flex align-items-center flex-wrap gap-2 gap-sm-3 small">
+            <button type="button"
+                    class="shop-action-pill d-inline-flex align-items-center justify-content-center"
+                    data-shop-theme-toggle
+                    aria-pressed="{{ (theme_mode|default('dark')) == 'light' ? 'true' : 'false' }}"
+                    title="{{ 'theme_toggle_label'|trans('shop')|default('Toggle theme')|e('html_attr') }}"
+                    aria-label="{{ 'theme_toggle_label'|trans('shop')|default('Toggle theme')|e('html_attr') }}">
+                <i class="bi {{ (theme_mode|default('dark')) == 'light' ? 'bi-moon-stars' : 'bi-sun' }}"
+                   aria-hidden="true"></i>
+            </button>
+            {% if is_auth_header %}
+                <a href="/shop/cart"
+                   class="shop-cart-pill text-decoration-none d-inline-flex align-items-center gap-2"
+                   id="cart-indicator-btn"
+                   title="{{ 'cart_title'|trans('shop')|default('Your Cart')|e('html_attr') }}"
+                   aria-label="{{ 'cart_title'|trans('shop')|default('Your Cart')|e('html_attr') }}">
+                    <i class="bi bi-cart3 text-info" aria-hidden="true"></i>
+                    <span class="d-none d-sm-inline fw-semibold">{{ 'cart'|trans('shop')|default('Cart') }}</span>
+                    <span class="badge bg-danger text-white rounded-pill tabular-nums" id="cart-counter-badge">
+                        {{ resolved_cart_qty }}
+                    </span>
+                </a>
+                <a href="/shop" class="btn btn-sm btn-shop-ghost rounded-pill px-3">
+                    <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>
+                    <span>{{ 'auth_back_to_store'|trans('shop') }}</span>
+                </a>
+            {% else %}
+                <span class="badge bg-success-lt text-success px-3 py-2 rounded-pill
+                             d-inline-flex align-items-center gap-1">
+                    <i class="bi bi-shield-lock-fill" aria-hidden="true"></i>
+                    <span>{{ 'ssl_encrypted_checkout'|trans('shop')|default('256-Bit SSL Encrypted Checkout') }}</span>
+                </span>
+                <a href="/shop/cart" class="btn btn-sm btn-shop-ghost rounded-pill px-3">
+                    <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>
+                    <span>{{ 'back_to_cart'|trans('shop')|default('Back to cart') }}</span>
+                </a>
+            {% endif %}
+        </div>
+    </div>
+</header>

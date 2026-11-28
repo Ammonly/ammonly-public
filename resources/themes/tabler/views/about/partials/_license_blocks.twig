@@ -1,0 +1,86 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+    @file resources/themes/tabler/views/about/partials/_license_blocks.twig
+    @description Renders structured, XSS-safe license AST blocks (headings, parameter definitions, lists, tables,
+    paragraphs, and legal disclaimer callouts) without |raw filters.
+    @var array blocks List of structured AST blocks produced by LicenseDocumentFormatter.
+#}
+{% macro render_runs(runs) -%}
+    {%- for run in runs|default([]) -%}
+        {%- if run.kind == 'strong' -%}
+            <strong>{{ run.text }}</strong>
+        {%- elseif run.kind == 'code' -%}
+            <code class="about-license-inline-code">{{ run.text }}</code>
+        {%- else -%}
+            {{ run.text }}
+        {%- endif -%}
+    {%- endfor -%}
+{%- endmacro %}
+{% import _self as inline %}
+
+<div class="about-license-prose">
+    {% for block in blocks|default([]) %}
+        {% if block.type == 'heading' %}
+            {% if block.level == 3 %}
+                <h3 class="about-license-h3">{{ inline.render_runs(block.runs) }}</h3>
+            {% elseif block.level == 5 %}
+                <h5 class="about-license-h5">{{ inline.render_runs(block.runs) }}</h5>
+            {% else %}
+                <h4 class="about-license-h4">{{ inline.render_runs(block.runs) }}</h4>
+            {% endif %}
+        {% elseif block.type == 'kv_list' %}
+            <dl class="about-license-kv-grid">
+                {% for item in block.items|default([]) %}
+                    <div class="about-license-kv-row">
+                        <dt class="about-license-kv-term">{{ item.label }}</dt>
+                        <dd class="about-license-kv-value">{{ inline.render_runs(item.runs) }}</dd>
+                    </div>
+                {% endfor %}
+            </dl>
+        {% elseif block.type == 'ul' %}
+            <ul class="about-license-list about-license-list-ul">
+                {% for itemRuns in block.items|default([]) %}
+                    <li>{{ inline.render_runs(itemRuns) }}</li>
+                {% endfor %}
+            </ul>
+        {% elseif block.type == 'ol' %}
+            <ol class="about-license-list about-license-list-ol">
+                {% for itemRuns in block.items|default([]) %}
+                    <li>{{ inline.render_runs(itemRuns) }}</li>
+                {% endfor %}
+            </ol>
+        {% elseif block.type == 'table' %}
+            <div class="table-responsive about-license-table-wrap">
+                <table class="table table-vcenter table-striped about-license-table mb-0">
+                    <thead>
+                        <tr>
+                            {% for headerRuns in block.headers|default([]) %}
+                                <th scope="col" class="{{ loop.index >= 4 ? 'text-end' : '' }}">
+                                    {{- inline.render_runs(headerRuns) -}}
+                                </th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in block.rows|default([]) %}
+                            <tr>
+                                {% for cellRuns in row %}
+                                    <td class="{{ loop.index >= 4 ? 'text-end about-license-num' : '' }}">
+                                        {{- inline.render_runs(cellRuns) -}}
+                                    </td>
+                                {% endfor %}
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% elseif block.type == 'callout' %}
+            <div class="about-license-callout" role="note">
+                <i class="bi bi-shield-exclamation about-license-callout-icon" aria-hidden="true"></i>
+                <div>{{ inline.render_runs(block.runs) }}</div>
+            </div>
+        {% else %}
+            <p class="about-license-paragraph">{{ inline.render_runs(block.runs) }}</p>
+        {% endif %}
+    {% endfor %}
+</div>

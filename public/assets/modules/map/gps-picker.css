@@ -1,0 +1,93 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * Ammonly Maps Engine - GPS Pin Picker Modal Component
+ *
+ * Interactive Leaflet modal allowing users to drag and drop a map pin
+ * to pick or calibrate exact latitude and longitude coordinates.
+ *
+ * @package App\Modules\Map
+ */
+
+.ammonly-gps-picker-dialog {
+    max-width: 820px;
+}
+
+.ammonly-gps-picker__body {
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.ammonly-gps-picker__search {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.ammonly-gps-picker__map-container {
+    width: 100%;
+    height: 440px;
+    border-radius: 8px;
+    border: 1px solid var(--tblr-border-color, #e6e7e9);
+    position: relative;
+    overflow: hidden;
+    background-color: var(--tblr-bg-surface-secondary, #f8fafc);
+}
+
+.ammonly-gps-picker__map {
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+}
+
+.ammonly-gps-picker__overlay-info {
+    position: absolute;
+    bottom: 12px;
+    left: 12px;
+    z-index: 1000;
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(4px);
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 0.8125rem;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+    border: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+[data-bs-theme="dark"] .ammonly-gps-picker__overlay-info {
+    background: rgba(26, 34, 44, 0.92);
+    color: #e2e8f0;
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+[data-bs-theme="dark"] .ammonly-gps-picker__map-container,
+[data-bs-theme="dark"] .ammonly-gps-picker__map,
+[data-bs-theme="dark"] .ammonly-gps-picker__map .leaflet-container,
+[data-bs-theme="dark"] .ammonly-gps-picker__map .leaflet-tile-pane {
+    background-color: #0b0f19;
+    border-color: #2c3b59;
+}
+
+.ammonly-gps-picker__coords-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--tblr-bg-surface-secondary, #f8fafc);
+    border: 1px solid var(--tblr-border-color, #e6e7e9);
+    border-radius: 6px;
+    padding: 8px 14px;
+    font-size: 0.875rem;
+}
+
+.ammonly-gps-picker__coords-values {
+    font-family: var(--tblr-font-monospace, monospace);
+    font-weight: 600;
+    color: var(--tblr-primary, #206bc4);
+}
+
+.ammonly-gps-picker__hint {
+    font-size: 0.75rem;
+    color: var(--tblr-secondary, #6c757d);
+    margin: 0;
+}

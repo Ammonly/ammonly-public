@@ -1,0 +1,156 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+ # Ticket Split Modal Template (Split Email or Comment into Child Ticket)
+ #
+ # @var string               module_name
+ # @var int                  ticket_id
+ # @var int                  email_id
+ # @var int                  comment_id
+ # @var array<string, mixed> preview
+ #}
+{% set prev = preview|default({}) %}
+<div class="modal-dialog modal-lg modal-dialog-centered" role="document">
+    <div class="modal-content border">
+        <div class="modal-header">
+            <h5 class="modal-title d-flex align-items-center gap-2">
+                <i class="bi bi-arrows-angle-expand text-primary" aria-hidden="true"></i>
+                <span>{{ __t('Split into New Child Ticket') }}</span>
+            </h5>
+            <button type="button"
+                    class="btn-close"
+                    data-bs-dismiss="modal"
+                    title="{{ __t('Close') }}"
+                    aria-label="{{ __t('Close') }}"></button>
+        </div>
+
+        <form method="post" hx-post="{{ base_path|default('') }}/htmx/engine/{{
+            module_name|default('tickets')|e('html_attr') }}/{{ ticket_id }}/split"
+              hx-swap="none">
+            {{ csrf_field() }}
+            <div class="modal-body">
+                <input type="hidden" name="email_id" value="{{ email_id|default(0) }}">
+                <input type="hidden" name="comment_id" value="{{ comment_id|default(0) }}">
+
+                <div class="mb-3">
+                    <label class="form-label fw-medium" for="split-ticket-subject">
+                        {{ __t('New Ticket Subject') }}
+                    </label>
+                    <input type="text"
+                           id="split-ticket-subject"
+                           name="subject"
+                           class="form-control"
+                           value="{{ prev.subject|default('')|e('html_attr') }}"
+                           placeholder="{{ __t('Leave blank to inherit from message/comment') }}">
+                </div>
+
+                <div class="row g-2 mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label fw-medium" for="split-ticket-type">
+                            {{ __t('Ticket Type') }}
+                        </label>
+                        {% set curType = prev.ticket_type|default('incident') %}
+                        <select id="split-ticket-type" name="ticket_type" class="form-select">
+                            <option value="incident" {{ curType == 'incident' ? 'selected' : '' }}>
+                                {{ __t('Incident') }}
+                            </option>
+                            <option value="service_request" {{ curType == 'service_request' ? 'selected' : '' }}>
+                                {{ __t('Service Request') }}
+                            </option>
+                            <option value="problem" {{ curType == 'problem' ? 'selected' : '' }}>
+                                {{ __t('Problem') }}
+                            </option>
+                            <option value="change_request" {{ curType == 'change_request' ? 'selected' : '' }}>
+                                {{ __t('Change Request') }}
+                            </option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-medium" for="split-ticket-priority">
+                            {{ __t('Priority') }}
+                        </label>
+                        {% set curPrio = prev.priority|default('p3_medium') %}
+                        <select id="split-ticket-priority" name="priority" class="form-select">
+                            <option value="p1_critical" {{ curPrio == 'p1_critical' ? 'selected' : '' }}>
+                                P1 - {{ __t('Critical') }}
+                            </option>
+                            <option value="p2_high" {{ curPrio == 'p2_high' ? 'selected' : '' }}>
+                                P2 - {{ __t('High') }}
+                            </option>
+                            <option value="p3_medium" {{ curPrio == 'p3_medium' ? 'selected' : '' }}>
+                                P3 - {{ __t('Medium') }}
+                            </option>
+                            <option value="p4_low" {{ curPrio == 'p4_low' ? 'selected' : '' }}>
+                                P4 - {{ __t('Low') }}
+                            </option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-medium" for="split-ticket-category">
+                            {{ __t('Category') }}
+                        </label>
+                        {% set curCat = prev.category|default('software') %}
+                        <select id="split-ticket-category" name="category" class="form-select">
+                            <option value="software" {{ curCat == 'software' ? 'selected' : '' }}>
+                                {{ __t('Software') }}
+                            </option>
+                            <option value="hardware" {{ curCat == 'hardware' ? 'selected' : '' }}>
+                                {{ __t('Hardware') }}
+                            </option>
+                            <option value="network" {{ curCat == 'network' ? 'selected' : '' }}>
+                                {{ __t('Network') }}
+                            </option>
+                            <option value="access" {{ curCat == 'access' ? 'selected' : '' }}>
+                                {{ __t('Access & Security') }}
+                            </option>
+                            <option value="billing" {{ curCat == 'billing' ? 'selected' : '' }}>
+                                {{ __t('Billing & Licenses') }}
+                            </option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-medium" for="split-ticket-description">
+                        {{ __t('Description') }}
+                    </label>
+                    <textarea id="split-ticket-description"
+                              name="description"
+                              class="form-control"
+                              rows="5"
+                              placeholder="{{ __t('Leave blank to copy message body automatically') }}">{{
+                        prev.description|default('')
+                    }}</textarea>
+                </div>
+
+                <div class="d-flex flex-column gap-2">
+                    <label class="form-check m-0">
+                        <input type="checkbox" class="form-check-input" name="move_source" value="1" checked>
+                        <span class="form-check-label">
+                            {{ __t('Move source email/comment to the newly created child ticket') }}
+                        </span>
+                    </label>
+                    <label class="form-check m-0">
+                        <input type="checkbox"
+                               class="form-check-input"
+                               name="is_sync_enabled"
+                               value="1"
+                               {{ prev.is_sync_enabled|default(1) == 1 ? 'checked' : '' }}>
+                        <span class="form-check-label">
+                            {{ __t('Enable cross-tier synchronization (Synchronizacja CRM <-> Helpdesk)') }}
+                        </span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="modal-footer justify-content-between">
+                <button type="button" class="btn btn-ghost-secondary" data-bs-dismiss="modal">
+                    {{ __t('Cancel') }}
+                </button>
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-diagram-2 me-1" aria-hidden="true"></i>
+                    {{ __t('Create Child Ticket') }}
+                </button>
+            </div>
+        </form>
+    </div>
+</div>

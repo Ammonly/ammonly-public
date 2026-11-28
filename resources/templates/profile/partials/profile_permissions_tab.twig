@@ -1,0 +1,146 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/profiles/partials/profile_permissions_tab.twig
+  @description Extension tab partial for managing functional and field-level permissions for a profiles.
+  @var int         record_id Primary key ID of the profiles record.
+  @var array       record    Profilese record data.
+  @var bool        readonly  Readonly flag.
+  @var bool        is_system System record flag.
+#}
+<section class="profiles-panel card shadow-sm border-0 flex-grow-1"
+         id="profiles-permissions-panel-{{ record_id|default('new')|e('html_attr') }}"
+         data-profile-id="{{ record_id|default('')|e('html_attr') }}"
+         data-profiles-id="{{ record_id|default('')|e('html_attr') }}"
+         data-duplicate-from="{{ duplicate_from|default('')|e('html_attr') }}"
+         aria-label="{{ 'profile_permissions'|trans('app')|default('Profile Permissions') }}">
+
+    {# Card Toolbar: Live Search & Action Controls #}
+    <header class="card-header bg-body-tertiary py-2.5 px-3 border-bottom
+                   d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <i class="bi bi-shield-lock-fill text-primary fs-5" aria-hidden="true"></i>
+            <h3 class="card-title m-0 fw-semibold text-body">
+                {{ 'profile_permissions_title'|trans('app')|default('Profile Permissions Matrix') }}
+            </h3>
+            <span id="profile-scope-indicator" class="badge ms-2 d-none"></span>
+            <span id="profiles-save-indicator" class="badge bg-success-subtle text-success-emphasis d-none"
+                                                      role="status">
+                {{ 'saved'|trans('app')|default('Saved') }}
+            </span>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+            <div class="btn-group btn-group-sm profiles-matrix__scope-filters shadow-none"
+                 role="group"
+                 aria-label="{{ 'filter_scope'|trans('app')|default('Filter modules by scope') }}">
+                <button type="button"
+                        class="btn btn-sm btn-outline-secondary active profiles-matrix__scope-btn"
+                        data-scope="all">
+                    {{ 'all'|trans('app')|default('All') }}
+                    <span class="badge bg-secondary-subtle text-secondary-emphasis ms-1 font-monospace"
+                          id="scope-count-all">0</span>
+                </button>
+                <button type="button"
+                        class="btn btn-sm btn-outline-secondary profiles-matrix__scope-btn"
+                        data-scope="user">
+                    {{ 'scope_user'|trans('app')|default('User') }}
+                    <span class="badge bg-primary-subtle text-primary-emphasis ms-1 font-monospace"
+                          id="scope-count-user">0</span>
+                </button>
+                <button type="button"
+                        class="btn btn-sm btn-outline-secondary profiles-matrix__scope-btn"
+                        data-scope="admin">
+                    {{ 'scope_admin'|trans('app')|default('Admin') }}
+                    <span class="badge bg-danger-subtle text-danger-emphasis ms-1 font-monospace"
+                          id="scope-count-admin">0</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    {# Permissions Matrix Table Container #}
+    <div class="table-responsive flex-grow-1">
+        <table class="table table-vcenter profiles-matrix m-0">
+            <thead class="profiles-matrix__header">
+                <tr>
+                    <th class="ps-3 align-middle profiles-matrix__col-name">
+                        <div class="input-group input-group-sm profiles-matrix__search-wrap">
+                            <span class="input-group-text bg-body-tertiary border-end-0 py-1 px-2">
+                                <i class="bi bi-search text-secondary small" aria-hidden="true"></i>
+                            </span>
+                            <input type="search"
+                                   class="form-control form-control-sm border-start-0 py-1 px-2
+                                          profiles-matrix__search-input"
+                                   id="profiles-modules-search"
+                                   placeholder="{{ 'search_modules'|trans('app')|default('Search module...') }}"
+                                   autocomplete="off"
+                                   aria-label="{{ 'search_modules'|trans('app')|default('Search module...') }}">
+                        </div>
+                    </th>
+                    <th class="text-center profiles-matrix__col-header profiles-matrix__col-checkbox"
+                        title="{{ 'bulk_toggle_view'|trans('app')|default('Select/deselect browsing') }}">
+                        <div class="d-flex flex-column align-items-center gap-1">
+                            <span class="small">{{ 'view'|trans('action')|default('Browsing') }}</span>
+                            <input type="checkbox" class="form-check-input profiles-matrix__bulk-checkbox"
+                                   data-bulk-action="view"
+                                   title="{{ 'toggle_column'|trans('app')|default('Select entire column') }}"
+                                   aria-label="{{ 'toggle_view_column'|trans('app')|default('Column browsing') }}">
+                        </div>
+                    </th>
+                    <th class="text-center profiles-matrix__col-header profiles-matrix__col-checkbox"
+                        title="{{ 'bulk_toggle_create'|trans('app')|default('Select/deselect creation') }}">
+                        <div class="d-flex flex-column align-items-center gap-1">
+                            <span class="small">{{ 'create'|trans('action')|default('Creation') }}</span>
+                            <input type="checkbox" class="form-check-input profiles-matrix__bulk-checkbox"
+                                   data-bulk-action="create"
+                                   title="{{ 'toggle_column'|trans('app')|default('Select entire column') }}"
+                                   aria-label="{{ 'toggle_create_column'|trans('app')|default('Column creation') }}">
+                        </div>
+                    </th>
+                    <th class="text-center profiles-matrix__col-header profiles-matrix__col-checkbox"
+                        title="{{ 'bulk_toggle_edit'|trans('app')|default('Select/deselect edit') }}">
+                        <div class="d-flex flex-column align-items-center gap-1">
+                            <span class="small">{{ 'edit'|trans('action')|default('Edit') }}</span>
+                            <input type="checkbox" class="form-check-input profiles-matrix__bulk-checkbox"
+                                    data-bulk-action="edit"
+                                    title="{{ 'toggle_column'|trans('app')|default('Select entire column') }}"
+                                    aria-label="{{ 'toggle_edit_column'|trans('app')|default('Edit column') }}">
+                        </div>
+                    </th>
+                    <th class="text-center profiles-matrix__col-header profiles-matrix__col-checkbox"
+                        title="{{ 'bulk_toggle_delete'|trans('app')|default('Select/deselect deletion') }}">
+                        <div class="d-flex flex-column align-items-center gap-1">
+                            <span class="small">{{ 'delete'|trans('action')|default('Deletion') }}</span>
+                            <input type="checkbox" class="form-check-input profiles-matrix__bulk-checkbox"
+                                   data-bulk-action="delete"
+                                   title="{{ 'toggle_column'|trans('app')|default('Select entire column') }}"
+                                   aria-label="{{ 'toggle_delete_column'|trans('app')|default('Column deletion') }}">
+                        </div>
+                    </th>
+                    <th class="pe-3 text-end align-middle profiles-matrix__col-expand">
+                        <button type="button"
+                                class="btn btn-sm btn-ghost-secondary p-1 border-0 profiles-matrix__btn-expand-all"
+                                id="btn-profiles-expand-all"
+                                title="{{ 'toggle_all_fields'|trans('app')|default('Toggle all fields') }}"
+                                aria-label="{{ 'toggle_all_fields'|trans('app')|default('Toggle fields') }}">
+                            <i class="bi bi-arrows-expand fs-4" aria-hidden="true"></i>
+                        </button>
+                    </th>
+                </tr>
+            </thead>
+            <tbody id="profiles-matrix-tbody">
+                {# Loading Skeleton State #}
+                <tr>
+                    <td colspan="6" class="text-center py-5 text-secondary">
+                        <div class="spinner-border spinner-border-sm text-primary me-2" role="status"
+                             aria-hidden="true"></div>
+                        <span>
+                            {{ 'loading_permissions'|trans('app')|default('Loading profile permissions...') }}
+                        </span>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</section>

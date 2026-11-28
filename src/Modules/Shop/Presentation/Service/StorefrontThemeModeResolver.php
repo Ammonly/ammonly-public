@@ -1,0 +1,177 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\Shop\Presentation\Service;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Theme\Domain\Contract\UiPreferencesContract;
+use App\Modules\Shop\Application\Service\StorefrontConfigService;
+use Psr\Http\Message\ServerRequestInterface;
+use Yiisoft\Session\SessionInterface;
+
+/**
+ * Resolves active storefront visual theme mode ('dark' | 'light') and active language code
+ * consistently across all Tier 4 Shop Web controllers and layout services.
+ *
+ * @package App\Modules\Shop\Presentation\Service
+ */
+final readonly class StorefrontThemeModeResolver
+{
+    private const array SUPPORTED_LANGUAGES = UiPreferencesContract::ALLOWED_LOCALES;
+
+    /**
+     * Resolves active storefront theme mode ('dark' default cosmic mode, 'light' orbital daylight mode).
+     */
+    public static function resolveThemeMode(
+        ServerRequestInterface $request,
+        string $default = 'dark',
+        ?SessionInterface $session = null
+    ): string {
+        $query = $request->getQueryParams();
+        $attrMode = $request->getAttribute('storefront_theme_mode');
+        $sessionMode = $session?->get(UiPreferencesContract::SESSION_THEME_MODE);
+        $denyCookies = $request->getAttribute('storefront_deny_pref_cookies') === true;
+
+        $cookieMode = null;
+        if (!$denyCookies) {
+            $cookies = $request->getCookieParams();
+            $legacyCookie = is_string($cookies['ammonly_shop_theme_mode'] ?? null)
+                ? $cookies['ammonly_shop_theme_mode']
+                : null;
+            $cookieMode = $legacyCookie ?? UiPreferencesContract::readTierCookie($cookies, 'theme_mode', 'shop');
+        }
+
+        $rawMode = $query['theme_mode'] ?? $attrMode ?? $sessionMode ?? $cookieMode ?? $default;
+
+        return UiPreferencesContract::isValidThemeMode($rawMode) ? (string) $rawMode : $default;
+    }
+
+    /**
+     * Merges resolved `theme_mode` and active master storefront theme keys into `style_config`.
+     *
+     * @param array<string, mixed> $baseConfig
+     * @return array<string, mixed>
+     */
+    public static function enrichStyleConfig(
+        ServerRequestInterface $request,
+        array $baseConfig = [],
+        ?SessionInterface $session = null
+    ): array {
+        $baseConfig = self::mergeStorefrontThemeContext($request, $baseConfig);
+        $explicit = $baseConfig['theme_mode'] ?? null;
+        if (is_string($explicit) && UiPreferencesContract::isValidThemeMode($explicit)) {
+            $queryMode = $request->getQueryParams()['theme_mode'] ?? null;
+            $attrMode = $request->getAttribute('storefront_theme_mode');
+            $sessionMode = $session?->get(UiPreferencesContract::SESSION_THEME_MODE);
+            if (
+                !UiPreferencesContract::isValidThemeMode($queryMode)
+                && !UiPreferencesContract::isValidThemeMode($attrMode)
+                && !UiPreferencesContract::isValidThemeMode($sessionMode)
+            ) {
+                $baseConfig['preset'] = self::resolvePreset($request, $baseConfig);
+                return $baseConfig;
+            }
+        }
+
+        $baseConfig['theme_mode'] = self::resolveThemeMode($request, 'dark', $session);
+        $baseConfig['preset'] = self::resolvePreset($request, $baseConfig);
+
+        return $baseConfig;
+    }
+
+    /**
+     * @param array<string, mixed> $baseConfig
+     * @return array<string, mixed>
+     */
+    private static function mergeStorefrontThemeContext(ServerRequestInterface $request, array $baseConfig): array
+    {
+        $themeBase = $request->getAttribute('storefront_base_style');
+        if (!is_array($themeBase) || $themeBase === []) {
+            return $baseConfig;
+        }
+        $hasOverride = $request->getAttribute('storefront_theme_preview') === true
+            || $request->getAttribute('storefront_theme_override') === true;
+        if (!$hasOverride) {
+            return array_merge($themeBase, $baseConfig);
+        }
+
+        $merged = array_merge($themeBase, $baseConfig);
+        $isDistractionFree = ($baseConfig['header_variant'] ?? '') === 'minimal_checkout';
+        $previewKeys = [
+            'preset', 'hero_variant', 'card_variant', 'footer_variant',
+            'color_primary', 'color_accent', 'font_family', 'theme_mode', 'show_topbar',
+        ];
+        foreach ($previewKeys as $key) {
+            if (array_key_exists($key, $themeBase)) {
+                $merged[$key] = $themeBase[$key];
+            }
+        }
+        if (!$isDistractionFree) {
+            if (isset($themeBase['header_variant'])) {
+                $merged['header_variant'] = $themeBase['header_variant'];
+            }
+            if (array_key_exists('show_footer', $themeBase)) {
+                $merged['show_footer'] = $themeBase['show_footer'];
+            }
+        }
+
+        return $merged;
+    }
+
+    /**
+     * Resolves active white-label industry preset ('clean-retail' | 'industrial-b2b' | 'luxury-minimal' | 'tech-dark').
+     *
+     * @param array<string, mixed> $baseConfig
+     */
+    public static function resolvePreset(
+        ServerRequestInterface $request,
+        array $baseConfig = [],
+        string $default = 'clean-retail'
+    ): string {
+        $queryPreset = $request->getQueryParams()['preset'] ?? null;
+        $attrPreset = $request->getAttribute('storefront_preset');
+        $cfgPreset = $baseConfig['preset'] ?? null;
+        foreach ([$queryPreset, $cfgPreset, $attrPreset] as $candidate) {
+            if (is_string($candidate)) {
+                $clean = strtolower(trim($candidate));
+                if (in_array($clean, StorefrontConfigService::ALLOWED_PRESETS, true)) {
+                    return $clean;
+                }
+            }
+        }
+
+        return in_array($default, StorefrontConfigService::ALLOWED_PRESETS, true) ? $default : 'clean-retail';
+    }
+
+    /**
+     * Resolves active two-letter ISO language code against DB-configured languages or default locales.
+     *
+     * @param list<string>|null $allowedLanguages Active language codes resolved from DB, or null for default.
+     */
+    public static function resolveLanguageCode(
+        ?ServerRequestInterface $request = null,
+        string $default = 'pl',
+        ?array $allowedLanguages = null
+    ): string {
+        $allowed = ($allowedLanguages !== null && $allowedLanguages !== [])
+            ? array_values(array_map('strtolower', $allowedLanguages))
+            : self::SUPPORTED_LANGUAGES;
+        $query = $request !== null ? $request->getQueryParams() : [];
+        $cookies = $request !== null ? $request->getCookieParams() : [];
+        $raw = (string) (
+            $query['lang']
+            ?? $cookies['ammonly_shop_locale']
+            ?? $cookies['ammonly_shop_lang']
+            ?? $cookies['ammonly_locale']
+            ?? $cookies['app_locale']
+            ?? $default
+        );
+        $short = strtolower(substr(trim($raw), 0, 2));
+
+        return in_array($short, $allowed, true) ? $short : $default;
+    }
+}

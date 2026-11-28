@@ -1,0 +1,135 @@
+/**
+ * For full copyright and license information, please see the LICENSE.md file.
+ *
+ * @file public/assets/modules/admin/administrator-security-tabs.css
+ * @description Styling for Administrator Security & History tabs and Leaflet login map.
+ */
+
+.admin-security-tab-card {
+    min-height: 0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.admin-security-tab-card > div[id*="-stream"] {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.admin-security-tab-card .table-responsive {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: auto;
+}
+
+.admin-security-tab-card .card-footer {
+    flex-shrink: 0;
+    margin-top: auto;
+}
+
+.admin-auth-history-table th,
+.admin-auth-history-table td {
+    padding: 0.65rem 0.75rem;
+    vertical-align: middle;
+}
+
+.admin-auth-history-table th {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    font-weight: 600;
+    background-color: var(--tblr-bg-surface-secondary, #f8fafc);
+    color: var(--tblr-muted, #64748b);
+}
+
+.admin-ua-cell {
+    max-width: 180px;
+}
+
+.admin-login-map-wrapper {
+    min-height: 0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+.admin-login-map-canvas-container {
+    min-height: 600px;
+    height: 600px;
+    width: 100%;
+    flex-shrink: 0;
+}
+
+.admin-login-map-canvas {
+    height: 100%;
+    min-height: 600px;
+    width: 100%;
+    background-color: var(--tblr-body-bg, #f8fafc);
+}
+
+.admin-login-map-legend {
+    font-size: 0.75rem;
+    backdrop-filter: blur(4px);
+    opacity: 0.95;
+    z-index: 1000;
+}
+
+.admin-map-marker-popup .leaflet-popup-content-wrapper {
+    border-radius: 6px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+.admin-map-marker-popup .leaflet-popup-content {
+    margin: 8px 12px;
+    font-size: 0.8125rem;
+    line-height: 1.4;
+}
+
+/* Dark mode overrides for high-luminance contrast immunity */
+[data-bs-theme="dark"] .admin-login-map-canvas {
+    background-color: #1e293b;
+}
+
+[data-bs-theme="dark"] .admin-login-map-legend {
+    background-color: rgba(30, 41, 59, 0.9);
+    border-color: #334155;
+    color: #e2e8f0;
+}
+
+[data-bs-theme="dark"] .admin-map-marker-popup .leaflet-popup-content-wrapper {
+    background-color: #1e293b;
+    color: #f1f5f9;
+}
+
+[data-bs-theme="dark"] .admin-map-marker-popup .leaflet-popup-tip {
+    background-color: #1e293b;
+}
+
+[data-bs-theme="dark"] .admin-auth-history-table th {
+    background-color: var(--tblr-bg-surface-secondary, #1b2838);
+    color: #94a3b8;
+}
+
+[data-bs-theme="dark"] .leaflet-container {
+    background-color: #1e293b;
+}
+
+[data-bs-theme="dark"] .leaflet-bar a {
+    background-color: #1e293b;
+    color: #f1f5f9;
+    border-color: #334155;
+}
+
+[data-bs-theme="dark"] .leaflet-bar a:hover {
+    background-color: #334155;
+    color: #ffffff;
+}

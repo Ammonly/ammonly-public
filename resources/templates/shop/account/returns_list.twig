@@ -1,0 +1,188 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/account/returns_list.twig
+  @description Customer account 14-day product returns history list view with responsive mobile cards.
+  @var array returns
+#}
+{% extends 'shop/layout.twig' %}
+{% import 'shop/macros/ui.twig' as ui %}
+
+{% block title %}
+    {{- 'returns_menu'|trans('shop')|default('Product Returns (14 days)') -}}
+    {{ ' - ' ~ app_name|default('Ammonly Store')|e('html') }}
+{% endblock %}
+
+{% block content %}
+{% set acc_base = shop_base|default('/shop') %}
+<div class="container-xl py-4 py-md-5">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+        <div>
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-2">
+                    <li class="breadcrumb-item">
+                        <a href="{{ acc_base|e('html_attr') }}">
+                            {{- 'breadcrumb_store'|trans('shop')|default('Store') -}}
+                        </a>
+                    </li>
+                    <li class="breadcrumb-item">
+                        <a href="{{ acc_base|e('html_attr') }}/account">
+                            {{- 'account_breadcrumb'|trans('shop')|default('Account') -}}
+                        </a>
+                    </li>
+                    <li class="breadcrumb-item active" aria-current="page">
+                        {{ 'returns_menu'|trans('shop')|default('Product Returns (14 days)') }}
+                    </li>
+                </ol>
+            </nav>
+            <h1 class="h2 fw-extrabold shop-text-heading mb-0">
+                {{ 'returns_menu'|trans('shop')|default('Product Returns (14 days)') }}
+            </h1>
+        </div>
+        <div>
+            {{ ui.button('return_submit_new_btn'|trans('shop')|default('Submit new order return'), {
+                'variant': 'primary',
+                'href': acc_base ~ '/account/orders',
+                'icon': 'plus-circle'
+            }) }}
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-12 col-lg-3">
+            {% include 'shop/account/_sidebar.twig' with {'active_nav': 'returns'} %}
+        </div>
+
+        <div class="col-12 col-lg-9">
+            <section class="shop-surface-card overflow-hidden">
+                {% if returns is empty %}
+                    <div class="p-4">
+                        {{ ui.empty_state({
+                            'icon': 'arrow-return-left',
+                            'title': 'returns_menu'|trans('shop')|default('Product Returns (14 days)'),
+                            'text': 'return_no_returns'|trans('shop')
+                                |default('No consumer returns have been submitted yet.'),
+                            'cta_label': 'my_orders_nav'|trans('shop')|default('My orders'),
+                            'cta_href': acc_base ~ '/account/orders'
+                        }) }}
+                    </div>
+                {% else %}
+                    <div class="d-md-none p-3 d-flex flex-column gap-3">
+                        {% for ret in returns %}
+                            {% set ref_amt = ret.total_refund_gross|default(ret.refund_amount|default(0)) %}
+                            {% set ret_curr = ret.currency|default(
+                                base_currency|default(storefront_config.currency|default(''))
+                            ) %}
+                            {% set st_lbl = ret.status in ['submitted', 'package_in_transit', 'received']
+                                ? ('return_status_submitted'|trans('shop')|default('Submitted'))
+                                : (ret.status == 'accepted'
+                                    ? ('return_status_accepted'|trans('shop')|default('Return Accepted'))
+                                    : (ret.status == 'refunded'
+                                        ? ('return_status_refunded'|trans('shop')|default('Refunded'))
+                                        : (ret.status == 'rejected'
+                                            ? ('return_status_rejected'|trans('shop')|default('Return Rejected'))
+                                            : ret.status|upper))) %}
+                            {% set st_kind = ret.status in ['accepted', 'refunded']
+                                ? 'featured'
+                                : (ret.status == 'rejected' ? 'sale' : 'neutral') %}
+                            {% include 'shop/account/_record_card.twig' with {
+                                'title': ret.return_number,
+                                'mono_title': true,
+                                'subtitle': ret.created_at|date('d.m.Y H:i'),
+                                'badge_label': st_lbl,
+                                'badge_kind': st_kind,
+                                'pairs': [
+                                    {
+                                        'label': 'order_col'|trans('shop')|default('Order'),
+                                        'value': ret.order_number,
+                                        'mono': true
+                                    },
+                                    {
+                                        'label': 'return_refund_col'|trans('shop')|default('Refund Amount'),
+                                        'value': (ref_amt|user_number(2)) ~ ' ' ~ ret_curr,
+                                        'strong': true
+                                    }
+                                ],
+                                'actions': [
+                                    {
+                                        'label': 'return_pdf_col'|trans('shop')|default('PDF Statement'),
+                                        'href': acc_base ~ '/account/returns/' ~ ret.id ~ '/pdf',
+                                        'variant': 'secondary',
+                                        'icon': 'file-earmark-pdf'
+                                    }
+                                ]
+                            } %}
+                        {% endfor %}
+                    </div>
+
+                    <div class="d-none d-md-block table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead>
+                                <tr class="shop-text-muted small text-uppercase">
+                                    <th class="ps-4">{{ 'return_number_col'|trans('shop')|default('Return No.') }}</th>
+                                    <th>{{ 'order_col'|trans('shop')|default('Order') }}</th>
+                                    <th>{{ 'submission_date_col'|trans('shop')|default('Submitted') }}</th>
+                                    <th>{{ 'return_refund_col'|trans('shop')|default('Refund Amount') }}</th>
+                                    <th>{{ 'status_col'|trans('shop')|default('Status') }}</th>
+                                    <th class="text-end pe-4">
+                                        {{ 'return_pdf_col'|trans('shop')|default('PDF Statement') }}
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for ret in returns %}
+                                {% set ref_amt = ret.total_refund_gross|default(ret.refund_amount|default(0)) %}
+                                {% set ret_curr = ret.currency|default(
+                                    base_currency|default(storefront_config.currency|default(''))
+                                ) %}
+                                {% set st_lbl = ret.status in ['submitted', 'package_in_transit', 'received']
+                                    ? ('return_status_submitted'|trans('shop')|default('Submitted'))
+                                    : (ret.status == 'accepted'
+                                        ? ('return_status_accepted'|trans('shop')|default('Return Accepted'))
+                                        : (ret.status == 'refunded'
+                                            ? ('return_status_refunded'|trans('shop')|default('Refunded'))
+                                            : (ret.status == 'rejected'
+                                                ? ('return_status_rejected'|trans('shop')|default('Return Rejected'))
+                                                : ret.status|upper))) %}
+                                {% set st_kind = ret.status in ['accepted', 'refunded']
+                                    ? 'featured'
+                                    : (ret.status == 'rejected' ? 'sale' : 'neutral') %}
+                                <tr>
+                                    <td class="ps-4">
+                                        <span class="fw-bold font-monospace shop-text-heading">
+                                            {{- ret.return_number|e('html') -}}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <a href="{{ acc_base|e('html_attr') }}/account/orders/{{ ret.order_id }}"
+                                           class="text-decoration-none fw-semibold shop-text-heading">
+                                            {{- ret.order_number|e('html') -}}
+                                        </a>
+                                    </td>
+                                    <td class="shop-text-muted small tabular-nums">
+                                        {{- ret.created_at|date('d.m.Y H:i') -}}
+                                    </td>
+                                    <td class="tabular-nums">
+                                        <strong class="shop-text-heading">
+                                            {{- ref_amt|user_number(2) }} {{ ret_curr|e('html') -}}
+                                        </strong>
+                                    </td>
+                                    <td>{{ ui.badge(st_kind, st_lbl) }}</td>
+                                    <td class="text-end pe-4">
+                                        {{ ui.button('return_pdf_col'|trans('shop')|default('PDF Statement'), {
+                                            'variant': 'secondary',
+                                            'size': 'sm',
+                                            'href': acc_base ~ '/account/returns/' ~ ret.id ~ '/pdf',
+                                            'icon': 'file-earmark-pdf'
+                                        }) }}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% endif %}
+            </section>
+        </div>
+    </div>
+</div>
+{% endblock %}

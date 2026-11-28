@@ -1,0 +1,343 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/module_builder/partials/step_fields_uitypes.twig
+  @description UiType catalog tiles and category tabs selector.
+#}
+
+                    {# 3. Tile UiType selector #}
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold d-block">
+                            {{ 'Select data type (UiType)'|trans }}
+                        </label>
+                        
+                        {# UiType category tabs #}
+                        <ul class="nav nav-pills nav-fill builder-pills mb-2" id="uitype-category-tabs" role="tablist">
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link active py-1 px-2 small"
+                                        id="tab-cat-textual"
+                                        data-bs-toggle="pill"
+                                        data-bs-target="#pane-cat-textual"
+                                        type="button"
+                                        role="tab"
+                                        aria-controls="pane-cat-textual"
+                                        aria-selected="true">{{ 'Text'|trans }}</button>
+                            </li>
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link py-1 px-2 small"
+                                        id="tab-cat-numeric"
+                                        data-bs-toggle="pill"
+                                        data-bs-target="#pane-cat-numeric"
+                                        type="button"
+                                        role="tab"
+                                        aria-controls="pane-cat-numeric"
+                                        aria-selected="false">{{ 'Numbers'|trans }}</button>
+                            </li>
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link py-1 px-2 small"
+                                        id="tab-cat-datetime"
+                                        data-bs-toggle="pill"
+                                        data-bs-target="#pane-cat-datetime"
+                                        type="button"
+                                        role="tab"
+                                        aria-controls="pane-cat-datetime"
+                                        aria-selected="false">{{ 'Dates'|trans }}</button>
+                            </li>
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link py-1 px-2 small"
+                                        id="tab-cat-selection"
+                                        data-bs-toggle="pill"
+                                        data-bs-target="#pane-cat-selection"
+                                        type="button"
+                                        role="tab"
+                                        aria-controls="pane-cat-selection"
+                                        aria-selected="false">{{ 'Choices'|trans }}</button>
+                            </li>
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link py-1 px-2 small"
+                                        id="tab-cat-relational"
+                                        data-bs-toggle="pill"
+                                        data-bs-target="#pane-cat-relational"
+                                        type="button"
+                                        role="tab"
+                                        aria-controls="pane-cat-relational"
+                                        aria-selected="false">{{ 'Relations'|trans }}</button>
+                            </li>
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link py-1 px-2 small"
+                                        id="tab-cat-boolean"
+                                        data-bs-toggle="pill"
+                                        data-bs-target="#pane-cat-boolean"
+                                        type="button"
+                                        role="tab"
+                                        aria-controls="pane-cat-boolean"
+                                        aria-selected="false">{{ 'Boolean'|trans }}</button>
+                            </li>
+                        </ul>
+
+                        {# Scrollable UiType selection tiles container #}
+                        <div class="tab-content builder-tiles-container border rounded p-2 bg-body-tertiary">
+                            <div class="tab-pane fade show active" id="pane-cat-textual" role="tabpanel"
+                                 aria-labelledby="tab-cat-textual">
+                                <div class="row g-2">
+                                    <div class="col-6">
+                                        <button type="button"
+                                                class="uitype-tile active"
+                                                data-uitype="string_input">
+                                            <div class="uitype-tile-icon-box">
+                                                <i class="bi bi-fonts fs-4 text-primary" aria-hidden="true"></i>
+                                            </div>
+                                            <div class="uitype-tile-body">
+                                                <span class="uitype-tile-title">{{ 'Text (short)'|trans }}</span>
+                                                <span class="uitype-tile-sub">VARCHAR(255)</span>
+                                            </div>
+                                        </button>
+                                    </div>
+                                    <div class="col-6">
+                                        <button type="button"
+                                                class="uitype-tile"
+                                                data-uitype="text_area">
+                                            <div class="uitype-tile-icon-box">
+                                                <i class="bi bi-textarea-resize fs-4 text-primary"
+                                                   aria-hidden="true"></i>
+                                            </div>
+                                            <div class="uitype-tile-body">
+                                                <span class="uitype-tile-title">
+                                                    {{ 'Multiline description'|trans }}
+                                                </span>
+                                                <span class="uitype-tile-sub">TEXT</span>
+                                            </div>
+                                        </button>
+                                    </div>
+                                    <div class="col-6">
+                                        <button type="button"
+                                                class="uitype-tile"
+                                                data-uitype="email_input">
+                                            <div class="uitype-tile-icon-box">
+                                                <i class="bi bi-envelope fs-4 text-primary" aria-hidden="true"></i>
+                                            </div>
+                                            <div class="uitype-tile-body">
+                                                <span class="uitype-tile-title">{{ 'Email Address'|trans }}</span>
+                                                <span class="uitype-tile-sub">{{ 'RFC validation'|trans }}</span>
+                                            </div>
+                                        </button>
+                                    </div>
+                                    <div class="col-6">
+                                        <button type="button"
+                                                class="uitype-tile"
+                                                data-uitype="phone_input">
+                                            <div class="uitype-tile-icon-box">
+                                                <i class="bi bi-telephone fs-4 text-primary" aria-hidden="true"></i>
+                                            </div>
+                                            <div class="uitype-tile-body">
+                                                <span class="uitype-tile-title">{{ 'Phone number'|trans }}</span>
+                                                <span class="uitype-tile-sub">{{ 'E.164 format'|trans }}</span>
+                                            </div>
+                                        </button>
+                                    </div>
+                                    <div class="col-6">
+                                        <button type="button"
+                                                class="uitype-tile"
+                                                data-uitype="url_input">
+                                            <div class="uitype-tile-icon-box">
+                                                <i class="bi bi-link-45deg fs-4 text-primary" aria-hidden="true"></i>
+                                            </div>
+                                            <div class="uitype-tile-body">
+                                                <span class="uitype-tile-title">{{ 'Website / URL'|trans }}</span>
+                                                <span class="uitype-tile-sub">https://</span>
+                                            </div>
+                                        </button>
+                                    </div>
+                                    <div class="col-6">
+                                        <button type="button"
+                                                class="uitype-tile"
+                                                data-uitype="autonumber">
+                                            <div class="uitype-tile-icon-box">
+                                                <i class="bi bi-hash fs-4 text-primary" aria-hidden="true"></i>
+                                            </div>
+                                            <div class="uitype-tile-body">
+                                                <span class="uitype-tile-title">{{ 'Auto-numbering'|trans }}</span>
+                                                <span class="uitype-tile-sub">{{ 'Prefix code'|trans }}</span>
+                                            </div>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="tab-pane fade" id="pane-cat-numeric" role="tabpanel"
+                                 aria-labelledby="tab-cat-numeric">
+                                <div class="row g-2">
+                                    <div class="col-6">
+                                        <button type="button"
+                                                class="uitype-tile"
+                                                data-uitype="currency_amount">
+                                            <div class="uitype-tile-icon-box">
+                                                <i class="bi bi-cash-coin fs-4 text-success" aria-hidden="true"></i>
+                                            </div>
+                                            <div class="uitype-tile-body">
+                                                <span class="uitype-tile-title">{{ 'Currency amount'|trans }}</span>
+                                                <span class="uitype-tile-sub">DECIMAL(15,2)</span>
+                                            </div>
+                                        </button>
+                                    </div>
+                                    <div class="col-6">
+                                        <button type="button"
+                                                class="uitype-tile"
+                                                data-uitype="integer_number">
+                                            <div class="uitype-tile-icon-box">
+                                                <i class="bi bi-123 fs-4 text-primary" aria-hidden="true"></i>
+                                            </div>
+                                            <div class="uitype-tile-body">
+                                                <span class="uitype-tile-title">{{ 'Integer'|trans }}</span>
+                                                <span class="uitype-tile-sub">INT</span>
+                                            </div>
+                                        </button>
+                                    </div>
+                                    <div class="col-6">
+                                        <button type="button"
+                                                class="uitype-tile"
+                                                data-uitype="decimal_number">
+                                            <div class="uitype-tile-icon-box">
+                                                <i class="bi bi-percent fs-4 text-primary" aria-hidden="true"></i>
+                                            </div>
+                                            <div class="uitype-tile-body">
+                                                <span class="uitype-tile-title">{{ 'Decimal'|trans }}</span>
+                                                <span class="uitype-tile-sub">DECIMAL(12,4)</span>
+                                            </div>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="tab-pane fade" id="pane-cat-datetime" role="tabpanel"
+                                 aria-labelledby="tab-cat-datetime">
+                                <div class="row g-2">
+                                    <div class="col-6">
+                                        <button type="button"
+                                                class="uitype-tile"
+                                                data-uitype="date_picker">
+                                            <div class="uitype-tile-icon-box">
+                                                <i class="bi bi-calendar-event fs-4 text-warning"
+                                                   aria-hidden="true"></i>
+                                            </div>
+                                            <div class="uitype-tile-body">
+                                                <span class="uitype-tile-title">{{ 'Date picker'|trans }}</span>
+                                                <span class="uitype-tile-sub">YYYY-MM-DD</span>
+                                            </div>
+                                        </button>
+                                    </div>
+                                    <div class="col-6">
+                                        <button type="button"
+                                                class="uitype-tile"
+                                                data-uitype="datetime_picker">
+                                            <div class="uitype-tile-icon-box">
+                                                <i class="bi bi-calendar2-week fs-4 text-warning"
+                                                   aria-hidden="true"></i>
+                                            </div>
+                                            <div class="uitype-tile-body">
+                                                <span class="uitype-tile-title">{{ 'Date and time'|trans }}</span>
+                                                <span class="uitype-tile-sub">DATETIME</span>
+                                            </div>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="tab-pane fade" id="pane-cat-selection" role="tabpanel"
+                                 aria-labelledby="tab-cat-selection">
+                                <div class="row g-2">
+                                    <div class="col-6">
+                                        <button type="button"
+                                                class="uitype-tile"
+                                                data-uitype="single_select">
+                                            <div class="uitype-tile-icon-box">
+                                                <i class="bi bi-ui-radios fs-4 text-info" aria-hidden="true"></i>
+                                            </div>
+                                            <div class="uitype-tile-body">
+                                                <span class="uitype-tile-title">{{ 'Picklist'|trans }}</span>
+                                                <span class="uitype-tile-sub">{{ 'Options picklist'|trans }}</span>
+                                            </div>
+                                        </button>
+                                    </div>
+                                    <div class="col-6">
+                                        <button type="button"
+                                                class="uitype-tile"
+                                                data-uitype="badge_status">
+                                            <div class="uitype-tile-icon-box">
+                                                <i class="bi bi-tag fs-4 text-info" aria-hidden="true"></i>
+                                            </div>
+                                            <div class="uitype-tile-body">
+                                                <span class="uitype-tile-title">{{ 'Colored status'|trans }}</span>
+                                                <span class="uitype-tile-sub">{{ 'Color badge'|trans }}</span>
+                                            </div>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="tab-pane fade" id="pane-cat-relational" role="tabpanel"
+                                 aria-labelledby="tab-cat-relational">
+                                <div class="row g-2">
+                                    <div class="col-6">
+                                        <button type="button"
+                                                class="uitype-tile"
+                                                data-uitype="relation_1m">
+                                            <div class="uitype-tile-icon-box">
+                                                <i class="bi bi-diagram-3 fs-4 text-danger" aria-hidden="true"></i>
+                                            </div>
+                                            <div class="uitype-tile-body">
+                                                <span class="uitype-tile-title">{{ 'Relation (1:M)'|trans }}</span>
+                                                <span class="uitype-tile-sub">{{ 'Foreign key FK'|trans }}</span>
+                                            </div>
+                                        </button>
+                                    </div>
+                                    <div class="col-6">
+                                        <button type="button"
+                                                class="uitype-tile"
+                                                data-uitype="user_reference">
+                                            <div class="uitype-tile-icon-box">
+                                                <i class="bi bi-person-badge fs-4 text-danger"
+                                                   aria-hidden="true"></i>
+                                            </div>
+                                            <div class="uitype-tile-body">
+                                                <span class="uitype-tile-title">{{ 'User / Owner'|trans }}</span>
+                                                <span class="uitype-tile-sub">{{ 'Users directory'|trans }}</span>
+                                            </div>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="tab-pane fade" id="pane-cat-boolean" role="tabpanel"
+                                 aria-labelledby="tab-cat-boolean">
+                                <div class="row g-2">
+                                    <div class="col-6">
+                                        <button type="button"
+                                                class="uitype-tile"
+                                                data-uitype="boolean_toggle">
+                                            <div class="uitype-tile-icon-box">
+                                                <i class="bi bi-toggle-on fs-4 text-success" aria-hidden="true"></i>
+                                            </div>
+                                            <div class="uitype-tile-body">
+                                                <span class="uitype-tile-title">{{ 'Yes/No toggle'|trans }}</span>
+                                                <span class="uitype-tile-sub">TINYINT(1)</span>
+                                            </div>
+                                        </button>
+                                    </div>
+                                    <div class="col-6">
+                                        <button type="button"
+                                                class="uitype-tile"
+                                                data-uitype="star_rating">
+                                            <div class="uitype-tile-icon-box">
+                                                <i class="bi bi-star-fill fs-4 text-warning" aria-hidden="true"></i>
+                                            </div>
+                                            <div class="uitype-tile-body">
+                                                <span class="uitype-tile-title">{{ 'Rating (1-5)'|trans }}</span>
+                                                <span class="uitype-tile-sub">{{ 'Stars'|trans }}</span>
+                                            </div>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>

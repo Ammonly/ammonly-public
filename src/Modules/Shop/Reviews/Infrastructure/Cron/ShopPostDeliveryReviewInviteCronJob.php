@@ -1,0 +1,141 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\Shop\Reviews\Infrastructure\Cron;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Cron\Domain\Contract\CronTaskInterface;
+use App\Core\Database\FallbackPdoResolver;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Mail\Application\Service\SystemMailSenderService;
+use App\Modules\Mail\Application\Service\SystemMailSenderServiceInterface;
+use App\Modules\Shop\Application\Service\ShopTransactionalMailerService;
+use App\Modules\Shop\Application\Service\StorefrontConfigService;
+use App\Modules\Shop\Infrastructure\Repository\SqlStorefrontLayoutRepository;
+use App\Shared\Infrastructure\Security\TrustedDomainService;
+use App\Shared\Utils\JsonArrayHelper;
+use DateTimeImmutable;
+use PDO;
+
+/**
+ * Scheduled CRON task (`shop_post_delivery_review_invite`) dispatching verified-buyer review invitations
+ * via `ShopTransactionalMailerService` (`SHOP_REVIEW_INVITATION`) using `#8` window settings and
+ * stamping `s_mod_orders_records.review_invited_at` idempotently.
+ */
+final readonly class ShopPostDeliveryReviewInviteCronJob implements CronTaskInterface
+{
+    private const string DATETIME_FORMAT = 'Y-m-d H:i:s';
+
+    public function __construct(
+        private ?PDO $pdo = null,
+        private ?SystemMailSenderServiceInterface $mailSender = null,
+        private string $storeBaseUrl = '',
+        private ?ShopTransactionalMailerService $transactionalMailer = null,
+    ) {
+    }
+
+    public function run(): string
+    {
+        $basePdo = $this->pdo ?? FallbackPdoResolver::resolveDefaultConnection();
+        $pdo = ($basePdo instanceof PDO && $this->pdo === null)
+            ? FallbackPdoResolver::resolveTierConnection(AppTier::Shop, $basePdo)
+            : $basePdo;
+        $ordCols = $pdo instanceof PDO ? SqlTableSchemaHelper::getTableColumns($pdo, 's_mod_orders_records') : [];
+        if (!$pdo instanceof PDO || $ordCols === [] || !isset($ordCols['review_invited_at'])) {
+            return 'ShopPostDeliveryReviewInvite: skipped (no Shop database schema).';
+        }
+
+        $wf = \App\Modules\Shop\Infrastructure\Repository\SqlShopWorkflowConfigReader::resolve(
+            $pdo,
+            403,
+            'SHOP_REVIEW_INVITATION'
+        );
+        if (!$wf['enabled']) {
+            return 'ShopPostDeliveryReviewInvite: skipped (workflow #403 inactive).';
+        }
+
+        $config = new StorefrontConfigService(new SqlStorefrontLayoutRepository($pdo));
+        $minDays = $wf['delay_days'] ?? $config->reviewInviteMinDays();
+        $maxDays = max($minDays, $config->reviewInviteMaxDays());
+        $batchLimit = $config->reviewInviteBatchLimit();
+        $dateCol = isset($ordCols['delivered_at']) ? 'COALESCE(`delivered_at`, `updated_at`)' : '`updated_at`';
+        $cutoffMin = (new DateTimeImmutable(sprintf('-%d days', $maxDays)))->format(self::DATETIME_FORMAT);
+        $cutoffMax = (new DateTimeImmutable(sprintf('-%d days', $minDays)))->format(self::DATETIME_FORMAT);
+
+        $stmt = $pdo->prepare(
+            'SELECT `id`, `order_number`, `shipping_address` FROM `s_mod_orders_records` '
+            . "WHERE `status` = 'delivered' AND `review_invited_at` IS NULL "
+            . "AND {$dateCol} BETWEEN :cmin AND :cmax AND `special_access` = 1 "
+            . 'ORDER BY `id` ASC LIMIT :lim'
+        );
+        $stmt->bindValue(':cmin', $cutoffMin);
+        $stmt->bindValue(':cmax', $cutoffMax);
+        $stmt->bindValue(':lim', max(1, $batchLimit), PDO::PARAM_INT);
+        $stmt->execute();
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $sender = $this->mailSender ?? new SystemMailSenderService($pdo, tablePrefix: 's_');
+        $mailer = $this->transactionalMailer ?? new ShopTransactionalMailerService($pdo, $sender, null, $config);
+        $claimStmt = $pdo->prepare(
+            'UPDATE `s_mod_orders_records` SET `review_invited_at` = :inv '
+            . 'WHERE `id` = :id AND `review_invited_at` IS NULL'
+        );
+        $releaseStmt = $pdo->prepare(
+            'UPDATE `s_mod_orders_records` SET `review_invited_at` = NULL WHERE `id` = :id'
+        );
+        $baseUrl = $this->resolveCanonicalBaseUrl();
+        $sent = 0;
+
+        foreach ($rows as $row) {
+            $orderId = (int) $row['id'];
+            $now = (new DateTimeImmutable())->format(self::DATETIME_FORMAT);
+            $addr = JsonArrayHelper::decode((string) ($row['shipping_address'] ?? '{}'));
+            $email = trim((string) ($addr['email'] ?? ''));
+            if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                $claimStmt->execute([':inv' => '1970-01-01 00:00:01', ':id' => $orderId]);
+                continue;
+            }
+            $claimStmt->execute([':inv' => $now, ':id' => $orderId]);
+            if ($claimStmt->rowCount() !== 1) {
+                continue;
+            }
+
+            $name = trim((string) ($addr['first_name'] ?? ($addr['name'] ?? '')));
+            $locale = trim((string) ($addr['locale'] ?? ($addr['language_code'] ?? $config->defaultLocale())));
+            $orderNo = (string) $row['order_number'];
+            $reviewUrl = $baseUrl . '/shop/account/orders';
+
+            $dispatched = $mailer->sendTemplate(
+                $wf['template_code'],
+                $email,
+                $name,
+                ['order_number' => $orderNo, 'review_url' => $reviewUrl],
+                $locale
+            );
+            if ($dispatched) {
+                $sent++;
+            } else {
+                $releaseStmt->execute([':id' => $orderId]);
+            }
+        }
+
+        return sprintf('ShopPostDeliveryReviewInvite: dispatched %d invitation(s).', $sent);
+    }
+
+    private function resolveCanonicalBaseUrl(): string
+    {
+        $configured = rtrim(trim($this->storeBaseUrl), '/');
+        if ($configured !== '') {
+            return $configured;
+        }
+        $allowed = (new TrustedDomainService())->getAllowedDomains();
+        $host = isset($allowed[0]) && trim($allowed[0]) !== '' ? strtolower(trim($allowed[0])) : 'localhost';
+
+        return 'https://' . $host;
+    }
+}

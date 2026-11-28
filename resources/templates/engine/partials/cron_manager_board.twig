@@ -1,0 +1,193 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/cron_manager_board.twig
+  @description Full-width 12/12 Configuration & Telemetry board for module `automation_cron` (`#7`).
+               Provides task selector, schedule badge, range/chart switcher, 4 KPI cards,
+               ECharts execution telemetry chart, and recent execution logs table.
+  @var ModuleMetadata module Current module metadata.
+#}
+{% set current_base = base_path|default('') %}
+{% set contextual_route = module.routeUrl|default('/automation/cron') %}
+{% if current_base and not (contextual_route starts with current_base) %}
+    {% set route_suffix = contextual_route starts with '/' ? contextual_route : ('/' ~ contextual_route) %}
+    {% set contextual_route = current_base ~ route_suffix %}
+{% endif %}
+<article id="view-tree-container-{{ module.name|e('html_attr') }}"
+         class="card shadow-sm border border-secondary-subtle engine-view-tree-card mb-3 {{
+             module.defaultView != 'tree' ? 'd-none' : '' }}"
+         data-module-name="{{ module.name|e('html_attr') }}"
+         data-route-url="{{ contextual_route|e('html_attr') }}"
+         aria-label="{{ 'cron_manager'|trans('app')|default('CRON Telemetry & Configuration') }}">
+
+    {# 1. Unified Configuration Header Toolbar #}
+    <header class="card-header bg-body-tertiary py-2 px-3 border-bottom d-flex align-items-center
+                   justify-content-between flex-wrap gap-2 engine-tree-toolbar">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <div class="d-flex align-items-center gap-2 me-1">
+                <label for="cron-manager-select"
+                       class="small fw-semibold text-secondary mb-0 text-nowrap">
+                    <i class="bi bi-clock-history text-primary me-1" aria-hidden="true"></i>
+                    {{ 'cron_job'|trans('app')|default('Task:') }}
+                </label>
+                <select id="cron-manager-select"
+                        class="form-select form-select-sm w-auto fw-medium shadow-none config-board-select"
+                        aria-label="{{ 'select_cron_job'|trans('app')|default('Select CRON task') }}">
+                    <option value="" disabled selected>
+                        {{ 'loading'|trans('app')|default('Loading tasks...') }}
+                    </option>
+                </select>
+                <span id="cron-manager-status-badge"
+                      class="badge bg-success-lt text-success d-none"></span>
+                <code id="cron-manager-expr-badge"
+                      class="badge bg-secondary-subtle text-secondary-emphasis border font-monospace d-none"></code>
+            </div>
+
+            <div class="vr mx-1 d-none d-lg-block"></div>
+
+            {# Time Range & Chart Type Controls #}
+            <div class="d-flex align-items-center gap-2">
+                <select id="cron-manager-range"
+                        class="form-select form-select-sm w-auto shadow-none"
+                        aria-label="{{ 'time_range'|trans('app')|default('Time range') }}">
+                    <option value="1h">{{ 'Last 1 hour'|trans }}</option>
+                    <option value="6h">{{ 'Last 6 hours'|trans }}</option>
+                    <option value="12h">{{ 'Last 12 hours'|trans }}</option>
+                    <option value="24h" selected>{{ 'Last 24 hours'|trans }}</option>
+                    <option value="7d">{{ 'Last 7 days'|trans }}</option>
+                    <option value="30d">{{ 'Last 30 days'|trans }}</option>
+                    <option value="all">{{ 'Full history'|trans }}</option>
+                </select>
+
+                <select id="cron-manager-chart-type"
+                        class="form-select form-select-sm w-auto shadow-none"
+                        aria-label="{{ 'chart_type'|trans('app')|default('Chart type') }}">
+                    <option value="bar" selected>{{ 'Bar chart'|trans }}</option>
+                    <option value="stacked_bar">{{ 'Stacked bar'|trans }}</option>
+                    <option value="line">{{ 'Line chart'|trans }}</option>
+                    <option value="area">{{ 'Area chart'|trans }}</option>
+                </select>
+            </div>
+        </div>
+
+        {# Header Actions #}
+        <div class="d-flex align-items-center gap-1">
+            <a href="{{ contextual_route|e('html_attr') }}"
+               id="btn-cron-open-record"
+               class="btn btn-sm btn-outline-primary d-none align-items-center gap-1 shadow-none"
+               title="{{ 'details'|trans('action')|default('Details') }}"
+               aria-label="{{ 'details'|trans('action')|default('Details') }}">
+                <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                <span class="d-none d-xl-inline">{{ 'details'|trans('action')|default('Details') }}</span>
+            </a>
+            <button type="button"
+                    id="btn-cron-refresh"
+                    class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1 shadow-none"
+                    title="{{ 'refresh'|trans('action')|default('Refresh') }}"
+                    aria-label="{{ 'refresh'|trans('action')|default('Refresh') }}">
+                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+            </button>
+        </div>
+    </header>
+
+    {# 2. Telemetry Body #}
+    <div class="card-body p-3 position-relative" id="cron-manager-workspace">
+        <div id="cron-loading-spinner" class="text-center py-5 d-none" role="status" aria-live="polite">
+            <div class="spinner-border text-primary mb-2" role="status">
+                <span class="visually-hidden">{{ 'loading'|trans('app')|default('Loading...') }}</span>
+            </div>
+        </div>
+
+        {# 4 KPI Summary Cards #}
+        <div class="config-board-kpi-grid mb-3">
+            <div class="card card-sm border-secondary-subtle shadow-none">
+                <div class="card-body py-2 px-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="text-secondary small text-uppercase fw-semibold">{{ 'Executions'|trans }}</div>
+                        <div class="fs-2 fw-bold text-body" id="cron-kpi-total">0</div>
+                    </div>
+                    <span class="avatar avatar-sm bg-primary-subtle text-primary-emphasis rounded">
+                        <i class="bi bi-play-circle" aria-hidden="true"></i>
+                    </span>
+                </div>
+            </div>
+            <div class="card card-sm border-secondary-subtle shadow-none">
+                <div class="card-body py-2 px-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="text-secondary small text-uppercase fw-semibold">{{ 'Successful'|trans }}</div>
+                        <div class="fs-2 fw-bold text-success" id="cron-kpi-success">0</div>
+                    </div>
+                    <span class="avatar avatar-sm bg-success-subtle text-success-emphasis rounded">
+                        <i class="bi bi-check2-circle" aria-hidden="true"></i>
+                    </span>
+                </div>
+            </div>
+            <div class="card card-sm border-secondary-subtle shadow-none">
+                <div class="card-body py-2 px-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="text-secondary small text-uppercase fw-semibold">{{ 'Failures'|trans }}</div>
+                        <div class="fs-2 fw-bold text-danger" id="cron-kpi-fail">0</div>
+                    </div>
+                    <span class="avatar avatar-sm bg-danger-subtle text-danger-emphasis rounded">
+                        <i class="bi bi-exclamation-octagon" aria-hidden="true"></i>
+                    </span>
+                </div>
+            </div>
+            <div class="card card-sm border-secondary-subtle shadow-none">
+                <div class="card-body py-2 px-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="text-secondary small text-uppercase fw-semibold">{{ 'Avg. Duration'|trans }}</div>
+                        <div class="fs-2 fw-bold text-azure" id="cron-kpi-duration">0 ms</div>
+                    </div>
+                    <span class="avatar avatar-sm bg-azure-lt text-azure rounded">
+                        <i class="bi bi-stopwatch" aria-hidden="true"></i>
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        {# ECharts Activity Canvas #}
+        <div class="card border-secondary-subtle shadow-none mb-3">
+            <div class="card-header bg-body-tertiary py-2 px-3 d-flex align-items-center justify-content-between">
+                <span class="small fw-semibold text-secondary">
+                    <i class="bi bi-bar-chart-line text-primary me-1" aria-hidden="true"></i>
+                    {{ 'Execution Activity Telemetry'|trans }}
+                </span>
+                <span class="badge bg-secondary-subtle text-secondary-emphasis border" id="cron-range-badge">24h</span>
+            </div>
+            <div class="card-body p-2">
+                <div id="cron-manager-echarts" class="cron-manager-chart-stage"></div>
+            </div>
+        </div>
+
+        {# Recent Execution Logs Table #}
+        <div class="card border-secondary-subtle shadow-none mb-0">
+            <div class="card-header bg-body-tertiary py-2 px-3">
+                <span class="small fw-semibold text-secondary">
+                    <i class="bi bi-journal-code text-primary me-1" aria-hidden="true"></i>
+                    {{ 'Recent Execution Logs'|trans }}
+                </span>
+            </div>
+            <div class="table-responsive m-0">
+                <table class="table table-vcenter table-hover card-table mb-0" id="cron-logs-table">
+                    <thead>
+                        <tr class="text-secondary small text-uppercase bg-body-tertiary">
+                            <th scope="col" class="py-2 ps-3">{{ 'Started At'|trans }}</th>
+                            <th scope="col" class="py-2">{{ 'Finished At'|trans }}</th>
+                            <th scope="col" class="py-2 text-end">{{ 'Duration'|trans }}</th>
+                            <th scope="col" class="py-2 text-center">{{ 'Status'|trans }}</th>
+                            <th scope="col" class="py-2 pe-3">{{ 'Output / Message'|trans }}</th>
+                        </tr>
+                    </thead>
+                    <tbody id="cron-logs-tbody">
+                        <tr>
+                            <td colspan="5" class="text-center py-4 text-secondary">
+                                {{ 'Select a CRON task to inspect execution logs.'|trans }}
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</article>

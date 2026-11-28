@@ -1,0 +1,187 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/catalog_b2b_table.twig
+  @description High-density B2B wholesale product catalog table view template (shop_catalog_b2b_table).
+               Preserves F0 empty default quantities & bulk add while unifying onto Design System v2.
+#}
+{% extends "shop/layout.twig" %}
+{% import 'shop/macros/ui.twig' as ui %}
+
+{% set shop_base = base_path|default('/shop') %}
+{% set catHeading = page_title|default('B2B Wholesale Catalog') %}
+
+{% block title %}{{ catHeading|e('html') }}{% endblock %}
+
+{% block content %}
+<div class="container-xl py-3 py-md-4">
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb mb-0">
+            <li class="breadcrumb-item">
+                <a href="{{ shop_base|e('html_attr') }}">{{ 'breadcrumb_store'|trans('shop')|default('Store') }}</a>
+            </li>
+            <li class="breadcrumb-item active" aria-current="page">
+                {{ current_category.categoryName|default(catHeading)|e('html') }}
+            </li>
+        </ol>
+    </nav>
+
+    <header class="shop-catalog-hero mb-4">
+        <div class="shop-catalog-hero__main">
+            {{ ui.badge('featured', 'b2b_matrix_title'|trans('shop')|default('B2B Order Matrix'), {'icon': 'table'}) }}
+            <h1 class="shop-catalog-hero__title mt-2">
+                {{ current_category.categoryName|default(catHeading)|e('html') }}
+            </h1>
+            <p class="shop-catalog-hero__desc">
+                {{ 'b2b_matrix_desc'|trans('shop')|default(
+                    'High-density wholesale specification & instant multi-SKU ordering table.'
+                ) }}
+            </p>
+        </div>
+    </header>
+
+    <div id="catalog-workspace" class="row g-4">
+        <aside class="col-12 col-lg-3">
+            {% include 'shop/partials/_catalog_filters.twig' %}
+        </aside>
+        <section class="col-12 col-lg-9 position-relative" id="catalog-products-container">
+            {% include 'shop/partials/_catalog_toolbar.twig' %}
+            {% include 'shop/partials/_catalog_skeleton.twig' %}
+
+            <div class="shop-card overflow-hidden" data-b2b-matrix-root="1">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 px-4 py-3 border-bottom">
+                    <div class="small shop-text-secondary">
+                        <i class="bi bi-boxes me-1" aria-hidden="true"></i>
+                        <span>{{ 'b2b_matrix_hint'|trans('shop')|default(
+                            'Enter quantities across multiple SKUs and add selected rows in one click.'
+                        ) }}</span>
+                    </div>
+                    {{ ui.button('b2b_bulk_add_btn'|trans('shop')|default('Add Entered Quantities to Cart'), {
+                        'variant': 'primary', 'size': 'sm', 'icon': 'cart-check',
+                        'attrs': {'data-b2b-bulk-add-btn': '1'}
+                    }) }}
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 shop-b2b-matrix-table">
+                        <thead>
+                            <tr>
+                                <th scope="col" class="ps-4">
+                                    {{ 'compare_sku_column'|trans('shop')|default('SKU') }}
+                                </th>
+                                <th scope="col">{{ 'th_product'|trans('shop')|default('Product') }}</th>
+                                <th scope="col" class="text-end">
+                                    {{ 'b2b_net_col'|trans('shop')|default('Net Price') }}
+                                </th>
+                                <th scope="col" class="text-end">
+                                    {{ 'th_unit_gross'|trans('shop')|default('Gross Price') }}
+                                </th>
+                                <th scope="col" class="text-center">
+                                    {{ 'b2b_stock_col'|trans('shop')|default('Availability') }}
+                                </th>
+                                <th scope="col" class="text-end pe-4">
+                                    {{ 'b2b_quick_order_col'|trans('shop')|default('Quick Add') }}
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for product in products|default([]) %}
+                                {% set b_curr = product.currency|default(base_currency|default('')) %}
+                                {% set b_placeholder = '/assets/images/shop/placeholder-product.webp' %}
+                                {% set b_raw_img = product.thumbnailUrl|default(product.primaryImageUrl|default('')) %}
+                                {% set b_src = (b_raw_img ?: b_placeholder)|safe_storefront_url(b_placeholder) %}
+                                {% set b_url = shop_base ~ '/p/' ~ (product.slug|e('url')) %}
+                                {% set b_net_fmt = b_curr != ''
+                                    ? (product.salesPriceNet|default(0))|user_currency(b_curr)
+                                    : (product.salesPriceNet|default(0))|user_number(2) %}
+                                {% set b_gross_fmt = b_curr != ''
+                                    ? (product.salesPriceGross|default(0))|user_currency(b_curr)
+                                    : (product.salesPriceGross|default(0))|user_number(2) %}
+                                <tr>
+                                    <td class="ps-4 small shop-text-muted tabular-nums">
+                                        {{ product.sku|default('SKU-' ~ product.id)|e('html') }}
+                                    </td>
+                                    <td>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <img src="{{ b_src|e('html_attr') }}"
+                                                 alt="{{ product.productName|default(product.name)|e('html_attr') }}"
+                                                 width="40" height="40" loading="lazy"
+                                                 class="shop-b2b-thumb flex-shrink-0">
+                                            <a href="{{ b_url|e('html_attr') }}"
+                                               class="fw-semibold shop-pcard__title-link">
+                                                {{ product.productName|default(product.name)|e('html') }}
+                                            </a>
+                                        </div>
+                                    </td>
+                                    <td class="text-end tabular-nums shop-text-muted"
+                                        data-price-net-sub="{{ product.salesPriceNet|default(0) }}"
+                                        data-price-gross-sub="{{ product.salesPriceGross|default(0) }}">
+                                        {{- b_net_fmt -}}
+                                    </td>
+                                    <td class="text-end tabular-nums fw-bold shop-text-heading"
+                                        data-price-gross="{{ product.salesPriceGross|default(0) }}"
+                                        data-price-net="{{ product.salesPriceNet|default(0) }}">
+                                        {{- b_gross_fmt -}}
+                                    </td>
+                                    <td class="text-center">
+                                        {% set av_lbl = 'available_label'|trans('shop')|default('Available') %}
+                                        {% set unav_lbl = 'unavailable_label'|trans('shop')|default('Unavailable') %}
+                                        {% if product.isAvailableForSale is defined and product.isAvailableForSale() %}
+                                            {{ ui.badge('neutral', av_lbl) }}
+                                        {% else %}
+                                            {{ ui.badge('low-stock', unav_lbl) }}
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-end pe-4">
+                                        <div class="d-inline-flex align-items-center gap-1">
+                                            {% if product.id is defined
+                                                and product.isAvailableForSale is defined
+                                                and product.isAvailableForSale()
+                                                and not product.hasVariants|default(false) %}
+                                                {% set qty_ph = 'b2b_qty_placeholder'|trans('shop')|default('0') %}
+                                                {% set qty_aria = 'th_quantity'|trans('shop')|default('Qty') %}
+                                                {% set add_lbl = 'add_to_cart'|trans('shop')|default('Add to cart') %}
+                                                <form action="{{ shop_base|e('html_attr') }}/cart/add" method="POST"
+                                                      hx-post="{{ shop_base|e('html_attr') }}/cart/add" hx-swap="none"
+                                                      class="d-inline-flex align-items-center gap-1 m-0"
+                                                      data-b2b-matrix-row="{{ product.id }}">
+                                                    {{ csrf_field() }}
+                                                    <input type="hidden" name="product_id" value="{{ product.id }}">
+                                                    <input type="number" name="quantity" value="" min="0" max="999"
+                                                           placeholder="{{ qty_ph|e('html_attr') }}"
+                                                           data-b2b-bulk-qty="{{ product.id }}"
+                                                           class="form-control form-control-sm shop-input
+                                                                  shop-b2b-qty-input tabular-nums"
+                                                           aria-label="{{ qty_aria|e('html_attr') }}">
+                                                    {{ ui.icon_button('cart-plus', add_lbl, {
+                                                        'type': 'submit', 'variant': 'primary', 'size': 'sm'
+                                                    }) }}
+                                                </form>
+                                            {% endif %}
+                                            {% set det_lbl = 'details'|trans('shop')|default('Details') %}
+                                            {{ ui.icon_button('arrow-right', det_lbl, {
+                                                'variant': 'ghost', 'size': 'sm', 'href': b_url
+                                            }) }}
+                                        </div>
+                                    </td>
+                                </tr>
+                            {% else %}
+                                <tr>
+                                    <td colspan="6" class="text-center py-5 shop-text-muted">
+                                        {{ 'no_products_found'|trans('shop')
+                                            |default('No products found matching criteria') }}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            {% include 'shop/partials/_catalog_pagination.twig' %}
+        </section>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script {{ csp_script_attr() }} src="{{ asset('/assets/js/shop-catalog-v2.js') }}" defer></script>
+{% endblock %}

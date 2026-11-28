@@ -1,0 +1,257 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/settings_modal_security_sieve.twig
+  @description Corporate S/MIME X.509 certificate configuration and ManageSieve Filters & Vacation tabs.
+#}
+
+{# 5. S/MIME Cryptography Tab #}
+<div class="tab-pane fade"
+     id="content-settings-smime"
+     role="tabpanel"
+     aria-labelledby="tab-settings-smime">
+    <p class="text-body-secondary small mb-3">
+        {{ 'Configure personal X.509 certificate and private key for S/MIME signing and decryption:'|trans }}
+    </p>
+    <div class="mb-3">
+        <label for="settings-smime-cert" class="form-label">{{ 'Public X.509 Certificate (PEM)'|trans }}</label>
+        <textarea id="settings-smime-cert"
+                  class="form-control font-monospace extra-small"
+                  name="smime_cert_pem"
+                  rows="4"
+                  placeholder="-----BEGIN CERTIFICATE-----">{{ mailbox.smimeCertPem|default('')|e('html') }}</textarea>
+    </div>
+    <div class="row g-2 mb-3">
+        <div class="col-sm-7">
+            <label for="settings-smime-key" class="form-label">
+                {{ 'Private Key (PEM — encrypted with AES-256-GCM)'|trans }}
+            </label>
+            <textarea id="settings-smime-key"
+                      class="form-control font-monospace extra-small"
+                      name="smime_private_key"
+                      rows="3"
+                      placeholder="{{ mailbox.smimePrivateKeyEncrypted
+                          ? ('Stored securely — paste new key to replace'|trans)
+                          : ('Paste PKCS#8 PEM key'|trans) }}"></textarea>
+        </div>
+        <div class="col-sm-5">
+            <label for="settings-smime-pass" class="form-label">{{ 'Key Passphrase (optional)'|trans }}</label>
+            <input type="password"
+                   id="settings-smime-pass"
+                   class="form-control form-control-sm"
+                   name="smime_passphrase"
+                   autocomplete="new-password"
+                   placeholder="{{ 'Optional private key passphrase'|trans }}">
+            <div class="form-check form-switch mt-3">
+                <input class="form-check-input"
+                       type="checkbox"
+                       role="switch"
+                       id="settings-smime-sign-default"
+                       name="smime_sign_default"
+                       value="1"
+                       {{ mailbox.smimeSignDefault ? 'checked' : '' }}>
+                <label class="form-check-label small" for="settings-smime-sign-default">
+                    {{ 'Sign outgoing messages by default'|trans }}
+                </label>
+            </div>
+        </div>
+    </div>
+    <hr class="my-2">
+    <div class="small fw-semibold mb-1.5">
+        {{ 'Import Recipient Public X.509 Certificate (for S/MIME Encryption)'|trans }}
+    </div>
+    <div class="row g-2">
+        <div class="col-sm-5">
+            <input type="email"
+                   class="form-control form-control-sm extra-small"
+                   name="smime_recipient_email"
+                   aria-label="{{ 'Recipient email (optional override)'|trans }}"
+                   placeholder="{{ 'recipient@example.com (optional)'|trans }}">
+        </div>
+        <div class="col-sm-7">
+            <textarea class="form-control font-monospace extra-small"
+                      name="smime_recipient_cert_pem"
+                      rows="2"
+                      aria-label="{{ 'Recipient X.509 Certificate (PEM)'|trans }}"
+                      placeholder="{{ 'Paste recipient public X.509 PEM certificate...'|trans }}"></textarea>
+        </div>
+    </div>
+</div>
+
+{# 6. ManageSieve Filters & Vacation Tab #}
+{% if sieve_enabled|default(false) %}
+    {% set vac = sieve_vacation|default({enabled: false, days: 7, subject: '', body: ''}) %}
+    {% set rules = sieve_rules|default([]) %}
+    <div class="tab-pane fade"
+         id="content-settings-sieve"
+         role="tabpanel"
+         aria-labelledby="tab-settings-sieve">
+        <div id="webmail-sieve-status" class="mb-2"></div>
+        <div class="card border shadow-none bg-body-tertiary mb-3">
+            <div class="card-body p-2.5">
+                <div class="form-check form-switch mb-2">
+                    <input class="form-check-input"
+                           type="checkbox"
+                           role="switch"
+                           id="sieve-vacation-enabled"
+                           name="vacation_enabled"
+                           value="1"
+                           {{ vac.enabled ? 'checked' : '' }}>
+                    <label class="form-check-label fw-semibold small" for="sieve-vacation-enabled">
+                        <i class="bi bi-airplane text-primary me-1" aria-hidden="true"></i>
+                        {{ 'Enable Out-of-Office Auto-Reply (Sieve Vacation)'|trans }}
+                    </label>
+                </div>
+                <div class="row g-2 mb-2">
+                    <div class="col-sm-8">
+                        <input type="text"
+                               class="form-control form-control-sm"
+                               name="vacation_subject"
+                               value="{{ vac.subject|default('')|e('html_attr') }}"
+                               aria-label="{{ 'Auto-reply subject'|trans }}"
+                               placeholder="{{ 'Out of Office'|trans }}">
+                    </div>
+                    <div class="col-sm-4">
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text extra-small">{{ 'Every (days)'|trans }}</span>
+                            <input type="number"
+                                   class="form-control form-control-sm"
+                                   name="vacation_days"
+                                   min="1"
+                                   max="90"
+                                   aria-label="{{ 'Reply interval in days'|trans }}"
+                                   value="{{ vac.days|default(7) }}">
+                        </div>
+                    </div>
+                </div>
+                <textarea class="form-control form-control-sm"
+                          name="vacation_body"
+                          rows="2"
+                          aria-label="{{ 'Out-of-Office message'|trans }}"
+                          placeholder="{{ 'Thank you for your email. I am currently out of office...'|trans }}">{{
+                    vac.body|default('')|e('html')
+                }}</textarea>
+            </div>
+        </div>
+
+        <div class="d-flex align-items-center justify-content-between mb-1.5">
+            <span class="small fw-semibold">{{ 'Server-side Mail Filter Rules (RFC 5228)'|trans }}</span>
+            <button type="button"
+                    class="btn btn-sm btn-link p-0 extra-small text-decoration-none"
+                    data-action="add-sieve-rule">
+                + {{ 'Add rule'|trans }}
+            </button>
+        </div>
+
+        <datalist id="sieve-folders-datalist">
+            {% for f in folders|default([]) %}
+                <option value="{{ f.path|e('html_attr') }}">{{ f.name|e('html') }}</option>
+            {% endfor %}
+        </datalist>
+
+        {% set effectiveRules = rules is not empty ? rules : [{
+            name: 'Rule #1',
+            header: 'Subject',
+            operator: 'contains',
+            value: '',
+            action: 'fileinto',
+            target: ''
+        }] %}
+        <div id="webmail-sieve-rules-container">
+            {% for rule in effectiveRules %}
+                <div class="row g-1 align-items-center mb-1.5 js-sieve-rule-row">
+                    <input type="hidden" name="rule_name[]" value="{{ rule.name|e('html_attr') }}">
+                    <div class="col-sm-3">
+                        <select class="form-select form-select-sm extra-small"
+                                name="rule_header[]"
+                                aria-label="{{ 'Filter header'|trans }}">
+                            {% for h in ['Subject', 'From', 'To', 'Cc', 'X-Spam-Flag', 'List-Id'] %}
+                                <option value="{{ h }}" {{ rule.header == h ? 'selected' : '' }}>{{ h }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-sm-2">
+                        <select class="form-select form-select-sm extra-small"
+                                name="rule_operator[]"
+                                aria-label="{{ 'Match condition'|trans }}">
+                            <option value="contains" {{ rule.operator == 'contains' ? 'selected' : '' }}>
+                                {{ 'contains'|trans }}
+                            </option>
+                            <option value="is" {{ rule.operator == 'is' ? 'selected' : '' }}>
+                                {{ 'equals'|trans }}
+                            </option>
+                        </select>
+                    </div>
+                    <div class="col-sm-3">
+                        <input type="text"
+                               class="form-control form-control-sm extra-small"
+                               name="rule_value[]"
+                               value="{{ rule.value|e('html_attr') }}"
+                               aria-label="{{ 'Match text'|trans }}"
+                               placeholder="{{ 'Match text...'|trans }}">
+                    </div>
+                    <div class="col-sm-2">
+                        <select class="form-select form-select-sm extra-small"
+                                name="rule_action[]"
+                                aria-label="{{ 'Filter action'|trans }}">
+                            <option value="fileinto" {{ rule.action == 'fileinto' ? 'selected' : '' }}>
+                                {{ 'Move to'|trans }}
+                            </option>
+                            <option value="redirect" {{ rule.action == 'redirect' ? 'selected' : '' }}>
+                                {{ 'Forward'|trans }}
+                            </option>
+                            <option value="discard" {{ rule.action == 'discard' ? 'selected' : '' }}>
+                                {{ 'Discard'|trans }}
+                            </option>
+                        </select>
+                    </div>
+                    <div class="col-sm-2 d-flex align-items-center gap-1">
+                        <input type="text"
+                               class="form-control form-control-sm extra-small"
+                               name="rule_target[]"
+                               list="sieve-folders-datalist"
+                               value="{{ rule.target|e('html_attr') }}"
+                               aria-label="{{ 'Target folder or email'|trans }}"
+                               placeholder="Archive">
+                        <button type="button"
+                                class="btn btn-icon btn-sm btn-ghost-danger p-0 px-1"
+                                data-action="remove-sieve-rule"
+                                aria-label="{{ 'Remove rule'|trans }}"
+                                title="{{ 'Remove rule'|trans }}">
+                            <i class="bi bi-x-lg" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+
+        {% if sieve_has_foreign_active|default(false) %}
+            <div class="alert alert-warning py-1.5 px-2.5 mt-2 mb-0 extra-small">
+                <div class="form-check m-0">
+                    <input class="form-check-input"
+                           type="checkbox"
+                           id="sieve-force-overwrite"
+                           name="force_overwrite_sieve"
+                           value="1">
+                    <label class="form-check-label" for="sieve-force-overwrite">
+                        {{ 'Replace active external Sieve script on server with Ammonly rules'|trans }}
+                    </label>
+                </div>
+            </div>
+        {% endif %}
+
+        <div class="d-flex justify-content-end mt-2">
+            {% set sieveInclude = "#content-settings-sieve, #webmail-settings-form input[name='mailbox_id'], "
+                ~ "#webmail-settings-form input[name='_csrf']" %}
+            <button type="button"
+                    class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1"
+                    hx-post="{{ base_path|default('') }}/htmx/mail/settings/sieve-save"
+                    hx-include="{{ sieveInclude }}"
+                    hx-target="#webmail-sieve-status"
+                    hx-swap="innerHTML">
+                <i class="bi bi-cloud-upload" aria-hidden="true"></i>
+                <span>{{ 'Synchronize Sieve Filters & Vacation'|trans }}</span>
+            </button>
+        </div>
+    </div>
+{% endif %}

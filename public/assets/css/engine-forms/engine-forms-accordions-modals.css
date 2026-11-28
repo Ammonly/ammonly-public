@@ -1,0 +1,369 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file engine-forms-accordions-modals.css
+ * @description Section accordion layout and modal enhancements.
+ * @module EngineStyles/Forms
+ */
+
+/* ==========================================================================
+   Record Form Section Accordion (Collapsible Section Cards Layout)
+   ========================================================================== */
+
+.engine-section-accordion {
+    width: 100%;
+}
+
+.engine-section-accordion__item {
+    border-radius: 6px;
+    margin-bottom: 0.375rem;
+    overflow: hidden;
+    transition: all 0.2s ease-in-out;
+}
+
+.engine-section-accordion__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 0.3rem 0.75rem;
+    min-height: 30px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    text-align: left;
+    background-color: var(--tblr-bg-surface-secondary, #f8fafc);
+    color: var(--tblr-body-color, #1e293b);
+    border: 1px solid var(--tblr-border-color, #e2e8f0);
+    border-radius: 6px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+    transition: background-color 0.15s ease-in-out,
+                border-color 0.15s ease-in-out,
+                border-radius 0.2s ease-in-out;
+    cursor: pointer;
+}
+
+.engine-section-accordion__header:not(.collapsed) {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+    border-bottom-color: var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.08));
+    background-color: var(--tblr-bg-surface-tertiary, #f1f5f9);
+}
+
+.engine-section-accordion__header:hover {
+    background-color: var(--tblr-primary-bg-subtle, #f0f7ff);
+    border-color: var(--tblr-primary-border-subtle, #93c5fd);
+    color: var(--tblr-primary);
+}
+
+.engine-section-accordion__header:focus-visible {
+    outline: 2px solid var(--tblr-primary);
+    outline-offset: 2px;
+}
+
+.engine-section-accordion__title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    color: inherit;
+    font-size: 0.8125rem;
+    font-weight: 600;
+}
+
+.engine-section-accordion__icon {
+    font-size: 0.95rem;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.engine-section-accordion__chevron {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.8rem;
+    line-height: 1;
+    color: var(--tblr-secondary, #64748b);
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), color 0.15s ease-in-out;
+}
+
+.engine-section-accordion__header:not(.collapsed) .engine-section-accordion__chevron {
+    transform: rotate(90deg);
+    color: var(--tblr-primary);
+}
+
+.engine-section-accordion__collapse {
+    interpolate-size: allow-keywords;
+    transition: height 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+textarea.form-control,
+.comment-composer-textarea {
+    field-sizing: content;
+    min-height: 3.25rem;
+    max-height: 15rem;
+}
+
+.engine-section-accordion__body {
+    padding: 0.45rem 0.55rem;
+    background-color: var(--tblr-card-bg, #ffffff);
+    border: 1px solid var(--tblr-border-color, #e2e8f0);
+    border-top: none;
+    border-bottom-left-radius: 6px;
+    border-bottom-right-radius: 6px;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.02);
+}
+
+[data-bs-theme="dark"] .engine-section-accordion__header {
+    background-color: #1e293b;
+    border-color: rgba(255, 255, 255, 0.12);
+    color: #f1f5f9;
+    box-shadow: none;
+}
+
+[data-bs-theme="dark"] .engine-section-accordion__header:not(.collapsed) {
+    background-color: #243044;
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-bs-theme="dark"] .engine-section-accordion__header:hover {
+    background-color: #1e3a8a;
+    border-color: var(--tblr-primary);
+    color: #93c5fd;
+}
+
+[data-bs-theme="dark"] .engine-section-accordion__header:focus-visible {
+    outline-color: #60a5fa;
+}
+
+[data-bs-theme="dark"] .engine-section-accordion__body {
+    background-color: #0f172a;
+    border-color: rgba(255, 255, 255, 0.12);
+    box-shadow: none;
+}
+
+[data-bs-theme="dark"] .engine-section-accordion__chevron {
+    color: #94a3b8;
+}
+
+[data-bs-theme="dark"] .engine-section-accordion__header:not(.collapsed) .engine-section-accordion__chevron {
+    color: #60a5fa;
+}
+
+/* ==========================================================================
+   Engine Universal Modal Enhanced Contrast, Elevation & Scrollbar Styling
+   ========================================================================== */
+
+.engine-modal-content {
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+.modal.ammonly-modal-stacked {
+    z-index: 1065;
+}
+
+.modal-backdrop.ammonly-backdrop-stacked {
+    z-index: 1060;
+}
+
+@media (min-width: 1400px) {
+    .modal-xxl {
+        --tblr-modal-width: 1400px;
+        --bs-modal-width: 1400px;
+    }
+}
+
+/* Optical QR SVG quiet-zone pad preserving scannability in dark & WCAG themes */
+.am-qr-pad {
+    background-color: #ffffff;
+    color: #000000;
+}
+
+[data-bs-theme="dark"] .engine-modal-content,
+[data-bs-theme="dark"] .modal-content {
+    background-color: var(--tblr-card-bg, #1e293b);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: 0 25px 60px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+[data-bs-theme="dark"] .modal-header,
+[data-bs-theme="dark"] .modal-footer {
+    background-color: var(--tblr-bg-surface-secondary, #243044);
+    border-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-bs-theme="light"] .engine-modal-content,
+[data-bs-theme="light"] .modal-content {
+    background-color: #ffffff;
+    border: 1px solid #cbd5e1;
+    box-shadow: 0 25px 60px rgba(15, 23, 42, 0.2), 0 0 0 1px rgba(0, 0, 0, 0.05);
+}
+
+[data-bs-theme="light"] .modal-header,
+[data-bs-theme="light"] .modal-footer {
+    background-color: #f8fafc;
+    border-color: #e2e8f0;
+}
+
+/* Modal Dialog Scrollable Support */
+.modal-dialog-scrollable {
+    max-height: calc(100vh - 3.5rem);
+    max-height: calc(100dvh - 3.5rem);
+}
+
+.modal-dialog-scrollable .modal-content {
+    max-height: calc(100vh - 3.5rem);
+    max-height: calc(100dvh - 3.5rem);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.modal-dialog-scrollable .modal-body {
+    overflow-y: auto;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+/* Custom Sleek Scrollbar for Modal Body */
+.modal-dialog-scrollable .modal-body::-webkit-scrollbar {
+    width: 6px;
+}
+
+.modal-dialog-scrollable .modal-body::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.modal-dialog-scrollable .modal-body::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.4);
+    border-radius: 3px;
+}
+
+.modal-dialog-scrollable .modal-body::-webkit-scrollbar-thumb:hover {
+    background: rgba(148, 163, 184, 0.7);
+}
+
+/* ==========================================================================
+   Engine Unified Form Field Group (Bootstrap Input Group Alignment)
+   ========================================================================== */
+
+.engine-form-unified-container,
+.engine-quick-view-wrapper,
+.engine-full-view-wrapper {
+    width: 100%;
+    min-width: 100%;
+}
+
+.engine-form-fields-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.engine-form-field-group {
+    width: 100%;
+    min-width: 100%;
+    min-height: 28px;
+    height: auto;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    margin-bottom: 0;
+}
+
+/* 1. Far Left Addon: Icon Segment (Square block with border divider) */
+.engine-form-field-group .engine-field-icon-addon,
+.input-group .engine-field-icon-addon,
+.engine-field-icon-addon {
+    flex: 0 0 28px;
+    width: 28px;
+    min-width: 28px;
+    max-width: 28px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-top-left-radius: 6px;
+    border-bottom-left-radius: 6px;
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+    border: 1px solid var(--tblr-border-color, #e2e8f0);
+    border-right: 1px solid var(--tblr-border-color, #e2e8f0);
+    background-color: var(--tblr-bg-surface-secondary, #f8fafc);
+    color: var(--tblr-secondary-color, #64748b);
+    user-select: none;
+}
+
+.engine-field-icon-addon i {
+    font-size: 0.875rem;
+    line-height: 1;
+}
+
+/* 2. Middle Addon: Label Segment (Uniform width with border divider) */
+.engine-form-field-group .engine-field-label-addon,
+.input-group .engine-field-label-addon,
+.engine-field-label-addon {
+    flex: 0 0 32%;
+    width: 32%;
+    min-width: 110px;
+    max-width: 190px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0.25rem;
+    white-space: nowrap;
+    overflow: hidden;
+    font-size: 0.78125rem;
+    font-weight: 500;
+    padding: 0.2rem 0.5rem;
+    border-radius: 0;
+    border: 1px solid var(--tblr-border-color, #e2e8f0);
+    border-left: 1px solid var(--tblr-border-color, #e2e8f0);
+    margin-left: 0;
+    border-right: 1px solid var(--tblr-border-color, #e2e8f0);
+    background-color: var(--tblr-bg-surface-secondary, #f8fafc);
+    color: var(--tblr-secondary-color, #64748b);
+    user-select: none;
+}
+
+.engine-field-label-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+    line-height: 1.2;
+    margin: 0;
+}
+
+:root:not([data-bs-theme="dark"]):not([data-theme="wcag"]) .engine-form-field-group
+    .form-control:not(.engine-icon-group):not(.engine-priority-slider-widget),
+:root:not([data-bs-theme="dark"]):not([data-theme="wcag"]) .engine-form-field-group .form-select,
+:root:not([data-bs-theme="dark"]):not([data-theme="wcag"]) .engine-form-field-group .engine-field-value-text,
+:root:not([data-bs-theme="dark"]):not([data-theme="wcag"]) .engine-form-field-group .form-check-label {
+    font-size: 0.8125rem;
+    font-weight: 400;
+    color: #334155;
+    opacity: 1;
+}
+
+[data-bs-theme="dark"]:not([data-theme="wcag"]) .engine-form-field-group
+    .form-control:not(.engine-icon-group):not(.engine-priority-slider-widget),
+[data-bs-theme="dark"]:not([data-theme="wcag"]) .engine-form-field-group .form-select,
+[data-bs-theme="dark"]:not([data-theme="wcag"]) .engine-form-field-group .engine-field-value-text,
+[data-bs-theme="dark"]:not([data-theme="wcag"]) .engine-form-field-group .form-check-label {
+    font-size: 0.8125rem;
+    font-weight: 400;
+    color: #f8fafc;
+    opacity: 1;
+}
+
+.engine-form-field-group .form-control:not(.engine-icon-group):not(.engine-priority-slider-widget) *,
+.engine-form-field-group .form-control:not(.engine-icon-group):not(.engine-priority-slider-widget) a,
+.engine-form-field-group .form-control:not(.engine-icon-group):not(.engine-priority-slider-widget) span,
+.engine-form-field-group .form-control:not(.engine-icon-group):not(.engine-priority-slider-widget) .badge {
+    font-size: 0.8125rem;
+    font-weight: 400;
+    font-family: var(--tblr-font-sans-serif, inherit);
+    line-height: 1.5;
+}

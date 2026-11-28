@@ -1,0 +1,175 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/relations_process_cards.twig
+  @description Process and Subprocess (Task, Ticket) association cards for Webmail integration drawer.
+#}
+{# 4. Main Process (Project / Contract / Opportunity) #}
+<div class="card border shadow-sm">
+    <div class="card-header bg-body-tertiary py-2 px-3 d-flex align-items-center justify-content-between">
+        <div class="d-flex align-items-center gap-1.5 fw-semibold small text-success">
+            <i class="bi bi-kanban fs-5" aria-hidden="true"></i>
+            <span>{{ 'Main Process'|trans }}</span>
+        </div>
+        {% if process %}
+            <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle
+                         extra-small text-uppercase">
+                {{ process.type|default('Process'|trans)|e('html') }}
+            </span>
+        {% endif %}
+    </div>
+    <div class="card-body p-3">
+        {% if process %}
+            <div class="d-flex align-items-start justify-content-between gap-2">
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                    <div class="avatar avatar-sm bg-success text-white rounded-circle fw-bold flex-shrink-0">
+                        <i class="bi bi-briefcase" aria-hidden="true"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <a href="{{ process.url }}" target="_blank" rel="noopener noreferrer"
+                           class="fw-bold text-decoration-none text-body text-truncate d-block">
+                            {{ process.name|e('html') }}
+                            <i class="bi bi-box-arrow-up-right small text-body-secondary ms-1" aria-hidden="true"></i>
+                        </a>
+                        <div class="text-body-secondary extra-small">{{ 'Linked business process'|trans }}</div>
+                    </div>
+                </div>
+                {% set unlinkProcessVals = {
+                    mailbox_id: mailbox_id, folder: folder, uid: uid, type: 'process'
+                }|json_encode(15) %}
+                <button type="button"
+                        class="btn btn-sm btn-outline-danger btn-icon flex-shrink-0"
+                        hx-post="/htmx/mail/message/relations/unlink"
+                        hx-vals='{{ unlinkProcessVals|e('html_attr') }}'
+                        hx-target="#webmail-relations-drawer-content-{{ uid }}"
+                        hx-swap="innerHTML"
+                        title="{{ 'Unlink process'|trans }}"
+                        aria-label="{{ 'Unlink process'|trans }}">
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                </button>
+            </div>
+        {% else %}
+            <div class="text-body-secondary extra-small mb-2">
+                {{ 'No linked process (Project / Contract / Opportunity). Search:'|trans }}
+            </div>
+            <div class="webmail-relations-search-box mb-2">
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-body border-end-0">
+                        <i class="bi bi-kanban text-body-secondary small" aria-hidden="true"></i>
+                    </span>
+                    {% set processSearchUrl = '/htmx/mail/message/relations/search?type=project&mailbox_id='
+                        ~ mailbox_id ~ '&folder=' ~ folder|e('url') ~ '&uid=' ~ uid %}
+                    <input type="text"
+                           class="form-control form-control-sm border-start-0"
+                           placeholder="{{ 'Search project...'|trans }}"
+                           hx-get="{{ processSearchUrl }}"
+                           hx-trigger="keyup changed delay:300ms"
+                           hx-target="#drawer-search-results-process-{{ uid }}"
+                           aria-label="{{ 'Search project'|trans }}">
+                </div>
+                <div id="drawer-search-results-process-{{ uid }}"></div>
+            </div>
+            <div class="webmail-relations-search-box">
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-body border-end-0">
+                        <i class="bi bi-graph-up-arrow text-body-secondary small" aria-hidden="true"></i>
+                    </span>
+                    {% set oppSearchUrl = '/htmx/mail/message/relations/search?type=opportunity&mailbox_id='
+                        ~ mailbox_id ~ '&folder=' ~ folder|e('url') ~ '&uid=' ~ uid %}
+                    <input type="text"
+                           class="form-control form-control-sm border-start-0"
+                           placeholder="{{ 'Search opportunity...'|trans }}"
+                           hx-get="{{ oppSearchUrl }}"
+                           hx-trigger="keyup changed delay:300ms"
+                           hx-target="#drawer-search-results-opportunity-{{ uid }}"
+                           aria-label="{{ 'Search opportunity'|trans }}">
+                </div>
+                <div id="drawer-search-results-opportunity-{{ uid }}"></div>
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+{# 5. Subprocess (Task / Ticket) #}
+<div class="card border shadow-sm">
+    <div class="card-header bg-body-tertiary py-2 px-3 d-flex align-items-center justify-content-between">
+        <div class="d-flex align-items-center gap-1.5 fw-semibold small text-warning">
+            <i class="bi bi-check2-circle fs-5" aria-hidden="true"></i>
+            <span>{{ 'Subprocess / Task'|trans }}</span>
+        </div>
+        {% if subprocess %}
+            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle
+                         extra-small text-uppercase">
+                {{ subprocess.type|default('Subprocess'|trans)|e('html') }}
+            </span>
+        {% endif %}
+    </div>
+    <div class="card-body p-3">
+        {% if subprocess %}
+            <div class="d-flex align-items-start justify-content-between gap-2">
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                    <div class="avatar avatar-sm bg-warning text-white rounded-circle fw-bold flex-shrink-0">
+                        <i class="bi bi-check2-square" aria-hidden="true"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <a href="{{ subprocess.url }}" target="_blank" rel="noopener noreferrer"
+                           class="fw-bold text-decoration-none text-body text-truncate d-block">
+                            {{ subprocess.name|e('html') }}
+                            <i class="bi bi-box-arrow-up-right small text-body-secondary ms-1" aria-hidden="true"></i>
+                        </a>
+                        <div class="text-body-secondary extra-small">{{ 'Linked operational subprocess'|trans }}</div>
+                    </div>
+                </div>
+                {% set unlinkSubprocessVals = {
+                    mailbox_id: mailbox_id, folder: folder, uid: uid, type: 'subprocess'
+                }|json_encode(15) %}
+                <button type="button"
+                        class="btn btn-sm btn-outline-danger btn-icon flex-shrink-0"
+                        hx-post="/htmx/mail/message/relations/unlink"
+                        hx-vals='{{ unlinkSubprocessVals|e('html_attr') }}'
+                        hx-target="#webmail-relations-drawer-content-{{ uid }}"
+                        hx-swap="innerHTML"
+                        title="{{ 'Unlink subprocess'|trans }}"
+                        aria-label="{{ 'Unlink subprocess'|trans }}">
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                </button>
+            </div>
+        {% else %}
+            <div class="text-body-secondary extra-small mb-2">{{ 'No linked subprocess. Search and link:'|trans }}</div>
+            <div class="webmail-relations-search-box mb-2">
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-body border-end-0">
+                        <i class="bi bi-check2-square text-body-secondary small" aria-hidden="true"></i>
+                    </span>
+                    {% set taskSearchUrl = '/htmx/mail/message/relations/search?type=task&mailbox_id='
+                        ~ mailbox_id ~ '&folder=' ~ folder|e('url') ~ '&uid=' ~ uid %}
+                    <input type="text"
+                           class="form-control form-control-sm border-start-0"
+                           placeholder="{{ 'Search project task...'|trans }}"
+                           hx-get="{{ taskSearchUrl }}"
+                           hx-trigger="keyup changed delay:300ms"
+                           hx-target="#drawer-search-results-task-{{ uid }}"
+                           aria-label="{{ 'Search task'|trans }}">
+                </div>
+                <div id="drawer-search-results-task-{{ uid }}"></div>
+            </div>
+            <div class="webmail-relations-search-box">
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-body border-end-0">
+                        <i class="bi bi-ticket-detailed text-body-secondary small" aria-hidden="true"></i>
+                    </span>
+                    {% set ticketSearchUrl = '/htmx/mail/message/relations/search?type=ticket&mailbox_id='
+                        ~ mailbox_id ~ '&folder=' ~ folder|e('url') ~ '&uid=' ~ uid %}
+                    <input type="text"
+                           class="form-control form-control-sm border-start-0"
+                           placeholder="{{ 'Search support ticket...'|trans }}"
+                           hx-get="{{ ticketSearchUrl }}"
+                           hx-trigger="keyup changed delay:300ms"
+                           hx-target="#drawer-search-results-ticket-{{ uid }}"
+                           aria-label="{{ 'Search ticket'|trans }}">
+                </div>
+                <div id="drawer-search-results-ticket-{{ uid }}"></div>
+            </div>
+        {% endif %}
+    </div>
+</div>

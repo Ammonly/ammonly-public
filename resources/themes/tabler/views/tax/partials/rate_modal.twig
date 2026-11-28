@@ -1,0 +1,156 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/tax/partials/rate_modal.twig
+  @description Modal dialog for creating or editing a tax rate.
+#}
+<div class="modal modal-blur fade show d-block" id="tax-rate-modal" tabindex="-1" role="dialog"
+     aria-modal="true" aria-labelledby="tax-rate-modal-title">
+    <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="tax-rate-modal-title">
+                    <i class="bi {{ rate ? 'bi-pencil-square' : 'bi-plus-circle' }} me-2 text-primary"
+                       aria-hidden="true"></i>
+                    {% if rate %}
+                        {{ 'edit_rate'|trans('tax')|default('Edit Tax Rate') }}: {{ rate.taxCode }}
+                    {% else %}
+                        {{ 'create_rate'|trans('tax')|default('Create New Tax Rate') }}
+                    {% endif %}
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"
+                        title="{{ 'Close'|trans('app')|default('Close')|e('html_attr') }}"
+                        aria-label="{{ 'Close'|trans('app')|default('Close')|e('html_attr') }}"></button>
+            </div>
+            <form method="POST"
+                  action="{{ base_path|default('') }}/htmx/tax/rate-save"
+                  hx-post="{{ base_path|default('') }}/htmx/tax/rate-save"
+                  hx-target="#tab-rates"
+                  hx-swap="innerHTML">
+                {{ csrf_field()|raw }}
+                <div class="modal-body">
+                    {% if rate %}
+                        <input type="hidden" name="id" value="{{ rate.id }}">
+                    {% endif %}
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label required">
+                                {{ 'col_code'|trans('tax')|default('Tax Code') }}
+                            </label>
+                            <input type="text" name="tax_code" class="form-control font-monospace text-uppercase"
+                                   value="{{ rate.taxCode|default('') }}" placeholder="e.g. VAT_23" required>
+                            <small class="form-hint">
+                                {{ 'tax_code_hint'|trans('tax')|default('Unique code in database/API.') }}
+                            </small>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label required">
+                                {{ 'col_name'|trans('tax')|default('Display Name') }}
+                            </label>
+                            <input type="text" name="tax_name" class="form-control"
+                                   value="{{ rate.taxName|default('') }}" placeholder="e.g. VAT 23% Standard" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label required">
+                                {{ 'col_rate'|trans('tax')|default('Rate Percentage (%)') }}
+                            </label>
+                            <div class="input-group">
+                                <input type="number" step="0.0001" min="0" max="100" name="rate_percent"
+                                       class="form-control font-monospace"
+                                       value="{{ rate.ratePercent|default(0.0000) }}" required>
+                                <span class="input-group-text">%</span>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label required">
+                                {{ 'col_mode'|trans('tax')|default('Calculation Mode') }}
+                            </label>
+                            <select name="calculation_mode" class="form-select">
+                                {% set mode = rate ? rate.calculationMode.value : '' %}
+                                <option value="exclusive" {{ mode == 'exclusive' ? 'selected' : '' }}>
+                                    {{ 'mode_exclusive'|trans('tax')|default('Exclusive (Net + Tax)') }}
+                                </option>
+                                <option value="inclusive" {{ mode == 'inclusive' ? 'selected' : '' }}>
+                                    {{ 'mode_inclusive'|trans('tax')|default('Inclusive (Gross)') }}
+                                </option>
+                                <option value="margin" {{ mode == 'margin' ? 'selected' : '' }}>
+                                    {{ 'mode_margin'|trans('tax')|default('Margin Scheme') }}
+                                </option>
+                                <option value="wht" {{ mode == 'wht' ? 'selected' : '' }}>
+                                    {{ 'mode_wht'|trans('tax')|default('Withholding Tax (WHT)') }}
+                                </option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label required">
+                                {{ 'col_legal_status'|trans('tax')|default('Legal Status') }}
+                            </label>
+                            <select name="tax_status" class="form-select">
+                                {% set status = rate ? rate.taxStatus.value : '' %}
+                                <option value="standard" {{ status == 'standard' ? 'selected' : '' }}>
+                                    {{ 'status_standard'|trans('tax')|default('Standard Rate') }}
+                                </option>
+                                <option value="zero_rated" {{ status == 'zero_rated' ? 'selected' : '' }}>
+                                    {{ 'status_zero_rated'|trans('tax')|default('0% Zero-Rated') }}
+                                </option>
+                                <option value="exempt" {{ status == 'exempt' ? 'selected' : '' }}>
+                                    {{ 'status_exempt'|trans('tax')|default('Exempt (ZW)') }}
+                                </option>
+                                <option value="reverse_charge" {{ status == 'reverse_charge' ? 'selected' : '' }}>
+                                    {{ 'status_reverse_charge'|trans('tax')|default('Reverse Charge (NP)') }}
+                                </option>
+                                <option value="out_of_scope" {{ status == 'out_of_scope' ? 'selected' : '' }}>
+                                    {{ 'status_out_of_scope'|trans('tax')|default('Out of Scope') }}
+                                </option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">
+                                {{ 'fiscal_code_label'|trans('tax')|default('Fiscal Code (JPK)') }}
+                            </label>
+                            <input type="text" name="fiscal_code" class="form-control font-monospace"
+                                   value="{{ rate.fiscalCode|default('') }}" placeholder="e.g. P_13_1, OSS">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label">
+                                {{ 'legal_exemption_label'|trans('tax')|default('Legal Exemption Note') }}
+                            </label>
+                            <input type="text" name="legal_exemption_note" class="form-control"
+                                   value="{{ rate.legalExemptionNote|default('') }}"
+                                   placeholder="e.g. Exempt pursuant to Art. 43 of the VAT Act">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-check form-switch mt-2">
+                                <input class="form-check-input" type="checkbox" name="is_default" value="1"
+                                       {{ (rate and rate.isDefault) ? 'checked' : '' }}>
+                                <span class="form-check-label fw-bold">
+                                    {{ 'set_default_rate'|trans('tax')|default('Default for New Products') }}
+                                </span>
+                            </label>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-check form-switch mt-2">
+                                <input class="form-check-input" type="checkbox" name="is_active" value="1"
+                                       {{ (rate and not rate.isActive) ? '' : 'checked' }}>
+                                <span class="form-check-label fw-bold">
+                                    {{ 'active_available'|trans('tax')|default('Active in Selectors') }}
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-link link-secondary" data-bs-dismiss="modal">
+                        {{ 'action.cancel'|trans('action')|default('Cancel') }}
+                    </button>
+                    <button type="submit" class="btn btn-primary ms-auto">
+                        <i class="bi bi-check-lg me-1"></i>
+                        {{ 'save_rate'|trans('tax')|default('Save Tax Rate') }}
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<div class="modal-backdrop fade show"></div>

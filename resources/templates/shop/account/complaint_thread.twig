@@ -1,0 +1,101 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/account/complaint_thread.twig
+  @description Two-way threaded RMA communication bridged to CRM/Helpdesk Tickets (#50/#2050) & Comments (#85/#2085).
+#}
+{% extends 'shop/layout.twig' %}
+
+{% block title %}RMA {{ complaint.complaint_number|e('html') }}{% endblock %}
+
+{% block content %}
+<div class="container-xl py-4">
+    <div class="row g-4">
+        <div class="col-lg-3">
+            {% include 'shop/account/_sidebar.twig' with {'active_nav': 'complaints'} %}
+        </div>
+        <div class="col-lg-9">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                <div>
+                    <h1 class="h3 fw-bold shop-text-heading mb-1">
+                        <span>RMA {{ complaint.complaint_number|e('html') }}</span>
+                        {% if complaint.ticket_no|default('') != '' %}
+                            <span class="badge bg-info-lt text-info font-monospace ms-1">
+                                #{{ complaint.ticket_no|e('html') }}
+                            </span>
+                        {% endif %}
+                    </h1>
+                    <div class="small shop-text-muted">
+                        {{ 'order_number_col'|trans('shop')|default('Order:') }}
+                        <strong>{{ complaint.order_number|e('html') }}</strong>
+                        &middot; {{ 'status_label'|trans('shop')|default('Status:') }}
+                        <strong>{{ complaint.status|e('html') }}</strong>
+                    </div>
+                </div>
+                <a href="{{ shop_base|default('/shop')|e('html_attr') }}/account/complaints"
+                   class="shop-btn shop-btn--secondary shop-btn--sm">
+                    <i class="bi bi-arrow-left" aria-hidden="true"></i>
+                    <span>{{ 'complaints_menu'|trans('shop')|default('All RMA Claims') }}</span>
+                </a>
+            </div>
+
+            <div class="shop-surface-card rounded-4 p-4 mb-4">
+                <div class="extra-small text-uppercase fw-bold shop-text-muted mb-1">
+                    {{ 'portal_initial_defect_label'|trans('shop')|default('Reported Defect Description') }}
+                </div>
+                <p class="small mb-0">{{ complaint.defect_description|e('html') }}</p>
+            </div>
+
+            <div class="shop-surface-card rounded-4 p-4 mb-4">
+                <h2 class="h5 fw-bold shop-text-heading mb-3">
+                    <i class="bi bi-chat-dots text-info me-1" aria-hidden="true"></i>
+                    <span>{{ 'portal_rma_thread_heading'|trans('shop')
+                        |default('Support Ticket Conversation') }}</span>
+                </h2>
+                {% if comments|default([]) is empty %}
+                    <p class="small shop-text-muted mb-3">
+                        {{ 'portal_rma_no_replies'|trans('shop')
+                            |default('No messages yet. Add additional details or defect photos below.') }}
+                    </p>
+                {% else %}
+                    <div class="d-flex flex-column gap-2.5 mb-3">
+                        {% for cm in comments %}
+                            <div class="border rounded-3 p-3 small">
+                                <div class="d-flex justify-content-between extra-small shop-text-muted mb-1">
+                                    <strong>{{ cm.author_display_name|default('Support')|e('html') }}</strong>
+                                    <span class="tabular-nums">{{ cm.created_at|e('html') }}</span>
+                                </div>
+                                <div>{{ cm.content|e('html') }}</div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+
+                <form action="/shop/account/complaints/{{ complaint.id }}/reply" method="POST"
+                      enctype="multipart/form-data">
+                    {{ csrf_field() }}
+                    <div class="mb-2.5">
+                        <label class="form-label small fw-bold" for="rma-reply-msg">
+                            {{ 'portal_rma_reply_label'|trans('shop')|default('Reply to Service Team') }}
+                        </label>
+                        <textarea id="rma-reply-msg" name="message" rows="3" required
+                                  class="form-control shop-input"></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label extra-small shop-text-muted" for="rma-photo">
+                            {{ 'portal_rma_photo_label'|trans('shop')
+                                |default('Optional defect photo / PDF (PNG, JPG, WEBP, PDF, max 5 MB):') }}
+                        </label>
+                        <input type="file" id="rma-photo" name="defect_photo"
+                               accept=".png,.jpg,.jpeg,.webp,.pdf"
+                               class="form-control form-control-sm shop-input">
+                    </div>
+                    <button type="submit" class="shop-btn shop-btn--primary">
+                        <i class="bi bi-send" aria-hidden="true"></i>
+                        <span>{{ 'portal_send_reply_btn'|trans('shop')|default('Send Message') }}</span>
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

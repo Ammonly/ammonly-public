@@ -1,0 +1,296 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\Engine\Application\Security;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Engine\Application\Security\Support\PermissionContextIdentityHydrator;
+use App\Core\Engine\Domain\Model\ModuleMetadata;
+use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
+use App\Core\Security\Http\ClientIpResolver;
+use App\Core\Security\Middleware\ScopeResolverMiddleware;
+use App\Core\Tier\Domain\Model\AppTier;
+use Psr\Http\Message\ServerRequestInterface;
+use Yiisoft\Session\SessionInterface;
+
+/**
+ * Creates a PermissionContext value object from the current Yii3 session and PSR-7 request.
+ */
+final readonly class PermissionContextFactory implements ResettableCacheInterface
+{
+    private PermissionContextIdentityHydrator $hydrator;
+
+    public static function clearCache(): void
+    {
+        PermissionContextIdentityHydrator::clearCache();
+    }
+
+    public static function resetMemoryState(): void
+    {
+        self::clearCache();
+    }
+
+    public function __construct(
+        private ?SessionInterface $session = null,
+        private ?\PDO $pdo = null,
+        private string $appProfile = 'admin',
+        private ?ClientIpResolver $ipResolver = null,
+        ?PermissionContextIdentityHydrator $hydrator = null,
+    ) {
+        $this->hydrator = $hydrator ?? new PermissionContextIdentityHydrator();
+    }
+
+    public function isSessionMfaEnrollmentRequired(): bool
+    {
+        return $this->session !== null && (bool) ($this->session->get('mfa_enrollment_required') ?? false);
+    }
+
+    /** Creates a PermissionContext from the current session and PSR-7 request. */
+    public function createFromRequest(
+        ServerRequestInterface $request,
+        ?ModuleMetadata $module = null
+    ): PermissionContext {
+        $ipAddress = ($this->ipResolver ?? ClientIpResolver::fromEnvironment())->resolve($request);
+        $activeScope = $this->resolveEffectiveProfile($request);
+        $tier = AppTier::tryFromProfile($activeScope) ?? AppTier::Panel;
+        $attrTierId = $request->getAttribute('actor_tier_id');
+        $actorTierId = is_int($attrTierId) && $attrTierId >= 1 && $attrTierId <= 4
+            ? $attrTierId
+            : $tier->tierId();
+
+        $sessionUser = $this->resolveSessionUser($request);
+        $impersonatorUser = $this->resolveImpersonatorUser($request);
+        $requestId = $this->resolveRequestId($request);
+
+        if (!is_array($sessionUser) || empty($sessionUser['id'])) {
+            return PermissionContext::anonymous($ipAddress, $requestId, $actorTierId);
+        }
+
+        $userId = (int) $sessionUser['id'];
+        $isCrossTierSigned = $actorTierId !== $tier->tierId()
+            && (
+                $request->getAttribute('tier_signature_verified') === true
+                || $request->getAttribute('internal_subrequest') === true
+            );
+        $structIds = $isCrossTierSigned
+            ? $this->resolveSessionOnlyIdentity($sessionUser)
+            : $this->hydrateAuthoritativeIdentity($sessionUser, $tier, $userId);
+        if ($structIds === null) {
+            return PermissionContext::anonymous($ipAddress, $requestId, $actorTierId);
+        }
+
+        return PermissionContext::fromSession(
+            $sessionUser,
+            $ipAddress,
+            $module !== null && $module->hasOwnerScope(),
+            $requestId,
+            $structIds,
+            $impersonatorUser,
+            $actorTierId
+        );
+    }
+
+    /** Resolves the effective application profile from request scope attribute. */
+    private function resolveEffectiveProfile(ServerRequestInterface $request): string
+    {
+        $tierProfile = $this->resolveTierAttributeProfile($request);
+        if ($tierProfile !== null) {
+            return $tierProfile;
+        }
+
+        $scope = $request->getAttribute(ScopeResolverMiddleware::REQUEST_ATTRIBUTE);
+        if (is_string($scope) && $scope !== '' && $scope !== 'admin') {
+            return $scope;
+        }
+
+        return $this->resolveFallbackProfile(is_string($scope) ? $scope : '');
+    }
+
+    private function resolveTierAttributeProfile(ServerRequestInterface $request): ?string
+    {
+        $reqTier = $request->getAttribute('request_tier') ?? $request->getAttribute('tier');
+        if ($reqTier instanceof AppTier) {
+            return $reqTier->value;
+        }
+        if (is_string($reqTier) && trim($reqTier) !== '' && AppTier::tryFromProfile($reqTier) !== null) {
+            return strtolower(trim($reqTier));
+        }
+
+        $trimmedBase = trim((string) $request->getAttribute('base_path', ''), '/');
+
+        return ($trimmedBase !== '' && AppTier::tryFromProfile($trimmedBase) !== null)
+            ? strtolower($trimmedBase)
+            : null;
+    }
+
+    private function resolveFallbackProfile(string $scope): string
+    {
+        if ($this->appProfile !== '' && $this->appProfile !== 'admin') {
+            return $this->appProfile;
+        }
+
+        $constProfile = defined('AMMONLY_APP_PROFILE') ? (string) constant('AMMONLY_APP_PROFILE') : '';
+        if ($constProfile !== '') {
+            return $constProfile;
+        }
+
+        return $scope !== '' ? $scope : $this->appProfile;
+    }
+
+    /**
+     * Hydrates authoritative DB identity & structures; returns null if user is blocked/archived/deleted in DB.
+     *
+     * @param array<string, mixed> $sessionUser
+     * @return list<int>|null
+     */
+    private function hydrateAuthoritativeIdentity(array &$sessionUser, AppTier $tier, int $userId): ?array
+    {
+        if ($this->pdo === null || $userId <= 0) {
+            return $this->resolveSessionOnlyIdentity($sessionUser);
+        }
+
+        $dbData = $this->hydrator->loadUserIdentity($this->pdo, $tier, $userId);
+        if (isset($dbData['special_access']) && (int) $dbData['special_access'] !== 1) {
+            return null;
+        }
+
+        $hasChanges = $this->applyAuthoritativeDbFields($sessionUser, $dbData);
+        if ((bool) ($sessionUser['is_superuser'] ?? false)) {
+            $sessionUser['profile_id'] = null;
+            $sessionUser['access_id'] = 1;
+            $structIds = [];
+        } else {
+            $structIds = $this->hydrator->loadUserStructureIds($this->pdo, $tier, $userId);
+            if (($sessionUser['structure_ids'] ?? null) !== $structIds) {
+                $sessionUser['structure_ids'] = $structIds;
+                $hasChanges = true;
+            }
+        }
+        if ($hasChanges) {
+            $this->persistSessionUser($sessionUser);
+        }
+
+        return $structIds;
+    }
+
+    /**
+     * @param array<string, mixed> $sessionUser
+     * @return list<int>
+     */
+    private function resolveSessionOnlyIdentity(array &$sessionUser): array
+    {
+        if ((bool) ($sessionUser['is_superuser'] ?? false)) {
+            $sessionUser['profile_id'] = null;
+            $sessionUser['access_id'] = 1;
+
+            return [];
+        }
+
+        return isset($sessionUser['structure_ids']) && is_array($sessionUser['structure_ids'])
+            ? array_values(array_map('intval', $sessionUser['structure_ids']))
+            : [];
+    }
+
+    /**
+     * Applies authoritative DB columns onto the session user dictionary.
+     *
+     * @param array<string, mixed>                $sessionUser
+     * @param array<string, int|bool|string|null> $dbData
+     */
+    private function applyAuthoritativeDbFields(array &$sessionUser, array $dbData): bool
+    {
+        $changed = false;
+        if (
+            array_key_exists('is_superuser', $dbData)
+            && (bool) ($sessionUser['is_superuser'] ?? false) !== $dbData['is_superuser']
+        ) {
+            $sessionUser['is_superuser'] = $dbData['is_superuser'];
+            $changed = true;
+        }
+        foreach (['profile_id', 'access_id', 'company_id', 'parent_id', 'email', 'status'] as $key) {
+            if (!array_key_exists($key, $dbData)) {
+                continue;
+            }
+            $value = $dbData[$key];
+            if ($key === 'email' && is_string($value)) {
+                $value = strtolower(trim($value));
+            }
+            $shouldOverwrite = ($dbData['found'] ?? false) === true
+                || (in_array($key, ['profile_id', 'access_id'], true) && empty($sessionUser[$key]));
+            if ($shouldOverwrite && ($sessionUser[$key] ?? null) !== $value) {
+                $sessionUser[$key] = $value;
+                $changed = true;
+            }
+        }
+
+        return $changed;
+    }
+
+    /** @param array<string, mixed> $sessionUser */
+    private function persistSessionUser(array $sessionUser): void
+    {
+        if ($this->session !== null && $this->session->has('user')) {
+            $this->session->set('user', $sessionUser);
+        }
+    }
+
+    /** @return array<string, mixed>|null */
+    private function resolveSessionUser(ServerRequestInterface $request): ?array
+    {
+        $requestUser = $request->getAttribute('user');
+        if (is_array($requestUser) && !empty($requestUser['id'])) {
+            return $requestUser;
+        }
+
+        return $this->resolveFrameworkSessionUser();
+    }
+
+    /** @return array<string, mixed>|null */
+    private function resolveImpersonatorUser(ServerRequestInterface $request): ?array
+    {
+        $requestImpersonator = $request->getAttribute('impersonator_user');
+        if (is_array($requestImpersonator) && !empty($requestImpersonator['id'])) {
+            return $requestImpersonator;
+        }
+
+        $sessionImp = ($this->session !== null && $this->session->has('impersonator_user'))
+            ? $this->session->get('impersonator_user')
+            : null;
+
+        return is_array($sessionImp) ? $sessionImp : null;
+    }
+
+    /** @return array<string, mixed>|null */
+    private function resolveFrameworkSessionUser(): ?array
+    {
+        if ($this->session === null) {
+            return null;
+        }
+
+        if ($this->session->has('user')) {
+            return $this->session->get('user');
+        }
+
+        return $this->session->has('user_id') ? [
+            'id'           => (int) $this->session->get('user_id'),
+            'is_superuser' => (bool) $this->session->get('is_superuser', false),
+        ] : null;
+    }
+
+    private function resolveRequestId(ServerRequestInterface $request): ?string
+    {
+        $header = $request->getHeaderLine('X-Request-ID');
+        if ($header !== '') {
+            return $header;
+        }
+
+        $attr = $request->getAttribute('request_id');
+
+        return is_string($attr) && $attr !== '' ? $attr : null;
+    }
+}

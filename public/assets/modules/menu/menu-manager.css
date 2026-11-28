@@ -1,0 +1,377 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file menu-manager.css
+ * @description Dedicated modern styling for navigation hierarchy manager board.
+ */
+
+.engine-view-tree-card {
+    border-radius: 0.5rem;
+    overflow: hidden;
+}
+
+.engine-tree-toolbar {
+    background-color: var(--bs-tertiary-bg);
+}
+
+/* 1. Distinct Tier Switcher Navigation */
+.menu-manager-tier-nav {
+    background-color: var(--bs-dark-bg-subtle, rgba(0, 0, 0, 0.15));
+    border: 1px solid var(--bs-border-color-translucent);
+    border-radius: 0.5rem;
+    padding: 0.2rem;
+    display: inline-flex;
+    gap: 0.25rem;
+}
+
+.menu-manager-tier-nav .menu-manager-tier-btn {
+    border-radius: 0.375rem;
+    padding: 0.35rem 0.85rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--bs-secondary-color);
+    border: 1px solid transparent;
+    background: transparent;
+    transition: all 0.15s ease-in-out;
+    display: inline-flex;
+    align-items: center;
+    cursor: pointer;
+}
+
+.menu-manager-tier-nav .menu-manager-tier-btn:hover {
+    color: var(--bs-body-color);
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.menu-manager-tier-nav .menu-manager-tier-btn.active {
+    background-color: var(--bs-primary);
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.25);
+    box-shadow: 0 2px 6px rgba(32, 107, 196, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.menu-manager-tier-nav .menu-manager-tier-btn.active i {
+    color: #ffffff;
+}
+
+.menu-manager-tier-nav .tier-pill {
+    font-size: 0.6875rem;
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+    font-weight: 700;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(255, 255, 255, 0.08);
+    color: var(--bs-secondary-color);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    transition: all 0.15s ease-in-out;
+}
+
+.menu-manager-tier-nav .menu-manager-tier-btn.active .tier-pill {
+    background-color: #174f91;
+    color: #ffffff;
+    border-color: #2563eb;
+}
+
+.current-tier-indicator-badge {
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    background-color: var(--bs-primary);
+    color: #ffffff;
+    padding: 0.25rem 0.6rem;
+    border-radius: 0.375rem;
+}
+
+.engine-tree-search-box {
+    position: relative;
+    width: 220px;
+}
+
+.engine-tree-search-input {
+    border-radius: 0.375rem;
+}
+
+.menu-manager-sections-list {
+    min-height: 200px;
+}
+
+/* 2. Section Card */
+.menu-section-card {
+    border: 1px solid var(--bs-border-color-translucent);
+    border-radius: 0.5rem;
+    background-color: var(--bs-body-bg);
+    transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.menu-section-card:hover {
+    border-color: var(--bs-primary-border-subtle);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.menu-section-card.sortable-ghost {
+    opacity: 0.4;
+    background-color: var(--bs-primary-subtle);
+    border: 1px dashed var(--bs-primary);
+}
+
+.menu-section-card.sortable-chosen {
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+}
+
+/* Section Header */
+.menu-section-header {
+    background-color: var(--bs-tertiary-bg);
+    border-bottom: 1px solid var(--bs-border-color-translucent);
+    padding: 0.5rem 0.75rem;
+    border-top-left-radius: 0.5rem;
+    border-top-right-radius: 0.5rem;
+    user-select: none;
+}
+
+.section-drag-handle {
+    cursor: grab;
+    color: var(--bs-secondary-color);
+    padding: 0.2rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.section-drag-handle:active {
+    cursor: grabbing;
+}
+
+.section-drag-handle:hover {
+    color: var(--bs-primary);
+}
+
+.section-title {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--bs-body-color);
+}
+
+/* Safe Contrast Badges for Section Counts & Types */
+.section-badge-count {
+    background-color: #f1f5f9;
+    color: #1e293b;
+    border: 1px solid #cbd5e1;
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.15rem 0.5rem;
+    border-radius: 0.375rem;
+}
+
+.section-type-badge {
+    background-color: #e2e8f0;
+    color: #0f172a;
+    border: 1px solid #cbd5e1;
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 0.15rem 0.45rem;
+    border-radius: 0.375rem;
+}
+
+/* Section Body & Items */
+.menu-section-body {
+    padding: 0.4rem 0.6rem;
+    min-height: 40px;
+    transition: all 0.2s ease;
+}
+
+.menu-section-body.collapsed {
+    display: none;
+}
+
+.menu-items-sortable-list {
+    min-height: 34px;
+    padding: 0.15rem 0;
+}
+
+/* 3. Compact Single-Line Menu Item Row */
+.menu-item-row {
+    border: 1px solid var(--bs-border-color-translucent);
+    border-radius: 0.375rem;
+    background-color: var(--bs-body-bg);
+    padding: 0.25rem 0.5rem;
+    min-height: 34px;
+    transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+
+.menu-item-row:hover {
+    background-color: var(--bs-tertiary-bg);
+    border-color: var(--bs-primary-border-subtle);
+}
+
+.menu-item-row.sortable-ghost {
+    opacity: 0.35;
+    background-color: var(--bs-primary-subtle);
+    border: 1px dashed var(--bs-primary);
+}
+
+.menu-item-row.sortable-chosen {
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    transform: scale(1.005);
+}
+
+.menu-item-row.is-disabled {
+    opacity: 0.6;
+}
+
+.item-drag-handle {
+    cursor: grab;
+    color: var(--bs-secondary-color);
+    padding: 0.1rem 0.25rem;
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.8125rem;
+}
+
+.item-drag-handle:active {
+    cursor: grabbing;
+}
+
+.item-drag-handle:hover {
+    color: var(--bs-primary);
+}
+
+.item-icon-box {
+    width: 22px;
+    height: 22px;
+    border-radius: 0.25rem;
+    background-color: var(--bs-secondary-bg);
+    color: var(--bs-primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.75rem;
+    flex-shrink: 0;
+}
+
+.item-label {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--bs-body-color);
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.item-route-code {
+    font-size: 0.7rem;
+    background-color: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    padding: 0.05rem 0.35rem;
+    border-radius: 0.25rem;
+    color: #1e293b;
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: 1.2;
+}
+
+.item-route-code code {
+    font-size: inherit;
+    color: inherit;
+    background: transparent;
+    padding: 0;
+}
+
+.item-type-pill {
+    font-size: 0.625rem;
+    padding: 0.15rem 0.4rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    border-radius: 0.25rem;
+}
+
+/* Action Button Group */
+.item-actions-btn-group {
+    opacity: 0.75;
+    transition: opacity 0.15s ease;
+}
+
+.menu-item-row:hover .item-actions-btn-group,
+.menu-item-row:focus-within .item-actions-btn-group {
+    opacity: 1;
+}
+
+.item-action-btn {
+    padding: 0.1rem 0.25rem;
+    font-size: 0.75rem;
+    color: var(--bs-secondary-color);
+    border: none;
+    background: transparent;
+    border-radius: 0.25rem;
+    line-height: 1;
+}
+
+.item-action-btn:hover {
+    color: var(--bs-primary);
+    background-color: var(--bs-secondary-bg);
+}
+
+.item-action-btn.btn-delete:hover {
+    color: var(--bs-danger);
+}
+
+/* Dark mode contrast enhancements */
+[data-bs-theme="dark"] .menu-section-card {
+    background-color: var(--bs-body-bg);
+    border-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-bs-theme="dark"] .menu-section-header {
+    background-color: rgba(255, 255, 255, 0.02);
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-bs-theme="dark"] .menu-item-row {
+    background-color: rgba(255, 255, 255, 0.02);
+    border-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-bs-theme="dark"] .menu-item-row:hover {
+    background-color: rgba(255, 255, 255, 0.05);
+}
+
+[data-bs-theme="dark"] .item-icon-box {
+    background-color: #1e3a8a;
+    color: #93c5fd;
+}
+
+[data-bs-theme="dark"] .item-type-pill.text-bg-primary {
+    background-color: #1e3a8a;
+    color: #ffffff;
+    border: 1px solid #3b82f6;
+}
+
+[data-bs-theme="dark"] .item-type-pill.text-bg-secondary {
+    background-color: #334155;
+    color: #f8fafc;
+    border: 1px solid #475569;
+}
+
+[data-bs-theme="dark"] .item-route-code {
+    background-color: #1e293b;
+    border-color: #334155;
+    color: #f1f5f9;
+}
+
+[data-bs-theme="dark"] .section-badge-count {
+    background-color: #334155;
+    color: #f8fafc;
+    border-color: #475569;
+}
+
+[data-bs-theme="dark"] .section-type-badge {
+    background-color: #1e293b;
+    color: #f1f5f9;
+    border-color: #334155;
+}
+
+

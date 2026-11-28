@@ -1,0 +1,206 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file Single-Line Expandable Log Entry Row Partial
+  @description Renders 1-line summary row and collapsible detail row with correlation actions.
+#}
+{% set type_upper = entry.type|default('UNKNOWN')|upper %}
+{% if 'WARN' in type_upper or 'NOTICE' in type_upper %}
+    {% set badge_cls = 'bg-warning-subtle text-warning-emphasis border border-warning-subtle' %}
+    {% set border_cls = 'border-warning' %}
+{% elseif 'INFO' in type_upper %}
+    {% set badge_cls = 'bg-info text-white' %}
+    {% set border_cls = 'border-info' %}
+{% elseif 'DEBUG' in type_upper or 'QUERY' in type_upper or 'SQL' in type_upper %}
+    {% set badge_cls = 'bg-purple text-white' %}
+    {% set border_cls = 'border-purple' %}
+{% else %}
+    {% set badge_cls = 'bg-danger text-white' %}
+    {% set border_cls = 'border-danger' %}
+{% endif %}
+
+<tr class="debugging-log-row cursor-pointer"
+    data-log-row-toggle="log-detail-{{ row_idx }}">
+    <td class="debugging-col-toggle text-center text-secondary">
+        <button type="button"
+                class="btn btn-sm btn-ghost-secondary p-1 border-0 debugging-row-toggle-btn"
+                data-log-toggle-btn="log-detail-{{ row_idx }}"
+                aria-expanded="false"
+                aria-controls="log-detail-{{ row_idx }}"
+                aria-label="{{ 'Toggle log entry details'|trans|e('html_attr') }}"
+                title="{{ 'Toggle log entry details'|trans|e('html_attr') }}">
+            <i class="bi bi-chevron-right debugging-chevron" aria-hidden="true"></i>
+        </button>
+    </td>
+    <td class="debugging-col-time text-secondary font-tabular"
+        title="{{ entry.timestamp|e('html_attr') }}">
+        {{ entry.timestamp|slice(0, 19)|e('html') }}
+    </td>
+    <td class="debugging-col-type">
+        <span class="badge {{ badge_cls }}">{{ entry.type|e('html') }}</span>
+        {% if show_source_file %}
+            <span class="badge bg-secondary-subtle text-secondary-emphasis ms-1"
+                  title="{{ entry.source_file|default('')|e('html_attr') }}">
+                {{ entry.source_file|default('')|replace({'.log': ''})|e('html') }}
+            </span>
+        {% endif %}
+    </td>
+    <td class="debugging-col-uri text-truncate text-secondary"
+        title="{{ (entry.request_method ~ ' ' ~ entry.request_uri)|e('html_attr') }}">
+        <span class="fw-semibold">{{ entry.request_method|e('html') }}</span>
+        {{ entry.request_uri|e('html') }}
+    </td>
+    <td class="debugging-col-msg text-truncate">
+        {% if entry.occurrences|default(1) > 1 %}
+            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning me-1"
+                  title="{{ 'Consecutive occurrences'|trans|e('html_attr') }}">
+                &times;{{ entry.occurrences }}
+            </span>
+        {% endif %}
+        {% if entry.error_id %}
+            <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle me-1"
+                  title="Error ID: {{ entry.error_id|e('html_attr') }}">
+                #{{ entry.error_id|slice(0, 8)|e('html') }}
+            </span>
+        {% endif %}
+        <span class="fw-semibold text-body" title="{{ entry.message|e('html_attr') }}">
+            {{ entry.message|e('html') }}
+        </span>
+    </td>
+    <td class="debugging-col-loc text-end text-truncate text-secondary"
+        title="{{ (entry.file ~ ':' ~ entry.line)|e('html_attr') }}">
+        {% if entry.short_file is defined and entry.short_file %}
+            <span class="text-info">{{ entry.short_file|e('html') }}</span>
+        {% else %}
+            <span class="text-body-secondary">&mdash;</span>
+        {% endif %}
+    </td>
+</tr>
+
+<tr id="log-detail-{{ row_idx }}" class="debugging-log-detail-row d-none bg-body-tertiary">
+    <td colspan="6" class="p-3 border-start border-4 {{ border_cls }}">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2 pb-2 border-bottom">
+            <div class="d-flex align-items-center flex-wrap gap-1.5">
+                <span class="text-secondary small fw-semibold me-1">
+                    <i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>{{ 'Quick correlation:'|trans }}
+                </span>
+                {% if entry.error_id %}
+                    <button type="button"
+                            class="btn btn-sm btn-outline-danger py-0.5 px-2"
+                            data-correlate-field="error_id"
+                            data-correlate-value="{{ entry.error_id|e('html_attr') }}"
+                            data-correlate-file="all"
+                            title="{{ 'Correlate Error ID across all files'|trans|e('html_attr') }}">
+                        <i class="bi bi-hash me-1" aria-hidden="true"></i>Error ID: {{ entry.error_id|e('html') }}
+                    </button>
+                {% endif %}
+                {% if entry.session is defined and entry.session and entry.session != 'none' %}
+                    <button type="button"
+                            class="btn btn-sm btn-outline-secondary py-0.5 px-2"
+                            data-correlate-field="session"
+                            data-correlate-value="{{ entry.session|e('html_attr') }}"
+                            data-correlate-file="all"
+                            title="{{ 'Filter all logs from this session'|trans|e('html_attr') }}">
+                        <i class="bi bi-person-badge me-1" aria-hidden="true"></i>
+                        {{ 'Session:'|trans }} {{ entry.session|e('html') }}
+                    </button>
+                {% endif %}
+                {% if entry.ip is defined and entry.ip and entry.ip != '0.0.0.0' %}
+                    <button type="button"
+                            class="btn btn-sm btn-outline-secondary py-0.5 px-2"
+                            data-correlate-field="ip"
+                            data-correlate-value="{{ entry.ip|e('html_attr') }}"
+                            title="{{ 'Filter logs from this IP address'|trans|e('html_attr') }}">
+                        <i class="bi bi-hdd-network me-1" aria-hidden="true"></i>IP: {{ entry.ip|e('html') }}
+                    </button>
+                {% endif %}
+                {% if entry.request_uri is defined and entry.request_uri and entry.request_uri != '/' %}
+                    <button type="button"
+                            class="btn btn-sm btn-outline-secondary py-0.5 px-2"
+                            data-correlate-field="search"
+                            data-correlate-value="{{ entry.request_uri|e('html_attr') }}"
+                            title="{{ 'Filter logs for this endpoint/source'|trans|e('html_attr') }}">
+                        <i class="bi bi-link-45deg me-1" aria-hidden="true"></i>URI: {{ entry.request_uri|e('html') }}
+                    </button>
+                {% endif %}
+            </div>
+
+            <button type="button"
+                    class="btn btn-sm btn-outline-primary py-0.5 px-2 d-inline-flex align-items-center gap-1"
+                    data-copy-log-markdown="{{ {
+                        'timestamp': entry.timestamp,
+                        'type': entry.type,
+                        'source_file': entry.source_file|default('php_errors.log'),
+                        'file': entry.file,
+                        'line': entry.line,
+                        'request_method': entry.request_method,
+                        'request_uri': entry.request_uri,
+                        'ip': entry.ip,
+                        'user': entry.user|default('guest'),
+                        'session': entry.session|default('none'),
+                        'error_id': entry.error_id|default(''),
+                        'occurrences': entry.occurrences|default(1),
+                        'message': entry.message
+                    }|json_encode(15)|e('html_attr') }}"
+                    data-copied-label="{{ 'Copied log report to clipboard.'|trans|e('html_attr') }}"
+                    title="{{ 'Copy Markdown report'|trans|e('html_attr') }}">
+                <i class="bi bi-clipboard-check" aria-hidden="true"></i>
+                <span>{{ 'Copy Markdown report'|trans }}</span>
+            </button>
+        </div>
+
+        <div class="p-2 mb-2 rounded bg-body border text-break fw-semibold text-danger-emphasis">
+            {{ entry.message|e('html') }}
+        </div>
+
+        <div class="d-flex flex-wrap gap-3 small text-secondary mb-2">
+            <div>
+                <strong>{{ 'Log file:'|trans }}</strong>
+                <code>{{ entry.source_file|default('php_errors.log')|e('html') }}</code>
+            </div>
+            {% if entry.file and entry.file != 'unknown' %}
+                <div>
+                    <strong>{{ 'File:'|trans }}</strong>
+                    <code class="text-info">{{ entry.file|e('html') }}:{{ entry.line }}</code>
+                </div>
+            {% endif %}
+            <div>
+                <strong>IP:</strong> {{ entry.ip|e('html') }}
+            </div>
+            <div>
+                <strong>{{ 'User:'|trans }}</strong> {{ entry.user|default('guest')|e('html') }}
+            </div>
+            <div>
+                <strong>{{ 'Session:'|trans }}</strong> {{ entry.session|default('none')|e('html') }}
+            </div>
+            {% if entry.occurrences|default(1) > 1 %}
+                <div>
+                    <strong>{{ 'Consecutive occurrences:'|trans }}</strong>
+                    <span class="badge bg-warning-subtle text-warning-emphasis">&times;{{ entry.occurrences }}</span>
+                </div>
+            {% endif %}
+            {% if entry.user_agent is defined and entry.user_agent and entry.user_agent != 'Unknown' %}
+                <div class="text-break">
+                    <strong>UA:</strong> {{ entry.user_agent|e('html') }}
+                </div>
+            {% endif %}
+        </div>
+
+        {% if entry.has_context is defined and entry.has_context %}
+            <div class="mt-2">
+                <div class="small fw-semibold text-secondary mb-1">{{ 'Context (JSON):'|trans }}</div>
+                <pre class="bg-dark text-light p-2 rounded mb-0 overflow-auto border border-secondary"
+                     data-log-context-box="true">{{ entry.context_json|e('html') }}</pre>
+            </div>
+        {% endif %}
+
+        {% if entry.has_trace %}
+            <div class="mt-2">
+                <div class="small fw-semibold text-secondary mb-1">{{ 'Stack Trace:'|trans }}</div>
+                <pre class="bg-dark text-light p-2.5 rounded mb-0 overflow-auto
+                            border border-secondary engine-max-h-400"
+                     data-log-trace-box="true">{{ entry.trace|e('html') }}</pre>
+            </div>
+        {% endif %}
+    </td>
+</tr>

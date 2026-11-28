@@ -1,0 +1,361 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/record_widgets_canvas.twig
+  @description Unified 12-column Gridstack workspace for all single-record detail and edit views.
+  @var ModuleMetadata module       The active module metadata.
+  @var array          record       Record data payload.
+  @var int            record_id    Record primary key.
+  @var string         record_title Record display title.
+  @var string         view_mode    'detail' | 'edit'.
+#}
+{% set is_summary_hidden = record_widgets_config is defined and record_widgets_config is not null
+    ? record_widgets_config.isWidgetHidden('widget-fields-summary') : false %}
+{% set is_relations_hidden = record_widgets_config is defined and record_widgets_config is not null
+    ? record_widgets_config.isWidgetHidden('widget-relations') : false %}
+{% set show_checklist_tile = view_mode|default('detail') == 'detail' and has_checklist|default(false) %}
+{% set is_checklist_hidden = show_checklist_tile and record_widgets_config is defined
+    and record_widgets_config is not null
+    ? record_widgets_config.isWidgetHidden('widget-checklist') : false %}
+{% set summary_layout = record_widgets_config is defined and record_widgets_config is not null
+    ? record_widgets_config.getWidgetLayout('widget-fields-summary')
+    : {'x': 0, 'y': 0, 'w': 4, 'h': 12} %}
+{% set checklist_layout = (show_checklist_tile and record_widgets_config is defined
+    and record_widgets_config is not null
+    and record_widgets_config.hasCustomWidgetPlacement is defined
+    and record_widgets_config.hasCustomWidgetPlacement('widget-checklist'))
+    ? record_widgets_config.getWidgetLayout('widget-checklist')
+    : {'x': (is_summary_hidden ? 0 : 4), 'y': 0, 'w': 3, 'h': 12} %}
+{% set default_rel_x = (show_checklist_tile and not is_checklist_hidden)
+    ? (is_summary_hidden ? 3 : 7) : (is_summary_hidden ? 0 : 4) %}
+{% set default_rel_w = (show_checklist_tile and not is_checklist_hidden)
+    ? (is_summary_hidden ? 9 : 5) : (is_summary_hidden ? 12 : 8) %}
+{% set relations_layout = record_widgets_config is defined and record_widgets_config is not null
+    ? record_widgets_config.getWidgetLayout('widget-relations')
+    : {'x': default_rel_x, 'y': 0, 'w': default_rel_w, 'h': 12} %}
+{% if show_checklist_tile and not is_checklist_hidden
+   and relations_layout.x|default(4) == 4 and relations_layout.w|default(8) == 8 %}
+    {% set relations_layout = relations_layout|merge({'x': 7, 'y': 0, 'w': 5}) %}
+{% elseif not is_summary_hidden and (relations_layout.w|default(8) > 8 or relations_layout.x|default(0) == 0) %}
+    {% set relations_layout = relations_layout|merge({'x': 4, 'y': 0, 'w': 8}) %}
+{% endif %}
+{% set hide_tab_headers = record_widgets_config is defined and record_widgets_config is not null
+    ? record_widgets_config.hideTabHeaders : false %}
+<div class="engine-record-widgets-container"
+     id="engine-record-widgets-container"
+     data-module="{{ module.name|e('html_attr') }}"
+     data-record-id="{{ record_id|e('html_attr') }}"
+     data-record-view="{{ active_record_view_slug|default('default')|e('html_attr') }}"
+     data-user-id="{{ current_user_id|default(current_user.id|default(''))|e('html_attr') }}"
+     data-hidden-widgets="{{ record_widgets_config
+         ? record_widgets_config.getHiddenWidgetsJson()|e('html_attr') : '[]' }}"
+     data-default-layout="{{ record_widgets_config ? record_widgets_config.getLayoutJson()|e('html_attr') : '{}' }}"
+     data-hide-tab-headers="{{ hide_tab_headers ? '1' : '0' }}">
+
+    {# 12-Column Responsive GridStack Canvas #}
+    <div class="grid-stack grid-stack-12 gs-12 engine-record-gridstack"
+         id="engine-record-gridstack"
+         data-module="{{ module.name|e('html_attr') }}"
+         data-record-id="{{ record_id|e('html_attr') }}">
+
+{% set contextual_route = module is defined and module is not null ? module.routeUrl|default('') : '' %}
+{% set current_base = base_path|default('') %}
+{% if current_base and not (contextual_route starts with current_base) %}
+    {% set route_suffix = contextual_route starts with '/' ? contextual_route : ('/' ~ contextual_route) %}
+    {% set contextual_route = current_base ~ route_suffix %}
+{% endif %}
+{% set tier_query = (current_level is defined and current_level != '')
+    ? '?tier=' ~ (current_level|e('url')) : '' %}
+{% set tier_param = (current_level is defined and current_level != '')
+    ? '&tier=' ~ (current_level|e('url')) : '' %}
+        {# 1. Widget: Default record summary (Default W=4, H=12) #}
+        <div class="grid-stack-item engine-record-widget-item {% if is_summary_hidden %}d-none{% endif %}"
+             id="item-widget-fields-summary"
+             gs-id="widget-fields-summary"
+             gs-x="{{ summary_layout.x|default(0) }}"
+             gs-y="{{ summary_layout.y|default(0) }}"
+             gs-w="{{ summary_layout.w|default(4) }}"
+             gs-h="{{ summary_layout.h|default(12) }}"
+             gs-min-w="3" gs-min-h="4">
+            <div class="grid-stack-item-content card shadow-sm border-secondary-subtle h-100 overflow-hidden">
+                {% if view_mode == 'edit' %}
+                    <form id="record-form"
+                          method="post"
+                          action="{{ current_base }}/htmx/engine/{{
+                              module.name|e('html_attr') }}/{{ record_id }}{{ tier_query }}"
+                          data-module="{{ module.name|e('html_attr') }}"
+                          data-id="{{ record_id }}"
+                          data-mode="edit"
+                          data-redirect-url="{{ return_url
+                              |default((contextual_route ~ '/' ~ record_id ~ tier_query))
+                              |e('html_attr') }}"
+                          novalidate
+                          class="d-flex flex-column h-100 m-0 p-0">
+                        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                        <div class="card-header record-detail-card-header bg-transparent px-3 py-2 border-bottom
+                                    d-flex align-items-center justify-content-between gap-2 overflow-hidden">
+                            <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1 overflow-hidden">
+                                <i class="bi bi-pencil text-primary fs-4 flex-shrink-0" aria-hidden="true"></i>
+                                <h2 class="card-title m-0 fs-4 fw-semibold text-body text-truncate"
+                                    title="{{ 'edit'|trans('action')|default('Edycja') }}: {{
+                                        record_title|default('#' ~ record_id)|e('html_attr') }}">
+                                    {{ 'edit'|trans('action')|default('Edycja') }}:
+                                    {{ record_title|default('#' ~ record_id)|e('html') }}
+                                </h2>
+                            </div>
+                            <div class="d-flex align-items-center gap-1 flex-shrink-0 record-header-actions">
+                                <button type="button"
+                                        class="btn btn-icon btn-sm btn-ghost-secondary js-widget-auto-height"
+                                        data-widget-id="widget-fields-summary"
+                                        title="{{ 'Fit height'|trans('action')|default('Fit height') }}"
+                                        aria-label="{{ 'Fit height'|trans('action')
+                                            |default('Fit height') }}">
+                                    <i class="bi bi-arrows-vertical fs-4" aria-hidden="true"></i>
+                                </button>
+                                <a href="{{ return_url
+                                       |default(contextual_route ~ '/' ~ record_id ~ tier_query)|e('html_attr') }}"
+                                   class="btn btn-icon btn-sm btn-ghost-secondary"
+                                   id="btn-back-card-header"
+                                   title="{{ 'back'|trans('action')|default('Return') }}"
+                                   aria-label="{{ 'back'|trans('action')|default('Return') }}">
+                                    <i class="bi bi-arrow-left fs-4" aria-hidden="true"></i>
+                                </a>
+                                <button type="submit"
+                                        id="btn-submit-card-header"
+                                        class="btn btn-icon btn-sm btn-ghost-primary"
+                                        title="{{ 'save'|trans('action')|default('Save') }}"
+                                        aria-label="{{ 'save'|trans('action')|default('Save') }}">
+                                    <i class="bi bi-check-lg fs-4" aria-hidden="true"></i>
+                                </button>
+                                {% include 'engine/partials/widget_header_menu.twig' with {
+                                    'widget_id': 'widget-fields-summary'
+                                } %}
+                            </div>
+                        </div>
+                        <div class="card-body p-3 overflow-auto engine-widget-scrollable flex-grow-1">
+                            <div id="form-alert-container"></div>
+                            {% if module.isIntegrationModule() %}
+                                {% include 'engine/partials/integration_status_banner.twig' with {'record': record} %}
+                            {% endif %}
+                            {% include 'engine/partials/form_fields.twig' with {
+                                'fields': fields,
+                                'sections': sections|default([]),
+                                'record': record,
+                                'record_id': record_id,
+                                'module_options': module_options,
+                                'user_options': user_options,
+                                'current_user_id': current_user_id,
+                                'view_mode': 'edit'
+                            } %}
+                        </div>
+                        {% include 'engine/partials/edit_card_footer.twig' with {
+                            'module': module,
+                            'record_id': record_id,
+                            'return_url': return_url
+                        } %}
+                    </form>
+                {% else %}
+                    <div class="card-header record-detail-card-header bg-transparent px-3 py-2 border-bottom
+                                d-flex align-items-center justify-content-between gap-2 overflow-hidden">
+                        <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1 overflow-hidden">
+                            <h2 class="card-title m-0 fs-4 fw-semibold text-body text-truncate"
+                                title="{{ record_title|default('#' ~ record_id)|e('html_attr') }}">
+                                {{ record_title|default('#' ~ record_id)|e('html') }}
+                            </h2>
+                            {% if record.is_locked|default(0) == 1 %}
+                                <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle
+                                             d-inline-flex align-items-center gap-1 flex-shrink-0"
+                                      id="badge-record-lock-status-{{ record_id }}"
+                                      title="{{ __t('Record is locked') }}">
+                                    <i class="bi bi-lock-fill" aria-hidden="true"></i>
+                                    <span>{{ __t('Locked') }}</span>
+                                </span>
+                            {% endif %}
+                        </div>
+                        <div class="d-flex align-items-center gap-1 flex-shrink-0 record-header-actions">
+                            {% if module.hasTree and view_mode == 'detail' %}
+                                <a href="{{ (contextual_route ~ '?view_mode=tree&record_id='
+                                       ~ record_id ~ '&workflow_id=' ~ record_id ~ tier_param)|e('html_attr') }}"
+                                   class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1"
+                                   id="btn-open-configuration-header-{{ record_id }}"
+                                   title="{{ 'Configuration'|trans('app')|default('Configuration') }}"
+                                   aria-label="{{ 'Configuration'|trans('app')|default('Configuration') }}">
+                                    <i class="bi bi-sliders" aria-hidden="true"></i>
+                                    <span class="d-none d-sm-inline">{{
+                                        'Configuration'|trans('app')|default('Configuration')
+                                    }}</span>
+                                </a>
+                            {% endif %}
+                            {% if view_mode == 'detail' and (
+                                can_action('export', module.name) or can_action('export_data', module.name)
+                            ) %}
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center
+                                               gap-1 btn-trigger-grid-export"
+                                        id="btn-export-record-header-{{ record_id }}"
+                                        data-module="{{ module.name|e('html_attr') }}"
+                                        data-record-id="{{ record_id }}"
+                                        title="{{ 'export_data'|trans('action')|default('Export') }}"
+                                        aria-label="{{ 'export_data'|trans('action')|default('Export') }}">
+                                    <i class="bi bi-download" aria-hidden="true"></i>
+                                    <span class="d-none d-md-inline">{{
+                                        'export_data'|trans('action')|default('Export')
+                                    }}</span>
+                                </button>
+                            {% endif %}
+                            {% if module.supportsKnowledgeBasePublish() and view_mode == 'detail' %}
+                                <button type="button"
+                                        class="btn btn-icon btn-sm btn-ghost-azure"
+                                        data-action="open-kb-publish-modal"
+                                        data-ticket-id="{{ record_id }}"
+                                        title="{{ __t('Publish to Knowledge Base') }}"
+                                        aria-label="{{ __t('Publish to Knowledge Base') }}">
+                                    <i class="bi bi-journal-bookmark-fill fs-4" aria-hidden="true"></i>
+                                </button>
+                            {% endif %}
+                            {% if record.is_locked is defined and view_mode == 'detail' %}
+                                {% set isLocked = record.is_locked|default(0) == 1 %}
+                                <button type="button"
+                                        class="btn btn-icon btn-sm {{
+                                            isLocked ? 'btn-ghost-warning' : 'btn-ghost-secondary'
+                                        }}"
+                                        data-action="toggle-record-lock"
+                                        data-module="{{ module.name|e('html_attr') }}"
+                                        data-record-id="{{ record_id }}"
+                                        title="{{ isLocked ? __t('Unlock Record') : __t('Lock Record') }}"
+                                        aria-label="{{ isLocked ? __t('Unlock Record') : __t('Lock Record') }}">
+                                    <i class="bi {{ isLocked ? 'bi-lock-fill' : 'bi-unlock' }} fs-4"
+                                       aria-hidden="true"></i>
+                                </button>
+                            {% endif %}
+                            <button type="button"
+                                    class="btn btn-icon btn-sm btn-ghost-secondary js-widget-auto-height"
+                                    data-widget-id="widget-fields-summary"
+                                    title="{{ 'Fit height'|trans('action')|default('Fit height') }}"
+                                    aria-label="{{ 'Fit height'|trans('action')|default('Fit height') }}">
+                                <i class="bi bi-arrows-vertical fs-4" aria-hidden="true"></i>
+                            </button>
+                            {% set lockedByOther = record.is_locked|default(0) == 1
+                                and record.locked_by|default(0) > 0
+                                and record.locked_by|default(0) != current_user_id|default(0)
+                                and not can_action('force_unlock_record', module.name) %}
+                            {% set isSystemReadonly = is_system_record|default(false)
+                                or record.is_system|default(0) == 1
+                                or record.is_readonly|default(0) == 1 %}
+                            {% if module.isWritable() and view_mode == 'detail'
+                                and not lockedByOther and not isSystemReadonly %}
+                                <button type="button"
+                                        class="btn btn-icon btn-sm btn-ghost-danger btn-delete-record"
+                                        id="btn-delete-widget-header-{{ record_id }}"
+                                        data-record-id="{{ record_id }}"
+                                        data-module="{{ module.name|e('html_attr') }}"
+                                        data-record-title="{{ record_title|default('#' ~ record_id)|e('html_attr') }}"
+                                        data-redirect-url="{{ return_url
+                                            |default(contextual_route ~ tier_query)|e('html_attr') }}"
+                                        title="{{ 'delete'|trans('action')|default('Delete') }}"
+                                        aria-label="{{ 'delete'|trans('action')|default('Delete') }}">
+                                    <i class="bi bi-trash fs-4" aria-hidden="true"></i>
+                                </button>
+                                {% set wizard_cls = module.getWizardEditClass() %}
+                                {% if wizard_cls is not empty %}
+                                <button type="button"
+                                        class="btn btn-icon btn-sm btn-ghost-primary {{ wizard_cls }}"
+                                        id="btn-wizard-edit-widget-header-{{ record_id }}"
+                                        data-record-id="{{ record_id }}"
+                                        title="{{ 'edit_in_wizard'|trans('action')|default('Edit in Wizard') }}"
+                                        aria-label="{{ 'edit_in_wizard'|trans('action')
+                                            |default('Edit in Wizard') }}">
+                                    <i class="bi bi-magic fs-4" aria-hidden="true"></i>
+                                </button>
+                                {% endif %}
+                                <a href="{{ (contextual_route
+                                        ~ '/' ~ record_id ~ '/edit?return_url='
+                                        ~ (contextual_route ~ '/' ~ record_id ~ tier_query)|url_encode
+                                        ~ tier_param)|e('html_attr') }}"
+                                   class="btn btn-icon btn-sm btn-ghost-primary"
+                                   id="btn-edit-widget-header-{{ record_id }}"
+                                   title="{{ 'edit'|trans('action')|default('Edit') }}"
+                                   aria-label="{{ 'edit'|trans('action')|default('Edit') }}">
+                                    <i class="bi bi-pencil fs-4" aria-hidden="true"></i>
+                                </a>
+                            {% endif %}
+                            {% include 'engine/partials/widget_header_menu.twig' with {
+                                'widget_id': 'widget-fields-summary'
+                            } %}
+                        </div>
+                    </div>
+                    <div class="card-body p-3 overflow-auto engine-widget-scrollable">
+                        {% include 'engine/partials/form_fields.twig' with {
+                            'fields': fields,
+                            'sections': sections|default([]),
+                            'record': record,
+                            'record_id': record_id,
+                            'module_options': module_options,
+                            'user_options': user_options,
+                            'current_user_id': current_user_id,
+                            'view_mode': view_mode|default('detail')
+                        } %}
+                    </div>
+                    {% include 'engine/partials/detail_card_footer.twig' with {
+                        'module': module,
+                        'record': record,
+                        'record_id': record_id,
+                        'record_title': record_title,
+                        'return_url': return_url,
+                        'has_hierarchy': has_hierarchy|default(false),
+                        'is_system_record': is_system_record|default(false)
+                    } %}
+                {% endif %}
+            </div>
+        </div>
+
+        {% if show_checklist_tile %}
+            {% include 'engine/partials/widget_checklist_tile.twig' with {
+                'module': module,
+                'record_id': record_id,
+                'checklist_state': checklist_state|default(null),
+                'checklist_layout': checklist_layout,
+                'is_checklist_hidden': is_checklist_hidden,
+                'current_level': current_level|default(null)
+            } %}
+        {% endif %}
+
+        {# 2. Widget: Extension tabs and relations (Default W=8, H=12 or W=12 when summary is hidden) #}
+        <div class="grid-stack-item engine-record-widget-item {% if is_relations_hidden %}d-none{% endif %}"
+             id="item-widget-relations"
+             gs-id="widget-relations"
+             gs-x="{{ relations_layout.x|default(is_summary_hidden ? 0 : 4) }}"
+             gs-y="{{ relations_layout.y|default(0) }}"
+             gs-w="{{ relations_layout.w|default(is_summary_hidden ? 12 : 8) }}"
+             gs-h="{{ relations_layout.h|default(12) }}"
+             gs-min-w="3" gs-min-h="4">
+            <div class="grid-stack-item-content card shadow-sm border-secondary-subtle h-100 overflow-hidden">
+                {% include 'engine/partials/extension_tabs.twig' with {
+                    'module': module,
+                    'record': record,
+                    'record_id': record_id,
+                    'view_mode': view_mode|default('detail'),
+                    'ticket_context': ticket_context|default(null),
+                    'hide_tab_headers': hide_tab_headers,
+                    'visible_relation_keys': visible_relation_keys|default([])
+                } %}
+
+                {% include 'engine/partials/extension_panels.twig' with {
+                    'module': module,
+                    'record': record,
+                    'record_id': record_id,
+                    'view_mode': view_mode|default('detail'),
+                    'checklist_state': checklist_state|default(null),
+                    'visible_relation_keys': visible_relation_keys|default([])
+                } %}
+            </div>
+        </div>
+        {% if view_mode|default('detail') == 'detail' %}
+            {% include 'engine/partials/custom_record_widget_tiles.twig' with {
+                'custom_record_widgets': custom_record_widgets|default([]),
+                'module': module,
+                'record_id': record_id
+            } %}
+        {% endif %}
+    </div>
+</div>

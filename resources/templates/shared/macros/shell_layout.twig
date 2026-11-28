@@ -1,0 +1,36 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/shared/macros/shell_layout.twig
+  @description Shared runtime `<body>` data attributes and HTMX CSRF/Tier header macro keeping
+               `tabler/layouts/admin_main.twig` and `wcag/layouts/admin_main.twig` 100% synchronized.
+#}
+
+{% macro body_runtime_attrs(
+    base_path,
+    ui_mode,
+    user_obj,
+    fallback_user_id = '',
+    app_env_val = 'prod',
+    app_debug_val = false,
+    mail_sync = 120
+) %}
+    {% set uid = user_obj.id|default(fallback_user_id|default('')) %}
+    data-base-path="{{ base_path|default('')|e('html_attr') }}"
+    data-ui-mode="{{ ui_mode|default('desktop')|e('html_attr') }}"
+    data-user-id="{{ uid|e('html_attr') }}"
+    data-app-env="{{ app_env_val|default('prod')|e('html_attr') }}"
+    data-app-debug="{{ app_debug_val ? '1' : '0' }}"
+    data-user-working-hours-start="{{ user_obj.working_hours_start|default('08:00')|e('html_attr') }}"
+    data-user-working-hours-end="{{ user_obj.working_hours_end|default('16:00')|e('html_attr') }}"
+    data-user-meeting-duration="{{ user_obj.default_meeting_duration|default(30)|e('html_attr') }}"
+    data-user-all-day-hours="{{ user_obj.default_all_day_hours|default(8)|e('html_attr') }}"
+    data-user-time-precision="{{ user_obj.default_time_precision|default(5)|e('html_attr') }}"
+    data-mail-sync-interval="{{ mail_sync|default(120)|e('html_attr') }}"
+    data-number-preset="{{ user_number_preset()|e('html_attr') }}"
+    data-number-decimal-sep="{{ user_decimal_sep()|e('html_attr') }}"
+    data-number-thousands-sep="{{ user_thousands_sep()|e('html_attr') }}"
+    data-number-currency-placement="{{ user_currency_placement()|e('html_attr') }}"
+    data-number-currency-mode="{{ user_currency_mode()|e('html_attr') }}"
+    data-number-currency-decimals="{{ user_currency_decimals()|e('html_attr') }}"
+{% endmacro %}

@@ -1,0 +1,344 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\Shop\Chat\Infrastructure\Repository;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Modules\Shop\Chat\Domain\Repository\ShopProductChatRepositoryInterface;
+use App\Modules\Shop\Checkout\Infrastructure\Repository\SqlShopCheckoutLogisticsRepository;
+use App\Modules\User\Infrastructure\Repository\SqlUserColumnCapabilityInspector;
+use PDO;
+use PDOException;
+
+/**
+ * SQL implementation of `ShopProductChatRepositoryInterface` for `s_mod_product_chats_records`.
+ *
+ * @package App\Modules\Shop\Chat\Infrastructure\Repository
+ */
+final readonly class SqlShopProductChatRepository implements ShopProductChatRepositoryInterface
+{
+    private const string TABLE_CHATS = 's_mod_product_chats_records';
+    private const string TABLE_MESSAGES = 's_mod_product_chat_messages_records';
+
+    public function __construct(
+        private PDO $pdo
+    ) {
+    }
+
+    /**
+     * {@inheritdoc}
+     */
+    public function createThreadWithInitialMessage(
+        string $threadToken,
+        ?int $productId,
+        array $sender,
+        string $subject,
+        string $message,
+        string $timestamp
+    ): array {
+        $customerId = $sender['customer_id'];
+        $senderName = mb_substr($sender['name'], 0, 128);
+        $this->pdo->beginTransaction();
+        try {
+            $chatId = $this->insertChatRow($threadToken, $productId, $sender, $subject, $timestamp, $senderName);
+            $inquiryNumber = SqlShopCheckoutLogisticsRepository::allocateDocumentNumber(
+                $this->pdo,
+                'inquiries',
+                $chatId
+            );
+            if ($this->hasChatColumn('inquiry_number')) {
+                $upd = $this->pdo->prepare(
+                    'UPDATE `s_mod_product_chats_records` SET `inquiry_number` = :inq WHERE `id` = :id'
+                );
+                $upd->execute([':inq' => $inquiryNumber, ':id' => $chatId]);
+            }
+
+            $messageId = $this->insertCustomerMessageRow(
+                $chatId,
+                $senderName,
+                $customerId,
+                $message,
+                $timestamp
+            );
+
+            $this->pdo->commit();
+
+            return [
+                'chat_id'        => $chatId,
+                'thread_token'   => $threadToken,
+                'message_id'     => $messageId,
+                'inquiry_number' => $inquiryNumber,
+            ];
+        } catch (PDOException $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * Inserts a customer message row, attaching `sync_uuid` when supported by schema.
+     */
+    public function insertCustomerMessageRow(
+        int $chatId,
+        string $senderName,
+        ?int $senderUserId,
+        string $message,
+        string $timestamp
+    ): int {
+        $hasUuid = SqlUserColumnCapabilityInspector::hasColumn($this->pdo, self::TABLE_MESSAGES, 'sync_uuid');
+        $uuidCol = $hasUuid ? ', `sync_uuid`' : '';
+        $uuidVal = $hasUuid ? ', :sync_uuid' : '';
+
+        $insertMsg = $this->pdo->prepare(
+            'INSERT INTO `s_mod_product_chat_messages_records` '
+            . '(`chat_id`, `sender_type`, `sender_name`, `sender_user_id`, '
+            . '`message`, `is_public_faq`, `created_at`' . $uuidCol . ') '
+            . 'VALUES (:cid, \'customer\', :sname, :suid, :msg, 0, :now' . $uuidVal . ')'
+        );
+        $params = [
+            ':cid'   => $chatId,
+            ':sname' => mb_substr($senderName, 0, 128),
+            ':suid'  => $senderUserId,
+            ':msg'   => $message,
+            ':now'   => $timestamp,
+        ];
+        if ($hasUuid) {
+            $params[':sync_uuid'] = self::generateUuidV4();
+        }
+        $insertMsg->execute($params);
+
+        return (int) $this->pdo->lastInsertId();
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function findActiveChatByToken(string $threadToken, int $productId = 0): ?array
+    {
+        $accessCond = $this->hasChatColumn('special_access') ? ' AND `special_access` = 1' : '';
+        $stmt = $this->pdo->prepare(
+            'SELECT `id`, `product_id`, `customer_name`, `customer_id`, `status` '
+            . 'FROM `s_mod_product_chats_records` '
+            . "WHERE `thread_token` = :token{$accessCond} LIMIT 1"
+        );
+        $stmt->execute([':token' => $threadToken]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row) || ($productId > 0 && (int) $row['product_id'] !== $productId)) {
+            return null;
+        }
+
+        return $row;
+    }
+
+    public function appendCustomerMessageTransactionally(
+        int $chatId,
+        string $senderName,
+        ?int $senderUserId,
+        string $message,
+        string $timestamp
+    ): int {
+        $startedTx = !$this->pdo->inTransaction();
+        if ($startedTx) {
+            $this->pdo->beginTransaction();
+        }
+        try {
+            $messageId = $this->insertCustomerMessageRow($chatId, $senderName, $senderUserId, $message, $timestamp);
+            $upd = $this->pdo->prepare(
+                'UPDATE `s_mod_product_chats_records` '
+                . "SET `status` = 'open', `last_message_at` = :last_at, `updated_at` = :updated_at "
+                . 'WHERE `id` = :id'
+            );
+            $upd->execute([':last_at' => $timestamp, ':updated_at' => $timestamp, ':id' => $chatId]);
+            if ($startedTx) {
+                $this->pdo->commit();
+            }
+
+            return $messageId;
+        } catch (PDOException $e) {
+            if ($startedTx && $this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * @return array{chat: array<string, mixed>, messages: list<array<string, mixed>>}|null
+     */
+    public function findThreadWithMessages(string $threadToken, int $productId = 0): ?array
+    {
+        $inqCol = $this->hasChatColumn('inquiry_number') ? 'c.`inquiry_number`, ' : '';
+        $accessCond = $this->hasChatColumn('special_access') ? ' AND c.`special_access` = 1' : '';
+        $chatStmt = $this->pdo->prepare(
+            'SELECT c.`id`, c.`thread_token`, ' . $inqCol . 'c.`product_id`, c.`customer_id`, c.`customer_email`, '
+            . 'c.`customer_name`, c.`subject`, c.`status`, c.`last_message_at`, c.`created_at`, p.`product_name` '
+            . 'FROM `s_mod_product_chats_records` c '
+            . 'LEFT JOIN `s_mod_products_records` p ON p.`id` = c.`product_id` '
+            . "WHERE c.`thread_token` = :token{$accessCond} LIMIT 1"
+        );
+        $chatStmt->execute([':token' => $threadToken]);
+        $chat = $chatStmt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($chat) || ($productId > 0 && (int) $chat['product_id'] !== $productId)) {
+            return null;
+        }
+
+        $msgStmt = $this->pdo->prepare(
+            'SELECT `id`, `sender_type`, `sender_name`, `message`, `is_public_faq`, `created_at` '
+            . 'FROM `s_mod_product_chat_messages_records` WHERE `chat_id` = :cid ORDER BY `id` ASC'
+        );
+        $msgStmt->execute([':cid' => (int) $chat['id']]);
+
+        /** @var list<array<string, mixed>> $messages */
+        $messages = $msgStmt->fetchAll(PDO::FETCH_ASSOC);
+
+        return ['chat' => $chat, 'messages' => $messages];
+    }
+
+    /**
+     * @return list<array{question: string, answer: string, author_name: string, answered_at: string}>
+     */
+    public function fetchPublicProductFaq(int $productId, int $limit = 10): array
+    {
+        $prodCols = \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::getTableColumns(
+            $this->pdo,
+            's_mod_products_records'
+        );
+        if ($prodCols === []) {
+            return [];
+        }
+        $safeLimit = max(1, min(100, $limit));
+        $chatAccess = $this->hasChatColumn('special_access') ? ' AND c.`special_access` = 1' : '';
+        $prodForSale = isset($prodCols['is_for_sale']) ? ' AND p.`is_for_sale` = 1' : '';
+        $prodAccess = isset($prodCols['special_access']) ? ' AND p.`special_access` = 1' : '';
+
+        $stmt = $this->pdo->prepare(
+            'SELECT c.`customer_name` AS author_name, m_q.`message` AS question, '
+            . 'm_a.`message` AS answer, m_a.`created_at` AS answered_at '
+            . 'FROM `s_mod_product_chat_messages_records` m_a '
+            . 'JOIN `s_mod_product_chats_records` c ON c.`id` = m_a.`chat_id` '
+            . 'JOIN `s_mod_products_records` p ON p.`id` = c.`product_id` '
+            . 'JOIN `s_mod_product_chat_messages_records` m_q ON m_q.`id` = ('
+            . '  SELECT MAX(q.`id`) FROM `s_mod_product_chat_messages_records` q '
+            . "  WHERE q.`chat_id` = c.`id` AND q.`sender_type` = 'customer' AND q.`id` < m_a.`id`"
+            . ') '
+            . "WHERE c.`product_id` = :pid{$chatAccess}{$prodForSale}{$prodAccess} "
+            . "AND m_a.`sender_type` = 'agent' AND m_a.`is_public_faq` = 1 "
+            . 'ORDER BY m_a.`id` DESC LIMIT :lim'
+        );
+        $stmt->bindValue(':pid', $productId, PDO::PARAM_INT);
+        $stmt->bindValue(':lim', $safeLimit, PDO::PARAM_INT);
+        $stmt->execute();
+
+        /** @var list<array{question: string, answer: string, author_name: string, answered_at: string}> */
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function resolveActiveProductName(int $productId): ?string
+    {
+        $hasForSale = SqlUserColumnCapabilityInspector::hasColumn($this->pdo, 's_mod_products_records', 'is_for_sale');
+        $hasAccess = SqlUserColumnCapabilityInspector::hasColumn(
+            $this->pdo,
+            's_mod_products_records',
+            'special_access'
+        );
+        $conds = ['`id` = :pid'];
+        if ($hasForSale) {
+            $conds[] = '`is_for_sale` = 1';
+        }
+        if ($hasAccess) {
+            $conds[] = '`special_access` = 1';
+        }
+
+        $stmt = $this->pdo->prepare(
+            'SELECT `product_name` FROM `s_mod_products_records` WHERE ' . implode(' AND ', $conds) . ' LIMIT 1'
+        );
+        $stmt->execute([':pid' => $productId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return is_array($row) ? (string) $row['product_name'] : null;
+    }
+
+    /**
+     * @param array<string, mixed> $sender
+     */
+    private function insertChatRow(
+        string $threadToken,
+        ?int $productId,
+        array $sender,
+        string $subject,
+        string $timestamp,
+        string $senderName
+    ): int {
+        $cols = [
+            '`thread_token`', '`product_id`', '`customer_id`', '`customer_email`',
+            '`customer_name`', '`subject`', '`status`', '`last_message_at`',
+            '`created_at`', '`updated_at`',
+        ];
+        $vals = [
+            ':token', ':pid', ':cid', ':email', ':name', ':subj',
+            "'open'", ':last_at', ':created_at', ':updated_at',
+        ];
+        $params = [
+            ':token'      => $threadToken,
+            ':pid'        => $productId,
+            ':cid'        => $sender['customer_id'] ?? null,
+            ':email'      => (string) ($sender['email'] ?? ''),
+            ':name'       => $senderName,
+            ':subj'       => $subject,
+            ':last_at'    => $timestamp,
+            ':created_at' => $timestamp,
+            ':updated_at' => $timestamp,
+        ];
+
+        $optional = [
+            'variant_id'          => [':variant_id', isset($sender['variant_id']) ? (int) $sender['variant_id'] : null],
+            'customer_first_name' => [
+                ':first_name',
+                isset($sender['first_name']) ? mb_substr((string) $sender['first_name'], 0, 100) : null,
+            ],
+            'customer_last_name'  => [
+                ':last_name',
+                isset($sender['last_name']) ? mb_substr((string) $sender['last_name'], 0, 100) : null,
+            ],
+            'customer_phone'      => [
+                ':phone',
+                isset($sender['phone']) ? mb_substr((string) $sender['phone'], 0, 50) : null,
+            ],
+            'source'              => [':source', (string) ($sender['source'] ?? 'shop_pdp')],
+        ];
+        foreach ($optional as $col => [$param, $value]) {
+            if ($this->hasChatColumn($col)) {
+                $cols[] = "`{$col}`";
+                $vals[] = $param;
+                $params[$param] = $value;
+            }
+        }
+
+        $sql = 'INSERT INTO `s_mod_product_chats_records` (' . implode(', ', $cols) . ') '
+            . 'VALUES (' . implode(', ', $vals) . ')';
+        $insertChat = $this->pdo->prepare($sql);
+        $insertChat->execute($params);
+
+        return (int) $this->pdo->lastInsertId();
+    }
+
+    private function hasChatColumn(string $column): bool
+    {
+        return SqlUserColumnCapabilityInspector::hasColumn($this->pdo, self::TABLE_CHATS, $column);
+    }
+
+    private static function generateUuidV4(): string
+    {
+        $bytes = random_bytes(16);
+        $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
+        $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+
+        return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
+    }
+}

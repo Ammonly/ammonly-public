@@ -1,0 +1,155 @@
+-- For full copyright and license information, please see the LICENSE.md file.
+
+-- ============================================================================
+-- Domain Module: Access - Schema (Access Dictionary & Visibility Rules)
+-- ============================================================================
+
+-- Table Structure: p_mod_access_records (Canonical Physical Table)
+CREATE TABLE IF NOT EXISTS `p_mod_access_records` (
+  `id`             INT(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `tier_id`        TINYINT(3) UNSIGNED NOT NULL DEFAULT 1 COMMENT '1=panel, 2=helpdesk, 3=crm, 4=shop',
+  `name`           VARCHAR(128) NOT NULL,
+  `code`           VARCHAR(64) DEFAULT NULL,
+  `description`    VARCHAR(255) DEFAULT NULL,
+  `status`         VARCHAR(32) NOT NULL DEFAULT 'active',
+  `special_access` TINYINT(3) UNSIGNED NOT NULL DEFAULT 1,
+  `created_at`     DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  `updated_at`     DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  `created_by`     INT(10) UNSIGNED NOT NULL DEFAULT 1,
+  `owner`          INT(10) UNSIGNED NOT NULL DEFAULT 1,
+  `owner_type`     ENUM('user', 'structure') NOT NULL DEFAULT 'user',
+  `co_owners`      LONGTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`co_owners`)),
+  `shared_with` JSON DEFAULT NULL,
+  `is_shared` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_access_name_tier` (`name`, `tier_id`),
+  UNIQUE KEY `uk_access_code_tier` (`code`, `tier_id`),
+  KEY `idx_access_status` (`special_access`, `status`),
+  KEY `idx_access_tier` (`tier_id`),
+  KEY `idx_p_mod_access_records_shared` (`is_shared`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Table Structure: p_core_access_modules (Module Access Levels per Access Definition)
+CREATE TABLE IF NOT EXISTS `p_core_access_modules` (
+  `id`           INT(10) UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  `access_id`    INT(10) UNSIGNED NOT NULL DEFAULT 1,
+  `module_id`    INT(10) UNSIGNED NOT NULL DEFAULT 0,
+  `module_name`  VARCHAR(64) NOT NULL,
+  `tier_id`      TINYINT(3) UNSIGNED NOT NULL DEFAULT 1 COMMENT '1=panel, 2=helpdesk, 3=crm, 4=shop',
+  `access_level` ENUM('public_read', 'public_edit', 'public_delete', 'private') NOT NULL DEFAULT 'private',
+  `created_at`   DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  `updated_at`   DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  `updated_by`   INT(10) UNSIGNED NULL,
+  UNIQUE KEY `uk_access_mod_scope` (`access_id`, `tier_id`, `module_name`),
+  INDEX `idx_access_mod_name` (`module_name`),
+  INDEX `idx_access_mod_tier` (`access_id`, `tier_id`),
+  INDEX `idx_access_mod_level` (`access_level`),
+  CONSTRAINT `fk_access_mod_access` FOREIGN KEY (`access_id`)
+    REFERENCES `p_mod_access_records` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Table Structure: p_core_access_rules (Declarative Record Visibility Rules)
+CREATE TABLE IF NOT EXISTS `p_core_access_rules` (
+  `id`                  INT(10) UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `access_id`           INT(10) UNSIGNED NOT NULL DEFAULT 1,
+  `tier_id`             TINYINT(3) UNSIGNED NOT NULL DEFAULT 1,
+  `module_name`         VARCHAR(64) NOT NULL,
+  `rule_type`           ENUM('module_action', 'record_sharing') NOT NULL DEFAULT 'record_sharing',
+  `scope_type`          ENUM('subordinates', 'my_structure', 'structure', 'user') NOT NULL DEFAULT 'my_structure',
+  `subject_type`        ENUM('user', 'structure') NOT NULL DEFAULT 'user',
+  `subject_id`          INT(10) UNSIGNED NOT NULL DEFAULT 0,
+  `target_type`         ENUM('user', 'structure', 'all') NOT NULL DEFAULT 'user',
+  `target_id`           INT(10) UNSIGNED NOT NULL DEFAULT 0,
+  `target_structure_id` INT(10) UNSIGNED NULL DEFAULT NULL,
+  `target_user_id`      INT(10) UNSIGNED NULL DEFAULT NULL,
+  `can_create`          TINYINT(1) NOT NULL DEFAULT 0,
+  `can_read`            TINYINT(1) NOT NULL DEFAULT 1,
+  `can_edit`            TINYINT(1) NOT NULL DEFAULT 0,
+  `can_delete`          TINYINT(1) NOT NULL DEFAULT 0,
+  `is_deny`             TINYINT(1) NOT NULL DEFAULT 0,
+  `description`         VARCHAR(255) NULL,
+  `created_at`          DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  `updated_at`          DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  `created_by`          INT(10) UNSIGNED NULL,
+  INDEX `idx_rule_access_mod` (`access_id`, `module_name`),
+  INDEX `idx_rule_tier` (`tier_id`),
+  INDEX `idx_rule_scope_type` (`scope_type`),
+  INDEX `idx_rule_target_struct` (`target_structure_id`),
+  INDEX `idx_rule_target_user` (`target_user_id`),
+  INDEX `idx_rule_lookup` (`module_name`, `rule_type`, `subject_type`, `subject_id`),
+  INDEX `idx_rule_target` (`module_name`, `target_type`, `target_id`),
+  CONSTRAINT `fk_rule_access_id` FOREIGN KEY (`access_id`)
+    REFERENCES `p_mod_access_records` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Table Structure: p_core_access_user_owners (Materialized Fast Lookup per Tier)
+CREATE TABLE IF NOT EXISTS `p_core_access_user_owners` (
+  `tier_id`     TINYINT(3) UNSIGNED NOT NULL DEFAULT 1,
+  `user_id`     INT(10) UNSIGNED NOT NULL,
+  `module_name` VARCHAR(64) NOT NULL,
+  `owner_type`  ENUM('user', 'structure', 'all') NOT NULL DEFAULT 'user',
+  `owner_id`    INT(10) UNSIGNED NOT NULL,
+  `can_read`    TINYINT(1) NOT NULL DEFAULT 1,
+  `can_edit`    TINYINT(1) NOT NULL DEFAULT 0,
+  `can_delete`  TINYINT(1) NOT NULL DEFAULT 0,
+  `is_deny`     TINYINT(1) NOT NULL DEFAULT 0,
+  PRIMARY KEY (`tier_id`, `user_id`, `module_name`, `owner_type`, `owner_id`),
+  INDEX `idx_fast_join` (`tier_id`, `module_name`, `user_id`, `owner_type`, `owner_id`, `can_read`, `is_deny`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Multi-Tier Physical Tables for Access Records
+CREATE TABLE IF NOT EXISTS `h_mod_access_records` LIKE `p_mod_access_records`;
+CREATE TABLE IF NOT EXISTS `c_mod_access_records` LIKE `p_mod_access_records`;
+CREATE TABLE IF NOT EXISTS `s_mod_access_records` LIKE `p_mod_access_records`;
+
+-- Multi-Tier Physical Tables for Access Modules
+CREATE TABLE IF NOT EXISTS `h_core_access_modules` LIKE `p_core_access_modules`;
+CREATE TABLE IF NOT EXISTS `c_core_access_modules` LIKE `p_core_access_modules`;
+CREATE TABLE IF NOT EXISTS `s_core_access_modules` LIKE `p_core_access_modules`;
+
+-- Multi-Tier Physical Tables for Access Rules
+CREATE TABLE IF NOT EXISTS `h_core_access_rules` LIKE `p_core_access_rules`;
+CREATE TABLE IF NOT EXISTS `c_core_access_rules` LIKE `p_core_access_rules`;
+CREATE TABLE IF NOT EXISTS `s_core_access_rules` LIKE `p_core_access_rules`;
+
+-- Multi-Tier Physical Tables for Materialized User Owners
+CREATE TABLE IF NOT EXISTS `h_core_access_user_owners` LIKE `p_core_access_user_owners`;
+CREATE TABLE IF NOT EXISTS `c_core_access_user_owners` LIKE `p_core_access_user_owners`;
+CREATE TABLE IF NOT EXISTS `s_core_access_user_owners` LIKE `p_core_access_user_owners`;
+
+-- Default Access Definitions Seeding Per Tier
+INSERT INTO `p_mod_access_records`
+(`id`, `tier_id`, `name`, `code`, `description`, `status`, `special_access`, `created_by`, `owner`, `owner_type`)
+VALUES
+(1, 1, 'Full Access (Administrator)', 'admin_full',
+ 'Unrestricted full access to all platform records', 'active', 1, 1, 1, 'user'),
+(2, 1, 'Standard Access', 'standard',
+ 'Access to own records and records within own team / organizational unit', 'active', 1, 1, 1, 'user')
+ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `description` = VALUES(`description`);
+
+INSERT INTO `h_mod_access_records`
+(`id`, `tier_id`, `name`, `code`, `description`, `status`, `special_access`, `created_by`, `owner`, `owner_type`)
+VALUES
+(1, 2, 'Helpdesk Full Access', 'admin_full',
+ 'Unrestricted full access to all helpdesk records', 'active', 1, 1, 1, 'user'),
+(2, 2, 'Support Team Access', 'standard',
+ 'Access to own support tickets and records within own support unit', 'active', 1, 1, 1, 'user')
+ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `description` = VALUES(`description`);
+
+INSERT INTO `c_mod_access_records`
+(`id`, `tier_id`, `name`, `code`, `description`, `status`, `special_access`, `created_by`, `owner`, `owner_type`)
+VALUES
+(1, 3, 'CRM Full Access', 'admin_full',
+ 'Unrestricted full access to all CRM business records', 'active', 1, 1, 1, 'user'),
+(2, 3, 'CRM Standard Access', 'standard',
+ 'Access to own CRM records and records within own department', 'active', 1, 1, 1, 'user')
+ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `description` = VALUES(`description`);
+
+INSERT INTO `s_mod_access_records`
+(`id`, `tier_id`, `name`, `code`, `description`, `status`, `special_access`, `created_by`, `owner`, `owner_type`)
+VALUES
+(1, 4, 'Storefront Full Access', 'admin_full',
+ 'Full access to storefront catalog and customer orders', 'active', 1, 1, 1, 'user'),
+(2, 4, 'Customer Own Records Access', 'standard',
+ 'Access strictly to customer own storefront orders, returns, and complaints', 'active', 1, 1, 1, 'user')
+ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `description` = VALUES(`description`);

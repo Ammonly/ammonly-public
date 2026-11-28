@@ -1,0 +1,51 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file comments-timeline.css
+ * @description Modern conversational comments timeline styles for Ammonly Platform.
+ */
+
+@import url('comments-message.css');
+@import url('comments-composer.css');
+@import url('comments-autocomplete.css');
+
+.comments-timeline-panel {
+    container-type: inline-size;
+    min-height: 380px;
+}
+
+.comments-stream-container {
+    scroll-behavior: smooth;
+    max-height: calc(100vh - 350px);
+    max-height: calc(100dvh - 350px);
+}
+
+/* Responsiveness down to 320px */
+@container (max-width: 480px) {
+    .comments-timeline-header {
+        flex-wrap: wrap;
+    }
+
+    .comments-scope-actions {
+        margin-left: auto;
+    }
+
+    .comment-row {
+        padding: 0.4rem 0.5rem;
+    }
+
+    .comment-floating-actions {
+        position: static;
+        opacity: 1;
+        pointer-events: auto;
+        transform: none;
+        margin-top: 6px;
+        box-shadow: none;
+        border-radius: 6px;
+        width: fit-content;
+    }
+
+    .comment-attachment-chip {
+        max-width: 100%;
+    }
+}

@@ -1,0 +1,152 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file src/Modules/Automation/Resources/views/partials/workflow_summary.twig
+  @description Compact single-screen Workflow & Cross-Tier Synchronization Overview Tab.
+  @var int record_id Primary key of the workflow record.
+  @var array record Active workflow record data snapshot.
+#}
+
+<section class="workflow-summary-compact"
+         id="workflow-summary-root"
+         data-workflow-id="{{ record_id|default(record.id|default(0)) }}"
+         aria-label="Workflow Configuration and Synchronization Summary">
+
+    {# 1. Compact Operational Metadata & Health Ribbon #}
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 py-2 px-3 mb-2
+                border rounded bg-body-tertiary wf-summary-ribbon"
+         id="wf-summary-ribbon">
+        <div class="d-flex align-items-center flex-wrap gap-3">
+            <div class="d-inline-flex align-items-center gap-1 small">
+                <i class="bi bi-arrow-left-right text-primary" aria-hidden="true"></i>
+                <strong class="text-primary" id="wf-sum-topology">CRM &lt;-&gt; HELPDESK</strong>
+                <span class="text-secondary" id="wf-sum-direction-label">(crm_wins)</span>
+            </div>
+            <span class="text-secondary opacity-50 d-none d-md-inline">|</span>
+            <div class="d-inline-flex align-items-center gap-1 small">
+                <i class="bi bi-lightning-charge text-warning" aria-hidden="true"></i>
+                <strong id="wf-sum-trigger">{{ record.trigger_type|default('after_save') }}</strong>
+                <span class="text-secondary" id="wf-sum-schedule-detail">
+                    ({{ record.execution_frequency|default('always') }})
+                </span>
+            </div>
+            <span class="text-secondary opacity-50 d-none d-md-inline">|</span>
+            <div class="d-inline-flex align-items-center gap-1 small">
+                <i class="bi bi-clock-history text-azure" aria-hidden="true"></i>
+                <strong class="text-azure" id="wf-sum-watermark-mode">new_only</strong>
+                <span class="text-secondary" id="wf-sum-watermark-detail">Delta</span>
+            </div>
+            <span class="text-secondary opacity-50 d-none d-md-inline">|</span>
+            <div class="d-inline-flex align-items-center gap-1 small">
+                <i class="bi bi-check2-circle text-success" aria-hidden="true"></i>
+                <strong class="text-success" id="wf-sum-runs-count">{{ record.total_runs|default(0) }} runs</strong>
+                <span class="text-secondary" id="wf-sum-last-run">
+                    ({{ record.last_run_at|default('never') }})
+                </span>
+            </div>
+        </div>
+
+        <div class="d-flex align-items-center gap-1 flex-wrap">
+            <span class="badge bg-success-lt text-success" id="wf-sum-health-badge">DAG: Valid</span>
+            <span class="badge bg-purple-lt text-purple" id="wf-sum-error-policy">Policy: stop (0)</span>
+            <span class="badge bg-warning-lt text-warning" id="wf-sum-pinned-badge">PinData: 0</span>
+            <button type="button"
+                    class="btn btn-xs btn-outline-success"
+                    id="btn-wf-test-replay-now"
+                    title="Execute trace test run and inspect step-by-step execution"
+                    aria-label="Run Test Trace">
+                <i class="bi bi-bug me-1" aria-hidden="true"></i>Trace Test
+            </button>
+        </div>
+    </div>
+
+    {# 2. Compact Two-Column Pipeline Steps + Active Mechanisms & Rules #}
+    <div class="row g-2 mb-2">
+        <div class="col-12 col-lg-6">
+            <section class="border rounded p-2 h-100 bg-body" aria-labelledby="wf-scripts-heading">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <h4 class="fs-5 fw-semibold m-0" id="wf-scripts-heading">
+                        <i class="bi bi-code-square text-primary me-1" aria-hidden="true"></i>
+                        Execution Pipeline
+                    </h4>
+                    <span class="badge bg-primary-lt text-primary" id="wf-scripts-count-badge">0 steps</span>
+                </div>
+                <div class="vstack gap-1" id="wf-summary-scripts-grid">
+                    <div class="text-secondary small py-1">Loading pipeline steps...</div>
+                </div>
+            </section>
+        </div>
+
+        <div class="col-12 col-lg-6">
+            <section class="border rounded p-2 h-100 bg-body" aria-labelledby="wf-mechs-heading">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <h4 class="fs-5 fw-semibold m-0" id="wf-mechs-heading">
+                        <i class="bi bi-sliders2 text-purple me-1" aria-hidden="true"></i>
+                        Mechanisms, Conditions &amp; DAG Nodes
+                    </h4>
+                </div>
+                <div class="d-flex flex-wrap gap-1 mb-2" id="wf-summary-mechanisms-list">
+                    <span class="text-secondary small">Loading mechanisms...</span>
+                </div>
+                <div class="d-flex align-items-center flex-wrap gap-1 pt-2 border-top small">
+                    <span class="text-secondary fw-medium">Filter:</span>
+                    <div id="wf-summary-conditions-box" class="d-inline-flex flex-wrap gap-1"></div>
+                </div>
+                <div class="d-flex align-items-center flex-wrap gap-1 pt-2 mt-2 border-top small">
+                    <span class="text-secondary fw-medium me-1">DAG:</span>
+                    <div id="wf-summary-nodes-badges" class="d-inline-flex flex-wrap gap-1"></div>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    {# 3. Filterable 5-Column Mapped Fields Table with Sticky Header #}
+    <section class="border rounded bg-body" aria-labelledby="wf-mappings-heading">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 py-2 px-3 border-bottom">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <h4 class="fs-5 fw-semibold m-0" id="wf-mappings-heading">
+                    <i class="bi bi-table text-success me-1" aria-hidden="true"></i>
+                    Mapped Fields Across Modules and Tiers
+                </h4>
+                <span class="badge bg-success-lt text-success" id="wf-mappings-count-badge">0 fields</span>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <div id="wf-mappings-module-pills"
+                     class="d-flex align-items-center gap-1 flex-wrap"
+                     role="group"
+                     aria-label="Filter mapped fields by module">
+                </div>
+                <input type="search"
+                       id="wf-mappings-search"
+                       class="form-control form-control-sm wf-mappings-search-input"
+                       placeholder="Filter field or rule..."
+                       aria-label="Filter mapped fields">
+            </div>
+        </div>
+
+        <div class="table-responsive wf-mappings-scroll-wrap">
+            <table class="table table-sm table-vcenter table-hover card-table mb-0 workflow-mappings-table">
+                <thead class="bg-body-tertiary">
+                    <tr>
+                        <th>Module Pair</th>
+                        <th>Field Mapping</th>
+                        <th>Direction</th>
+                        <th>Transform / Rule</th>
+                        <th>Description</th>
+                    </tr>
+                </thead>
+                <tbody id="wf-summary-mappings-tbody">
+                    <tr>
+                        <td colspan="5" class="text-secondary small py-2 text-center">
+                            Loading field mappings...
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</section>
+
+{% if not embedded_in_manager|default(false) %}
+<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/workflow_suite.js') }}" defer></script>
+{% endif %}

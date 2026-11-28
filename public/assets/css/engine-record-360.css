@@ -1,0 +1,244 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * engine-record-360.css
+ * Modern 4-Zone Relation-Driven 360° Record Workspace styling (Light, Dark, and WCAG High Contrast).
+ *
+ * @package Ammonly\Engine\Assets
+ */
+
+.engine-r360-workspace {
+    container-type: inline-size;
+    padding-bottom: 1.5rem;
+}
+
+.engine-r360-tabular {
+    font-variant-numeric: tabular-nums;
+}
+
+/* Zone 1: Hero Ribbon & 4 Relation KPIs */
+.engine-r360-hero-avatar {
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.25rem;
+    background: linear-gradient(135deg, rgba(32, 107, 196, 0.14), rgba(32, 107, 196, 0.05));
+    color: var(--tblr-primary, #206bc4);
+    border: 1px solid rgba(32, 107, 196, 0.18);
+}
+
+.engine-r360-parent-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.15rem 0.55rem;
+    border-radius: 999px;
+    background-color: var(--tblr-bg-surface-secondary, #f8fafc);
+    border: 1px solid var(--tblr-border-color, #e2e8f0);
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.engine-r360-parent-chip:hover {
+    border-color: var(--tblr-primary, #206bc4);
+    background-color: rgba(32, 107, 196, 0.06);
+}
+
+.engine-r360-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+@media (max-width: 991.98px) {
+    .engine-r360-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 575.98px) {
+    .engine-r360-kpi-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.engine-r360-kpi-tile {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    padding: 0.6rem 0.75rem;
+    border-radius: 8px;
+    background-color: var(--tblr-bg-surface-secondary, #f8fafc);
+    border: 1px solid var(--tblr-border-color-translucent, rgba(4, 32, 69, 0.08));
+}
+
+.engine-r360-kpi-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    flex-shrink: 0;
+}
+
+.engine-r360-kpi-label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.engine-r360-kpi-value {
+    font-size: 1.05rem;
+    line-height: 1.25;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Zone 2 & 3 Pill Tabs */
+.engine-r360-tab-pills {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 6px;
+    background-color: var(--tblr-bg-surface-secondary, #f1f5f9);
+    border: 1px solid var(--tblr-border-color, #e2e8f0);
+}
+
+.engine-r360-tab-btn {
+    border: none;
+    background: transparent;
+    color: var(--tblr-secondary, #64748b);
+    font-size: 0.78rem;
+    font-weight: 500;
+    padding: 0.25rem 0.55rem;
+    border-radius: 4px;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.engine-r360-tab-btn:hover {
+    color: var(--tblr-body-color, #0f172a);
+}
+
+.engine-r360-tab-btn.active {
+    background-color: var(--tblr-bg-surface, #ffffff);
+    color: var(--tblr-primary, #206bc4);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+.engine-r360-tab-count {
+    font-size: 0.7rem;
+    padding: 0 0.35rem;
+    border-radius: 999px;
+    background-color: rgba(32, 107, 196, 0.1);
+    color: var(--tblr-primary, #206bc4);
+    font-variant-numeric: tabular-nums;
+}
+
+.engine-r360-portfolio-row:hover {
+    background-color: var(--tblr-bg-surface-secondary, rgba(32, 107, 196, 0.03));
+}
+
+.engine-r360-row-link:hover {
+    color: var(--tblr-primary, #206bc4);
+}
+
+/* Quick-Create Pills for 0-count relations */
+.engine-r360-quick-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.28rem 0.65rem;
+    font-size: 0.78rem;
+    font-weight: 500;
+    border-radius: 999px;
+    border: 1px dashed var(--tblr-border-color, #cbd5e1);
+    background-color: var(--tblr-bg-surface, #ffffff);
+    color: var(--tblr-body-color, #334155);
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.engine-r360-quick-pill:hover {
+    border-style: solid;
+    border-color: var(--tblr-primary, #206bc4);
+    background-color: rgba(32, 107, 196, 0.06);
+    color: var(--tblr-primary, #206bc4);
+}
+
+/* Zone 3: Unified Timeline */
+.engine-r360-timeline-feed {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+.engine-r360-timeline-item {
+    padding-bottom: 0.65rem;
+    border-bottom: 1px solid var(--tblr-border-color-translucent, rgba(4, 32, 69, 0.08));
+}
+
+.engine-r360-timeline-item:last-child {
+    padding-bottom: 0;
+    border-bottom: none;
+}
+
+.engine-r360-task-check {
+    width: 22px;
+    height: 22px;
+}
+
+@media (pointer: coarse) {
+    .engine-r360-tab-btn,
+    .engine-r360-quick-pill,
+    .engine-r360-task-check {
+        min-height: 44px;
+    }
+}
+
+/* Dark Mode */
+:is([data-bs-theme="dark"], .theme-dark)
+:is(.engine-r360-kpi-tile, .engine-r360-parent-chip) {
+    background-color: rgba(255, 255, 255, 0.04);
+    border-color: rgba(255, 255, 255, 0.1);
+}
+
+:is([data-bs-theme="dark"], .theme-dark) .engine-r360-tab-pills {
+    background-color: rgba(255, 255, 255, 0.05);
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+:is([data-bs-theme="dark"], .theme-dark) .engine-r360-tab-btn.active {
+    background-color: #263346;
+    color: #93c5fd;
+}
+
+:is([data-bs-theme="dark"], .theme-dark) .engine-r360-quick-pill {
+    background-color: #1e293b;
+    border-color: rgba(255, 255, 255, 0.18);
+    color: #e2e8f0;
+}
+
+/* WCAG High Contrast */
+:root[data-theme="wcag"]
+:is(.engine-r360-kpi-tile, .engine-r360-parent-chip, .engine-r360-quick-pill, .engine-r360-tab-pills) {
+    background-color: #ffffff;
+    border: 2px solid #000000;
+    color: #000000;
+    box-shadow: none;
+}
+
+:root[data-theme="wcag"] .engine-r360-tab-btn.active {
+    background-color: #003e8a;
+    color: #ffffff;
+}

@@ -1,0 +1,58 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file dashboard/partials/widgets_container.twig
+  @description Container for active dashboard widgets.
+  @var list active_keys Keys of currently enabled widgets.
+  @var array current_events Current events data.
+  @var array overdue_events Overdue events data.
+#}
+<div class="row g-3" id="dashboard-widgets-row">
+    {% if active_keys is empty %}
+    <div class="col-12">
+        <div class="card shadow-sm border-secondary-subtle text-center py-5 px-3">
+            <div class="mb-3">
+                <i class="bi bi-layout-sidebar-inset text-secondary opacity-50 fs-1"></i>
+            </div>
+            <h4 class="h5 fw-semibold text-body mb-1">
+                {{ 'No active widgets on dashboard'|trans('app')|default('No active widgets on dashboard') }}
+            </h4>
+            <p class="text-secondary small mb-3">
+                {{ 'All widgets are hidden. Click the button below to select widgets to display.'|trans('app')
+                    |default('All widgets are hidden. Click the button below to select widgets to display.') }}
+            </p>
+            {% if inactive_widgets is defined and inactive_widgets|length > 0 %}
+            <div>
+                <button type="button"
+                        class="btn btn-primary d-inline-flex align-items-center gap-2"
+                        data-bs-toggle="dropdown"
+                        data-bs-target="#dashboard-widget-picker-menu">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                    <span>{{ 'Add widget to dashboard'|trans('app')|default('Add widget to dashboard') }}</span>
+                </button>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% else %}
+        {% if 'current_calendar_events' in active_keys or 'current_events' in active_keys %}
+        <div class="col-12 col-lg-6 col-xl-4 dashboard-widget-col" id="col-widget-current_calendar_events">
+            {% include 'dashboard/partials/widget_current_events.twig' with {
+                'events': current_events,
+                'total_count': current_total_count|default(current_events|length),
+                'limit': 5
+            } %}
+        </div>
+        {% endif %}
+
+        {% if 'overdue_calendar_events' in active_keys or 'overdue_events' in active_keys %}
+        <div class="col-12 col-lg-6 col-xl-4 dashboard-widget-col" id="col-widget-overdue_calendar_events">
+            {% include 'dashboard/partials/widget_overdue_events.twig' with {
+                'events': overdue_events,
+                'total_count': overdue_total_count|default(overdue_events|length),
+                'limit': 5
+            } %}
+        </div>
+        {% endif %}
+    {% endif %}
+</div>

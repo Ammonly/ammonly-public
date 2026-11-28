@@ -1,0 +1,283 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/checkout_contact_shipping.twig
+  @description Checkout Step 1: Contact (Email first) & split Shipping Address (Street, Building, Apt),
+               saved address book picks, B2B VAT invoice fields, optional account creation & delivery note.
+#}
+{% set sf_cfg = storefront_config|default({}) %}
+{% set need_phys_ship = requires_physical_shipping is defined ? requires_physical_shipping : true %}
+{% set country_codes = shippable_countries|default(
+    sf_cfg.shippable_countries|default([
+        'PL', 'DE', 'AT', 'BE', 'BG', 'CY', 'CZ', 'DK', 'EE', 'ES',
+        'FI', 'FR', 'GR', 'HR', 'HU', 'IE', 'IT', 'LT', 'LU', 'LV',
+        'MT', 'NL', 'PT', 'RO', 'SE', 'SI', 'SK', 'GB', 'CH', 'NO',
+        'IS', 'LI'
+    ])
+) %}
+{% set dyn_cnt_labels = country_labels|default({}) %}
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 pb-3 border-bottom">
+        <h2 id="checkout-sec-1-heading"
+            class="h4 fw-bold shop-text-heading m-0 d-flex align-items-center gap-2">
+            <span class="shop-checkout-step-badge" aria-hidden="true">1</span>
+            <span>{{- 'checkout_section_1_title'|trans('shop')|default('1. Contact & Shipping') -}}</span>
+        </h2>
+        {% if customer %}
+            <span class="shop-badge shop-badge--featured">
+                <i class="bi bi-person-check" aria-hidden="true"></i>
+                <span>{{ customer.email|e('html') }}</span>
+            </span>
+        {% else %}
+            <a href="{{ chk_base|e('html_attr') }}/login?return_url=%2Fshop%2Fcheckout"
+               class="shop-btn shop-btn--link extra-small">
+                <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>
+                <span>
+                    {{- 'checkout_existing_login_link'|trans('shop')|default('Already have an account? Sign in') -}}
+                </span>
+            </a>
+        {% endif %}
+    </div>
+
+    {% include "shop/partials/checkout_address_book.twig" %}
+
+    <div class="row g-3">
+        {# Email FIRST for abandoned-cart capture & instant contact flow #}
+        {% set err_email = errs.email|default('') %}
+        {% set ph_email = 'email_placeholder'|trans('shop')|default('john.doe@example.com') %}
+        <div class="col-md-6">
+            <label class="form-label small fw-semibold shop-text-heading" for="email-input">
+                {{ 'email_label'|trans('shop')|default('Email address:') }}
+                <span class="text-danger" aria-hidden="true">*</span>
+            </label>
+            <input type="email"
+                   id="email-input"
+                   name="email"
+                   class="form-control shop-input{{ err_email != '' ? ' is-invalid' : '' }}"
+                   required
+                   inputmode="email"
+                   autocomplete="section-shipping email"
+                   {% if err_email != '' %}
+                       aria-invalid="true" aria-describedby="email-input-error"
+                   {% endif %}
+                   placeholder="{{ ph_email|e('html_attr') }}"
+                   value="{{ form_data.email|default('')|e('html_attr') }}">
+            {% if err_email != '' %}
+                <div id="email-input-error" class="checkout-field-error" role="alert">
+                    <i class="bi bi-exclamation-circle-fill flex-shrink-0" aria-hidden="true"></i>
+                    <span>{{ err_email|e('html') }}</span>
+                </div>
+            {% endif %}
+        </div>
+
+        {% set err_phone = errs.phone|default('') %}
+        {% set ph_phone = 'phone_placeholder'|trans('shop')|default('+48 600 000 000') %}
+        <div class="col-md-6">
+            <label class="form-label small fw-semibold shop-text-heading" for="phone-input">
+                {{ 'phone_label'|trans('shop')|default('Phone number:') }}
+                <span class="text-danger" aria-hidden="true">*</span>
+            </label>
+            <input type="tel"
+                   id="phone-input"
+                   name="phone"
+                   class="form-control shop-input{{ err_phone != '' ? ' is-invalid' : '' }}"
+                   required
+                   inputmode="tel"
+                   autocomplete="section-shipping tel"
+                   {% if err_phone != '' %}
+                       aria-invalid="true" aria-describedby="phone-input-error"
+                   {% endif %}
+                   placeholder="{{ ph_phone|e('html_attr') }}"
+                   value="{{ form_data.phone|default('')|e('html_attr') }}">
+            {% if err_phone != '' %}
+                <div id="phone-input-error" class="checkout-field-error" role="alert">
+                    <i class="bi bi-exclamation-circle-fill flex-shrink-0" aria-hidden="true"></i>
+                    <span>{{ err_phone|e('html') }}</span>
+                </div>
+            {% endif %}
+        </div>
+
+        {% set err_fname = errs.first_name|default('') %}
+        {% set ph_fname = 'first_name_placeholder'|trans('shop')|default('John') %}
+        <div class="col-md-6">
+            <label class="form-label small fw-semibold shop-text-heading" for="first-name-input">
+                {{ 'first_name_label'|trans('shop')|default('First name:') }}
+                <span class="text-danger" aria-hidden="true">*</span>
+            </label>
+            <input type="text"
+                   id="first-name-input"
+                   name="first_name"
+                   class="form-control shop-input{{ err_fname != '' ? ' is-invalid' : '' }}"
+                   required
+                   autocomplete="section-shipping given-name"
+                   {% if err_fname != '' %}
+                       aria-invalid="true" aria-describedby="first-name-input-error"
+                   {% endif %}
+                   placeholder="{{ ph_fname|e('html_attr') }}"
+                   value="{{ form_data.first_name|default('')|e('html_attr') }}">
+            {% if err_fname != '' %}
+                <div id="first-name-input-error" class="checkout-field-error" role="alert">
+                    <i class="bi bi-exclamation-circle-fill flex-shrink-0" aria-hidden="true"></i>
+                    <span>{{ err_fname|e('html') }}</span>
+                </div>
+            {% endif %}
+        </div>
+
+        {% set err_lname = errs.last_name|default('') %}
+        {% set ph_lname = 'last_name_placeholder'|trans('shop')|default('Doe') %}
+        <div class="col-md-6">
+            <label class="form-label small fw-semibold shop-text-heading" for="last-name-input">
+                {{ 'last_name_label'|trans('shop')|default('Last name:') }}
+                <span class="text-danger" aria-hidden="true">*</span>
+            </label>
+            <input type="text"
+                   id="last-name-input"
+                   name="last_name"
+                   class="form-control shop-input{{ err_lname != '' ? ' is-invalid' : '' }}"
+                   required
+                   autocomplete="section-shipping family-name"
+                   {% if err_lname != '' %}
+                       aria-invalid="true" aria-describedby="last-name-input-error"
+                   {% endif %}
+                   placeholder="{{ ph_lname|e('html_attr') }}"
+                   value="{{ form_data.last_name|default('')|e('html_attr') }}">
+            {% if err_lname != '' %}
+                <div id="last-name-input-error" class="checkout-field-error" role="alert">
+                    <i class="bi bi-exclamation-circle-fill flex-shrink-0" aria-hidden="true"></i>
+                    <span>{{ err_lname|e('html') }}</span>
+                </div>
+            {% endif %}
+        </div>
+
+        {% set err_street = errs.street|default('') %}
+        {% set ph_street = 'checkout_street_name_placeholder'|trans('shop')|default('Main Street') %}
+        <div class="col-md-6">
+            <label class="form-label small fw-semibold shop-text-heading" for="street-input">
+                {{ 'checkout_street_name_label'|trans('shop')|default('Street:') }}
+                {% if need_phys_ship %}<span class="text-danger" aria-hidden="true">*</span>{% endif %}
+            </label>
+            <input type="text"
+                   id="street-input"
+                   name="street"
+                   class="form-control shop-input{{ err_street != '' ? ' is-invalid' : '' }}"
+                   {% if need_phys_ship %}required{% endif %}
+                   autocomplete="section-shipping address-line1"
+                   {% if err_street != '' %}
+                       aria-invalid="true" aria-describedby="street-input-error"
+                   {% endif %}
+                   placeholder="{{ ph_street|e('html_attr') }}"
+                   value="{{ form_data.street|default('')|e('html_attr') }}">
+            {% if err_street != '' %}
+                <div id="street-input-error" class="checkout-field-error" role="alert">
+                    <i class="bi bi-exclamation-circle-fill flex-shrink-0" aria-hidden="true"></i>
+                    <span>{{ err_street|e('html') }}</span>
+                </div>
+            {% endif %}
+        </div>
+
+        {% set ph_bld = 'checkout_building_placeholder'|trans('shop')|default('10A') %}
+        <div class="col-6 col-md-3">
+            <label class="form-label small fw-semibold shop-text-heading" for="building-number-input">
+                {{ 'checkout_building_no_label'|trans('shop')|default('Building No.:') }}
+            </label>
+            <input type="text"
+                   id="building-number-input"
+                   name="building_number"
+                   class="form-control shop-input"
+                   autocomplete="section-shipping address-line2"
+                   maxlength="32"
+                   placeholder="{{ ph_bld|e('html_attr') }}"
+                   value="{{ form_data.building_number|default('')|e('html_attr') }}">
+        </div>
+
+        {% set ph_apt = 'checkout_apartment_placeholder'|trans('shop')|default('4') %}
+        <div class="col-6 col-md-3">
+            <label class="form-label small fw-semibold shop-text-heading" for="apartment-number-input">
+                {{ 'checkout_apartment_no_label'|trans('shop')|default('Apt / Suite:') }}
+            </label>
+            <input type="text"
+                   id="apartment-number-input"
+                   name="apartment_number"
+                   class="form-control shop-input"
+                   autocomplete="section-shipping address-line3"
+                   maxlength="32"
+                   placeholder="{{ ph_apt|e('html_attr') }}"
+                   value="{{ form_data.apartment_number|default('')|e('html_attr') }}">
+        </div>
+
+        {% set err_postal = errs.postal_code|default('') %}
+        {% set ph_postal = 'postal_code_placeholder'|trans('shop')|default('00-001') %}
+        <div class="col-md-4">
+            <label class="form-label small fw-semibold shop-text-heading" for="postal-code-input">
+                {{ 'postal_code_label'|trans('shop')|default('Postal code:') }}
+                {% if need_phys_ship %}<span class="text-danger" aria-hidden="true">*</span>{% endif %}
+            </label>
+            <input type="text"
+                   id="postal-code-input"
+                   name="postal_code"
+                   class="form-control shop-input{{ err_postal != '' ? ' is-invalid' : '' }}"
+                   {% if need_phys_ship %}required{% endif %}
+                   inputmode="numeric"
+                   autocomplete="section-shipping postal-code"
+                   {% if err_postal != '' %}
+                       aria-invalid="true" aria-describedby="postal-code-input-error"
+                   {% endif %}
+                   placeholder="{{ ph_postal|e('html_attr') }}"
+                   maxlength="10"
+                   value="{{ form_data.postal_code|default('')|e('html_attr') }}">
+            {% if err_postal != '' %}
+                <div id="postal-code-input-error" class="checkout-field-error" role="alert">
+                    <i class="bi bi-exclamation-circle-fill flex-shrink-0" aria-hidden="true"></i>
+                    <span>{{ err_postal|e('html') }}</span>
+                </div>
+            {% endif %}
+        </div>
+
+        {% set err_city = errs.city|default('') %}
+        {% set ph_city = 'city_placeholder'|trans('shop')|default('Warsaw') %}
+        <div class="col-md-4">
+            <label class="form-label small fw-semibold shop-text-heading" for="city-input">
+                {{ 'city_label'|trans('shop')|default('City:') }}
+                {% if need_phys_ship %}<span class="text-danger" aria-hidden="true">*</span>{% endif %}
+            </label>
+            <input type="text"
+                   id="city-input"
+                   name="city"
+                   class="form-control shop-input{{ err_city != '' ? ' is-invalid' : '' }}"
+                   {% if need_phys_ship %}required{% endif %}
+                   autocomplete="section-shipping address-level2"
+                   {% if err_city != '' %}
+                       aria-invalid="true" aria-describedby="city-input-error"
+                   {% endif %}
+                   placeholder="{{ ph_city|e('html_attr') }}"
+                   value="{{ form_data.city|default('')|e('html_attr') }}">
+            {% if err_city != '' %}
+                <div id="city-input-error" class="checkout-field-error" role="alert">
+                    <i class="bi bi-exclamation-circle-fill flex-shrink-0" aria-hidden="true"></i>
+                    <span>{{ err_city|e('html') }}</span>
+                </div>
+            {% endif %}
+        </div>
+
+        <div class="col-md-4">
+            <label class="form-label small fw-semibold shop-text-heading" for="country-select">
+                {{ 'checkout_country_label'|trans('shop')|default('Country:') }}
+                <span class="text-danger" aria-hidden="true">*</span>
+            </label>
+            {% set sel_cnt = form_data.country|default('PL') %}
+            <select id="country-select"
+                    name="country"
+                    autocomplete="section-shipping country"
+                    class="form-select shop-input">
+                {% for c_code in country_codes %}
+                    {% set c_key = 'country_name_' ~ (c_code|lower) %}
+                    {% set c_tr = c_key|trans('shop') %}
+                    {% set c_lbl = dyn_cnt_labels[c_code]|default(
+                        c_tr != c_key ? (c_tr ~ ' (' ~ c_code ~ ')') : c_code
+                    ) %}
+                    <option value="{{ c_code|e('html_attr') }}"{% if sel_cnt == c_code %} selected{% endif %}>
+                        {{- c_lbl|e('html') -}}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+    </div>

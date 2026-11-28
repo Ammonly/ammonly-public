@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 60" fill="none">
+  <rect width="200" height="60" rx="8" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.12)" stroke-width="1.5"/>
+  <circle cx="45" cy="30" r="10" stroke="#F43F5E" stroke-width="2.5" fill="none"/>
+  <line x1="30" y1="20" x2="30" y2="40" stroke="#F43F5E" stroke-width="3"/>
+  <line x1="60" y1="20" x2="60" y2="40" stroke="#F43F5E" stroke-width="3"/>
+  <line x1="30" y1="30" x2="60" y2="30" stroke="#F43F5E" stroke-width="2"/>
+  <text x="125" y="38" font-family="'Plus Jakarta Sans', Inter, sans-serif" font-size="20" font-weight="800" fill="#FDA4AF" text-anchor="middle" letter-spacing="2">SIENAR</text>
+</svg>

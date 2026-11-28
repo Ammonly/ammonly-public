@@ -1,0 +1,71 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/form/business_hours_schedule.twig
+  @description UIType 6014: Business Hours & SLA Schedule selector with Mon-Sun visual matrix and holiday calendar.
+#}
+{% set raw_val = record[field.fieldKey]|default(field.defaultValue)|default('business_8_16') %}
+{% set presets = {
+    'business_8_16': 'Mon–Fri 08:00–16:00 (Business Hours + PL Holidays)',
+    'business_8_18': 'Mon–Fri 08:00–18:00 (Extended Business Hours + PL Holidays)',
+    'business_8_20': 'Mon–Fri 08:00–20:00 (Enterprise Support + PL Holidays)',
+    'extended_7_22': 'Mon–Sat 07:00–22:00 (Extended Support Window)',
+    'weekends': 'Mon–Sun 08:00–20:00 (7-Day Business Window)',
+    '24_7': '24/7/365 Continuous Critical Support (Including Holidays)'
+} %}
+{% set days = [
+    {'code': 'Mon', 'active': true},
+    {'code': 'Tue', 'active': true},
+    {'code': 'Wed', 'active': true},
+    {'code': 'Thu', 'active': true},
+    {'code': 'Fri', 'active': true},
+    {'code': 'Sat', 'active': raw_val in ['extended_7_22', 'weekends', '24_7']},
+    {'code': 'Sun', 'active': raw_val in ['weekends', '24_7']}
+] %}
+<div class="d-flex flex-column gap-1.5" data-uitype="business_hours_schedule">
+    <div class="input-group input-group-sm">
+        <span class="input-group-text text-primary">
+            <i class="bi bi-calendar-week" aria-hidden="true"></i>
+        </span>
+        <select class="form-select form-select-sm"
+                id="field-{{ field.fieldKey|e('html_attr') }}"
+                name="{{ field.fieldKey|e('html_attr') }}"
+                {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+                {% if is_readonly_mode %}disabled{% endif %}>
+            {% for key, label in presets %}
+                <option value="{{ key|e('html_attr') }}"
+                        {% if raw_val == key %}selected{% endif %}>
+                    {{ label|trans('contracts')|default(label) }}
+                </option>
+            {% endfor %}
+        </select>
+        <span class="input-group-text badge bg-azure-lt text-azure font-monospace small"
+              title="{{ 'Automatic Polish statutory holidays exclusion'|trans('contracts') }}">
+            <i class="bi bi-calendar-event me-1" aria-hidden="true"></i>PL Holidays
+        </span>
+    </div>
+    <div class="d-flex align-items-center gap-1 flex-wrap">
+        {% for d in days %}
+            <span class="badge {{
+                d.active
+                    ? 'bg-success-subtle text-success-emphasis border border-success-subtle'
+                    : 'bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle opacity-50'
+            }} font-monospace py-0.5 px-1.5 small">
+                {{ d.code }}
+            </span>
+        {% endfor %}
+        <span class="small text-secondary ms-1 font-monospace">
+            {% if raw_val == '24_7' %}
+                00:00–24:00
+            {% elseif raw_val == 'extended_7_22' %}
+                07:00–22:00
+            {% elseif raw_val in ['business_8_20', 'weekends'] %}
+                08:00–20:00
+            {% elseif raw_val == 'business_8_18' %}
+                08:00–18:00
+            {% else %}
+                08:00–16:00
+            {% endif %}
+        </span>
+    </div>
+</div>

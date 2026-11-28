@@ -1,0 +1,84 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/form/multi_select.twig
+  @description Multi-Selection Picklist UIType (6015) TomSelect dropdown and detail badge display component.
+  @var FieldMetadata field            Field metadata instance.
+  @var array         record           Current record data map.
+  @var bool          is_readonly_mode Whether the control is in read-only mode.
+  @var string        view_mode        Active view mode ('detail', 'edit', 'create').
+#}
+{% types {
+    field: 'object',
+    record?: 'iterable',
+    is_readonly_mode?: 'bool',
+    view_mode?: 'string'
+} %}
+{% set raw_multi_val = record[field.fieldKey] is defined
+    ? record[field.fieldKey]
+    : (field.defaultValue|default([])) %}
+{% if raw_multi_val is iterable %}
+    {% set raw_multi_items = raw_multi_val %}
+{% elseif raw_multi_val is not empty and (raw_multi_val ~ '')|slice(0, 1) == '[' %}
+    {% set raw_multi_items = (raw_multi_val ~ '')|json_decode|default([]) %}
+{% elseif raw_multi_val is not empty %}
+    {% set raw_multi_items = (raw_multi_val ~ '')|split(',') %}
+{% else %}
+    {% set raw_multi_items = [] %}
+{% endif %}
+
+{% set current_multi_vals = raw_multi_items|map(i => (i ~ '')|trim)|filter(v => v != '')|unique %}
+
+{% set filter_opts = field.filterOptions|default({}) %}
+{% set picklist_styles = field.validationRules.picklist_styles|default({}) %}
+
+{% if view_mode is defined and view_mode == 'detail' %}
+    <div class="form-control form-control-sm d-flex flex-wrap gap-1 align-items-center py-1">
+        {% if current_multi_vals is not empty %}
+            {% for sel_key in current_multi_vals %}
+                {% set raw_opt_label = filter_opts[sel_key]|default(sel_key) %}
+                {% set trans_opt_label = trans_option(raw_opt_label, sel_key)|default(raw_opt_label) %}
+                {% set style_cfg = picklist_styles[sel_key]|default({}) %}
+                {% set badge_color = style_cfg.color|default('primary') %}
+                {% set badge_icon = style_cfg.icon|default('') %}
+                {% set safe_color = badge_color in [
+                    'primary', 'secondary', 'success', 'danger', 'warning', 'info', 'indigo', 'azure', 'purple', 'teal'
+                ] ? badge_color : 'primary' %}
+                {% set text_tone = safe_color in ['primary', 'secondary', 'success', 'danger', 'warning', 'info']
+                    ? (safe_color ~ '-emphasis')
+                    : safe_color %}
+                {% set pill_cls = 'badge bg-' ~ safe_color ~ '-subtle text-' ~ text_tone
+                    ~ ' border border-' ~ safe_color ~ '-subtle d-inline-flex align-items-center gap-1' %}
+                <span class="{{ pill_cls }}">
+                    {% if badge_icon is not empty %}
+                        <i class="{{ badge_icon|e('html_attr') }} small" aria-hidden="true"></i>
+                    {% endif %}
+                    <span>{{ trans_opt_label|e('html') }}</span>
+                </span>
+            {% endfor %}
+        {% else %}
+            <span class="text-body-secondary">-</span>
+        {% endif %}
+    </div>
+{% else %}
+    {% if not is_readonly_mode %}
+        <input type="hidden" name="{{ field.fieldKey|e('html_attr') }}" value="">
+    {% endif %}
+    <select class="form-select form-select-sm engine-tom-select"
+            id="field-{{ field.fieldKey|e('html_attr') }}"
+            name="{{ field.fieldKey|e('html_attr') }}[]"
+            multiple
+            data-uitype="multi_select"
+            data-placeholder="{{ field.label|trans('field')|e('html_attr') }}..."
+            {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+            {% if is_readonly_mode %}disabled{% endif %}>
+        {% for opt_val, opt_label in filter_opts %}
+            {% set opt_str = opt_val ~ '' %}
+            {% set is_opt_selected = (opt_str in current_multi_vals) %}
+            {% set trans_opt_val = trans_option(opt_label, opt_str)|default(opt_label) %}
+            <option value="{{ opt_str|e('html_attr') }}" {% if is_opt_selected %}selected{% endif %}>
+                {{ trans_opt_val|e('html') }}
+            </option>
+        {% endfor %}
+    </select>
+{% endif %}

@@ -1,0 +1,137 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\Shop\Newsletter\Presentation\Api;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Api\Presentation\Controller\AbstractTierApiController;
+use App\Modules\Shop\Newsletter\Application\DTO\ShopNewsletterSubscribeDto;
+use App\Modules\Shop\Newsletter\Application\DTO\ShopNewsletterTokenActionDto;
+use App\Modules\Shop\Newsletter\Application\DTO\ShopNewsletterUnsubscribeRequestDto;
+use App\Modules\Shop\Newsletter\Application\Service\ShopNewsletterService;
+use App\Modules\Shop\Newsletter\Application\Service\ShopNewsletterUnsubscribeService;
+use Psr\Http\Message\ResponseFactoryInterface;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+
+/**
+ * Storefront Guest-Plane REST API Controller for Newsletter Double Opt-In & Unsubscribe.
+ *
+ * Endpoints:
+ * - `POST /api/v1/shop/newsletter/subscribe`
+ * - `POST /api/v1/shop/newsletter/confirm`
+ * - `POST /api/v1/shop/newsletter/unsubscribe`
+ *
+ * @package App\Modules\Shop\Newsletter\Presentation\Api
+ */
+final readonly class ShopNewsletterApiController extends AbstractTierApiController
+{
+    public function __construct(
+        ResponseFactoryInterface $responseFactory,
+        private ShopNewsletterService $newsletterService,
+        private ShopNewsletterUnsubscribeService $unsubscribeService,
+    ) {
+        parent::__construct($responseFactory);
+    }
+
+    public function subscribe(ServerRequestInterface $request): ResponseInterface
+    {
+        $validation = $this->validateDto($request, ShopNewsletterSubscribeDto::class);
+        if (!$validation->isValid || !$validation->dto instanceof ShopNewsletterSubscribeDto) {
+            return $this->jsonError(
+                $this->responseFactory,
+                'Invalid newsletter subscription payload.',
+                422,
+                $validation->errors
+            );
+        }
+
+        $result = $this->newsletterService->requestSubscription(
+            $validation->dto,
+            $this->resolveLocale($request),
+            $this->resolveClientIp($request),
+            $request->getUri()->getHost()
+        );
+
+        return $this->jsonSuccess($this->responseFactory, $result);
+    }
+
+    public function confirm(ServerRequestInterface $request): ResponseInterface
+    {
+        $validation = $this->validateDto($request, ShopNewsletterTokenActionDto::class);
+        if (!$validation->isValid || !$validation->dto instanceof ShopNewsletterTokenActionDto) {
+            return $this->jsonError(
+                $this->responseFactory,
+                'Invalid confirmation token payload.',
+                422,
+                $validation->errors
+            );
+        }
+
+        $result = $this->newsletterService->confirmDoiToken(
+            $validation->dto->token,
+            $this->resolveClientIp($request)
+        );
+        if (!$result['confirmed']) {
+            return $this->jsonError($this->responseFactory, 'Confirmation token is invalid or expired.', 410);
+        }
+
+        return $this->jsonSuccess($this->responseFactory, $result);
+    }
+
+    public function unsubscribe(ServerRequestInterface $request): ResponseInterface
+    {
+        $tokenProbe = $this->validateDto($request, ShopNewsletterTokenActionDto::class);
+        if ($tokenProbe->dto instanceof ShopNewsletterTokenActionDto && trim($tokenProbe->dto->token) !== '') {
+            return $this->confirmTokenUnsubscribe($request);
+        }
+
+        $validation = $this->validateDto($request, ShopNewsletterUnsubscribeRequestDto::class);
+        if (!$validation->isValid || !$validation->dto instanceof ShopNewsletterUnsubscribeRequestDto) {
+            return $this->jsonError(
+                $this->responseFactory,
+                'Invalid unsubscribe request payload.',
+                422,
+                $validation->errors
+            );
+        }
+
+        $result = $this->unsubscribeService->requestUnsubscribeLink(
+            $validation->dto,
+            $this->resolveLocale($request),
+            $this->resolveClientIp($request),
+            $request->getUri()->getHost()
+        );
+
+        return $this->jsonSuccess($this->responseFactory, $result);
+    }
+
+    private function confirmTokenUnsubscribe(ServerRequestInterface $request): ResponseInterface
+    {
+        $validation = $this->validateDto($request, ShopNewsletterTokenActionDto::class);
+        if (!$validation->isValid || !$validation->dto instanceof ShopNewsletterTokenActionDto) {
+            return $this->jsonError($this->responseFactory, 'Invalid unsubscribe token.', 422, $validation->errors);
+        }
+
+        $result = $this->unsubscribeService->confirmUnsubscribeToken(
+            $validation->dto,
+            $this->resolveClientIp($request)
+        );
+        if (!$result['updated']) {
+            return $this->jsonError($this->responseFactory, 'Unsubscribe token is invalid or expired.', 410);
+        }
+
+        return $this->jsonSuccess($this->responseFactory, $result);
+    }
+
+    private function resolveLocale(ServerRequestInterface $request): string
+    {
+        $attr = strtolower(trim((string) ($request->getAttribute('storefront_locale') ?? 'pl')));
+
+        return in_array($attr, ['pl', 'en'], true) ? $attr : 'pl';
+    }
+}

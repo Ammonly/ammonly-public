@@ -1,0 +1,20 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/breadcrumb_view_switcher.twig
+  @description Unified right-aligned view switcher in the breadcrumbs bar:
+               - On single-record detail views: switches between 360° and Standard/Preset record views.
+               - On collection views (list/grid/calendar/kanban/gantt/tree): switches module collection views.
+  @var object|array|null module    Active module metadata or standalone grid descriptor.
+  @var string            view_type Current view type ('list'|'grid'|'detail'|'create'|'edit').
+#}
+{% if view_type == 'detail' %}
+    {% if has_record_view_switcher|default(false) and record_views|default([])|length > 1 %}
+        {% include 'engine/partials/record_view_switcher.twig' %}
+    {% endif %}
+{% elseif view_type in ['list', 'grid'] and module is defined and module is not null %}
+    {% set has_collection_views = (module.availableViews is defined) and (module.availableViews|length > 1) %}
+    {% if has_collection_views %}
+        {% include 'engine/partials/grid_toolbar_view_modes.twig' %}
+    {% endif %}
+{% endif %}

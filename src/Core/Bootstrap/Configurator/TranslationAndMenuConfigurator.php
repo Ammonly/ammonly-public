@@ -1,0 +1,323 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\Bootstrap\Configurator;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Assistant\Application\Security\AiChatAvailabilityGate;
+use App\Core\Assistant\Application\Service\AiRuntimeLimitsConfig;
+use App\Core\Assistant\Infrastructure\Repository\SqlAiIntegrationRepository;
+use App\Core\Assistant\Presentation\Block\AiCopilotLauncherPluginBlock;
+use App\Core\Cron\Presentation\Api\CronApiController;
+use App\Core\Engine\Application\Security\PermissionContextFactory;
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
+use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
+use App\Core\Layout\Application\Service\ModuleChromeRenderer;
+use App\Core\Layout\Application\Service\PositionManager;
+use App\Core\Layout\Domain\Contract\BlockInterface;
+use App\Core\Layout\Presentation\Api\LayoutApiController;
+use App\Core\Layout\Presentation\Twig\TwigPositionExtension;
+use App\Core\Settings\Presentation\Api\SettingsApiController;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Presentation\Twig\TwigTierModuleExtension;
+use App\Core\Translation\Application\Context\LocaleContext;
+use App\Core\Translation\Infrastructure\Source\ModularPhpMessageSource;
+use App\Core\Translation\Presentation\Api\TranslationApiController;
+use App\Core\Translation\Presentation\Twig\TwigTranslationExtension;
+use App\Modules\Menu\Infrastructure\Repository\SqlMenuRepository;
+use App\Modules\Menu\Presentation\Api\MenuApiController;
+use App\Modules\Menu\Presentation\Block\NavigationMenuBlock;
+use App\Modules\Menu\Presentation\Block\SidebarMenuBlock;
+use App\Modules\Menu\Presentation\Twig\TwigMenuExtension;
+use App\Modules\Admin\Notifications\Application\Service\ActiveNotificationFeedService;
+use App\Modules\Admin\Notifications\Infrastructure\Repository\SqlNotificationFeedRepository;
+use App\Modules\Admin\Notifications\Presentation\Block\NotificationBannerPluginBlock;
+use App\Modules\Admin\Notifications\Presentation\Block\NotificationsBellPluginBlock;
+use App\Modules\Admin\LayoutWidgets\Presentation\Twig\CmsStudioTwigExtension;
+use App\Modules\Shop\Presentation\Block\SafeStorefrontUrlTwigExtension;
+use Nyholm\Psr7\Factory\Psr17Factory;
+use PDO;
+use Psr\Container\ContainerInterface;
+use Twig\Environment as TwigEnvironment;
+use Yiisoft\Translator\CategorySource;
+use Yiisoft\Translator\IntlMessageFormatter;
+use Yiisoft\Translator\Translator;
+use Yiisoft\Translator\TranslatorInterface;
+
+/**
+ * TranslationAndMenuConfigurator.
+ *
+ * Configures translations, i18n message sources, system settings, layout positions, and sidebar menus.
+ *
+ * @package App\Core\Bootstrap\Configurator
+ */
+final readonly class TranslationAndMenuConfigurator
+{
+    public TranslationApiController $translationApiController;
+    public SettingsApiController $settingsApiController;
+    public LayoutApiController $layoutApiController;
+    public CronApiController $cronApiController;
+    public LocaleContext $localeContext;
+    public TranslatorInterface $translator;
+    public MenuApiController $menuApiController;
+
+    /**
+     * @param array{
+     *     metadataRepo?: ?MetadataRepositoryInterface,
+     *     instanceContextManager?: ?InstanceContextManagerInterface,
+     *     appProfile?: string,
+     *     permissionGuard?: ?PermissionGuard,
+     *     permissionContextFactory?: ?PermissionContextFactory,
+     *     profileRepo?: ?\App\Modules\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface,
+     *     session?: ?\Yiisoft\Session\SessionInterface,
+     *     tierApiClient?: ?\App\Core\Api\Client\TierApiClientInterface
+     * } $menuOptions Optional menu configuration parameters.
+     */
+    public function __construct(
+        string $basePath,
+        PDO $pdo,
+        string $prefix,
+        TwigEnvironment $twig,
+        Psr17Factory $psr17Factory,
+        array $menuOptions = []
+    ) {
+        $metadataRepo = $menuOptions['metadataRepo'] ?? null;
+        $instanceContextManager = $menuOptions['instanceContextManager'] ?? null;
+        $appProfile = (string) ($menuOptions['appProfile'] ?? 'panel');
+        $activeTier = AppTier::fromProfile($appProfile);
+        $session = ($menuOptions['session'] ?? null) instanceof \Yiisoft\Session\SessionInterface
+            ? $menuOptions['session']
+            : SecurityAndTemplateConfigurator::getActiveSession();
+        $tierPrefix = AppTier::tryFromPrefix($prefix)?->prefix();
+        $profileRepo = ($menuOptions['profileRepo'] ?? null)
+            instanceof \App\Modules\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface
+            ? $menuOptions['profileRepo']
+            : new \App\Modules\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository(
+                $pdo,
+                tablePrefix: $tierPrefix
+            );
+        $permissionGuard = ($menuOptions['permissionGuard'] ?? null) instanceof PermissionGuard
+            ? $menuOptions['permissionGuard']
+            : new PermissionGuard(
+                accessRepo: new \App\Core\Access\Infrastructure\Repository\SqlAccessRepository(
+                    $pdo,
+                    tablePrefix: $tierPrefix
+                ),
+                profileRepo: $profileRepo,
+                sharingPolicyService: \App\Core\Sharing\Application\Service\SharingFieldPolicyService::fromPdo($pdo),
+            );
+        $permissionContextFactory = ($menuOptions['permissionContextFactory'] ?? null)
+            instanceof PermissionContextFactory
+            ? $menuOptions['permissionContextFactory']
+            : new PermissionContextFactory($session, $pdo, $activeTier->value);
+        $this->translationApiController = new TranslationApiController($psr17Factory, $pdo, $prefix);
+        $this->settingsApiController = new SettingsApiController(
+            $psr17Factory,
+            new \App\Core\Settings\Infrastructure\Repository\SqlSettingsRepository($pdo, $prefix),
+            $prefix,
+            permissionGuard: $permissionGuard,
+            contextFactory: $permissionContextFactory
+        );
+        $this->layoutApiController = new LayoutApiController($psr17Factory, $pdo, $prefix);
+        $this->cronApiController = new CronApiController($psr17Factory, $pdo, $prefix);
+
+        $this->localeContext = new LocaleContext($this->translationApiController);
+        $globalTransDir = $basePath . '/resources/translations';
+        $tierPathResolver = new \App\Core\Tier\Application\Service\TierStoragePathResolver();
+        $overridesDir = $tierPathResolver->getTranslationOverridesPath($basePath, $activeTier);
+        $modulesDir = $basePath . '/src/Modules';
+        $messageSource = new ModularPhpMessageSource($globalTransDir, $overridesDir, $modulesDir);
+        $msgFmt = new IntlMessageFormatter();
+        $categories = array_map(
+            static fn(string $cat): CategorySource => new CategorySource($cat, $messageSource, $msgFmt),
+            $this->translationApiController->getDistinctCategories()
+        );
+        $this->translator = new Translator('en', 'en', 'app', null, new IntlMessageFormatter());
+        $this->translator->addCategorySources(...$categories);
+
+        $twig->addExtension(new TwigTranslationExtension($this->translator, $this->localeContext));
+        $tierContextService = new \App\Core\Tier\Application\Service\AdminTierContextService($session);
+        $twig->addExtension(new TwigTierModuleExtension($metadataRepo, $activeTier, $tierContextService));
+
+        $menuRepository = new SqlMenuRepository($pdo, $prefix, $appProfile);
+        $this->menuApiController = new MenuApiController(
+            responseFactory: $psr17Factory,
+            menuRepository: $menuRepository,
+            pdo: $pdo,
+            twig: $twig,
+            tablePrefix: $prefix,
+            metadataRepo: $metadataRepo,
+            instanceContextManager: $instanceContextManager,
+            appProfile: $appProfile,
+            profileRepo: $profileRepo,
+            permissionGuard: $permissionGuard,
+            session: $session,
+        );
+        $tierApiClient = ($menuOptions['tierApiClient'] ?? null) instanceof \App\Core\Api\Client\TierApiClientInterface
+            ? $menuOptions['tierApiClient']
+            : null;
+        $menuSource = $tierApiClient ?? $this->menuApiController;
+        $sidebarMenuBlock = new SidebarMenuBlock($menuSource, $twig);
+        $navigationMenuBlock = new NavigationMenuBlock($menuSource, $twig);
+        $feed = new ActiveNotificationFeedService(new SqlNotificationFeedRepository($pdo, $prefix));
+        $menuController = $this->menuApiController;
+        \App\Core\Template\Infrastructure\Twig\LazyTwigRuntimeLoader::registerLazyExtension(
+            $twig,
+            TwigMenuExtension::class,
+            static fn(): TwigMenuExtension => new TwigMenuExtension($menuController)
+        );
+
+        $trans = $this->translator;
+        $container = $this->createContainer([
+            SidebarMenuBlock::class              => $sidebarMenuBlock,
+            NavigationMenuBlock::class           => $navigationMenuBlock,
+            NotificationBannerPluginBlock::class => new NotificationBannerPluginBlock($feed, $twig, $trans),
+            NotificationsBellPluginBlock::class  => new NotificationsBellPluginBlock($feed, $twig, $trans),
+            AiCopilotLauncherPluginBlock::class  => $this->createAiCopilotBlock(
+                $pdo,
+                $permissionGuard,
+                $permissionContextFactory,
+                $activeTier,
+                $twig
+            ),
+        ], $twig, $trans);
+
+        $positionManager = new PositionManager(
+            $tierApiClient ?? $this->layoutApiController,
+            $container,
+            $prefix,
+            chromeRenderer: new ModuleChromeRenderer($twig),
+            pluginProvider: $this->layoutApiController
+        );
+        $twig->addExtension(new TwigPositionExtension($positionManager));
+        if (!$twig->hasExtension(SafeStorefrontUrlTwigExtension::class)) {
+            $twig->addExtension(new SafeStorefrontUrlTwigExtension());
+        }
+        if (!$twig->hasExtension(CmsStudioTwigExtension::class)) {
+            $twig->addExtension(new CmsStudioTwigExtension());
+        }
+    }
+
+    private function createAiCopilotBlock(
+        PDO $pdo,
+        PermissionGuard $permissionGuard,
+        PermissionContextFactory $permissionContextFactory,
+        AppTier $activeTier,
+        TwigEnvironment $twig,
+    ): AiCopilotLauncherPluginBlock {
+        $aiLimits = new AiRuntimeLimitsConfig($pdo);
+        $aiAvailGate = new AiChatAvailabilityGate(
+            $pdo,
+            new SqlAiIntegrationRepository($pdo),
+            $permissionGuard,
+            $aiLimits
+        );
+
+        return new AiCopilotLauncherPluginBlock(
+            $aiAvailGate,
+            $permissionContextFactory,
+            $activeTier,
+            $aiLimits,
+            $twig,
+            $this->translator
+        );
+    }
+
+    /**
+     * @param array<string, object> $services
+     */
+    private function createContainer(
+        array $services,
+        TwigEnvironment $twig,
+        TranslatorInterface $translator,
+    ): ContainerInterface {
+        $resolver = fn(string $id): ?object => $this->instantiateBlock($id, $twig, $translator);
+        $checker = fn(string $id): bool => $this->canInstantiateZeroArgBlock($id);
+
+        return new class($services, $resolver, $checker) implements ContainerInterface {
+            /**
+             * @param array<string, object>        $services
+             * @param \Closure(string): ?object    $resolver
+             * @param \Closure(string): bool       $checker
+             */
+            public function __construct(
+                private array $services,
+                private readonly \Closure $resolver,
+                private readonly \Closure $checker,
+            ) {
+            }
+
+            public function get(string $id): mixed
+            {
+                if (isset($this->services[$id])) {
+                    return $this->services[$id];
+                }
+                $instance = ($this->resolver)($id);
+                if ($instance !== null) {
+                    $this->services[$id] = $instance;
+                    return $instance;
+                }
+                throw new class("Service not found: {$id}") extends \InvalidArgumentException
+                    implements \Psr\Container\NotFoundExceptionInterface {};
+            }
+
+            public function has(string $id): bool
+            {
+                return isset($this->services[$id]) || ($this->checker)($id);
+            }
+        };
+    }
+
+    private function canInstantiateZeroArgBlock(string $id): bool
+    {
+        if (!class_exists($id) || !is_subclass_of($id, BlockInterface::class)) {
+            return false;
+        }
+        $ref = new \ReflectionClass($id);
+
+        return ($ref->getConstructor()?->getNumberOfRequiredParameters() ?? 0) === 0;
+    }
+
+    private function instantiateBlock(
+        string $id,
+        TwigEnvironment $twig,
+        TranslatorInterface $translator,
+    ): ?object {
+        if (!$this->canInstantiateZeroArgBlock($id)) {
+            return null;
+        }
+        $ref = new \ReflectionClass($id);
+        $ctor = $ref->getConstructor();
+
+        return $ref->newInstanceArgs($ctor !== null ? $this->resolveBlockArgs($ctor, $twig, $translator) : []);
+    }
+
+    /** @return list<mixed> */
+    private function resolveBlockArgs(
+        \ReflectionMethod $ctor,
+        TwigEnvironment $twig,
+        TranslatorInterface $translator,
+    ): array {
+        $args = [];
+        foreach ($ctor->getParameters() as $param) {
+            $type = $param->getType();
+            $typeName = $type instanceof \ReflectionNamedType ? $type->getName() : '';
+            if ($typeName === TwigEnvironment::class) {
+                $args[] = $twig;
+            } elseif ($typeName === TranslatorInterface::class) {
+                $args[] = $translator;
+            } elseif ($param->isDefaultValueAvailable()) {
+                $args[] = $param->getDefaultValue();
+            } else {
+                break;
+            }
+        }
+
+        return $args;
+    }
+}

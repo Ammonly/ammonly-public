@@ -1,0 +1,58 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+define('AMMONLY_APP', true);
+
+if (PHP_SAPI !== 'cli') {
+    fwrite(STDERR, "CLI only.\n");
+    exit(1);
+}
+
+umask(0027);
+
+$basePath = dirname(__DIR__);
+require_once $basePath . '/vendor/autoload.php';
+\App\Core\Bootstrap\Configurator\ModularAutoloadRepairer::repair($basePath);
+
+use App\Core\Console\Command\CacheClearCommand;
+use App\Core\Console\Command\CronRunCommand;
+use App\Core\Console\Command\DatabaseBackupCommand;
+use App\Core\Console\Command\DataMigrateConsoleCommand;
+use App\Core\Console\Command\InstallRunCommand;
+use App\Core\Console\Command\LogsCleanupCommand;
+use App\Core\Console\Command\QueueRunCommand;
+use App\Core\Installer\Service\InstallerReleaseVersionResolver;
+use App\Core\Installer\Service\WorkspaceExtensionBridge;
+use App\Core\Sync\Presentation\Cli\SyncQueueWorkerConsoleCommand;
+use App\Core\Sync\Presentation\Cli\SyncRecordConsoleCommand;
+use App\Core\Tier\Presentation\Cli\ClusterJoinTokenConsoleCommand;
+use App\Core\Tier\Presentation\Cli\ClusterPairConsoleCommand;
+use App\Core\Tier\Presentation\Cli\ClusterStatusConsoleCommand;
+use App\Core\Updater\Command\SystemUpdateConsoleCommand;
+use Symfony\Component\Console\Application;
+
+$app = new Application('Ammonly App Admin Console', InstallerReleaseVersionResolver::resolveVersion($basePath));
+
+$commands = [
+    new CacheClearCommand($basePath),
+    new CronRunCommand(),
+    new DatabaseBackupCommand($basePath),
+    new DataMigrateConsoleCommand($basePath),
+    new InstallRunCommand($basePath),
+    new LogsCleanupCommand($basePath),
+    new QueueRunCommand(),
+    new SyncQueueWorkerConsoleCommand(null, $basePath),
+    new SyncRecordConsoleCommand(null, $basePath),
+    new SystemUpdateConsoleCommand($basePath),
+    new ClusterJoinTokenConsoleCommand($basePath),
+    new ClusterPairConsoleCommand($basePath),
+    new ClusterStatusConsoleCommand($basePath),
+    ...WorkspaceExtensionBridge::getConsoleCommands(),
+];
+$app->addCommands($commands);
+
+$app->run();

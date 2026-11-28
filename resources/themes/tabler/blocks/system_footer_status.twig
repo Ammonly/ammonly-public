@@ -1,0 +1,30 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/blocks/system_footer_status.twig
+  @description Overrideable System Footer Status & Telemetry UI plugin template (`footer` position).
+#}
+<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 w-100 ammonly-plugin-footer-status">
+    <div class="d-flex align-items-center gap-2 text-secondary small">
+        <span>&copy; 2026 Ammonly</span>
+        {% if variant != 'minimal' %}
+        <span class="badge {{ tier_badge_cls|e('html_attr') }} fw-bold px-1.5 py-0.5">{{ tier_label }}</span>
+        <span class="badge {{ env_badge_cls|e('html_attr') }} fw-bold px-1.5 py-0.5">{{ env_label }}</span>
+        {% if app_debug %}
+        <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle fw-bold px-1.5
+                     py-0.5">DEBUG</span>
+        {% endif %}
+        {% endif %}
+    </div>
+    <div class="d-flex align-items-center gap-3 text-secondary small">
+        {% if variant != 'minimal' %}
+        <div>{{ load_time_label }}:
+            <span id="footer-load-time" class="fw-medium text-body font-monospace">{{ execution_time_ms }} ms</span>
+        </div>
+        <span class="opacity-25" aria-hidden="true">|</span>
+        {% endif %}
+        <div>{{ version_label }}:
+            <span class="fw-medium text-body font-monospace">{{ system_version }}</span>
+        </div>
+    </div>
+</div>

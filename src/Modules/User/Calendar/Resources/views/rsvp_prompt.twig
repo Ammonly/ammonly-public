@@ -1,0 +1,64 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file src/Modules/User/Calendar/Resources/views/rsvp_prompt.twig
+  @description Non-mutating public Calendar event RSVP confirmation prompt rendered on GET.
+  @var string $subject Event title.
+  @var string $organizer_name Organizer display name.
+  @var string $attendee_email Invited attendee email address.
+  @var string $selected_response Preselected normalized RSVP response.
+  @var string $formatted_date Human-readable event schedule string.
+  @var string $token Signed HMAC invitation token.
+  @var string $lang Active UI language code.
+  @var string $action_url Form submission endpoint URL.
+  @var string $download_ics_url Downloadable .ics calendar file URL.
+#}
+<!DOCTYPE html>
+<html lang="{{ lang|default('pl')|e('html_attr') }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Confirm RSVP - {{ subject }}</title>
+    <link rel="stylesheet" href="/assets/vendor/tabler/tabler.min.css">
+</head>
+<body class="bg-light min-vh-100 d-flex align-items-center justify-content-center py-4">
+    <main class="container container-tight">
+        <article class="card shadow-sm p-4">
+            <h1 class="h3 mb-2">{{ subject }}</h1>
+            <p class="text-secondary small mb-1">{{ formatted_date }} &middot; {{ organizer_name }}</p>
+            <p class="text-secondary small mb-3">Attendee: <strong>{{ attendee_email }}</strong></p>
+
+            <form method="post" action="{{ action_url|e('html_attr') }}">
+                {# csrf-exempt: public unauthenticated RSVP flow verified via signed HMAC token #}
+                <input type="hidden" name="token" value="{{ token|e('html_attr') }}">
+                <input type="hidden" name="lang" value="{{ lang|default('pl')|e('html_attr') }}">
+
+                <div class="d-grid gap-2 mb-3">
+                    <button type="submit"
+                            name="response"
+                            value="{{ selected_response|e('html_attr') }}"
+                            class="btn btn-primary">
+                        Confirm response ({{ selected_response }})
+                    </button>
+
+                    <div class="btn-group w-100" role="group" aria-label="Alternative RSVP options">
+                        <button type="submit" name="response" value="accepted" class="btn btn-outline-success">
+                            Accept
+                        </button>
+                        <button type="submit" name="response" value="tentative" class="btn btn-outline-warning">
+                            Maybe
+                        </button>
+                        <button type="submit" name="response" value="declined" class="btn btn-outline-danger">
+                            Decline
+                        </button>
+                    </div>
+                </div>
+            </form>
+
+            <div class="text-center">
+                <a href="{{ download_ics_url|e('html_attr') }}" class="small">Download .ics</a>
+            </div>
+        </article>
+    </main>
+</body>
+</html>

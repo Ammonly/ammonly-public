@@ -1,0 +1,62 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\Shop\Customer\Application\DTO;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use Yiisoft\Hydrator\Attribute\Parameter\Trim;
+use Yiisoft\Validator\Rule\In;
+use Yiisoft\Validator\Rule\Length;
+use Yiisoft\Validator\Rule\Required;
+
+/**
+ * Validated DTO for creating a unified customer support, return, or RMA complaint ticket
+ * in `/shop/account/tickets` and `POST /api/v1/shop/account/tickets`.
+ *
+ * @package App\Modules\Shop\Customer\Application\DTO
+ */
+final readonly class ShopCustomerTicketCreateDto
+{
+    public const array ALLOWED_CATEGORIES = [
+        'return', 'complaint', 'order_support', 'technical', 'billing', 'other',
+    ];
+
+    public const array ALLOWED_PRIORITIES = [
+        'p1_critical', 'p2_high', 'p3_medium', 'p4_low',
+    ];
+
+    public const array ALLOWED_RESOLUTIONS = [
+        'refund', 'replacement', 'repair', 'price_reduction', 'ewallet', 'ewallet_bonus',
+    ];
+
+    public function __construct(
+        #[Trim]
+        #[Required(message: 'Ticket subject is required.')]
+        #[Length(min: 3, max: 255, lessThanMinMessage: 'Subject must be at least 3 characters long.')]
+        public string $subject = '',
+        #[Trim]
+        #[Required(message: 'Ticket description is required.')]
+        #[Length(min: 5, max: 8000, lessThanMinMessage: 'Description must be at least 5 characters long.')]
+        public string $description = '',
+        #[Trim]
+        #[In(self::ALLOWED_CATEGORIES, message: 'Invalid ticket category.')]
+        public string $category = 'other',
+        #[Trim]
+        #[In(self::ALLOWED_PRIORITIES, skipOnEmpty: true, message: 'Invalid ticket priority.')]
+        public string $priority = 'p3_medium',
+        public ?int $orderId = null,
+        public ?int $contractId = null,
+        public ?int $soldItemId = null,
+        #[Trim]
+        #[In(self::ALLOWED_RESOLUTIONS, skipOnEmpty: true, message: 'Invalid preferred resolution.')]
+        public ?string $preferredResolution = null,
+        #[Trim]
+        #[Length(max: 42, skipOnEmpty: true)]
+        public ?string $refundIban = null,
+    ) {
+    }
+}

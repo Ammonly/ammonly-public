@@ -1,0 +1,79 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/form/star_rating.twig
+  @description UiTypee Form Template for Star Rating (1 to 5 stars).
+  @var FieldMetadata field              The active field metadata.
+  @var array         record             The active record payload.
+  @var bool          is_readonly_mode   Whether the field is in read-only mode.
+  @var string        view_mode          Current view mode: 'create', 'edit', 'detail'.
+#}
+{% set raw_val = record[field.fieldKey]|default(null) %}
+{% set current_val = (raw_val is not null and raw_val != '') ? (raw_val|round) : 0 %}
+{% set is_disabled = is_readonly_mode|default(false) or (view_mode is defined and view_mode == 'detail') %}
+
+<div class="star-rating d-inline-flex align-items-center gap-1 flex-wrap
+     {{ is_disabled ? 'star-rating--readonly' : '' }}"
+     id="star-rating-container-{{ field.fieldKey|e('html_attr') }}"
+     data-field="{{ field.fieldKey|e('html_attr') }}"
+     role="{{ is_disabled ? 'group' : 'radiogroup' }}"
+     aria-label="{{ field.label|trans('field')|default(field.label)|e('html_attr') }}">
+
+    <input type="hidden"
+           id="field-{{ field.fieldKey|e('html_attr') }}"
+           name="{{ field.fieldKey|e('html_attr') }}"
+           value="{{ current_val > 0 ? current_val : '' }}"
+           {% if field.isMandatory and not is_disabled %}required{% endif %}
+           {% if is_disabled %}disabled{% endif %}>
+
+    <div class="star-rating__stars-group d-inline-flex align-items-center">
+        {% for star in 1..5 %}
+            {% set is_active = (star <= current_val and current_val > 0) %}
+            <button type="button"
+                    class="btn btn-sm p-0 border-0 bg-transparent star-rating__star {{
+                        is_active ? 'star-rating__star--active text-warning' : 'text-body-secondary opacity-50'
+                    }}"
+                    data-rating="{{ star }}"
+                    role="{{ is_disabled ? 'presentation' : 'radio' }}"
+                    aria-checked="{{ (star == current_val and current_val > 0) ? 'true' : 'false' }}"
+                    aria-label="{{ star }} / 5 {{ 'stars'|trans('app')|default('stars') }}"
+                    tabindex="{{ is_disabled ? '-1' : (current_val > 0
+                        ? (star == current_val ? '0' : '-1')
+                        : (star == 1 ? '0' : '-1')) }}"
+                    {{ is_disabled ? 'disabled' : '' }}>
+                <i class="bi {{ is_active ? 'bi-star-fill' : 'bi-star' }} fs-4"></i>
+            </button>
+        {% endfor %}
+    </div>
+
+    {% if not is_disabled and not field.isMandatory %}
+        <button type="button"
+                class="btn btn-sm btn-link text-body-secondary p-0 ms-1 text-decoration-none star-rating__clear
+                       {{ current_val > 0 ? '' : 'd-none' }}"
+                title="{{ 'clear_rating'|trans('app')|default('Clear rating') }}"
+                aria-label="{{ 'clear_rating'|trans('app')|default('Clear rating') }}">
+            <i class="bi bi-x-circle fs-6"></i>
+        </button>
+    {% endif %}
+
+    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-normal
+                 star-rating__score-badge ms-2 {{ current_val > 0 ? '' : 'd-none' }}">
+        {{ current_val > 0 ? current_val ~ ' / 5' : '' }}
+    </span>
+
+    <span class="star-rating__text small text-secondary ms-1"
+          data-label-1="{{ 'rating_very_poor'|trans('app')|default('Very poor') }}"
+          data-label-2="{{ 'rating_poor'|trans('app')|default('Poor') }}"
+          data-label-3="{{ 'rating_average'|trans('app')|default('Average') }}"
+          data-label-4="{{ 'rating_good'|trans('app')|default('Good') }}"
+          data-label-5="{{ 'rating_excellent'|trans('app')|default('Excellent') }}">
+        {% if current_val == 1 %}{{ 'rating_very_poor'|trans('app')|default('Very poor') }}
+        {% elseif current_val == 2 %}{{ 'rating_poor'|trans('app')|default('Poor') }}
+        {% elseif current_val == 3 %}{{ 'rating_average'|trans('app')|default('Average') }}
+        {% elseif current_val == 4 %}{{ 'rating_good'|trans('app')|default('Good') }}
+        {% elseif current_val == 5 %}{{ 'rating_excellent'|trans('app')|default('Excellent') }}
+        {% elseif is_disabled %}
+            - <span class="text-body-secondary fst-italic">{{ 'no_rating'|trans('app')|default('No rating') }}</span>
+        {% endif %}
+    </span>
+</div>

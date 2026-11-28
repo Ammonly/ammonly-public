@@ -1,0 +1,35 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/wcag/blocks/user_profile_launcher.twig
+  @description WCAG 2.2 AAA override for `UserProfileLauncherPluginBlock` (`status` position).
+#}
+{% set profiles = current_user_profile() %}
+{% set default_name = app_profile|default('') == 'crm' ? 'User' : 'Administrator' %}
+{% set display_name = profiles.full_name|default(current_user_name(default_name)) %}
+{% set profile_aria = profile_label ~ ': ' ~ display_name %}
+<span class="d-inline-flex align-items-center gap-1">
+<button type="button"
+        class="btn wcag-a11y-btn d-none align-items-center gap-1"
+        id="btn-bext-topbar-pending"
+        data-bs-toggle="modal"
+        data-bs-target="#modal-browser-extension-import"
+        title="{{ 'bext_open_import_modal'|trans('app')
+            |default('Review pending contacts from browser extension')|e('html_attr') }}"
+        aria-label="{{ 'bext_open_import_modal'|trans('app')
+            |default('Review pending contacts from browser extension')|e('html_attr') }}">
+    <i class="bi bi-puzzle-fill" aria-hidden="true"></i>
+    <span id="bext-topbar-pending-count">0</span>
+</button>
+<button type="button"
+        class="btn wcag-a11y-btn d-inline-flex align-items-center gap-1 ammonly-plugin-user-profile"
+        id="btn-topbar-user-profiles"
+        data-bs-toggle="offcanvas"
+        data-bs-target="#offcanvas-user-profiles"
+        aria-controls="offcanvas-user-profiles"
+        title="{{ profile_aria|e('html_attr') }}"
+        aria-label="{{ profile_aria|e('html_attr') }}">
+    <i class="bi bi-person-fill" aria-hidden="true"></i>
+    <span>{{ profile_label }}</span>
+</button>
+</span>

@@ -1,0 +1,309 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file Tabler UI Dark Mode Accessible Badge & Contrast Palette
+ */
+
+/* ==========================================================================
+   Dark Mode Accessible Badge, Pill & Typography Palette ([data-bs-theme="dark"])
+   Eliminates unreadable dark text on dark surfaces across all modules
+   ========================================================================== */
+
+[data-bs-theme="dark"] code {
+    background-color: #1f293d;
+    color: #e2e8f0;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+[data-bs-theme="dark"] code.text-primary,
+[data-bs-theme="dark"] .font-monospace code.text-primary,
+[data-bs-theme="dark"] .field-key-badge {
+    color: #70a6ff;
+    background-color: #233751;
+    border: 1px solid rgba(96, 165, 250, 0.32);
+    font-weight: 500;
+}
+
+/* Tabler -lt Badges & Backgrounds (Dark Mode Overrides) */
+[data-bs-theme="dark"] .bg-blue-lt,
+[data-bs-theme="dark"] .badge.bg-blue-lt,
+[data-bs-theme="dark"] .bg-primary-lt,
+[data-bs-theme="dark"] .badge.bg-primary-lt {
+    color: #70a6ff;
+    background-color: #233751;
+    border: 1px solid rgba(96, 165, 250, 0.3);
+}
+
+[data-bs-theme="dark"] .bg-purple-lt,
+[data-bs-theme="dark"] .badge.bg-purple-lt {
+    color: #d8b4fe;
+    background-color: #313251;
+    border: 1px solid rgba(192, 132, 252, 0.3);
+}
+
+[data-bs-theme="dark"] .bg-red-lt,
+[data-bs-theme="dark"] .badge.bg-red-lt,
+[data-bs-theme="dark"] .bg-danger-lt,
+[data-bs-theme="dark"] .badge.bg-danger-lt {
+    color: #fca5a5;
+    background-color: #3a303c;
+    border: 1px solid rgba(248, 113, 113, 0.3);
+}
+
+[data-bs-theme="dark"] .bg-green-lt,
+[data-bs-theme="dark"] .badge.bg-green-lt,
+[data-bs-theme="dark"] .bg-success-lt,
+[data-bs-theme="dark"] .badge.bg-success-lt {
+    color: #86efac;
+    background-color: #20403f;
+    border: 1px solid rgba(74, 222, 128, 0.3);
+}
+
+[data-bs-theme="dark"] .bg-yellow-lt,
+[data-bs-theme="dark"] .badge.bg-yellow-lt,
+[data-bs-theme="dark"] .bg-warning-lt,
+[data-bs-theme="dark"] .badge.bg-warning-lt {
+    color: #fde047;
+    background-color: #3a3d2f;
+    border: 1px solid rgba(250, 204, 21, 0.3);
+}
+
+[data-bs-theme="dark"] .bg-orange-lt,
+[data-bs-theme="dark"] .badge.bg-orange-lt {
+    color: #fdba74;
+    background-color: #3a3534;
+    border: 1px solid rgba(251, 146, 60, 0.3);
+}
+
+[data-bs-theme="dark"] .bg-azure-lt,
+[data-bs-theme="dark"] .badge.bg-azure-lt {
+    color: #7dd3fc;
+    background-color: #1d3b51;
+    border: 1px solid rgba(56, 189, 248, 0.3);
+}
+
+[data-bs-theme="dark"] .bg-indigo-lt,
+[data-bs-theme="dark"] .badge.bg-indigo-lt {
+    color: #c7d2fe;
+    background-color: #283451;
+    border: 1px solid rgba(129, 140, 248, 0.3);
+}
+
+[data-bs-theme="dark"] .bg-pink-lt,
+[data-bs-theme="dark"] .badge.bg-pink-lt {
+    color: #f9a8d4;
+    background-color: #393047;
+    border: 1px solid rgba(244, 114, 182, 0.3);
+}
+
+[data-bs-theme="dark"] .bg-teal-lt,
+[data-bs-theme="dark"] .badge.bg-teal-lt {
+    color: #5eead4;
+    background-color: #1b3e48;
+    border: 1px solid rgba(45, 212, 191, 0.3);
+}
+
+[data-bs-theme="dark"] .bg-cyan-lt,
+[data-bs-theme="dark"] .badge.bg-cyan-lt {
+    color: #67e8f9;
+    background-color: #1a3e4f;
+    border: 1px solid rgba(34, 211, 238, 0.3);
+}
+
+[data-bs-theme="dark"] .bg-secondary-lt,
+[data-bs-theme="dark"] .badge.bg-secondary-lt,
+[data-bs-theme="dark"] .bg-muted-lt,
+[data-bs-theme="dark"] .badge.bg-muted-lt,
+[data-bs-theme="dark"] .bg-dark-lt,
+[data-bs-theme="dark"] .badge.bg-dark-lt {
+    color: #cbd5e1;
+    background-color: #2b3747;
+    border: 1px solid rgba(148, 163, 184, 0.3);
+}
+
+/* Bootstrap Subtle Badges (Dark Mode Overrides) */
+[data-bs-theme="dark"] .badge.bg-primary-subtle,
+[data-bs-theme="dark"] .badge.bg-primary-subtle .text-primary,
+[data-bs-theme="dark"] .badge.bg-primary-subtle.text-primary {
+    color: #70a6ff;
+    background-color: #233751;
+    border: 1px solid rgba(96, 165, 250, 0.3);
+}
+
+[data-bs-theme="dark"] .badge.bg-secondary-subtle,
+[data-bs-theme="dark"] .badge.bg-secondary-subtle .text-secondary,
+[data-bs-theme="dark"] .badge.bg-secondary-subtle.text-secondary {
+    color: #cbd5e1;
+    background-color: #2b3747;
+    border: 1px solid rgba(148, 163, 184, 0.3);
+}
+
+[data-bs-theme="dark"] .badge.bg-danger-subtle,
+[data-bs-theme="dark"] .badge.bg-danger-subtle .text-danger,
+[data-bs-theme="dark"] .badge.bg-danger-subtle.text-danger {
+    color: #fca5a5;
+    background-color: #3a303c;
+    border: 1px solid rgba(248, 113, 113, 0.3);
+}
+
+[data-bs-theme="dark"] .badge.bg-success-subtle,
+[data-bs-theme="dark"] .badge.bg-success-subtle .text-success,
+[data-bs-theme="dark"] .badge.bg-success-subtle.text-success {
+    color: #86efac;
+    background-color: #20403f;
+    border: 1px solid rgba(74, 222, 128, 0.3);
+}
+
+[data-bs-theme="dark"] .badge.bg-warning-subtle,
+[data-bs-theme="dark"] .badge.bg-warning-subtle .text-warning,
+[data-bs-theme="dark"] .badge.bg-warning-subtle.text-warning {
+    color: #fde047;
+    background-color: #3a3d2f;
+    border: 1px solid rgba(250, 204, 21, 0.3);
+}
+
+[data-bs-theme="dark"] .badge.bg-info-subtle,
+[data-bs-theme="dark"] .badge.bg-info-subtle .text-info,
+[data-bs-theme="dark"] .badge.bg-info-subtle.text-info {
+    color: #7dd3fc;
+    background-color: #1d3b51;
+    border: 1px solid rgba(56, 189, 248, 0.3);
+}
+
+[data-bs-theme="dark"] .badge.bg-purple-subtle,
+[data-bs-theme="dark"] .badge.bg-purple-subtle .text-purple,
+[data-bs-theme="dark"] .badge.bg-purple-subtle.text-purple {
+    color: #d8b4fe;
+    background-color: #313251;
+    border: 1px solid rgba(192, 132, 252, 0.3);
+}
+
+/* Data Exchange & Modal Utilities */
+.export-fields-scroll-box {
+    max-height: 180px;
+}
+
+.data-exchange-mapping-scroll {
+    max-height: 400px;
+    overflow-y: auto;
+}
+
+.data-exchange-summary-scroll {
+    max-height: 220px;
+}
+
+.data-exchange-spinner {
+    width: 3rem;
+    height: 3rem;
+}
+
+.data-exchange-progress {
+    height: 1.5rem;
+}
+
+.col-w-10 {
+    width: 10%;
+}
+
+.col-w-15 {
+    width: 15%;
+}
+
+.col-w-45 {
+    width: 45%;
+}
+
+.col-w-85 {
+    width: 85%;
+}
+
+.col-actions-sm {
+    width: 50px;
+}
+
+.email-preview-container {
+    min-height: 520px;
+    max-height: 800px;
+}
+
+.email-preview-card {
+    width: 100%;
+    max-width: 600px;
+    min-height: 480px;
+    color: var(--tblr-body-color, #1e293b);
+}
+
+.email-preview-frame {
+    width: 100%;
+    min-height: 480px;
+    height: 100%;
+    background: #ffffff;
+}
+
+.email-preview-desc {
+    max-width: 440px;
+}
+
+.max-w-320 {
+    max-width: 320px;
+}
+
+
+.trans-progress-line {
+    height: 3px;
+}
+
+.trans-progress-bar {
+    width: 0%;
+    transition: width 0.3s ease;
+}
+
+.trans-header-sticky {
+    z-index: 10;
+}
+
+.modal-widget-preview {
+    min-height: 180px;
+}
+
+.rsvp-confirmation-container {
+    max-width: 680px;
+}
+
+.progress-bar-dynamic {
+    width: var(--progress-pct, 0%);
+}
+
+.error-stack-trace-sm {
+    max-height: 200px;
+    font-size: 0.75rem;
+}
+
+.error-stack-trace-lg {
+    max-height: 320px;
+    font-size: 0.8rem;
+}
+
+/* Inventory Table Discount Column & Input Sizing */
+.inventory-col-discount {
+    min-width: 95px;
+}
+
+.inventory-discount-group {
+    min-width: 88px;
+}
+
+.inventory-discount-group .input-discount-amount {
+    min-width: 58px;
+    padding-left: 0.25rem;
+    padding-right: 0.25rem;
+}
+
+.inventory-discount-group .btn-inventory-discount-toggle {
+    width: 24px;
+    min-width: 24px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}

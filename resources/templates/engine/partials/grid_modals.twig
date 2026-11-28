@@ -1,0 +1,82 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/grid_modals.twig
+  @description DataGrid modals: dynamic modal dialog, delete record confirmation, and bulk modals.
+#}
+
+    {# 4. Dynamic Modal Container #}
+    <div id="engine-modal-container"></div>
+    <div class="modal fade" id="modal-universal-record-merge" tabindex="-1" aria-hidden="true"></div>
+
+    {# 5. Confirmation Delete Modal #}
+    <div class="modal fade"
+         id="confirm-delete-record-modal"
+         tabindex="-1"
+         aria-labelledby="confirm-delete-record-modal-title"
+         aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header border-bottom bg-danger-subtle text-danger-emphasis py-3">
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="bi bi-exclamation-triangle-fill fs-3" aria-hidden="true"></i>
+                        <h5 class="modal-title fw-semibold m-0" id="confirm-delete-record-modal-title">
+                            {{ 'confirm_delete_title'|trans('action')|default('Confirm deletion record') }}
+                        </h5>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body py-4 px-4">
+                    <p class="mb-2 text-body" id="confirm-delete-record-modal-text">
+                        {{ 'confirm_delete_prompt'|trans('action')
+                            |default('Are you sure you want to move ten record do kosza?') }}
+                    </p>
+                    <div class="p-2.5 rounded bg-body-tertiary border text-body-secondary small mt-2 d-none"
+                         id="confirm-delete-record-summary">
+                    </div>
+                </div>
+                <div class="modal-footer border-top py-2.5 px-3 bg-body-tertiary
+                            d-flex justify-content-end align-items-center gap-1">
+                    <button type="button" class="btn btn-icon btn-sm btn-ghost-secondary"
+                            data-bs-dismiss="modal"
+                            title="{{ 'cancel'|trans('action')|default('Cancel') }}"
+                            aria-label="{{ 'cancel'|trans('action')|default('Cancel') }}">
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    </button>
+                    <button type="button" class="btn btn-icon btn-sm btn-ghost-danger"
+                            id="btn-confirm-delete-record-submit"
+                            title="{{ 'delete'|trans('action')|default('Delete record') }}"
+                            aria-label="{{ 'delete'|trans('action')|default('Delete record') }}">
+                        <i class="bi bi-trash" aria-hidden="true"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {# Bulk Modals #}
+    {% include 'engine/partials/modal_bulk_edit.twig' %}
+    {% include 'engine/partials/modal_bulk_confirm.twig' %}
+    <div id="modal-bulk-pdf-container"></div>
+    <div id="modal-data-exchange-container"></div>
+    <div id="modal-filter-columns-container"></div>
+    {% if module.hasList or module.supportsCards() %}
+    {% include 'engine/partials/modal_save_column_filter.twig' %}
+    {% endif %}
+    {% if module.hasGrid or module.hasList or module.supportsCards() %}
+    {% include 'engine/partials/modal_add_widget.twig' %}
+    {% endif %}
+    {% if module.hasGrid %}
+    {% include 'engine/partials/modal_reset_widgets.twig' %}
+    {% include 'engine/partials/modal_widget_live_filter.twig' %}
+    {% include 'engine/partials/modal_grid_tabs.twig' %}
+    {% endif %}
+    {% if module.isFieldDefinitionModule() %}
+    {% include 'engine/partials/modal_field_builder_wizard.twig' %}
+    {% endif %}
+    {% if module.isModuleCatalog() %}
+    {% include 'engine/partials/modal_module_builder_wizard.twig' %}
+    {% endif %}
+    {% if module.isViewTemplatesCatalog() %}
+    {% include 'engine/partials/modal_import_view_template.twig' %}
+    {% endif %}

@@ -1,0 +1,203 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+ # Webmail Smart Record Creation Modal Template
+ #
+ # @var int                       email_id
+ # @var string                    target_module
+ # @var array<string, mixed>      candidate
+ # @var array<string, array>|null supported_modules
+ #}
+{% set cand = candidate|default({}) %}
+<div class="modal-dialog modal-lg modal-dialog-centered" role="document">
+    <div class="modal-content border">
+        <div class="modal-header">
+            <h5 class="modal-title d-flex align-items-center gap-2">
+                <i class="bi bi-magic text-primary" aria-hidden="true"></i>
+                <span>{{ __t('Create Record from Email (Smart Extract)') }}</span>
+            </h5>
+            <button type="button"
+                    class="btn-close"
+                    data-bs-dismiss="modal"
+                    title="{{ __t('Close') }}"
+                    aria-label="{{ __t('Close') }}"></button>
+        </div>
+
+        <form hx-post="/htmx/engine/emails/{{ email_id }}/smart-create"
+              hx-swap="none"
+              method="post"
+              action="/htmx/engine/emails/{{ email_id }}/smart-create">
+            {{ csrf_field()|raw }}
+            <div class="modal-body">
+                <div class="alert alert-azure d-flex align-items-center justify-content-between gap-2 py-2 mb-3"
+                     role="status">
+                    <div class="small d-flex align-items-center gap-2">
+                        <i class="bi bi-cpu-fill text-azure" aria-hidden="true"></i>
+                        <span>
+                            {{ __t('Auto-Extracted from Email') }} #{{ email_id }}:
+                            <strong>{{ cand.from_email|default('-') }}</strong>
+                        </span>
+                    </div>
+                    <div class="d-flex align-items-center gap-1">
+                        {% if cand.contact_id|default(0) > 0 %}
+                            <span class="badge bg-success-lt">
+                                {{ __t('Matched Contact') }} #{{ cand.contact_id }}
+                            </span>
+                        {% endif %}
+                        {% if cand.company_id|default(0) > 0 %}
+                            <span class="badge bg-primary-lt">
+                                {{ __t('Company') }} #{{ cand.company_id }}
+                            </span>
+                        {% endif %}
+                        {% if cand.contract_id|default(0) > 0 %}
+                            <span class="badge bg-purple-lt">
+                                {{ __t('Contract') }} #{{ cand.contract_id }}
+                            </span>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <input type="hidden" name="company_id" value="{{ cand.company_id|default('') }}">
+                <input type="hidden" name="contact_id" value="{{ cand.contact_id|default('') }}">
+                <input type="hidden" name="contract_id" value="{{ cand.contract_id|default('') }}">
+
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label fw-medium" for="smart-create-module">
+                            {{ __t('Target Module') }}
+                        </label>
+                        <select id="smart-create-module" name="target_module" class="form-select">
+                            {% if supported_modules is defined and supported_modules is not empty %}
+                                {% for mod_key, mod_meta in supported_modules %}
+                                    <option value="{{ mod_key }}" {{ target_module == mod_key ? 'selected' : '' }}>
+                                        {{ __t(mod_meta.label|default(mod_key)) }}
+                                        {% if mod_meta.sample_number is defined and mod_meta.sample_number != '' %}
+                                            ({{ mod_meta.sample_number }})
+                                        {% endif %}
+                                    </option>
+                                {% endfor %}
+                            {% else %}
+                                <option value="{{ target_module }}" selected>{{ __t(target_module) }}</option>
+                            {% endif %}
+                        </select>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label fw-medium" for="smart-create-priority">
+                            {{ __t('Priority') }}
+                        </label>
+                        <select id="smart-create-priority" name="priority" class="form-select">
+                            {% set prio = cand.priority|default('p3_medium') %}
+                            <option value="p1_critical" {{ prio == 'p1_critical' ? 'selected' : '' }}>
+                                P1 - {{ __t('Critical') }}
+                            </option>
+                            <option value="p2_high" {{ prio == 'p2_high' ? 'selected' : '' }}>
+                                P2 - {{ __t('High') }}
+                            </option>
+                            <option value="p3_medium" {{ prio == 'p3_medium' ? 'selected' : '' }}>
+                                P3 - {{ __t('Medium') }}
+                            </option>
+                            <option value="p4_low" {{ prio == 'p4_low' ? 'selected' : '' }}>
+                                P4 - {{ __t('Low') }}
+                            </option>
+                        </select>
+                    </div>
+
+                    <div class="col-12">
+                        <label class="form-label fw-medium" for="smart-create-subject">
+                            {{ __t('Subject / Record Name') }}
+                        </label>
+                        <input type="text"
+                               id="smart-create-subject"
+                               name="subject"
+                               class="form-control"
+                               value="{{ cand.subject|default('')|e('html_attr') }}">
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label fw-medium" for="smart-create-first-name">
+                            {{ __t('First Name') }}
+                        </label>
+                        <input type="text"
+                               id="smart-create-first-name"
+                               name="first_name"
+                               class="form-control"
+                               value="{{ cand.first_name|default('')|e('html_attr') }}">
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label fw-medium" for="smart-create-last-name">
+                            {{ __t('Last Name') }}
+                        </label>
+                        <input type="text"
+                               id="smart-create-last-name"
+                               name="last_name"
+                               class="form-control"
+                               value="{{ cand.last_name|default('')|e('html_attr') }}">
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label fw-medium" for="smart-create-company-name">
+                            {{ __t('Company Name') }}
+                        </label>
+                        <input type="text"
+                               id="smart-create-company-name"
+                               name="company_name"
+                               class="form-control"
+                               value="{{ cand.company_name|default('')|e('html_attr') }}">
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label fw-medium" for="smart-create-phone">
+                            {{ __t('Phone') }}
+                        </label>
+                        <input type="text"
+                               id="smart-create-phone"
+                               name="phone"
+                               class="form-control"
+                               value="{{ cand.phone|default('')|e('html_attr') }}">
+                    </div>
+
+                    <div class="col-12">
+                        <label class="form-label fw-medium" for="smart-create-email">
+                            {{ __t('Sender Email') }}
+                        </label>
+                        <input type="email"
+                               id="smart-create-email"
+                               name="from_email"
+                               class="form-control"
+                               value="{{ cand.from_email|default('')|e('html_attr') }}">
+                    </div>
+
+                    <div class="col-12">
+                        <label class="form-label fw-medium" for="smart-create-description">
+                            {{ __t('Description') }}
+                        </label>
+                        <textarea id="smart-create-description"
+                                  name="description"
+                                  class="form-control"
+                                  rows="4">{{ cand.description|default('') }}</textarea>
+                    </div>
+
+                    <div class="col-12">
+                        <label class="form-check form-switch m-0">
+                            <input type="checkbox" class="form-check-input" name="is_sync_enabled" value="1">
+                            <span class="form-check-label">
+                                {{ __t('Enable Synchronization with Helpdesk (is_sync_enabled)') }}
+                            </span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer justify-content-between">
+                <button type="button" class="btn btn-ghost-secondary" data-bs-dismiss="modal">
+                    {{ __t('Cancel') }}
+                </button>
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-plus-circle me-1" aria-hidden="true"></i>
+                    {{ __t('Create & Link Email') }}
+                </button>
+            </div>
+        </form>
+    </div>
+</div>

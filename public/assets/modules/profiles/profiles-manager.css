@@ -1,0 +1,130 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file profiles-manager.css
+ * @description Dedicated visual styles for profiles permission matrix and management board.
+ */
+
+.profiles-manager-tier-nav .nav-link {
+    font-weight: 500;
+    color: var(--tblr-secondary, #64748b);
+    border-radius: var(--tblr-border-radius, 4px);
+    transition: all 0.15s ease-in-out;
+}
+
+.profiles-manager-tier-nav .nav-link:hover {
+    color: var(--tblr-primary, #206bc4);
+    background-color: var(--tblr-bg-surface-secondary, rgba(0, 0, 0, 0.04));
+}
+
+.profiles-manager-tier-nav .nav-link.active {
+    color: #ffffff;
+    background-color: var(--tblr-primary, #206bc4);
+}
+
+/* Tier badge pills */
+.profiles-manager-tier-nav .tier-pill {
+    display: inline-block;
+    padding: 0.1rem 0.4rem;
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1;
+    border-radius: 9999px;
+    background-color: rgba(0, 0, 0, 0.08);
+    color: inherit;
+}
+
+.profiles-manager-tier-nav .nav-link.active .tier-pill {
+    background-color: #174f91;
+    color: #ffffff;
+}
+
+[data-bs-theme="dark"] .profiles-manager-tier-nav .tier-pill {
+    background-color: #334155;
+    color: #f8fafc;
+}
+
+[data-bs-theme="dark"] .profiles-manager-tier-nav .nav-link.active .tier-pill {
+    background-color: #1e3a8a;
+    color: #ffffff;
+}
+
+/* Table styling */
+.profiles-matrix-table .profiles-col-module {
+    min-width: 240px;
+    width: 25%;
+}
+
+.profiles-matrix-table .profiles-col-type {
+    width: 100px;
+}
+
+.profiles-matrix-table .profiles-col-perm {
+    width: 110px;
+}
+
+.profiles-matrix-table .profiles-col-fields {
+    width: 160px;
+}
+
+/* Switch input optical alignment */
+.profiles-perm-switch {
+    cursor: pointer;
+    min-width: 2rem;
+    min-height: 1.15rem;
+}
+
+.profiles-perm-switch:focus {
+    box-shadow: 0 0 0 0.2rem rgba(32, 107, 196, 0.25);
+}
+
+/* Expanded field subrow */
+.profiles-field-subrow {
+    background-color: var(--tblr-bg-surface-secondary, rgba(0, 0, 0, 0.02));
+}
+
+[data-bs-theme="dark"] .profiles-field-subrow {
+    background-color: rgba(255, 255, 255, 0.02);
+}
+
+.profiles-field-card {
+    border-left: 3px solid var(--tblr-primary, #206bc4);
+}
+
+/* Field radio badges */
+.profiles-field-radio-group .btn-check:checked + .btn {
+    font-weight: 600;
+}
+
+.profiles-field-code {
+    font-size: 0.75rem;
+    padding: 0.15rem 0.35rem;
+    border-radius: 3px;
+    background-color: #f1f5f9;
+    color: #0f172a;
+    border: 1px solid #cbd5e1;
+}
+
+[data-bs-theme="dark"] .profiles-field-code {
+    background-color: #1e293b;
+    color: #f1f5f9;
+    border: 1px solid #334155;
+}
+
+/* Row hover and success flash */
+.profiles-module-row {
+    transition: background-color 0.2s ease-in-out;
+}
+
+.profiles-row-success-flash {
+    animation: profilesFlashGreen 1.2s ease-out;
+}
+
+@keyframes profilesFlashGreen {
+    0% {
+        background-color: rgba(46, 164, 79, 0.25);
+    }
+    100% {
+        background-color: transparent;
+    }
+}

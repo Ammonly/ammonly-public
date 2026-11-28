@@ -1,0 +1,110 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/shared/components/modal.twig
+  @description Standardized WCAG 2.2 AA & Bootstrap 5.3.9 modal shell intended for `{% embed ... only %}`.
+               Provides named `header_start`, `header_actions`, `body`, and `footer` slots without
+               duplicating 5-level `.modal > .modal-dialog > .modal-content` wrappers.
+#}
+{% types {
+    id: 'string',
+    title?: 'string',
+    title_id?: 'string',
+    title_span_id?: 'string',
+    subtitle?: 'string|null',
+    icon?: 'string|null',
+    icon_color?: 'string',
+    size?: 'string',
+    centered?: 'bool',
+    scrollable?: 'bool',
+    blur?: 'bool',
+    header_variant?: 'string',
+    modal_class?: 'string',
+    dialog_class?: 'string',
+    content_class?: 'string',
+    body_class?: 'string',
+    body_id?: 'string|null',
+    footer_class?: 'string',
+    form_id?: 'string|null',
+    save_id?: 'string|null',
+    save_label?: 'string|null',
+    save_variant?: 'string',
+    save_icon?: 'string',
+    cancel_label?: 'string|null',
+    hide_footer?: 'bool'
+} %}
+{% set resolved_title_id = title_id ?? (id ~ '-title') %}
+{% set size_cls = (size ?? '') in ['sm', 'lg', 'xl', 'xxl'] ? (' modal-' ~ size) : '' %}
+{% set center_cls = (centered ?? true) ? ' modal-dialog-centered' : '' %}
+{% set scroll_cls = (scrollable ?? false) ? ' modal-dialog-scrollable' : '' %}
+{% set blur_cls = (blur ?? true) ? ' modal-blur' : '' %}
+{% set hdr_tone = (header_variant ?? '') == 'danger'
+    ? 'bg-danger-subtle text-danger-emphasis border-danger-subtle'
+    : 'bg-body-tertiary' %}
+{% set close_lbl = 'close'|trans('action')|default('Close') %}
+
+<div class="modal{{ blur_cls }} fade {{ modal_class|default('')|e('html_attr') }}"
+     id="{{ id|e('html_attr') }}"
+     tabindex="-1"
+     aria-labelledby="{{ resolved_title_id|e('html_attr') }}"
+     aria-hidden="true">
+    <div class="modal-dialog{{ size_cls }}{{ center_cls }}{{ scroll_cls }}
+                {{ dialog_class|default('')|e('html_attr') }}">
+        <div class="modal-content shadow-lg border-secondary-subtle {{ content_class|default('')|e('html_attr') }}">
+            <header class="modal-header border-bottom py-2 px-3 {{ hdr_tone }}">
+                {% block header_start %}
+                    <div class="min-w-0">
+                        <h3 class="modal-title h5 mb-0 hstack gap-2" id="{{ resolved_title_id|e('html_attr') }}">
+                            {% if icon|default(null) %}
+                                {% set ic_col = icon_color|default('primary')|e('html_attr') %}
+                                <i class="bi {{ icon|e('html_attr') }} text-{{ ic_col }}"
+                                   aria-hidden="true"></i>
+                            {% endif %}
+                            {% set span_id = title_span_id|default(null) %}
+                            <span{% if span_id %} id="{{ span_id|e('html_attr') }}"{% endif %}>
+                                {{- (title ?? '')|e('html') -}}
+                            </span>
+                        </h3>
+                        {% if subtitle|default(null) %}
+                            <p class="text-body-secondary small mb-0 mt-1">{{ subtitle|e('html') }}</p>
+                        {% endif %}
+                    </div>
+                {% endblock %}
+                <div class="hstack gap-2 ms-auto">
+                    {% block header_actions %}{% endblock %}
+                    <button type="button"
+                            class="btn-close"
+                            data-bs-dismiss="modal"
+                            title="{{ close_lbl|e('html_attr') }}"
+                            aria-label="{{ close_lbl|e('html_attr') }}"></button>
+                </div>
+            </header>
+
+            <div class="modal-body {{ body_class|default('p-3')|e('html_attr') }}"
+                 {% if body_id|default(null) %}id="{{ body_id|e('html_attr') }}"{% endif %}>
+                {% block body %}{% endblock %}
+            </div>
+
+            {% if not (hide_footer ?? false) %}
+                {% set ftr_cls = footer_class|default('bg-body-tertiary')|e('html_attr') %}
+                <footer class="modal-footer border-top py-2 px-3 {{ ftr_cls }}
+                               d-flex justify-content-between align-items-center gap-2">
+                    {% block footer %}
+                        <button type="button"
+                                class="btn btn-outline-secondary btn-sm"
+                                data-bs-dismiss="modal">
+                            {{ cancel_label|default('cancel'|trans('action')|default('Cancel')) }}
+                        </button>
+                        <button type="{{ form_id|default(null) ? 'submit' : 'button' }}"
+                                class="btn btn-{{ save_variant|default('primary')|e('html_attr') }} btn-sm hstack gap-1"
+                                {% if save_id|default(null) %}id="{{ save_id|e('html_attr') }}"{% endif %}
+                                {% if form_id|default(null) %}form="{{ form_id|e('html_attr') }}"{% endif %}>
+                            <i class="bi {{ save_icon|default('bi-check2')|e('html_attr') }}" aria-hidden="true"></i>
+                            <span>{{ save_label|default('save'|trans('action')|default('Save')) }}</span>
+                        </button>
+                    {% endblock %}
+                </footer>
+            {% endif %}
+        </div>
+    </div>
+</div>

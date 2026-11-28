@@ -1,0 +1,137 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/data_mapping/index.twig
+  @description Enterprise Data Mapping configuration main view.
+#}
+{% extends "layouts/admin_main.twig" %}
+
+{% block workspace_breadcrumbs %}{% endblock %}
+
+{% block content %}
+<div class="page-header d-print-none mb-3">
+    <div class="w-100">
+        <div class="row g-2 align-items-center">
+            <div class="col">
+                <nav aria-label="breadcrumb">
+                    <ol class="breadcrumb">
+                        <li class="breadcrumb-item">
+                            <a href="{{ base_path|default('') }}/dashboard">
+                                {{- 'dashboard'|trans('app')|default('Home') -}}
+                            </a>
+                        </li>
+                        <li class="breadcrumb-item text-secondary">
+                            <span>{{ 'settings'|trans('app')|default('Settings') }}</span>
+                        </li>
+                        <li class="breadcrumb-item active" aria-current="page">
+                            {{ 'Data Mapping'|trans('mapping')|default('Data Mapping') }}
+                        </li>
+                    </ol>
+                </nav>
+                <h1 class="page-title text-truncate">
+                    <i class="bi bi-arrow-left-right me-2 text-primary"></i>
+                    {{ 'Cross-Module Data Mapping'|trans('mapping')|default('Cross-Module Data Mapping') }}
+                </h1>
+                <p class="text-body-secondary mb-0 small">
+                    {{ 'Configure automatic field transformation between entities'|trans('mapping') }}
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="w-100">
+    <div class="row g-3">
+        <div class="col-12 col-xl-4">
+            <div class="card w-100 mb-3">
+                <div class="card-header border-bottom">
+                    <h3 class="card-title">
+                        <i class="bi bi-diagram-3 me-2"></i>
+                        {{ 'Select Modules'|trans('mapping')|default('Select Modules') }}
+                    </h3>
+                </div>
+                <div class="card-body">
+                    <form id="data-mapping-selector-form"
+                          hx-get="{{ base_path|default('') }}/htmx/data-mapping/editor"
+                          hx-target="#mapping-editor-container"
+                          hx-swap="innerHTML">
+                        <div class="mb-3">
+                            <label for="mapping-source-module" class="form-label required">
+                                {{ 'Source Module'|trans('mapping')|default('Source Module') }}
+                            </label>
+                            <select id="mapping-source-module" name="source_id" class="form-select" required>
+                                <option value="">{{ '-- Select Source --'|trans('mapping') }}</option>
+                                {% for mod in modules %}
+                                    <option value="{{ mod.id }}">{{ mod.label|e('html') }} ({{ mod.name }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label for="mapping-target-module" class="form-label required">
+                                {{ 'Target Module'|trans('mapping')|default('Target Module') }}
+                            </label>
+                            <select id="mapping-target-module" name="target_id" class="form-select" required>
+                                <option value="">{{ '-- Select Target --'|trans('mapping') }}</option>
+                                {% for mod in modules %}
+                                    <option value="{{ mod.id }}">{{ mod.label|e('html') }} ({{ mod.name }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <button type="submit" class="btn btn-primary w-100">
+                            <i class="bi bi-sliders me-1"></i>
+                            {{ 'Load Mapping Editor'|trans('mapping')|default('Load Mapping Editor') }}
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="card w-100">
+                <div class="card-header border-bottom">
+                    <h3 class="card-title">
+                        <i class="bi bi-list-check me-2"></i>
+                        {{ 'Active Mappings'|trans('mapping')|default('Active Mappings') }}
+                    </h3>
+                </div>
+                <div class="list-group list-group-flush" id="existing-mappings-list">
+                    {% for m in mappings %}
+                        <button type="button" class="list-group-item list-group-item-action text-start"
+                                hx-get="{{ base_path|default('') }}/htmx/data-mapping/editor?source_id={{
+                                    m.source_module_id }}&target_id={{ m.target_module_id }}"
+                                hx-target="#mapping-editor-container"
+                                hx-swap="innerHTML">
+                            <div class="d-flex w-100 justify-content-between align-items-center">
+                                <span class="fw-bold">{{ m.mapping_name|e('html') }}</span>
+                                <span class="badge bg-success-lt text-success">{{ 'Active'|trans('mapping') }}</span>
+                            </div>
+                            <small class="text-secondary d-block mt-1">
+                                {{ m.source_module ? m.source_module.label|e('html') : m.source_module_id }}
+                                <i class="bi bi-arrow-right mx-1" aria-hidden="true"></i>
+                                {{ m.target_module ? m.target_module.label|e('html') : m.target_module_id }}
+                            </small>
+                        </button>
+                    {% else %}
+                        <div class="p-3 text-center text-secondary small">
+                            {{ 'No custom mappings configured yet'|trans('mapping') }}
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-xl-8">
+            <div id="mapping-editor-container">
+                <div class="card w-100 text-center py-5 text-secondary">
+                    <div class="card-body">
+                        <i class="bi bi-arrow-left-right display-6 mb-3 text-body-secondary"></i>
+                        <h3>{{ 'No Module Pair Selected'|trans('mapping')|default('No Module Pair Selected') }}</h3>
+                        <p class="mb-0 text-body-secondary">
+                            {{ 'Select source and target modules from the left panel to configure mapping.'
+                               |trans('mapping') }}
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

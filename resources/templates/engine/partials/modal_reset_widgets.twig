@@ -1,0 +1,82 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/modal_reset_widgets.twig
+  @description Modal dialog confirming widget layout and parameter reset to default state.
+  @package Ammonly\Engine\Templates
+#}
+<div class="modal modal-blur fade"
+     id="modal-reset-widgets"
+     tabindex="-1"
+     role="dialog"
+     aria-labelledby="modal-reset-widgets-title"
+     aria-modal="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content shadow-lg border-secondary-subtle">
+            <div class="modal-header border-bottom py-3">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="avatar avatar-sm bg-warning-subtle text-warning-emphasis rounded-2">
+                        <i class="bi bi-arrow-counterclockwise fs-4" aria-hidden="true"></i>
+                    </span>
+                    <div>
+                        <h5 class="modal-title fw-semibold m-0" id="modal-reset-widgets-title">
+                            {{ 'reset_widgets'|trans('action')|default('Reset widgets') }}
+                        </h5>
+                        <div class="text-secondary small">
+                            {{ 'reset_widgets_subtitle'|trans('app')
+                                |default('Restore factory widget parameters') }}
+                        </div>
+                    </div>
+                </div>
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="{{ 'close'|trans('action')|default('Close') }}"></button>
+            </div>
+
+            <div class="modal-body py-3 px-4">
+                <div class="alert alert-info d-flex align-items-start gap-2 mb-3">
+                    <i class="bi bi-info-circle fs-4 text-info flex-shrink-0 mt-0.5" aria-hidden="true"></i>
+                    <div class="small">
+                        <strong>{{ 'What does resetting widgets mean?'|trans('app') }}</strong>
+                        <p class="mb-0 mt-1">
+                            {{ ('This operation restores default positions (X, Y) and factory dimensions of '
+                                ~ 'all tiles in the grid, as well as initial chart presentation types.')|trans }}
+                        </p>
+                    </div>
+                </div>
+
+                <div class="card bg-success-subtle border-success-subtle mb-3">
+                    <div class="card-body p-3 d-flex align-items-center gap-2 text-success">
+                        <i class="bi bi-shield-check fs-3 flex-shrink-0" aria-hidden="true"></i>
+                        <span class="small fw-medium">
+                            {{ ('No widget will be deleted! All active and added tiles will remain on your '
+                                ~ 'screen.')|trans }}
+                        </span>
+                    </div>
+                </div>
+
+                <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" id="reset-widgets-all-devices" checked>
+                    <label class="form-check-label small" for="reset-widgets-all-devices">
+                        {{ 'Reset layout for all device types (desktop, tablet, mobile)'|trans('app') }}
+                    </label>
+                </div>
+            </div>
+
+            <div class="modal-footer border-top py-2 px-3 d-flex justify-content-between">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">
+                    {{ 'cancel'|trans('action')|default('Cancel') }}
+                </button>
+                <button type="button"
+                        class="btn btn-danger btn-sm d-flex align-items-center gap-1.5"
+                        id="btn-confirm-reset-widgets"
+                        data-action="confirm-reset-widgets"
+                        data-module="dashboard">
+                    <i class="bi bi-arrow-counterclockwise fs-5" aria-hidden="true"></i>
+                    <span>{{ 'confirm_reset'|trans('action')|default('Reset widgets') }}</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

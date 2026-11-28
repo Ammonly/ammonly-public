@@ -1,0 +1,304 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file Webmail Preview Toolbar, Container Queries & Message List
+ */
+
+/* ==========================================================================
+   Preview Toolbar (Roundcube Elastic Style)
+   ========================================================================== */
+
+.webmail-preview-toolbar {
+    position: relative;
+    z-index: 15;
+    height: 46px;
+    white-space: nowrap;
+}
+
+.webmail-preview-toolbar .dropdown-menu {
+    z-index: 1060;
+}
+
+/* ==========================================================================
+   Responsive Preview Action Toolbar (Container Queries)
+   ========================================================================== */
+
+.webmail-btn-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0.28rem 0.55rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.2;
+    border-radius: var(--tblr-border-radius, 6px);
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.webmail-btn-action i {
+    font-size: 1rem;
+    line-height: 1;
+}
+
+/* High Contrast Accessible Hover States for Webmail Action Buttons */
+.webmail-btn-action:hover,
+.webmail-btn-action:focus,
+.webmail-btn-action.show,
+.webmail-btn-action:active,
+.webmail-preview-toolbar .btn:hover,
+.webmail-preview-toolbar .btn:focus,
+.webmail-bulk-toolbar .btn:hover,
+.webmail-bulk-toolbar .btn:focus,
+.webmail-list-toolbar .btn:hover,
+.webmail-list-toolbar .btn:focus,
+.webmail-editor-toolbar .btn:hover,
+.webmail-editor-toolbar .btn:focus {
+    background-color: rgba(32, 107, 196, 0.08);
+    color: var(--tblr-primary, #206bc4);
+    border-color: transparent;
+    box-shadow: none;
+}
+
+[data-bs-theme="dark"] .webmail-btn-action:hover,
+[data-bs-theme="dark"] .webmail-btn-action:focus,
+[data-bs-theme="dark"] .webmail-btn-action.show,
+[data-bs-theme="dark"] .webmail-btn-action:active,
+[data-bs-theme="dark"] .webmail-preview-toolbar .btn:hover,
+[data-bs-theme="dark"] .webmail-preview-toolbar .btn:focus,
+[data-bs-theme="dark"] .webmail-bulk-toolbar .btn:hover,
+[data-bs-theme="dark"] .webmail-bulk-toolbar .btn:focus,
+[data-bs-theme="dark"] .webmail-list-toolbar .btn:hover,
+[data-bs-theme="dark"] .webmail-list-toolbar .btn:focus,
+[data-bs-theme="dark"] .webmail-editor-toolbar .btn:hover,
+[data-bs-theme="dark"] .webmail-editor-toolbar .btn:focus {
+    background-color: #1e293b;
+    color: #ffffff;
+    border-color: transparent;
+    box-shadow: none;
+}
+
+/* Ensure all icons inside hovered action buttons maintain high contrast */
+.webmail-btn-action:hover i,
+.webmail-btn-action:focus i,
+.webmail-preview-toolbar .btn:hover i,
+.webmail-preview-toolbar .btn:focus i,
+.webmail-bulk-toolbar .btn:hover i,
+.webmail-bulk-toolbar .btn:focus i,
+.webmail-list-toolbar .btn:hover i,
+.webmail-list-toolbar .btn:focus i,
+.webmail-editor-toolbar .btn:hover i,
+.webmail-editor-toolbar .btn:focus i {
+    transform: scale(1.06);
+    transition: transform 0.12s ease-in-out;
+}
+
+.webmail-btn-action:hover i.text-secondary,
+.webmail-btn-action:focus i.text-secondary,
+.webmail-preview-toolbar .btn:hover i.text-secondary,
+.webmail-preview-toolbar .btn:focus i.text-secondary,
+.webmail-bulk-toolbar .btn:hover i.text-secondary,
+.webmail-bulk-toolbar .btn:focus i.text-secondary,
+.webmail-btn-action:hover i.text-muted,
+.webmail-btn-action:focus i.text-muted,
+.webmail-preview-toolbar .btn:hover i.text-muted,
+.webmail-preview-toolbar .btn:focus i.text-muted,
+.webmail-bulk-toolbar .btn:hover i.text-muted,
+.webmail-bulk-toolbar .btn:focus i.text-muted {
+    color: var(--tblr-body-color, #1e293b);
+}
+
+[data-bs-theme="dark"] .webmail-btn-action:hover i.text-secondary,
+[data-bs-theme="dark"] .webmail-btn-action:focus i.text-secondary,
+[data-bs-theme="dark"] .webmail-preview-toolbar .btn:hover i.text-secondary,
+[data-bs-theme="dark"] .webmail-preview-toolbar .btn:focus i.text-secondary,
+[data-bs-theme="dark"] .webmail-bulk-toolbar .btn:hover i.text-secondary,
+[data-bs-theme="dark"] .webmail-bulk-toolbar .btn:focus i.text-secondary,
+[data-bs-theme="dark"] .webmail-btn-action:hover i.text-muted,
+[data-bs-theme="dark"] .webmail-btn-action:focus i.text-muted,
+[data-bs-theme="dark"] .webmail-preview-toolbar .btn:hover i.text-muted,
+[data-bs-theme="dark"] .webmail-preview-toolbar .btn:focus i.text-muted,
+[data-bs-theme="dark"] .webmail-bulk-toolbar .btn:hover i.text-muted,
+[data-bs-theme="dark"] .webmail-bulk-toolbar .btn:focus i.text-muted {
+    color: #ffffff;
+}
+
+/* Quick action buttons on message list rows */
+.webmail-row-actions .btn-icon:hover,
+.webmail-row-actions .btn-icon:focus {
+    background-color: rgba(32, 107, 196, 0.12);
+    color: var(--tblr-primary, #206bc4);
+}
+
+.webmail-row-actions .btn-icon:hover i.text-muted,
+.webmail-row-actions .btn-icon:focus i.text-muted {
+    color: var(--tblr-primary, #206bc4);
+}
+
+[data-bs-theme="dark"] .webmail-row-actions .btn-icon:hover,
+[data-bs-theme="dark"] .webmail-row-actions .btn-icon:focus {
+    background-color: #1e293b;
+    color: #ffffff;
+}
+
+[data-bs-theme="dark"] .webmail-row-actions .btn-icon:hover i.text-muted,
+[data-bs-theme="dark"] .webmail-row-actions .btn-icon:focus i.text-muted {
+    color: #ffffff;
+}
+
+/* Attachment shelf cards hover accessibility */
+.webmail-attachment-shelf .btn:hover,
+.webmail-attachment-shelf .btn:focus {
+    background-color: rgba(32, 107, 196, 0.08);
+    border-color: var(--tblr-primary, #206bc4);
+    color: var(--tblr-primary, #206bc4);
+}
+
+[data-bs-theme="dark"] .webmail-attachment-shelf .btn:hover,
+[data-bs-theme="dark"] .webmail-attachment-shelf .btn:focus {
+    background-color: #1e293b;
+    border-color: rgba(255, 255, 255, 0.25);
+    color: #ffffff;
+}
+
+/* Default Wide State (>= 780px): More-actions menu stays accessible for charset/EML/copy */
+.webmail-action-overflow {
+    display: inline-block;
+}
+.webmail-overflow-compact-only {
+    display: none;
+}
+.webmail-btn-label {
+    display: inline;
+}
+.webmail-action-secondary {
+    display: inline-flex;
+}
+
+/* Tier 2: Medium Container (< 780px) -> Icons only with tooltips, hide text labels */
+@container previewPane (max-width: 780px) {
+    .webmail-btn-label {
+        display: none;
+    }
+    .webmail-btn-action {
+        padding: 0.28rem 0.45rem;
+        min-width: 32px;
+        justify-content: center;
+    }
+    .webmail-action-secondary {
+        display: inline-flex;
+    }
+    .webmail-action-overflow {
+        display: inline-block;
+    }
+}
+
+/* Tier 3: Compact Container (< 540px) -> Primary icons + 3-dots overflow dropdown */
+@container previewPane (max-width: 540px) {
+    .webmail-btn-label {
+        display: none;
+    }
+    .webmail-action-secondary {
+        display: none;
+    }
+    .webmail-action-overflow {
+        display: inline-block;
+    }
+    .webmail-overflow-compact-only {
+        display: block;
+    }
+    .webmail-action-divider {
+        display: none;
+    }
+    .webmail-badge-text {
+        display: none;
+    }
+}
+
+/* Tier 4: Ultra Compact Container (< 380px) -> Hide security badges to save space */
+@container previewPane (max-width: 380px) {
+    .webmail-security-badges {
+        display: none;
+    }
+}
+
+.webmail-attachment-filename {
+    max-width: 180px;
+}
+
+/* ==========================================================================
+   Message List Items
+   ========================================================================== */
+
+.webmail-message-row {
+    border-inline-start: 3px solid transparent;
+    transition: border-color 0.15s ease-in-out, background-color 0.15s ease-in-out;
+}
+
+.webmail-message-row:hover {
+    background-color: var(--tblr-border-color-light);
+}
+
+.webmail-message-row.active {
+    border-inline-start-color: var(--tblr-primary);
+    background-color: var(--tblr-primary-lt);
+}
+
+.webmail-plain-text-reader {
+    unicode-bidi: plaintext;
+    text-align: start;
+}
+
+.webmail-unread-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    flex-shrink: 0;
+}
+
+.webmail-message-row.webmail-message-unread {
+    background-color: rgba(var(--tblr-primary-rgb), 0.03);
+}
+
+.webmail-message-row.webmail-message-unread .webmail-message-sender {
+    font-weight: 600;
+    color: var(--tblr-emphasis-color);
+}
+
+.webmail-message-row.webmail-message-unread .webmail-message-subject {
+    font-weight: 500;
+    color: var(--tblr-emphasis-color);
+}
+
+.extra-small {
+    font-size: 0.75rem;
+}
+
+/* ==========================================================================
+   Isolated Iframe Sandbox
+   ========================================================================== */
+
+.webmail-body-iframe {
+    width: 100%;
+    height: 100%;
+    min-height: 350px;
+    background-color: #ffffff;
+}
+
+.webmail-account-header .account-caret {
+    transition: transform 0.2s ease-in-out;
+}
+
+.webmail-account-header.collapsed .account-caret {
+    transform: rotate(-90deg);
+}
+
+.webmail-account-settings-btn {
+    opacity: 0.7;
+    transition: opacity 0.15s ease-in-out;
+}
+
+.webmail-account-settings-btn:hover {
+    opacity: 1;
+}

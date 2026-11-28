@@ -1,0 +1,223 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/account/return_form.twig
+  @description 14-day consumer return request form view.
+  @var array order
+  @var array items
+  @var bool is_eligible
+#}
+{% extends 'shop/layout.twig' %}
+
+{% block title %}
+    {{- 'return_order_title'|trans('shop')|default('Contract Withdrawal - Order #{orderNumber}')|replace({
+        '{orderNumber}': order.order_number
+    }) -}}
+{% endblock %}
+
+{% block content %}
+<div class="container-xl py-4 py-md-5">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+        <div>
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-2">
+                    <li class="breadcrumb-item">
+                        <a href="/shop">{{ 'breadcrumb_store'|trans('shop')|default('Store') }}</a>
+                    </li>
+                    <li class="breadcrumb-item">
+                        <a href="/shop/account">{{ 'account_breadcrumb'|trans('shop')|default('Account') }}</a>
+                    </li>
+                    <li class="breadcrumb-item">
+                        <a href="/shop/account/orders">
+                            {{ 'account_orders_kpi'|trans('shop')|default('Orders') }}
+                        </a>
+                    </li>
+                    <li class="breadcrumb-item">
+                        <a href="/shop/account/orders/{{ order.id }}">{{ order.order_number|e('html') }}</a>
+                    </li>
+                    <li class="breadcrumb-item active" aria-current="page">
+                        {{ 'returns_menu'|trans('shop')|default('Product Returns (14 days)') }}
+                    </li>
+                </ol>
+            </nav>
+            <h1 class="h2 fw-extrabold shop-text-heading mb-1">
+                {{ 'returns_menu'|trans('shop')|default('Product Returns (14 days)') }}
+            </h1>
+            <div class="shop-text-muted small">
+                {{ 'for_order_dated'|trans('shop')|default('For order {number} placed on {date}')|replace({
+                    '{number}': order.order_number,
+                    '{date}': order.created_at|date('d.m.Y')
+                }) }}
+            </div>
+        </div>
+        <div>
+            <a href="{{ shop_base|default('/shop')|e('html_attr') }}/account/orders/{{ order.id }}"
+               class="shop-btn shop-btn--secondary shop-btn--sm">
+                <i class="bi bi-arrow-left" aria-hidden="true"></i>
+                <span>{{ 'back_to_order'|trans('shop')|default('Back to order') }}</span>
+            </a>
+        </div>
+    </div>
+
+    {% if error_msg %}
+        <div class="alert alert-danger d-flex align-items-center mb-4 rounded-3" role="alert">
+            <i class="bi bi-exclamation-triangle-fill flex-shrink-0 me-2" aria-hidden="true"></i>
+            <div>{{ error_msg|e('html') }}</div>
+        </div>
+    {% endif %}
+
+    <div class="row g-4">
+        <div class="col-12 col-lg-3">
+            {% include 'shop/account/_sidebar.twig' with {'active_nav': 'returns'} %}
+        </div>
+
+        <div class="col-12 col-lg-9">
+            {% if not is_eligible %}
+                <section class="shop-surface-card p-4 p-md-5 text-center rounded-4">
+                    <i class="bi bi-clock-history fs-1 text-danger mb-3 d-block" aria-hidden="true"></i>
+                    <h2 class="h4 shop-text-heading fw-bold mb-2">
+                        {{ 'return_expired_title'|trans('shop')|default('Contract withdrawal period has expired') }}
+                    </h2>
+                    <p class="shop-text-muted mb-4">
+                        {{ 'return_expired_desc'|trans('shop')|default(
+                            'The statutory 14-calendar-day consumer withdrawal window has expired for this order.'
+                        ) }}
+                    </p>
+                    <a href="{{ shop_base|default('/shop')|e('html_attr') }}/account/orders/{{ order.id }}/complaint"
+                       class="shop-btn shop-btn--secondary">
+                        <i class="bi bi-shield-exclamation" aria-hidden="true"></i>
+                        <span>
+                            {{- 'return_want_rma_instead'|trans('shop')
+                                |default('Need to submit a warranty claim (RMA) instead?') -}}
+                        </span>
+                    </a>
+                </section>
+            {% else %}
+                <section class="shop-surface-card rounded-4 p-4 p-md-5">
+                    <form action="/shop/account/orders/{{ order.id }}/return" method="POST" id="return-form">
+                        {{ csrf_field()|raw }}
+                        <h2 class="h5 shop-text-heading fw-bold mb-3">
+                            {{ 'return_form_step_1'|trans('shop')|default('1. Select items to return') }}
+                        </h2>
+                        {% set ord_curr = order.currency|default(
+                            base_currency|default(storefront_config.currency|default(''))
+                        ) %}
+                        <div class="shop-form-item-list mb-4">
+                            {% for item in items %}
+                                <div class="shop-form-item-card">
+                                    <div class="form-check m-0">
+                                        <input class="form-check-input"
+                                               type="checkbox"
+                                               name="items[{{ item.id }}][selected]"
+                                               value="1"
+                                               id="check-item-{{ item.id }}">
+                                    </div>
+                                    <div class="min-w-0 flex-grow-1">
+                                        <label class="form-check-label shop-text-heading fw-semibold d-block"
+                                               for="check-item-{{ item.id }}">
+                                            {{- item.name|default(item.item_name|default(''))|e('html') -}}
+                                        </label>
+                                        <div class="extra-small shop-text-muted tabular-nums">
+                                            {% if item.sku %}
+                                                <span class="font-monospace me-2">SKU: {{ item.sku|e('html') }}</span>
+                                            {% endif %}
+                                            <span>
+                                                {{- item.unit_price_gross|user_number(2) }} {{ ord_curr|e('html') -}}
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <div class="shop-form-item-card__qty">
+                                        <label class="extra-small shop-text-muted d-block mb-1"
+                                               for="ret-qty-{{ item.id }}">
+                                            {{- 'return_qty_col'|trans('shop')|default('Return Qty') -}}
+                                        </label>
+                                        <input type="number"
+                                               id="ret-qty-{{ item.id }}"
+                                               class="form-control form-control-sm shop-input text-center"
+                                               name="items[{{ item.id }}][quantity]"
+                                               value="{{ item.quantity }}"
+                                               min="1"
+                                               max="{{ item.quantity }}">
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        </div>
+
+                        <h2 class="h5 shop-text-heading fw-bold mb-3">
+                            {{ 'return_form_step_2'|trans('shop')|default('2. Refund details') }}
+                        </h2>
+                        <div class="d-flex flex-wrap gap-3 mb-3 small">
+                            <label class="form-check">
+                                <input type="radio" name="refund_payout_method" value="iban" checked
+                                       class="form-check-input">
+                                <span class="form-check-label">
+                                    {{ 'return_payout_iban_opt'|trans('shop')
+                                        |default('Bank Transfer / Original Payment (100%)') }}
+                                </span>
+                            </label>
+                            <label class="form-check">
+                                {% set bonus_pct = storefront_config.return_ewallet_bonus_pct|default(10) %}
+                                <input type="radio" name="refund_payout_method" value="ewallet_bonus"
+                                       class="form-check-input">
+                                <span class="form-check-label fw-bold text-success">
+                                    <i class="bi bi-wallet2 me-1" aria-hidden="true"></i>
+                                    {{ 'return_payout_ewallet_bonus_opt'|trans('shop', {'bonus': bonus_pct})
+                                        |default('Store Credit eWallet (+' ~ bonus_pct ~ '% Bonus Value!)') }}
+                                </span>
+                            </label>
+                        </div>
+                        <div class="row g-3 mb-4">
+                            <div class="col-12 col-md-6">
+                                <label for="refund_iban" class="form-label shop-text-muted small fw-semibold">
+                                    {{ 'return_iban_label'|trans('shop')
+                                        |default('Bank account number for refund (IBAN):') }}
+                                </label>
+                                <input type="text"
+                                       class="form-control shop-input font-monospace"
+                                       id="refund_iban"
+                                       name="refund_iban"
+                                       placeholder="{{ ('return_iban_placeholder'|trans('shop')
+                                           |default('e.g. PL 00 0000 0000 0000 0000 0000 0000'))|e('html_attr') }}">
+                                <div class="form-text shop-text-muted extra-small">
+                                    {{ 'return_iban_hint'|trans('shop')|default(
+                                        'Funds will be refunded to this IBAN or via the original payment method.'
+                                    ) }}
+                                </div>
+                            </div>
+                            <div class="col-12 col-md-6">
+                                <label for="reason" class="form-label shop-text-muted small fw-semibold">
+                                    {{ 'return_reason_label'|trans('shop')|default('Reason for return (optional):') }}
+                                </label>
+                                <input type="text"
+                                       class="form-control shop-input"
+                                       id="reason"
+                                       name="reason"
+                                       placeholder="{{ ('return_reason_placeholder'|trans('shop')
+                                           |default('e.g. Ordered incompatible model'))|e('html_attr') }}">
+                                <div class="form-text shop-text-muted extra-small">
+                                    {{ 'return_reason_hint'|trans('shop')
+                                        |default('Providing a reason for consumer withdrawal is optional.') }}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2
+                                    pt-3 border-top shop-border-subtle">
+                            <a href="{{ shop_base|default('/shop')|e('html_attr') }}/account/orders/{{ order.id }}"
+                               class="shop-btn shop-btn--secondary">
+                                {{- 'cancel_btn'|trans('shop')|default('Cancel') -}}
+                            </a>
+                            <button type="submit" class="shop-btn shop-btn--primary">
+                                <i class="bi bi-send" aria-hidden="true"></i>
+                                <span>
+                                    {{- 'return_submit_btn'|trans('shop')
+                                        |default('Confirm Return & Download PDF Statement') -}}
+                                </span>
+                            </button>
+                        </div>
+                    </form>
+                </section>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

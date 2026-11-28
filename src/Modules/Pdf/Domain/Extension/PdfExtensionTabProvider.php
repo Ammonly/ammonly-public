@@ -1,0 +1,31 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\Pdf\Domain\Extension;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Engine\Domain\Extension\ModuleExtensionTabProviderInterface;
+
+/**
+ * Extension Tab Provider for PDF Templates.
+ *
+ * @package App\Modules\Pdf\Domain\Extension
+ */
+final readonly class PdfExtensionTabProvider implements ModuleExtensionTabProviderInterface
+{
+    /** {@inheritdoc} */
+    public function supports(string $moduleName): bool
+    {
+        return strtolower($moduleName) === 'pdf_templates';
+    }
+
+    /** {@inheritdoc} */
+    public function getTabs(string $moduleName, string $moduleType): array
+    {
+        return [];
+    }
+}

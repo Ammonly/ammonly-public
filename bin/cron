@@ -1,0 +1,139 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+define('AMMONLY_APP', true);
+
+/**
+ * System Cron CLI Runner Entrypoint.
+ *
+ * Executed every minute per tier via Linux Crontab:
+ *   * * * * * php /var/www/ammonly/bin/cron --tier=panel >/dev/null 2>&1
+ *   * * * * * php /var/www/ammonly/bin/cron --tier=helpdesk >/dev/null 2>&1
+ *   * * * * * php /var/www/ammonly/bin/cron --tier=crm >/dev/null 2>&1
+ *   * * * * * php /var/www/ammonly/bin/cron --tier=shop >/dev/null 2>&1
+ *
+ * @package App\Bin
+ */
+
+use App\Core\Cron\Application\Service\CronRunner;
+use App\Core\Cron\Presentation\Api\CronApiController;
+use App\Core\Database\MultiDbRouter;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Shared\Infrastructure\Config\InstallerConfigLoader;
+use Nyholm\Psr7\Factory\Psr17Factory;
+
+require_once __DIR__ . '/../vendor/autoload.php';
+
+if (PHP_SAPI !== 'cli') {
+    fwrite(STDERR, "CLI only.\n");
+    exit(1);
+}
+
+$argvList = isset($argv) && is_array($argv) ? $argv : ($_SERVER['argv'] ?? []);
+$tierArg = null;
+$runAllTiers = false;
+
+foreach ($argvList as $idx => $arg) {
+    if ($arg === '--all' || $arg === '--tier=all') {
+        $runAllTiers = true;
+    } elseif (str_starts_with((string) $arg, '--tier=')) {
+        $tierArg = substr((string) $arg, 7);
+    } elseif (($arg === '--tier' || $arg === '-t') && isset($argvList[$idx + 1])) {
+        $tierArg = (string) $argvList[$idx + 1];
+    }
+}
+
+/** @var list<AppTier> $targetTiers */
+$targetTiers = [];
+if ($runAllTiers) {
+    $targetTiers = AppTier::cases();
+} elseif ($tierArg !== null && $tierArg !== '') {
+    $resolvedTier = AppTier::tryFromProfile($tierArg);
+    if ($resolvedTier === null) {
+        fwrite(
+            STDERR,
+            sprintf("Error: Unknown tier '%s'. Available: panel, helpdesk, crm, shop, all\n", $tierArg)
+        );
+        exit(1);
+    }
+    $targetTiers = [$resolvedTier];
+} else {
+    $dbConfig = InstallerConfigLoader::load();
+    $dbParams = is_array($dbConfig['db'] ?? null) ? $dbConfig['db'] : [];
+    $prefix = (string) ($dbParams['table_prefix'] ?? $dbParams['prefix'] ?? 'p_');
+    $targetTiers = [AppTier::fromPrefix($prefix)];
+}
+
+if (count($targetTiers) === 1 && !defined('AMMONLY_APP_PROFILE')) {
+    define('AMMONLY_APP_PROFILE', $targetTiers[0]->value);
+}
+
+$factory = new Psr17Factory();
+$hasFailure = false;
+
+foreach ($targetTiers as $tier) {
+    $_ENV['AMMONLY_APP_PROFILE'] = $tier->value;
+    $_SERVER['AMMONLY_APP_PROFILE'] = $tier->value;
+    $_ENV['TABLE_PREFIX'] = $tier->prefix();
+    $_SERVER['TABLE_PREFIX'] = $tier->prefix();
+    putenv('AMMONLY_APP_PROFILE=' . $tier->value);
+    putenv('TABLE_PREFIX=' . $tier->prefix());
+
+    $tierDbParams = InstallerConfigLoader::resolveTierDbConfig($tier);
+    $prefix = $tier->prefix();
+
+    $_ENV['AMMONLY_CRON_ACTOR'] = 'local_cron_' . $tier->value;
+    $_SERVER['AMMONLY_CRON_ACTOR'] = 'local_cron_' . $tier->value;
+    putenv('AMMONLY_CRON_ACTOR=local_cron_' . $tier->value);
+
+    try {
+        $router = new MultiDbRouter(['default' => $tierDbParams]);
+        $pdo = $router->getConnection('default');
+        $cronApiController = new CronApiController($factory, $pdo, $prefix);
+        $tierApiClient = new \App\Core\Cron\Infrastructure\Client\CronLocalSubRequestApiClient(
+            $cronApiController,
+            $factory,
+            $tier
+        );
+        $runner = new CronRunner(
+            new \App\Core\Cron\Application\Service\LocalCronTierApiGateway($tierApiClient, $tier),
+            $prefix,
+            null,
+            \App\Core\Concurrency\Application\Service\DistributedLockService::createMysql($pdo)
+        );
+        $results = $runner->run();
+    } catch (Exception $e) {
+        $hasFailure = true;
+        error_log(sprintf('[CRON:%s] Execution error: %s', strtoupper($tier->value), $e->getMessage()));
+        fwrite(STDERR, sprintf("[CRON:%s] Error: %s\n", strtoupper($tier->value), $e->getMessage()));
+        if (!$runAllTiers) {
+            exit(1);
+        }
+        continue;
+    }
+
+    if (!empty($results)) {
+        $timestamp = date('Y-m-d H:i:s');
+        foreach ($results as $res) {
+            if (empty($res['status'])) {
+                $hasFailure = true;
+            }
+            $statusStr = $res['status'] ? 'SUCCESS' : 'FAILED';
+            printf(
+                "[%s] [CRON:%s] Job '%s' (ID: %d) completed with %s in %d ms.\n",
+                $timestamp,
+                strtoupper($tier->value),
+                $res['name'],
+                $res['job_id'],
+                $statusStr,
+                $res['duration_ms']
+            );
+        }
+    }
+}
+
+exit($hasFailure ? 1 : 0);

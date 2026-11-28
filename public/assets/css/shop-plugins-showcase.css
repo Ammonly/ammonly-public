@@ -1,0 +1,278 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/*
+ * Ammonly Tier 4 Storefront â€” Showcase Plugin Blocks v2:
+ * Brand Marquee, Testimonials, Flash Sale Countdown, FAQ Accordion, Media Text Split,
+ * Lookbook Hotspots (quantized coordinates, zero inline style=), & WCAG AAA overrides.
+ */
+
+/* 1. Brand Marquee */
+.shop-brand-marquee__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--shop-space-3); }
+
+@media (min-width: 768px) {
+    .shop-brand-marquee__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (min-width: 1200px) {
+    .shop-brand-marquee__grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+
+.shop-brand-marquee__scroller {
+    display: flex;
+    gap: var(--shop-space-3);
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    padding-bottom: var(--shop-space-2);
+}
+.shop-brand-marquee__scroller > .shop-brand-tile { flex: 0 0 11rem; scroll-snap-align: start; }
+.shop-brand-tile {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 4.5rem;
+    padding: var(--shop-space-3);
+    text-align: center;
+    color: var(--shop-text-primary);
+}
+.shop-brand-tile__logo { max-height: 2.5rem; max-width: 100%; width: auto; object-fit: contain; }
+.shop-brand-tile__name { font-size: var(--shop-fs-sm); font-weight: 700; }
+
+/* 2. Testimonials */
+.shop-testimonials__head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--shop-space-3);
+}
+.shop-testimonials__nav { display: inline-flex; gap: var(--shop-space-2); margin-bottom: var(--shop-space-4); }
+
+.shop-testimonials--grid .shop-testimonials__track,
+.shop-testimonials--compact .shop-testimonials__track {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: var(--shop-space-4);
+}
+
+.shop-testimonial-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--shop-space-3);
+    padding: var(--shop-space-5);
+}
+.shop-testimonial-card__rating {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--shop-space-2);
+}
+.shop-testimonial-card__verified {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--shop-space-1);
+    font-size: var(--shop-fs-xs);
+    color: var(--shop-color-success);
+    font-weight: 600;
+}
+.shop-testimonial-card__quote {
+    margin: 0;
+    font-size: var(--shop-fs-base);
+    color: var(--shop-text-primary);
+    line-height: var(--shop-lh-base);
+}
+.shop-testimonial-card__author {
+    display: flex;
+    flex-direction: column;
+    margin-top: auto;
+    font-size: var(--shop-fs-sm);
+    color: var(--shop-text-secondary);
+}
+
+/* 3. Flash Sale Countdown */
+.shop-flash-sale {
+    background: var(--shop-bg-surface);
+    border: 1px solid color-mix(in oklch, var(--shop-color-sale) 28%, var(--shop-border));
+    border-radius: var(--shop-radius-xl);
+    padding: var(--shop-space-5);
+    margin-bottom: var(--shop-space-6);
+}
+
+.shop-flash-sale__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--shop-space-4);
+}
+.shop-flash-sale__title {
+    font-family: var(--shop-font-heading);
+    font-size: var(--shop-fs-xl);
+    font-weight: 700;
+    margin: var(--shop-space-2) 0 var(--shop-space-1);
+}
+.shop-flash-sale__sub { margin: 0; color: var(--shop-text-secondary); font-size: var(--shop-fs-sm); }
+
+.shop-flash-sale__ticker {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--shop-space-3);
+    padding: var(--shop-space-2) var(--shop-space-4);
+    border-radius: var(--shop-radius-lg);
+    background: color-mix(in oklch, var(--shop-color-sale) 10%, var(--shop-bg-muted));
+    color: var(--shop-color-sale);
+}
+
+.shop-flash-sale__clock { font-size: var(--shop-fs-lg); font-weight: 700; }
+.shop-flash-sale__products {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: var(--shop-space-4);
+    margin-top: var(--shop-space-5);
+}
+
+/* 4. FAQ Accordion */
+.shop-faq__list { display: flex; flex-direction: column; gap: var(--shop-space-3); }
+.shop-faq__item { padding: 0; overflow: hidden; }
+
+.shop-faq__question {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--shop-space-3);
+    padding: var(--shop-space-4);
+    font-weight: 600;
+    color: var(--shop-text-primary);
+    cursor: pointer;
+    list-style: none;
+}
+
+.shop-faq__chevron { transition: transform var(--shop-dur-fast) var(--shop-ease-out); flex-shrink: 0; }
+.shop-faq__item[open] .shop-faq__chevron { transform: rotate(180deg); }
+.shop-faq__answer {
+    padding: 0 var(--shop-space-4) var(--shop-space-4);
+    color: var(--shop-text-secondary);
+    font-size: var(--shop-fs-sm);
+}
+.shop-faq__answer p { margin: 0; }
+
+/* 5. Media Text Split */
+.shop-media-split { margin-bottom: var(--shop-space-7); }
+.shop-media-split--card {
+    background: var(--shop-bg-surface);
+    border: 1px solid var(--shop-border);
+    border-radius: var(--shop-radius-xl);
+    padding: var(--shop-space-5);
+}
+.shop-media-split__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--shop-space-6);
+    align-items: center;
+}
+
+@media (min-width: 992px) {
+    .shop-media-split__grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .shop-media-split--reversed .shop-media-split__media { order: 2; }
+}
+
+.shop-media-split__img, .shop-media-split__video {
+    width: 100%;
+    height: auto;
+    border-radius: var(--shop-radius-lg);
+    object-fit: cover;
+}
+.shop-media-split__title {
+    font-family: var(--shop-font-heading);
+    font-size: var(--shop-fs-2xl);
+    font-weight: 700;
+    margin: var(--shop-space-2) 0 var(--shop-space-3);
+}
+.shop-media-split__body { color: var(--shop-text-secondary); margin: 0 0 var(--shop-space-4); }
+.shop-media-split__bullets {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 var(--shop-space-5);
+    display: flex;
+    flex-direction: column;
+    gap: var(--shop-space-2);
+}
+.shop-media-split__bullets i { color: var(--shop-color-primary); margin-inline-end: var(--shop-space-2); }
+
+/* 6. Lookbook Hotspots (quantized 5% coordinates, zero inline style=) */
+.shop-lookbook__stage {
+    position: relative;
+    border-radius: var(--shop-radius-xl);
+    overflow: hidden;
+    border: 1px solid var(--shop-border);
+}
+.shop-lookbook__img { display: block; width: 100%; height: auto; object-fit: cover; }
+.shop-lookbook-pin {
+    position: absolute;
+    left: var(--hs-x, 50%);
+    top: var(--hs-y, 50%);
+    transform: translate(-50%, -50%);
+    z-index: 2;
+}
+
+.shop-lookbook-pin__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--shop-tap-min, 2.75rem);
+    height: var(--shop-tap-min, 2.75rem);
+    border-radius: 50%;
+    border: 2px solid var(--shop-bg-surface);
+    background: var(--shop-color-primary);
+    color: var(--shop-color-primary-fg);
+    box-shadow: var(--shop-shadow-2);
+    cursor: pointer;
+}
+
+.shop-lookbook-popover {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + var(--shop-space-2));
+    transform: translateX(-50%);
+    min-width: 12rem;
+    padding: var(--shop-space-3);
+    display: flex;
+    flex-direction: column;
+    gap: var(--shop-space-2);
+    box-shadow: var(--shop-shadow-3);
+    z-index: 5;
+}
+
+.shop-lookbook-popover[hidden] { display: none; }
+
+.shop-hs-x-0 { --hs-x: 0%; } .shop-hs-x-5 { --hs-x: 5%; } .shop-hs-x-10 { --hs-x: 10%; }
+.shop-hs-x-15 { --hs-x: 15%; } .shop-hs-x-20 { --hs-x: 20%; } .shop-hs-x-25 { --hs-x: 25%; }
+.shop-hs-x-30 { --hs-x: 30%; } .shop-hs-x-35 { --hs-x: 35%; } .shop-hs-x-40 { --hs-x: 40%; }
+.shop-hs-x-45 { --hs-x: 45%; } .shop-hs-x-50 { --hs-x: 50%; } .shop-hs-x-55 { --hs-x: 55%; }
+.shop-hs-x-60 { --hs-x: 60%; } .shop-hs-x-65 { --hs-x: 65%; } .shop-hs-x-70 { --hs-x: 70%; }
+.shop-hs-x-75 { --hs-x: 75%; } .shop-hs-x-80 { --hs-x: 80%; } .shop-hs-x-85 { --hs-x: 85%; }
+.shop-hs-x-90 { --hs-x: 90%; } .shop-hs-x-95 { --hs-x: 95%; } .shop-hs-x-100 { --hs-x: 100%; }
+
+.shop-hs-y-0 { --hs-y: 0%; } .shop-hs-y-5 { --hs-y: 5%; } .shop-hs-y-10 { --hs-y: 10%; }
+.shop-hs-y-15 { --hs-y: 15%; } .shop-hs-y-20 { --hs-y: 20%; } .shop-hs-y-25 { --hs-y: 25%; }
+.shop-hs-y-30 { --hs-y: 30%; } .shop-hs-y-35 { --hs-y: 35%; } .shop-hs-y-40 { --hs-y: 40%; }
+.shop-hs-y-45 { --hs-y: 45%; } .shop-hs-y-50 { --hs-y: 50%; } .shop-hs-y-55 { --hs-y: 55%; }
+.shop-hs-y-60 { --hs-y: 60%; } .shop-hs-y-65 { --hs-y: 65%; } .shop-hs-y-70 { --hs-y: 70%; }
+.shop-hs-y-75 { --hs-y: 75%; } .shop-hs-y-80 { --hs-y: 80%; } .shop-hs-y-85 { --hs-y: 85%; }
+.shop-hs-y-90 { --hs-y: 90%; } .shop-hs-y-95 { --hs-y: 95%; } .shop-hs-y-100 { --hs-y: 100%; }
+
+/* 7. WCAG AAA Overrides (top-level :is only, never parent :is) */
+:is(:root[data-theme="wcag"], body.theme-wcag, [data-shop-preset="wcag-aaa"]) .shop-promo-banner,
+:is(:root[data-theme="wcag"], body.theme-wcag, [data-shop-preset="wcag-aaa"]) .shop-flash-sale,
+:is(:root[data-theme="wcag"], body.theme-wcag, [data-shop-preset="wcag-aaa"]) .shop-usp-bar__list {
+    border: 2px solid var(--shop-border);
+    box-shadow: none;
+}
+
+:is(:root[data-theme="wcag"], body.theme-wcag, [data-shop-preset="wcag-aaa"]) .shop-lookbook-pin__btn:focus-visible,
+:is(:root[data-theme="wcag"], body.theme-wcag, [data-shop-preset="wcag-aaa"]) .shop-faq__question:focus-visible {
+    outline: 3px solid var(--shop-color-primary);
+    outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .shop-faq__chevron { transition: none; }
+}

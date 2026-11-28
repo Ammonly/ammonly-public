@@ -1,0 +1,29 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/form/multi_user_reference.twig
+  @description Multi-User Reference TomSelect Form Input Component.
+  @var FieldMetadata field
+  @var array         user_options
+  @var array         selected_ids
+#}
+{% set is_ro = is_readonly_mode|default(false) %}
+<select class="form-select form-select-sm engine-user-tomselect"
+        id="field-{{ field.fieldKey|e('html_attr') }}"
+        name="{{ field.fieldKey|e('html_attr') }}[]"
+        multiple
+        data-autocomplete-url="{{ base_path|default('') }}/api/v1/users/autocomplete"
+        data-placeholder="{{ field.placeholder|default(field.label)|trans('field')|e('html_attr') }}..."
+        {% if field.isMandatory and not is_ro %}required{% endif %}
+        {% if is_ro %}disabled{% endif %}>
+    {% if user_options is defined and user_options is not empty %}
+        {% for opt in user_options %}
+            <option value="{{ opt.id|e('html_attr') }}"
+                    {% if selected_ids is defined and opt.id in selected_ids %}selected{% endif %}
+                    data-username="{{ opt.label|e('html_attr') }}"
+                    data-group="{{ opt.group|default('Users'|trans('app'))|e('html_attr') }}">
+                {{ opt.label|e('html') }}
+            </option>
+        {% endfor %}
+    {% endif %}
+</select>

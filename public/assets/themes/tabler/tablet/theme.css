@@ -1,0 +1,102 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * Ammonly Tabler Modern Enterprise Tablet Theme.
+ * Device target: Tablet (touch-first ergonomics, 768px-1024px, 44px touch targets, fluid dual-pane).
+ */
+
+@layer theme-tabler-tablet {
+  :root[data-theme="tabler"],
+  body.theme-tabler {
+    --tblr-body-font-size: 0.9375rem;
+    --tblr-font-sans-serif: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --tblr-card-border-radius: 0.75rem;
+    --tblr-border-radius: 0.5rem;
+    --tblr-box-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.03);
+    --tblr-box-shadow-hover: 0 4px 12px rgba(0, 0, 0, 0.08);
+  }
+
+  /* 1. Global Viewport & Tablet Layout Container -------------------------------------------------- */
+  body.theme-tabler {
+    min-height: 100dvh;
+    touch-action: manipulation;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  body.theme-tabler .page-wrapper {
+    min-height: 100dvh;
+  }
+
+  /* 2. Tablet Touch Ergonomics (>= 44px Touch Targets) -------------------------------------------- */
+  body.theme-tabler :is(.btn, .form-control, .form-select, .nav-link) {
+    min-height: 44px;
+    font-size: 0.9375rem;
+  }
+
+  body.theme-tabler :is(.pagination .page-link, .btn-icon) {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  body.theme-tabler .navbar-vertical .nav-link {
+    min-height: 44px;
+    padding-top: 0.625rem;
+    padding-bottom: 0.625rem;
+  }
+
+  body.theme-tabler .auth-submit-btn {
+    min-height: 48px;
+    font-size: 1rem;
+  }
+
+  body.theme-tabler .auth-input-clean {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  /* 3. DataGrid Touch Rows & Scrolling ------------------------------------------------------------ */
+  body.theme-tabler .table td,
+  body.theme-tabler .table th {
+    padding-top: 0.75rem;
+    padding-bottom: 0.75rem;
+  }
+
+  body.theme-tabler .table-responsive {
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+  }
+
+  /* 4. Tabular Numerals & Optical Alignment ------------------------------------------------------- */
+  body.theme-tabler :is(.table td.text-end, .engine-numeric-cell, .font-tabular-nums) {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* 5. Accessible Focus Appearance (WCAG 2.2 Level AA / AAA) ------------------------------------- */
+  body.theme-tabler :focus-visible {
+    outline: 2px solid var(--tblr-primary, #206bc4);
+    outline-offset: 2px;
+  }
+
+  /* 6. Dark Mode Contrast Enhancement (WCAG 2.2 AA Contrast >= 4.5:1) -------------------------- */
+  [data-bs-theme="dark"] body.theme-tabler {
+    --tblr-secondary-color: #94a3b8;
+    --tblr-muted: #94a3b8;
+    --tblr-body-color: #f1f5f9;
+    --tblr-border-color-translucent: rgba(255, 255, 255, 0.12);
+  }
+
+  [data-bs-theme="dark"] body.theme-tabler .card {
+    border-color: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  }
+
+  [data-bs-theme="dark"] body.theme-tabler .text-secondary,
+  [data-bs-theme="dark"] body.theme-tabler .text-muted,
+  [data-bs-theme="dark"] body.theme-tabler .form-hint,
+  [data-bs-theme="dark"] body.theme-tabler .form-text {
+    color: #94a3b8;
+  }
+}

@@ -1,0 +1,220 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/account/tickets.twig
+  @description Unified customer support tickets, returns (14d), and RMA claims list with mobile cards.
+  @var array tickets
+  @var array tickets_summary
+  @var string filter_category
+  @var string filter_status
+#}
+{% extends 'shop/layout.twig' %}
+{% import 'shop/macros/ui.twig' as ui %}
+
+{% block title %}
+    {{- 'account_tickets_title'|trans('shop')|default('My Tickets, Returns & Claims') -}}
+{% endblock %}
+
+{% block content %}
+{% set acc_base = shop_base|default('/shop') %}
+{% set cur_cat = filter_category|default('all') %}
+{% set cur_status = filter_status|default('all') %}
+<div class="container-xl py-4 py-md-5">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+        <div>
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-2">
+                    <li class="breadcrumb-item">
+                        <a href="{{ acc_base|e('html_attr') }}">
+                            {{- 'breadcrumb_store'|trans('shop')|default('Store') -}}
+                        </a>
+                    </li>
+                    <li class="breadcrumb-item">
+                        <a href="{{ acc_base|e('html_attr') }}/account">
+                            {{- 'account_breadcrumb'|trans('shop')|default('Account') -}}
+                        </a>
+                    </li>
+                    <li class="breadcrumb-item active" aria-current="page">
+                        {{ 'account_tickets_nav'|trans('shop')|default('Support Tickets') }}
+                    </li>
+                </ol>
+            </nav>
+            <h1 class="h2 fw-extrabold shop-text-heading mb-1">
+                {{ 'account_tickets_title'|trans('shop')|default('My Tickets, Returns & Claims') }}
+            </h1>
+            <p class="shop-text-muted small mb-0">
+                {{ 'account_tickets_subtitle'|trans('shop')
+                    |default('Submit and track support requests, product returns, and warranty claims in one place.') }}
+            </p>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="shop-badge shop-badge--featured tabular-nums">
+                {{ 'tickets_summary_open'|trans('shop')|default('Open') }}:
+                {{ tickets_summary.open|default(0) }}
+            </span>
+            {{ ui.button('ticket_new_btn'|trans('shop')|default('New ticket'), {
+                'variant': 'primary',
+                'href': acc_base ~ '/account/tickets/create',
+                'icon': 'plus-circle'
+            }) }}
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-12 col-lg-3">
+            {% include 'shop/account/_sidebar.twig' with {'active_nav': 'tickets'} %}
+        </div>
+
+        <div class="col-12 col-lg-9">
+            <div class="shop-surface-card p-3 mb-3 d-flex flex-wrap justify-content-between gap-2">
+                <div class="d-flex flex-wrap gap-1.5"
+                     role="navigation"
+                     aria-label="{{ ('ticket_category_filter_aria'|trans('shop')
+                         |default('Filter by category'))|e('html_attr') }}">
+                    {% set cat_pills = [
+                        {'key': 'all', 'label': 'ticket_filter_all'|trans('shop')|default('All')},
+                        {'key': 'return', 'label': 'ticket_cat_return'|trans('shop')|default('Returns')},
+                        {'key': 'complaint', 'label': 'ticket_cat_complaint'|trans('shop')|default('Complaints (RMA)')},
+                        {'key': 'order_support', 'label': 'ticket_cat_order_support'|trans('shop')|default('Orders')},
+                        {'key': 'technical', 'label': 'ticket_cat_technical'|trans('shop')|default('Technical')},
+                        {'key': 'billing', 'label': 'ticket_cat_billing'|trans('shop')|default('Billing')}
+                    ] %}
+                    {% for pill in cat_pills %}
+                        {% set pill_href = acc_base ~ '/account/tickets?category='
+                            ~ (pill.key|url_encode) ~ '&status=' ~ (cur_status|url_encode) %}
+                        <a href="{{ pill_href|e('html_attr') }}"
+                           class="shop-chip{{ cur_cat == pill.key ? ' is-active' : '' }}">
+                            {{- pill.label|e('html') -}}
+                        </a>
+                    {% endfor %}
+                </div>
+                <div class="d-flex flex-wrap gap-1.5">
+                    {% set open_href = acc_base ~ '/account/tickets?category='
+                        ~ (cur_cat|url_encode) ~ '&status=open' %}
+                    <a href="{{ open_href|e('html_attr') }}"
+                       class="shop-chip{{ cur_status == 'open' ? ' is-active' : '' }}">
+                        {{- 'tickets_summary_open'|trans('shop')|default('Open') -}}
+                    </a>
+                    {% set all_href = acc_base ~ '/account/tickets?category=' ~ (cur_cat|url_encode) ~ '&status=all' %}
+                    <a href="{{ all_href|e('html_attr') }}"
+                       class="shop-chip{{ cur_status == 'all' ? ' is-active' : '' }}">
+                        {{- 'ticket_filter_all_statuses'|trans('shop')|default('All statuses') -}}
+                    </a>
+                </div>
+            </div>
+
+            <section class="shop-surface-card overflow-hidden">
+                {% if tickets is empty %}
+                    <div class="p-4">
+                        {{ ui.empty_state({
+                            'icon': 'life-preserver',
+                            'title': 'account_tickets_title'|trans('shop')|default('My Tickets, Returns & Claims'),
+                            'text': 'account_no_tickets_desc'|trans('shop')
+                                |default('You do not have any support tickets, returns, or claims in this view.'),
+                            'cta_label': 'ticket_new_btn'|trans('shop')|default('New ticket'),
+                            'cta_href': acc_base ~ '/account/tickets/create',
+                            'cta_icon': 'plus-lg'
+                        }) }}
+                    </div>
+                {% else %}
+                    <div class="d-md-none p-3 d-flex flex-column gap-3">
+                        {% for tck in tickets %}
+                            {% set cat = tck.category|default('other')|lower %}
+                            {% set st = tck.ticket_status|default('verification')|lower %}
+                            {% set cat_label = ('ticket_cat_' ~ cat)|trans('shop')|default(cat|capitalize) %}
+                            {% set st_label = ('ticket_status_' ~ st)|trans('shop')|default(st|replace({'_': ' '})) %}
+                            {% set st_kind = st in ['closed', 'resolved', 'awaiting_acceptance']
+                                ? 'featured'
+                                : (st == 'rejected' ? 'sale' : (st == 'awaiting_response' ? 'low-stock' : 'neutral')) %}
+                            {% include 'shop/account/_record_card.twig' with {
+                                'title': tck.ticket_no,
+                                'title_href': acc_base ~ '/account/tickets/' ~ tck.id,
+                                'mono_title': true,
+                                'subtitle': tck.subject,
+                                'badge_label': st_label,
+                                'badge_kind': st_kind,
+                                'pairs': [
+                                    {
+                                        'label': 'ticket_category_col'|trans('shop')|default('Category'),
+                                        'value': cat_label
+                                    },
+                                    {
+                                        'label': 'inquiry_updated_col'|trans('shop')|default('Updated'),
+                                        'value': tck.updated_at|default(tck.created_at)|date('d.m.Y H:i')
+                                    }
+                                ],
+                                'actions': [
+                                    {
+                                        'label': 'details'|trans('shop')|default('Details'),
+                                        'href': acc_base ~ '/account/tickets/' ~ tck.id,
+                                        'variant': 'primary'
+                                    }
+                                ]
+                            } %}
+                        {% endfor %}
+                    </div>
+
+                    <div class="d-none d-md-block table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead>
+                                <tr class="shop-text-muted small text-uppercase">
+                                    <th class="ps-4">{{ 'ticket_number_col'|trans('shop')|default('Ticket No.') }}</th>
+                                    <th>{{ 'ticket_category_col'|trans('shop')|default('Category') }}</th>
+                                    <th>{{ 'ticket_subject_col'|trans('shop')|default('Subject') }}</th>
+                                    <th>{{ 'status_col'|trans('shop')|default('Status') }}</th>
+                                    <th>{{ 'inquiry_updated_col'|trans('shop')|default('Updated') }}</th>
+                                    <th class="text-end pe-4">{{ 'actions_col'|trans('shop')|default('Actions') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for tck in tickets %}
+                                {% set cat = tck.category|default('other')|lower %}
+                                {% set st = tck.ticket_status|default('verification')|lower %}
+                                {% set cat_label = ('ticket_cat_' ~ cat)|trans('shop')|default(cat|capitalize) %}
+                                {% set st_label = ('ticket_status_' ~ st)|trans('shop')
+                                    |default(st|replace({'_': ' '})) %}
+                                {% set st_kind = st in ['closed', 'resolved', 'awaiting_acceptance']
+                                    ? 'featured'
+                                    : (st == 'rejected'
+                                        ? 'sale'
+                                        : (st == 'awaiting_response' ? 'low-stock' : 'neutral')) %}
+                                <tr>
+                                    <td class="ps-4">
+                                        <a href="{{ acc_base|e('html_attr') }}/account/tickets/{{ tck.id }}"
+                                           class="fw-bold shop-text-heading text-decoration-none font-monospace">
+                                            {{- tck.ticket_no|e('html') -}}
+                                        </a>
+                                        {% if tck.order_number %}
+                                            <div class="extra-small shop-text-muted">
+                                                {{ 'order_col'|trans('shop')|default('Order') }}:
+                                                {{ tck.order_number|e('html') }}
+                                            </div>
+                                        {% endif %}
+                                    </td>
+                                    <td>{{ ui.badge('neutral', cat_label) }}</td>
+                                    <td class="text-truncate">
+                                        <div class="fw-semibold shop-text-heading text-truncate">
+                                            {{- tck.subject|e('html') -}}
+                                        </div>
+                                    </td>
+                                    <td>{{ ui.badge(st_kind, st_label) }}</td>
+                                    <td class="shop-text-muted small tabular-nums">
+                                        {{- tck.updated_at|default(tck.created_at)|date('d.m.Y H:i') -}}
+                                    </td>
+                                    <td class="text-end pe-4">
+                                        {{ ui.button('details'|trans('shop')|default('Details'), {
+                                            'variant': 'primary',
+                                            'size': 'sm',
+                                            'href': acc_base ~ '/account/tickets/' ~ tck.id
+                                        }) }}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% endif %}
+            </section>
+        </div>
+    </div>
+</div>
+{% endblock %}

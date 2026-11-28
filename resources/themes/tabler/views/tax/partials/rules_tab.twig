@@ -1,0 +1,141 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/tax/partials/rules_tab.twig
+  @description Tax Determination Matrix rules list with priority sorting.
+#}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h3 class="card-title m-0">{{ 'rules_heading'|trans('tax')|default('Tax Determination Matrix') }}</h3>
+        <span class="text-body-secondary small">
+            {{ 'rules_subheading'|trans('tax')|default(
+                'Automated decision rules: determine tax rate based on criteria.'
+            ) }}
+        </span>
+    </div>
+    <button type="button" class="btn btn-sm btn-primary"
+            hx-get="{{ base_path|default('') }}/htmx/tax/rule-modal"
+            hx-target="#tax-modal-container"
+            hx-swap="innerHTML">
+        <i class="bi bi-plus-lg me-1"></i> {{ 'add_rule'|trans('tax')|default('New Determination Rule') }}
+    </button>
+</div>
+
+<div class="table-responsive">
+    <table class="table table-vcenter table-hover table-striped">
+        <thead>
+            <tr>
+                <th class="w-1 text-center">{{ 'col_priority'|trans('tax')|default('Priority') }}</th>
+                <th>{{ 'col_rule_name'|trans('tax')|default('Rule Name') }}</th>
+                <th>{{ 'col_customer_type'|trans('tax')|default('Customer Type') }}</th>
+                <th>{{ 'col_geo_zone'|trans('tax')|default('Geo Zone') }}</th>
+                <th>{{ 'col_item_type'|trans('tax')|default('Item Type') }}</th>
+                <th>{{ 'col_target_rate'|trans('tax')|default('Target Tax Rate') }}</th>
+                <th class="text-center">{{ 'col_active'|trans('tax')|default('Active') }}</th>
+                <th class="w-1 text-end">{{ 'col_actions'|trans('tax')|default('Actions') }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for rule in rules %}
+                <tr>
+                    <td class="text-center">
+                        <span class="badge bg-muted-lt text-secondary font-monospace">{{ rule.priority }}</span>
+                    </td>
+                    <td class="fw-bold">
+                        {{ rule.ruleName|e('html') }}
+                    </td>
+                    <td>
+                        {% if rule.customerType == 'all' %}
+                            {% set cust_class = 'bg-secondary-lt' %}
+                            {% set cust_label = 'cust_all'|trans('tax')|default('All Customers') %}
+                        {% elseif rule.customerType == 'b2b' %}
+                            {% set cust_class = 'bg-azure-lt' %}
+                            {% set cust_label = 'cust_b2b'|trans('tax')|default('B2B (Companies)') %}
+                        {% else %}
+                            {% set cust_class = 'bg-pink-lt' %}
+                            {% set cust_label = 'cust_b2c'|trans('tax')|default('B2C (Consumers)') %}
+                        {% endif %}
+                        <span class="badge {{ cust_class }}">{{ cust_label }}</span>
+                    </td>
+                    <td>
+                        {% if rule.geoZone == 'domestic' %}
+                            {% set geo_class = 'bg-teal-lt' %}
+                            {% set geo_label = 'geo_domestic'|trans('tax')|default('Domestic (PL)') %}
+                        {% elseif rule.geoZone == 'eu_vat' %}
+                            {% set geo_class = 'bg-indigo-lt' %}
+                            {% set geo_label = 'geo_eu_vat'|trans('tax')|default('Intra-EU (EU VAT)') %}
+                        {% elseif rule.geoZone == 'eu_consumer' %}
+                            {% set geo_class = 'bg-purple-lt' %}
+                            {% set geo_label = 'geo_eu_consumer'|trans('tax')|default('EU Consumer (OSS)') %}
+                        {% else %}
+                            {% set geo_class = 'bg-warning-lt' %}
+                            {% set geo_label = 'geo_export'|trans('tax')|default('Export (World)') %}
+                        {% endif %}
+                        <span class="badge {{ geo_class }}">{{ geo_label }}</span>
+                    </td>
+                    <td>
+                        {% if rule.itemType == 'all' %}
+                            {% set item_class = 'bg-secondary-lt' %}
+                            {% set item_label = 'item_all'|trans('tax')|default('All Items') %}
+                        {% elseif rule.itemType == 'product' %}
+                            {% set item_class = 'bg-blue-lt' %}
+                            {% set item_label = 'item_product'|trans('tax')|default('Products') %}
+                        {% elseif rule.itemType == 'service' %}
+                            {% set item_class = 'bg-green-lt' %}
+                            {% set item_label = 'item_service'|trans('tax')|default('Services') %}
+                        {% else %}
+                            {% set item_class = 'bg-orange-lt' %}
+                            {% set item_label = 'item_margin'|trans('tax')|default('Margin Goods') %}
+                        {% endif %}
+                        <span class="badge {{ item_class }}">{{ item_label }}</span>
+                    </td>
+                    <td>
+                        {% if rule.targetTaxRate %}
+                            <span class="fw-bold text-primary">
+                                {{ rule.targetTaxRate.taxName|e('html') }}
+                                ({{ rule.targetTaxRate.ratePercent|number_format(2) }}%)
+                            </span>
+                        {% else %}
+                            <span class="text-body-secondary small">Rate ID: {{ rule.targetTaxRateId }}</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-center">
+                        <span class="badge {{ rule.isActive ? 'bg-success-lt' : 'bg-secondary-lt' }}">
+                            {{ rule.isActive ? 'Active' : 'Inactive' }}
+                        </span>
+                    </td>
+                    <td class="text-end">
+                        <div class="btn-group">
+                            <button type="button" class="btn btn-sm btn-outline-primary btn-icon"
+                                    aria-label="{{ 'edit_rule'|trans('tax')|default('Edit Rule')|e('html_attr') }}"
+                                    title="{{ 'edit_rule'|trans('tax')|default('Edit Rule')|e('html_attr') }}"
+                                    hx-get="{{ base_path|default('') }}/htmx/tax/rule-modal/{{ rule.id }}"
+                                    hx-target="#tax-modal-container"
+                                    hx-swap="innerHTML">
+                                <i class="bi bi-pencil" aria-hidden="true"></i>
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-danger btn-icon"
+                                    aria-label="{{ 'action.delete'|trans('action')
+                                        |default('Delete Rule')|e('html_attr') }}"
+                                    title="{{ 'action.delete'|trans('action')
+                                        |default('Delete Rule')|e('html_attr') }}"
+                                    hx-delete="{{ base_path|default('') }}/htmx/tax/rule-delete/{{ rule.id }}"
+                                    hx-confirm="Delete {{ rule.ruleName|e('html_attr') }}?"
+                                    hx-target="#tab-rules"
+                                    hx-swap="innerHTML">
+                                <i class="bi bi-trash" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            {% else %}
+                <tr>
+                    <td colspan="8" class="text-center py-4 text-body-secondary">
+                        <i class="bi bi-diagram-3 fs-2 d-block mb-2"></i>
+                        {{ 'no_rules'|trans('tax')|default('No rules defined. Default rate will be applied.') }}
+                    </td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>

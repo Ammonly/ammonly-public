@@ -1,0 +1,57 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+return [
+    'catalog_products_count_one'        => '{count} product',
+    'catalog_products_count_few'        => '{count} products',
+    'catalog_products_count_many'       => '{count} products',
+    'catalog_services_count_one'        => '{count} service',
+    'catalog_services_count_few'        => '{count} services',
+    'catalog_services_count_many'       => '{count} services',
+    'catalog_results_count_one'         => '{count} result',
+    'catalog_results_count_few'         => '{count} results',
+    'catalog_results_count_many'        => '{count} results',
+    'categories_sidebar_heading'        => 'Categories',
+    'card_badge_new'                    => 'New',
+    'card_badge_low_stock'              => 'Only {count} left',
+    'card_price_from_unit'              => 'from {price} / {unit}',
+    'card_choose_options'               => 'Choose options',
+    'card_wishlist_add'                 => 'Add to wishlist',
+    'card_more_actions'                 => 'More actions',
+    'card_gallery_slide_aria'           => 'Show image {index} of {total}',
+    'card_variants_more'                => '+{count} more options',
+    'card_compare_active'               => 'In comparison',
+    'catalog_filter_search_placeholder' => 'Filter options...',
+    'catalog_filter_no_matches'         => 'No matching options',
+    'catalog_clear_all_filters'         => 'Clear all',
+    'catalog_mobile_filter_sort'        => 'Filter & Sort',
+    'catalog_mobile_filters_btn'        => 'Filter',
+    'catalog_show_results_btn'          => 'Show results',
+    'catalog_sort_label'                => 'Sort by',
+    'catalog_price_min_slider'          => 'Minimum price',
+    'catalog_price_max_slider'          => 'Maximum price',
+    'catalog_load_more'                 => 'Load more products',
+    'catalog_pagination_prev'           => 'Previous page',
+    'catalog_pagination_next'           => 'Next page',
+    'catalog_loading_label'             => 'Updating products...',
+    'catalog_active_filters_aria'       => 'Active filters',
+    'search_products_heading'           => 'Matching products',
+    'search_other_results_heading'      => 'Categories, services & articles',
+    'search_prompt_title'               => 'Start typing to search the store',
+    'search_prompt_desc'                => 'Search by product name, SKU, brand, category, or technical specification.',
+    'compare_tray_aria'                 => 'Product comparison bar',
+    'compare_tray_title'                => 'Compare',
+    'compare_tray_cta'                  => 'Compare ({count})',
+    'compare_diff_only'                 => 'Highlight differences only',
+    'compare_diff_empty'                => 'All compared specifications are identical.',
+    'compare_toggle_error'              => 'Could not update comparison. Please try again.',
+    'compare_price_row'                 => 'Price',
+    'compare_rating_row'                => 'Customer rating',
+    'compare_remove_item'               => 'Remove {name} from comparison',
+    'quick_view_loading'                => 'Loading product details...',
+];

@@ -1,0 +1,146 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/account/wishlist.twig
+  @description Authenticated customer Wishlist / Favorites page featuring Product Card v2 grid,
+               bulk "Add all to cart" action, instant API removal, and accessible empty state.
+  @var array wishlist_items
+  @var array products
+  @var array wishlist_product_ids
+  @var int   wishlist_count
+#}
+{% extends 'shop/layout.twig' %}
+{% import 'shop/macros/ui.twig' as ui %}
+
+{% block title %}
+    {{- 'wishlist_title'|trans('shop')|default('My Wishlist') -}}
+    {{ ' - ' ~ app_name|default('Ammonly Store')|e('html') }}
+{% endblock %}
+
+{% block content %}
+{% set acc_base = shop_base|default('/shop') %}
+{% set items = wishlist_items|default([]) %}
+{% set initial_ids = wishlist_product_ids|default([]) %}
+{% set item_count = wishlist_count|default(items|length) %}
+{% set has_cartable = false %}
+{% for wi in items %}
+    {% if wi.product is defined and wi.product and wi.product.isAvailableForSale()
+        and (not wi.product.hasVariants or wi.variantId|default(0) > 0) %}
+        {% set has_cartable = true %}
+    {% endif %}
+{% endfor %}
+
+<div class="container-xl py-4 py-md-5 shop-wishlist-page"
+     data-shop-wishlist-root="1"
+     data-initial-ids="{{ initial_ids|json_encode(15)|e('html_attr') }}"
+     data-toast-error="{{ 'wishlist_toast_error'|trans('shop')|default('Could not update wishlist.')|e('html_attr') }}"
+     data-toast-added-all="{{ 'wishlist_toast_added_all'|trans('shop')
+         |default('Added available products to cart')|e('html_attr') }}"
+     data-toast-merged="{{ 'wishlist_toast_merged'|trans('shop')
+         |default('Saved items synced with your account')|e('html_attr') }}">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+        <div>
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-2">
+                    <li class="breadcrumb-item">
+                        <a href="{{ acc_base|e('html_attr') }}">
+                            {{- 'breadcrumb_store'|trans('shop')|default('Store') -}}
+                        </a>
+                    </li>
+                    <li class="breadcrumb-item">
+                        <a href="{{ acc_base|e('html_attr') }}/account">
+                            {{- 'account_breadcrumb'|trans('shop')|default('Account') -}}
+                        </a>
+                    </li>
+                    <li class="breadcrumb-item active" aria-current="page">
+                        {{ 'wishlist_breadcrumb'|trans('shop')|default('Wishlist') }}
+                    </li>
+                </ol>
+            </nav>
+            <h1 class="h2 fw-extrabold shop-text-heading mb-1">
+                {{ 'wishlist_title'|trans('shop')|default('My Wishlist') }}
+            </h1>
+            <p class="shop-text-muted small mb-0">
+                {{ 'wishlist_subtitle'|trans('shop')
+                    |default('Saved products synced with your customer account.') }}
+            </p>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-12 col-lg-3">
+            {% include 'shop/account/_sidebar.twig' with {'active_nav': 'wishlist'} %}
+        </div>
+
+        <div class="col-12 col-lg-9">
+            <section class="shop-surface-card overflow-hidden">
+                <div class="shop-wishlist-toolbar"
+                     data-shop-wishlist-toolbar="1"
+                     {% if items is empty %}hidden{% endif %}>
+                    <div class="shop-wishlist-count-pill">
+                        <i class="bi bi-heart-fill text-danger" aria-hidden="true"></i>
+                        <span class="tabular-nums"
+                              data-shop-wishlist-badge="1"
+                              data-wishlist-always-show="1">{{ item_count }}</span>
+                        <span>{{ 'wishlist_saved_label'|trans('shop')|default('Saved') }}</span>
+                    </div>
+                    {% if has_cartable %}
+                        {{ ui.button('wishlist_add_all_to_cart'|trans('shop')|default('Add all to cart'), {
+                            'variant': 'primary',
+                            'size': 'sm',
+                            'icon': 'cart-plus',
+                            'attrs': {'data-shop-wishlist-add-all': '1'}
+                        }) }}
+                    {% endif %}
+                </div>
+
+                <div class="shop-wishlist-grid"
+                     data-shop-wishlist-grid="1"
+                     {% if items is empty %}hidden{% endif %}>
+                    {% for wi in items %}
+                        {% if wi.product is defined and wi.product %}
+                            {% set prod = wi.product %}
+                            {% set is_cartable = prod.isAvailableForSale()
+                                and (not prod.hasVariants or wi.variantId|default(0) > 0) %}
+                            <div class="shop-wishlist-item"
+                                 data-wishlist-card="{{ prod.id|e('html_attr') }}"
+                                 data-wishlist-variant="{{ wi.variantId|default(0)|e('html_attr') }}"
+                                 data-wishlist-cartable="{{ is_cartable ? '1' : '0' }}">
+                                {% include shop_theme_template('partials/_product_card.twig') with {
+                                    'prod': prod,
+                                    'wishlist_product_ids': initial_ids
+                                } %}
+                                <div class="shop-wishlist-item__footer"
+                                     role="group"
+                                     aria-label="{{ 'wishlist_actions_aria'|trans('shop')
+                                         |default('Wishlist item actions')|e('html_attr') }}">
+                                    {{ ui.button('wishlist_remove_item'|trans('shop')|default('Remove'), {
+                                        'variant': 'ghost',
+                                        'size': 'sm',
+                                        'icon': 'trash3',
+                                        'class': 'shop-wishlist-item__remove',
+                                        'attrs': {'data-shop-wishlist-remove': prod.id}
+                                    }) }}
+                                </div>
+                            </div>
+                        {% endif %}
+                    {% endfor %}
+                </div>
+
+                <div class="p-4"
+                     data-shop-wishlist-empty="1"
+                     {% if items is not empty %}hidden{% endif %}>
+                    {{ ui.empty_state({
+                        'icon': 'heart',
+                        'title': 'wishlist_empty_title'|trans('shop')|default('Your wishlist is empty'),
+                        'text': 'wishlist_empty_text'|trans('shop')
+                            |default('Save your favorite products while browsing to revisit or add them to your cart.'),
+                        'cta_label': 'wishlist_browse_catalog'|trans('shop')|default('Browse catalog'),
+                        'cta_href': acc_base ~ '/products',
+                        'cta_icon': 'grid'
+                    }) }}
+                </div>
+            </section>
+        </div>
+    </div>
+</div>
+{% endblock %}

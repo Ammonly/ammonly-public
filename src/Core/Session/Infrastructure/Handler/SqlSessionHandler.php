@@ -1,0 +1,379 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\Session\Infrastructure\Handler;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Security\Http\ClientIpResolver;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
+use Exception;
+use InvalidArgumentException;
+use PDO;
+use PDOException;
+use SessionHandlerInterface;
+use SessionIdInterface;
+use SessionUpdateTimestampHandlerInterface;
+
+/**
+ * PDO-backed session handler storing tier-isolated sessions in `{prefix}mod_user_sessions`.
+ *
+ * @package App\Core\Session\Infrastructure\Handler
+ */
+class SqlSessionHandler implements
+    SessionHandlerInterface,
+    SessionIdInterface,
+    SessionUpdateTimestampHandlerInterface
+{
+    private const int MAX_USER_AGENT_LENGTH = 512;
+    private const int MAX_READ_SNAPSHOTS = 16;
+
+    /** @var array<string, array{data: string, time: int}> Bounded session read snapshot cache. */
+    private array $readSnapshots = [];
+
+    /** @var array<string, string> Transient termination reasons keyed by session ID. */
+    private array $destroyReasons = [];
+
+    private readonly string $tablePrefix;
+
+    public function __construct(
+        private readonly PDO $pdo,
+        ?string $tablePrefix = null,
+        private readonly int $idleTimeoutSeconds = 1800,
+        private readonly int $absoluteLifetimeSeconds = 43200,
+        private readonly bool $enableAgentBinding = false
+    ) {
+        $resolvedPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
+        $tier = AppTier::tryFromPrefix($resolvedPrefix);
+        if ($tier === null || $tier->prefix() !== $resolvedPrefix) {
+            throw new InvalidArgumentException(sprintf('Invalid session table prefix "%s".', $resolvedPrefix));
+        }
+        $this->tablePrefix = $tier->prefix();
+    }
+
+    public function open(string $path, string $name): bool
+    {
+        return true;
+    }
+
+    public function close(): bool
+    {
+        return true;
+    }
+
+    public function create_sid(): string
+    {
+        return bin2hex(random_bytes(24));
+    }
+
+    public function validateId(string $id): bool
+    {
+        return preg_match('/^[\w,-]{16,128}$/', $id) === 1
+            && (isset($this->readSnapshots[$id]) || $this->read($id) !== '');
+    }
+
+    public function updateTimestamp(string $id, string $data): bool
+    {
+        return $this->write($id, $data);
+    }
+
+    public function read(string $id): string
+    {
+        $table = $this->tablePrefix . 'mod_user_sessions';
+        $data = $this->executeRead($table, $id);
+
+        return $data ?? '';
+    }
+
+    private function executeRead(string $table, string $id): ?string
+    {
+        try {
+            $quotedTable = SqlIdentifierValidator::quote($table);
+            $activeFilter = SessionLifecycleArchiver::hasEndedAtColumn($this->pdo, $table)
+                ? ' AND `ended_at` IS NULL'
+                : '';
+            $sql = sprintf(
+                'SELECT `data`, `last_activity`, `created_at`, `user_agent` ' .
+                'FROM %s WHERE `session` = :session%s LIMIT 1',
+                $quotedTable,
+                $activeFilter
+            );
+
+            $stmt = $this->pdo->prepare($sql);
+            if ($stmt === false || !$stmt->execute([':session' => $id])) {
+                return null;
+            }
+
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            $stmt->closeCursor();
+            $result = $this->processFetchedSessionRow($row, $id);
+        } catch (Exception $e) {
+            error_log('[SqlSessionHandler] Read query failed: ' . $e->getMessage());
+            $result = null;
+        }
+
+        return $result;
+    }
+
+    /** @param array<string, mixed>|false $row */
+    private function processFetchedSessionRow(array|false $row, string $id): string
+    {
+        if ($row === false || !isset($row['data'])) {
+            return '';
+        }
+
+        if ($this->isSessionExpiredOrHijacked($row, $id)) {
+            $this->destroy($id);
+            return '';
+        }
+
+        $dataStr = (string) $row['data'];
+        $this->rememberSnapshot($id, $dataStr, time());
+
+        return $dataStr;
+    }
+
+    private function rememberSnapshot(string $id, string $data, int $timestamp): void
+    {
+        unset($this->readSnapshots[$id]);
+        if (count($this->readSnapshots) >= self::MAX_READ_SNAPSHOTS) {
+            $oldest = array_key_first($this->readSnapshots);
+            if ($oldest !== null) {
+                unset($this->readSnapshots[$oldest]);
+            }
+        }
+        $this->readSnapshots[$id] = ['data' => $data, 'time' => $timestamp];
+    }
+
+    /**
+     * Checks if session has expired (idle or absolute) or has mismatched/omitted client agent fingerprint.
+     *
+     * @param array<string, mixed> $row Database row from sessions table.
+     */
+    private function isSessionExpiredOrHijacked(array $row, string $id = ''): bool
+    {
+        $now = time();
+        $lastActivity = (int) ($row['last_activity'] ?? 0);
+        $createdAt = strtotime((string) ($row['created_at'] ?? ''));
+
+        $isIdleExpired = $this->idleTimeoutSeconds > 0 && ($now - $lastActivity) > $this->idleTimeoutSeconds;
+        $isAbsoluteExpired = $this->absoluteLifetimeSeconds > 0 && $createdAt > 0
+            && ($now - $createdAt) > $this->absoluteLifetimeSeconds;
+
+        if ($isIdleExpired || $isAbsoluteExpired) {
+            if ($id !== '') {
+                $this->destroyReasons[$id] = $isIdleExpired ? 'idle_timeout' : 'absolute_timeout';
+            }
+            return true;
+        }
+
+        return $this->isAgentBindingMismatch($row, $id);
+    }
+
+    /** @param array<string, mixed> $row */
+    private function isAgentBindingMismatch(array $row, string $id): bool
+    {
+        if (!$this->enableAgentBinding || empty($row['user_agent'])) {
+            return false;
+        }
+        $storedUa = $this->normalizeUserAgent((string) $row['user_agent']) ?? '';
+        $rawCurrentUa = isset($_SERVER['HTTP_USER_AGENT']) ? (string) $_SERVER['HTTP_USER_AGENT'] : null;
+        $currentUa = $this->normalizeUserAgent($rawCurrentUa) ?? '';
+        $hijacked = $currentUa === '' || !hash_equals($storedUa, $currentUa);
+        if ($hijacked && $id !== '') {
+            $this->destroyReasons[$id] = 'ua_mismatch';
+        }
+
+        return $hijacked;
+    }
+
+    public function write(string $id, string $data): bool
+    {
+        $lastActivity = time();
+
+        if ($this->isUnchangedWithinDebounceWindow($id, $data, $lastActivity)) {
+            SessionLifecycleArchiver::touchDebouncedNavigation(
+                $this->pdo,
+                $this->tablePrefix . 'mod_user_sessions',
+                $id,
+                $lastActivity,
+                $_SERVER,
+                $this->isSqliteDriver()
+            );
+
+            return true;
+        }
+
+        $coreUserId = !empty($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null;
+        $shopCustomerId = !empty($_SESSION['shop_customer_id']) ? (int) $_SESSION['shop_customer_id'] : null;
+        $userId = $coreUserId ?? $shopCustomerId;
+        if ($userId === null && trim($data) === '' && !isset($this->readSnapshots[$id])) {
+            return true;
+        }
+
+        $defaultUserType = match (true) {
+            $coreUserId !== null     => 'administrator',
+            $shopCustomerId !== null => 'customer',
+            default                  => 'guest',
+        };
+        $userType = !empty($_SESSION['user_type']) ? (string) $_SESSION['user_type'] : $defaultUserType;
+        $authLogId = !empty($_SESSION['auth_log_id']) ? (int) $_SESSION['auth_log_id'] : null;
+        $ipAddress = isset($_SERVER['REMOTE_ADDR'])
+            ? ClientIpResolver::fromEnvironment()->resolveServerParams($_SERVER)
+            : null;
+        $rawUa = isset($_SERVER['HTTP_USER_AGENT']) ? (string) $_SERVER['HTTP_USER_AGENT'] : null;
+        $userAgent = $this->normalizeUserAgent($rawUa);
+
+        $params = [
+            ':session'       => $id,
+            ':user_id'       => $userId,
+            ':user_type'     => $userType,
+            ':auth_log_id'   => $authLogId,
+            ':ip_address'    => $ipAddress,
+            ':user_agent'    => $userAgent,
+            ':data'          => $data,
+            ':last_activity' => $lastActivity,
+        ];
+
+        $table = $this->tablePrefix . 'mod_user_sessions';
+        return $this->executeWrite($table, $params, $id, $data, $lastActivity);
+    }
+
+    private function isUnchangedWithinDebounceWindow(string $id, string $data, int $lastActivity): bool
+    {
+        if (!isset($this->readSnapshots[$id])) {
+            return false;
+        }
+
+        $prev = $this->readSnapshots[$id];
+        return $prev['data'] === $data && ($lastActivity - $prev['time']) < 60;
+    }
+
+    private function normalizeUserAgent(?string $userAgent): ?string
+    {
+        return $userAgent !== null ? substr($userAgent, 0, self::MAX_USER_AGENT_LENGTH) : null;
+    }
+
+    /** @param array<string, mixed> $params */
+    private function executeWrite(
+        string $table,
+        array $params,
+        string $id,
+        string $data,
+        int $lastActivity
+    ): bool {
+        [$sql, $boundParams] = SessionLifecycleArchiver::buildWriteStatement(
+            $this->pdo,
+            $table,
+            $params,
+            $_SERVER,
+            $_SESSION ?? [],
+            $this->isSqliteDriver()
+        );
+
+        try {
+            $stmt = $this->pdo->prepare($sql);
+            $success = $stmt !== false && $stmt->execute($boundParams);
+            if ($stmt !== false) {
+                $stmt->closeCursor();
+            }
+        } catch (PDOException $e) {
+            $success = $this->retryWithoutAuthLogOnFkViolation($sql, $boundParams, $e);
+        }
+
+        if ($success) {
+            $this->rememberSnapshot($id, $data, $lastActivity);
+        }
+
+        return $success;
+    }
+
+    /**
+     * Retries session persistence with `auth_log_id = null` ONLY on a SQLSTATE 23000 FK violation,
+     * strictly preserving `:user_id` so authenticated sessions can never become unrevocable ghosts.
+     *
+     * @param array<string, mixed> $params
+     */
+    private function retryWithoutAuthLogOnFkViolation(string $sql, array $params, PDOException $exception): bool
+    {
+        $sqlState = (string) $exception->getCode();
+        $isIntegrityViolation = $sqlState === '23000'
+            || (is_array($exception->errorInfo) && (string) ($exception->errorInfo[0] ?? '') === '23000');
+
+        if (!$isIntegrityViolation || ($params[':auth_log_id'] ?? null) === null) {
+            error_log('[SqlSessionHandler] Write query failed: ' . $exception->getMessage());
+            return false;
+        }
+
+        try {
+            $params[':auth_log_id'] = null;
+            $stmt = $this->pdo->prepare($sql);
+            $success = $stmt !== false && $stmt->execute($params);
+            if ($stmt !== false) {
+                $stmt->closeCursor();
+            }
+            return $success;
+        } catch (Exception $retryException) {
+            error_log('[SqlSessionHandler] Write retry without auth_log_id failed: ' . $retryException->getMessage());
+            return false;
+        }
+    }
+
+    private function isSqliteDriver(): bool
+    {
+        try {
+            return strtolower((string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME)) === 'sqlite';
+        } catch (Exception $e) {
+            error_log('[SqlSessionHandler] Driver check failed: ' . $e->getMessage());
+            return false;
+        }
+    }
+
+    public function destroy(string $id): bool
+    {
+        unset($this->readSnapshots[$id]);
+        $reason = $this->destroyReasons[$id] ?? 'logout';
+        unset($this->destroyReasons[$id]);
+
+        try {
+            $table = $this->tablePrefix . 'mod_user_sessions';
+
+            return SessionLifecycleArchiver::archiveBySessionToken(
+                $this->pdo,
+                $table,
+                $id,
+                $reason,
+                $this->isSqliteDriver()
+            );
+        } catch (Exception $e) {
+            error_log('[SqlSessionHandler] Destroy query failed: ' . $e->getMessage());
+            return false;
+        }
+    }
+
+    public function gc(int $max_lifetime): int|false
+    {
+        try {
+            $table = $this->tablePrefix . 'mod_user_sessions';
+            $effectiveIdle = $this->idleTimeoutSeconds > 0 ? $this->idleTimeoutSeconds : $max_lifetime;
+            $idleCutoff = time() - min($max_lifetime, $effectiveIdle);
+            $absCutoff = $this->absoluteLifetimeSeconds > 0 ? $this->absoluteLifetimeSeconds : 43200;
+
+            return SessionLifecycleArchiver::archiveExpired(
+                $this->pdo,
+                $table,
+                $idleCutoff,
+                $absCutoff,
+                $this->isSqliteDriver()
+            );
+        } catch (Exception $e) {
+            error_log('[SqlSessionHandler] Garbage collection failed: ' . $e->getMessage());
+            return false;
+        }
+    }
+}

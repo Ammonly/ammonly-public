@@ -1,0 +1,172 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/form/event_attendees.twig
+  @description UiTypee Form Template for Google Calendar-style event attendees and guest invitations.
+  @var FieldMetadata field            The active field metadata.
+  @var array         record           The active record payload.
+  @var bool          is_readonly_mode Whether the field is in read-only mode.
+  @var string        view_mode        Current view mode ('create', 'edit', 'detail', 'modal_create').
+#}
+{% set raw_val = record[field.fieldKey]|default('{}') %}
+{% set att_data = raw_val is iterable
+    ? raw_val
+    : (raw_val|default('{}')|json_decode|default({'attendees': [], 'permissions': {}})) %}
+{% set attendees = att_data.attendees|default([]) %}
+{% set perms = att_data.permissions|default({
+    'modify_event': false,
+    'invite_others': true,
+    'see_guest_list': true
+}) %}
+
+{% if view_mode is defined and view_mode == 'detail' %}
+    <div class="d-flex flex-column gap-2 p-1">
+        {% if attendees|length > 0 %}
+            <div class="d-flex flex-wrap gap-2">
+                {% for att in attendees %}
+                    <span
+                        class="badge bg-body-secondary text-body border d-inline-flex
+                               align-items-center gap-1.5 p-1 px-2">
+                        <span class="avatar avatar-xs rounded-circle bg-primary-subtle text-primary-emphasis">
+                            {{ att.name|slice(0, 1)|upper }}
+                        </span>
+                        <span class="fw-medium">{{ att.name }}</span>
+                        {% if att.email %}
+                            <span class="text-secondary small">({{ att.email }})</span>
+                        {% endif %}
+                    </span>
+                {% endfor %}
+            </div>
+            {% if record.id is defined and record.id > 0 %}
+                <div class="mt-2">
+                    <button type="button"
+                            class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1"
+                            id="btn-attendees-send-invite-{{ record.id }}"
+                            hx-get="{{ base_path|default('') }}/htmx/mail/compose?module=calendar&record_id={{
+                                record.id }}&action=invite"
+                            hx-target="#global-mail-compose-container"
+                            hx-swap="innerHTML"
+                            title="{{ 'Send invitation'|trans('calendar')|default('Send invitation') }}">
+                        <i class="bi bi-calendar-plus text-primary" aria-hidden="true"></i>
+                        <span>{{ 'Send invitation'|trans('calendar')|default('Send invitation') }}</span>
+                    </button>
+                </div>
+            {% endif %}
+        {% else %}
+            <span class="text-secondary small fst-italic">
+                {{ 'no_attendees'|trans('app')|default('None zaproszonych guests') }}
+            </span>
+        {% endif %}
+    </div>
+{% else %}
+    <div class="engine-attendees-widget w-100 p-3 rounded border bg-body-tertiary"
+         id="attendees-widget-{{ field.fieldKey|e('html_attr') }}"
+         data-field-key="{{ field.fieldKey|e('html_attr') }}">
+        <input type="hidden"
+               id="field-{{ field.fieldKey|e('html_attr') }}"
+               name="{{ field.fieldKey|e('html_attr') }}"
+               value="{{ att_data|json_encode(15)|e('html_attr') }}"
+               class="engine-attendees-json-input"
+               {% if is_readonly_mode %}disabled{% endif %}>
+
+        {# Header & Add Guest Input #}
+        <div class="mb-3">
+            <label class="form-label small fw-bold text-uppercase text-secondary mb-1"
+                   for="attendee-search-{{ field.fieldKey|e('html_attr') }}">
+                <i class="bi bi-person-plus me-1" aria-hidden="true"></i>
+                {{ 'guests'|trans('app')|default('Guests') }}
+            </label>
+            {% if not is_readonly_mode %}
+                <div class="position-relative">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text bg-body"><i class="bi bi-search" aria-hidden="true"></i></span>
+                        <input type="text"
+                               class="form-control engine-attendee-search-input"
+                               id="attendee-search-{{ field.fieldKey|e('html_attr') }}"
+                               aria-label="{{ 'add_guests_placeholder'|trans('app')|default('Add guests...') }}"
+                               placeholder="{{ 'add_guests_placeholder'|trans('app')
+                                   |default('Add guests (email)...') }}"
+                               autocomplete="off">
+                        <button type="button" class="btn btn-primary engine-add-attendee-btn">
+                            <i class="bi bi-plus" aria-hidden="true"></i> {{ 'add'|trans('app')|default('Add') }}
+                        </button>
+                    </div>
+                    <div class="dropdown-menu engine-attendee-autocomplete-menu w-100 shadow-lg p-1 d-none"></div>
+                </div>
+            {% endif %}
+        </div>
+
+        {# Selected Attendees List #}
+        <div class="engine-attendees-list d-flex flex-column gap-1.5 mb-3"
+             id="attendees-list-{{ field.fieldKey|e('html_attr') }}">
+            {% for att in attendees %}
+                <div
+                    class="d-flex align-items-center justify-content-between p-2
+                           rounded border bg-body engine-attendee-item"
+                    data-contact-id="{{ att.contact_id|default(0) }}"
+                     data-name="{{ att.name|e('html_attr') }}"
+                     data-email="{{ att.email|e('html_attr') }}">
+                    <div class="d-flex align-items-center gap-2 overflow-hidden">
+                        <span class="avatar avatar-xs rounded-circle bg-primary-subtle text-primary-emphasis
+                                     flex-shrink-0">
+                            {{ att.name|slice(0, 1)|upper|default('U') }}
+                        </span>
+                        <div class="d-flex flex-column text-truncate">
+                            <span class="small fw-semibold text-truncate">{{ att.name }}</span>
+                            {% if att.email %}
+                                <span class="text-secondary small font-monospace text-truncate">{{ att.email }}</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% if not is_readonly_mode %}
+                        <button type="button"
+                                class="btn btn-sm btn-icon btn-ghost-danger engine-remove-attendee-btn p-0"
+                                title="{{ 'remove'|trans('action')|default('Remove') }}"
+                                aria-label="{{ 'remove'|trans('action')|default('Remove') }}">
+                            <i class="bi bi-x fs-4" aria-hidden="true"></i>
+                        </button>
+                    {% endif %}
+                </div>
+            {% endfor %}
+        </div>
+
+        {# Guest Permissions Section #}
+        <div class="pt-2 border-top">
+            <div class="small fw-bold text-secondary mb-2">
+                {{ 'guest_permissions'|trans('app')|default('Guest permissions') }}:
+            </div>
+            <div class="d-flex flex-column gap-1.5 ms-1">
+                <div class="form-check form-check-sm">
+                    <input class="form-check-input engine-perm-check" type="checkbox"
+                           id="perm-modify-{{ field.fieldKey|e('html_attr') }}"
+                           data-perm-key="modify_event"
+                           {% if perms.modify_event %}checked{% endif %}
+                           {% if is_readonly_mode %}disabled{% endif %}>
+                    <label class="form-check-label small" for="perm-modify-{{ field.fieldKey|e('html_attr') }}">
+                        {{ 'perm_modify_event'|trans('app')|default('Modyfikacja wydarzenia') }}
+                    </label>
+                </div>
+                <div class="form-check form-check-sm">
+                    <input class="form-check-input engine-perm-check" type="checkbox"
+                           id="perm-invite-{{ field.fieldKey|e('html_attr') }}"
+                           data-perm-key="invite_others"
+                           {% if perms.invite_others is not defined or perms.invite_others %}checked{% endif %}
+                           {% if is_readonly_mode %}disabled{% endif %}>
+                    <label class="form-check-label small" for="perm-invite-{{ field.fieldKey|e('html_attr') }}">
+                        {{ 'perm_invite_others'|trans('app')|default('Zapraszanie innych') }}
+                    </label>
+                </div>
+                <div class="form-check form-check-sm">
+                    <input class="form-check-input engine-perm-check" type="checkbox"
+                           id="perm-see-list-{{ field.fieldKey|e('html_attr') }}"
+                           data-perm-key="see_guest_list"
+                           {% if perms.see_guest_list is not defined or perms.see_guest_list %}checked{% endif %}
+                           {% if is_readonly_mode %}disabled{% endif %}>
+                    <label class="form-check-label small" for="perm-see-list-{{ field.fieldKey|e('html_attr') }}">
+                        {{ 'perm_see_guest_list'|trans('app')|default('View guest list') }}
+                    </label>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endif %}

@@ -1,0 +1,276 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file dashboard/index.twig
+  @description Main Executive Dashboard with configurable Gridstack widgets, custom tabs, and Predefined Library.
+  @package Ammonly\Dashboard\Templates
+#}
+{% extends 'layouts/admin_main.twig' %}
+
+{% block styles %}
+    <link rel="stylesheet" href="/assets/vendor/gridstack/gridstack.min.css">
+    <link rel="stylesheet" href="/assets/vendor/leaflet/leaflet.css">
+    <link rel="stylesheet" href="{{ asset('/assets/engine/grid/map-widget.css') }}">
+    <link rel="stylesheet" href="{{ asset('/assets/engine/grid/grid-selection.css') }}">
+    <link rel="stylesheet" href="{{ asset('/assets/modules/dashboard/dashboard.css') }}">
+    <link rel="stylesheet" href="{{ asset('/assets/modules/dashboard/dashboard-widgets.css') }}">
+    <link rel="stylesheet" href="{{ asset('/assets/modules/dashboard/dashboard-events.css') }}">
+    <link rel="stylesheet" href="{{ asset('/assets/css/engine-widget-effects.css') }}">
+{% endblock %}
+
+{% block content %}
+{% if is_mobile_mode() %}
+    {% include 'dashboard/mobile_launcher.twig' %}
+{% else %}
+{% set active_tab_id = '' %}
+{% if grid_tabs is defined and grid_tabs is not empty %}
+    {% for gtab in grid_tabs %}
+        {% if gtab.isActive and gtab.tabId is defined and gtab.tabId %}
+            {% set active_tab_id = gtab.tabId %}
+        {% endif %}
+    {% endfor %}
+{% endif %}
+<section class="w-100 p-0 m-0 dashboard-section"
+         data-tier="{{ current_level|default('')|e('html_attr') }}"
+         aria-label="{{ 'dashboard'|trans('menu')|default('Dashboard') }}">
+
+    {# 1. Dashboard Custom Tabs Toolbar #}
+    <div class="align-items-end justify-content-between flex-wrap gap-2 m-0 p-0 position-relative
+                engine-tabs-toolbar">
+        <ul class="nav nav-tabs border-bottom-0 engine-filter-nav-tabs m-0"
+            id="unified-dashboard-tabs">
+            {% if grid_tabs is defined and grid_tabs is not empty %}
+                {% for gtab in grid_tabs %}
+                    {% set tab_url = gtab.url %}
+                    {% if base_path and not (tab_url starts with base_path) and not (tab_url starts with 'http') %}
+                        {% set tab_url = base_path ~ (tab_url starts with '/' ? tab_url : ('/' ~ tab_url)) %}
+                    {% endif %}
+                    {% set tab_label = gtab.label|trans('app')|default(gtab.label) %}
+                    {% set is_custom_tab = gtab.isCustom is defined and gtab.isCustom and gtab.tabId %}
+                    <li class="nav-item dropdown engine-filter-tab-item position-relative">
+                        <a href="{{ tab_url|e('html_attr') }}"
+                           class="nav-link engine-filter-tab-link {% if gtab.isActive %}active{% endif %}"
+                           id="dashboard-tab-{{ gtab.moduleName|e('html_attr') }}"
+                           data-tab-module="{{ gtab.moduleName|e('html_attr') }}"
+                           data-tab-id="{{ gtab.tabId|default('')|e('html_attr') }}"
+                           data-tab-label="{{ tab_label|e('html_attr') }}"
+                           data-tab-icon="{{ gtab.iconClass|e('html_attr') }}"
+                           data-is-active="{{ gtab.isActive ? '1' : '0' }}">
+                            <i class="{{ gtab.iconClass|e('html_attr') }} engine-filter-tab-icon"></i>
+                            <span class="engine-filter-tab-label">{{ tab_label|e('html') }}</span>
+                        </a>
+                        {% if gtab.isActive and is_custom_tab %}
+                            <span class="engine-filter-tab-actions engine-filter-tab-actions--dots">
+                                <button type="button"
+                                        class="engine-filter-action-btn engine-filter-action-btn--dots"
+                                        data-bs-toggle="dropdown"
+                                        aria-expanded="false"
+                                        title="{{ 'tab_options'|trans('app')|default('Tab options') }}"
+                                        aria-label="{{ 'tab_options'|trans('app')|default('Tab options') }}">
+                                    <i class="bi bi-three-dots-vertical"></i>
+                                </button>
+                                <ul class="dropdown-menu dropdown-menu-start shadow border-secondary-subtle">
+                                    <li>
+                                        <button type="button"
+                                                class="dropdown-item d-flex align-items-center gap-2 py-1.5
+                                                       btn-rename-grid-tab"
+                                                data-module="dashboard"
+                                                data-tab-id="{{ gtab.tabId|e('html_attr') }}"
+                                                data-tab-label="{{ gtab.label|e('html_attr') }}"
+                                                data-tab-icon="{{ gtab.iconClass|e('html_attr') }}">
+                                            <i class="bi bi-pencil text-primary" aria-hidden="true"></i>
+                                            <span>{{ 'rename_tab'|trans('action')|default('Rename tab') }}</span>
+                                        </button>
+                                    </li>
+                                    <li><hr class="dropdown-divider my-1"></li>
+                                    <li>
+                                        <button type="button"
+                                                class="dropdown-item d-flex align-items-center gap-2 py-1.5
+                                                       text-danger btn-delete-grid-tab"
+                                                data-module="dashboard"
+                                                data-tab-id="{{ gtab.tabId|e('html_attr') }}">
+                                            <i class="bi bi-trash" aria-hidden="true"></i>
+                                            <span>{{ 'delete_tab'|trans('action')|default('Delete tab') }}</span>
+                                        </button>
+                                    </li>
+                                </ul>
+                            </span>
+                        {% endif %}
+                    </li>
+                {% endfor %}
+            {% else %}
+                <li class="nav-item engine-filter-tab-item position-relative">
+                    <a href="{{ (base_path|default('') ~ '/dashboard')|e('html_attr') }}"
+                       class="nav-link engine-filter-tab-link active"
+                       id="dashboard-tab-dashboard"
+                       data-tab-module="dashboard"
+                       data-tab-id=""
+                       data-tab-label="{{ 'Primary'|trans('app')|default('Primary')|e('html_attr') }}"
+                       data-is-active="1">
+                        <i class="bi bi-speedometer2 engine-filter-tab-icon"></i>
+                        <span class="engine-filter-tab-label">
+                            {{ 'Primary'|trans('app')|default('Primary') }}
+                        </span>
+                    </a>
+                </li>
+            {% endif %}
+            <li class="nav-item engine-filter-tab-item position-relative">
+                <button type="button"
+                        class="nav-link engine-filter-settings-btn btn-add-grid-tab"
+                        data-module="dashboard"
+                        title="{{ 'add_grid_tab'|trans('action')|default('Add Grid Tab') }}"
+                        aria-label="{{ 'add_grid_tab'|trans('action')|default('Add Grid Tab') }}">
+                    <i class="bi bi-plus-lg engine-filter-tab-icon" aria-hidden="true"></i>
+                </button>
+            </li>
+        </ul>
+
+        {# Right: Toolbar with + widget button and 3-dots settings #}
+        <div class="d-flex align-items-center gap-2 ms-auto flex-shrink-0 pb-1">
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-primary btn-open-widget-builder shadow-sm"
+                    id="btn-add-widget-dashboard"
+                    data-bs-toggle="modal"
+                    data-bs-target="#modal-add-widget"
+                    data-module="dashboard"
+                    data-tab-id="{{ active_tab_id|e('html_attr') }}"
+                    title="{{ 'add_widget'|trans('action')|default('Add widget') }}"
+                    aria-label="{{ 'add_widget'|trans('action')|default('Add widget') }}">
+                <i class="bi bi-plus-lg fs-5" aria-hidden="true"></i>
+            </button>
+            <div class="dropdown">
+                <button type="button"
+                        class="btn btn-icon btn-sm btn-ghost-secondary"
+                        id="btn-dashboard-settings"
+                        data-bs-toggle="dropdown"
+                        data-bs-auto-close="true"
+                        aria-expanded="false"
+                        title="{{ 'settings'|trans('app')|default('Dashboard Settings') }}"
+                        aria-label="{{ 'settings'|trans('app')|default('Dashboard Settings') }}">
+                    <i class="bi bi-three-dots-vertical fs-5" aria-hidden="true"></i>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow border-secondary-subtle p-1"
+                    aria-labelledby="btn-dashboard-settings">
+                    <li>
+                        <button type="button"
+                                class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-3 rounded-2
+                                       btn-add-grid-tab"
+                                data-module="dashboard">
+                            <i class="bi bi-folder-plus text-primary fs-5 me-2" aria-hidden="true"></i>
+                            <span class="fw-medium">
+                                {{ 'add_grid_tab'|trans('action')|default('Add Grid Tab') }}
+                            </span>
+                        </button>
+                    </li>
+                    <li>
+                        <button type="button"
+                                class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-3 rounded-2
+                                       btn-refresh-dashboard"
+                                id="btn-refresh-dashboard"
+                                data-action="refresh-dashboard"
+                                title="{{ 'refresh'|trans('action')|default('Refresh') }}">
+                            <i class="bi bi-arrow-clockwise text-secondary fs-5 me-2" aria-hidden="true"></i>
+                            <span class="fw-medium">{{ 'refresh'|trans('action')|default('Refresh') }}</span>
+                        </button>
+                    </li>
+                    <li>
+                        <button type="button"
+                                class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-3 rounded-2
+                                       text-danger btn-open-reset-widgets-modal"
+                                data-module="dashboard"
+                                data-bs-toggle="modal"
+                                data-bs-target="#modal-reset-widgets"
+                                title="{{ 'reset_widgets'|trans('action')|default('Reset widgets') }}">
+                            <i class="bi bi-arrow-counterclockwise text-danger fs-5 me-2" aria-hidden="true"></i>
+                            <span class="fw-medium">
+                                {{ 'reset_widgets'|trans('action')|default('Reset widgets') }}
+                            </span>
+                        </button>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    {# 2. Main Unified 12-Column GridStack Workspace Canvas for Dashboard #}
+    <article class="card shadow-sm border-secondary-subtle gridstack-workspace-card mb-2"
+             id="view-grid-container-dashboard"
+             aria-label="{{ 'dashboard_workspace'|trans('app')|default('Dashboard Workspace') }}">
+        <div class="card-body p-2 position-relative" id="dashboard-workspace-body">
+            <div class="gridstack-module-wrapper" id="gridstack-wrapper-dashboard">
+                <div class="grid-stack grid-stack-12"
+                     id="gridstack-dashboard"
+                     data-module-name="dashboard"
+                     data-tab-id="{{ active_tab_id|e('html_attr') }}">
+                    <div class="gridstack-placeholder-banner my-4 text-center py-5"
+                         id="gridstack-empty-dashboard">
+                        <i class="bi bi-grid-3x3-gap text-primary fs-1 mb-2 d-inline-block"></i>
+                        <h3 class="h4 mb-1">
+                            {{ 'gridstack_workspace'|trans('app')
+                                |default('Dashboard Workspace (12/12 Layout)') }}
+                        </h3>
+                        <p class="text-secondary small mb-3">
+                            {{ 'gridstack_ready_desc'|trans('app')|default('12-column grid is ready.') }}
+                        </p>
+                        <button type="button"
+                                class="btn btn-primary btn-sm btn-open-widget-builder"
+                                data-bs-toggle="modal"
+                                data-bs-target="#modal-add-widget"
+                                data-module="dashboard"
+                                data-tab-id="{{ active_tab_id|e('html_attr') }}">
+                            <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>
+                            {{ 'add_widget_to_grid'|trans('action')|default('Add widget to grid') }}
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </article>
+
+    <div id="engine-modal-container"></div>
+    {% include 'engine/partials/modal_add_widget.twig' %}
+    {% include 'engine/partials/modal_reset_widgets.twig' %}
+    {% include 'engine/partials/modal_widget_live_filter.twig' %}
+    {% include 'engine/partials/modal_grid_tabs.twig' %}
+</section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+    <script {{ csp_script_attr() }} src="/assets/vendor/tom-select/tom-select.complete.min.js" defer></script>
+    <script {{ csp_script_attr() }} src="/assets/vendor/gridstack/gridstack-all.js" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/widget-entrance-effects.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="/assets/vendor/echarts/echarts.min.js" defer></script>
+    <script {{ csp_script_attr() }} src="/assets/vendor/leaflet/leaflet.js" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/chart-widget-options.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/chart-widget-actions.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/chart-widget-engine.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/map-widget-pins.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/map-widget-engine.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-widget-storage.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/engine/grid/grid-widget-tile-fetcher.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-widget-loader.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/engine/grid/grid-widget-resize-badge.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-widget-actions.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/engine/grid/widget-live-filter-modal.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-tabs-manager.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/engine/grid/grid-widget-builder-catalog.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/engine/grid/grid-widget-builder-fields.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/engine/grid/grid-widget-builder-ui-sync.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/engine/grid/grid-widget-builder-preview.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-widget-builder.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-modal-validation.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-modal-form-sync.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-modal-controls.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-modals.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/modules/dashboard/dashboard-events-modal.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/modules/dashboard/dashboard.js') }}" defer></script>
+{% endblock %}

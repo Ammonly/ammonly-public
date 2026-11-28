@@ -1,0 +1,99 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/widget_form_list_map_config.twig
+  @description List and Map widget configuration sections for grid widget builder.
+#}
+{# 3B. Mini-List configuration section #}
+<div id="widget-section-list-config" class="d-none">
+    <div class="row g-2 mb-3">
+        <div class="col-12 col-md-6">
+            <label for="widget-select-list-limit" class="form-label fw-semibold small">
+                {{ 'records_limit'|trans('app')|default('Displayed records limit') }}
+            </label>
+            <select class="form-select form-select-sm"
+                    id="widget-select-list-limit"
+                    name="list_limit">
+                <option value="5">{{ '5 records'|trans }}</option>
+                <option value="10" selected>{{ '10 records'|trans }}</option>
+                <option value="15">{{ '15 records'|trans }}</option>
+                <option value="25">{{ '25 records'|trans }}</option>
+            </select>
+        </div>
+    </div>
+    <div class="mb-3">
+        <label class="form-label fw-semibold small">
+            {{ 'select_columns_to_show'|trans('app')
+                |default('Select columns to display in list') }}
+        </label>
+        <div class="card p-2 border-secondary-subtle">
+            <div class="row g-2" id="widget-list-columns-container">
+                <span class="text-body-secondary small">
+                    {{ 'select_module_first'|trans('app')|default('Select a module first.') }}
+                </span>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# 2C. Point map widget configuration (custom_map) #}
+<div id="widget-section-map-config" class="d-none">
+    <div class="row g-2 mb-3">
+        <div class="col-12 col-md-6">
+            <label for="widget-select-geo-source" class="form-label fw-semibold small required">
+                {{ 'geo_source'|trans('app')
+                    |default('Location source (Record or relation address)') }}
+            </label>
+            <select class="form-select form-select-sm"
+                    id="widget-select-geo-source"
+                    name="geo_source"
+                    required>
+                <option value="">{{ 'select_geo_source'|trans('app')
+                    |default('-- Select location source --') }}</option>
+            </select>
+            <div class="form-text small text-secondary" id="widget-geo-source-hint">
+                {{ 'Supports modules with an address and relation-linked modules.'|trans }}
+            </div>
+        </div>
+        <div class="col-12 col-md-6">
+            <label for="widget-select-map-title-field" class="form-label fw-semibold small">
+                {{ 'marker_title_field'|trans('app')|default('Etykieta markera na mapie') }}
+            </label>
+            <select class="form-select form-select-sm"
+                    id="widget-select-map-title-field"
+                    name="map_title_field">
+            </select>
+        </div>
+    </div>
+
+    <div class="row g-2 mb-3">
+        <div class="col-12 col-md-6">
+            <label for="widget-select-map-limit" class="form-label fw-semibold small">
+                {{ 'max_map_points'|trans('app')|default('Maximum points on map') }}
+            </label>
+            <select class="form-select form-select-sm"
+                    id="widget-select-map-limit"
+                    name="map_limit">
+                <option value="50">{{ '50 points'|trans }}</option>
+                <option value="100">{{ '100 points'|trans }}</option>
+                <option value="250" selected>{{ '250 points (recommended)'|trans }}</option>
+                <option value="500">{{ '500 points'|trans }}</option>
+                <option value="1000">{{ '1000 points'|trans }}</option>
+            </select>
+        </div>
+        <div class="col-12 col-md-6">
+            <label for="widget-select-map-zoom" class="form-label fw-semibold small">
+                {{ 'initial_zoom'|trans('app')|default('Default zoom level') }}
+            </label>
+            <select class="form-select form-select-sm"
+                    id="widget-select-map-zoom"
+                    name="map_zoom">
+                <option value="0" selected>{{ 'Auto (Fit to points)'|trans }}</option>
+                <option value="6">{{ '6 - Country level'|trans }}</option>
+                <option value="8">{{ '8 - Region / Province'|trans }}</option>
+                <option value="11">{{ '11 - Metropolitan / City'|trans }}</option>
+                <option value="14">14 - Dzielnica / Ulica</option>
+            </select>
+        </div>
+    </div>
+</div>

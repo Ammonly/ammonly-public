@@ -1,0 +1,182 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/account/inquiries.twig
+  @description Customer portal inquiries list view with responsive mobile cards (`_record_card.twig`).
+  @var array inquiries
+  @var array inquiries_summary
+#}
+{% extends 'shop/layout.twig' %}
+{% import 'shop/macros/ui.twig' as ui %}
+
+{% block title %}
+    {{- 'account_inquiries_title'|trans('shop')|default('My inquiries') -}}
+{% endblock %}
+
+{% block content %}
+{% set acc_base = shop_base|default('/shop') %}
+<div class="container-xl py-4 py-md-5">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+        <div>
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-2">
+                    <li class="breadcrumb-item">
+                        <a href="{{ acc_base|e('html_attr') }}">
+                            {{- 'breadcrumb_store'|trans('shop')|default('Store') -}}
+                        </a>
+                    </li>
+                    <li class="breadcrumb-item">
+                        <a href="{{ acc_base|e('html_attr') }}/account">
+                            {{- 'account_breadcrumb'|trans('shop')|default('Account') -}}
+                        </a>
+                    </li>
+                    <li class="breadcrumb-item active" aria-current="page">
+                        {{ 'account_inquiries_nav'|trans('shop')|default('My inquiries') }}
+                    </li>
+                </ol>
+            </nav>
+            <h1 class="h2 fw-extrabold shop-text-heading mb-0">
+                {{ 'account_inquiries_title'|trans('shop')|default('My inquiries') }}
+            </h1>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <span class="shop-badge shop-badge--featured tabular-nums">
+                {{ 'inquiries_summary_open'|trans('shop')|default('Open') }}:
+                {{ inquiries_summary.open|default(0) }}
+            </span>
+            <span class="shop-badge shop-badge--neutral tabular-nums">
+                {{ 'inquiries_summary_answered'|trans('shop')|default('Answered') }}:
+                {{ inquiries_summary.answered|default(0) }}
+            </span>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-12 col-lg-3">
+            {% include 'shop/account/_sidebar.twig' with {'active_nav': 'inquiries'} %}
+        </div>
+
+        <div class="col-12 col-lg-9">
+            <section class="shop-surface-card overflow-hidden">
+                {% if inquiries is empty %}
+                    <div class="p-4">
+                        {{ ui.empty_state({
+                            'icon': 'chat-square-text',
+                            'title': 'account_inquiries_title'|trans('shop')|default('My inquiries'),
+                            'text': 'account_no_inquiries_desc'|trans('shop')
+                                |default('You have not submitted any product inquiries yet.'),
+                            'cta_label': 'go_to_offer'|trans('shop')|default('View Offer'),
+                            'cta_href': acc_base ~ '/products'
+                        }) }}
+                    </div>
+                {% else %}
+                    <div class="d-md-none p-3 d-flex flex-column gap-3">
+                        {% for inq in inquiries %}
+                            {% set inq_status = inq.status|default('open')|lower %}
+                            {% set st_kind = inq_status == 'answered'
+                                ? 'featured' : (inq_status == 'closed' ? 'neutral' : 'new') %}
+                            {% set st_lbl = inq_status == 'answered'
+                                ? ('inquiry_status_answered'|trans('shop')|default('Answered'))
+                                : (inq_status == 'closed'
+                                    ? ('inquiry_status_closed'|trans('shop')|default('Closed'))
+                                    : ('inquiry_status_open'|trans('shop')|default('Open'))) %}
+                            {% include 'shop/account/_record_card.twig' with {
+                                'title': inq.inquiry_number|default('INQ-' ~ inq.id),
+                                'title_href': acc_base ~ '/account/inquiries/' ~ inq.id,
+                                'mono_title': true,
+                                'subtitle': inq.subject|default('Product inquiry'),
+                                'badge_label': st_lbl,
+                                'badge_kind': st_kind,
+                                'pairs': [
+                                    {
+                                        'label': 'inquiry_product_col'|trans('shop')|default('Product'),
+                                        'value': inq.product_name|default('General inquiry')
+                                    },
+                                    {
+                                        'label': 'inquiry_updated_col'|trans('shop')|default('Last Activity'),
+                                        'value': inq.last_message_at|default(inq.created_at)|date('d.m.Y H:i')
+                                    }
+                                ],
+                                'actions': [
+                                    {
+                                        'label': 'view_thread_btn'|trans('shop')|default('View thread'),
+                                        'href': acc_base ~ '/account/inquiries/' ~ inq.id,
+                                        'variant': 'primary'
+                                    }
+                                ]
+                            } %}
+                        {% endfor %}
+                    </div>
+
+                    <div class="d-none d-md-block table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead>
+                                <tr class="shop-text-muted small text-uppercase">
+                                    <th class="ps-4">
+                                        {{- 'inquiry_number_col'|trans('shop')|default('Inquiry No.') -}}
+                                    </th>
+                                    <th>{{ 'inquiry_product_col'|trans('shop')|default('Product') }}</th>
+                                    <th>{{ 'inquiry_subject_col'|trans('shop')|default('Subject') }}</th>
+                                    <th>{{ 'status_col'|trans('shop')|default('Status') }}</th>
+                                    <th>{{ 'inquiry_updated_col'|trans('shop')|default('Last Activity') }}</th>
+                                    <th class="text-end pe-4">{{ 'actions_col'|trans('shop')|default('Actions') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for inq in inquiries %}
+                                {% set inq_status = inq.status|default('open')|lower %}
+                                {% set st_kind = inq_status == 'answered'
+                                    ? 'featured' : (inq_status == 'closed' ? 'neutral' : 'new') %}
+                                {% set st_lbl = inq_status == 'answered'
+                                    ? ('inquiry_status_answered'|trans('shop')|default('Answered'))
+                                    : (inq_status == 'closed'
+                                        ? ('inquiry_status_closed'|trans('shop')|default('Closed'))
+                                        : ('inquiry_status_open'|trans('shop')|default('Open'))) %}
+                                <tr>
+                                    <td class="ps-4">
+                                        <a href="{{ acc_base|e('html_attr') }}/account/inquiries/{{ inq.id }}"
+                                           class="fw-bold font-monospace shop-text-heading text-decoration-none">
+                                            {{- inq.inquiry_number|default('INQ-' ~ inq.id)|e('html') -}}
+                                        </a>
+                                    </td>
+                                    <td>
+                                        <div class="fw-semibold shop-text-heading">
+                                            {{- inq.product_name|default('General inquiry')|e('html') -}}
+                                        </div>
+                                        {% if inq.variant_name %}
+                                            <div class="extra-small shop-text-muted">
+                                                {{- inq.variant_name|e('html') -}}
+                                            </div>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-truncate">
+                                        <div class="fw-medium shop-text-heading text-truncate">
+                                            {{- inq.subject|default('Product inquiry')|e('html') -}}
+                                        </div>
+                                        {% if inq.last_message_preview %}
+                                            <div class="extra-small shop-text-muted text-truncate">
+                                                {{- inq.last_message_preview|e('html') -}}
+                                            </div>
+                                        {% endif %}
+                                    </td>
+                                    <td>{{ ui.badge(st_kind, st_lbl) }}</td>
+                                    <td class="shop-text-muted small tabular-nums">
+                                        {{- inq.last_message_at|default(inq.created_at)|date('d.m.Y H:i') -}}
+                                    </td>
+                                    <td class="text-end pe-4">
+                                        {{ ui.button('view_thread_btn'|trans('shop')|default('View thread'), {
+                                            'variant': 'primary',
+                                            'size': 'sm',
+                                            'href': acc_base ~ '/account/inquiries/' ~ inq.id
+                                        }) }}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% endif %}
+            </section>
+        </div>
+    </div>
+</div>
+{% endblock %}

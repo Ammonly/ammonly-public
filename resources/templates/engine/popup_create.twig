@@ -1,0 +1,153 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/popup_create.twig
+  @description Dedicated Standalone Pop-up Window Record Creation View (Gmail Style Pop-out).
+  @var ModuleMetadata  module         The active module metadata.
+  @var FieldMetadata[] fields         All field metadata definitions for this module.
+  @var array           record         Initial record data (prefilled from opener).
+  @var array           module_options Options for module_reference fields.
+  @var array           user_options   Options for user_reference fields.
+#}
+{% extends 'layouts/popup_window.twig' %}
+
+{% block content %}
+<div class="d-flex flex-column flex-grow-1 min-vh-100 bg-body-tertiary">
+    {# Pop-up Header Bar #}
+    <header class="bg-body-tertiary border-bottom py-2.5 px-3 d-flex
+                   justify-content-between align-items-center sticky-top shadow-xs">
+        <div class="d-flex align-items-center gap-2">
+            <i class="{{ module.getIconClass()|default('bi bi-calendar-event')|e('html_attr') }} text-primary fs-4"
+               aria-hidden="true"></i>
+            <h1 class="m-0 fs-5 fw-semibold text-body d-flex align-items-center gap-2">
+                <span>{{ module.label|trans('module')|e('html') }}</span>
+                <span class="text-secondary opacity-50">/</span>
+                <span class="fw-normal text-secondary">
+                    {% if record_id is defined and record_id > 0 %}
+                        {{ 'edit_record'|trans('action')|default('Edit record') }}
+                    {% else %}
+                        {{ 'add_record'|trans('action')|default('New record') }}
+                    {% endif %}
+                </span>
+                <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle fs-7 py-0.5
+                             px-1.5 ms-1">
+                    {{ 'popup_window'|trans('app')|default('Popup okienko') }}
+                </span>
+            </h1>
+        </div>
+        <div class="d-flex align-items-center gap-1 flex-shrink-0">
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary btn-popup-close"
+                    title="{{ 'cancel'|trans('action')|default('Cancel') }}"
+                    aria-label="{{ 'cancel'|trans('action')|default('Cancel') }}">
+                <i class="bi bi-x-lg" aria-hidden="true"></i>
+            </button>
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-primary btn-popup-submit-top"
+                    title="{{ 'save'|trans('action')|default('Save') }}"
+                    aria-label="{{ 'save'|trans('action')|default('Save') }}">
+                <i class="bi bi-check-lg" aria-hidden="true"></i>
+            </button>
+        </div>
+    </header>
+
+    {# Pop-up Body with Form #}
+    <div class="flex-grow-1 p-2.5 pb-5 overflow-y-auto engine-popup-form-body">
+        <form id="record-popup-form"
+              class="container-fluid p-0"
+              method="post"
+              action="/api/v1/engine/{{ module.name|e('html_attr') }}{%
+                  if record_id is defined and record_id > 0 %}/{{ record_id|e('html_attr') }}{% endif %}"
+              data-module="{{ module.name|e('html_attr') }}"
+              {% if record_id is defined and record_id > 0 %}
+              data-record-id="{{ record_id|e('html_attr') }}"
+              {% endif %}
+              data-mode="{% if record_id is defined and record_id > 0 %}edit{% else %}create{% endif %}"
+              novalidate>
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            {% if current_level is defined and current_level != '' %}
+                <input type="hidden" name="tier" value="{{ current_level|e('html_attr') }}">
+            {% endif %}
+            {% if duplicate_from is defined and duplicate_from %}
+                <input type="hidden" name="duplicate_from" id="duplicate_from"
+                       value="{{ duplicate_from|e('html_attr') }}">
+            {% endif %}
+            <article class="card shadow-sm border-secondary-subtle">
+                <div class="card-body p-2 p-md-2.5">
+                    {% include 'engine/partials/form_fields.twig' with {
+                        'module': module,
+                        'fields': fields,
+                        'sections': sections|default([]),
+                        'record': record,
+                        'view_mode': record_id is defined and record_id > 0 ? 'edit' : 'create',
+                        'module_options': module_options|default({}),
+                        'user_options': user_options|default({})
+                    } %}
+                </div>
+            </article>
+        </form>
+    </div>
+
+    {# Pop-up Sticky Bottom Action Bar #}
+    <footer class="bg-body-tertiary border-top py-2 px-3 position-fixed
+                   bottom-0 start-0 end-0 z-3 d-flex justify-content-between align-items-center shadow-lg">
+        <div class="d-flex align-items-center gap-1.5 engine-footer-modes-wrapper">
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary btn-toggle-create-mode"
+                    id="btn-popup-toggle-create-mode"
+                    data-mode="tabs"
+                    title="{{ 'more_options'|trans('action')|default('More options') }}"
+                    aria-label="{{ 'more_options'|trans('action')|default('More options') }}">
+                <i class="bi bi-sliders2 fs-4" aria-hidden="true"></i>
+            </button>
+
+            <div class="vr my-1 opacity-25 engine-footer-divider d-none d-lg-block"></div>
+
+            {# Segmented Layout Mode Switcher: Center Modal / Right-Side Modal / 4/12 Side Panel #}
+            <div class="btn-group btn-group-sm engine-layout-mode-group d-none d-lg-inline-flex" role="group"
+                 aria-label="{{ 'presentation_mode'|trans('action')|default('Tryb prezentacji') }}">
+                <button type="button"
+                        class="btn btn-icon btn-sm btn-ghost-secondary js-btn-layout-mode js-mode-center"
+                        data-layout-mode="center"
+                        data-module="{{ module.name|e('html_attr') }}"
+                        title="{{ 'mode_modal_center'|trans('action')|default('Center') }}"
+                        aria-label="{{ 'mode_modal_center'|trans('action')|default('Center') }}">
+                    <i class="bi bi-window" aria-hidden="true"></i>
+                </button>
+                <button type="button"
+                        class="btn btn-icon btn-sm btn-ghost-secondary js-btn-layout-mode js-mode-side"
+                        data-layout-mode="side"
+                        data-module="{{ module.name|e('html_attr') }}"
+                        title="{{ 'mode_modal_right'|trans('action')|default('Right') }}"
+                        aria-label="{{ 'mode_modal_right'|trans('action')|default('Right') }}">
+                    <i class="bi bi-layout-sidebar-reverse" aria-hidden="true"></i>
+                </button>
+                <button type="button"
+                        class="btn btn-icon btn-sm btn-ghost-secondary js-btn-layout-mode js-mode-docked"
+                        data-layout-mode="docked"
+                        data-module="{{ module.name|e('html_attr') }}"
+                        title="{{ 'mode_panel_docked'|trans('action')|default('Docked') }}"
+                        aria-label="{{ 'mode_panel_docked'|trans('action')|default('Docked') }}">
+                    <i class="bi bi-layout-split" aria-hidden="true"></i>
+                </button>
+            </div>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <button type="button"
+                    class="btn btn-sm btn-outline-secondary btn-popup-close">
+                {{ 'cancel'|trans('action')|default('Cancel') }}
+            </button>
+            <button type="button"
+                    class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1.5 btn-popup-submit-bottom">
+                <i class="bi bi-check-lg" aria-hidden="true"></i>
+                <span>{{ 'save'|trans('action')|default('Save') }}</span>
+            </button>
+        </div>
+    </footer>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/record-form-widgets.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/popup/popup-create.js') }}" defer></script>
+{% endblock %}

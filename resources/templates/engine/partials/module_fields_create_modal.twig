@@ -1,0 +1,350 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/module_fields_create_modal.twig
+  @description Modal dialog for adding a new field definition to a module.
+#}
+{# Modal: Add New Module Field #}
+{% embed 'shared/components/modal.twig' with {
+    id: 'modal-module-field-create',
+    title_id: 'modal-field-create-title',
+    size: 'lg',
+    title: 'add_field'|trans('field')|default('Add new field'),
+    icon: 'bi-plus-circle',
+    blur: false,
+    form_id: 'form-modal-module-field-create',
+    save_id: 'btn-modal-save-field',
+    save_label: 'save'|trans('action')|default('Save')
+} only %}
+    {% block body %}
+        <form id="form-modal-module-field-create" novalidate>
+            {{ csrf_field()|raw }}
+            <div class="alert alert-danger d-none py-2 px-3 small" id="modal-field-create-error"></div>
+
+                    {# Row 1: Label & Field Key #}
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label for="modal-field-label" class="form-label small fw-semibold text-body">
+                                {{ 'label'|trans('field')|default('Field label') }}
+                                <span class="text-danger">*</span>
+                            </label>
+                            <input type="text" class="form-control" id="modal-field-label" name="label"
+                                   placeholder="{{ 'field_label_placeholder'|trans('app')
+                                       |default('e.g. Phone number') }}"
+                                   required>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="modal-field-key" class="form-label small fw-semibold text-body">
+                                {{ 'field_key'|trans('field')|default('System key (field_key)') }}
+                                <span class="text-danger">*</span>
+                            </label>
+                            <input type="text" class="form-control font-monospace" id="modal-field-key" name="field_key"
+                                   placeholder="{{ 'field_key_placeholder'|trans('app')|default('e.g. phone_number') }}"
+                                   required>
+                            <div class="form-text small text-secondary">
+                                {{ 'auto_generated_snake_case'|trans('app')
+                                    |default('Generated automatically from label (snake_case).') }}
+                            </div>
+                        </div>
+                    </div>
+
+                    {# Row 2: UiType & Section #}
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label for="modal-field-uitype" class="form-label small fw-semibold text-body">
+                                {{ 'uitype'|trans('field')|default('Field type (UiType)') }}
+                                <span class="text-danger">*</span>
+                            </label>
+                            <select class="form-select" id="modal-field-uitype" name="uitype_id" required>
+                                <optgroup label="{{ 'text_fields'|trans('app')|default('Text') }}">
+                                    <option value="1001" selected>{{ 'Short text (string_input)'|trans }}</option>
+                                    <option value="1002">{{ 'Long text / Note (text_area)'|trans }}</option>
+                                    <option value="1003">{{ 'Email Address (email_input)'|trans }}</option>
+                                    <option value="1006">
+                                        {{ 'phone_number_uitype'|trans('app')|default('Phone number (phone_input)') }}
+                                    </option>
+                                    <option value="1007">{{ 'URL / Website (url_input)'|trans }}</option>
+                                    <option value="1008">{{ 'Password (password_input)'|trans }}</option>
+                                    <option value="1005">
+                                        {{ 'autonumber_uitype'|trans('app')|default('Autonumber (autonumber)') }}
+                                    </option>
+                                    <option value="1004">{{ 'IP Address (ip_address)'|trans }}</option>
+                                </optgroup>
+                                <optgroup label="{{ 'numeric_and_currency'|trans('app')
+                                    |default('Numeric & currency') }}">
+                                    <option value="2001">{{ 'Integer (integer_number)'|trans }}</option>
+                                    <option value="2002">{{ 'Decimal number (decimal_number)'|trans }}</option>
+                                    <option value="2003">{{ 'Big integer (bigint_number)'|trans }}</option>
+                                    <option value="3001">{{ 'Currency Amount (currency_amount)'|trans }}</option>
+                                    <option value="9001">
+                                        {{ 'star_rating_uitype'|trans('app')|default('Star rating 1-5 (star_rating)') }}
+                                    </option>
+                                </optgroup>
+                                <optgroup label="{{ 'dates_and_time'|trans('app')|default('Dates and time') }}">
+                                    <option value="4001">
+                                        {{ 'date_picker_uitype'|trans('app')|default('Date (date_picker)') }}
+                                    </option>
+                                    <option value="4002">
+                                        {{ 'datetime_picker_uitype'|trans('app')
+                                            |default('Date & time (datetime_picker)') }}
+                                    </option>
+                                    <option value="6006">
+                                        {{ 'timezone_uitype'|trans('app')|default('Timezone (timezone)') }}
+                                    </option>
+                                </optgroup>
+                                <optgroup label="{{ 'Toggles and flags'|trans }}">
+                                    <option value="5001">{{ 'Boolean YES/NO toggle (boolean_toggle)'|trans }}</option>
+                                    <option value="5002">
+                                        {{ 'favorite_uitype'|trans('app')|default('Favorite / Star (favorite)') }}
+                                    </option>
+                                    <option value="5003">{{ 'Record pin (pin)'|trans }}</option>
+                                </optgroup>
+                                <optgroup label="{{ 'picklists_and_selects'|trans('field')
+                                    |default('Picklists and selections') }}">
+                                    <option value="6001">Single Select (single_select)</option>
+                                    <option value="7005">1:M Picklist Relation (relation_1m_picklist)</option>
+                                    <option value="6009">Tree Structure Select (tree_select)</option>
+                                </optgroup>
+                                <optgroup label="{{ 'module_relations'|trans('field')
+                                    |default('Module relations') }}">
+                                    <option value="7001">Entity Reference (entity_reference)</option>
+                                    <option value="7002">Record Autocomplete (autocomplete)</option>
+                                    <option value="7003">Module Reference (module_reference)</option>
+                                    <option value="7004">User Reference (user_reference)</option>
+                                </optgroup>
+                                <optgroup label="{{ 'visual_and_special'|trans('field')
+                                    |default('Visual and special') }}">
+                                    <option value="6005">Color Picker (color_picker)</option>
+                                    <option value="6002">Icon Picker (icon_picker)</option>
+                                    <option value="8001">Status / Badge (badge_status)</option>
+                                </optgroup>
+                                <optgroup label="{{ 'Composite and virtual'|trans }}">
+                                    <option value="1010">
+                                    {{ 'Virtual composite field (virtual_composite)'|trans }}
+                                    </option>
+                                </optgroup>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="modal-field-section" class="form-label small fw-semibold text-body">
+                                {{ 'section'|trans('field')|default('Form section') }}
+                            </label>
+                            <select class="form-select" id="modal-field-section" name="section_id">
+                                <option value="">
+                                    ({{ 'default_section'|trans('field')|default('Default section') }})
+                                </option>
+                            </select>
+                        </div>
+                    </div>
+
+                    {# Conditional Group: Virtual composite fields selector #}
+                    <div class="mb-3 d-none" id="modal-group-composite">
+                        <label for="modal-field-composite-fields" class="form-label small fw-semibold text-body">
+                            {{ 'Select component fields in the desired order:'|trans }}
+                            <span class="text-danger">*</span>
+                        </label>
+                        <select class="form-select"
+                                id="modal-field-composite-fields"
+                                name="composite_fields[]"
+                                multiple>
+                        </select>
+                        <div class="form-text small text-secondary">
+                            {{ 'Fields will be combined in the specified order into a single virtual field.'|trans }}
+                        </div>
+                        <div class="form-check form-switch mt-2">
+                            <input class="form-check-input"
+                                   type="checkbox"
+                                   id="modal-field-hide-subfields"
+                                   name="hide_subfields"
+                                   value="1"
+                                   checked>
+                            <label class="form-check-label small" for="modal-field-hide-subfields">
+                                {{ ('Hide component fields in forms and lists (accessible via this virtual '
+                                    ~ 'field)')|trans }}
+                            </label>
+                        </div>
+                    </div>
+
+                    {# Conditional Group: Picklist selector #}
+                    <div class="mb-3 d-none" id="modal-group-picklist">
+                        <label class="form-label small fw-semibold text-body d-block">
+                            {{ 'picklist'|trans('field')|default('Value picklist') }}
+                            <span class="text-danger">*</span>
+                        </label>
+                        <div
+                        class="btn-group btn-group-sm w-100 mb-2"
+                        role="group" aria-label="{{ 'Modal picklist mode'|trans }}">
+                            <input type="radio" class="btn-check" name="modal_picklist_mode"
+                                   id="modal_picklist_mode_select" value="select" autocomplete="off" checked>
+                            <label class="btn btn-outline-primary" for="modal_picklist_mode_select">
+                                <i class="bi bi-list-check me-1" aria-hidden="true"></i>
+                                {{ 'Select existing'|trans('field')|default('Select existing') }}
+                            </label>
+                            <input type="radio" class="btn-check" name="modal_picklist_mode"
+                                   id="modal_picklist_mode_create" value="create" autocomplete="off">
+                            <label class="btn btn-outline-primary" for="modal_picklist_mode_create">
+                                <i class="bi bi-plus-circle me-1" aria-hidden="true"></i>
+                                {{ 'Enter new values'|trans('field')|default('Enter new values') }}
+                            </label>
+                        </div>
+                        <div id="modal-subpanel-picklist-select">
+                            <select class="form-select" id="modal-field-picklist" name="picklist_id">
+                                <option value="">{{ 'select_picklist_from_list'|trans('field')
+                                    |default('Select picklist from list...') }}</option>
+                            </select>
+                        </div>
+                        <div id="modal-subpanel-picklist-create" class="d-none border rounded p-2 bg-body-tertiary">
+                            <div class="mb-2">
+                                <label for="modal-field-new-picklist-name"
+                                       class="form-label small fw-semibold text-body">
+                                    {{ 'name'|trans('field')|default('Name') }}
+                                </label>
+                                <input type="text" class="form-control form-control-sm"
+                                       id="modal-field-new-picklist-name" name="new_picklist_name"
+                                       placeholder="{{ 'new_picklist_placeholder'|trans('app')
+                                           |default('e.g. Statuses') }}">
+                            </div>
+                            <div>
+                                <label for="modal-field-new-picklist-values"
+                                       class="form-label small fw-semibold text-body">
+                                    {{ 'Picklist Values'|trans('field')|default('Picklist Values') }}
+                                    <span class="text-danger">*</span>
+                                </label>
+                                <textarea class="form-control form-control-sm" id="modal-field-new-picklist-values"
+                                          name="new_picklist_values" rows="3"
+                                          placeholder="{{ 'New&#10;In progress&#10;Completed'|trans }}"></textarea>
+                                <div class="form-text small text-secondary">
+                                    {{ 'Separate values with new lines or commas.'|trans }}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {# Conditional Group: Relational module selector #}
+                    <div class="mb-3 d-none" id="modal-group-relation">
+                        <label for="modal-field-rel-module" class="form-label small fw-semibold text-body">
+                            {{ 'relation_module'|trans('field')|default('Target related module') }}
+                            <span class="text-danger">*</span>
+                        </label>
+                        <select class="form-select" id="modal-field-rel-module" name="relation_module">
+                            <option value="">{{ 'Select related module...'|trans }}</option>
+                        </select>
+                    </div>
+
+                    {# Conditional Group: Placeholder & Default Value #}
+                    <div class="row g-3 mb-3" id="modal-group-text-options">
+                        <div class="col-md-6" id="modal-group-placeholder">
+                            <label for="modal-field-placeholder" class="form-label small fw-semibold text-body">
+                                {{ 'placeholder'|trans('field')|default('Placeholder text') }}
+                            </label>
+                            <input type="text" class="form-control" id="modal-field-placeholder"
+                                   name="placeholder" placeholder="{{ 'e.g. Enter value...'|trans }}">
+                        </div>
+                        <div class="col-md-6" id="modal-group-default-value">
+                            <label for="modal-field-default-value" class="form-label small fw-semibold text-body">
+                                {{ 'default_value'|trans('field')|default('Default Value') }}
+                            </label>
+                            <input type="text" class="form-control" id="modal-field-default-value"
+                                   name="default_value"
+                                   placeholder="{{ 'default_value_placeholder'|trans('app')|default('e.g. 0, none') }}">
+                        </div>
+                    </div>
+
+                    {# Collapsible Advanced Options #}
+                    <div class="accordion accordion-flush border rounded" id="modal-field-accordion">
+                        <div class="accordion-item">
+                            <h2 class="accordion-header" id="heading-advanced-opts">
+                                <button class="accordion-button collapsed py-2 px-3 small fw-semibold" type="button"
+                                        data-bs-toggle="collapse" data-bs-target="#collapse-advanced-opts"
+                                        aria-expanded="false" aria-controls="collapse-advanced-opts">
+                                    <i class="bi bi-sliders me-2 text-primary" aria-hidden="true"></i>
+                                    <span>{{ 'More field options and properties'|trans }}</span>
+                                </button>
+                            </h2>
+                            <div id="collapse-advanced-opts" class="accordion-collapse collapse"
+                                 aria-labelledby="heading-advanced-opts">
+                                <div class="accordion-body p-3 bg-body-tertiary">
+                                    <div class="row g-2 mb-3">
+                                        <div class="col-sm-6 col-md-3">
+                                            <div class="form-check form-switch">
+                                                <input class="form-check-input" type="checkbox"
+                                                       id="modal-field-is-mandatory" name="is_mandatory" value="1">
+                                                <label class="form-check-label small" for="modal-field-is-mandatory">
+                                                    {{ 'mandatory'|trans('app')|default('Mandatory') }}
+                                                </label>
+                                            </div>
+                                        </div>
+                                        <div class="col-sm-6 col-md-3">
+                                            <div class="form-check form-switch">
+                                                <input class="form-check-input" type="checkbox"
+                                                       id="modal-field-is-unique" name="is_unique" value="1">
+                                                <label class="form-check-label small" for="modal-field-is-unique">
+                                                    {{ 'unique'|trans('app')|default('Unique') }}
+                                                </label>
+                                            </div>
+                                        </div>
+                                        <div class="col-sm-6 col-md-3">
+                                            <div class="form-check form-switch">
+                                                <input class="form-check-input" type="checkbox" value="1"
+                                                       id="modal-field-is-quick-create" name="is_quick_create">
+                                                <label class="form-check-label small" for="modal-field-is-quick-create">
+                                                    {{ 'quick_create'|trans('app')|default('Quick create') }}
+                                                </label>
+                                            </div>
+                                        </div>
+                                        <div class="col-sm-6 col-md-3">
+                                            <div class="form-check form-switch">
+                                                <input class="form-check-input" type="checkbox"
+                                                       id="modal-field-is-global-search" name="is_global_search"
+                                                       value="1">
+                                                <label class="form-check-label small"
+                                                       for="modal-field-is-global-search">
+                                                    {{ 'Global search'|trans }}
+                                                </label>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {# Hidden in Views Checkboxes #}
+                                    <div class="border-top pt-2">
+                                        <label class="form-label small fw-semibold text-secondary d-block mb-1">
+                                            {{ 'Hide field in selected views (hidden_views):'|trans }}
+                                        </label>
+                                        <div class="d-flex flex-wrap gap-3">
+                                            <div class="form-check form-check-inline">
+                                                <input class="form-check-input" type="checkbox" id="modal-hide-create"
+                                                       name="hidden_views[]" value="create">
+                                                <label class="form-check-label small" for="modal-hide-create">
+                                                    {{ 'create'|trans('app')|default('Create') }}
+                                                </label>
+                                            </div>
+                                            <div class="form-check form-check-inline">
+                                                <input class="form-check-input" type="checkbox" id="modal-hide-edit"
+                                                       name="hidden_views[]" value="edit">
+                                                <label class="form-check-label small" for="modal-hide-edit">
+                                                    {{ 'edit'|trans('app')|default('Edit') }}
+                                                </label>
+                                            </div>
+                                            <div class="form-check form-check-inline">
+                                                <input class="form-check-input" type="checkbox" id="modal-hide-detail"
+                                                       name="hidden_views[]" value="detail">
+                                                <label class="form-check-label small" for="modal-hide-detail">
+                                                    {{ 'View'|trans }}
+                                                </label>
+                                            </div>
+                                            <div class="form-check form-check-inline">
+                                                <input class="form-check-input" type="checkbox" id="modal-hide-list"
+                                                       name="hidden_views[]" value="list">
+                                                <label class="form-check-label small" for="modal-hide-list">
+                                                    {{ 'list'|trans('app')|default('List') }}
+                                                </label>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+        </form>
+    {% endblock %}
+{% endembed %}

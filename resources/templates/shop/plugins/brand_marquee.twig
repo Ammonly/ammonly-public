@@ -1,0 +1,64 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/plugins/brand_marquee.twig
+  @description Brand & Manufacturer Logo Marquee widget consuming storefront suppliers (`default`|`grid`|`compact`).
+  @var string variant Display variant (`default`|`grid`|`compact`).
+  @var string eyebrow Optional eyebrow label.
+  @var string title Section heading.
+  @var list<array{name: string, slug: string, logo_url: string}> brands Normalized brand items.
+  @var int total_count Total available brands count.
+  @var string shop_base Storefront base path.
+#}
+{% import 'shop/macros/ui.twig' as ui %}
+{% set base = shop_base|default('/shop') %}
+{% set var_cls = variant|default('default') %}
+
+<section class="shop-brand-marquee shop-brand-marquee--{{ var_cls|e('html_attr') }}">
+    {% if title|default('') != '' %}
+        {{ ui.section_head({
+            'eyebrow': eyebrow|default(''),
+            'title': title,
+            'level': 3,
+            'action_label': ('brand_marquee_all'|trans('shop')|default('All brands'))
+                ~ ' (' ~ total_count|default(brands|length) ~ ')',
+            'action_href': base ~ '/suppliers'
+        }) }}
+    {% endif %}
+
+    {% if var_cls == 'grid' %}
+        <div class="shop-brand-marquee__grid">
+            {% for brand in brands %}
+                <a href="{{ (base ~ '/supplier/' ~ (brand.slug|e('url')))|e('html_attr') }}"
+                   class="shop-card shop-brand-tile text-decoration-none">
+                    {% if brand.logo_url != '' %}
+                        <img src="{{ brand.logo_url|e('html_attr') }}"
+                             alt="{{ brand.name|e('html_attr') }}"
+                             width="140" height="48"
+                             loading="lazy" decoding="async"
+                             class="shop-brand-tile__logo">
+                    {% else %}
+                        <span class="shop-brand-tile__name">{{ brand.name }}</span>
+                    {% endif %}
+                </a>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="shop-brand-marquee__scroller" role="list">
+            {% for brand in brands %}
+                <a href="{{ (base ~ '/supplier/' ~ (brand.slug|e('url')))|e('html_attr') }}"
+                   class="shop-card shop-brand-tile text-decoration-none"
+                   role="listitem">
+                    {% if brand.logo_url != '' %}
+                        <img src="{{ brand.logo_url|e('html_attr') }}"
+                             alt="{{ brand.name|e('html_attr') }}"
+                             width="140" height="48"
+                             loading="lazy" decoding="async"
+                             class="shop-brand-tile__logo">
+                    {% else %}
+                        <span class="shop-brand-tile__name">{{ brand.name }}</span>
+                    {% endif %}
+                </a>
+            {% endfor %}
+        </div>
+    {% endif %}
+</section>

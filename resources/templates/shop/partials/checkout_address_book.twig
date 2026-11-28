@@ -1,0 +1,40 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/checkout_address_book.twig
+  @description Saved Address Book quick-fill cards for returning customers during Checkout Step 1.
+#}
+{% if customer_addresses|default([]) is not empty %}
+    <div class="mb-3">
+        <div class="extra-small fw-bold text-uppercase shop-text-muted mb-2">
+            {{- 'saved_addresses_heading'|trans('shop')|default('Saved Address Book:') -}}
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            {% for addr in customer_addresses %}
+                <button type="button"
+                        class="shop-btn shop-btn--secondary shop-btn--sm text-start shop-address-pick-card"
+                        data-address-card="1"
+                        data-addr-first-name="{{ addr.first_name|default('')|e('html_attr') }}"
+                        data-addr-last-name="{{ addr.last_name|default('')|e('html_attr') }}"
+                        data-addr-street="{{ addr.street|e('html_attr') }}"
+                        data-addr-building="{{ addr.building_number|default('')|e('html_attr') }}"
+                        data-addr-apartment="{{ addr.apartment_number|default('')|e('html_attr') }}"
+                        data-addr-postal="{{ addr.postal_code|e('html_attr') }}"
+                        data-addr-city="{{ addr.city|e('html_attr') }}"
+                        data-addr-phone="{{ addr.phone|default('')|e('html_attr') }}"
+                        data-addr-country="{{ addr.country_code|default('PL')|e('html_attr') }}"
+                        data-addr-company="{{ addr.company_name|default('')|e('html_attr') }}"
+                        data-addr-vat="{{ addr.vat_id|default('')|e('html_attr') }}"
+                        data-addr-locker="{{ addr.paczkomat_code|default('')|e('html_attr') }}">
+                    <span>
+                        <strong class="d-block">{{ addr.label|e('html') }}</strong>
+                        <span class="extra-small shop-text-muted">
+                            {{- addr.street|e('html') }}
+                            {{ addr.building_number|default('')|e('html') }},
+                            {{ addr.city|e('html') -}}
+                        </span>
+                    </span>
+                </button>
+            {% endfor %}
+        </div>
+    </div>
+{% endif %}

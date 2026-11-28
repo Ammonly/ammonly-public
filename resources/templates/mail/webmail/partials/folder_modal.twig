@@ -1,0 +1,148 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/folder_modal.twig
+  @description Dynamic modal dialog for folder management (create, subfolder, nest, rename).
+#}
+<div class="modal fade show d-block"
+     id="webmail-folder-modal"
+     tabindex="-1"
+     aria-modal="true"
+     aria-labelledby="webmail-folder-modal-title">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="webmail-folder-modal-title">
+                    {% if mode == 'create' %}
+                        <i class="bi bi-folder-plus text-primary me-2" aria-hidden="true"></i>{{ 'New folder'|trans }}
+                    {% elseif mode == 'subfolder' %}
+                        <i class="bi bi-folder-symlink text-primary me-2" aria-hidden="true"></i>
+                        {{ 'New subfolder'|trans }}
+                    {% elseif mode == 'nest' %}
+                        <i class="bi bi-arrows-move text-primary me-2" aria-hidden="true"></i>
+                        {{ 'Change parent folder'|trans }}
+                    {% elseif mode == 'rename' %}
+                        <i class="bi bi-pencil text-primary me-2" aria-hidden="true"></i>{{ 'Rename folder'|trans }}
+                    {% endif %}
+                </h5>
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="{{ 'Close'|trans }}"
+                        data-action="close-folder-modal"></button>
+            </div>
+
+            {% if mode == 'create' or mode == 'subfolder' %}
+                <form method="post" hx-post="{{ base_path|default('') }}/htmx/mail/folder/create"
+                      hx-target="#webmail-folders-tree"
+                      hx-swap="outerHTML">
+                    {{ csrf_field() }}
+                    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                    <input type="hidden" name="mailbox_id" value="{{ mailbox_id }}">
+
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label required" for="folder-name-input">{{ 'Folder name'|trans }}</label>
+                            <input type="text"
+                                   id="folder-name-input"
+                                   name="name"
+                                   class="form-control"
+                                   placeholder="{{ 'e.g. Projects'|trans }}"
+                                   required
+                                   autofocus>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="folder-parent-select">{{ 'Parent folder'|trans }}</label>
+                            <select id="folder-parent-select" name="parent" class="form-select">
+                                <option value="">{{ '(Root directory)'|trans }}</option>
+                                {% for f in folders %}
+                                    <option value="{{ f.path|e('html_attr') }}"
+                                            {{ (mode == 'subfolder' and folder_path == f.path) ? 'selected' : '' }}>
+                                        {{ f.displayName|default(f.name)|e('html') }} ({{ f.path|e('html') }})
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button"
+                                class="btn btn-ghost-secondary"
+                                data-bs-dismiss="modal"
+                                data-action="close-folder-modal">{{ 'Cancel'|trans }}</button>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-check-lg me-1" aria-hidden="true"></i>{{ 'Create folder'|trans }}
+                        </button>
+                    </div>
+                </form>
+            {% elseif mode == 'nest' %}
+                <form method="post" hx-post="{{ base_path|default('') }}/htmx/mail/folder/nest"
+                      hx-target="#webmail-folders-tree"
+                      hx-swap="outerHTML">
+                    {{ csrf_field() }}
+                    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                    <input type="hidden" name="mailbox_id" value="{{ mailbox_id }}">
+                    <input type="hidden" name="folder_path" value="{{ folder_path }}">
+
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <span class="form-label">{{ 'Folder to move'|trans }}</span>
+                            <div class="form-control-plaintext fw-semibold">{{ folder_path }}</div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="nest-parent-select">{{ 'New parent folder'|trans }}</label>
+                            <select id="nest-parent-select" name="new_parent" class="form-select">
+                                <option value="">{{ '(Move to root directory)'|trans }}</option>
+                                {% for f in folders %}
+                                    {% if f.path != folder_path and not f.path starts with (folder_path ~ '/') %}
+                                        <option value="{{ f.path|e('html_attr') }}">{{ f.path|e('html') }}</option>
+                                    {% endif %}
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button"
+                                class="btn btn-ghost-secondary"
+                                data-bs-dismiss="modal"
+                                data-action="close-folder-modal">{{ 'Cancel'|trans }}</button>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-arrows-move me-1" aria-hidden="true"></i>{{ 'Save nesting'|trans }}
+                        </button>
+                    </div>
+                </form>
+            {% elseif mode == 'rename' %}
+                <form method="post" hx-post="{{ base_path|default('') }}/htmx/mail/folder/rename"
+                      hx-target="#webmail-folders-tree"
+                      hx-swap="outerHTML">
+                    {{ csrf_field() }}
+                    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                    <input type="hidden" name="mailbox_id" value="{{ mailbox_id }}">
+                    <input type="hidden" name="old_path" value="{{ folder_path }}">
+
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label" for="rename-input">{{ 'New folder name'|trans }}</label>
+                            <input type="text"
+                                   id="rename-input"
+                                   name="new_name"
+                                   class="form-control"
+                                   value="{{ folder_path|split('/')|last|e('html_attr') }}"
+                                   required
+                                   autofocus>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button"
+                                class="btn btn-ghost-secondary"
+                                data-bs-dismiss="modal"
+                                data-action="close-folder-modal">{{ 'Cancel'|trans }}</button>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-check-lg me-1" aria-hidden="true"></i>{{ 'Rename'|trans }}
+                        </button>
+                    </div>
+                </form>
+            {% endif %}
+        </div>
+    </div>
+</div>
+<div class="modal-backdrop fade show"></div>

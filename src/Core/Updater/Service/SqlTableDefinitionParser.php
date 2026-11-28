@@ -1,0 +1,355 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\Updater\Service;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+/**
+ * Parses canonical CREATE TABLE and CREATE TABLE ... LIKE statements from base SQL DDL files.
+ *
+ * @phpstan-type ParsedColumn array{name: string, raw_definition: string, normalized_type: string, nullable: bool}
+ * @phpstan-type ParsedIndex array{name: string, unique: bool, columns: list<string>, add_sql: string}
+ * @phpstan-type ParsedTable array{
+ *     table_name: string,
+ *     create_sql: string,
+ *     columns: array<string, ParsedColumn>,
+ *     indexes: array<string, ParsedIndex>
+ * }
+ * @package App\Core\Updater\Service
+ */
+final class SqlTableDefinitionParser
+{
+    private const array TIER_PREFIXES = ['p_', 'h_', 'c_', 's_'];
+    private const string PREFIX_PLACEHOLDER = '{prefix}';
+
+    public function __construct(
+        private readonly SqlQuoteScanner $scanner = new SqlQuoteScanner()
+    ) {
+    }
+
+    /**
+     * Parses all table definitions from an ordered list of SQL files.
+     *
+     * @param list<string> $sqlFilePaths Absolute paths to SQL schema files.
+     * @return array<string, ParsedTable>
+     */
+    public function parseFiles(array $sqlFilePaths): array
+    {
+        $allStatements = [];
+        foreach ($sqlFilePaths as $filePath) {
+            if (is_file($filePath) && is_readable($filePath)) {
+                $cleaned = $this->scanner->stripComments((string) file_get_contents($filePath));
+                array_push($allStatements, ...$this->scanner->splitTopLevel($cleaned, ';'));
+            }
+        }
+
+        return $this->parseStatements($allStatements, []);
+    }
+
+    /**
+     * Parses a raw SQL string and merges discovered table definitions into the given map.
+     *
+     * @param string $sql Raw SQL content.
+     * @param array<string, ParsedTable> $tables Existing parsed table map.
+     * @return array<string, ParsedTable>
+     */
+    public function parseSql(string $sql, array $tables = []): array
+    {
+        $cleaned = $this->scanner->stripComments($sql);
+
+        return $this->parseStatements($this->scanner->splitTopLevel($cleaned, ';'), $tables);
+    }
+
+    /**
+     * Normalizes a SQL column data type string for cross-version MySQL 8, MariaDB, and SQLite comparison.
+     */
+    public function normalizeColumnType(string $rawType): string
+    {
+        $normalized = $this->scanner->normalizeTypeOutsideQuotes(trim($rawType));
+        $isUnsigned = false;
+        $withoutModifiers = (string) preg_replace_callback(
+            "/'(?:\\\\.|''|[^'])*'|\"(?:\\\\.|\"\"|[^\"])*\"|\b(UNSIGNED|ZEROFILL)\b/",
+            static function (array $m) use (&$isUnsigned): string {
+                if (isset($m[1])) {
+                    if ($m[1] === 'UNSIGNED') {
+                        $isUnsigned = true;
+                    }
+                    return '';
+                }
+                return $m[0];
+            },
+            $normalized
+        );
+
+        $baseType = $this->scanner->normalizeTypeOutsideQuotes(trim($withoutModifiers));
+        $normalizedBase = (string) preg_replace(
+            '/^(TINYINT|SMALLINT|MEDIUMINT|INT|INTEGER|BIGINT)\(\d+\)$/',
+            '$1',
+            $baseType
+        );
+        if ($normalizedBase === 'INTEGER') {
+            $normalizedBase = 'INT';
+        }
+
+        return $isUnsigned ? $normalizedBase . ' UNSIGNED' : $normalizedBase;
+    }
+
+    /**
+     * @param list<string> $statements
+     * @param array<string, ParsedTable> $tables
+     * @return array<string, ParsedTable>
+     */
+    private function parseStatements(array $statements, array $tables): array
+    {
+        foreach ($statements as $stmt) {
+            $tables = $this->parseFullCreateStatement($stmt, $tables);
+        }
+        foreach ($statements as $stmt) {
+            $tables = $this->parseLikeCreateStatement($stmt, $tables);
+        }
+
+        return $tables;
+    }
+
+    /**
+     * @param array<string, ParsedTable> $tables
+     * @return array<string, ParsedTable>
+     */
+    private function parseFullCreateStatement(string $stmt, array $tables): array
+    {
+        if (!preg_match('/^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?`?([\w{}]+)`?\s*\(/is', $stmt, $m)) {
+            return $tables;
+        }
+
+        $rawTableName = $m[1];
+        $body = $this->scanner->extractParenthesizedBody($stmt, strlen($m[0]) - 1);
+        if ($body === null) {
+            return $tables;
+        }
+
+        $createSql = rtrim(trim($stmt), ';') . ';';
+        if (!preg_match('/^CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS/i', $createSql)) {
+            $createSql = (string) preg_replace('/^CREATE\s+TABLE\s+/i', 'CREATE TABLE IF NOT EXISTS ', $createSql, 1);
+        }
+
+        $prefixes = str_contains($rawTableName, self::PREFIX_PLACEHOLDER) ? self::TIER_PREFIXES : [''];
+        foreach ($prefixes as $prefix) {
+            $tableName = $prefix !== '' ? str_replace(self::PREFIX_PLACEHOLDER, $prefix, $rawTableName) : $rawTableName;
+            $tableBody = $prefix !== '' ? str_replace(self::PREFIX_PLACEHOLDER, $prefix, $body) : $body;
+            $tableCreateSql = $prefix !== '' ? str_replace(self::PREFIX_PLACEHOLDER, $prefix, $createSql) : $createSql;
+            $parsedBody = $this->parseTableBody($tableName, $tableBody);
+            $tables[$tableName] = [
+                'table_name' => $tableName,
+                'create_sql' => $tableCreateSql,
+                'columns' => $parsedBody['columns'],
+                'indexes' => $parsedBody['indexes'],
+            ];
+        }
+
+        return $tables;
+    }
+
+    /**
+     * @param array<string, ParsedTable> $tables
+     * @return array<string, ParsedTable>
+     */
+    private function parseLikeCreateStatement(string $stmt, array $tables): array
+    {
+        $pattern = '/^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?`?(\w+)`?\s+LIKE\s+`?(\w+)`?\s*$/is';
+        if (!preg_match($pattern, trim($stmt), $m)) {
+            return $tables;
+        }
+
+        [$targetTable, $sourceTable] = [$m[1], $m[2]];
+        if (!isset($tables[$sourceTable])) {
+            return $tables;
+        }
+
+        $src = $tables[$sourceTable];
+        $clonedIndexes = [];
+        foreach ($src['indexes'] as $idxName => $idxData) {
+            $idxData['add_sql'] = str_replace(
+                '`' . $sourceTable . '`',
+                '`' . $targetTable . '`',
+                $idxData['add_sql']
+            );
+            $clonedIndexes[$idxName] = $idxData;
+        }
+
+        $tables[$targetTable] = [
+            'table_name' => $targetTable,
+            'create_sql' => sprintf('CREATE TABLE IF NOT EXISTS `%s` LIKE `%s`;', $targetTable, $sourceTable),
+            'columns' => $src['columns'],
+            'indexes' => $clonedIndexes,
+        ];
+
+        return $tables;
+    }
+
+    /**
+     * @return array{columns: array<string, ParsedColumn>, indexes: array<string, ParsedIndex>}
+     */
+    private function parseTableBody(string $tableName, string $body): array
+    {
+        $columns = [];
+        $indexes = [];
+
+        foreach ($this->scanner->splitTopLevel($body, ',') as $item) {
+            $trimmed = trim($item);
+            if ($trimmed === '') {
+                continue;
+            }
+
+            $indexDef = $this->tryParseIndexDefinition($tableName, $trimmed);
+            if ($indexDef !== null) {
+                if ($indexDef['name'] !== '') {
+                    $indexes[$indexDef['name']] = $indexDef;
+                }
+                continue;
+            }
+
+            if ($this->isConstraintOrSpecialKey($trimmed)) {
+                continue;
+            }
+
+            $columnDef = $this->tryParseColumnDefinition($trimmed);
+            if ($columnDef !== null) {
+                $columns[$columnDef['name']] = $columnDef;
+            }
+        }
+
+        return ['columns' => $columns, 'indexes' => $indexes];
+    }
+
+    private function isConstraintOrSpecialKey(string $line): bool
+    {
+        $specialKeyPattern = '/^(PRIMARY\s+KEY|CONSTRAINT\b|FOREIGN\s+KEY|CHECK\s*\('
+            . '|FULLTEXT\b|SPATIAL\b|VECTOR\s+(?:INDEX|KEY)\b|PERIOD\s+FOR\b)/i';
+
+        return preg_match($specialKeyPattern, $line) === 1;
+    }
+
+    /**
+     * @return ParsedIndex|null
+     */
+    private function tryParseIndexDefinition(string $tableName, string $line): ?array
+    {
+        $header = str_starts_with($line, '`') ? null : $this->matchIndexHeader($line);
+        if ($header === null) {
+            return null;
+        }
+
+        [$isUnique, $explicitName, $rawColList] = $header;
+        $cols = $rawColList !== null ? $this->parseIndexColumnNames($rawColList) : [];
+        if ($cols === []) {
+            return ['name' => '', 'unique' => $isUnique, 'columns' => [], 'add_sql' => ''];
+        }
+
+        $indexName = $explicitName !== '' ? $explicitName : $cols[0];
+        $quotedCols = implode(', ', array_map(static fn (string $c): string => '`' . $c . '`', $cols));
+        $keyword = $isUnique ? 'ADD UNIQUE INDEX' : 'ADD INDEX';
+
+        return [
+            'name' => $indexName,
+            'unique' => $isUnique,
+            'columns' => $cols,
+            'add_sql' => sprintf('ALTER TABLE `%s` %s `%s` (%s);', $tableName, $keyword, $indexName, $quotedCols),
+        ];
+    }
+
+    /** @return array{0: bool, 1: string, 2: ?string}|null */
+    private function matchIndexHeader(string $line): ?array
+    {
+        $constraintName = '';
+        $offset = 0;
+        if (preg_match('/^CONSTRAINT\s+`?(\w+)`?\s+/is', $line, $cm) === 1) {
+            $constraintName = $cm[1];
+            $offset = strlen($cm[0]);
+        }
+
+        $rest = substr($line, $offset);
+        if (preg_match('/^UNIQUE(?:\s+(?:KEY|INDEX))?(?:\s+`?(\w+)`?)?\s*\(/is', $rest, $m, PREG_UNMATCHED_AS_NULL)) {
+            $openParenPos = $offset + strlen($m[0]) - 1;
+            return [true, $m[1] ?? $constraintName, $this->scanner->extractParenthesizedBody($line, $openParenPos)];
+        }
+
+        $normalPattern = '/^(?:KEY|INDEX)(?:\s+`?(\w+)`?)?\s*\(/is';
+        if ($offset === 0 && preg_match($normalPattern, $line, $m, PREG_UNMATCHED_AS_NULL)) {
+            return [false, $m[1] ?? '', $this->scanner->extractParenthesizedBody($line, strlen($m[0]) - 1)];
+        }
+
+        return null;
+    }
+
+    /** @return list<string> */
+    private function parseIndexColumnNames(string $rawColList): array
+    {
+        $cols = [];
+        foreach (explode(',', $rawColList) as $rawCol) {
+            $colToken = trim((string) preg_replace('/\b(ASC|DESC)\b/i', '', $rawCol));
+            $colToken = trim((string) preg_replace('/\(\d+\)$/', '', $colToken), " \t\n\r\0\x0B`");
+            if ($colToken !== '') {
+                $cols[] = $colToken;
+            }
+        }
+
+        return $cols;
+    }
+
+    /**
+     * @return ParsedColumn|null
+     */
+    private function tryParseColumnDefinition(string $line): ?array
+    {
+        $isQuotedIdent = str_starts_with($line, '`');
+        $pattern = $isQuotedIdent ? '/^`(\w+)`\s+(.+)$/s' : '/^(\w+)\s+(.+)$/s';
+        if (!preg_match($pattern, $line, $m)) {
+            return null;
+        }
+
+        $colName = $m[1];
+        if (!$isQuotedIdent && in_array(strtoupper($colName), ['UNIQUE', 'INDEX', 'KEY'], true)) {
+            return null;
+        }
+
+        $rawDef = $this->scanner->collapseWhitespaceOutsideQuotes(trim($m[2]));
+        $unquotedDef = (string) preg_replace("/'(?:\\\\.|''|[^'])*'|\"(?:\\\\.|\"\"|[^\"])*\"/", "''", $rawDef);
+        $nullable = preg_match('/\bNOT\s+NULL\b/i', $unquotedDef) !== 1;
+        $typeToken = $this->extractLeadingDataType($rawDef);
+
+        return [
+            'name' => $colName,
+            'raw_definition' => $rawDef,
+            'normalized_type' => $this->normalizeColumnType($typeToken),
+            'nullable' => $nullable,
+        ];
+    }
+
+    private function extractLeadingDataType(string $rawDef): string
+    {
+        if (!preg_match('/^(\w+)/', $rawDef, $m)) {
+            return $rawDef;
+        }
+
+        $pos = strlen($m[1]);
+        $afterWord = ltrim(substr($rawDef, $pos));
+        if ($afterWord !== '' && $afterWord[0] === '(') {
+            $openPos = strlen($rawDef) - strlen($afterWord);
+            $inner = $this->scanner->extractParenthesizedBody($rawDef, $openPos);
+            if ($inner !== null) {
+                $pos = $openPos + strlen($inner) + 2;
+            }
+        }
+
+        $tail = substr($rawDef, $pos);
+        if (preg_match('/^(\s+(?:UNSIGNED|ZEROFILL))+/i', $tail, $modMatch)) {
+            $pos += strlen($modMatch[0]);
+        }
+
+        return trim(substr($rawDef, 0, $pos));
+    }
+}

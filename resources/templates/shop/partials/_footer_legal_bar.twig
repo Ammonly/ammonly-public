@@ -1,0 +1,100 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/_footer_legal_bar.twig
+  @description Statutory EU/Omnibus/GDPR legal footer strip, TLS payment badges, withdrawal link & cookie settings.
+#}
+{% set sf_cfg = storefront_config|default({}) %}
+{% set brand_label = sf_cfg.display_company_name|default(app_name|default('Ammonly Store')) %}
+<div class="border-top mt-4 pt-3 d-flex flex-wrap justify-content-between align-items-center gap-3 small">
+    <div>
+        <span>
+            &copy; {{ 'now'|date('Y') }} {{ brand_label|trim('.')|e('html') }}.
+            {{ 'all_rights_reserved'|trans('shop')|default('All rights reserved.') }}
+        </span>
+    </div>
+
+    {% set foot_payment_badges = payment_methods|default(sf_cfg.payment_methods|default([])) %}
+    <div class="d-flex flex-wrap align-items-center gap-2 extra-small">
+        <span class="shop-hud-chip">
+            <i class="bi bi-shield-lock-fill text-success me-1" aria-hidden="true"></i>TLS 1.3
+        </span>
+        {% for pm in foot_payment_badges %}
+            {% set pm_label = pm is iterable ? (pm.label|default(pm.name|default(''))) : pm %}
+            {% if pm_label != '' %}
+                <span class="shop-hud-chip">{{ pm_label|e('html') }}</span>
+            {% endif %}
+        {% endfor %}
+    </div>
+
+    {% set legal_links = storefront_footer_legal|default(footer_flat_links|default([])) %}
+    <div class="d-flex flex-wrap align-items-center gap-3">
+        {% for foot_item in legal_links %}
+            {% set flat_raw = foot_item.label|default(foot_item.name|default('')) %}
+            {% set flat_label = foot_item.language_code|default('*') == '*'
+                ? (flat_raw|trans('shop')|default(flat_raw))
+                : flat_raw %}
+            {% set flat_href = foot_item.route_url|default(foot_item.url|default('')) %}
+            {% if flat_href != '' %}
+                {% set safe_flat_href = flat_href|safe_storefront_url('/shop') %}
+                <a href="{{ safe_flat_href|e('html_attr') }}" class="shop-footer-link">{{ flat_label|e('html') }}</a>
+            {% endif %}
+        {% endfor %}
+        {% set f_is_b2b_buyer = (corporate_status is defined and corporate_status.company_id|default(0) > 0)
+            or (customer is defined and customer and customer.vatId|default('') != '') %}
+        {% set f_withdraw_raw = sf_cfg.withdrawal_url|default('') %}
+        {% if not f_is_b2b_buyer and f_withdraw_raw != '' %}
+            {% set f_withdraw_url = f_withdraw_raw|safe_storefront_url('/shop/withdrawal') %}
+            <a href="{{ f_withdraw_url|e('html_attr') }}" class="shop-footer-link small fw-semibold"
+               data-shop-withdrawal-link="1">
+                <i class="bi bi-arrow-return-left me-1" aria-hidden="true"></i>
+                <span>{{- 'footer_withdraw_contract'|trans('shop')|default('Withdraw from contract here') -}}</span>
+            </a>
+        {% endif %}
+        {% set f_a11y_raw = sf_cfg.accessibility_url|default('') %}
+        {% if f_a11y_raw != '' %}
+            {% set f_a11y_url = f_a11y_raw|safe_storefront_url('/shop/accessibility-statement') %}
+            <a href="{{ f_a11y_url|e('html_attr') }}" class="shop-footer-link small">
+                <i class="bi bi-universal-access-circle me-1" aria-hidden="true"></i>
+                <span>{{- 'footer_accessibility_statement'|trans('shop')|default('Accessibility statement') -}}</span>
+            </a>
+        {% endif %}
+        {% set f_unsub_raw = sf_cfg.newsletter_unsubscribe_url|default('') %}
+        {% if f_unsub_raw != '' %}
+            {% set f_unsub_url = f_unsub_raw|safe_storefront_url('/shop/newsletter/unsubscribe') %}
+            {% set unsub_lbl = 'footer_newsletter_unsubscribe'|trans('shop')|default('Unsubscribe from newsletter') %}
+            <a href="{{ f_unsub_url|e('html_attr') }}" class="shop-footer-link small">
+                <i class="bi bi-envelope-x me-1" aria-hidden="true"></i>
+                <span>{{- unsub_lbl -}}</span>
+            </a>
+        {% endif %}
+        {% set f_priv_ctx = shop_privacy|default({}) %}
+        {% set f_priv_ep = f_priv_ctx.endpoints|default({}) %}
+        {% set f_is_cust = (f_priv_ctx.actor_type|default(customer ? 'customer' : 'guest')) == 'customer' %}
+        {% set f_priv_prefix = f_is_cust ? '/shop/account/privacy' : '/shop/guest/privacy' %}
+        {% set f_manage_raw = f_priv_ep.page_url|default('') %}
+        {% set f_modal_raw = f_priv_ep.modal_url|default('') %}
+        {% if f_manage_raw != '' %}
+            {% set f_manage_url = f_manage_raw|safe_storefront_url(f_priv_prefix) %}
+            <a href="{{ f_manage_url|e('html_attr') }}" class="shop-footer-link small">
+                <i class="bi bi-shield-lock me-1" aria-hidden="true"></i>
+                <span>
+                    {{- f_is_cust
+                        ? 'footer_privacy_customer'|trans('shop')|default('My Privacy Data')
+                        : 'footer_privacy_guest'|trans('shop')|default('Guest Privacy Data') -}}
+                </span>
+            </a>
+        {% endif %}
+        {% if f_modal_raw != '' or sf_cfg.cookie_banner_enabled|default(false) %}
+            {% set eff_modal_url = (f_modal_raw != '' ? f_modal_raw : (f_priv_prefix ~ '/modal'))
+                |safe_storefront_url(f_priv_prefix ~ '/modal') %}
+            <button type="button"
+                    class="btn btn-link btn-sm p-0 shop-footer-link text-decoration-none small"
+                    data-shop-cookie-open="1"
+                    data-shop-privacy-modal="{{ eff_modal_url|e('html_attr') }}">
+                <i class="bi bi-sliders me-1" aria-hidden="true"></i>
+                <span>{{ 'cookie_settings_btn'|trans('shop')|default('Cookie settings') }}</span>
+            </button>
+        {% endif %}
+    </div>
+</div>
+{{ render_position('footer-bottom', 'shop', pos_ctx|default({})) }}

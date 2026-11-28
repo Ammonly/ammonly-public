@@ -1,0 +1,113 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/pdf/return_statement.twig
+  @description Printable A4 PDF consumer contract withdrawal statement.
+#}
+<!DOCTYPE html>
+<html lang="{{ current_locale|default('pl')|e('html_attr') }}">
+<head>
+    <meta charset="utf-8">
+    <title>
+        {{- 'pdf_return_statement_title'|trans('shop')|default('Statement of Withdrawal from Contract') -}}
+        {{ ' - ' ~ return_data.return_number }}
+    </title>
+</head>
+<body>
+    <div class="header">
+        <div>
+            <strong>{{ app_name|default('Ammonly Store')|e('html') }}</strong><br>
+            <span class="dept-sub">
+                {{ 'pdf_returns_dept'|trans('shop')|default('After-Sales Service & Returns Department') }}
+            </span>
+        </div>
+        <div class="company-info">
+            {{ 'pdf_generated_at'|trans('shop')|default('Recorded at:') }}
+            {{ return_data.confirmed_at|default(return_data.created_at|default("now"))|date("Y-m-d H:i") }}<br>
+            {{ 'pdf_return_doc_label'|trans('shop')|default('Return document:') }}
+            <strong>{{ return_data.return_number|e('html') }}</strong>
+        </div>
+    </div>
+
+    <div class="doc-title">
+        {{ 'pdf_return_statement_title'|trans('shop')|default('Statement of Withdrawal from Contract') }}
+    </div>
+    <div class="doc-subtitle">
+        {{ 'pdf_return_statement_sub'|trans('shop')
+            |default('concluded at a distance (pursuant to the Consumer Rights Act)') }}
+    </div>
+
+    <div class="section-box">
+        <div class="section-title">
+            {{ 'pdf_consumer_details'|trans('shop')|default('Consumer (Returner) Details') }}
+        </div>
+        <strong>{{ 'auth_first_name'|trans('shop')|default('First name') }}:</strong>
+        {{ return_data.first_name|default('-')|e('html') }} {{ return_data.last_name|default('')|e('html') }}<br>
+        <strong>{{ 'email_label'|trans('shop')|default('Email address:') }}</strong>
+        {{ return_data.email|default('-')|e('html') }}<br>
+        <strong>{{ 'pdf_related_order'|trans('shop')|default('Related order number:') }}</strong>
+        {{ return_data.order_number|e('html') }}
+        ({{ return_data.order_date|default('-')|e('html') }})
+    </div>
+
+    <p class="declaration-text">
+        {{ 'pdf_withdrawal_declaration'|trans('shop')|default(
+            'I hereby declare that I withdraw from the distance sales contract for the following items:'
+        ) }}
+    </p>
+
+    {% set ret_curr = return_data.currency|default(base_currency|default('')) %}
+    <table>
+        <thead>
+            <tr>
+                <th class="text-center">{{ 'pdf_lp_col'|trans('shop')|default('No.') }}</th>
+                <th>{{ 'pdf_returned_item_col'|trans('shop')|default('Returned Item Name') }}</th>
+                <th>{{ 'sku_prefix'|trans('shop')|default('SKU') }}</th>
+                <th class="text-center">{{ 'th_quantity'|trans('shop')|default('Qty') }}</th>
+                <th class="text-end">{{ 'th_unit_gross'|trans('shop')|default('Gross Price') }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in return_data.items %}
+                {% set iName = item.product_name|default(item.item_name|default('')) %}
+                {% set iPrice = item.unit_price_gross|default(item.item_price_gross|default(0)) %}
+                <tr>
+                    <td class="text-center">{{ loop.index }}</td>
+                    <td><strong>{{ iName|e('html') }}</strong></td>
+                    <td>{{ item.sku|default('-')|e('html') }}</td>
+                    <td class="text-center">{{ item.quantity }} {{ 'pcs'|trans('shop')|default('pcs') }}</td>
+                    <td class="text-end">{{ iPrice|number_format(2, ',', ' ') }} {{ ret_curr|e('html') }}</td>
+                </tr>
+            {% endfor %}
+            {% set totRef = return_data.total_refund_gross|default(return_data.refund_amount|default(0)) %}
+            <tr>
+                <td colspan="4" class="text-end total-label">
+                    {{ 'pdf_total_refund'|trans('shop')|default('Total refund amount:') }}
+                </td>
+                <td class="text-end total-val">{{ totRef|number_format(2, ',', ' ') }} {{ ret_curr|e('html') }}</td>
+            </tr>
+        </tbody>
+    </table>
+
+    {% set retIban = return_data.iban|default(return_data.refund_bank_iban|default('')) %}
+    <div class="section-box">
+        <div class="section-title">{{ 'pdf_refund_method_title'|trans('shop')|default('Refund Method') }}</div>
+        {% if retIban %}
+            {{ 'pdf_refund_to_iban'|trans('shop')|default('Please refund the amount to the bank account:') }}<br>
+            <strong class="iban-code">{{- retIban|e('html') -}}</strong>
+        {% else %}
+            {{ 'pdf_refund_original_method'|trans('shop')|default(
+                'The refund will be issued using the same payment method used in the original transaction.'
+            ) }}
+        {% endif %}
+    </div>
+
+    <div class="footer-signatures">
+        <div class="signature-box">
+            {{ 'pdf_city_date_sig'|trans('shop')|default('City, date') }}
+        </div>
+        <div class="signature-box">
+            {{ 'pdf_consumer_signature'|trans('shop')|default('Legible Consumer signature') }}
+        </div>
+    </div>
+</body>
+</html>

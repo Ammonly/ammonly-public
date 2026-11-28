@@ -1,0 +1,135 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/widget_kpi_tile.twig
+  @description Compact tabular-nums KPI metric summary card for Gridstack dashboards and module grids.
+  @var RelationGridMetadata relation
+  @var array kpi
+  @var string icon_class
+#}
+{% set kpi_title = relation.label|trans('app')|default(relation.label) %}
+{% set src_mod = relation.widgetParams.source_module|default(kpi.source_module|default('')) %}
+<div class="card h-100 shadow-sm border border-secondary-subtle widget-kpi-card"
+     id="widget-tile-{{ relation.id }}"
+     data-relation-id="{{ relation.id }}"
+     data-widget-type="kpi">
+    <header class="card-header py-1 px-3 bg-body-tertiary d-flex align-items-center
+                   justify-content-between gap-2 border-bottom user-select-none widget-drag-handle">
+        <div class="d-flex align-items-center gap-1.5 overflow-hidden me-auto min-w-0">
+            <span class="text-primary d-inline-flex align-items-center flex-shrink-0">
+                <i class="{{ icon_class|default('bi bi-speedometer2') }} widget-title-icon" aria-hidden="true"></i>
+            </span>
+            <h4 class="card-title widget-title m-0 text-truncate fw-semibold min-w-0"
+                title="{{ kpi_title|e('html_attr') }}">
+                {{ kpi_title|e('html') }}
+            </h4>
+        </div>
+        <div class="d-flex align-items-center gap-1 flex-shrink-0">
+            {% if src_mod != '' %}
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary widget-header-btn btn-configure-widget-filters"
+                    data-relation-id="{{ relation.id }}"
+                    data-source-module="{{ src_mod|e('html_attr') }}"
+                    data-widget-params="{{ relation.widgetParams|json_encode(15)|e('html_attr') }}"
+                    title="{{ 'configure_widget_filters'|trans('action')|default('Configure live filters') }}"
+                    aria-label="{{ 'configure_widget_filters'|trans('action')|default('Configure live filters') }}">
+                <i class="bi bi-sliders" aria-hidden="true"></i>
+            </button>
+            {% endif %}
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary widget-header-btn"
+                    data-widget-action="refresh"
+                    data-relation-id="{{ relation.id }}"
+                    title="{{ 'refresh'|trans('action')|default('Refresh') }}"
+                    aria-label="{{ 'refresh'|trans('action')|default('Refresh') }}">
+                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+            </button>
+            <div class="dropdown d-inline-flex align-items-center">
+                <button type="button"
+                        class="btn btn-icon btn-sm btn-ghost-secondary widget-header-btn"
+                        data-bs-toggle="dropdown"
+                        aria-expanded="false"
+                        title="{{ 'actions'|trans('action')|default('Actions') }}"
+                        aria-label="{{ 'actions'|trans('action')|default('Actions') }}">
+                    <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end widget-actions-dropdown shadow-lg">
+                    <li>
+                        <button type="button"
+                                class="dropdown-item d-flex align-items-center gap-2 btn-move-widget-tab"
+                                data-relation-id="{{ relation.id }}"
+                                data-widget-title="{{ kpi_title|e('html_attr') }}">
+                            <i class="bi bi-folder-symlink text-primary" aria-hidden="true"></i>
+                            <span>{{ 'move_to_tab'|trans('action')|default('Move to tab...') }}</span>
+                        </button>
+                    </li>
+                    <li><hr class="dropdown-divider my-1"></li>
+                    <li>
+                        <button type="button"
+                                class="dropdown-item widget-action-item widget-action-item--warning
+                                       d-flex align-items-center gap-2 btn-hide-grid-widget"
+                                data-relation-id="{{ relation.id }}">
+                            <i class="bi bi-eye-slash widget-action-item__icon" aria-hidden="true"></i>
+                            <span class="widget-action-item__label">
+                                {{ 'hide_widget'|trans('action')|default('Hide widget') }}
+                            </span>
+                        </button>
+                    </li>
+                    <li><hr class="dropdown-divider my-1"></li>
+                    <li>
+                        <button type="button"
+                                class="dropdown-item widget-action-item widget-action-item--danger
+                                       d-flex align-items-center gap-2 btn-remove-grid-widget"
+                                data-relation-id="{{ relation.id }}">
+                            <i class="bi bi-trash widget-action-item__icon" aria-hidden="true"></i>
+                            <span class="widget-action-item__label">
+                                {{ 'remove_widget'|trans('action')|default('Remove widget') }}
+                            </span>
+                        </button>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </header>
+
+    <div class="card-body px-3 py-2.5 d-flex flex-column justify-content-between">
+        <div class="d-flex align-items-center justify-content-between gap-2 my-auto">
+            <div>
+                <div class="h1 fw-bold mb-1 text-body font-monospace">
+                    {{ kpi.formatted_value|default('0')|e('html') }}
+                </div>
+                <div class="d-flex align-items-center gap-1.5 flex-wrap">
+                    {% if kpi.delta_pct is defined and kpi.delta_pct is not null %}
+                        {% set tone = kpi.delta_tone|default('secondary') %}
+                        {% set sign = kpi.delta_pct > 0 ? '+' : '' %}
+                        <span class="badge bg-{{ tone }}-subtle text-{{ tone }}-emphasis
+                                     border border-{{ tone }}-subtle">
+                            {% if kpi.delta_direction == 'up' %}
+                                <i class="bi bi-arrow-up-right me-0.5" aria-hidden="true"></i>
+                            {% elseif kpi.delta_direction == 'down' %}
+                                <i class="bi bi-arrow-down-right me-0.5" aria-hidden="true"></i>
+                            {% endif %}
+                            {{ sign ~ kpi.delta_pct }}%
+                        </span>
+                    {% endif %}
+                    <span class="text-body-secondary small">
+                        {{ kpi.range_label|default('All')|trans('app')|default(kpi.range_label|default('All')) }}
+                    </span>
+                </div>
+            </div>
+            <span class="avatar avatar-md bg-primary-subtle text-primary-emphasis rounded-3 flex-shrink-0">
+                <i class="{{ icon_class|default('bi bi-speedometer2') }} fs-2" aria-hidden="true"></i>
+            </span>
+        </div>
+
+        {% if kpi.drilldown_url is defined and kpi.drilldown_url != '' %}
+        <div class="pt-2 mt-2 border-top d-flex align-items-center justify-content-between">
+            <a href="{{ kpi.drilldown_url|e('html_attr') }}"
+               class="small text-decoration-none fw-medium d-inline-flex align-items-center gap-1">
+                <span>{{ 'view_matching_records'|trans('action')|default('View matching records') }}</span>
+                <i class="bi bi-arrow-right-short fs-5" aria-hidden="true"></i>
+            </a>
+        </div>
+        {% endif %}
+    </div>
+</div>

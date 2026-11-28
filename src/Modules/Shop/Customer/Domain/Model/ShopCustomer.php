@@ -1,0 +1,77 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\Shop\Customer\Domain\Model;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use DateTimeImmutable;
+
+/**
+ * Domain entity representing a registered storefront customer account.
+ *
+ * Fully segregated from backend administrative users and employees.
+ *
+ * @package App\Modules\Shop\Customer\Domain\Model
+ */
+final class ShopCustomer
+{
+    public const string STATUS_ACTIVE = 'active';
+    public const string STATUS_VIRTUAL = 'virtual';
+    public const string STATUS_UNVERIFIED_GUEST = 'virtual';
+
+    public function __construct(
+        public int $id,
+        public string $username,
+        public string $email,
+        public string $passwordHash,
+        public ?string $firstName = null,
+        public ?string $lastName = null,
+        public ?string $phone = null,
+        public ?string $companyName = null,
+        public ?string $vatId = null,
+        public string $accountType = 'b2c',
+        public bool $isActive = true,
+        public string $locale = 'pl-PL',
+        public ?DateTimeImmutable $lastLoginAt = null,
+        public ?DateTimeImmutable $createdAt = null,
+        public ?DateTimeImmutable $termsAcceptedAt = null,
+        public string $authMode = 'local_and_sso',
+        public string $status = self::STATUS_ACTIVE,
+        public bool $isAiAgent = false
+    ) {
+        $this->createdAt ??= new DateTimeImmutable();
+    }
+
+    public function isVirtual(): bool
+    {
+        return in_array($this->status, [self::STATUS_VIRTUAL, 'unverified_guest'], true);
+    }
+
+    public function isUnverifiedGuest(): bool
+    {
+        return $this->isVirtual();
+    }
+
+    public function canAuthenticateWithPassword(): bool
+    {
+        return !$this->isAiAgent
+            && $this->isActive
+            && $this->status === self::STATUS_ACTIVE
+            && $this->authMode !== 'sso_only';
+    }
+
+    public function fullName(): string
+    {
+        $name = trim(($this->firstName ?? '') . ' ' . ($this->lastName ?? ''));
+        return $name !== '' ? $name : $this->username;
+    }
+
+    public function isB2b(): bool
+    {
+        return $this->accountType === 'b2b' || ($this->vatId !== null && trim($this->vatId) !== '');
+    }
+}

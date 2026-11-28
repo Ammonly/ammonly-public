@@ -1,0 +1,239 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/modal_bulk_edit.twig
+  @description Modal dialog for mass editing record fields across selected records.
+               Matches 1:1 single record edit layout with per-field selection checkboxes.
+  @var ModuleMetadata    module          The active module metadata.
+  @var FieldMetadata[]   fields          All field metadata definitions for this module.
+  @var SectionMetadata[] sections        Optional list of module sections.
+  @var array             module_options  Options for module_reference fields.
+  @var array             user_options    Options for user_reference fields.
+  @var int|null          current_user_id Currently authenticated user ID.
+#}
+{% set bulk_section_list = (sections is defined and sections is iterable) ? (sections|values) : [] %}
+{% set editable_bulk_fields = (fields|default([]))|filter(f => f.isVisibleInEdit())|values %}
+{% set active_bulk_sections = bulk_section_list|filter(
+    (section, idx) => (editable_bulk_fields|filter(
+        f => f.sectionId == section.id or (idx == 0 and (f.sectionId is null or f.sectionId == 0))
+    )|length) > 0
+)|values %}
+
+<div class="modal fade engine-bulk-edit-modal"
+     id="modal-bulk-edit-{{ module.name|e('html_attr') }}"
+     tabindex="-1"
+     aria-labelledby="modal-bulk-edit-title-{{ module.name|e('html_attr') }}"
+     aria-hidden="true"
+     data-bulk-limit="{{ bulk_edit_limit|default(100)|e('html_attr') }}"
+     data-bs-backdrop="static">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content shadow-xl engine-modal-content border border-secondary-subtle">
+
+            {# 1. Modal Header (Matching record edit modal) #}
+            <div class="modal-header bg-body-tertiary border-bottom py-2.5 px-3
+                        d-flex justify-content-between align-items-center">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="{{ module.getIconClass()|default('bi bi-pencil-square')|e('html_attr') }}
+                              text-primary fs-4"
+                       aria-hidden="true"></i>
+                    <h2 class="modal-title m-0 fs-5 fw-semibold text-body"
+                        id="modal-bulk-edit-title-{{ module.name|e('html_attr') }}">
+                        <span>{{ module.label|trans('module')|e('html') }}</span>
+                        <span class="text-secondary opacity-50 mx-1">/</span>
+                        <span class="fw-normal text-secondary">
+                            {{ 'bulk_edit'|trans('action')|default('Bulk Edit') }}
+                            (<span id="bulk-edit-scope-count-{{ module.name|e('html_attr') }}">0</span>
+                            {{ 'records'|trans('app')|default('records') }})
+                        </span>
+                    </h2>
+                </div>
+                <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                    <button type="button" class="btn btn-icon btn-sm btn-ghost-secondary"
+                            data-bs-dismiss="modal"
+                            title="{{ 'cancel'|trans('action')|default('Cancel') }}"
+                            aria-label="{{ 'cancel'|trans('action')|default('Cancel') }}">
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    </button>
+                    <button type="submit"
+                            form="form-bulk-edit-{{ module.name|e('html_attr') }}"
+                            class="btn btn-icon btn-sm btn-ghost-primary btn-modal-submit btn-submit-bulk-edit"
+                            title="{{ 'apply_bulk_changes'|trans('action')|default('Apply zmiany masowe') }}"
+                            aria-label="{{ 'apply_bulk_changes'|trans('action')|default('Apply zmiany masowe') }}">
+                        <i class="bi bi-check-lg" aria-hidden="true"></i>
+                    </button>
+                </div>
+            </div>
+
+            {# 2. Modal Body #}
+            <div class="modal-body p-3">
+                {# Info Instruction Banner #}
+                <div class="alert alert-primary py-2 px-3 mb-3 d-flex align-items-center gap-2 small">
+                    <i class="bi bi-info-circle-fill fs-5 text-primary" aria-hidden="true"></i>
+                    <div>
+                        {{ 'bulk_edit_instructions'|trans('app')|default(
+                            'Select the fields you want to bulk modify. Changes will be saved immediately (up '
+                                ~ 'to 100 records).'
+                        ) }}
+                    </div>
+                </div>
+
+                <form id="form-bulk-edit-{{ module.name|e('html_attr') }}"
+                      data-module="{{ module.name|e('html_attr') }}"
+                      autocomplete="off"
+                      data-prevent-submit="true">
+                    {{ csrf_field()|raw }}
+
+                    {% if active_bulk_sections|length > 1 %}
+                        {% set sec_scope_id = 'bulk-' ~ (module.name|default('mod')) %}
+                        {% set default_is_icons_only =
+                            (record_sections_display_mode|default('icons_only') == 'icons_only') %}
+
+                        {# Section Tabs Header with Icons-Only Mode Support #}
+                        <div class="engine-section-tabs-wrapper
+                                    {{ default_is_icons_only ? 'engine-section-tabs--icons-only' : '' }}
+                                    mb-3 d-flex align-items-center gap-1.5 flex-wrap"
+                             id="bulk-section-wrapper-{{ module.name|e('html_attr') }}">
+
+                            {# Section Pills #}
+                            <ul class="nav nav-pills engine-section-nav-tabs gap-1 p-1 bg-body-tertiary
+                                       rounded border border-secondary-subtle d-inline-flex m-0 align-items-center"
+                                id="bulk-section-tabs-{{ module.name|e('html_attr') }}"
+                                role="tablist">
+                                {% for section in active_bulk_sections %}
+                                    <li class="nav-item" role="presentation">
+                                        {% set activeTabClass = loop.first ? 'active' : '' %}
+                                        {% set sec_label = section.label|trans('section')|default(section.label) %}
+                                        <button type="button"
+                                                class="nav-link py-1 px-2.5 small d-flex align-items-center
+                                                       justify-content-center gap-1.5 engine-section-tab-btn
+                                                       {{ activeTabClass }}"
+                                                id="tab-btn-bulk-sec-{{ section.id }}-{{ module.name|e('html_attr') }}"
+                                                data-bs-toggle="pill"
+                                                data-bs-target="#tab-pane-bulk-sec-{{
+                                                    section.id
+                                                }}-{{ module.name|e('html_attr') }}"
+                                                role="tab"
+                                                aria-controls="tab-pane-bulk-sec-{{
+                                                    section.id
+                                                }}-{{ module.name|e('html_attr') }}"
+                                                aria-selected="{% if loop.first %}true{% else %}false{% endif %}"
+                                                title="{{ sec_label|e('html_attr') }}"
+                                                aria-label="{{ sec_label|e('html_attr') }}">
+                                            <i class="{{ section.getIconClass()|default('bi bi-folder2-open') }}
+                                                      fs-4 text-primary"
+                                               aria-hidden="true"></i>
+                                            <span class="engine-section-tab-label">{{ sec_label }}</span>
+                                        </button>
+                                    </li>
+                                {% endfor %}
+                            </ul>
+                        </div>
+
+                        {# Section Tab Panes #}
+                        <div class="tab-content" id="bulk-section-content-{{ module.name|e('html_attr') }}">
+                            {% for section in active_bulk_sections %}
+                                {% set is_first_active_sec = loop.first %}
+                                <div class="tab-pane fade {% if is_first_active_sec %}show active{% endif %}"
+                                     id="tab-pane-bulk-sec-{{ section.id }}-{{ module.name|e('html_attr') }}"
+                                     role="tabpanel"
+                                     aria-labelledby="tab-btn-bulk-sec-{{
+                                         section.id
+                                     }}-{{ module.name|e('html_attr') }}">
+                                    <div class="d-flex flex-column gap-2">
+                                        {% for field in fields %}
+                                            {% set is_unassigned = field.sectionId is null or field.sectionId == 0 %}
+                                            {% set matches_sec = field.sectionId == section.id
+                                                or (is_first_active_sec and is_unassigned) %}
+                                            {% if matches_sec and field.isVisibleInEdit() %}
+                                                {% include 'engine/partials/modal_bulk_edit_field_row.twig' with {
+                                                    'field': field,
+                                                    'module': module,
+                                                    'sections': sections,
+                                                    'module_options': module_options,
+                                                    'user_options': user_options,
+                                                    'picklist_options': picklist_options,
+                                                    'uitype_options': uitype_options,
+                                                    'current_user_id': current_user_id
+                                                } %}
+                                            {% endif %}
+                                        {% endfor %}
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        </div>
+
+                    {% elseif active_bulk_sections|length == 1 %}
+                        {% set single_section = active_bulk_sections|first %}
+                        <div class="d-flex flex-column gap-2">
+                            {% for field in fields %}
+                                {% set is_unassigned = field.sectionId is null or field.sectionId == 0 %}
+                                {% set matches_sec = field.sectionId == single_section.id or is_unassigned %}
+                                {% if matches_sec and field.isVisibleInEdit() %}
+                                    {% include 'engine/partials/modal_bulk_edit_field_row.twig' with {
+                                        'field': field,
+                                        'module': module,
+                                        'sections': sections,
+                                        'module_options': module_options,
+                                        'user_options': user_options,
+                                        'picklist_options': picklist_options,
+                                        'uitype_options': uitype_options,
+                                        'current_user_id': current_user_id
+                                    } %}
+                                {% endif %}
+                            {% endfor %}
+                        </div>
+
+                    {% else %}
+                        {# Flat list of fields #}
+                        <div class="d-flex flex-column gap-2">
+                            {% for field in fields %}
+                                {% if field.isVisibleInEdit() %}
+                                    {% include 'engine/partials/modal_bulk_edit_field_row.twig' with {
+                                        'field': field,
+                                        'module': module,
+                                        'sections': sections,
+                                        'module_options': module_options,
+                                        'user_options': user_options,
+                                        'picklist_options': picklist_options,
+                                        'uitype_options': uitype_options,
+                                        'current_user_id': current_user_id
+                                    } %}
+                                {% endif %}
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+
+                </form>
+            </div>
+
+            {# 3. Modal Footer #}
+            <div class="modal-footer bg-body-tertiary border-top py-2.5 px-3
+                        d-flex justify-content-between align-items-center">
+                <div class="d-flex align-items-center gap-1.5 text-secondary small">
+                    <i class="bi bi-shield-check text-primary fs-4" aria-hidden="true"></i>
+                    <span>
+                        {{ 'bulk_edit_note'|trans('app')|default(
+                            'Only selected fields will be modified (up to 100 records).'
+                        ) }}
+                    </span>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button"
+                            class="btn btn-sm btn-ghost-secondary px-3"
+                            data-bs-dismiss="modal">
+                        <i class="bi bi-x-lg me-1" aria-hidden="true"></i>
+                        {{ 'cancel'|trans('action')|default('Cancel') }}
+                    </button>
+                    <button type="submit"
+                            form="form-bulk-edit-{{ module.name|e('html_attr') }}"
+                            class="btn btn-sm btn-primary px-3 d-flex align-items-center gap-1.5 btn-submit-bulk-edit"
+                            id="btn-submit-bulk-edit-{{ module.name|e('html_attr') }}">
+                        <i class="bi bi-check-lg" aria-hidden="true"></i>
+                        <span>{{ 'apply_bulk_changes'|trans('action')|default('Apply zmiany masowe') }}</span>
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>

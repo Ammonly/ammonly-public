@@ -1,0 +1,41 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/themes/storefront_wcag/partials/hero.twig
+  @description Storefront WCAG 2.2 AAA physical package Hero override (`wcag_clean` via `hero-banner` position).
+#}
+{% import 'shop/macros/ui.twig' as ui %}
+{% set base = shop_base|default('/shop') %}
+{% set hero_ctx = (pos_ctx|default({}))|merge({
+    'hero_variant': storefront_base_style.hero_variant|default(style_config.hero_variant|default('wcag_clean')),
+    'preset': active_preset|default(shop_preset|default('wcag-aaa'))
+}) %}
+{% set hero_pos_html = render_position('hero-banner', 'shop', hero_ctx) %}
+{% if hero_pos_html|trim != '' %}
+    {{ hero_pos_html }}
+{% else %}
+{% set wcag_hero_title = hero_title|default(app_name|default('Ammonly Store')) %}
+{% set wcag_hero_sub = hero_subtitle|default(
+    'footer_about_text'|trans('shop')|default('Accessible B2B & B2C catalog with full keyboard navigation.')
+) %}
+<section class="ammonly-hero shop-hero-wcag" id="ammonlyHero" data-hero-variant="wcag_clean">
+    <div class="container-xl">
+        <div class="shop-wcag-hero-frame">
+            <p class="shop-wcag-hero-eyebrow">WCAG 2.2 AAA</p>
+            <h1 class="hero-title shop-wcag-hero-title">{{ wcag_hero_title }}</h1>
+            <p class="shop-wcag-hero-lead">{{ wcag_hero_sub }}</p>
+            <div class="shop-wcag-hero-actions">
+                {{ ui.button('shop_hero_wcag_skip_catalog'|trans('shop')|default('Browse full catalog'), {
+                    'variant': 'primary',
+                    'size': 'lg',
+                    'href': base ~ '/products'
+                }) }}
+                {{ ui.button('nav_services'|trans('shop')|default('Services'), {
+                    'variant': 'secondary',
+                    'size': 'lg',
+                    'href': base ~ '/services'
+                }) }}
+            </div>
+        </div>
+    </div>
+</section>
+{% endif %}

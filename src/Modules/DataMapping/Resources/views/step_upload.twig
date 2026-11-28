@@ -1,0 +1,66 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/data_exchange/step_upload.twig
+  @description Step 1 of Data Import Wizard: File selection and upload.
+  @var ModuleMetadata module
+#}
+<form hx-post="/htmx/engine/{{ module.name|e('html_attr') }}/import-upload"
+      hx-target="#import-wizard-content-{{ module.name|e('html_attr') }}"
+      hx-swap="innerHTML"
+      hx-encoding="multipart/form-data"
+      id="form-import-step-upload-{{ module.name|e('html_attr') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+
+    <div class="py-4 px-3 text-center">
+        <div class="upload-dropzone border border-2 border-dashed rounded-3 p-5 bg-body-tertiary mb-3">
+            <i class="bi bi-cloud-arrow-up-fill text-primary display-4 mb-3 d-block" aria-hidden="true"></i>
+            <h3 class="fs-5 fw-semibold mb-1">
+                {{ 'select_file_to_import'|trans('app')|default('Select or drag & drop spreadsheet file') }}
+            </h3>
+            <p class="text-secondary small mb-3">
+                {{ 'supported_formats_hint'|trans('app')
+                    |default('Supported formats: Excel (.xlsx), CSV (.csv), JSON (.json), XML (.xml)') }}
+            </p>
+
+            <div class="d-inline-block">
+                <label for="import-file-input-{{ module.name|e('html_attr') }}"
+                       class="btn btn-outline-primary d-inline-flex align-items-center gap-2">
+                    <i class="bi bi-folder2-open" aria-hidden="true"></i>
+                    <span>{{ 'browse_files'|trans('action')|default('Browse Files') }}</span>
+                </label>
+                <input type="file"
+                       name="import_file"
+                       id="import-file-input-{{ module.name|e('html_attr') }}"
+                       class="visually-hidden"
+                       accept=".csv,.xlsx,.txt,.json,.xml"
+                       required>
+            </div>
+            <div id="selected-file-display-{{ module.name|e('html_attr') }}" class="mt-2 small text-primary fw-medium">
+            </div>
+        </div>
+
+        {# Information alert #}
+        <div class="alert alert-info text-start d-flex align-items-start gap-2 py-2 px-3 mb-0 small">
+            <i class="bi bi-info-circle-fill fs-5 text-info mt-0.5" aria-hidden="true"></i>
+            <div>
+                <strong>{{ 'note'|trans('app')|default('Note') }}:</strong>
+                <span>
+                    {{ 'import_limit_info'|trans('app')
+                        |default('The first row must contain column headers. Large files are safely processed.') }}
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <div class="d-flex justify-content-between align-items-center pt-3 border-top">
+        <button type="button" class="btn btn-ghost-secondary" data-bs-dismiss="modal">
+            {{ 'cancel'|trans('action')|default('Cancel') }}
+        </button>
+        <button type="submit" class="btn btn-primary d-flex align-items-center gap-1.5"
+                id="btn-upload-next-{{ module.name|e('html_attr') }}">
+            <span>{{ 'next_mapping'|trans('action')|default('Next: Map Fields') }}</span>
+            <i class="bi bi-arrow-right" aria-hidden="true"></i>
+        </button>
+    </div>
+</form>

@@ -1,0 +1,111 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file WCAG 2 Accessible Pop-up Window Layout Template
+  @description Accessible standalone layout strictly adhering to WCAG 2.1/2.2 AA & AAA standards.
+  @package Ammonly\Theme\Wcag
+#}
+<!DOCTYPE html>
+<html lang="{{ current_locale|default('pl')|e('html_attr') }}"
+      data-tier="{{ active_tier|default('panel')|e('html_attr') }}"
+      data-theme="wcag"
+      data-bs-theme="{{ active_theme_mode|default('light')|e('html_attr') }}"
+      {% if active_theme_mode|default('light') == 'dark' %}data-wcag-contrast="high"{% endif %}
+      data-shell-template-id="{{ active_shell_template.template_id|default(0)|e('html_attr') }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="description"
+          content="{{ pageDescription|default('Ammonly Accessible Window WCAG 2'|trans)|e('html_attr') }}">
+    <meta name="theme-color" content="#ffffff">
+    <script {{ csp_script_attr() }} src="/assets/js/trusted-types-policy.js"></script>
+    <script {{ csp_script_attr() }} src="/assets/shared/js/theme-init.js"></script>
+    {% set defaultSiteName = app_name|default(
+        app_profile == 'crm' ? 'Ammonly User' : 'Ammonly Admin'
+    ) %}
+    <title>{{ pageTitle|default(app_name) }} | {{ defaultSiteName }} {{ '(WCAG Accessibility)'|trans }}</title>
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <link rel="stylesheet" href="/assets/vendor/bootstrap/bootstrap.min.css">
+    <link rel="stylesheet" href="/assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="/assets/vendor/tom-select/tom-select.bootstrap5.min.css">
+    <link rel="stylesheet" href="{{ asset('/assets/vendor/ammonly/ammonly.min.css') }}">
+    {% block styles %}{% endblock %}
+    {% set safeUserMode = user_ui_mode()|default('desktop')|e('html_attr') %}
+    <link rel="stylesheet" href="{{ asset('/assets/themes/wcag/shared/base.css') }}">
+    <link rel="stylesheet"
+          id="theme-version-css"
+          href="{{ asset('/assets/themes/wcag/' ~ safeUserMode ~ '/theme.css') }}">
+    <link rel="stylesheet"
+          href="{{ asset('/assets/themes/wcag/shared/custom-views.css') }}">
+    {{ csrf_meta()|raw }}
+    <script {{ csp_script_attr() }}
+            src="/assets/vendor/tom-select/tom-select.complete.min.js"
+            charset="utf-8" defer></script>
+    <script {{ csp_script_attr() }} src="/assets/js/error-logger.js" defer></script>
+</head>
+{% set runtime_tier_val = active_tier|default(app_profile|default('panel')) %}
+<body id="wcag-app"
+      hx-headers='{"X-CSRF-Token": "{{ csrf_token() }}", "X-App-Tier": "{{ runtime_tier_val|e('js') }}"}'
+      class="theme-wcag ui-mode-{{ safeUserMode }}"
+      data-app-tier="{{ runtime_tier_val|e('html_attr') }}"
+      data-base-path="{{ base_path|default('')|e('html_attr') }}"
+      data-app-env="{{ app_env|default('prod')|e('html_attr') }}"
+      data-app-debug="{{ app_debug ? '1' : '0' }}">
+
+    <a href="#popup-content"
+       class="visually-hidden-focusable btn btn-primary position-absolute top-0 start-0 m-2 z-3"
+       id="skip-to-content-link"
+       aria-label="{{ 'Skip to window content'|trans }}">
+        {{ 'Skip to content'|trans }}
+    </a>
+
+    <div class="d-flex flex-column min-vh-100">
+        <main class="p-3 m-0 d-flex flex-column flex-grow-1"
+              id="popup-content"
+              role="main"
+              aria-label="{{ 'Dialog content'|trans }}">
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+
+    <!-- Global Modals & System Messages -->
+    {% include 'layouts/_global_modals.twig' ignore missing %}
+    {% include 'layouts/partials/_system_messages.twig' %}
+
+    <!-- Scripts -->
+    {% if i18n_js_asset_path is defined and i18n_js_asset_path %}
+    <script {{ csp_script_attr() }} src="{{ asset(i18n_js_asset_path) }}"></script>
+    {% else %}
+    <script type="application/json" id="ammonly-i18n-catalog">
+        {{ (i18n_js_dictionary|default({}))|json_encode(15)|raw }}
+    </script>
+    {% endif %}
+    <script {{ csp_script_attr() }} src="/assets/vendor/bootstrap/bootstrap.bundle.min.js" defer></script>
+    <script {{ csp_script_attr() }} src="/assets/vendor/htmx/htmx.min.js" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/ammonly/ammonly-core.min.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/entity-relation-modal.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/themes/wcag/wcag-tools.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/uitypes/avatar-photo-upload.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/uitypes/avatar-picker.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/uitypes/avatar-zoom.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/uitypes/color-picker.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/shared/js/email-composer-window.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/shared/js/email-composer-recipients-parser.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/shared/js/email-composer-recipients.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/shared/js/email-composer-autocomplete.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/shared/js/email-composer-address-book-table.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/shared/js/email-composer-address-book.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/shared/js/email-composer-form.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/shared/js/email-composer.js') }}" defer></script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

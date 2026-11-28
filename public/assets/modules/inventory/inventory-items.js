@@ -1,0 +1,205 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+"use strict";
+
+/**
+ * @file public/assets/modules/inventory/inventory-items.js
+ * @description Main coordinator for line items tables in quotes and orders.
+ */
+
+(() => {
+    /**
+     * Applies a quick discount preset percentage to all lines in a table.
+     *
+     * @param {HTMLElement} button Preset button clicked.
+     */
+    function applyDiscountPreset(button) {
+        const percent = Number.parseFloat(button.dataset.discountPreset) || 0;
+        const form = button.closest("form")
+            || document.querySelector(button.getAttribute("hx-include") || "");
+        if (!form) {
+            return;
+        }
+
+        const discountInputs = form.querySelectorAll("input[name*='[discount_percent]']");
+        discountInputs.forEach((input) => {
+            input.value = percent;
+            input.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+    }
+
+    /**
+     * Clears all discount percentages from the line items table.
+     *
+     * @param {HTMLElement} button Clear button clicked.
+     */
+    function clearDiscount(button) {
+        const form = button.closest("form")
+            || document.querySelector(button.getAttribute("hx-include") || "");
+        if (!form) {
+            return;
+        }
+
+        const discountInputs = form.querySelectorAll("input[name*='[discount_percent]']");
+        discountInputs.forEach((input) => {
+            input.value = "0";
+            input.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+    }
+
+    /**
+     * Toggles visibility of items belonging to a collapsible group section.
+     *
+     * @param {HTMLElement} target Button clicked.
+     */
+    function handleGroupToggleClick(target) {
+        const btn = target.closest(".btn-toggle-group-collapse");
+        if (!btn) {
+            return;
+        }
+
+        const groupTarget = btn.dataset.groupTarget;
+        if (!groupTarget) {
+            return;
+        }
+
+        const groupRows = document.querySelectorAll(`.group-member-${groupTarget}`);
+        const chevron = btn.querySelector(".inventory-group-chevron");
+        const isCollapsed = btn.classList.contains("collapsed");
+
+        groupRows.forEach((row) => {
+            row.classList.toggle("d-none", !isCollapsed);
+        });
+
+        btn.classList.toggle("collapsed", !isCollapsed);
+        if (chevron) {
+            chevron.classList.toggle("bi-chevron-down", isCollapsed);
+            chevron.classList.toggle("bi-chevron-right", !isCollapsed);
+        }
+    }
+
+    /**
+     * Handles document click events delegation for inventory actions.
+     *
+     * @param {MouseEvent} event
+     */
+    function handleDocumentClicks(event) {
+        const target = event.target;
+        if (!target || !(target instanceof HTMLElement)) {
+            return;
+        }
+
+        // Accessible row reordering buttons (WCAG 2.2 SC 2.5.7)
+        const moveUpBtn = target.closest(".btn-move-item-up");
+        if (moveUpBtn) {
+            event.preventDefault();
+            globalThis.AmmonlyInventorySortable?.moveItemRow(moveUpBtn, true);
+            return;
+        }
+
+        const moveDownBtn = target.closest(".btn-move-item-down");
+        if (moveDownBtn) {
+            event.preventDefault();
+            globalThis.AmmonlyInventorySortable?.moveItemRow(moveDownBtn, false);
+            return;
+        }
+
+        // Fullscreen toggle
+        const fsBtn = target.closest(".btn-inventory-toggle-fullscreen");
+        if (fsBtn) {
+            event.preventDefault();
+            globalThis.AmmonlyInventoryFullscreen?.toggleFullscreen(fsBtn);
+            return;
+        }
+
+        // Discount presets
+        const discountPresetBtn = target.closest("[data-discount-preset]");
+        if (discountPresetBtn) {
+            event.preventDefault();
+            applyDiscountPreset(discountPresetBtn);
+            return;
+        }
+
+        // Clear discount
+        const clearDiscountBtn = target.closest(".btn-clear-discount");
+        if (clearDiscountBtn) {
+            event.preventDefault();
+            clearDiscount(clearDiscountBtn);
+            return;
+        }
+
+        // Group collapse/expand toggle
+        if (target.closest(".btn-toggle-group-collapse")) {
+            event.preventDefault();
+            handleGroupToggleClick(target);
+            return;
+        }
+
+        // Open Catalog Selection Modal
+        const catalogBtn = target.closest(".btn-select-catalog-item");
+        if (catalogBtn) {
+            event.preventDefault();
+            globalThis.AmmonlyInventoryModal?.openCatalogModal(catalogBtn);
+            return;
+        }
+
+        // Select item inside modal
+        const selectBtn = target.closest(".catalog-item-row") || target.closest(".btn-pick-catalog-item");
+        if (selectBtn?.closest(".inventory-catalog-modal")) {
+            event.preventDefault();
+            globalThis.AmmonlyInventoryModal?.selectCatalogItem(selectBtn);
+        }
+    }
+
+    // Attach DOM and HTMX lifecycle listeners
+    document.addEventListener("DOMContentLoaded", () => {
+        globalThis.AmmonlyInventorySortable?.init();
+        globalThis.AmmonlyInventoryFullscreen?.restoreFullscreenState();
+        globalThis.AmmonlyInventoryCurrency?.init();
+
+        document.addEventListener("click", (event) => {
+            const target = event.target;
+            if (target instanceof HTMLElement && !target.closest("#inventory-suggest-dropdown")
+                && !target.closest(".input-item-name")) {
+                globalThis.AmmonlyInventoryCatalog?.closeSuggestDropdown();
+            }
+            handleDocumentClicks(event);
+        });
+
+        document.addEventListener("input", (event) => {
+            const target = event.target;
+            if (target instanceof HTMLElement) {
+                if (target.classList.contains("input-item-name")) {
+                    globalThis.AmmonlyInventoryCatalog?.handleItemNameInput(target);
+                } else if (target.classList.contains("catalog-search-input")) {
+                    globalThis.AmmonlyInventoryModal?.handleCatalogFilter(event);
+                }
+            }
+        });
+
+        document.addEventListener("keydown", (event) => {
+            const target = event.target;
+            if (target instanceof HTMLElement && target.classList.contains("input-item-name")) {
+                globalThis.AmmonlyInventoryCatalog?.handleItemNameKeyDown(event, target);
+            }
+            globalThis.AmmonlyInventorySortable?.handleRowKeydown(event);
+        });
+
+        document.addEventListener("blur", (event) => {
+            const target = event.target;
+            if (target instanceof HTMLInputElement && target.classList.contains("input-item-quantity")) {
+                const row = target.closest(".inventory-item-row");
+                const formatInput = row ? row.querySelector("input[name*='[quantity_format]']") : null;
+                const format = target.dataset.format || formatInput?.value || "decimal_2";
+                globalThis.AmmonlyInventoryFormatting?.formatQuantityValue(target, format);
+            }
+        }, true);
+    });
+
+    // Re-initialize after HTMX content replacement
+    document.body.addEventListener("htmx:afterOnLoad", () => {
+        globalThis.AmmonlyInventorySortable?.init();
+        globalThis.AmmonlyInventoryFullscreen?.restoreFullscreenState();
+        globalThis.AmmonlyInventoryFullscreen?.cleanupOrphanedBackdrops();
+    });
+})();

@@ -1,0 +1,127 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file widget_map_tile.twig
+  @description Render template for interactive Leaflet GIS map widgets in Gridstack tiles.
+  @var RelationGridMetadata relation
+  @var array map_data
+  @var string icon_class
+#}
+{% set map_title = relation.label|trans('app')|default(relation.label) %}
+{% set src_mod = relation.widgetParams.source_module|default(map_data.module|default('')) %}
+<div class="card h-100 shadow-sm border border-secondary-subtle widget-map-card"
+     id="widget-tile-{{ relation.id }}"
+     data-relation-id="{{ relation.id }}"
+     data-widget-type="map">
+    <header class="card-header py-1 px-3 bg-body-tertiary d-flex align-items-center
+                   justify-content-between gap-2 border-bottom user-select-none widget-drag-handle">
+        <div class="d-flex align-items-center gap-2 overflow-hidden">
+            <span class="text-primary d-inline-flex align-items-center">
+                <i class="{{ icon_class|default('bi bi-geo-alt-fill') }} widget-title-icon" aria-hidden="true"></i>
+            </span>
+            <h4 class="card-title widget-title m-0 text-truncate fw-semibold"
+                title="{{ map_title|e('html_attr') }}">
+                {{ map_title|e('html') }}
+            </h4>
+            {% set totalPoints = map_data.total_count|default(map_data.points|length|default(0)) %}
+            <span class="badge bg-secondary-subtle text-secondary-emphasis rounded-pill widget-counter-badge"
+                  id="widget-map-count-{{ relation.id }}"
+                  title="{{ 'total_locations'|trans('app')|default('Total locations') }}: {{ totalPoints }}">
+                {{ totalPoints }}
+            </span>
+        </div>
+        <div class="d-flex align-items-center gap-1">
+            {% if src_mod != '' %}
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary widget-header-btn btn-configure-widget-filters"
+                    data-action="configure-widget-filters"
+                    data-relation-id="{{ relation.id }}"
+                    data-source-module="{{ src_mod|e('html_attr') }}"
+                    data-widget-params="{{ relation.widgetParams|json_encode(15)|e('html_attr') }}"
+                    title="{{ 'configure_widget_filters'|trans('action')|default('Configure live filters') }}"
+                    aria-label="{{ 'configure_widget_filters'|trans('action')|default('Configure live filters') }}">
+                <i class="bi bi-sliders" aria-hidden="true"></i>
+            </button>
+            {% endif %}
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary widget-header-btn btn-refresh-map-widget"
+                    data-action="refresh-map-widget"
+                    title="{{ 'refresh'|trans('action')|default('Refresh') }}"
+                    aria-label="{{ 'refresh'|trans('action')|default('Refresh') }}"
+                    data-relation-id="{{ relation.id }}">
+                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+            </button>
+            <div class="dropdown d-inline-flex align-items-center">
+                <button type="button"
+                        class="btn btn-icon btn-sm btn-ghost-secondary widget-header-btn"
+                        data-bs-toggle="dropdown"
+                        aria-expanded="false"
+                        title="{{ 'actions'|trans('action')|default('Actions') }}"
+                        aria-label="{{ 'actions'|trans('action')|default('Actions') }}">
+                    <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end widget-actions-dropdown shadow-lg">
+                    <li>
+                        <button type="button"
+                                class="dropdown-item d-flex align-items-center gap-2 btn-move-widget-tab"
+                                data-action="move-widget-tab"
+                                data-relation-id="{{ relation.id }}"
+                                data-widget-title="{{ map_title|e('html_attr') }}">
+                            <i class="bi bi-folder-symlink text-primary" aria-hidden="true"></i>
+                            <span>{{ 'move_to_tab'|trans('action')|default('Move to tab...') }}</span>
+                        </button>
+                    </li>
+                    <li><hr class="dropdown-divider my-1"></li>
+                    <li>
+                        <button type="button"
+                                class="dropdown-item widget-action-item widget-action-item--reset
+                                       d-flex align-items-center gap-2 btn-reset-single-widget"
+                                data-action="reset-single-widget"
+                                data-relation-id="{{ relation.id }}"
+                                title="{{ 'reset_widget'|trans('action')|default('Reset widget') }}">
+                            <i class="bi bi-arrow-counterclockwise widget-action-item__icon" aria-hidden="true"></i>
+                            <span class="widget-action-item__label">
+                                {{ 'reset_widget'|trans('action')|default('Reset widget') }}
+                            </span>
+                        </button>
+                    </li>
+                    <li><hr class="dropdown-divider my-1"></li>
+                    <li>
+                        <button type="button"
+                                class="dropdown-item widget-action-item widget-action-item--warning
+                                       d-flex align-items-center gap-2 btn-hide-grid-widget"
+                                data-relation-id="{{ relation.id }}">
+                            <i class="bi bi-eye-slash widget-action-item__icon" aria-hidden="true"></i>
+                            <span class="widget-action-item__label">
+                                {{ 'hide_widget'|trans('action')|default('Hide widget') }}
+                            </span>
+                        </button>
+                    </li>
+                    <li><hr class="dropdown-divider my-1"></li>
+                    <li>
+                        <button type="button"
+                                class="dropdown-item widget-action-item widget-action-item--danger
+                                       d-flex align-items-center gap-2 btn-remove-grid-widget"
+                                data-relation-id="{{ relation.id }}">
+                            <i class="bi bi-trash widget-action-item__icon" aria-hidden="true"></i>
+                            <span class="widget-action-item__label">
+                                {{ 'remove_widget'|trans('action')|default('Remove widget') }}
+                            </span>
+                        </button>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </header>
+    <div class="card-body p-0 d-flex flex-column position-relative overflow-hidden">
+        <div class="map-container-wrapper flex-grow-1 position-relative w-100 h-100">
+            <div class="map-widget-container ammonly-map-canvas w-100 h-100"
+                 id="map-container-{{ relation.id }}"
+                 data-relation-id="{{ relation.id }}"
+                 data-map-data="{{ map_data|json_encode(15)|e('html_attr') }}"
+                 aria-label="{{ relation.label|e('html_attr') }}"
+                 role="region">
+            </div>
+        </div>
+    </div>
+</div>

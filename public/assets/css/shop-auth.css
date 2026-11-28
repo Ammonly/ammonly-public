@@ -1,0 +1,357 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/*
+ * Ammonly Tier 4 Shop Customer Authentication & B2C/B2B Smart Registration Stylesheet.
+ * Full parity across shop-body-dark and shop-body-light, zero hardcoded white text,
+ * and pure-CSS :has() progressive disclosure for B2B company/VAT inputs.
+ */
+
+:root[data-bs-theme="light"],
+html:has(body.shop-body-light),
+body.shop-body-light {
+  --shop-auth-surface: var(--shop-bg-surface-solid, #ffffff);
+  --shop-auth-showcase: linear-gradient(
+    150deg,
+    color-mix(in oklch, var(--shop-accent-azure) 8%, var(--shop-bg-surface-solid, #ffffff)) 0%,
+    var(--shop-bg-surface-solid, #ffffff) 65%,
+    var(--shop-bg-inset, #f1f5f9) 100%
+  );
+  --shop-auth-text: var(--shop-text-primary, #0f172a);
+  --shop-auth-muted: var(--shop-text-secondary, #475569);
+  --shop-auth-border: var(--shop-border-strong, rgba(15, 23, 42, 0.14));
+  --shop-auth-input: var(--shop-bg-inset, #f8fafc);
+  --shop-auth-pill-bg: color-mix(in oklch, var(--shop-accent-azure) 12%, transparent);
+  --shop-auth-pill-text: var(--shop-accent-azure, #0369a1);
+  --shop-auth-shadow: var(--shop-card-shadow, 0 22px 48px -18px rgba(15, 23, 42, 0.12));
+  background-color: var(--shop-bg-canvas, #f4f7fb);
+  color: var(--shop-text-primary, #0f172a);
+}
+
+body.shop-body-light .form-control,
+body.shop-body-light .input-group-text {
+  background-color: var(--shop-bg-surface-solid, #ffffff);
+  color: var(--shop-text-primary, #0f172a);
+  border-color: var(--shop-border-strong, rgba(15, 23, 42, 0.18));
+}
+
+body.shop-body-light .form-label {
+  color: var(--shop-text-primary, #0f172a);
+}
+
+body.shop-body-dark {
+  --shop-auth-surface: var(--shop-bg-surface, rgba(13, 21, 38, 0.92));
+  --shop-auth-showcase: linear-gradient(
+    155deg,
+    var(--shop-bg-surface-solid, #0d1526) 0%,
+    color-mix(in oklch, var(--shop-accent-azure) 18%, var(--shop-bg-surface-solid, #0d1526)) 100%
+  );
+  --shop-auth-text: var(--shop-text-primary, #f8fafc);
+  --shop-auth-muted: var(--shop-text-secondary, #94a3b8);
+  --shop-auth-border: var(--shop-border-strong, rgba(148, 163, 184, 0.20));
+  --shop-auth-input: var(--shop-bg-inset, rgba(9, 15, 28, 0.88));
+  --shop-auth-pill-bg: color-mix(in oklch, var(--shop-accent-azure) 16%, transparent);
+  --shop-auth-pill-text: var(--shop-accent-azure, #7dd3fc);
+  --shop-auth-shadow: var(--shop-card-shadow, 0 28px 60px -20px rgba(0, 0, 0, 0.65));
+}
+
+.shop-auth-section {
+  padding-block: clamp(1rem, 2vw, 1.75rem);
+}
+
+.shop-auth-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  max-width: 540px;
+  margin-inline: auto;
+}
+
+.shop-auth-showcase {
+  display: none;
+}
+
+@media (min-width: 992px) {
+  .shop-auth-grid {
+    max-width: 1040px;
+    grid-template-columns: 1fr minmax(430px, 500px);
+    gap: 1.5rem;
+    align-items: start;
+  }
+
+  .shop-auth-showcase {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 1.75rem;
+    border-radius: 1.35rem;
+    background: var(--shop-auth-showcase);
+    border: 1px solid var(--shop-auth-border);
+    box-shadow: var(--shop-auth-shadow);
+    color: var(--shop-auth-text);
+  }
+}
+
+.shop-auth-card {
+  padding: clamp(1.35rem, 2.5vw, 2rem);
+  border-radius: 1.35rem;
+  background: var(--shop-auth-surface);
+  border: 1px solid var(--shop-auth-border);
+  box-shadow: var(--shop-auth-shadow);
+  color: var(--shop-auth-text);
+}
+
+.shop-auth-card--compact {
+  padding: clamp(1.15rem, 2vw, 1.5rem);
+}
+
+.shop-auth-card--compact .form-control {
+  padding-block: 0.42rem;
+  font-size: 0.875rem;
+}
+
+.shop-auth-card--compact .form-label {
+  font-size: 0.8rem;
+}
+
+.shop-auth-narrow {
+  max-width: 480px;
+  margin-inline: auto;
+}
+
+.shop-auth-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.3rem 0.8rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  background: var(--shop-auth-pill-bg);
+  color: var(--shop-auth-pill-text);
+}
+
+.shop-auth-heading {
+  color: var(--shop-auth-text);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.shop-auth-subtitle {
+  color: var(--shop-auth-muted);
+}
+
+.shop-auth-cart-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border-radius: 1rem;
+  background: var(--shop-auth-pill-bg);
+  border: 1px solid color-mix(in oklch, #0284c7 30%, transparent);
+  color: var(--shop-auth-text);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.shop-auth-benefits {
+  list-style: none;
+  padding: 0;
+  margin: 1rem 0;
+  display: grid;
+  gap: 0.65rem;
+}
+
+.shop-auth-benefit {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.7rem 0.9rem;
+  border-radius: 0.875rem;
+  background: color-mix(in oklch, var(--shop-auth-surface) 75%, transparent);
+  border: 1px solid var(--shop-auth-border);
+}
+
+.shop-auth-benefit__icon {
+  width: 2.35rem;
+  height: 2.35rem;
+  border-radius: 0.7rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--shop-auth-pill-bg);
+  color: var(--shop-auth-pill-text);
+  font-size: 1.1rem;
+}
+
+/* Segmented B2C vs B2B Account Profile Switch */
+.shop-account-segment {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem;
+  padding: 0.3rem;
+  border-radius: 0.875rem;
+  background: var(--shop-auth-input);
+  border: 1px solid var(--shop-auth-border);
+}
+
+.shop-account-segment__label {
+  min-height: 2.25rem;
+  padding-inline: 0.65rem;
+  border-radius: 0.625rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--shop-auth-muted);
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.btn-check:checked + .shop-account-segment__label {
+  background: var(--shop-accent-azure);
+  color: var(--shop-text-inverse, #ffffff);
+  box-shadow: 0 6px 16px -4px color-mix(in oklch, var(--shop-accent-azure) 40%, transparent);
+}
+
+.btn-check:focus-visible + .shop-account-segment__label {
+  outline: 2px solid var(--shop-accent-azure);
+  outline-offset: 2px;
+}
+
+/* Pure-CSS :has() B2B Progressive Disclosure */
+.shop-b2b-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows 0.24s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.2s ease,
+    margin-bottom 0.2s ease;
+  margin-bottom: 0;
+}
+
+.shop-b2b-collapse__inner {
+  overflow: hidden;
+}
+
+form:has(#shop-account-type-b2b:checked) .shop-b2b-collapse {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  margin-bottom: 0.65rem;
+}
+
+.shop-b2b-panel {
+  padding: 1rem;
+  border-radius: 0.875rem;
+  background: var(--shop-auth-input);
+  border: 1px solid var(--shop-auth-border);
+}
+
+.shop-auth-card .form-control.is-invalid,
+.shop-auth-card .form-check-input.is-invalid {
+  border-color: #ef4444;
+}
+
+.shop-auth-card [data-auth-field-error="1"] {
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #f87171;
+}
+
+body.shop-body-light .shop-auth-card [data-auth-field-error="1"] {
+  color: #dc2626;
+}
+
+.shop-auth-card .auth-req-list {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 0;
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.78rem;
+  color: var(--shop-auth-muted);
+}
+
+.shop-auth-card .auth-req-list__item {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.shop-auth-card .auth-req-list__item--valid {
+  color: var(--shop-auth-text);
+}
+
+.shop-auth-card .auth-password-toggle {
+  min-width: 2.75rem;
+  border: 1px solid var(--shop-auth-border);
+  background: var(--shop-auth-input);
+  color: var(--shop-auth-muted);
+}
+
+.shop-auth-card .auth-password-toggle:hover {
+  color: var(--shop-auth-text);
+}
+
+.shop-auth-card .auth-capslock-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.35rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #78350f;
+  background: #fef3c7;
+}
+
+body.shop-body-dark .shop-auth-card .auth-capslock-badge {
+  color: #fde68a;
+  background: #451a03;
+}
+
+.shop-auth-card .auth-capslock-badge[hidden] {
+  display: none;
+}
+
+.shop-auth-card .auth-strength-meter {
+  margin-top: 0.5rem;
+}
+
+.shop-auth-card .auth-strength-meter__track {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+  overflow: hidden;
+  margin-bottom: 0.25rem;
+}
+
+.shop-auth-card .auth-strength-meter__bar {
+  height: 100%;
+  width: 0%;
+  transition: width 0.2s ease;
+}
+
+.shop-auth-card .auth-strength-meter__bar--weak { width: 25%; background: #ef4444; }
+.shop-auth-card .auth-strength-meter__bar--fair { width: 50%; background: #f59e0b; }
+.shop-auth-card .auth-strength-meter__bar--good { width: 75%; background: #0ea5e9; }
+.shop-auth-card .auth-strength-meter__bar--strong { width: 100%; background: #10b981; }
+
+@media (prefers-reduced-motion: reduce) {
+  .shop-account-segment__label,
+  .shop-b2b-collapse,
+  .shop-auth-card .auth-strength-meter__bar {
+    transition: none;
+  }
+}

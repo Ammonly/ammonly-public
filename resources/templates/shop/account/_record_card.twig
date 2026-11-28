@@ -1,0 +1,87 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/account/_record_card.twig
+  @description Reusable responsive mobile record card for Customer Account tables (`d-md-none`).
+  @var string title
+  @var string|null title_href
+  @var string|null subtitle
+  @var bool|null mono_title
+  @var string|null order_status
+  @var string|null badge_label
+  @var string|null badge_kind ('featured'|'low-stock'|'sale'|'new'|'neutral')
+  @var array pairs List of {label: string, value: string, mono?: bool, strong?: bool}
+  @var array actions List of {label: string, href?: string, post_action?: string, hidden?: map,
+                              variant?: string, icon?: string}
+#}
+{% import 'shop/macros/ui.twig' as ui %}
+<article class="shop-record-card">
+    <div class="shop-record-card__header">
+        <div class="min-w-0">
+            {% if title_href|default('') != '' %}
+                <a href="{{ title_href|e('html_attr') }}"
+                   class="shop-record-card__title{{ mono_title|default(false) ? ' font-monospace' : '' }}">
+                    {{- title|e('html') -}}
+                </a>
+            {% else %}
+                <div class="shop-record-card__title{{ mono_title|default(false) ? ' font-monospace' : '' }}">
+                    {{- title|e('html') -}}
+                </div>
+            {% endif %}
+            {% if subtitle|default('') != '' %}
+                <div class="extra-small shop-text-muted text-truncate mt-0.5">{{ subtitle|e('html') }}</div>
+            {% endif %}
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-1 flex-shrink-0">
+            {% if order_status is defined and order_status != '' %}
+                {% include 'shop/partials/_order_status_badge.twig' with {'status': order_status} only %}
+            {% endif %}
+            {% if badge_label|default('') != '' %}
+                {{ ui.badge(badge_kind|default('neutral'), badge_label) }}
+            {% endif %}
+        </div>
+    </div>
+
+    {% if pairs|default([]) is not empty %}
+        <dl class="shop-record-card__meta">
+            {% for pair in pairs %}
+                <div class="shop-record-card__pair">
+                    <dt class="shop-record-card__label">{{ pair.label|e('html') }}</dt>
+                    <dd class="shop-record-card__value tabular-nums
+                               {{ pair.mono|default(false) ? 'font-monospace' : '' }}
+                               {{ pair.strong|default(false) ? 'fw-bold shop-text-heading' : '' }}">
+                        {{- pair.value|e('html') -}}
+                    </dd>
+                </div>
+            {% endfor %}
+        </dl>
+    {% endif %}
+
+    {% if actions|default([]) is not empty %}
+        <div class="shop-record-card__actions"
+             aria-label="{{ 'account_card_actions_aria'|trans('shop')|default('Record actions')|e('html_attr') }}">
+            {% for act in actions %}
+                {% if act.post_action|default('') != '' %}
+                    <form action="{{ act.post_action|e('html_attr') }}" method="POST" class="m-0">
+                        {{ csrf_field() }}
+                        {% for hk, hv in act.hidden|default({}) %}
+                            <input type="hidden" name="{{ hk|e('html_attr') }}" value="{{ hv|e('html_attr') }}">
+                        {% endfor %}
+                        {{ ui.button(act.label, {
+                            'variant': act.variant|default('secondary'),
+                            'size': 'sm',
+                            'type': 'submit',
+                            'icon': act.icon|default('')
+                        }) }}
+                    </form>
+                {% elseif act.href|default('') != '' %}
+                    {{ ui.button(act.label, {
+                        'variant': act.variant|default('secondary'),
+                        'size': 'sm',
+                        'href': act.href,
+                        'icon': act.icon|default('')
+                    }) }}
+                {% endif %}
+            {% endfor %}
+        </div>
+    {% endif %}
+</article>

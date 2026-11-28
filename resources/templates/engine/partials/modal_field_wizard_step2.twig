@@ -1,0 +1,117 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/modal_field_wizard_step2.twig
+  @description Step 2 of the Field Builder Wizard: Required Field Identity, Placeholder & Default Value.
+#}
+<div class="builder-step" id="fw-step-2" data-wizard-step-pane="2">
+    {# Selected UIType Contextual Banner #}
+    <div class="alert alert-info bg-primary-subtle border-primary-subtle text-body py-2 px-3 mb-3
+                d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2.5">
+            <span class="uitype-tile-icon-box" id="fw-step2-type-icon-box">
+                <i class="bi bi-input-cursor-text fs-5" id="fw-step2-type-icon" aria-hidden="true"></i>
+            </span>
+            <div>
+                <div class="fw-bold small" id="fw-step2-type-title">Short Text (string_input)</div>
+                <div class="text-secondary fs-7" id="fw-step2-type-desc">
+                    Single-line text input up to 255 characters.
+                </div>
+            </div>
+        </div>
+        <button type="button"
+                class="btn btn-sm btn-outline-primary py-0.5 px-2 fs-7"
+                data-wizard-step-btn="1">
+            <i class="bi bi-arrow-left-right me-1" aria-hidden="true"></i>
+            <span>{{ 'Change type'|trans('field')|default('Change type') }}</span>
+        </button>
+    </div>
+
+    {# Core Required Identity Card #}
+    <div class="card border-secondary-subtle shadow-sm mb-3">
+        <div class="card-header bg-body-tertiary py-2 px-3 fw-semibold small d-flex align-items-center gap-2">
+            <i class="bi bi-asterisk text-danger" aria-hidden="true"></i>
+            <span>{{ 'Required Field Identity'|trans('field')|default('Required Field Identity') }}</span>
+        </div>
+        <div class="card-body p-3">
+            <div class="row g-3 align-items-start">
+                <div class="col-md-5">
+                    <label for="fw-label" class="form-label small fw-semibold mb-1">
+                        {{ 'Field Label (Display Name)'|trans('field')|default('Field Label (Display Name)') }}
+                        <span class="text-danger">*</span>
+                    </label>
+                    <input type="text"
+                           class="form-control"
+                           id="fw-label"
+                           name="label"
+                           placeholder="{{ 'e.g. Contract Status, Tax Number'|trans('field')
+                               |default('e.g. Contract Status, Tax Number') }}"
+                           required>
+                </div>
+                <div class="col-md-4">
+                    <label for="fw-field-key" class="form-label small fw-semibold mb-1">
+                        {{ 'System Key (SQL Column)'|trans('field')|default('System Key (SQL Column)') }}
+                        <span class="text-danger">*</span>
+                    </label>
+                    <input type="text"
+                           class="form-control font-monospace"
+                           id="fw-field-key"
+                           name="field_key"
+                           placeholder="e.g. contract_status"
+                           required>
+                    <div class="form-text fs-7 text-secondary">
+                        {{ 'Auto-generated in snake_case ([a-z0-9_]).'|trans('field')
+                            |default('Auto-generated in snake_case ([a-z0-9_]).') }}
+                    </div>
+                </div>
+                <div class="col-md-3 pt-md-4">
+                    <div class="form-check form-switch mt-1 p-2 border rounded bg-body-tertiary
+                                d-flex align-items-center justify-content-between">
+                        <label class="form-check-label small fw-semibold cursor-pointer m-0"
+                               for="fw-is-mandatory">
+                            {{ 'Mandatory field'|trans('field')|default('Mandatory field') }}
+                        </label>
+                        <input class="form-check-input m-0 cursor-pointer"
+                               type="checkbox"
+                               id="fw-is-mandatory"
+                               name="is_mandatory"
+                               value="1">
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {# Default Value & Placeholder Card #}
+    <div class="card border-secondary-subtle shadow-sm" id="fw-panel-defaults">
+        <div class="card-header bg-body-tertiary py-2 px-3 fw-semibold small d-flex align-items-center gap-2">
+            <i class="bi bi-input-cursor text-primary" aria-hidden="true"></i>
+            <span>{{ 'Initial Value & Input Hint'|trans('field')|default('Initial Value & Input Hint') }}</span>
+        </div>
+        <div class="card-body p-3">
+            <div class="row g-3">
+                <div class="col-md-6" id="fw-col-placeholder">
+                    <label for="fw-placeholder" class="form-label small fw-semibold mb-1">
+                        {{ 'Placeholder (Input Hint)'|trans('field')|default('Placeholder (Input Hint)') }}
+                    </label>
+                    <input type="text"
+                           class="form-control"
+                           id="fw-placeholder"
+                           name="placeholder"
+                           placeholder="{{ 'e.g. Enter value...'|trans('field')|default('e.g. Enter value...') }}">
+                </div>
+                <div class="col-md-6" id="fw-col-default-value">
+                    <label for="fw-default-value" class="form-label small fw-semibold mb-1">
+                        {{ 'Default Value'|trans('field')|default('Default Value') }}
+                    </label>
+                    <input type="text"
+                           class="form-control"
+                           id="fw-default-value"
+                           name="default_value"
+                           placeholder="{{ 'Optional default value for new records'|trans('field')
+                               |default('Optional default value for new records') }}">
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

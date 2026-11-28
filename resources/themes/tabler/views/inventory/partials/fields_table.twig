@@ -1,0 +1,111 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/inventory/partials/fields_table.twig
+  @description Inventory fields table partial for HTMX replacement.
+#}
+<div class="table-responsive">
+    <table class="table table-vcenter card-table table-hover">
+        <thead>
+            <tr>
+                <th class="w-1">{{ 'Order'|trans('app')|default('#') }}</th>
+                <th>{{ 'Column Key'|trans('inventory')|default('Column Key') }}</th>
+                <th>{{ 'Label'|trans('inventory')|default('Label') }}</th>
+                <th>{{ 'UI Type'|trans('inventory')|default('Type') }}</th>
+                <th>{{ 'Mandatory'|trans('inventory')|default('Required') }}</th>
+                <th>{{ 'Nature'|trans('inventory')|default('Nature') }}</th>
+                <th>{{ 'Visibility'|trans('inventory')|default('Visibility') }}</th>
+                <th class="text-end w-1">{{ 'Actions'|trans('app')|default('Actions') }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for field in fields %}
+                <tr>
+                    <td class="text-body-secondary small">{{ field.sort_order }}</td>
+                    <td>
+                        <code>{{ field.field_key|e('html') }}</code>
+                    </td>
+                    <td class="fw-semibold">
+                        {{ field.label|e('html') }}
+                    </td>
+                    <td>
+                        {% if field.uitype_id == 1 %}
+                            <span class="badge bg-blue-lt">Text</span>
+                        {% elseif field.uitype_id == 7 %}
+                            <span class="badge bg-azure-lt">Number / Qty</span>
+                        {% elseif field.uitype_id == 9 %}
+                            <span class="badge bg-purple-lt">Percentage (%)</span>
+                        {% elseif field.uitype_id == 71 %}
+                            <span class="badge bg-green-lt">Currency / Amount</span>
+                        {% elseif field.uitype_id == 19 %}
+                            <span class="badge bg-yellow-lt">Textarea / Note</span>
+                        {% else %}
+                            <span class="badge bg-secondary-lt">Type #{{ field.uitype_id }}</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if field.is_mandatory %}
+                            <span class="badge bg-danger text-white">Yes</span>
+                        {% else %}
+                            <span class="text-body-secondary">No</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if field.is_system %}
+                            <span class="badge bg-secondary-lt" title="Core Calculation Field">
+                                <i class="bi bi-lock me-1"></i>System
+                            </span>
+                        {% else %}
+                            <span class="badge bg-info-lt">Custom</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% set inv_f_base = base_path|default('') ~ '/htmx/inventory-fields/' ~ module.id %}
+                        <button type="button"
+                                class="btn btn-sm {{ field.status == 'active' ? 'btn-success' : 'btn-secondary' }}"
+                                hx-post="{{ inv_f_base }}/toggle/{{ field.id }}"
+                                hx-target="#inventory-fields-table-container"
+                                hx-swap="innerHTML"
+                                title="{{ 'Toggle visibility in item table'|trans('inventory')
+                                    |default('Toggle visibility in item table')|e('html_attr') }}">
+                            {% if field.status == 'active' %}
+                                <i class="bi bi-eye me-1" aria-hidden="true"></i>
+                                {{- 'Active'|trans('app')|default('Active') -}}
+                            {% else %}
+                                <i class="bi bi-eye-slash me-1" aria-hidden="true"></i>
+                                {{- 'Hidden'|trans('app')|default('Hidden') -}}
+                            {% endif %}
+                        </button>
+                    </td>
+                    <td class="text-end">
+                        {% if not field.is_system %}
+                            <button type="button" class="btn btn-sm btn-outline-danger"
+                                    hx-delete="{{ inv_f_base }}/delete/{{ field.id }}"
+                                    hx-target="#inventory-fields-table-container"
+                                    hx-swap="innerHTML"
+                                    hx-confirm="{{ 'Remove this column?'|trans('inventory')
+                                        |default('Are you sure you want to remove this column?')|e('html_attr') }}"
+                                    aria-label="{{ 'Delete column'|trans('inventory')
+                                        |default('Delete column')|e('html_attr') }}"
+                                    title="{{ 'Delete column'|trans('inventory')
+                                        |default('Delete column')|e('html_attr') }}">
+                                <i class="bi bi-trash" aria-hidden="true"></i>
+                            </button>
+                        {% else %}
+                            <span class="text-body-secondary small" title="System column cannot be deleted">
+                                <i class="bi bi-shield-check"></i>
+                            </span>
+                        {% endif %}
+                    </td>
+                </tr>
+            {% else %}
+                <tr>
+                    <td colspan="8" class="text-center py-4 text-body-secondary">
+                        <i class="bi bi-inbox fs-2 d-block mb-2 text-secondary"></i>
+                        No inventory fields configured for this module.
+                    </td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>

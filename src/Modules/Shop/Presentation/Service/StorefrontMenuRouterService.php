@@ -1,0 +1,281 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\Shop\Presentation\Service;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Engine\Application\Service\NestedSetTreeService;
+use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
+use App\Modules\Shop\Infrastructure\Repository\SqlStorefrontMenuRouterRepository;
+use App\Modules\Shop\Presentation\DTO\ResolvedMenuRouteDto;
+use App\Modules\Shop\Shared\Domain\Security\SafeStorefrontUrlSanitizer;
+use PDO;
+
+/**
+ * Joomla 6 style Menu-Driven Router & Navigation Tree Service for the Shop / CMS Storefront.
+ *
+ * Resolves the active `MenuItem` (`target_type`, `target_entity_id`, `template_id`, `sort_mode`, `view_access`)
+ * for `/shop` home pages, custom aliases, and hierarchical navigation bars (`storefront_header`, `storefront_footer`).
+ *
+ * @package App\Modules\Shop\Presentation\Service
+ */
+final readonly class StorefrontMenuRouterService
+{
+    private StorefrontViewAccessPolicy $accessPolicy;
+    private NestedSetTreeService $treeService;
+    private SqlStorefrontMenuRouterRepository $repository;
+
+    public function __construct(
+        PDO|SqlStorefrontMenuRouterRepository $pdoOrRepository,
+        ?StorefrontViewAccessPolicy $accessPolicy = null,
+        ?NestedSetTreeService $treeService = null,
+        private string $menuTable = 's_core_menu_records',
+        ?SqlStorefrontMenuRouterRepository $repository = null
+    ) {
+        $this->repository = $repository ?? (
+            $pdoOrRepository instanceof SqlStorefrontMenuRouterRepository
+                ? $pdoOrRepository
+                : new SqlStorefrontMenuRouterRepository($pdoOrRepository, $menuTable)
+        );
+        $pdo = $pdoOrRepository instanceof PDO ? $pdoOrRepository : $this->repository->getPdo();
+        $this->accessPolicy = $accessPolicy ?? new StorefrontViewAccessPolicy();
+        $this->treeService = $treeService ?? new NestedSetTreeService($pdo);
+    }
+
+    /**
+     * Resolves the designated default home page (`is_home = 1`) for `$languageCode` (or fallback `*`).
+     *
+     * @param array<string, mixed> $visitorContext
+     */
+    public function resolveHomeMenuItem(string $languageCode, array $visitorContext = []): ?ResolvedMenuRouteDto
+    {
+        $row = $this->repository->findHomeMenuRow($languageCode, $this->menuTable);
+        return $row !== null ? $this->hydrateAndVerifyAccess($row, $visitorContext, $languageCode) : null;
+    }
+
+    /**
+     * Resolves a menu item matching `$pathOrUrl` (`route_url` or `path`) for `$languageCode`.
+     * Automatically dereferences `menu_alias` target types to their pointed menu item.
+     *
+     * @param array<string, mixed> $visitorContext
+     */
+    public function resolveByPathOrUrl(
+        string $pathOrUrl,
+        string $languageCode,
+        array $visitorContext = []
+    ): ?ResolvedMenuRouteDto {
+        $cleanUrl = '/' . ltrim(trim($pathOrUrl), '/');
+        $cleanPath = trim($cleanUrl, '/');
+        if (str_starts_with($cleanPath, 'shop/')) {
+            $cleanPath = substr($cleanPath, 5);
+        } elseif ($cleanPath === 'shop') {
+            $cleanPath = '';
+        }
+        $shopUrl = $cleanPath !== '' ? '/shop/' . $cleanPath : '/shop';
+
+        $row = $this->repository->findByPathOrUrl(
+            $cleanUrl,
+            $shopUrl,
+            $cleanPath,
+            $languageCode,
+            $this->menuTable
+        );
+
+        return $row !== null ? $this->hydrateAndVerifyAccess($row, $visitorContext, $languageCode) : null;
+    }
+
+    /**
+     * Builds a nested navigation tree for a given location (`storefront_header`, `storefront_footer`,
+     * `storefront_user`) filtered by `$languageCode` (`*` or exact language) and `$visitorContext`.
+     *
+     * @param array<string, mixed> $visitorContext
+     * @return list<array<string, mixed>>
+     */
+    public function getNavigationTree(
+        string $menuLocation,
+        string $languageCode = 'pl',
+        array $visitorContext = []
+    ): array {
+        $rows = $this->repository->findActiveRowsByLocation($menuLocation, $languageCode, $this->menuTable);
+        $deduped = $this->deduplicateByAssociationKey($rows, $languageCode);
+        $visibleRows = $this->accessPolicy->filterAccessibleEntities($deduped, $visitorContext);
+
+        return $this->buildNestedNavigationArray($visibleRows);
+    }
+
+    /**
+     * Prefers language-specific rows (`language_code = $languageCode`) over wildcard (`*`) rows
+     * when both share a non-empty `association_key`, inheriting parent_id when omitted.
+     *
+     * @param list<array<string, mixed>> $rows
+     * @return list<array<string, mixed>>
+     */
+    private function deduplicateByAssociationKey(array $rows, string $languageCode): array
+    {
+        $normLang = strtolower(trim($languageCode));
+        $wildcardByAssoc = [];
+        $localizedAssoc = [];
+        foreach ($rows as $row) {
+            $assoc = trim((string) ($row['association_key'] ?? ''));
+            if ($assoc === '') {
+                continue;
+            }
+            $rowLang = strtolower(trim((string) ($row['language_code'] ?? '*')));
+            if ($rowLang === '*') {
+                $wildcardByAssoc[$assoc] = $row;
+            } elseif ($rowLang === $normLang) {
+                $localizedAssoc[$assoc] = true;
+            }
+        }
+
+        $result = [];
+        foreach ($rows as $row) {
+            $assoc = trim((string) ($row['association_key'] ?? ''));
+            $rowLang = strtolower(trim((string) ($row['language_code'] ?? '*')));
+            if ($assoc !== '' && $rowLang === '*' && isset($localizedAssoc[$assoc])) {
+                continue;
+            }
+            if (
+                $assoc !== ''
+                && $rowLang === $normLang
+                && empty($row['parent_id'])
+                && isset($wildcardByAssoc[$assoc])
+            ) {
+                $row['parent_id'] = $wildcardByAssoc[$assoc]['parent_id'] ?? null;
+            }
+            $result[] = $row;
+        }
+
+        return $result;
+    }
+
+    /**
+     * Returns the ordered breadcrumb trail for a menu item ID using Nested Set boundaries.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function getBreadcrumbsForMenuItem(int $menuItemId): array
+    {
+        $rows = $this->treeService->getBreadcrumbs(
+            $this->menuTable,
+            $menuItemId,
+            [],
+            ['id', 'parent_id', 'level', 'lft', 'rgt', 'sort_order', 'path', 'label', 'route_url']
+        );
+
+        return array_map(static function (array $crumb): array {
+            if (isset($crumb['route_url']) && is_string($crumb['route_url']) && trim($crumb['route_url']) !== '') {
+                $crumb['route_url'] = SafeStorefrontUrlSanitizer::sanitize($crumb['route_url'], '#');
+            }
+            return $crumb;
+        }, $rows);
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @param array<string, mixed> $visitorContext
+     */
+    private function hydrateAndVerifyAccess(
+        array $row,
+        array $visitorContext,
+        string $languageCode = 'pl'
+    ): ?ResolvedMenuRouteDto {
+        $access = (string) ($row['view_access'] ?? 'guest');
+        if (!$this->accessPolicy->canAccess($access, $visitorContext, $row)) {
+            return null;
+        }
+
+        $targetRow = $row;
+        $targetType = (string) ($row['target_type'] ?? 'module_view');
+        $targetEntityId = isset($row['target_entity_id']) ? (int) $row['target_entity_id'] : 0;
+        if ($targetType === 'menu_alias' && $targetEntityId > 0 && $targetEntityId !== (int) $row['id']) {
+            $aliasedRow = $this->repository->findRowById($targetEntityId, $this->menuTable);
+            if ($aliasedRow !== null && $this->accessPolicy->canAccess(
+                (string) ($aliasedRow['view_access'] ?? 'guest'),
+                $visitorContext,
+                $aliasedRow
+            )) {
+                $targetRow = $aliasedRow;
+            }
+        }
+        $targetRow['storefront_theme_id'] = $this->resolveEffectiveStorefrontThemeId($targetRow, $languageCode);
+
+        return ResolvedMenuRouteDto::fromRow($this->sanitizeMenuRowUrl($targetRow));
+    }
+
+    /**
+     * Resolves explicit `storefront_theme_id` or walks parent menu hierarchy (Joomla section style inheritance).
+     *
+     * @param array<string, mixed> $row
+     */
+    private function resolveEffectiveStorefrontThemeId(array $row, string $languageCode): ?int
+    {
+        $direct = (int) ($row['storefront_theme_id'] ?? 0);
+        if ($direct > 0) {
+            return $direct;
+        }
+        $visited = [(int) ($row['id'] ?? 0) => true];
+        $parentId = (int) ($row['parent_id'] ?? 0);
+        $resolved = null;
+        while ($parentId > 0 && !isset($visited[$parentId]) && count($visited) < 12) {
+            $visited[$parentId] = true;
+            $parent = $this->repository->findCachedActiveRowById($parentId, $languageCode, $this->menuTable);
+            if ($parent === null) {
+                break;
+            }
+            $candidate = (int) ($parent['storefront_theme_id'] ?? 0);
+            if ($candidate > 0) {
+                $resolved = $candidate;
+                break;
+            }
+            $parentId = (int) ($parent['parent_id'] ?? 0);
+        }
+
+        return $resolved;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows
+     * @return list<array<string, mixed>>
+     */
+    private function buildNestedNavigationArray(array $rows): array
+    {
+        $byId = [];
+        foreach ($rows as $row) {
+            $row = $this->sanitizeMenuRowUrl($row);
+            $id = (int) $row['id'];
+            $row['children'] = [];
+            $byId[$id] = $row;
+        }
+
+        $roots = [];
+        foreach ($byId as $id => &$node) {
+            $pid = isset($node['parent_id']) && (int) $node['parent_id'] > 0 ? (int) $node['parent_id'] : null;
+            if ($pid !== null && isset($byId[$pid])) {
+                $byId[$pid]['children'][] = &$node;
+            } else {
+                $roots[] = &$node;
+            }
+        }
+        unset($node);
+
+        return $roots;
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    private function sanitizeMenuRowUrl(array $row): array
+    {
+        if (isset($row['route_url']) && is_string($row['route_url']) && trim($row['route_url']) !== '') {
+            $row['route_url'] = SafeStorefrontUrlSanitizer::sanitize($row['route_url'], '#');
+        }
+
+        return $row;
+    }
+}

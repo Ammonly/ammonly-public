@@ -1,0 +1,16 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/wcag/views/auth/login.twig
+  @description Pure position-driven WCAG 2.2 AAA authentication view delegating 100% of form rendering
+               to `AuthLoginFormPluginBlock` (`login` position / `wcag/blocks/auth_login_form.twig`).
+#}
+{% extends (active_shell_template.login_twig_template|default('layouts/guest_auth.twig')) %}
+
+{% block content %}
+{% if has_configured_plugins() and has_position('login', 'wcag') %}
+    {{ render_position('login', 'wcag') }}
+{% else %}
+    {% include 'blocks/auth_login_form.twig' %}
+{% endif %}
+{% endblock %}

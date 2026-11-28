@@ -1,0 +1,55 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/cms/article_landing.twig
+  @description Full-width CMS Landing Page template with cover frame, reading-time pill, and editorial prose.
+  @var object page
+  @var array style_config
+#}
+{% extends "shop/layout.twig" %}
+
+{% set containerClass = style_config.container_size|default('container-xl') %}
+{% set wordCount = (page.content|default('')|striptags|split(' ')|length) %}
+{% set readMins = wordCount > 220 ? ((wordCount / 200)|round(0, 'ceil')) : 1 %}
+
+{% block title %}{{ page.title }}{% endblock %}
+
+{% block content %}
+<div class="{{ containerClass|e('html_attr') }} py-4 py-md-5">
+    <article class="shop-surface-card shop-hud-frame p-4 p-lg-5 rounded-4">
+        <header class="text-center mx-auto mb-5">
+            <div class="d-inline-flex flex-wrap align-items-center justify-content-center gap-2 mb-3">
+                <span class="shop-hud-chip">
+                    <i class="bi bi-clock" aria-hidden="true"></i>
+                    <span>
+                        {{- 'cms_reading_time'|trans('shop')|default('{min} min read')|replace({
+                            '{min}': readMins
+                        }) -}}
+                    </span>
+                </span>
+                {% if page.publishUp is defined and page.publishUp %}
+                    <span class="extra-small shop-text-muted tabular-nums">
+                        {{ page.publishUp|date('d.m.Y') }}
+                    </span>
+                {% endif %}
+            </div>
+            <h1 class="display-5 fw-extrabold shop-text-heading mb-3">{{ page.title|e('html') }}</h1>
+            {% if page.excerpt %}
+                <p class="lead shop-text-muted mb-0 mx-auto">{{ page.excerpt|e('html') }}</p>
+            {% endif %}
+        </header>
+
+        {% set safe_page_img = page.imageUrl|default('')|safe_storefront_url('') %}
+        {% if safe_page_img != '' %}
+            <figure class="shop-article-cover-wrap rounded-4 overflow-hidden mb-5">
+                <img src="{{ safe_page_img|e('html_attr') }}"
+                     alt="{{ (page.imageAlt|default(page.title))|e('html_attr') }}"
+                     class="shop-article-cover">
+            </figure>
+        {% endif %}
+
+        <div class="shop-page-body shop-prose mx-auto">
+            {{ page.content|raw }}
+        </div>
+    </article>
+</div>
+{% endblock %}

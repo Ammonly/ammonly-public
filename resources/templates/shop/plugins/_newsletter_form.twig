@@ -1,0 +1,106 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/plugins/_newsletter_form.twig
+  @description Independent Storefront Newsletter Plugin form (`footer_form`|`inline`|`compact`|`default`),
+               always keeping GDPR consent checkbox UNCHECKED by default.
+  @var string container_id Unique DOM container ID for HTMX swap.
+  @var string category_code Target newsletter_category dictionary key (default: shop_news).
+  @var string category_label Localized dictionary category consent label.
+  @var bool show_last_name Whether to display the optional Last Name field.
+  @var string form_variant Layout density (`default`|`compact`|`inline`|`footer_form`).
+  @var string shop_base Storefront base path (`/shop`).
+  @var string privacy_href Storefront Privacy Policy URL.
+  @var array<string, mixed>|null pow_challenge Optional stateless Proof-of-Work challenge payload.
+#}
+{% set base = shop_base|default('/shop') %}
+{% set cid = container_id|default('shop-newsletter-plugin-box') %}
+{% set cat_code = category_code|default('shop_news') %}
+{% set cat_lbl = category_label|default(
+    'Notify me about store news'|trans('picklist')|default('Notify me about store news')
+) %}
+{% set var_cls = form_variant|default('default') %}
+{% set is_compact = var_cls == 'compact' %}
+{% set show_last = (show_last_name is defined ? show_last_name : true) and not is_compact %}
+{% set priv_url = privacy_href|default(storefront_config.privacy_url|default(base ~ '/polityka-prywatnosci')) %}
+{% set unsub_url = storefront_config.newsletter_unsubscribe_url|default(base ~ '/newsletter/unsubscribe') %}
+{% set action_url = (base ~ '/newsletter/subscribe')|safe_storefront_url('/shop/newsletter/subscribe') %}
+
+<div id="{{ cid|e('html_attr') }}"
+     class="cms-plugin-newsletter cms-plugin-newsletter--{{ var_cls|e('html_attr') }}"
+     aria-live="polite">
+    <form action="{{ action_url|e('html_attr') }}" method="POST"
+          hx-post="{{ action_url|e('html_attr') }}"
+          hx-target="#{{ cid|e('html_attr') }}" hx-swap="innerHTML"
+          {% if pow_challenge is defined and pow_challenge is iterable %}
+          data-pow-challenge="{{ pow_challenge|json_encode(15)|e('html_attr') }}"
+          {% endif %}>
+        {{ csrf_field() }}
+        <input type="hidden" name="source" value="{{ form_source|default('shop_plugin')|e('html_attr') }}">
+        <input type="hidden" name="pow_payload" value="">
+        <div class="d-none" aria-hidden="true">
+            <label for="{{ cid|e('html_attr') }}-hp">Website</label>
+            <input type="text" id="{{ cid|e('html_attr') }}-hp" name="website_url"
+                   value="" tabindex="-1" autocomplete="off">
+        </div>
+
+        {% if not is_compact %}
+            <div class="row g-2 mb-2">
+                <div class="{{ show_last ? 'col-6' : 'col-12' }}">
+                    <label class="visually-hidden" for="{{ cid|e('html_attr') }}-fn">
+                        {{- 'newsletter_first_name_label'|trans('shop')|default('First name') -}}
+                    </label>
+                    <input type="text" id="{{ cid|e('html_attr') }}-fn" name="first_name" maxlength="64"
+                           autocomplete="given-name" class="form-control form-control-sm shop-input"
+                           placeholder="{{ 'newsletter_first_name_placeholder'|trans('shop')|default('First name') }}">
+                </div>
+                {% if show_last %}
+                    <div class="col-6">
+                        <label class="visually-hidden" for="{{ cid|e('html_attr') }}-ln">
+                            {{- 'newsletter_last_name_label'|trans('shop')|default('Last name') -}}
+                        </label>
+                        {% set ln_ph = 'newsletter_last_name_placeholder'|trans('shop')|default('Last name') %}
+                        <input type="text" id="{{ cid|e('html_attr') }}-ln" name="last_name" maxlength="64"
+                               autocomplete="family-name" class="form-control form-control-sm shop-input"
+                               placeholder="{{ ln_ph|e('html_attr') }}">
+                    </div>
+                {% endif %}
+            </div>
+        {% endif %}
+
+        <div class="shop-newsletter-input-row mb-2">
+            <label class="visually-hidden" for="{{ cid|e('html_attr') }}-em">
+                {{- 'newsletter_email_label'|trans('shop')|default('Email address') -}}
+            </label>
+            <input type="email" id="{{ cid|e('html_attr') }}-em" name="email" required maxlength="191"
+                   autocomplete="email" class="form-control shop-input"
+                   placeholder="{{ 'newsletter_placeholder'|trans('shop')|default('Enter your email address...') }}">
+            <button type="submit"
+                    class="shop-btn shop-btn--primary{{ is_compact ? ' shop-btn--sm' : '' }}">
+                <span>{{ 'subscribe_btn'|trans('shop')|default('Subscribe') }}</span>
+            </button>
+        </div>
+
+        <div class="form-check mb-2">
+            <input class="form-check-input" type="checkbox" name="categories[]"
+                   id="{{ cid|e('html_attr') }}-cat" value="{{ cat_code|e('html_attr') }}" required>
+            <label class="form-check-label extra-small shop-text-muted lh-sm"
+                   for="{{ cid|e('html_attr') }}-cat">
+                {{- cat_lbl -}}
+            </label>
+        </div>
+
+        <div class="shop-newsletter-legal">
+            <span>
+                {{ 'newsletter_gdpr_prefix'|trans('shop')|default('By subscribing you accept our') }}
+                <a href="{{ priv_url|safe_storefront_url(base ~ '/privacy-policy')|e('html_attr') }}"
+                   class="shop-newsletter-link">
+                    {{- 'footer_link_privacy'|trans('shop')|default('Privacy Policy') -}}
+                </a>.
+            </span>
+            <a href="{{ unsub_url|safe_storefront_url(base ~ '/newsletter/unsubscribe')|e('html_attr') }}"
+               class="shop-text-muted text-decoration-underline">
+                {{- 'footer_newsletter_unsubscribe'|trans('shop')|default('Unsubscribe from newsletter') -}}
+            </a>
+        </div>
+    </form>
+</div>

@@ -1,0 +1,261 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/*
+ * Ammonly Tier 4 Storefront — Modern Specialty Commerce Merchandising Layer:
+ *   1. Quick Category / Discipline Ribbon beneath Hero
+ *   2. Panoramic Photo Category Cards with Scrim Contrast & Slide Arrow
+ *   3. Multi-Angle Card Indicator Pill, Floating Stage Actions & Variant Chips
+ *   4. Coarse-Pointer (>=44px) & Reduced-Motion Accessibility Guards
+ */
+
+/* 1. Discipline / Quick Category Ribbon */
+.shop-discipline-strip {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    overflow-x: auto;
+    padding: 0.35rem 0.15rem 0.65rem;
+    scrollbar-width: thin;
+}
+
+.shop-discipline-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.42rem 0.85rem 0.42rem 0.45rem;
+    border-radius: var(--shop-radius-pill, 9999px);
+    background: var(--shop-bg-surface);
+    border: 1px solid var(--shop-border);
+    color: var(--shop-text-primary);
+    text-decoration: none;
+    white-space: nowrap;
+    flex-shrink: 0;
+    box-shadow: var(--shop-card-shadow);
+    transition: transform var(--shop-transition-fast),
+        border-color var(--shop-transition-fast),
+        background-color var(--shop-transition-fast),
+        color var(--shop-transition-fast);
+}
+
+.shop-discipline-pill:hover,
+.shop-discipline-pill:focus-visible {
+    transform: translateY(-2px);
+    border-color: var(--shop-accent-azure);
+    color: var(--shop-accent-azure);
+}
+
+.shop-discipline-thumb {
+    width: 30px;
+    height: 30px;
+    border-radius: 9999px;
+    object-fit: cover;
+    border: 1px solid var(--shop-border);
+    flex-shrink: 0;
+}
+
+.shop-discipline-count {
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 0.12rem 0.45rem;
+    border-radius: var(--shop-radius-pill, 9999px);
+    background: var(--shop-bg-inset);
+    color: var(--shop-text-secondary);
+}
+
+/* 2. Panoramic Category Cards & Bento Harmony */
+.category-card--showcase {
+    min-height: 236px;
+}
+
+.category-card--showcase .category-card-overlay {
+    background: linear-gradient(
+        180deg,
+        rgba(4, 7, 16, 0.24) 0%,
+        rgba(4, 7, 16, 0.58) 46%,
+        rgba(4, 7, 16, 0.94) 100%
+    );
+}
+
+.category-card--showcase .category-card-title {
+    color: #ffffff;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+
+.category-card--showcase .category-card-desc {
+    color: rgba(241, 245, 249, 0.88);
+}
+
+.category-card--showcase .category-card-badge {
+    background: rgba(8, 14, 28, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    color: #e2e8f0;
+    backdrop-filter: blur(8px);
+}
+
+.category-card--showcase .category-card-cta {
+    color: #7dd3fc;
+}
+
+.category-card--showcase .category-card-arrow {
+    transition: transform var(--shop-transition-fast);
+}
+
+.category-card--showcase:hover .category-card-arrow,
+.category-card--showcase:focus-visible .category-card-arrow {
+    transform: translateX(4px);
+}
+
+@media (min-width: 992px) {
+    :root[data-shop-preset="pulse-bento"] .shop-category-bento-col[data-bento-index="1"] .category-card--showcase {
+        min-height: 268px;
+    }
+}
+
+/* 3. Product Card Visual Stage & Variant Chips */
+.product-card-img-count {
+    position: absolute;
+    bottom: 0.6rem;
+    right: 0.65rem;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    padding: 0.16rem 0.52rem;
+    border-radius: var(--shop-radius-pill, 9999px);
+    background: rgba(8, 14, 28, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: #f8fafc;
+    font-variant-numeric: tabular-nums;
+    font-size: 0.68rem;
+    font-weight: 700;
+    backdrop-filter: blur(8px);
+    pointer-events: none;
+}
+
+.product-card-variants {
+    gap: 0.35rem;
+}
+
+.product-variant-chip {
+    display: inline-flex;
+    align-items: center;
+    max-width: 7.5rem;
+    padding: 0.16rem 0.48rem;
+    border-radius: 6px;
+    background: var(--shop-bg-inset);
+    border: 1px solid var(--shop-border);
+    color: var(--shop-text-secondary);
+    font-size: 0.68rem;
+    font-weight: 600;
+    line-height: 1.25;
+}
+
+.product-variant-chip--more {
+    color: var(--shop-accent-azure);
+    border-color: color-mix(in oklch, var(--shop-accent-azure) 32%, transparent);
+    background: color-mix(in oklch, var(--shop-accent-azure) 8%, transparent);
+}
+
+.product-featured-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    padding: 0.22rem 0.62rem;
+    border-radius: var(--shop-radius-pill, 9999px);
+    background: rgba(8, 14, 28, 0.88);
+    border: 1px solid rgba(56, 189, 248, 0.48);
+    color: #e0f2fe;
+    font-size: 0.66rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    backdrop-filter: blur(8px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.32);
+}
+
+:root[data-shop-preset="pulse-bento"] .product-featured-badge {
+    background: rgba(6, 78, 59, 0.92);
+    border-color: rgba(52, 211, 153, 0.55);
+    color: #ecfdf5;
+}
+
+.shop-card-action-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    border-radius: var(--shop-radius-pill, 9999px);
+    background: rgba(8, 14, 28, 0.82);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28);
+}
+
+body.shop-body-light .shop-card-action-group {
+    background: rgba(255, 255, 255, 0.92);
+    border-color: rgba(15, 23, 42, 0.14);
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12);
+}
+
+.shop-card-action-btn {
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    min-height: 32px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--shop-radius-pill, 9999px);
+    background: var(--shop-nav-bg);
+    border: 1px solid var(--shop-border);
+    color: var(--shop-text-primary);
+    backdrop-filter: blur(8px);
+    transition: border-color var(--shop-transition-fast),
+        background-color var(--shop-transition-fast),
+        color var(--shop-transition-fast),
+        transform var(--shop-transition-fast);
+}
+
+.shop-card-action-group .shop-card-action-btn {
+    background: transparent;
+    border-color: transparent;
+    backdrop-filter: none;
+    color: #f8fafc;
+}
+
+body.shop-body-light .shop-card-action-group .shop-card-action-btn {
+    color: #0f172a;
+}
+
+.shop-card-action-btn:hover,
+.shop-card-action-btn:focus-visible,
+.shop-card-action-btn.is-active {
+    border-color: var(--shop-accent-azure);
+    background: color-mix(in oklch, var(--shop-accent-azure) 18%, transparent);
+    color: var(--shop-accent-azure);
+    transform: translateY(-1px);
+}
+
+/* 4. Coarse Pointer Touch Comfort & Reduced Motion */
+@media (pointer: coarse) {
+    .shop-discipline-pill,
+    .shop-merch-tabs .btn,
+    .shop-card-action-btn,
+    .btn-quick-add-compact {
+        min-height: 44px;
+        min-width: 44px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .shop-discipline-pill,
+    .category-card--showcase .category-card-arrow,
+    .shop-card-action-btn {
+        transition: none;
+    }
+    .shop-discipline-pill:hover,
+    .category-card--showcase:hover,
+    .product-card:hover {
+        transform: none;
+    }
+}

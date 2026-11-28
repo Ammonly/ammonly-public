@@ -1,0 +1,15 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/wcag/chromes/alert_bar.twig
+  @description Full-width WCAG 2.2 AAA alert banner chrome with solid border and high-contrast heading.
+#}
+{% set tag = module_tag|default('div') %}
+<{{ tag }} class="wcag-chrome-alert-bar {{ css_classes|default('')|e('html_attr') }}">
+    {% if show_title|default(false) and title|default('') != '' %}
+    <strong class="wcag-chrome-alert-bar__title {{ header_class|default('')|e('html_attr') }}">
+        {{ title }}
+    </strong>
+    {% endif %}
+    <div class="wcag-chrome-alert-bar__body">{{ content }}</div>
+</{{ tag }}>

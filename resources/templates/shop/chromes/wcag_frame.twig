@@ -1,0 +1,16 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/shop/chromes/wcag_frame.twig
+  @description Storefront WCAG 2.2 AAA chrome with 2px solid frame, clear heading, and zero shadows.
+#}
+{% set tag = module_tag|default('section') %}
+{% set h_tag = heading_tag|default('h3') %}
+<{{ tag }} class="shop-chrome-wcag mb-4 {{ css_classes|default('')|e('html_attr') }}">
+    {% if show_title|default(false) and title|default('') != '' %}
+    <{{ h_tag }} class="shop-chrome-wcag__title {{ header_class|default('')|e('html_attr') }}">
+        {{ title }}
+    </{{ h_tag }}>
+    {% endif %}
+    <div class="shop-chrome-wcag__body">{{ content }}</div>
+</{{ tag }}>

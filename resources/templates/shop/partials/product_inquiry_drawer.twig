@@ -1,0 +1,195 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/product_inquiry_drawer.twig
+  @description Root-level Offcanvas Product Inquiry & B2B Quote Drawer (`#pdp-chat-offcanvas`).
+  @var object product
+  @var object|null customer
+  @var bool is_logged_in
+#}
+{% import 'shop/macros/ui.twig' as ui %}
+{% set shop_base = base_path|default('/shop') %}
+{% set logged_in_customer = (is_logged_in|default(false)) or (customer is defined and customer) %}
+{% set pdp_privacy_url = storefront_config.privacy_url|default(shop_base ~ '/polityka-prywatnosci') %}
+{% set pdp_img = product.primaryImageUrl|default('/assets/images/shop/placeholder-product.webp') %}
+
+<div class="offcanvas offcanvas-end shop-sheet shop-sheet--side pdp-inquiry-drawer"
+     tabindex="-1"
+     id="pdp-chat-offcanvas"
+     aria-labelledby="pdp-chat-title"
+     data-product-id="{{ product.id }}"
+     data-logged-in="{{ logged_in_customer ? '1' : '0' }}"
+     data-guest-label="{{ 'customer'|trans('shop')|default('Customer')|e('html_attr') }}">
+    <div class="shop-sheet__header">
+        <div class="d-flex align-items-center gap-3 overflow-hidden">
+            <div class="rounded p-1 shop-surface-inset avatar avatar-md flex-shrink-0">
+                <img src="{{ pdp_img|e('html_attr') }}"
+                     alt="{{ product.productName|e('html_attr') }}"
+                     width="40" height="40"
+                     class="img-fluid rounded">
+            </div>
+            <div class="min-w-0">
+                <h6 class="shop-sheet__title text-truncate mb-1" id="pdp-chat-title">
+                    {{ product.productName|e('html') }}
+                </h6>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    {{ ui.badge('neutral', 'inquiry_drawer_subtitle'|trans('shop')|default('Technical Advisor'), {
+                        'icon': 'headset'
+                    }) }}
+                    <span class="shop-badge shop-badge--featured d-none" id="pdp-inquiry-variant-chip"></span>
+                </div>
+            </div>
+        </div>
+        <button type="button"
+                class="btn-close pdp-drawer-close-btn"
+                data-bs-dismiss="offcanvas"
+                aria-label="{{ 'Close'|trans|default('Close')|e('html_attr') }}"
+                title="{{ 'Close'|trans|default('Close')|e('html_attr') }}"></button>
+    </div>
+
+    <div class="shop-sheet__body d-flex flex-column" id="pdp-chat-scrollable">
+        <div class="flex-grow-1 overflow-y-auto mb-3 d-flex flex-column gap-2"
+             id="pdp-chat-messages-container">
+            <div class="d-flex gap-2">
+                <span class="shop-service-icon" aria-hidden="true">
+                    <i class="bi bi-headset"></i>
+                </span>
+                <div class="pdp-review-card small flex-grow-1">
+                    <strong>{{ product.productName|e('html') }}</strong> &mdash;
+                    {{ 'chat_advisor_subtitle'|trans('shop')|default(
+                        'Ask a question - our technical advisors will respond as soon as possible.'
+                    ) }}
+                </div>
+            </div>
+        </div>
+
+        <div id="pdp-chat-status"
+             class="alert small rounded-3 py-2 px-3 mb-2 d-none"
+             role="status"
+             aria-live="polite"></div>
+
+        {% if logged_in_customer and customer is defined and customer %}
+            <div class="pdp-review-card mb-2 small d-flex align-items-center gap-2">
+                <i class="bi bi-person-check-fill" aria-hidden="true"></i>
+                <div class="min-w-0">
+                    <div class="fw-semibold text-truncate">{{ customer.fullName()|e('html') }}</div>
+                    <div class="extra-small shop-text-muted text-truncate">{{ customer.email|e('html') }}</div>
+                </div>
+            </div>
+        {% endif %}
+
+        <div id="pdp-chat-user-fields" class="mb-2 {% if logged_in_customer %}d-none{% endif %}">
+            <div class="row g-2 mb-2">
+                <div class="col-6">
+                    <label for="pdp-chat-first-name" class="form-label extra-small fw-semibold mb-1">
+                        {{ 'first_name_label'|trans('shop')|default('First name') }} *
+                    </label>
+                    <input type="text"
+                           class="form-control form-control-sm shop-input"
+                           id="pdp-chat-first-name"
+                           name="first_name"
+                           minlength="2"
+                           maxlength="100"
+                           autocomplete="given-name"
+                           placeholder="{{ 'first_name_label'|trans('shop')|default('First name') }}"
+                           value="{{ customer.firstName|default('')|e('html_attr') }}">
+                </div>
+                <div class="col-6">
+                    <label for="pdp-chat-last-name" class="form-label extra-small fw-semibold mb-1">
+                        {{ 'last_name_label'|trans('shop')|default('Last name') }} *
+                    </label>
+                    <input type="text"
+                           class="form-control form-control-sm shop-input"
+                           id="pdp-chat-last-name"
+                           name="last_name"
+                           minlength="2"
+                           maxlength="100"
+                           autocomplete="family-name"
+                           placeholder="{{ 'last_name_label'|trans('shop')|default('Last name') }}"
+                           value="{{ customer.lastName|default('')|e('html_attr') }}">
+                </div>
+            </div>
+            <div class="row g-2 mb-2">
+                <div class="col-7">
+                    <label for="pdp-chat-email" class="form-label extra-small fw-semibold mb-1">
+                        {{ 'guest_chat_email_label'|trans('shop')|default('Your email') }} *
+                    </label>
+                    <input type="email"
+                           class="form-control form-control-sm shop-input"
+                           id="pdp-chat-email"
+                           name="email"
+                           autocomplete="email"
+                           placeholder="{{ 'guest_chat_email_label'|trans('shop')|default('Your email') }}"
+                           value="{{ customer.email|default('')|e('html_attr') }}">
+                </div>
+                <div class="col-5">
+                    <label for="pdp-chat-phone" class="form-label extra-small fw-semibold mb-1">
+                        {{ 'phone_optional_label'|trans('shop')|default('Phone (optional)') }}
+                    </label>
+                    <input type="tel"
+                           class="form-control form-control-sm shop-input"
+                           id="pdp-chat-phone"
+                           name="phone"
+                           maxlength="50"
+                           autocomplete="tel"
+                           value="{{ customer.phone|default('')|e('html_attr') }}">
+                </div>
+            </div>
+            <div class="form-check mb-1">
+                <input class="form-check-input"
+                       type="checkbox"
+                       id="pdp-chat-privacy"
+                       name="privacy_accepted"
+                       value="1">
+                <label class="form-check-label extra-small shop-text-muted" for="pdp-chat-privacy">
+                    {{ 'inquiry_privacy_consent_prefix'|trans('shop')|default(
+                        'I accept the processing of my data to answer this question under the'
+                    ) }}
+                    <a href="{{ pdp_privacy_url|safe_storefront_url(shop_base)|e('html_attr') }}"
+                       class="fw-semibold"
+                       target="_blank"
+                       rel="noopener noreferrer">
+                        {{ 'footer_privacy'|trans('shop')|default('Privacy Policy') }}
+                    </a>.
+                </label>
+            </div>
+            <p class="extra-small shop-text-muted mb-0">
+                {{ 'inquiry_guest_profile_hint'|trans('shop')|default(
+                    'A guest inquiry profile will be created so we can email you a direct portal link.'
+                ) }}
+            </p>
+        </div>
+
+        <div id="pdp-chat-subject-row" class="mb-2">
+            <label for="pdp-chat-subject" class="visually-hidden">
+                {{ 'inquiry_subject_label'|trans('shop')|default('Inquiry subject (optional)') }}
+            </label>
+            <input type="text"
+                   class="form-control form-control-sm shop-input"
+                   id="pdp-chat-subject"
+                   name="subject"
+                   maxlength="255"
+                   placeholder="{{ 'inquiry_subject_label'|trans('shop')|default(
+                       'Subject (optional, e.g. compatibility or bulk pricing)'
+                   ) }}">
+        </div>
+
+        <div class="d-none" aria-hidden="true">
+            <label for="pdp-chat-honeypot">Website</label>
+            <input type="text" id="pdp-chat-honeypot" name="website_url" tabindex="-1" autocomplete="off">
+        </div>
+
+        <div class="d-flex align-items-stretch gap-2">
+            <textarea class="form-control shop-input pdp-inquiry-textarea flex-grow-1"
+                      id="pdp-chat-input"
+                      rows="2"
+                      minlength="5"
+                      maxlength="3000"
+                      placeholder="{{ 'chat_message_placeholder'|trans('shop')|default('Type your question...') }}"
+                      aria-label="{{ 'chat_message_placeholder'|trans('shop')|default('Type your question...') }}"
+                      autocomplete="off"></textarea>
+            {{ ui.icon_button('send-fill', 'chat_send_btn'|trans('shop')|default('Send Question'), {
+                'variant': 'primary', 'id': 'pdp-chat-send-btn', 'class': 'pdp-inquiry-send-btn'
+            }) }}
+        </div>
+    </div>
+</div>

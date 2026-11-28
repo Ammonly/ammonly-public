@@ -1,0 +1,110 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/legal/accessibility_statement.twig
+  @description European Accessibility Act (Directive 2019/882, effective 28.06.2025) & WCAG 2.2 AA/AAA Statement.
+#}
+{% extends "shop/layout.twig" %}
+
+{% block title %}
+    {{ 'accessibility_statement_title'|trans('shop')|default('Accessibility Statement (WCAG 2.2)') }}
+{% endblock %}
+
+{% block content %}
+{% set sf_cfg = storefront_config|default({}) %}
+<div class="container-xl py-5">
+    <div class="row justify-content-center">
+        <div class="col-12 col-lg-9">
+            <nav aria-label="breadcrumb" class="mb-4">
+                <ol class="breadcrumb mb-0">
+                    <li class="breadcrumb-item">
+                        <a href="/shop">{{ 'breadcrumb_store'|trans('shop')|default('Store') }}</a>
+                    </li>
+                    <li class="breadcrumb-item active" aria-current="page">
+                        {{ 'accessibility_statement_title'|trans('shop')|default('Accessibility Statement') }}
+                    </li>
+                </ol>
+            </nav>
+
+            <article class="shop-surface-card p-4 p-lg-5">
+                <span class="shop-section-eyebrow mb-2">
+                    <i class="bi bi-universal-access-circle" aria-hidden="true"></i>
+                    <span>WCAG 2.2 AA / AAA &bull; EAA (EU 2019/882)</span>
+                </span>
+                <h1 class="h2 fw-extrabold shop-text-heading mb-3">
+                    {{ 'accessibility_statement_title'|trans('shop')|default('Accessibility Statement') }}
+                </h1>
+                <p class="shop-text-body mb-4">
+                    {{ 'accessibility_intro'|trans('shop')|default(
+                        'We are committed to ensuring full digital accessibility of our online storefront '
+                            ~ 'in accordance with the European Accessibility Act (Directive (EU) 2019/882) '
+                            ~ 'and WCAG 2.2 Level AA, with an optional high-readability WCAG AAA contrast mode.'
+                    ) }}
+                </p>
+
+                <h2 class="h5 fw-bold shop-text-heading mb-2">
+                    {{ 'accessibility_features_heading'|trans('shop')|default('Implemented Accessibility Features') }}
+                </h2>
+                <ul class="shop-text-body small d-flex flex-column gap-2 mb-4">
+                    <li>
+                        {{ 'accessibility_feat_contrast'|trans('shop')|default(
+                            'Dedicated 1-click WCAG AAA High Contrast toggle (contrast >= 7:1, '
+                                ~ '2px solid borders, 3px visible focus outlines, zero blur or drop-shadows).'
+                        ) }}
+                    </li>
+                    <li>
+                        {{ 'accessibility_feat_keyboard'|trans('shop')|default(
+                            'Full keyboard operability (Skip to main content link, focus trapping '
+                                ~ 'in dialogs, ESC to close drawers, zero keyboard traps).'
+                        ) }}
+                    </li>
+                    <li>
+                        {{ 'accessibility_feat_forms'|trans('shop')|default(
+                            'Explicit programmatic <label> bindings, aria-live error announcements, '
+                                ~ 'semantic autocomplete attributes, and >= 44x44px touch targets.'
+                        ) }}
+                    </li>
+                    <li>
+                        {{ 'accessibility_feat_motion'|trans('shop')|default(
+                            'Automatic respect for prefers-reduced-motion system preferences.'
+                        ) }}
+                    </li>
+                </ul>
+
+                <h2 class="h5 fw-bold shop-text-heading mb-2">
+                    {{ 'accessibility_feedback_heading'|trans('shop')|default('Feedback & Contact Information') }}
+                </h2>
+                <p class="shop-text-body small mb-2">
+                    {{ 'accessibility_feedback_desc'|trans('shop')|default(
+                        'If you encounter any accessibility barriers while browsing products, '
+                            ~ 'placing orders, or managing your account, please contact our team:'
+                    ) }}
+                </p>
+                <ul class="list-unstyled small shop-text-body mb-0">
+                    {% if sf_cfg.contact_email|default('') != '' %}
+                        <li>
+                            <strong>E-mail:</strong>
+                            <a href="mailto:{{ sf_cfg.contact_email|e('html_attr') }}">
+                                {{ sf_cfg.contact_email|e('html') }}
+                            </a>
+                        </li>
+                    {% endif %}
+                    {% if sf_cfg.contact_phone|default('') != '' %}
+                        <li>
+                            <strong>{{ 'phone_label'|trans('shop')|default('Phone:') }}</strong>
+                            {{ sf_cfg.contact_phone|e('html') }}
+                        </li>
+                    {% endif %}
+                    <li>
+                        <strong>{{ 'contact_form_label'|trans('shop')|default('Contact page:') }}</strong>
+                        {% set safe_contact_url = sf_cfg.contact_url|default('/shop/kontakt')
+                            |safe_storefront_url('/shop/kontakt') %}
+                        <a href="{{ safe_contact_url|e('html_attr') }}">
+                            {{ safe_contact_url|e('html') }}
+                        </a>
+                    </li>
+                </ul>
+            </article>
+        </div>
+    </div>
+</div>
+{% endblock %}

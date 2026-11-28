@@ -1,0 +1,140 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/modal_attachment_preview.twig
+  @description Centered modal for previewing email attachments (images with zoom/rotate, PDF, text, nested .eml).
+#}
+<div class="modal modal-blur fade show d-block"
+     id="webmail-attachment-preview-modal"
+     tabindex="-1"
+     aria-modal="true"
+     aria-labelledby="attachment-preview-title">
+    <div class="modal-dialog modal-xxl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content shadow-lg">
+            <div class="modal-header py-2">
+                <h5 class="modal-title d-flex align-items-center gap-2 text-truncate" id="attachment-preview-title">
+                    <i class="bi bi-eye text-primary" aria-hidden="true"></i>
+                    <span class="text-truncate">{{ filename|e('html') }}</span>
+                    <span class="badge bg-secondary-subtle text-secondary-emphasis extra-small">
+                        {{ size_label|e('html') }}
+                    </span>
+                </h5>
+                <div class="d-flex align-items-center gap-1 ms-auto me-2">
+                    {% if kind == 'image' %}
+                        <div class="btn-group btn-group-sm" role="group" aria-label="{{ 'Image controls'|trans }}">
+                            <button type="button"
+                                    class="btn btn-outline-secondary"
+                                    data-action="preview-zoom-out"
+                                    title="{{ 'Zoom out'|trans }}"
+                                    aria-label="{{ 'Zoom out'|trans }}">
+                                <i class="bi bi-zoom-out" aria-hidden="true"></i>
+                            </button>
+                            <button type="button"
+                                    class="btn btn-outline-secondary font-monospace extra-small"
+                                    id="webmail-preview-zoom-label"
+                                    data-action="preview-zoom-reset"
+                                    title="{{ 'Reset zoom'|trans }}"
+                                    aria-label="{{ 'Reset zoom'|trans }}">
+                                100%
+                            </button>
+                            <button type="button"
+                                    class="btn btn-outline-secondary"
+                                    data-action="preview-zoom-in"
+                                    title="{{ 'Zoom in'|trans }}"
+                                    aria-label="{{ 'Zoom in'|trans }}">
+                                <i class="bi bi-zoom-in" aria-hidden="true"></i>
+                            </button>
+                            <button type="button"
+                                    class="btn btn-outline-secondary"
+                                    data-action="preview-rotate-left"
+                                    title="{{ 'Rotate counter-clockwise'|trans }}"
+                                    aria-label="{{ 'Rotate counter-clockwise'|trans }}">
+                                <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                            </button>
+                            <button type="button"
+                                    class="btn btn-outline-secondary"
+                                    data-action="preview-rotate-right"
+                                    title="{{ 'Rotate clockwise'|trans }}"
+                                    aria-label="{{ 'Rotate clockwise'|trans }}">
+                                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                    {% endif %}
+                    {% if kind == 'pdf' %}
+                        <a href="{{ inline_url }}"
+                           target="_blank"
+                           rel="noopener noreferrer"
+                           class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1">
+                            <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                            <span>{{ 'Open'|trans }}</span>
+                        </a>
+                    {% endif %}
+                    <a href="{{ download_url }}"
+                       class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1"
+                       download="{{ filename|e('html_attr') }}">
+                        <i class="bi bi-download" aria-hidden="true"></i>
+                        <span>{{ 'Download'|trans }}</span>
+                    </a>
+                </div>
+                <button type="button"
+                        class="btn-close"
+                        data-action="close-attachment-preview"
+                        aria-label="{{ 'Close'|trans }}"></button>
+            </div>
+
+            <div class="modal-body p-3 bg-body-tertiary">
+                {% if kind == 'image' and image_uri %}
+                    <div class="d-flex align-items-center justify-content-center overflow-auto
+                                webmail-image-preview-stage p-3 rounded bg-body border">
+                        <img src="{{ image_uri }}"
+                             id="webmail-preview-image-el"
+                             alt="{{ filename|e('html_attr') }}"
+                             data-zoom="100"
+                             data-rotate="0"
+                             class="img-fluid rounded shadow-sm">
+                    </div>
+                {% elseif kind == 'pdf' %}
+                    <iframe src="{{ inline_url }}"
+                            sandbox="allow-same-origin"
+                            class="w-100 rounded border bg-body webmail-pdf-preview-frame"
+                            title="{{ filename|e('html_attr') }}"></iframe>
+                {% elseif kind == 'text' and text_preview is not null %}
+                    <pre class="font-monospace small p-3 bg-body rounded border mb-0
+                                overflow-auto webmail-text-preview-box">{{ text_preview|e('html') }}</pre>
+                {% elseif kind == 'eml' and eml_detail %}
+                    <div class="card border shadow-none">
+                        <div class="card-header py-2 px-3 bg-body d-block small">
+                            <div class="fw-bold fs-4 mb-1">{{ eml_detail.subject|e('html') }}</div>
+                            <div class="text-body-secondary extra-small">
+                                <strong>{{ 'From:'|trans }}</strong> {{ eml_detail.from|e('html') }}
+                                {% if eml_detail.to %}
+                                    &bull; <strong>{{ 'To:'|trans }}</strong> {{ eml_detail.to|e('html') }}
+                                {% endif %}
+                                {% if eml_detail.date %}
+                                    &bull; {{ eml_detail.date|e('html') }}
+                                {% endif %}
+                            </div>
+                        </div>
+                        <div class="card-body p-0">
+                            <iframe class="w-100 border-0 webmail-eml-preview-frame"
+                                    sandbox="allow-popups"
+                                    srcdoc="{{ eml_detail.srcdoc|e('html_attr') }}"
+                                    title="{{ eml_detail.subject|e('html_attr') }}"></iframe>
+                        </div>
+                    </div>
+                {% else %}
+                    <div class="text-center py-5 text-body-secondary">
+                        <i class="bi bi-file-earmark-binary fs-1 d-block mb-2" aria-hidden="true"></i>
+                        <p class="mb-3">{{ 'Inline preview is not available for this file format.'|trans }}</p>
+                        <a href="{{ download_url }}"
+                           class="btn btn-primary"
+                           download="{{ filename|e('html_attr') }}">
+                            <i class="bi bi-download me-1" aria-hidden="true"></i>{{ 'Download file'|trans }}
+                        </a>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+<div class="modal-backdrop fade show" id="webmail-attachment-backdrop"></div>

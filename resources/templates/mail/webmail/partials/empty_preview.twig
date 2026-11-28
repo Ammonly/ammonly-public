@@ -1,0 +1,13 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/empty_preview.twig
+  @description Empty message selection placeholder for preview pane.
+#}
+<div class="h-100 d-flex flex-column align-items-center justify-content-center text-body-secondary p-4">
+    <i class="bi bi-{{ icon|default('envelope-open') }} display-4 mb-3 text-secondary opacity-50"
+       aria-hidden="true"></i>
+    <p class="lead mb-0">
+        {{ message|default('Select a message from the list to view its preview.'|trans)|e('html') }}
+    </p>
+</div>

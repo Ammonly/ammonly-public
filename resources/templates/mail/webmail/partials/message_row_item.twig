@@ -1,0 +1,168 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/message_row_item.twig
+  @description Renders a single message list row (or nested thread child row) with flags, priority, and thread badge.
+#}
+{% set isThreadChild = is_thread_child|default(false) %}
+{% set rowBg = msg.isSeen ? 'bg-body' : 'bg-body-secondary fw-semibold webmail-message-unread' %}
+{% set previewUrl = '/htmx/mail/preview?mailbox_id=' ~ mailbox_id
+    ~ '&folder=' ~ currentFolder|e('url') ~ '&uid=' ~ msg.uid %}
+
+<div class="list-group-item list-group-item-action webmail-message-row p-2 {{ rowBg }}
+            {{ isThreadChild ? 'ps-4 border-start border-primary border-2 webmail-thread-child-row' : '' }}"
+     id="message-row-{{ msg.uid }}"
+     data-uid="{{ msg.uid }}"
+     data-mailbox-id="{{ mailbox_id }}"
+     data-folder="{{ currentFolder|e('html_attr') }}"
+     data-subject="{{ msg.subject|e('html_attr') }}"
+     draggable="true"
+     hx-get="{{ previewUrl }}"
+     hx-target="#webmail-preview-container"
+     hx-swap="innerHTML">
+    <div class="d-flex justify-content-between align-items-start gap-2">
+        <div class="webmail-message-main min-w-0 flex-grow-1">
+            <div class="d-flex align-items-center gap-1 mb-1">
+                {% if not msg.isSeen %}
+                    <span class="webmail-unread-dot bg-primary rounded-circle me-1 flex-shrink-0"
+                          title="{{ 'Unread'|trans }}"></span>
+                {% endif %}
+                {% if msg.priority is defined and msg.priority <= 2 %}
+                    <i class="bi bi-exclamation-circle-fill text-danger extra-small flex-shrink-0"
+                       title="{{ 'High priority'|trans }}"
+                       aria-hidden="true"></i>
+                {% elseif msg.priority is defined and msg.priority >= 4 %}
+                    <i class="bi bi-arrow-down-circle text-info extra-small flex-shrink-0"
+                       title="{{ 'Low priority'|trans }}"
+                       aria-hidden="true"></i>
+                {% endif %}
+                {% if msg.isAnswered %}
+                    <i class="bi bi-reply-fill text-success extra-small flex-shrink-0"
+                       title="{{ 'Replied'|trans }}"
+                       aria-hidden="true"></i>
+                {% endif %}
+                <span class="webmail-message-sender text-truncate small fw-semibold">
+                    <bdi>{{ msg.fromName|e('html') }}</bdi>
+                </span>
+                {% if not isThreadChild and msg.threadCount is defined and msg.threadCount > 1 %}
+                    <button type="button"
+                            class="badge bg-primary-subtle text-primary-emphasis border-0 extra-small py-0.5 px-1.5
+                                   d-inline-flex align-items-center gap-1 webmail-thread-toggle-btn"
+                            data-action="toggle-thread"
+                            data-thread-target="thread-children-{{ msg.uid }}"
+                            title="{{ 'Expand/collapse conversation'|trans }} ({{ msg.threadCount }})"
+                            aria-label="{{ 'Expand/collapse conversation'|trans }} ({{ msg.threadCount }})"
+                            aria-expanded="false">
+                        <i class="bi bi-chat-dots" aria-hidden="true"></i>
+                        <span>{{ msg.threadCount }}</span>
+                    </button>
+                {% endif %}
+            </div>
+
+            <div class="webmail-message-subject small text-body text-truncate" dir="auto">
+                <bdi>{{ msg.subject|e('html') }}</bdi>
+            </div>
+        </div>
+
+        <div class="webmail-message-meta d-flex flex-column align-items-end flex-shrink-0">
+            <div class="d-flex align-items-center gap-1">
+                {% if msg.hasAttachments %}
+                    <i class="bi bi-paperclip text-body-secondary extra-small"
+                       title="{{ 'Has attachments'|trans }}"
+                       aria-hidden="true"></i>
+                {% endif %}
+                <span class="text-body-secondary extra-small text-nowrap"
+                      title="{{ msg.dateFull|default(msg.date)|e('html_attr') }}">
+                    {{ msg.dateRelative|default(msg.date)|e('html') }}
+                </span>
+            </div>
+            <div class="webmail-row-actions d-flex align-items-center gap-1 mt-1">
+                {% if msg.isSeen %}
+                    <button type="button"
+                            class="btn btn-icon btn-sm btn-ghost-secondary webmail-quick-seen-btn is-seen"
+                            title="{{ 'Mark as unread'|trans }}"
+                            aria-label="{{ 'Mark as unread'|trans }}"
+                            data-action="unread"
+                            data-uid="{{ msg.uid }}"
+                            data-folder="{{ currentFolder|e('html_attr') }}"
+                            data-mailbox-id="{{ mailbox_id }}">
+                        <i class="bi bi-envelope text-body-secondary" aria-hidden="true"></i>
+                    </button>
+                {% else %}
+                    <button type="button"
+                            class="btn btn-icon btn-sm btn-ghost-secondary webmail-quick-seen-btn is-unread"
+                            title="{{ 'Mark as read'|trans }}"
+                            aria-label="{{ 'Mark as read'|trans }}"
+                            data-action="read"
+                            data-uid="{{ msg.uid }}"
+                            data-folder="{{ currentFolder|e('html_attr') }}"
+                            data-mailbox-id="{{ mailbox_id }}">
+                        <i class="bi bi-envelope-fill text-primary" aria-hidden="true"></i>
+                    </button>
+                {% endif %}
+                {% if msg.isFlagged %}
+                    <button type="button"
+                            class="btn btn-icon btn-sm btn-ghost-secondary webmail-quick-flag-btn is-flagged"
+                            title="{{ 'Remove star'|trans }}"
+                            aria-label="{{ 'Remove star'|trans }}"
+                            data-action="unflag"
+                            data-uid="{{ msg.uid }}"
+                            data-folder="{{ currentFolder|e('html_attr') }}"
+                            data-mailbox-id="{{ mailbox_id }}">
+                        <i class="bi bi-star-fill text-warning" aria-hidden="true"></i>
+                    </button>
+                {% else %}
+                    <button type="button"
+                            class="btn btn-icon btn-sm btn-ghost-secondary webmail-quick-flag-btn"
+                            title="{{ 'Add star'|trans }}"
+                            aria-label="{{ 'Add star'|trans }}"
+                            data-action="flag"
+                            data-uid="{{ msg.uid }}"
+                            data-folder="{{ currentFolder|e('html_attr') }}"
+                            data-mailbox-id="{{ mailbox_id }}">
+                        <i class="bi bi-star text-body-secondary" aria-hidden="true"></i>
+                    </button>
+                {% endif %}
+                <input type="checkbox"
+                       class="form-check-input webmail-row-checkbox m-0"
+                       data-uid="{{ msg.uid }}"
+                       title="{{ 'Select message'|trans }}"
+                       aria-label="{{ 'Select message'|trans }}">
+            </div>
+        </div>
+    </div>
+
+    {% if msg.keywords is not empty %}
+        <div class="d-flex flex-wrap gap-1 mt-1">
+            {% for kw in msg.keywords %}
+                {% if kw == '$Important' or kw == 'Important' %}
+                    <span class="badge bg-danger-subtle text-danger-emphasis extra-small py-0 px-1">
+                        {{ 'Important'|trans }}
+                    </span>
+                {% elseif kw == '$Work' or kw == 'Work' %}
+                    <span class="badge bg-info-subtle text-info-emphasis extra-small py-0 px-1">
+                        {{ 'Work'|trans }}
+                    </span>
+                {% elseif kw == '$Personal' or kw == 'Personal' %}
+                    <span class="badge bg-success-subtle text-success-emphasis extra-small py-0 px-1">
+                        {{ 'Personal'|trans }}
+                    </span>
+                {% elseif kw == '$Todo' or kw == 'Todo' %}
+                    <span class="badge bg-warning-subtle text-warning-emphasis extra-small py-0 px-1">
+                        {{ 'To do'|trans }}
+                    </span>
+                {% else %}
+                    <span class="badge bg-secondary-subtle text-secondary-emphasis extra-small py-0 px-1">
+                        {{ kw|e('html') }}
+                    </span>
+                {% endif %}
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    {% if msg.snippet != '' %}
+        <div class="webmail-message-snippet text-body-secondary extra-small text-truncate mt-1" dir="auto">
+            <bdi>{{ msg.snippet|e('html') }}</bdi>
+        </div>
+    {% endif %}
+</div>

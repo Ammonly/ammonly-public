@@ -1,0 +1,84 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/* WCAG 2.2 AAA — Architectural Authentication Shell Styles */
+
+body#wcag-app.auth-body-container {
+    background-color: var(--w-surface);
+    color: var(--w-text);
+}
+
+body#wcag-app .wcag-auth-topbar {
+    width: 100%;
+    max-width: 1080px;
+    margin-inline: auto;
+    padding: 0.875rem 1.25rem;
+    border-bottom: 2px solid var(--w-border);
+    background-color: var(--w-bg);
+}
+
+body#wcag-app #auth-box {
+    max-width: 480px;
+    margin-inline: auto;
+    background-color: var(--w-bg);
+    border: 2px solid var(--w-border);
+    border-top: 5px solid var(--w-accent);
+    border-radius: var(--w-radius);
+}
+
+body#wcag-app .brand-auth-logo {
+    max-height: 44px;
+    width: auto;
+}
+
+body#wcag-app .brand-auth-logo--dark {
+    display: none;
+}
+
+:root[data-theme="wcag"][data-wcag-contrast="high"] body#wcag-app .brand-auth-logo--light,
+:root[data-theme="wcag"][data-bs-theme="dark"] body#wcag-app .brand-auth-logo--light {
+    display: none;
+}
+
+:root[data-theme="wcag"][data-wcag-contrast="high"] body#wcag-app .brand-auth-logo--dark,
+:root[data-theme="wcag"][data-bs-theme="dark"] body#wcag-app .brand-auth-logo--dark {
+    display: inline-block;
+}
+
+body#wcag-app .auth-password-toggle {
+    min-width: 46px;
+    min-height: 44px;
+    background-color: var(--w-surface);
+    color: var(--w-text);
+    border: 2px solid var(--w-border);
+    border-inline-start: 0;
+}
+
+body#wcag-app .auth-capslock-badge {
+    margin-top: 0.5rem;
+    padding: 0.375rem 0.625rem;
+    border: 2px solid var(--w-warning);
+    background-color: var(--w-surface);
+    color: var(--w-text);
+    font-weight: 700;
+    font-size: 0.875rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+}
+
+body#wcag-app .auth-capslock-badge[hidden] {
+    display: none;
+}
+
+body#wcag-app .wcag-dock-device-group,
+body#wcag-app .wcag-dock-select-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+body#wcag-app .wcag-dock-select-wrap .form-select {
+    width: auto;
+    min-height: 40px;
+    font-weight: 700;
+}

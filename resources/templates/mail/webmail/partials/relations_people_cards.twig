@@ -1,0 +1,211 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/relations_people_cards.twig
+  @description Contact, Company, and Partner association cards for Webmail integration drawer.
+#}
+{# 1. Contact (Person) #}
+<div class="card border shadow-sm">
+    <div class="card-header bg-body-tertiary py-2 px-3 d-flex align-items-center justify-content-between">
+        <div class="d-flex align-items-center gap-1.5 fw-semibold small text-info">
+            <i class="bi bi-person-badge fs-5" aria-hidden="true"></i>
+            <span>{{ 'Contact (Person)'|trans }}</span>
+        </div>
+        {% if contact %}
+            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle extra-small">
+                {{ 'Linked'|trans }}
+            </span>
+        {% endif %}
+    </div>
+    <div class="card-body p-3">
+        {% if contact %}
+            <div class="d-flex align-items-start justify-content-between gap-2">
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                    <div class="avatar avatar-sm bg-info text-white rounded-circle fw-bold flex-shrink-0">
+                        {{ contact.name|slice(0, 1)|upper }}
+                    </div>
+                    <div class="min-w-0">
+                        <a href="{{ contact.url }}" target="_blank" rel="noopener noreferrer"
+                           class="fw-bold text-decoration-none text-body text-truncate d-block">
+                            {{ contact.name|e('html') }}
+                            <i class="bi bi-box-arrow-up-right small text-body-secondary ms-1" aria-hidden="true"></i>
+                        </a>
+                        <div class="text-body-secondary extra-small text-truncate">{{ contact.email|e('html') }}</div>
+                    </div>
+                </div>
+                {% set unlinkContactVals = {
+                    mailbox_id: mailbox_id, folder: folder, uid: uid, type: 'contact'
+                }|json_encode(15) %}
+                <button type="button"
+                        class="btn btn-sm btn-outline-danger btn-icon flex-shrink-0"
+                        hx-post="/htmx/mail/message/relations/unlink"
+                        hx-vals='{{ unlinkContactVals|e('html_attr') }}'
+                        hx-target="#webmail-relations-drawer-content-{{ uid }}"
+                        hx-swap="innerHTML"
+                        title="{{ 'Unlink contact'|trans }}"
+                        aria-label="{{ 'Unlink contact'|trans }}">
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                </button>
+            </div>
+        {% else %}
+            <div class="text-body-secondary extra-small mb-2">{{ 'No linked contact. Search and link:'|trans }}</div>
+            <div class="webmail-relations-search-box">
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-body border-end-0">
+                        <i class="bi bi-search text-body-secondary small" aria-hidden="true"></i>
+                    </span>
+                    {% set contactSearchUrl = '/htmx/mail/message/relations/search?type=contact&mailbox_id='
+                        ~ mailbox_id ~ '&folder=' ~ folder|e('url') ~ '&uid=' ~ uid %}
+                    <input type="text"
+                           class="form-control form-control-sm border-start-0"
+                           placeholder="{{ 'Search contact by last name or email...'|trans }}"
+                           hx-get="{{ contactSearchUrl }}"
+                           hx-trigger="keyup changed delay:300ms"
+                           hx-target="#search-results-contact-{{ uid }}"
+                           aria-label="{{ 'Search contact'|trans }}">
+                </div>
+                <div id="search-results-contact-{{ uid }}"></div>
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+{# 2. Company #}
+<div class="card border shadow-sm">
+    <div class="card-header bg-body-tertiary py-2 px-3 d-flex align-items-center justify-content-between">
+        <div class="d-flex align-items-center gap-1.5 fw-semibold small text-primary">
+            <i class="bi bi-building fs-5" aria-hidden="true"></i>
+            <span>{{ 'Company'|trans }}</span>
+        </div>
+        {% if company %}
+            <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle extra-small">
+                {{ company.match_reason|default('Linked'|trans)|e('html') }}
+            </span>
+        {% endif %}
+    </div>
+    <div class="card-body p-3">
+        {% if company %}
+            <div class="d-flex align-items-start justify-content-between gap-2">
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                    <div class="avatar avatar-sm bg-primary text-white rounded-circle fw-bold flex-shrink-0">
+                        {{ company.name|slice(0, 1)|upper }}
+                    </div>
+                    <div class="min-w-0">
+                        <a href="{{ company.url }}" target="_blank" rel="noopener noreferrer"
+                           class="fw-bold text-decoration-none text-body text-truncate d-block">
+                            {{ company.name|e('html') }}
+                            <i class="bi bi-box-arrow-up-right small text-body-secondary ms-1" aria-hidden="true"></i>
+                        </a>
+                        {% if company.domain %}
+                            <div class="text-body-secondary extra-small text-truncate">
+                                <i class="bi bi-globe me-1" aria-hidden="true"></i>{{ company.domain|e('html') }}
+                            </div>
+                        {% endif %}
+                    </div>
+                </div>
+                {% set unlinkCompanyVals = {
+                    mailbox_id: mailbox_id, folder: folder, uid: uid, type: 'company'
+                }|json_encode(15) %}
+                <button type="button"
+                        class="btn btn-sm btn-outline-danger btn-icon flex-shrink-0"
+                        hx-post="/htmx/mail/message/relations/unlink"
+                        hx-vals='{{ unlinkCompanyVals|e('html_attr') }}'
+                        hx-target="#webmail-relations-drawer-content-{{ uid }}"
+                        hx-swap="innerHTML"
+                        title="{{ 'Unlink company'|trans }}"
+                        aria-label="{{ 'Unlink company'|trans }}">
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                </button>
+            </div>
+        {% else %}
+            <div class="text-body-secondary extra-small mb-2">{{ 'No linked company. Search and link:'|trans }}</div>
+            <div class="webmail-relations-search-box">
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-body border-end-0">
+                        <i class="bi bi-search text-body-secondary small" aria-hidden="true"></i>
+                    </span>
+                    {% set companySearchUrl = '/htmx/mail/message/relations/search?type=company&mailbox_id='
+                        ~ mailbox_id ~ '&folder=' ~ folder|e('url') ~ '&uid=' ~ uid %}
+                    <input type="text"
+                           class="form-control form-control-sm border-start-0"
+                           placeholder="{{ 'Search company by name or Tax ID...'|trans }}"
+                           hx-get="{{ companySearchUrl }}"
+                           hx-trigger="keyup changed delay:300ms"
+                           hx-target="#search-results-company-{{ uid }}"
+                           aria-label="{{ 'Search company'|trans }}">
+                </div>
+                <div id="search-results-company-{{ uid }}"></div>
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+{# 3. Partner #}
+<div class="card border shadow-sm">
+    <div class="card-header bg-body-tertiary py-2 px-3 d-flex align-items-center justify-content-between">
+        <div class="d-flex align-items-center gap-1.5 fw-semibold small text-azure">
+            <i class="bi bi-people fs-5" aria-hidden="true"></i>
+            <span>{{ 'Partner'|trans }}</span>
+        </div>
+        {% if partner %}
+            <span class="badge bg-azure-subtle text-azure border border-azure-subtle extra-small">
+                {{ partner.match_reason|default('Linked'|trans)|e('html') }}
+            </span>
+        {% endif %}
+    </div>
+    <div class="card-body p-3">
+        {% if partner %}
+            <div class="d-flex align-items-start justify-content-between gap-2">
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                    <div class="avatar avatar-sm bg-azure text-white rounded-circle fw-bold flex-shrink-0">
+                        <i class="bi bi-handshake" aria-hidden="true"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <a href="{{ partner.url }}" target="_blank" rel="noopener noreferrer"
+                           class="fw-bold text-decoration-none text-body text-truncate d-block">
+                            {{ partner.name|e('html') }}
+                            <i class="bi bi-box-arrow-up-right small text-body-secondary ms-1" aria-hidden="true"></i>
+                        </a>
+                        {% if partner.email %}
+                            <div class="text-body-secondary extra-small text-truncate">
+                                {{ partner.email|e('html') }}
+                            </div>
+                        {% endif %}
+                    </div>
+                </div>
+                {% set unlinkPartnerVals = {
+                    mailbox_id: mailbox_id, folder: folder, uid: uid, type: 'partner'
+                }|json_encode(15) %}
+                <button type="button"
+                        class="btn btn-sm btn-outline-danger btn-icon flex-shrink-0"
+                        hx-post="/htmx/mail/message/relations/unlink"
+                        hx-vals='{{ unlinkPartnerVals|e('html_attr') }}'
+                        hx-target="#webmail-relations-drawer-content-{{ uid }}"
+                        hx-swap="innerHTML"
+                        title="{{ 'Unlink partner'|trans }}"
+                        aria-label="{{ 'Unlink partner'|trans }}">
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                </button>
+            </div>
+        {% else %}
+            <div class="text-body-secondary extra-small mb-2">{{ 'No linked partner. Search and link:'|trans }}</div>
+            <div class="webmail-relations-search-box">
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-body border-end-0">
+                        <i class="bi bi-search text-body-secondary small" aria-hidden="true"></i>
+                    </span>
+                    {% set partnerSearchUrl = '/htmx/mail/message/relations/search?type=partner&mailbox_id='
+                        ~ mailbox_id ~ '&folder=' ~ folder|e('url') ~ '&uid=' ~ uid %}
+                    <input type="text"
+                           class="form-control form-control-sm border-start-0"
+                           placeholder="{{ 'Search partner...'|trans }}"
+                           hx-get="{{ partnerSearchUrl }}"
+                           hx-trigger="keyup changed delay:300ms"
+                           hx-target="#search-results-partner-{{ uid }}"
+                           aria-label="{{ 'Search partner'|trans }}">
+                </div>
+                <div id="search-results-partner-{{ uid }}"></div>
+            </div>
+        {% endif %}
+    </div>
+</div>

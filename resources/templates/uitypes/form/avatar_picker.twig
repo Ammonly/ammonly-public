@@ -1,0 +1,168 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/form/avatar_picker.twig
+  @description Unified Avatar & Photo Picker matching standard input-group height and email styling.
+  @var FieldMetadata field            The active field metadata definition.
+  @var array         record           The active record data payload.
+  @var bool          is_readonly_mode Whether the field is rendered as read-only.
+  @var string        view_mode        Current view mode ('create', 'edit', 'detail', 'modal_create').
+#}
+{% set current_val = record[field.fieldKey]|default(field.defaultValue)|default('')|trim %}
+{% set is_safe_local_avatar = current_val is not empty
+    and (current_val matches '#^/(assets|uploads|shop)/#')
+    and ('..' not in current_val) %}
+
+{% if view_mode is defined and view_mode == 'detail' %}
+    {# 1. Detail View: Miniature icon preview with zoom on click #}
+    <div class="form-control form-control-sm d-flex align-items-center justify-content-between
+                engine-avatar-picker-control">
+        {% if is_safe_local_avatar %}
+            <div class="d-inline-flex align-items-center cursor-pointer btn-zoom-avatar"
+                 data-avatar-url="{{ current_val|e('html_attr') }}"
+                 data-avatar-label="{{ field.label|e('html_attr') }}"
+                 data-bs-toggle="modal"
+                 data-bs-target="#modal-avatar-zoom-preview"
+                 role="button"
+                 tabindex="0"
+                 title="{{ 'Enlarge avatar'|trans('app')|default('Enlarge avatar') }}"
+                 aria-label="{{ 'Enlarge avatar'|trans('app')|default('Enlarge avatar') }}">
+                <span class="avatar avatar-xs rounded-circle border flex-shrink-0 engine-avatar-detail-thumb">
+                    <img src="{{ current_val|e('html_attr') }}"
+                         alt="{{ field.label|e('html_attr') }}"
+                         referrerpolicy="no-referrer"
+                         class="rounded-circle w-100 h-100 object-fit-cover">
+                </span>
+            </div>
+        {% else %}
+            <span class="text-secondary">-</span>
+        {% endif %}
+    </div>
+{% else %}
+    {# 2. Edit / Create View: Single form-control row with seamless borderless icons #}
+    <div class="form-control form-control-sm d-flex align-items-center justify-content-between
+                engine-avatar-picker-control cursor-pointer"
+         id="avatar-control-{{ field.fieldKey|e('html_attr') }}"
+         data-field-key="{{ field.fieldKey|e('html_attr') }}"
+         data-module-id="{{ field.moduleId|default(module.id|default('')) }}"
+         data-record-id="{{ record.id|default('') }}"
+         {% if not is_readonly_mode %}
+         data-bs-toggle="modal"
+         data-bs-target="#modal-avatar-photo-picker"
+         {% endif %}>
+
+        <div class="d-flex align-items-center gap-2 text-truncate flex-grow-1 min-w-0 overflow-hidden me-2">
+            {# Thumbnail on the left: click zooms avatar in modal #}
+            {% if is_safe_local_avatar %}
+                <button type="button"
+                        class="btn p-0 border-0 bg-transparent flex-shrink-0 btn-zoom-avatar"
+                        data-avatar-url="{{ current_val|e('html_attr') }}"
+                        data-avatar-label="{{ field.label|e('html_attr') }}"
+                        data-bs-toggle="modal"
+                        data-bs-target="#modal-avatar-zoom-preview"
+                        title="{{ 'Enlarge avatar'|trans('app')|default('Enlarge avatar') }}"
+                        aria-label="{{ 'Enlarge avatar'|trans('app')|default('Enlarge avatar') }}">
+                    <span class="avatar avatar-xs rounded-circle border flex-shrink-0 engine-avatar-input-thumb"
+                          id="avatar-thumb-wrapper-{{ field.fieldKey|e('html_attr') }}"
+                          title="{{ 'Enlarge avatar'|trans('app')|default('Enlarge avatar') }}">
+                        <img src="{{ current_val|e('html_attr') }}"
+                             alt="Avatar"
+                             referrerpolicy="no-referrer"
+                             id="avatar-preview-img-{{ field.fieldKey|e('html_attr') }}"
+                             class="rounded-circle w-100 h-100 object-fit-cover">
+                    </span>
+                </button>
+            {% else %}
+                <span class="avatar avatar-xs rounded-circle border flex-shrink-0 engine-avatar-input-thumb"
+                      id="avatar-thumb-wrapper-{{ field.fieldKey|e('html_attr') }}"
+                      title="{{ 'No avatar'|trans('app')|default('No avatar') }}">
+                    <span id="avatar-placeholder-{{ field.fieldKey|e('html_attr') }}"
+                          class="engine-avatar-input-placeholder rounded-circle d-inline-flex
+                                 align-items-center justify-content-center">
+                        <i class="bi bi-person text-secondary engine-avatar-placeholder-icon"
+                           aria-hidden="true"></i>
+                    </span>
+                </span>
+            {% endif %}
+
+            {# Readonly text showing filename or placeholder #}
+            <span class="engine-field-value-text text-truncate engine-avatar-display-label"
+                  id="display-{{ field.fieldKey|e('html_attr') }}">
+                {% if current_val %}
+                    {{ current_val|split('/')|last }}
+                {% else %}
+                    <span class="text-secondary opacity-75">
+                        {{ 'Select avatar or upload photo...'|trans|default('Select avatar or upload photo...') }}
+                    </span>
+                {% endif %}
+            </span>
+        </div>
+
+        {# Hidden input holding the actual avatar_url string #}
+        <input type="hidden"
+               id="field-{{ field.fieldKey|e('html_attr') }}"
+               name="{{ field.fieldKey|e('html_attr') }}"
+               value="{{ current_val|e('html_attr') }}"
+               class="engine-avatar-hidden-input"
+               {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+               {% if is_readonly_mode %}disabled{% endif %}>
+
+        {# Action icons on the right: borderless, paddingless icons #}
+        {% if not is_readonly_mode %}
+            <div class="d-flex align-items-center gap-1.5 ms-auto flex-shrink-0">
+                <button type="button"
+                        class="btn btn-sm btn-icon btn-ghost-secondary p-0 border-0 shadow-none
+                               btn-open-avatar-picker-modal"
+                        id="btn-edit-{{ field.fieldKey|e('html_attr') }}"
+                        data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                        data-module-id="{{ field.moduleId|default(module.id|default('')) }}"
+                        data-record-id="{{ record.id|default('') }}"
+                        data-bs-toggle="modal"
+                        data-bs-target="#modal-avatar-photo-picker"
+                        title="{{ 'Change avatar'|trans('app')|default('Change avatar') }}"
+                        aria-label="{{ 'Change avatar'|trans('app')|default('Change avatar') }}">
+                    <i class="bi bi-pencil text-secondary" aria-hidden="true"></i>
+                </button>
+                <button type="button"
+                        class="btn btn-sm btn-icon btn-ghost-danger p-0 border-0 shadow-none
+                               btn-clear-avatar-picker {% if not current_val %}d-none{% endif %}"
+                        id="btn-clear-{{ field.fieldKey|e('html_attr') }}"
+                        data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                        title="{{ 'Remove avatar'|trans('app')|default('Remove avatar') }}"
+                        aria-label="{{ 'Remove avatar'|trans('app')|default('Remove avatar') }}">
+                    <i class="bi bi-x-lg text-danger" aria-hidden="true"></i>
+                </button>
+            </div>
+        {% endif %}
+    </div>
+
+    {% include 'uitypes/form/partials/modal_avatar_photo_picker.twig' %}
+{% endif %}
+
+{# Modal Zoom Preview (for detail and edit view) #}
+<div class="modal modal-blur fade"
+     id="modal-avatar-zoom-preview"
+     tabindex="-1"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="modal-avatar-zoom-title">
+    <div class="modal-dialog modal-sm modal-dialog-centered" role="document">
+        <div class="modal-content shadow-lg border-0 text-center p-3">
+            <div class="modal-header border-0 pb-0 justify-content-end p-0">
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="
+                {{ 'Close'|trans }}"></button>
+            </div>
+            <div class="modal-body p-2 d-flex flex-column align-items-center">
+                <div class="engine-avatar-zoom-wrapper rounded-circle border shadow mb-3">
+                    <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E"
+                         id="modal-zoom-img"
+                         class="rounded-circle w-100 h-100 object-fit-cover"
+                         alt="Avatar">
+                </div>
+                <h6 class="modal-title mb-1" id="modal-avatar-zoom-title">{{
+                    'avatar.preview'|trans|default('Avatar preview') }}</h6>
+                <small class="text-secondary" id="modal-avatar-zoom-sub"></small>
+            </div>
+        </div>
+    </div>
+</div>

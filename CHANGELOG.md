@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
-## [0.0.1] - Unreleased (Initial Public Preview — Testing Only, Not for Production)
+## [0.0.1] - 2026-11-28 (Initial Public Preview — Testing Only, Not for Production)
 
 > [!WARNING]
 > **Early Testing & Architecture Review Release (`v0.0.1`):** This inaugural public version is intended **strictly for

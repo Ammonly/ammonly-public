@@ -1,0 +1,361 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\Mail\Application\Service\Message;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Engine\Domain\Repository\RecordCoOwnerRepositoryInterface;
+use App\Modules\Mail\Application\Service\Connection\WebmailConnectionManagerInterface;
+use App\Modules\Mail\Domain\Contract\MailProtocolDriverInterface;
+use App\Modules\Mail\Domain\Exception\WebmailMessageException;
+use App\Modules\Mail\Domain\Model\MailSearchCriteriaDto;
+use App\Modules\Mail\Domain\Model\UserMailbox;
+use App\Modules\Mail\Domain\Repository\MailRepositoryInterface;
+use App\Modules\Mail\Infrastructure\Protocol\Imap\ImapProtocolDriver;
+use InvalidArgumentException;
+
+/**
+ * Handles message state mutations: flag toggling, moving within or cross-mailbox, and deletion.
+ *
+ * @package App\Modules\Mail\Application\Service\Message
+ */
+final readonly class WebmailMessageMutationService
+{
+    private const string MODULE_NAME = 'user_mailboxes';
+    private const string FLAG_SEEN = '\\Seen';
+
+    /**
+     * WebmailMessageMutationService constructor.
+     */
+    public function __construct(
+        private WebmailConnectionManagerInterface $connectionManager,
+        private WebmailMessageCacheManager $cacheManager,
+        private MailRepositoryInterface $mailRepo,
+        private RecordCoOwnerRepositoryInterface $coOwnerRepo,
+    ) {
+    }
+
+    /**
+     * Toggles flags (\Seen, \Flagged) for given messages.
+     *
+     * @param int           $mailboxId Mailbox primary key.
+     * @param int           $userId    Current user ID.
+     * @param string        $folder    Mailbox folder path.
+     * @param array<string> $uids      Target message UIDs.
+     * @param array<string> $flags     Flag names.
+     * @param bool          $add       True to set, false to unset.
+     */
+    public function setFlags(
+        int $mailboxId,
+        int $userId,
+        string $folder,
+        array $uids,
+        array $flags,
+        bool $add = true
+    ): void {
+        $mailbox = $this->assertMailboxAccess($mailboxId, $userId);
+        $driver  = $this->connectionManager->connectDriver($mailbox);
+
+        try {
+            $driver->setFlags($folder, $uids, $flags, $add);
+            $this->cacheManager->invalidateMailboxMessagesCache($mailboxId);
+        } finally {
+            $driver->disconnect();
+        }
+    }
+
+    /**
+     * Toggles an RFC 5788 keyword/label on specified messages.
+     *
+     * @param int           $mailboxId Mailbox ID.
+     * @param int           $userId    User ID.
+     * @param string        $folder    Folder path.
+     * @param array<string> $uids      Message UIDs.
+     * @param string        $keyword   Keyword flag (e.g. $Important, $Work).
+     * @param bool          $add       True to add, false to remove.
+     */
+    public function toggleKeyword(
+        int $mailboxId,
+        int $userId,
+        string $folder,
+        array $uids,
+        string $keyword,
+        bool $add = true
+    ): void {
+        $this->setFlags($mailboxId, $userId, $folder, $uids, [$keyword], $add);
+    }
+
+    /**
+     * Moves messages from source folder to target folder.
+     */
+    public function moveMessages(
+        int $mailboxId,
+        int $userId,
+        string $sourceFolder,
+        string $targetFolder,
+        array $uids
+    ): void {
+        $mailbox = $this->assertMailboxAccess($mailboxId, $userId);
+        $driver  = $this->connectionManager->connectDriver($mailbox);
+
+        try {
+            $driver->moveMessages($sourceFolder, $targetFolder, $uids);
+            $this->cacheManager->invalidateMailboxMessagesCache($mailboxId);
+        } finally {
+            $driver->disconnect();
+        }
+    }
+
+    /**
+     * Copies messages from source folder to target folder within the same mailbox.
+     *
+     * @param array<string> $uids
+     */
+    public function copyMessages(
+        int $mailboxId,
+        int $userId,
+        string $sourceFolder,
+        string $targetFolder,
+        array $uids
+    ): void {
+        if ($targetFolder === '' || $uids === []) {
+            return;
+        }
+        $mailbox = $this->assertMailboxAccess($mailboxId, $userId);
+        $driver  = $this->connectionManager->connectDriver($mailbox);
+
+        try {
+            $driver->copyMessages($sourceFolder, $targetFolder, $uids);
+            $this->cacheManager->invalidateMailboxMessagesCache($mailboxId);
+        } finally {
+            $driver->disconnect();
+        }
+    }
+
+    /**
+     * Marks all unread messages in a folder as \Seen.
+     */
+    public function markFolderAsRead(int $mailboxId, int $userId, string $folder): int
+    {
+        $mailbox = $this->assertMailboxAccess($mailboxId, $userId);
+        $driver  = $this->connectionManager->connectDriver($mailbox);
+
+        try {
+            $criteria = new MailSearchCriteriaDto(folder: $folder, isUnreadOnly: true);
+            $res = $driver->fetchMessages($folder, $criteria, 1, 10000);
+            $uids = array_map(static fn($m): string => $m->uid, $res['messages']);
+            if ($uids !== []) {
+                $driver->setFlags($folder, $uids, [self::FLAG_SEEN], true);
+                $this->cacheManager->invalidateMailboxMessagesCache($mailboxId);
+            }
+
+            return count($uids);
+        } finally {
+            $driver->disconnect();
+        }
+    }
+
+    /**
+     * Permanently expunges \Deleted messages in a folder (IMAP EXPUNGE).
+     */
+    public function compactFolder(int $mailboxId, int $userId, string $folder): void
+    {
+        $mailbox = $this->assertMailboxAccess($mailboxId, $userId);
+        $driver  = $this->connectionManager->connectDriver($mailbox);
+
+        try {
+            if ($driver instanceof ImapProtocolDriver) {
+                $driver->expungeFolder($folder);
+            }
+            $this->cacheManager->invalidateMailboxMessagesCache($mailboxId);
+        } finally {
+            $driver->disconnect();
+        }
+    }
+
+    /**
+     * Permanently deletes all messages inside Trash or Spam folder.
+     */
+    public function emptyFolder(int $mailboxId, int $userId, string $folder): int
+    {
+        $mailbox = $this->assertMailboxAccess($mailboxId, $userId);
+        $driver  = $this->connectionManager->connectDriver($mailbox);
+
+        try {
+            $res = $driver->fetchMessages($folder, new MailSearchCriteriaDto(folder: $folder), 1, 10000);
+            $uids = array_map(static fn($m): string => $m->uid, $res['messages']);
+            if ($uids !== []) {
+                $driver->deleteMessages($folder, $uids, true);
+                $this->cacheManager->invalidateMailboxMessagesCache($mailboxId);
+            }
+
+            return count($uids);
+        } finally {
+            $driver->disconnect();
+        }
+    }
+
+    /**
+     * Appends an imported RFC 822 (.eml) message payload into the target folder.
+     *
+     * @param array<string> $flags
+     */
+    public function importRawMessage(
+        int $mailboxId,
+        int $userId,
+        string $folder,
+        string $rawEml,
+        array $flags = [self::FLAG_SEEN]
+    ): ?string {
+        $trimmed = ltrim($rawEml);
+        $hasValidHeader = preg_match('/^(?:From\s+\S+.*\r?\n)?[A-Za-z0-9\-]{2,64}\s*:\s*\S*/', $trimmed) === 1;
+        if (
+            $trimmed === ''
+            || str_contains($rawEml, "\0")
+            || strlen($rawEml) > 31457280
+            || (!str_contains($trimmed, "\n") && !str_contains($trimmed, "\r"))
+            || !$hasValidHeader
+        ) {
+            throw new InvalidArgumentException('Invalid RFC 822 (.eml) message content.');
+        }
+
+        $mailbox = $this->assertMailboxAccess($mailboxId, $userId);
+        $driver  = $this->connectionManager->connectDriver($mailbox);
+
+        try {
+            $uid = $driver->appendRawMessage($folder, $rawEml, $flags);
+            $this->cacheManager->invalidateMailboxMessagesCache($mailboxId);
+
+            return $uid;
+        } finally {
+            $driver->disconnect();
+        }
+    }
+
+    /**
+     * Moves messages across two different mailboxes for the authorized user.
+     *
+     * @param int           $sourceMailboxId Source mailbox ID.
+     * @param int           $targetMailboxId Destination mailbox ID.
+     * @param int           $userId          Current authenticated user ID.
+     * @param string        $sourceFolder    Source folder path.
+     * @param string        $targetFolder    Destination folder path.
+     * @param array<string> $uids            Message UIDs to transfer.
+     */
+    public function moveMessagesCrossMailbox(
+        int $sourceMailboxId,
+        int $targetMailboxId,
+        int $userId,
+        string $sourceFolder,
+        string $targetFolder,
+        array $uids
+    ): void {
+        if ($sourceMailboxId === $targetMailboxId) {
+            $this->moveMessages($sourceMailboxId, $userId, $sourceFolder, $targetFolder, $uids);
+            return;
+        }
+
+        $sourceMailbox = $this->assertMailboxAccess($sourceMailboxId, $userId);
+        $targetMailbox = $this->assertMailboxAccess($targetMailboxId, $userId);
+
+        $sourceDriver = $this->connectionManager->connectDriver($sourceMailbox);
+        $targetDriver = $this->connectionManager->connectDriver($targetMailbox);
+
+        try {
+            foreach ($uids as $uid) {
+                $uidStr = (string) $uid;
+                if ($uidStr === '') {
+                    continue;
+                }
+
+                $flags = $this->resolveMessageFlags($sourceDriver, $sourceFolder, $uidStr);
+                $rawSource = $sourceDriver->getRawMessageSource($sourceFolder, $uidStr);
+                if (trim($rawSource) === '') {
+                    continue;
+                }
+
+                $appendedUid = $targetDriver->appendRawMessage($targetFolder, $rawSource, $flags);
+                if ($appendedUid !== null && $appendedUid !== '') {
+                    $sourceDriver->deleteMessages($sourceFolder, [$uidStr], true);
+                }
+            }
+        } finally {
+            $sourceDriver->disconnect();
+            $targetDriver->disconnect();
+        }
+
+        $this->cacheManager->invalidateMailboxMessagesCache($sourceMailboxId);
+        $this->cacheManager->invalidateMailboxMessagesCache($targetMailboxId);
+    }
+
+    /**
+     * Resolves message flags for cross-mailbox append.
+     *
+     * @return array<string>
+     */
+    private function resolveMessageFlags(
+        MailProtocolDriverInterface $sourceDriver,
+        string $sourceFolder,
+        string $uidStr
+    ): array {
+        try {
+            $detail = $sourceDriver->getMessageDetail($sourceFolder, $uidStr, false);
+            $flags = [];
+            if ($detail->summary->isSeen) {
+                $flags[] = self::FLAG_SEEN;
+            }
+            if ($detail->summary->isFlagged) {
+                $flags[] = '\\Flagged';
+            }
+            return $flags;
+        } catch (\Exception) {
+            return [self::FLAG_SEEN];
+        }
+    }
+
+    /**
+     * Deletes messages (moves to Trash if configured, or permanently deletes).
+     */
+    public function deleteMessages(int $mailboxId, int $userId, string $folder, array $uids): void
+    {
+        $mailbox = $this->assertMailboxAccess($mailboxId, $userId);
+        $trashFolder = $mailbox->folderTrash ?? 'Trash';
+
+        if (strtolower($folder) !== strtolower($trashFolder)) {
+            $this->moveMessages($mailboxId, $userId, $folder, $trashFolder, $uids);
+            return;
+        }
+
+        $driver = $this->connectionManager->connectDriver($mailbox);
+        try {
+            $driver->deleteMessages($folder, $uids, true);
+            $this->cacheManager->invalidateMailboxMessagesCache($mailboxId);
+        } finally {
+            $driver->disconnect();
+        }
+    }
+
+    /**
+     * Asserts that the current user has access to the mailbox.
+     */
+    public function assertMailboxAccess(int $mailboxId, int $userId): UserMailbox
+    {
+        $mailbox = $this->mailRepo->findUserMailboxById($mailboxId);
+        if ($mailbox === null) {
+            throw new InvalidArgumentException(sprintf('Mailbox %d not found.', $mailboxId));
+        }
+
+        $isOwner   = $mailbox->owner === $userId;
+        $isCoOwner = $this->coOwnerRepo->isCoOwner(self::MODULE_NAME, $mailboxId, $userId);
+
+        if (!$isOwner && !$isCoOwner && !$mailbox->isShared) {
+            throw new WebmailMessageException('Access denied to requested mailbox.');
+        }
+
+        return $mailbox;
+    }
+}

@@ -1,0 +1,128 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/modal_grid_tabs.twig
+  @description Modals for creating/renaming custom Grid/Dashboard tabs and moving widgets between tabs.
+#}
+<div class="modal modal-blur fade"
+     id="modal-grid-tab-editor"
+     tabindex="-1"
+     role="dialog"
+     aria-labelledby="modal-grid-tab-editor-title"
+     aria-modal="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content shadow-lg border-secondary-subtle">
+            <div class="modal-header border-bottom py-2.5 px-3">
+                <h5 class="modal-title fw-semibold m-0" id="modal-grid-tab-editor-title">
+                    {{ 'add_grid_tab'|trans('action')|default('Add Grid Tab') }}
+                </h5>
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="{{ 'close'|trans('action')|default('Close') }}"></button>
+            </div>
+            <div class="modal-body p-3">
+                <form id="form-grid-tab-editor" novalidate>
+                    {{ csrf_field()|raw }}
+                    <input type="hidden" id="grid-tab-editor-id" value="">
+                    <input type="hidden" id="grid-tab-editor-module" value="dashboard">
+                    <div class="mb-3">
+                        <label for="grid-tab-editor-label" class="form-label fw-semibold required">
+                            {{ 'tab_name'|trans('app')|default('Tab name') }}
+                        </label>
+                        <input type="text"
+                               class="form-control"
+                               id="grid-tab-editor-label"
+                               maxlength="128"
+                               placeholder="{{ 'grid_tab_name_placeholder'|trans('app')
+                                   |default('e.g. Security & Sessions') }}"
+                               required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="grid-tab-editor-icon" class="form-label fw-semibold">
+                            {{ 'icon'|trans('app')|default('Icon') }}
+                        </label>
+                        <select class="form-select" id="grid-tab-editor-icon">
+                            <option value="bi bi-grid-1x2">
+                                {{ 'icon_grid_layout'|trans('app')|default('Grid Layout') }}
+                            </option>
+                            <option value="bi bi-bar-chart-line">
+                                {{ 'icon_analytics_charts'|trans('app')|default('Analytics & Charts') }}
+                            </option>
+                            <option value="bi bi-speedometer2">
+                                {{ 'icon_kpi_overview'|trans('app')|default('KPI Overview') }}
+                            </option>
+                            <option value="bi bi-shield-check">
+                                {{ 'icon_security_auth'|trans('app')|default('Security & Auth') }}
+                            </option>
+                            <option value="bi bi-people">
+                                {{ 'icon_users_sessions'|trans('app')|default('Users & Sessions') }}
+                            </option>
+                            <option value="bi bi-globe2">
+                                {{ 'icon_traffic_geo'|trans('app')|default('Traffic & Countries') }}
+                            </option>
+                            <option value="bi bi-activity">
+                                {{ 'icon_live_activity'|trans('app')|default('Live Activity') }}
+                            </option>
+                        </select>
+                    </div>
+                    {% if can_action('manage_system_filters', 'engine') %}
+                    <div class="form-check form-switch mb-0">
+                        <input class="form-check-input" type="checkbox" id="grid-tab-editor-shared">
+                        <label class="form-check-label small" for="grid-tab-editor-shared">
+                            {{ 'share_tab_with_tier_users'|trans('app')
+                                |default('Share this tab with other users in this tier') }}
+                        </label>
+                    </div>
+                    {% endif %}
+                </form>
+            </div>
+            <div class="modal-footer py-2 px-3 bg-body-tertiary">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">
+                    {{ 'cancel'|trans('action')|default('Cancel') }}
+                </button>
+                <button type="button" class="btn btn-primary btn-sm" id="btn-save-grid-tab">
+                    <i class="bi bi-check2 me-1" aria-hidden="true"></i>
+                    <span>{{ 'save'|trans('action')|default('Save') }}</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal modal-blur fade"
+     id="modal-move-widget-tab"
+     tabindex="-1"
+     role="dialog"
+     aria-labelledby="modal-move-widget-tab-title"
+     aria-modal="true">
+    <div class="modal-dialog modal-sm modal-dialog-centered" role="document">
+        <div class="modal-content shadow-lg border-secondary-subtle">
+            <div class="modal-header border-bottom py-2.5 px-3">
+                <h5 class="modal-title fw-semibold m-0" id="modal-move-widget-tab-title">
+                    {{ 'move_to_tab'|trans('action')|default('Move widget to tab') }}
+                </h5>
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="{{ 'close'|trans('action')|default('Close') }}"></button>
+            </div>
+            <div class="modal-body p-3">
+                <input type="hidden" id="move-widget-relation-id" value="">
+                <label for="move-widget-target-tab-select" class="form-label fw-semibold small">
+                    {{ 'destination_tab'|trans('app')|default('Destination tab') }}
+                </label>
+                <select class="form-select" id="move-widget-target-tab-select"></select>
+            </div>
+            <div class="modal-footer py-2 px-3 bg-body-tertiary">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">
+                    {{ 'cancel'|trans('action')|default('Cancel') }}
+                </button>
+                <button type="button" class="btn btn-primary btn-sm" id="btn-confirm-move-widget-tab">
+                    <i class="bi bi-folder-symlink me-1" aria-hidden="true"></i>
+                    <span>{{ 'move_widget'|trans('action')|default('Move widget') }}</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

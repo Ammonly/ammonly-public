@@ -1,0 +1,396 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file dashboard-widgets.css
+ * @description Styles for dashboard widget actions, chart containers, catalog pickers, and list cards.
+ * Follows BEM conventions and WCAG 2.2 AA standards with dual theme support.
+ */
+
+/* 1. Widget Header Actions Dropdown Menu & Delete Action */
+
+.widget-chart-card .card-header,
+.grid-stack-item .card-header,
+.dashboard-widget .card-header {
+    position: relative;
+    z-index: 25;
+}
+
+.widget-chart-card .card-body,
+.grid-stack-item .card-body,
+.dashboard-widget .card-body {
+    position: relative;
+    z-index: 1;
+}
+
+.widget-actions-dropdown,
+.dashboard-widget .card-header .dropdown-menu,
+.grid-stack-item .card-header .dropdown-menu {
+    --tblr-dropdown-bg: #ffffff;
+    --bs-dropdown-bg: #ffffff;
+    background: #ffffff;
+    background-color: #ffffff;
+    opacity: 1;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    isolation: isolate;
+    min-width: 175px;
+    padding: 0.375rem;
+    margin-top: 0.25rem;
+    border-radius: 8px;
+    border: 1px solid #cbd5e1;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.22), 0 4px 10px rgba(0, 0, 0, 0.12);
+    z-index: 1060;
+}
+
+.widget-actions-dropdown .widget-action-item,
+.dashboard-widget .card-header .dropdown-menu .dropdown-item,
+.grid-stack-item .card-header .dropdown-menu .dropdown-item {
+    border-radius: 6px;
+    padding: 0.45rem 0.75rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.4;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.widget-actions-dropdown .widget-action-item--warning,
+.widget-actions-dropdown .widget-action-item--reset,
+.grid-stack-item .card-header .dropdown-menu .btn-hide-grid-widget,
+.grid-stack-item .card-header .dropdown-menu .btn-reset-single-widget {
+    color: #334155;
+    background-color: #f8fafc;
+    border: 1px solid #cbd5e1;
+}
+
+.widget-actions-dropdown .widget-action-item--warning:hover,
+.widget-actions-dropdown .widget-action-item--warning:focus,
+.widget-actions-dropdown .widget-action-item--reset:hover,
+.widget-actions-dropdown .widget-action-item--reset:focus,
+.grid-stack-item .card-header .dropdown-menu .btn-hide-grid-widget:hover,
+.grid-stack-item .card-header .dropdown-menu .btn-hide-grid-widget:focus,
+.grid-stack-item .card-header .dropdown-menu .btn-reset-single-widget:hover,
+.grid-stack-item .card-header .dropdown-menu .btn-reset-single-widget:focus {
+    color: #0f172a;
+    background-color: #e2e8f0;
+    border-color: #94a3b8;
+}
+
+.widget-actions-dropdown .widget-action-item--danger,
+.grid-stack-item .card-header .dropdown-menu .btn-remove-grid-widget {
+    color: #991b1b;
+    background: #fee2e2;
+    background-color: #fee2e2;
+    border: 1px solid #f87171;
+    opacity: 1;
+}
+
+.widget-actions-dropdown .widget-action-item--danger:hover,
+.widget-actions-dropdown .widget-action-item--danger:focus,
+.grid-stack-item .card-header .dropdown-menu .btn-remove-grid-widget:hover,
+.grid-stack-item .card-header .dropdown-menu .btn-remove-grid-widget:focus {
+    color: #7f1d1d;
+    background: #fecaca;
+    background-color: #fecaca;
+    border-color: #ef4444;
+    opacity: 1;
+}
+
+.widget-action-item__icon {
+    font-size: 0.875rem;
+    line-height: 1;
+}
+
+/* Dark theme contrast immunity & crisp border definition */
+[data-bs-theme="dark"] .widget-actions-dropdown,
+[data-bs-theme="dark"] .dashboard-widget .card-header .dropdown-menu,
+[data-bs-theme="dark"] .grid-stack-item .card-header .dropdown-menu {
+    --tblr-dropdown-bg: #1e293b;
+    --bs-dropdown-bg: #1e293b;
+    background: #1e293b;
+    background-color: #1e293b;
+    opacity: 1;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border: 1px solid #475569;
+    box-shadow: 0 16px 32px rgba(0, 0, 0, 0.75), 0 8px 16px rgba(0, 0, 0, 0.5);
+    z-index: 1060;
+}
+
+[data-bs-theme="dark"] .widget-actions-dropdown .widget-action-item--warning,
+[data-bs-theme="dark"] .widget-actions-dropdown .widget-action-item--reset,
+[data-bs-theme="dark"] .grid-stack-item .card-header .dropdown-menu .btn-hide-grid-widget,
+[data-bs-theme="dark"] .grid-stack-item .card-header .dropdown-menu .btn-reset-single-widget {
+    color: #e2e8f0;
+    background-color: #334155;
+    border: 1px solid #64748b;
+}
+
+[data-bs-theme="dark"] .widget-actions-dropdown .widget-action-item--warning:hover,
+[data-bs-theme="dark"] .widget-actions-dropdown .widget-action-item--reset:hover,
+[data-bs-theme="dark"] .grid-stack-item .card-header .dropdown-menu .btn-hide-grid-widget:hover,
+[data-bs-theme="dark"] .grid-stack-item .card-header .dropdown-menu .btn-reset-single-widget:hover {
+    color: #ffffff;
+    background-color: #475569;
+    border-color: #94a3b8;
+}
+
+[data-bs-theme="dark"] .widget-actions-dropdown .widget-action-item--danger,
+[data-bs-theme="dark"] .grid-stack-item .card-header .dropdown-menu .btn-remove-grid-widget {
+    color: #fee2e2;
+    background: #7f1d1d;
+    background-color: #7f1d1d;
+    border: 1px solid #b91c1c;
+    opacity: 1;
+}
+
+[data-bs-theme="dark"] .widget-actions-dropdown .widget-action-item--danger:hover,
+[data-bs-theme="dark"] .grid-stack-item .card-header .dropdown-menu .btn-remove-grid-widget:hover {
+    color: #ffffff;
+    background: #991b1b;
+    background-color: #991b1b;
+    border-color: #ef4444;
+    opacity: 1;
+}
+
+/* ==========================================================================
+   2. Analytical Chart Widgets
+   ========================================================================== */
+
+.widget-chart-card {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 200px;
+}
+
+.widget-chart-card .card-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    height: 100%;
+    padding: 0.5rem;
+    overflow: hidden;
+}
+
+.chart-container-wrapper {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    height: 100%;
+    position: relative;
+    overflow: hidden;
+}
+
+.ammonly-chart-container,
+.ammonly-chart-canvas {
+    flex: 1 1 auto;
+    width: 100%;
+    height: 100%;
+    min-height: 140px;
+    position: relative;
+}
+
+/* ==========================================================================
+   3. Widget Builder Catalog Selection Cards
+   ========================================================================== */
+
+.widget-catalog-select-item {
+    cursor: pointer;
+    user-select: none;
+}
+
+.widget-catalog-card {
+    cursor: pointer;
+    border: 1.5px solid var(--tblr-border-color, rgba(0, 0, 0, 0.12));
+    border-radius: 8px;
+    background-color: var(--tblr-card-bg, #ffffff);
+    transition: all 0.15s ease-in-out;
+}
+
+.widget-catalog-card:hover {
+    border-color: var(--tblr-primary, #206bc4);
+    background-color: var(--tblr-primary-bg-subtle, rgba(32, 107, 196, 0.05));
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+    transform: translateY(-1px);
+}
+
+.widget-catalog-radio:checked + .widget-catalog-card,
+.widget-catalog-card.widget-catalog-card--selected {
+    border: 2px solid var(--tblr-primary, #206bc4);
+    background-color: var(--tblr-primary-bg-subtle, rgba(32, 107, 196, 0.1));
+    box-shadow: 0 0 0 3px rgba(32, 107, 196, 0.25);
+}
+
+[data-bs-theme="dark"] .widget-catalog-card {
+    border-color: rgba(255, 255, 255, 0.14);
+    background-color: #1e293b;
+}
+
+[data-bs-theme="dark"] .widget-catalog-card:hover {
+    border-color: #70a6ff;
+    background-color: rgba(32, 107, 196, 0.15);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+}
+
+[data-bs-theme="dark"] .widget-catalog-radio:checked + .widget-catalog-card,
+[data-bs-theme="dark"] .widget-catalog-card.widget-catalog-card--selected {
+    border: 2px solid #70a6ff;
+    background-color: rgba(32, 107, 196, 0.25);
+    box-shadow: 0 0 0 3px rgba(112, 166, 255, 0.35);
+}
+
+/* ==========================================================================
+   4. Hidden Widgets Cards (Dashboard Modal)
+   ========================================================================== */
+
+.widget-hidden-card {
+    border: 1px solid var(--tblr-border-color, #cbd5e1);
+    border-radius: 8px;
+    background-color: var(--tblr-card-bg, #ffffff);
+    transition: all 0.15s ease-in-out;
+}
+
+.widget-hidden-card:hover {
+    border-color: #94a3b8;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+
+[data-bs-theme="dark"] .widget-hidden-card {
+    border-color: rgba(255, 255, 255, 0.14);
+    background-color: #1e293b;
+}
+
+[data-bs-theme="dark"] .widget-hidden-card:hover {
+    border-color: rgba(255, 255, 255, 0.3);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+}
+
+/* ==========================================================================
+   5. Widget List Tile Table Scrolling & Sticky Header
+   ========================================================================== */
+
+.widget-list-card {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.widget-list-card .card-body,
+.widget-list-card .table-responsive,
+.widget-list-card__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: 100%;
+    max-height: 100%;
+    overflow-y: auto;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.widget-list-card table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background-color: var(--tblr-bg-surface-tertiary, #f8fafc);
+    box-shadow: inset 0 -1px 0 var(--tblr-border-color, #e2e8f0);
+}
+
+[data-bs-theme="dark"] .widget-list-card table thead th {
+    background-color: var(--tblr-bg-surface-dark, #1e293b);
+    box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.widget-list-card .card-body::-webkit-scrollbar,
+.widget-list-card .table-responsive::-webkit-scrollbar,
+.widget-list-card__body::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+.widget-list-card .card-body::-webkit-scrollbar-track,
+.widget-list-card .table-responsive::-webkit-scrollbar-track,
+.widget-list-card__body::-webkit-scrollbar-track {
+    background: transparent;
+}
+.widget-list-card .card-body::-webkit-scrollbar-thumb,
+.widget-list-card .table-responsive::-webkit-scrollbar-thumb,
+.widget-list-card__body::-webkit-scrollbar-thumb {
+    background-color: rgba(148, 163, 184, 0.4);
+    border-radius: 4px;
+}
+.widget-list-card .card-body::-webkit-scrollbar-thumb:hover,
+.widget-list-card .table-responsive::-webkit-scrollbar-thumb:hover,
+.widget-list-card__body::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(100, 116, 139, 0.7);
+}
+
+/* ==========================================================================
+   6. Mobile Responsive Modal Add Widget & Title Container
+   ========================================================================== */
+
+#widget-title-container {
+    transition: opacity 0.15s ease-in-out;
+}
+
+#widget-title-container .form-control {
+    font-size: 0.9375rem;
+}
+
+@media (max-width: 767.98px) {
+    #modal-add-widget .modal-dialog {
+        margin: 0.5rem;
+        max-width: calc(100% - 1rem);
+    }
+    #modal-add-widget .modal-body {
+        padding: 0.875rem;
+        max-height: calc(100dvh - 125px);
+    }
+    #widget-title-container .form-control {
+        font-size: 1rem;
+        min-height: 44px;
+    }
+    .grid-stack {
+        height: auto;
+    }
+    .grid-stack.grid-stack-12 > .grid-stack-item,
+    .grid-stack.grid-stack-1 > .grid-stack-item, .grid-stack > .grid-stack-item {
+        position: relative;
+        width: 100%;
+        left: 0;
+        top: auto;
+        margin-bottom: 1rem;
+        height: auto;
+        min-height: 240px;
+    }
+    .grid-stack > .grid-stack-item > .grid-stack-item-content {
+        position: relative;
+        height: auto;
+        min-height: 240px;
+        inset: auto;
+    }
+    .grid-stack-item .ui-resizable-handle,
+    .grid-stack-item .ui-resizable-se {
+        display: none;
+    }
+}
+
+.widget-list-card .widget-col-narrow {
+    width: 1%;
+    white-space: nowrap;
+}
+
+.widget-list-card .widget-col-main {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.widget-list-card .widget-cell-value {
+    display: inline-block;
+    max-width: 100%;
+    word-break: break-all;
+    vertical-align: middle;
+}

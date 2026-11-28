@@ -1,0 +1,70 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/blocks/mobile_bottom_nav.twig
+  @description Overrideable Mobile Bottom Navigation Dock UI plugin template (`mobile-nav` position).
+#}
+<nav class="mobile-bottom-nav fixed-bottom bg-body border-top shadow-lg d-flex align-items-center
+            justify-content-around z-3 px-2 ammonly-plugin-mobile-nav"
+     id="mobile-bottom-navigation"
+     aria-label="{{ nav_aria|e('html_attr') }}">
+    <a href="{{ base_path|e('html_attr') }}/dashboard"
+       class="mobile-nav-item d-flex flex-column align-items-center justify-content-center
+              text-decoration-none text-secondary py-1"
+       id="mobile-nav-launcher"
+       aria-label="{{ label_modules|e('html_attr') }}"
+       title="{{ label_modules|e('html_attr') }}"
+       data-nav-route="{{ base_path|e('html_attr') }}/dashboard">
+        <i class="bi bi-grid-fill mobile-nav-icon fs-3" aria-hidden="true"></i>
+        {% if variant != 'compact' %}<span class="mobile-nav-label small">{{ label_modules }}</span>{% endif %}
+    </a>
+    {% if has_calendar %}
+    <a href="{{ base_path|e('html_attr') }}/calendar"
+       class="mobile-nav-item d-flex flex-column align-items-center justify-content-center
+              text-decoration-none text-secondary py-1"
+       id="mobile-nav-calendar"
+       aria-label="{{ label_calendar|e('html_attr') }}"
+       title="{{ label_calendar|e('html_attr') }}"
+       data-nav-route="{{ base_path|e('html_attr') }}/calendar">
+        <i class="bi bi-calendar3 mobile-nav-icon fs-3" aria-hidden="true"></i>
+        {% if variant != 'compact' %}<span class="mobile-nav-label small">{{ label_calendar }}</span>{% endif %}
+    </a>
+    {% endif %}
+    <button type="button"
+            class="mobile-nav-item mobile-nav-action-fab btn btn-primary rounded-circle d-flex
+                   align-items-center justify-content-center shadow"
+            id="mobile-nav-quick-add"
+            data-bs-toggle="modal"
+            data-bs-target="#modal-mobile-quick-create"
+            aria-haspopup="dialog"
+            aria-expanded="false"
+            aria-label="{{ label_quick_add|e('html_attr') }}"
+            title="{{ label_quick_add|e('html_attr') }}">
+        <i class="bi bi-plus-lg fs-2 text-white" aria-hidden="true"></i>
+    </button>
+    {% if has_webmail %}
+    <a href="{{ base_path|e('html_attr') }}/mail"
+       class="mobile-nav-item d-flex flex-column align-items-center justify-content-center
+              text-decoration-none text-secondary py-1 position-relative"
+       id="mobile-nav-mail"
+       aria-label="{{ label_mail|e('html_attr') }}"
+       title="{{ label_mail|e('html_attr') }}"
+       data-nav-route="{{ base_path|e('html_attr') }}/mail">
+        <i class="bi bi-envelope-fill mobile-nav-icon fs-3" aria-hidden="true"></i>
+        {% if variant != 'compact' %}<span class="mobile-nav-label small">{{ label_mail }}</span>{% endif %}
+    </a>
+    {% endif %}
+    <button type="button"
+            class="mobile-nav-item d-flex flex-column align-items-center justify-content-center
+                   text-decoration-none text-secondary py-1 btn btn-link border-0 bg-transparent"
+            id="mobile-nav-more"
+            data-bs-toggle="offcanvas"
+            data-bs-target="#offcanvas-mobile-drawer"
+            aria-controls="offcanvas-mobile-drawer"
+            aria-expanded="false"
+            title="{{ label_more|e('html_attr') }}"
+            aria-label="{{ label_more|e('html_attr') }}">
+        <i class="bi bi-person-circle mobile-nav-icon fs-3" aria-hidden="true"></i>
+        {% if variant != 'compact' %}<span class="mobile-nav-label small">{{ label_more }}</span>{% endif %}
+    </button>
+</nav>

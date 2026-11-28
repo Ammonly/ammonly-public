@@ -1,0 +1,119 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/engine/partials/cms_seo_studio_tab.twig
+  @description 8/12 Live Google SERP Preview & SEO Editor for CMS Pages and Categories.
+#}
+{% set can_edit_seo = (view_mode|default('detail') in ['create', 'edit'])
+    or (module is defined and module.isWritable() and can_action('edit', module.name)) %}
+{% set active_tier_slug = current_level|default(active_tier|default('panel')) %}
+{% set fallback_title = record.title|default(record.category_name|default('')) %}
+{% set fallback_desc = record.excerpt|default('')|striptags|slice(0, 160) %}
+<section class="p-3 overflow-auto h-100 js-cms-seo-studio"
+         data-module="{{ module.name|e('html_attr') }}"
+         data-record-id="{{ record_id|default(0)|e('html_attr') }}"
+         data-tier="{{ active_tier_slug|e('html_attr') }}"
+         data-base-path="{{ base_path|default('')|e('html_attr') }}"
+         data-can-edit="{{ can_edit_seo ? '1' : '0' }}"
+         data-fallback-title="{{ fallback_title|e('html_attr') }}"
+         data-fallback-desc="{{ fallback_desc|e('html_attr') }}"
+         aria-label="{{ 'SEO & Search Snippet Studio'|trans('app')|default('SEO & Search Snippet Studio') }}">
+
+    <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+        <div>
+            <h3 class="h5 mb-0 fw-semibold">
+                <i class="bi bi-search text-primary me-1" aria-hidden="true"></i>
+                {{ 'Search Engine Preview (SERP) & Meta Tags'|trans('app')
+                    |default('Search Engine Preview (SERP) & Meta Tags') }}
+            </h3>
+            <div class="extra-small text-secondary">
+                {{ 'Optimize how this page appears in Google search results.'|trans('app')
+                    |default('Optimize how this page appears in Google search results.') }}
+            </div>
+        </div>
+        {% if can_edit_seo and view_mode|default('detail') == 'detail' and record_id|default(0) > 0 %}
+            <button type="button" class="btn btn-sm btn-primary js-seo-studio-save">
+                <i class="bi bi-check2-circle me-1" aria-hidden="true"></i>
+                <span>{{ 'Save SEO'|trans('app')|default('Save SEO') }}</span>
+            </button>
+        {% endif %}
+    </div>
+
+    {# Live Google SERP Card #}
+    <div class="card border-secondary-subtle bg-body-tertiary p-3 mb-3 cms-serp-card">
+        <div class="extra-small text-uppercase fw-bold text-secondary mb-1">
+            {{ 'Google Search Result Preview'|trans('app')|default('Google Search Result Preview') }}
+        </div>
+        <div class="small text-success text-truncate mb-0.5 js-seo-serp-url">
+            /shop/{{ record.slug|default('example-slug')|e('html') }}
+        </div>
+        <div class="fs-4 fw-semibold text-primary text-truncate js-seo-serp-title">
+            {{ record.meta_title|default(fallback_title|default('Page Title'))|e('html') }}
+        </div>
+        <div class="small text-secondary mt-1 js-seo-serp-desc">
+            {{ record.meta_description|default(fallback_desc|default('Meta description preview...'))|e('html') }}
+        </div>
+    </div>
+
+    {# Quick Meta Editor #}
+    <div class="row g-3">
+        <div class="col-12 col-md-7">
+            <label class="form-label small fw-semibold d-flex justify-content-between"
+                   for="seo-meta-title-{{ record_id|default(0) }}">
+                <span>{{ 'SEO Title'|trans('app')|default('SEO Title') }}</span>
+                <span class="badge bg-secondary-lt tabular-nums js-seo-title-counter">0 / 60</span>
+            </label>
+            <input type="text" class="form-control form-control-sm js-seo-field"
+                   id="seo-meta-title-{{ record_id|default(0) }}"
+                   data-seo-key="meta_title"
+                   value="{{ record.meta_title|default('')|e('html_attr') }}"
+                   placeholder="{{ fallback_title|e('html_attr') }}"
+                   {% if not can_edit_seo %}disabled{% endif %}>
+        </div>
+        <div class="col-12 col-md-5">
+            <label class="form-label small fw-semibold" for="seo-slug-{{ record_id|default(0) }}">
+                {{ 'URL Slug'|trans('app')|default('URL Slug') }}
+            </label>
+            <input type="text" class="form-control form-control-sm font-monospace js-seo-field"
+                   id="seo-slug-{{ record_id|default(0) }}"
+                   data-seo-key="slug"
+                   value="{{ record.slug|default('')|e('html_attr') }}"
+                   {% if not can_edit_seo %}disabled{% endif %}>
+        </div>
+        <div class="col-12">
+            <label class="form-label small fw-semibold d-flex justify-content-between"
+                   for="seo-meta-desc-{{ record_id|default(0) }}">
+                <span>{{ 'SEO Meta Description'|trans('app')|default('SEO Meta Description') }}</span>
+                <span class="badge bg-secondary-lt tabular-nums js-seo-desc-counter">0 / 160</span>
+            </label>
+            <textarea class="form-control form-control-sm js-seo-field"
+                      id="seo-meta-desc-{{ record_id|default(0) }}"
+                      data-seo-key="meta_description"
+                      rows="3"
+                      placeholder="{{ fallback_desc|e('html_attr') }}"
+                      {% if not can_edit_seo %}disabled{% endif %}
+            >{{ record.meta_description|default('')|e('html') }}</textarea>
+        </div>
+        <div class="col-12 col-md-6">
+            <label class="form-label small fw-semibold" for="seo-image-alt-{{ record_id|default(0) }}">
+                {{ 'Cover Image Alt Text (WCAG)'|trans('app')|default('Cover Image Alt Text (WCAG)') }}
+            </label>
+            <input type="text" class="form-control form-control-sm js-seo-field"
+                   id="seo-image-alt-{{ record_id|default(0) }}"
+                   data-seo-key="image_alt"
+                   value="{{ record.image_alt|default('')|e('html_attr') }}"
+                   {% if not can_edit_seo %}disabled{% endif %}>
+        </div>
+        <div class="col-12 col-md-6">
+            <label class="form-label small fw-semibold" for="seo-canonical-{{ record_id|default(0) }}">
+                {{ 'Canonical URL'|trans('field')|default('Canonical URL') }}
+            </label>
+            <input type="text" class="form-control form-control-sm js-seo-field"
+                   id="seo-canonical-{{ record_id|default(0) }}"
+                   data-seo-key="canonical_url"
+                   value="{{ record.canonical_url|default('')|e('html_attr') }}"
+                   {% if not can_edit_seo %}disabled{% endif %}>
+        </div>
+    </div>
+
+    <div class="extra-small text-secondary mt-3 js-seo-studio-status" role="status" aria-live="polite"></div>
+</section>

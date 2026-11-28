@@ -1,0 +1,166 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/modules/sync_profiles/partials/widget_stepper_and_ownership.twig
+  @description 4-Step Synchronization Studio Stepper, Add Module Pair bar, and Step 1 Qualification panel.
+  @var object profile                  Sync profile entity.
+  @var array  selected_module          Active module configuration.
+  @var array  ownership_policy         Resolved ownership & identity bridge policy.
+  @var string source_tier              Active source tier profile key.
+  @var string target_tier              Active target tier profile key.
+  @var array  available_source_modules Dynamic modules queried from #1 p_core_module_records.
+  @var array  available_target_modules Dynamic target modules queried from #1 p_core_module_records.
+#}
+{% set cur_step = active_step|default(2) %}
+{% set cur_mod_id = selected_module.id|default('') %}
+{% set src_tier = (selected_module.source_tier|default(source_tier|default(profile.sourceTier|default('crm')))) %}
+{% set dst_tier = (selected_module.target_tier|default(target_tier|default(profile.targetTier|default('helpdesk')))) %}
+{% set step_base_url = '/htmx/sync/profiles/' ~ profile.id ~ '/widget?module_id=' ~ cur_mod_id ~ '&step=' %}
+<section class="px-3 py-2 border-bottom bg-body-tertiary d-flex flex-wrap align-items-center
+                justify-content-between gap-2"
+         aria-label="{{ 'Synchronization Wizard Steps'|trans }}">
+    <div class="d-flex flex-wrap align-items-center gap-2 small" role="tablist">
+        <button type="button"
+                role="tab"
+                aria-selected="{{ cur_step == 1 ? 'true' : 'false' }}"
+                class="btn btn-sm py-1 px-2 {{ cur_step == 1 ? 'btn-primary' : 'btn-outline-secondary' }}"
+                hx-get="{{ step_base_url }}1"
+                hx-target="#sync-profile-manager-root">
+            {{ 'sync_step_1_scope'|trans }}
+        </button>
+        <i class="bi bi-chevron-right text-secondary" aria-hidden="true"></i>
+        <button type="button"
+                role="tab"
+                aria-selected="{{ cur_step == 2 ? 'true' : 'false' }}"
+                class="btn btn-sm py-1 px-2 {{ cur_step == 2 ? 'btn-primary' : 'btn-outline-secondary' }}"
+                hx-get="{{ step_base_url }}2"
+                hx-target="#sync-profile-manager-root">
+            {{ 'sync_step_2_mapping'|trans }}
+        </button>
+        <i class="bi bi-chevron-right text-secondary" aria-hidden="true"></i>
+        <button type="button"
+                role="tab"
+                aria-selected="{{ cur_step == 3 ? 'true' : 'false' }}"
+                class="btn btn-sm py-1 px-2 {{ cur_step == 3 ? 'btn-primary' : 'btn-outline-secondary' }}"
+                hx-get="{{ step_base_url }}3"
+                hx-target="#sync-profile-manager-root">
+            {{ 'sync_step_3_ownership'|trans }}
+        </button>
+        <i class="bi bi-chevron-right text-secondary" aria-hidden="true"></i>
+        <button type="button"
+                role="tab"
+                aria-selected="{{ cur_step == 4 ? 'true' : 'false' }}"
+                class="btn btn-sm py-1 px-2 {{ cur_step == 4 ? 'btn-azure' : 'btn-outline-secondary' }}"
+                hx-get="{{ step_base_url }}4"
+                hx-target="#sync-profile-manager-root">
+            {{ 'sync_step_4_simulation'|trans }}
+        </button>
+    </div>
+    {# Add Module Pair Form Driven Dynamically by #1 p_core_module_records #}
+    <form method="post" hx-post="{{ base_path|default('') }}/htmx/sync/profiles/{{ profile.id }}/module/add"
+          hx-target="#sync-profile-manager-root"
+          class="d-flex flex-wrap align-items-center gap-2 m-0">
+        {{ csrf_field() }}
+        <input type="hidden" name="source_tier" value="{{ src_tier|e('html_attr') }}">
+        <input type="hidden" name="target_tier" value="{{ dst_tier|e('html_attr') }}">
+        <select name="source_module" class="form-select form-select-sm w-auto"
+                aria-label="{{ 'Source Module'|trans }}">
+            {% for am in available_source_modules|default([]) %}
+                <option value="{{ am.name|e('html_attr') }}">
+                    {{ src_tier|upper }}: {{ am.label|e('html') }} ({{ am.name|e('html') }})
+                </option>
+            {% else %}
+                {% for mod in modules|default([]) %}
+                    <option value="{{ mod.source_module|e('html_attr') }}">
+                        {{ src_tier|upper }}: {{ mod.source_module|e('html') }}
+                    </option>
+                {% endfor %}
+            {% endfor %}
+        </select>
+        {% if available_target_modules|default([]) is not empty %}
+            <select name="target_module" class="form-select form-select-sm w-auto"
+                    aria-label="{{ 'Target Module'|trans }}">
+                {% for tm in available_target_modules %}
+                    <option value="{{ tm.name|e('html_attr') }}">
+                        {{ dst_tier|upper }}: {{ tm.label|e('html') }} ({{ tm.name|e('html') }})
+                    </option>
+                {% endfor %}
+            </select>
+        {% endif %}
+        <select name="direction" class="form-select form-select-sm w-auto"
+                aria-label="{{ 'Module Sync Direction'|trans }}">
+            <option value="bidirectional">{{ 'Bidirectional (<->)'|trans }}</option>
+            <option value="{{ src_tier }}_to_{{ dst_tier }}">
+                {{ 'To'|trans }} {{ dst_tier|upper }} (-&gt;)
+            </option>
+            <option value="{{ dst_tier }}_to_{{ src_tier }}">
+                {{ 'To'|trans }} {{ src_tier|upper }} (&lt;-)
+            </option>
+        </select>
+        <button type="submit" class="btn btn-sm btn-outline-primary d-flex align-items-center gap-1">
+            <i class="bi bi-plus-circle" aria-hidden="true"></i>
+            <span>{{ 'Add Module'|trans }}</span>
+        </button>
+    </form>
+</section>
+
+{# Step 1 Expanded Qualification & Scope Bar #}
+{% if cur_step == 1 and selected_module %}
+    <section class="px-3 py-2 border-bottom bg-azure-lt text-body small"
+             aria-label="{{ 'sync_step1_qualification_title'|trans }}">
+        {% set step_upd_url = base_path|default('') ~ '/htmx/sync/profiles/' ~ profile.id
+            ~ '/module/' ~ selected_module.id ~ '/update' %}
+        <form method="post"
+              hx-post="{{ step_upd_url }}"
+              hx-target="#sync-profile-manager-root"
+              class="row g-2 align-items-center m-0">
+            {{ csrf_field() }}
+            <input type="hidden" name="return_step" value="1">
+            <input type="hidden" name="source_tier" value="{{ src_tier|e('html_attr') }}">
+            <input type="hidden" name="target_tier" value="{{ dst_tier|e('html_attr') }}">
+            <div class="col-12 col-md-3 d-flex align-items-center gap-2">
+                <label class="fw-semibold text-nowrap" for="sync-step1-dir">{{ 'Direction:'|trans }}</label>
+                <select id="sync-step1-dir" name="direction" class="form-select form-select-sm">
+                    <option value="bidirectional"
+                            {% if selected_module.direction == 'bidirectional' %}selected{% endif %}>
+                        {{ 'Bidirectional (<->)'|trans }}
+                    </option>
+                    <option value="{{ src_tier }}_to_{{ dst_tier }}"
+                            {% if selected_module.direction == (src_tier ~ '_to_' ~ dst_tier) %}selected{% endif %}>
+                        {{ src_tier|upper }} -&gt; {{ dst_tier|upper }}
+                    </option>
+                    <option value="{{ dst_tier }}_to_{{ src_tier }}"
+                            {% if selected_module.direction == (dst_tier ~ '_to_' ~ src_tier) %}selected{% endif %}>
+                        {{ dst_tier|upper }} -&gt; {{ src_tier|upper }}
+                    </option>
+                </select>
+            </div>
+            <div class="col-12 col-md-4 d-flex align-items-center gap-2">
+                <label class="fw-semibold text-nowrap" for="sync-step1-filter">
+                    {{ 'sync_filter_criteria_label'|trans }}
+                </label>
+                <input id="sync-step1-filter" type="text" name="filter_criteria"
+                       class="form-control form-control-sm"
+                       value="{{ selected_module.filter_criteria|default('')|e('html_attr') }}"
+                       placeholder="special_access=1">
+            </div>
+            <div class="col-12 col-md-5 d-flex flex-wrap align-items-center justify-content-end gap-2">
+                <label class="form-check form-check-inline m-0">
+                    <input type="checkbox" name="sync_sub_entities" value="1" class="form-check-input"
+                           {% if selected_module.sync_sub_entities %}checked{% endif %}>
+                    <span class="form-check-label">{{ 'Related entities'|trans }}</span>
+                </label>
+                <button type="submit" class="btn btn-sm btn-primary py-1 px-2">
+                    {{ 'Save options'|trans }}
+                </button>
+                <button type="button"
+                        class="btn btn-icon btn-sm btn-outline-danger"
+                        hx-delete="/htmx/sync/profiles/{{ profile.id }}/module/{{ selected_module.id }}"
+                        hx-target="#sync-profile-manager-root"
+                        aria-label="{{ 'sync_delete_module_pair'|trans }}"
+                        title="{{ 'sync_delete_module_pair'|trans }}">
+                    <i class="bi bi-trash" aria-hidden="true"></i>
+                </button>
+            </div>
+        </form>
+    </section>
+{% endif %}

@@ -1,0 +1,127 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/*
+ * Ammonly Tier 4 Storefront — Fleet Commander Account Cockpit, Order Timeline & RMA Portal.
+ * Harmonized with shop-auth.css across Deep-Space Dark and Orbital Daylight.
+ */
+
+.shop-account-sidebar {
+    border-radius: var(--shop-radius-lg);
+    background: var(--shop-bg-surface);
+    border: 1px solid var(--shop-border);
+    box-shadow: var(--shop-shadow-1);
+    padding: var(--shop-space-4);
+}
+
+@media (min-width: 992px) {
+    .shop-account-sidebar {
+        position: sticky;
+        top: 92px;
+    }
+}
+
+.shop-commander-avatar {
+    width: 44px;
+    height: 44px;
+    border-radius: var(--shop-radius-md);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: var(--shop-fs-md);
+    background: var(--shop-color-primary);
+    color: var(--shop-color-primary-fg);
+    flex-shrink: 0;
+}
+
+.shop-account-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.shop-account-nav .nav-link {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    border-radius: 12px;
+    padding: 0.62rem 0.9rem;
+    font-size: 0.87rem;
+    font-weight: 600;
+    color: var(--shop-text-secondary);
+    border: 1px solid transparent;
+    transition: all var(--shop-transition-fast);
+}
+
+.shop-account-nav .nav-link:hover {
+    background: var(--shop-bg-inset);
+    color: var(--shop-text-primary);
+}
+
+.shop-account-nav .nav-link.active {
+    background: color-mix(in oklch, var(--shop-accent-azure) 14%, transparent);
+    border-color: color-mix(in oklch, var(--shop-accent-azure) 34%, transparent);
+    color: var(--shop-accent-azure);
+    font-weight: 700;
+}
+
+/* Dashboard KPI Tiles */
+.shop-kpi-tile {
+    border-radius: var(--shop-radius-lg);
+    background: var(--shop-bg-surface);
+    border: 1px solid var(--shop-border);
+    box-shadow: var(--shop-shadow-1);
+    padding: var(--shop-space-4);
+    height: 100%;
+    transition: transform var(--shop-dur-fast) var(--shop-ease-out),
+        border-color var(--shop-dur-fast) var(--shop-ease-out);
+}
+
+.shop-kpi-tile:hover {
+    transform: translateY(-2px);
+    border-color: var(--shop-border-strong);
+}
+
+.shop-kpi-value {
+    font-variant-numeric: tabular-nums;
+    font-size: var(--shop-fs-xl);
+    font-weight: 800;
+    color: var(--shop-text-primary);
+    line-height: 1.15;
+}
+
+/* Order Lifecycle Progress Timeline */
+.shop-order-timeline {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 0.75rem;
+}
+
+.shop-timeline-step {
+    position: relative;
+    padding: 0.85rem;
+    border-radius: 14px;
+    background: var(--shop-bg-inset);
+    border: 1px solid var(--shop-border);
+    color: var(--shop-text-muted);
+    font-size: 0.8rem;
+}
+
+.shop-timeline-step.is-done {
+    border-color: color-mix(in oklch, var(--shop-accent-emerald) 38%, transparent);
+    background: color-mix(in oklch, var(--shop-accent-emerald) 9%, var(--shop-bg-surface-solid));
+    color: var(--shop-text-primary);
+}
+
+.shop-timeline-step.is-current {
+    border-color: var(--shop-accent-azure);
+    background: color-mix(in oklch, var(--shop-accent-azure) 12%, var(--shop-bg-surface-solid));
+    color: var(--shop-text-primary);
+    box-shadow: 0 0 0 1px var(--shop-accent-azure);
+}
+
+@media (max-width: 767.98px) {
+    .shop-order-timeline {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}

@@ -1,0 +1,104 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file public/assets/engine/grid/record-status-segmented.css
+ * @description Segmented Switcher for Record Lifecycle with animated states and high contrast.
+ * @package App\Core\Grid
+ */
+
+.engine-record-status-segmented {
+    display: inline-flex;
+    align-items: center;
+    position: relative;
+    background: #e9ecef;
+    border: 1px solid #dee2e6;
+    border-radius: 9999px;
+    padding: 3px;
+    height: 34px;
+    user-select: none;
+    box-sizing: border-box;
+    gap: 3px;
+}
+
+[data-bs-theme="dark"] .engine-record-status-segmented {
+    background: #1e293b;
+    border-color: #334155;
+}
+
+.engine-record-status-segmented .engine-segmented-glider {
+    display: none;
+}
+
+.engine-record-status-segmented .engine-segmented-option {
+    position: relative;
+    z-index: 2;
+    min-width: 56px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 9999px;
+    border: none;
+    background: transparent;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    color: #495057;
+    cursor: pointer;
+    transition: all 0.2s ease-in-out;
+    font-size: 0.8125rem;
+    font-weight: 600;
+}
+
+.engine-record-status-segmented .engine-segmented-option:focus-visible {
+    outline: 2px solid var(--tblr-primary, #0d6efd);
+    outline-offset: 1px;
+    box-shadow: 0 0 0 2px rgba(13, 110, 253, 0.4);
+}
+
+[data-bs-theme="dark"] .engine-record-status-segmented .engine-segmented-option {
+    color: #94a3b8;
+}
+
+.engine-record-status-segmented .engine-segmented-option:hover:not(.active) {
+    color: #0f172a;
+    background-color: #f1f5f9;
+}
+
+[data-bs-theme="dark"] .engine-record-status-segmented .engine-segmented-option:hover:not(.active) {
+    color: #ffffff;
+    background-color: #334155;
+}
+
+/* Active State: Option 1 (Available) - Vibrant Blue */
+.engine-record-status-segmented .engine-segmented-option[data-status="1"].active {
+    background: linear-gradient(135deg, #0d6efd, #0b5ed7);
+    color: #ffffff;
+    box-shadow: 0 2px 5px rgba(13, 110, 253, 0.35);
+}
+
+/* Active State: Option 2 (Archived) - Accessible Amber */
+.engine-record-status-segmented .engine-segmented-option[data-status="2"].active {
+    background: linear-gradient(135deg, #b45309, #92400e);
+    color: #ffffff;
+    box-shadow: 0 2px 5px rgba(180, 83, 9, 0.35);
+}
+
+/* Active State: Option 3 (Deleted) - Vibrant Crimson */
+.engine-record-status-segmented .engine-segmented-option[data-status="3"].active {
+    background: linear-gradient(135deg, #d63939, #b91c1c);
+    color: #ffffff;
+    box-shadow: 0 2px 5px rgba(214, 57, 57, 0.35);
+}
+
+
+.engine-record-status-segmented .engine-segmented-count {
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.engine-page-limit-select {
+    min-width: 105px;
+    cursor: pointer;
+    font-weight: 500;
+}

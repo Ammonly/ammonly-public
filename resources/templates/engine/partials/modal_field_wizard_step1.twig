@@ -1,0 +1,104 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/modal_field_wizard_step1.twig
+  @description Step 1 of the Field Builder Wizard: Target Module, Section, and Visual UIType Tile Selector.
+#}
+<div class="builder-step active" id="fw-step-1" data-wizard-step-pane="1">
+    {# Target Module, Form Section & Quick Filter Card #}
+    <div class="card bg-body-tertiary border-secondary-subtle shadow-none mb-3">
+        <div class="card-body p-3">
+            <div class="row g-3 align-items-end">
+                <div class="col-md-4">
+                    <label for="fw-module-id" class="form-label small fw-semibold mb-1">
+                        <i class="bi bi-box-seam text-primary me-1" aria-hidden="true"></i>
+                        <span>{{ 'Target Module'|trans('field')|default('Target Module') }}</span>
+                        <span class="text-danger">*</span>
+                    </label>
+                    <select class="form-select" id="fw-module-id" name="module_id" required>
+                        <option value="">
+                            {{ 'Select target module...'|trans('field')|default('Select target module...') }}
+                        </option>
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label for="fw-section-id" class="form-label small fw-semibold mb-1">
+                        <i class="bi bi-layout-text-window-reverse text-primary me-1" aria-hidden="true"></i>
+                        <span>{{ 'Form Section / Tab'|trans('field')|default('Form Section / Tab') }}</span>
+                    </label>
+                    <select class="form-select" id="fw-section-id" name="section_id">
+                        <option value="">
+                            ({{ 'Default module section'|trans('field')|default('Default module section') }})
+                        </option>
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label for="fw-uitype-search" class="form-label small fw-semibold mb-1">
+                        <i class="bi bi-search text-primary me-1" aria-hidden="true"></i>
+                        <span>{{ 'Filter Field Types'|trans('field')|default('Filter Field Types') }}</span>
+                    </label>
+                    <input type="search"
+                           class="form-control"
+                           id="fw-uitype-search"
+                           placeholder="{{ 'Search field type...'|trans('field')|default('Search field type...') }}"
+                           aria-label="{{ 'Search field type'|trans('field')|default('Search field type') }}">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {# Category Filter Bar #}
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2.5">
+        <div class="nav nav-pills nav-pills-sm gap-1" id="fw-category-pills" role="tablist">
+            <button type="button"
+                    class="nav-link active py-1 px-2.5 small fw-semibold"
+                    data-fw-category="all">
+                <i class="bi bi-grid-fill me-1" aria-hidden="true"></i>
+                <span>{{ 'All Types'|trans('field')|default('All Types') }}</span>
+            </button>
+            <button type="button"
+                    class="nav-link py-1 px-2.5 small fw-semibold"
+                    data-fw-category="text">
+                <i class="bi bi-fonts me-1" aria-hidden="true"></i>
+                <span>{{ 'Text & Contact'|trans('field')|default('Text & Contact') }}</span>
+            </button>
+            <button type="button"
+                    class="nav-link py-1 px-2.5 small fw-semibold"
+                    data-fw-category="number">
+                <i class="bi bi-123 me-1" aria-hidden="true"></i>
+                <span>{{ 'Numbers & Currency'|trans('field')|default('Numbers & Currency') }}</span>
+            </button>
+            <button type="button"
+                    class="nav-link py-1 px-2.5 small fw-semibold"
+                    data-fw-category="picklist">
+                <i class="bi bi-list-check me-1" aria-hidden="true"></i>
+                <span>{{ 'Picklists & Tags'|trans('field')|default('Picklists & Tags') }}</span>
+            </button>
+            <button type="button"
+                    class="nav-link py-1 px-2.5 small fw-semibold"
+                    data-fw-category="relation">
+                <i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>
+                <span>{{ 'Relations'|trans('field')|default('Relations') }}</span>
+            </button>
+            <button type="button"
+                    class="nav-link py-1 px-2.5 small fw-semibold"
+                    data-fw-category="datetime">
+                <i class="bi bi-calendar-event me-1" aria-hidden="true"></i>
+                <span>{{ 'Dates & Time'|trans('field')|default('Dates & Time') }}</span>
+            </button>
+            <button type="button"
+                    class="nav-link py-1 px-2.5 small fw-semibold"
+                    data-fw-category="special">
+                <i class="bi bi-toggles me-1" aria-hidden="true"></i>
+                <span>{{ 'Toggles & Special'|trans('field')|default('Toggles & Special') }}</span>
+            </button>
+        </div>
+    </div>
+
+    {# Bounded Scrollable UIType Tiles Grid #}
+    <div class="builder-tiles-scroll border rounded p-2 bg-body-tertiary">
+        <div class="row g-2" id="fw-uitype-tiles-grid" role="listbox" aria-label="Field Types">
+            {# Populated dynamically by field-wizard-catalog.js #}
+        </div>
+    </div>
+</div>

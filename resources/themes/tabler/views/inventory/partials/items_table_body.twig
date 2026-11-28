@@ -1,0 +1,261 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/inventory/partials/items_table_body.twig
+  @description Main line items table structure with headers, group sections, item rows, and summary footer.
+#}
+<div class="table-responsive mb-3 border border-secondary-subtle rounded">
+    <table class="table table-vcenter table-bordered mb-0 inventory-table-compact">
+        <thead class="inventory-table-head small text-uppercase text-secondary">
+            <tr>
+                <th class="w-1 text-center engine-action-col"></th>
+                <th class="inventory-col-name">
+                    <div class="d-flex align-items-center justify-content-between">
+                        <span>{{ 'Item Name'|trans('inventory')|default('Item Name') }}</span>
+                        <button type="button"
+                                class="btn btn-icon-compact btn-ghost-secondary p-0 btn-inventory-toggle-all-comments"
+                                data-record-id="{{ record_id }}"
+                                title="{{ 'Toggle descriptions'|trans('inventory') }}"
+                                aria-label="{{ 'Toggle descriptions'|trans('inventory') }}">
+                            <i class="bi bi-chat-left-text"></i>
+                        </button>
+                    </div>
+                </th>
+                <th class="w-8 text-end">{{ 'Qty'|trans('inventory')|default('Qty') }}</th>
+                <th class="w-5 text-center">{{ 'Unit'|trans('inventory')|default('Unit') }}</th>
+                {% if show_currencies and currency_mode == 'individual' %}
+                    <th class="w-6 text-center">{{ 'Currency'|trans('inventory')|default('Currency') }}</th>
+                {% endif %}
+                <th class="w-8 text-end">{{ 'Purchase'|trans('inventory')|default('Purchase') }}</th>
+                <th class="w-10 text-end">{{ 'Unit Price'|trans('inventory')|default('Unit Price') }}</th>
+                {% if show_discounts %}
+                    <th class="inventory-col-discount text-end">
+                        {{ 'Discount'|trans('inventory')|default('Discount') }}
+                    </th>
+                    <th class="w-8 text-end text-nowrap"
+                        title="{{ 'Price after discount'|trans('inventory')|default('Price after discount') }}">
+                        {{ 'After Disc.'|trans('inventory')|default('After Disc.') }}
+                    </th>
+                {% endif %}
+                <th class="w-4 text-end text-nowrap"
+                    title="{{ 'Margin (%)'|trans('inventory')|default('Margin (%)') }}"
+                    data-bs-toggle="tooltip">
+                    {{ 'M (%)'|trans('inventory')|default('M (%)') }}
+                </th>
+                <th class="w-5 text-end text-nowrap"
+                    title="{{ 'Margin'|trans('inventory')|default('Margin') }}"
+                    data-bs-toggle="tooltip">
+                    {{ 'M'|trans('inventory')|default('M') }}
+                </th>
+                <th class="w-10 text-end">{{ 'Net'|trans('inventory')|default('Net') }}</th>
+                {% if show_taxes %}
+                    <th class="w-8 text-end">{{ 'Tax'|trans('inventory')|default('Tax') }}</th>
+                    <th class="w-10 text-end">{{ 'Gross'|trans('inventory')|default('Gross') }}</th>
+                {% endif %}
+                <th class="w-1 text-center inventory-col-remove"
+                    title="{{ 'Remove item'|trans('inventory')|default('Remove item') }}"></th>
+            </tr>
+        </thead>
+        <tbody class="inventory-items-tbody sortable-inventory-items">
+            {% set rendered_groups = [] %}
+            {% for index, item in items %}
+                {% set item_group = item.group_name|default('')|trim %}
+                {% if item_group != '' and item_group not in rendered_groups %}
+                    {% set rendered_groups = rendered_groups|merge([item_group]) %}
+                    {% set group_slug = item_group|lower|replace({
+                        ' ': '-', '/': '-', '\\': '-', '"': '', "'": '', '.': '-', '#': '', '[': '', ']': ''
+                    }) %}
+                    {% set group_count = 0 %}
+                    {% set group_net = 0 %}
+                    {% set group_gross = 0 %}
+                    {% for gi in items %}
+                        {% if gi.group_name|default('')|trim == item_group %}
+                            {% set group_count = group_count + 1 %}
+                            {% set group_net = group_net + (gi.net_amount|default(0)) %}
+                            {% set group_gross = group_gross + (gi.gross_amount|default(0)) %}
+                        {% endif %}
+                    {% endfor %}
+
+                    {# Collapsible Group Section Header Bar #}
+                    <tr class="inventory-group-header-row" data-group-target="{{ group_slug|e('html_attr') }}">
+                        <td colspan="{{ table_columns_count }}" class="border-top border-bottom">
+                            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                                <div class="d-flex align-items-center gap-1">
+                                    <button type="button"
+                                            class="btn btn-sm btn-icon btn-ghost-secondary p-0
+                                                   btn-toggle-group-collapse"
+                                            data-group-target="{{ group_slug|e('html_attr') }}"
+                                            aria-label="{{ 'Collapse / expand'|trans('inventory')
+                                                |default('Collapse / expand')|e('html_attr') }}"
+                                            title="{{ 'Collapse / expand'|trans('inventory')
+                                                |default('Collapse / expand')|e('html_attr') }}">
+                                        <i class="bi bi-chevron-down inventory-group-chevron" aria-hidden="true"></i>
+                                    </button>
+                                    <span class="inventory-group-accent me-1"></span>
+                                    <i class="bi bi-folder2 text-primary fs-5" aria-hidden="true"></i>
+                                    <span class="fw-bold fs-6 text-body ms-1">{{ item_group }}</span>
+                                    <span class="badge bg-secondary-subtle text-secondary-emphasis rounded-pill small
+                                                 me-2">
+                                        {{ group_count }}
+                                    </span>
+                                    <div class="btn-list d-inline-flex align-items-center gap-1">
+                                        {% if has_products_module|default(true) %}
+                                            <button type="button"
+                                                    class="btn-inventory-group-add"
+                                                    hx-post="{{ calc_url }}"
+                                                    hx-target="{{ target_container }}"
+                                                    hx-swap="innerHTML"
+                                                    hx-vals='{{ {
+                                                        "add_to_group": item_group, "add_product": 1
+                                                    }|json_encode(15)|e('html_attr') }}'
+                                                    title="{{ 'Add product to group'|trans('inventory')
+                                                        |default('Add product to group') }}"
+                                                    aria-label="{{ 'Add product to group'|trans('inventory')
+                                                        |default('Add product to group') }}">
+                                                <span class="plus-sign" aria-hidden="true">+</span>
+                                                <span>{{ 'Product'|trans('inventory')|default('Product') }}</span>
+                                            </button>
+                                        {% endif %}
+                                        {% if has_services_module|default(true) %}
+                                            <button type="button"
+                                                    class="btn-inventory-group-add"
+                                                    hx-post="{{ calc_url }}"
+                                                    hx-target="{{ target_container }}"
+                                                    hx-swap="innerHTML"
+                                                    hx-vals='{{ {
+                                                        "add_to_group": item_group, "add_service": 1
+                                                    }|json_encode(15)|e('html_attr') }}'
+                                                    title="{{ 'Add service to group'|trans('inventory')
+                                                        |default('Add service to group') }}"
+                                                    aria-label="{{ 'Add service to group'|trans('inventory')
+                                                        |default('Add service to group') }}">
+                                                <span class="plus-sign" aria-hidden="true">+</span>
+                                                <span>{{ 'Service'|trans('inventory')|default('Service') }}</span>
+                                            </button>
+                                        {% endif %}
+                                        {% if has_digitals_module|default(true) %}
+                                            <button type="button"
+                                                    class="btn-inventory-group-add"
+                                                    hx-post="{{ calc_url }}"
+                                                    hx-target="{{ target_container }}"
+                                                    hx-swap="innerHTML"
+                                                    hx-vals='{{ {
+                                                        "add_to_group": item_group, "add_digital": 1
+                                                    }|json_encode(15)|e('html_attr') }}'
+                                                    title="{{ 'Add digital item to group'|trans('inventory')
+                                                        |default('Add digital item to group') }}"
+                                                    aria-label="{{ 'Add digital item to group'|trans('inventory')
+                                                        |default('Add digital item to group') }}">
+                                                <span class="plus-sign" aria-hidden="true">+</span>
+                                                <span>{{ 'Digital'|trans('inventory')|default('Digital') }}</span>
+                                            </button>
+                                        {% endif %}
+                                    </div>
+                                </div>
+
+                                <div class="d-flex align-items-center gap-3">
+                                    <div class="text-secondary small font-monospace d-none d-md-inline-block">
+                                        <span>{{ 'Total'|trans('inventory') }}:</span>
+                                        <strong class="text-body ms-1">
+                                            {{ group_net|number_format(2, '.', ' ') }} {{ current_curr_symbol }}
+                                        </strong>
+                                        {% if show_taxes %}
+                                            <span class="ms-1 text-body-secondary small">
+                                                ({{ group_gross|number_format(2, '.', ' ') }} gross)
+                                            </span>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </div>
+                        </td>
+                    </tr>
+                {% endif %}
+
+                {% set item_group_slug = item_group != ''
+                    ? item_group|lower|replace({
+                        ' ': '-', '/': '-', '\\': '-', '"': '', "'": '', '.': '-', '#': '', '[': '', ']': ''
+                    })
+                    : '' %}
+                {% include 'inventory/partials/items_single_row.twig' %}
+            {% endfor %}
+        </tbody>
+        <tfoot class="inventory-table-foot fw-bold font-monospace small">
+            <tr>
+                {% set summary_colspan = (show_currencies and currency_mode == 'individual') ? 5 : 4 %}
+                <td colspan="{{ summary_colspan }}" class="align-middle py-1 px-2 font-sans">
+                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                        <div class="d-inline-flex align-items-center gap-1">
+                            <button type="button"
+                                    class="btn btn-outline-primary btn-inventory-foot-add"
+                                    hx-post="{{ calc_url }}"
+                                    hx-target="{{ target_container }}"
+                                    hx-swap="innerHTML"
+                                    hx-vals='{"add_group": 1}'
+                                    title="{{ 'Add group'|trans('inventory')|default('Add group') }}">
+                                <i class="bi bi-folder-plus me-1"></i>
+                                <span>{{ 'Add group'|trans('inventory')|default('Add group') }}</span>
+                            </button>
+                            {% if has_products_module|default(true) %}
+                                <button type="button"
+                                        class="btn-inventory-group-add"
+                                        hx-post="{{ calc_url }}"
+                                        hx-target="{{ target_container }}"
+                                        hx-swap="innerHTML"
+                                        hx-vals='{"add_product": 1}'
+                                        title="{{ 'Product'|trans('inventory')|default('Product') }}">
+                                    <span class="plus-sign" aria-hidden="true">+</span>
+                                    <span>{{ 'Product'|trans('inventory')|default('Product') }}</span>
+                                </button>
+                            {% endif %}
+                            {% if has_services_module|default(true) %}
+                                <button type="button"
+                                        class="btn-inventory-group-add"
+                                        hx-post="{{ calc_url }}"
+                                        hx-target="{{ target_container }}"
+                                        hx-swap="innerHTML"
+                                        hx-vals='{"add_service": 1}'
+                                        title="{{ 'Service'|trans('inventory')|default('Service') }}">
+                                    <span class="plus-sign" aria-hidden="true">+</span>
+                                    <span>{{ 'Service'|trans('inventory')|default('Service') }}</span>
+                                </button>
+                            {% endif %}
+                            {% if has_digitals_module|default(true) %}
+                                <button type="button"
+                                        class="btn-inventory-group-add"
+                                        hx-post="{{ calc_url }}"
+                                        hx-target="{{ target_container }}"
+                                        hx-swap="innerHTML"
+                                        hx-vals='{"add_digital": 1}'
+                                        title="{{ 'Digital'|trans('inventory')|default('Digital') }}">
+                                    <span class="plus-sign" aria-hidden="true">+</span>
+                                    <span>{{ 'Digital'|trans('inventory')|default('Digital') }}</span>
+                                </button>
+                            {% endif %}
+                        </div>
+                        <span class="text-uppercase text-secondary small fw-bold font-monospace">
+                            {{ 'Summary'|trans('inventory')|default('Summary') }}
+                        </span>
+                    </div>
+                </td>
+                <td class="text-end">{{ summary.total_purchase|number_format(2, '.', ' ') }}</td>
+                <td></td>
+                {% if show_discounts %}
+                    <td class="text-end text-danger">
+                        {{ summary.total_discount|number_format(2, '.', ' ') }}
+                    </td>
+                    <td></td>
+                {% endif %}
+                <td class="text-end">{{ summary.total_margin_percent|number_format(0, '.', '') }} %</td>
+                <td class="text-end">{{ summary.total_margin_amount|number_format(2, '.', ' ') }}</td>
+                <td class="text-end fw-bold">{{ summary.total_after_discount|number_format(2, '.', ' ') }}</td>
+                {% if show_taxes %}
+                    <td class="text-end">{{ summary.total_tax|number_format(2, '.', ' ') }}</td>
+                    <td class="text-end text-primary fw-bold">
+                        {{ summary.total_gross|number_format(2, '.', ' ') }}
+                    </td>
+                {% endif %}
+                <td></td>
+            </tr>
+        </tfoot>
+    </table>
+</div>

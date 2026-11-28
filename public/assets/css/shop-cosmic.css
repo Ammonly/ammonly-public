@@ -1,0 +1,222 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/*
+ * Ammonly Tier 4 Storefront — neutral shell helpers (Clean Commerce).
+ * Former sci-fi decoration (orbital grid backdrop, HUD corner brackets, glowing telemetry dots) is retired:
+ * `.shop-hud-frame` is now a plain surface card and `.shop-telemetry-pill` a neutral status chip, so existing
+ * markup keeps rendering until Stage B templates migrate to `.shop-card` / `.shop-badge`.
+ * Also hosts theme-preview bar, ?tp=1 position inspector, search typeahead and entry transitions.
+ */
+
+/* Plain surface frame (legacy class name) */
+.shop-hud-frame {
+    position: relative;
+    border-radius: var(--shop-radius-lg);
+    background: var(--shop-bg-surface);
+    border: 1px solid var(--shop-border);
+    box-shadow: var(--shop-shadow-1);
+}
+
+/* Neutral status chips (legacy class names) */
+.shop-telemetry-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--shop-space-1);
+    padding: 0.125rem var(--shop-space-2);
+    border-radius: var(--shop-radius-pill);
+    font-size: var(--shop-fs-xs);
+    font-weight: 600;
+    background: var(--shop-bg-muted);
+    border: 1px solid var(--shop-border);
+    color: var(--shop-text-secondary);
+}
+
+.shop-telemetry-pill--online {
+    background: color-mix(in oklch, var(--shop-color-success) 12%, var(--shop-bg-surface));
+    border-color: color-mix(in oklch, var(--shop-color-success) 30%, var(--shop-bg-surface));
+    color: var(--shop-color-success);
+}
+
+.shop-telemetry-pill--warning {
+    background: color-mix(in oklch, var(--shop-color-warning) 12%, var(--shop-bg-surface));
+    border-color: color-mix(in oklch, var(--shop-color-warning) 30%, var(--shop-bg-surface));
+    color: var(--shop-color-warning);
+}
+
+.shop-telemetry-pill--omnibus,
+.pdp-omnibus-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--shop-space-1);
+    padding: 0.125rem var(--shop-space-2);
+    border-radius: var(--shop-radius-pill);
+    font-size: var(--shop-fs-xs);
+    font-weight: 600;
+    background: var(--shop-bg-muted);
+    border: 1px solid var(--shop-border);
+    color: var(--shop-text-secondary);
+}
+
+.shop-telemetry-dot,
+.shop-telemetry-pill-dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentcolor;
+}
+
+/* Storefront theme preview bar (staff-only, always dark for contrast with any theme) */
+.shop-preview-bar {
+    background: #0f172a;
+    color: #f8fafc;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.24);
+}
+.shop-preview-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.16rem 0.52rem;
+    border-radius: var(--shop-radius-pill);
+    background: #1e293b;
+    color: #e2e8f0;
+    font-weight: 700;
+}
+.shop-preview-switch,
+.shop-preview-exit {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.18rem 0.58rem;
+    border-radius: var(--shop-radius-pill);
+    font-weight: 700;
+    color: #cbd5e1;
+    text-decoration: none;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+}
+.shop-preview-switch.is-active,
+.shop-preview-switch:hover {
+    background: #f8fafc;
+    color: #0f172a;
+    border-color: #f8fafc;
+}
+.shop-preview-exit:hover {
+    background: #3b1219;
+    color: #fecdd3;
+    border-color: rgba(244, 63, 94, 0.45);
+}
+
+/* Template Position Preview (?tp=1) Visual Inspector */
+.shop-tp-outline {
+    border: 1.5px dashed var(--shop-color-primary);
+    border-radius: var(--shop-radius-md);
+    padding: var(--shop-space-3);
+    margin-block: var(--shop-space-3);
+    background: var(--shop-color-primary-soft);
+}
+
+.shop-tp-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--shop-space-1);
+    padding: 0.2rem 0.6rem;
+    border-radius: var(--shop-radius-sm);
+    font-family: var(--shop-font-mono);
+    font-size: var(--shop-fs-xs);
+    font-weight: 700;
+    background: var(--shop-color-primary);
+    color: var(--shop-color-primary-fg);
+    margin-bottom: var(--shop-space-2);
+}
+
+/* @starting-style entry transitions for offcanvas & toasts (transform/opacity only) */
+.offcanvas.showing,
+.offcanvas.show {
+    transition: transform var(--shop-dur-slow) var(--shop-ease-out), opacity var(--shop-dur-base) var(--shop-ease-out);
+    opacity: 1;
+}
+
+@starting-style {
+    .offcanvas.showing {
+        opacity: 0.6;
+    }
+
+    .store-toast {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+}
+
+/* Keyboard Shortcut KBD Pill & Live Search Typeahead */
+.shop-kbd-hint {
+    position: absolute;
+    right: 36px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.35rem;
+    height: 1.35rem;
+    padding-inline: 0.32rem;
+    border-radius: var(--shop-radius-sm);
+    font-family: var(--shop-font-mono);
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--shop-text-muted);
+    background: var(--shop-bg-surface);
+    border: 1px solid var(--shop-border-strong);
+    pointer-events: none;
+}
+
+.shop-search-box {
+    min-width: 210px;
+}
+
+.shop-search-dropdown {
+    position: absolute;
+    top: calc(100% + var(--shop-space-2));
+    right: 0;
+    width: min(420px, 92vw);
+    z-index: var(--shop-z-dropdown);
+    background: var(--shop-bg-surface);
+    border: 1px solid var(--shop-border);
+    border-radius: var(--shop-radius-lg);
+    box-shadow: var(--shop-shadow-3);
+}
+
+.shop-search-dropdown:empty {
+    display: none;
+}
+
+.shop-search-item {
+    color: var(--shop-text-primary);
+    transition: background-color var(--shop-dur-fast) var(--shop-ease-out);
+}
+
+.shop-search-item:hover,
+.shop-search-item:focus-visible {
+    background: var(--shop-bg-muted);
+}
+
+.shop-supplier-hero-crest {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--shop-space-2) var(--shop-space-3);
+    border-radius: var(--shop-radius-md);
+    background: var(--shop-bg-surface);
+    border: 1px solid var(--shop-border-strong);
+}
+
+/* View Transitions Progressive Enhancement */
+@supports (view-transition-name: none) {
+    .shop-vt-hero-image {
+        view-transition-name: shop-flagship-visual;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .offcanvas.showing,
+    .offcanvas.show {
+        transition: none;
+    }
+}

@@ -1,0 +1,323 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\User\Application\Service;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Security\Password\CompromisedPasswordValidatorInterface;
+use App\Core\Security\Password\HibpCompromisedPasswordValidator;
+use App\Core\Security\Password\PasswordStrengthValidator;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Time\Domain\Contract\NtpTimeSyncServiceInterface;
+use App\Core\Time\Infrastructure\Service\NtpTimeSyncService;
+use App\Modules\Mail\Application\Service\SystemMailSenderService;
+use App\Modules\Mail\Application\Service\SystemMailSenderServiceInterface;
+use App\Modules\Security\Application\Service\AccountUnlockService;
+use App\Modules\User\Domain\Model\User;
+use App\Modules\User\Domain\Repository\UserRepositoryInterface;
+use App\Modules\User\Infrastructure\Repository\SqlPasswordResetRepository;
+use App\Shared\Http\SafeUriParser;
+use DateInterval;
+use DateTimeImmutable;
+use DateTimeInterface;
+use Exception;
+use PDO;
+
+/**
+ * Enterprise Password Reset Service compliant with OWASP ASVS 5.0 and NIST SP 800-63B.
+ *
+ * Enforces strict tier isolation, SSO-only local password blocking, anti-enumeration,
+ * SHA-256 token hashing, NTP-adjusted 15-minute expiration, and session revocation.
+ *
+ * @package App\Modules\User\Application\Service
+ */
+final readonly class PasswordResetService implements PasswordResetServiceInterface
+{
+    /** @var int Strict token lifetime in minutes (OWASP ASVS standard). */
+    public const TOKEN_LIFETIME_MINUTES = 15;
+
+    /** @var int Minimum password character length according to NIST SP 800-63B. */
+    public const MIN_PASSWORD_LENGTH = 12;
+
+    /** @var string Generic anti-enumeration success message. */
+    public const GENERIC_SUCCESS_MESSAGE = 'If the provided username or email exists, password reset '
+        . 'instructions have been sent to the associated email address.';
+
+    private const string SYSTEM_USERNAME = 'system';
+
+    private NtpTimeSyncServiceInterface $timeService;
+    private SystemMailSenderServiceInterface $mailSender;
+    private SqlPasswordResetRepository $tokenRepository;
+    private PasswordStrengthValidator $strengthValidator;
+    private string $tablePrefix;
+
+    public function __construct(
+        PDO $pdo,
+        private UserRepositoryInterface $userRepository,
+        ?NtpTimeSyncServiceInterface $timeService = null,
+        ?SystemMailSenderServiceInterface $mailSender = null,
+        ?string $tablePrefix = null,
+        ?CompromisedPasswordValidatorInterface $compromisedValidator = null,
+        ?SqlPasswordResetRepository $tokenRepository = null,
+        ?PasswordStrengthValidator $strengthValidator = null,
+        private ?AccountUnlockService $unlockService = null
+    ) {
+        $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
+        $this->timeService = $timeService ?? new NtpTimeSyncService($pdo);
+        $this->mailSender = $mailSender ?? new SystemMailSenderService($pdo, null, null, $this->tablePrefix);
+        $this->tokenRepository = $tokenRepository ?? new SqlPasswordResetRepository($pdo, $this->tablePrefix);
+        $this->strengthValidator = $strengthValidator ?? new PasswordStrengthValidator(
+            $compromisedValidator ?? new HibpCompromisedPasswordValidator()
+        );
+    }
+
+    /** {@inheritdoc} */
+    public function requestPasswordReset(
+        string $loginOrEmail,
+        string $ipAddress,
+        string $userAgent,
+        string $appBaseUrl,
+        string $requestLocale = 'pl'
+    ): array {
+        unset($requestLocale);
+        $cleanInput = trim($loginOrEmail);
+        $genericMessage = self::GENERIC_SUCCESS_MESSAGE;
+
+        if ($cleanInput === '' || strtolower($cleanInput) === self::SYSTEM_USERNAME) {
+            return ['success' => true, 'message' => $genericMessage];
+        }
+
+        $activeTier = $this->resolveActiveTier();
+        $userType = $this->canonicalUserTypeForTier($activeTier);
+        $user = $this->userRepository->findByUsernameOrEmail($cleanInput);
+
+        if (
+            $user === null
+            || !$user->isActive()
+            || strtolower($user->getUsername()) === self::SYSTEM_USERNAME
+            || !$user->allowsLocalPasswordLogin()
+        ) {
+            return ['success' => true, 'message' => $genericMessage];
+        }
+
+        $rawToken = bin2hex(random_bytes(32));
+        $tokenHash = hash('sha256', $rawToken);
+        $now = $this->timeService->getAdjustedDateTime();
+        $expiresAt = $now->add(new DateInterval('PT' . self::TOKEN_LIFETIME_MINUTES . 'M'));
+
+        $this->tokenRepository->insertResetToken(
+            userId: (int) $user->getId(),
+            tokenHash: $tokenHash,
+            expiresAt: $expiresAt,
+            ipAddress: $ipAddress,
+            userAgent: substr(strip_tags($userAgent), 0, 512),
+            userType: $userType,
+            actorTierId: $activeTier->tierId()
+        );
+
+        $tierUrl = $this->resolveTierUrl($appBaseUrl, $activeTier);
+        $encodedToken = urlencode($rawToken);
+        $resetUrl = $tierUrl . '/reset-password?token=' . $encodedToken;
+
+        $this->mailSender->sendTemplateEmail(
+            recipientEmail: $user->getEmail(),
+            recipientName: $user->getUsername(),
+            templateCode: 'PASSWORD_RESET',
+            variables: [
+                'app_name'               => $this->tokenRepository->resolveTierAppName($activeTier),
+                'tier_url'               => $tierUrl,
+                'reset_token'            => $encodedToken,
+                'user_name'              => $user->getUsername(),
+                'reset_url'              => $resetUrl,
+                'token_lifetime_minutes' => (string) self::TOKEN_LIFETIME_MINUTES,
+                'expires_at'             => $expiresAt->format('Y-m-d H:i:s'),
+                'ip_address'             => $ipAddress,
+            ],
+            locale: $user->getLocale()
+        );
+
+        return ['success' => true, 'message' => $genericMessage];
+    }
+
+    /** {@inheritdoc} */
+    public function validateToken(string $rawToken): array
+    {
+        $clean = trim($rawToken);
+        if (strlen($clean) !== 64 || !ctype_xdigit($clean)) {
+            return ['valid' => false, 'error' => 'Invalid or missing password reset token.'];
+        }
+
+        $record = $this->tokenRepository->findTokenRecord(hash('sha256', $clean));
+        $error = $this->checkTokenRecordValidity($record);
+        if ($error !== null) {
+            return ['valid' => false, 'error' => $error];
+        }
+
+        $defaultUserType = $this->canonicalUserTypeForTier($this->resolveActiveTier());
+
+        return [
+            'valid'     => true,
+            'user_id'   => (int) $record['user_id'],
+            'user_type' => (string) ($record['user_type'] ?? $defaultUserType),
+            'email'     => (string) ($record['email'] ?? ''),
+            'username'  => (string) ($record['username'] ?? ''),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed>|null $record
+     */
+    private function checkTokenRecordValidity(?array $record): ?string
+    {
+        if ($record === null) {
+            return 'Password reset token not found or already invalidated.';
+        }
+        if ($record['used_at'] !== null) {
+            return 'This password reset token has already been consumed.';
+        }
+
+        $expiresAt = new DateTimeImmutable((string) $record['expires_at']);
+
+        return $this->timeService->isTokenExpired($expiresAt)
+            ? 'Password reset token has expired (15-minute validity window).'
+            : null;
+    }
+
+    /** {@inheritdoc} */
+    public function completePasswordReset(
+        string $rawToken,
+        string $newPassword,
+        string $ipAddress,
+        string $userAgent
+    ): array {
+        unset($userAgent);
+        $validation = $this->validateToken($rawToken);
+        if (!$validation['valid']) {
+            return ['success' => false, 'message' => $validation['error'] ?? 'Invalid token.'];
+        }
+
+        $activeTier = $this->resolveActiveTier();
+        $userType = $this->canonicalUserTypeForTier($activeTier);
+        $user = $this->userRepository->findById((int) $validation['user_id']);
+        $accountError = $this->validateAccountForReset($user);
+        if ($accountError !== null) {
+            return ['success' => false, 'message' => $accountError];
+        }
+
+        /** @var User $user */
+        return $this->executePasswordReset($user, $rawToken, $newPassword, $ipAddress, $userType);
+    }
+
+    private function validateAccountForReset(?User $user): ?string
+    {
+        if ($user === null || !$user->isActive() || strtolower($user->getUsername()) === self::SYSTEM_USERNAME) {
+            return 'Associated user account not found.';
+        }
+
+        return $user->allowsLocalPasswordLogin()
+            ? null
+            : 'Password reset is not available for SSO-only accounts.';
+    }
+
+    private function executePasswordReset(
+        User $user,
+        string $rawToken,
+        string $newPassword,
+        string $ipAddress,
+        string $userType
+    ): array {
+        $strengthError = $this->strengthValidator->validate($newPassword, $user->getUsername(), $user->getEmail());
+        if ($strengthError !== null) {
+            return ['success' => false, 'message' => $strengthError];
+        }
+
+        $userId = (int) $user->getId();
+        $tokenHash = hash('sha256', trim($rawToken));
+        $now = $this->timeService->getAdjustedDateTime();
+
+        $this->tokenRepository->updateUserPasswordAndInvalidate(
+            userId: $userId,
+            newPassword: $newPassword,
+            tokenHash: $tokenHash,
+            consumedAt: $now,
+            userType: $userType
+        );
+
+        if ($this->unlockService !== null) {
+            try {
+                $subjectType = ($userType === 'administrator') ? 'administrator' : 'user';
+                $this->unlockService->unlockOnPasswordReset($userId, $subjectType, $now);
+            } catch (Exception $e) {
+                error_log('[PasswordResetService] unlockOnPasswordReset failed: ' . $e->getMessage());
+            }
+        }
+
+        $this->sendPasswordChangedNotification($user, $ipAddress, $now);
+
+        return [
+            'success' => true,
+            'message' => 'Your password has been successfully updated. Please log in with your new password.',
+        ];
+    }
+
+    private function sendPasswordChangedNotification(
+        User $user,
+        string $ipAddress,
+        DateTimeInterface $now
+    ): void {
+        $activeTier = $this->resolveActiveTier();
+        $this->mailSender->sendTemplateEmail(
+            recipientEmail: $user->getEmail(),
+            recipientName: $user->getUsername(),
+            templateCode: 'PASSWORD_CHANGED',
+            variables: [
+                'app_name'   => $this->tokenRepository->resolveTierAppName($activeTier),
+                'user_name'  => $user->getUsername(),
+                'ip_address' => $ipAddress,
+                'changed_at' => $now->format('Y-m-d H:i:s'),
+            ],
+            locale: $user->getLocale()
+        );
+    }
+
+    private function resolveActiveTier(): AppTier
+    {
+        return AppTier::tryFromPrefix($this->tablePrefix)
+            ?? (new TierPrefixResolver())->resolveTier($this->tablePrefix);
+    }
+
+    private function canonicalUserTypeForTier(AppTier $tier): string
+    {
+        return match ($tier) {
+            AppTier::Panel    => 'administrator',
+            AppTier::Helpdesk => 'helpdesk_user',
+            AppTier::Crm      => 'crm_user',
+            AppTier::Shop     => 'shop_customer',
+        };
+    }
+
+    private function resolveTierUrl(string $appBaseUrl, AppTier $activeTier): string
+    {
+        $cleanBase = rtrim(trim($appBaseUrl), '/');
+        if ($cleanBase === '') {
+            return $activeTier->baseUri();
+        }
+
+        foreach (AppTier::cases() as $tier) {
+            $suffix = '/' . $tier->value;
+            if (str_ends_with(strtolower($cleanBase), $suffix)) {
+                $cleanBase = substr($cleanBase, 0, -strlen($suffix));
+                break;
+            }
+        }
+
+        $host = SafeUriParser::extractHost($cleanBase) ?? '';
+
+        return $cleanBase . $activeTier->baseUri($host);
+    }
+}

@@ -1,0 +1,69 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/form_fields.twig
+  @description Universal Form Fields Partial Router for Record Detail, Create, Edit, and Modal views.
+               Renders unified 3-mode field visibility container ('tabs', 'accordion', 'summary').
+  @var FieldMetadata[]   fields          List of module fields.
+  @var SectionMetadata[] sections        Optional list of module sections.
+  @var string            view_mode       Current view mode ('create', 'edit', 'detail', 'modal_create').
+  @var string            sections_layout Section display mode ('tabs', 'accordion', 'summary').
+#}
+{% types {
+    fields: 'iterable',
+    sections?: 'iterable|null',
+    view_mode?: 'string',
+    sections_layout?: 'string|null'
+} %}
+{% set section_list = (sections is defined and sections is iterable) ? (sections|values) : [] %}
+{% set known_section_ids = section_list|map(s => s.id)|values %}
+{% set effective_view_mode = view_mode|default('create') %}
+{% set active_sections = section_list|filter(
+    (section, idx) => section.hasVisibleFields(fields, effective_view_mode, idx == 0, known_section_ids)
+)|values %}
+
+{% set default_layout = (module is defined and module) ? module.getDefaultSectionsLayout() : 'tabs' %}
+{% set current_sections_layout = section_layout
+    |default(sections_layout|default(layout_mode|default(default_layout))) %}
+{% set resolved_fields_mode = (current_sections_layout in ['accordion', 'grouped', 'collapsible', 'cards'])
+    ? 'accordion'
+    : (current_sections_layout == 'summary' ? 'summary' : 'tabs') %}
+
+{% if active_sections|length >= 1 %}
+    {# Unified 3-Mode Layout: Tabs (Mode A), Collapsible Accordion (Mode B), Summary Fields Only (Mode C) #}
+    {% include 'engine/partials/form_fields_tabs.twig' with {
+        'module': module|default(null),
+        'active_sections': active_sections,
+        'fields': fields,
+        'record': record|default([]),
+        'record_id': record_id|default(record.id|default('')),
+        'view_mode': view_mode|default('create'),
+        'initial_fields_mode': resolved_fields_mode,
+        'module_options': module_options|default([]),
+        'user_options': user_options|default([]),
+        'current_user_id': current_user_id|default(null),
+        'known_section_ids': known_section_ids
+    } %}
+
+{% else %}
+    {# Flat list when module has no sections (still supports Mode C 'summary' filtering) #}
+    <div class="engine-fields-mode-container" data-fields-mode="{{ resolved_fields_mode|e('html_attr') }}">
+        <div class="js-section-pane show active d-block opacity-100">
+            <div class="d-flex flex-column gap-2 w-100 js-section-collapse-inner">
+                {% for field in fields %}
+                    {% include 'engine/partials/form_field_row.twig' with {
+                        'field': field,
+                        'record': record,
+                        'record_id': record_id|default(record.id|default('')),
+                        'module': module|default(null),
+                        'view_mode': view_mode,
+                        'initial_fields_mode': resolved_fields_mode,
+                        'module_options': module_options,
+                        'user_options': user_options,
+                        'current_user_id': current_user_id
+                    } %}
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+{% endif %}

@@ -1,0 +1,399 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file engine-grid-widgets.css
+ * @description Widget headers, badges, and actions dropdowns.
+ * @module EngineStyles/GridWidgets
+ */
+
+.grid-stack-item-content,
+.dashboard-widget {
+    container-type: inline-size;
+    container-name: gridWidget;
+}
+
+/* Universal Compact Widget Header, Typography & Controls */
+.grid-stack-item-content > .card-header, .grid-stack-item-content > form > .card-header,
+.dashboard-widget .card-header,
+.widget-calendar-card .card-header,
+.widget-list-card .card-header,
+.widget-chart-card .card-header,
+.widget-diagnostics-card .card-header {
+    min-height: 38px;
+    height: 38px;
+    max-height: 38px;
+    padding: 0.25rem 0.65rem;
+    box-sizing: border-box;
+}
+
+.widget-header-draggable .card-title,
+.widget-diagnostics-card .card-title,
+.grid-stack-item .card-title,
+.dashboard-widget .card-title,
+.widget-title {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.25;
+    margin: 0;
+}
+
+.grid-stack-item .card-header i.widget-title-icon,
+.grid-stack-item .card-header .text-primary > i,
+.grid-stack-item .card-header .text-danger > i,
+.dashboard-widget .card-header i.widget-title-icon,
+.widget-calendar-card .card-header .text-primary > i,
+.widget-calendar-card .card-header .text-danger > i {
+    font-size: 0.875rem;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.grid-stack-item .card-header .badge,
+.dashboard-widget .card-header .badge,
+.widget-calendar-card .card-header .badge,
+.widget-counter-badge {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    min-width: 1.2rem;
+    height: 1.2rem;
+    padding: 0 0.35rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    border-radius: 999px;
+    box-sizing: border-box;
+}
+
+.card-header .dropdown,
+.grid-stack-item .card-header .dropdown,
+.dashboard-widget .card-header .dropdown {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    padding: 0;
+    line-height: 1;
+    vertical-align: middle;
+}
+
+.grid-stack-item .card-header .btn-icon,
+.grid-stack-item .card-footer .btn-icon,
+.dashboard-widget .card-header .btn-icon,
+.widget-calendar-card .card-header .btn-icon,
+.widget-header-btn {
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    min-height: 28px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    border-radius: 6px;
+    color: #475569;
+    background: transparent;
+    border: 1px solid transparent;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.grid-stack-item .card-header .btn-icon:hover,
+.grid-stack-item .card-footer .btn-icon:hover,
+.dashboard-widget .card-header .btn-icon:hover,
+.widget-calendar-card .card-header .btn-icon:hover,
+.widget-header-btn:hover,
+.widget-header-btn[aria-expanded="true"] {
+    color: #0f172a;
+    background-color: #e2e8f0;
+    border-color: #cbd5e1;
+}
+
+.grid-stack-item .card-header .btn-icon i,
+.grid-stack-item .card-footer .btn-icon i,
+.dashboard-widget .card-header .btn-icon i,
+.widget-calendar-card .card-header .btn-icon i,
+.widget-header-btn i {
+    font-size: 1.05rem;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    vertical-align: 0;
+    margin: 0;
+    padding: 0;
+}
+
+.grid-stack-item .card-header .btn-icon i::before,
+.grid-stack-item .card-footer .btn-icon i::before,
+.dashboard-widget .card-header .btn-icon i::before,
+.widget-calendar-card .card-header .btn-icon i::before,
+.widget-header-btn i::before {
+    vertical-align: 0;
+    line-height: 1;
+}
+
+[data-bs-theme="dark"] .grid-stack-item .card-header .btn-icon,
+[data-bs-theme="dark"] .grid-stack-item .card-footer .btn-icon,
+[data-bs-theme="dark"] .dashboard-widget .card-header .btn-icon,
+[data-bs-theme="dark"] .widget-calendar-card .card-header .btn-icon,
+[data-bs-theme="dark"] .widget-header-btn {
+    color: #cbd5e1;
+}
+
+[data-bs-theme="dark"] .grid-stack-item .card-header .btn-icon:hover,
+[data-bs-theme="dark"] .grid-stack-item .card-footer .btn-icon:hover,
+[data-bs-theme="dark"] .dashboard-widget .card-header .btn-icon:hover,
+[data-bs-theme="dark"] .widget-calendar-card .card-header .btn-icon:hover,
+[data-bs-theme="dark"] .widget-header-btn:hover,
+[data-bs-theme="dark"] .widget-header-btn[aria-expanded="true"] {
+    color: #ffffff;
+    background-color: #334155;
+    border-color: rgba(255, 255, 255, 0.2);
+}
+
+/* Widget Header Actions Dropdown Menu & Delete Action */
+.grid-stack-item .card-header,
+.dashboard-widget .card-header,
+.widget-chart-card .card-header,
+.widget-list-card .card-header,
+.widget-map-card .card-header,
+.widget-calendar-card .card-header {
+    position: relative;
+    z-index: 30;
+}
+
+.grid-stack-item .card-body,
+.dashboard-widget .card-body,
+.widget-chart-card .card-body,
+.widget-list-card .card-body,
+.widget-map-card .card-body,
+.widget-calendar-card .card-body {
+    position: relative;
+    z-index: 1;
+}
+
+.grid-stack-item:has(.dropdown-menu.show),
+.grid-stack-item.widget-dropdown-open,
+.grid-stack-item:focus-within {
+    z-index: 100;
+}
+
+.grid-stack-item:has(.dropdown-menu.show) > .grid-stack-item-content,
+.grid-stack-item.widget-dropdown-open > .grid-stack-item-content {
+    overflow: visible;
+}
+
+.widget-chart-card .card-header,
+.grid-stack-item .card-header,
+.dashboard-widget .card-header {
+    position: relative;
+    z-index: 25;
+}
+
+.widget-chart-card .card-body,
+.grid-stack-item .card-body,
+.dashboard-widget .card-body {
+    position: relative;
+    z-index: 1;
+}
+
+.widget-actions-dropdown,
+.grid-stack-item .card-header .dropdown-menu,
+.dashboard-widget .card-header .dropdown-menu {
+    --tblr-dropdown-bg: #ffffff;
+    --bs-dropdown-bg: #ffffff;
+    background: #ffffff;
+    background-color: #ffffff;
+    opacity: 1;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    isolation: isolate;
+    min-width: 175px;
+    padding: 0.375rem;
+    margin-top: 0.25rem;
+    border-radius: 8px;
+    border: 1px solid #cbd5e1;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.22), 0 4px 10px rgba(0, 0, 0, 0.12);
+    z-index: 1060;
+}
+
+.widget-actions-dropdown .widget-action-item,
+.grid-stack-item .card-header .dropdown-menu .dropdown-item,
+.dashboard-widget .card-header .dropdown-menu .dropdown-item {
+    border-radius: 6px;
+    padding: 0.45rem 0.75rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.4;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.widget-actions-dropdown .widget-action-item--warning,
+.widget-actions-dropdown .widget-action-item--reset,
+.grid-stack-item .card-header .dropdown-menu .btn-hide-grid-widget,
+.grid-stack-item .card-header .dropdown-menu .btn-reset-single-widget,
+.dashboard-widget .card-header .dropdown-menu .btn-hide-grid-widget,
+.dashboard-widget .card-header .dropdown-menu .btn-reset-single-widget {
+    color: #334155;
+    background-color: #f8fafc;
+    border: 1px solid #cbd5e1;
+}
+
+.widget-actions-dropdown .widget-action-item--warning:hover,
+.widget-actions-dropdown .widget-action-item--warning:focus,
+.widget-actions-dropdown .widget-action-item--reset:hover,
+.widget-actions-dropdown .widget-action-item--reset:focus,
+.grid-stack-item .card-header .dropdown-menu .btn-hide-grid-widget:hover,
+.grid-stack-item .card-header .dropdown-menu .btn-hide-grid-widget:focus,
+.grid-stack-item .card-header .dropdown-menu .btn-reset-single-widget:hover,
+.grid-stack-item .card-header .dropdown-menu .btn-reset-single-widget:focus,
+.dashboard-widget .card-header .dropdown-menu .btn-hide-grid-widget:hover,
+.dashboard-widget .card-header .dropdown-menu .btn-hide-grid-widget:focus,
+.dashboard-widget .card-header .dropdown-menu .btn-reset-single-widget:hover,
+.dashboard-widget .card-header .dropdown-menu .btn-reset-single-widget:focus {
+    color: #0f172a;
+    background-color: #e2e8f0;
+    border-color: #94a3b8;
+}
+
+.widget-actions-dropdown .widget-action-item--danger,
+.grid-stack-item .card-header .dropdown-menu .btn-remove-grid-widget,
+.dashboard-widget .card-header .dropdown-menu .btn-remove-grid-widget {
+    color: #991b1b;
+    background: #fee2e2;
+    background-color: #fee2e2;
+    border: 1px solid #f87171;
+    opacity: 1;
+}
+
+.widget-actions-dropdown .widget-action-item--danger:hover,
+.widget-actions-dropdown .widget-action-item--danger:focus,
+.grid-stack-item .card-header .dropdown-menu .btn-remove-grid-widget:hover,
+.grid-stack-item .card-header .dropdown-menu .btn-remove-grid-widget:focus,
+.dashboard-widget .card-header .dropdown-menu .btn-remove-grid-widget:hover,
+.dashboard-widget .card-header .dropdown-menu .btn-remove-grid-widget:focus {
+    color: #7f1d1d;
+    background: #fecaca;
+    background-color: #fecaca;
+    border-color: #ef4444;
+    opacity: 1;
+}
+
+.widget-action-item__icon {
+    font-size: 0.875rem;
+    line-height: 1;
+}
+
+/* Dark theme contrast immunity & crisp border definition */
+[data-bs-theme="dark"] .widget-actions-dropdown,
+[data-bs-theme="dark"] .grid-stack-item .card-header .dropdown-menu,
+[data-bs-theme="dark"] .dashboard-widget .card-header .dropdown-menu {
+    --tblr-dropdown-bg: #1e293b;
+    --bs-dropdown-bg: #1e293b;
+    background: #1e293b;
+    background-color: #1e293b;
+    opacity: 1;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border: 1px solid #475569;
+    box-shadow: 0 16px 32px rgba(0, 0, 0, 0.75), 0 8px 16px rgba(0, 0, 0, 0.5);
+    z-index: 1060;
+}
+
+[data-bs-theme="dark"] .widget-actions-dropdown .widget-action-item--warning,
+[data-bs-theme="dark"] .widget-actions-dropdown .widget-action-item--reset,
+[data-bs-theme="dark"] .grid-stack-item .card-header .dropdown-menu .btn-hide-grid-widget,
+[data-bs-theme="dark"] .grid-stack-item .card-header .dropdown-menu .btn-reset-single-widget,
+[data-bs-theme="dark"] .dashboard-widget .card-header .dropdown-menu .btn-hide-grid-widget,
+[data-bs-theme="dark"] .dashboard-widget .card-header .dropdown-menu .btn-reset-single-widget {
+    color: #e2e8f0;
+    background-color: #334155;
+    border: 1px solid #64748b;
+}
+
+[data-bs-theme="dark"] .widget-actions-dropdown .widget-action-item--warning:hover,
+[data-bs-theme="dark"] .widget-actions-dropdown .widget-action-item--reset:hover,
+[data-bs-theme="dark"] .grid-stack-item .card-header .dropdown-menu .btn-hide-grid-widget:hover,
+[data-bs-theme="dark"] .grid-stack-item .card-header .dropdown-menu .btn-reset-single-widget:hover,
+[data-bs-theme="dark"] .dashboard-widget .card-header .dropdown-menu .btn-hide-grid-widget:hover,
+[data-bs-theme="dark"] .dashboard-widget .card-header .dropdown-menu .btn-reset-single-widget:hover {
+    color: #ffffff;
+    background-color: #475569;
+    border-color: #94a3b8;
+}
+
+[data-bs-theme="dark"] .widget-actions-dropdown .widget-action-item--danger,
+[data-bs-theme="dark"] .grid-stack-item .card-header .dropdown-menu .btn-remove-grid-widget,
+[data-bs-theme="dark"] .dashboard-widget .card-header .dropdown-menu .btn-remove-grid-widget {
+    color: #fee2e2;
+    background: #7f1d1d;
+    background-color: #7f1d1d;
+    border: 1px solid #b91c1c;
+    opacity: 1;
+}
+
+[data-bs-theme="dark"] .widget-actions-dropdown .widget-action-item--danger:hover,
+[data-bs-theme="dark"] .grid-stack-item .card-header .dropdown-menu .btn-remove-grid-widget:hover,
+[data-bs-theme="dark"] .dashboard-widget .card-header .dropdown-menu .btn-remove-grid-widget:hover {
+    color: #ffffff;
+    background: #991b1b;
+    background-color: #991b1b;
+    border-color: #ef4444;
+    opacity: 1;
+}
+
+.widget-diagnostics-card {
+    background: transparent;
+}
+.widget-diagnostics-card .card-body {
+    overflow: hidden;
+}
+.widget-diagnostics-card .table-responsive {
+    overflow-x: auto;
+    overflow-y: hidden;
+}
+.widget-list-card .widget-col-narrow {
+    width: 1%;
+    white-space: nowrap;
+}
+.widget-list-card .widget-col-main {
+    min-width: 0;
+    max-width: 100%;
+}
+.widget-list-card .widget-cell-value {
+    display: inline-block;
+    max-width: 100%;
+    word-break: break-all;
+    vertical-align: middle;
+}
+@media (max-width: 767.98px) {
+    .grid-stack {
+        height: auto;
+    }
+    .grid-stack.grid-stack-12 > .grid-stack-item,
+    .grid-stack.grid-stack-1 > .grid-stack-item,
+    .grid-stack > .grid-stack-item {
+        position: relative;
+        width: 100%;
+        left: 0;
+        top: auto;
+        margin-bottom: 1rem;
+        height: auto;
+        min-height: 240px;
+    }
+    .grid-stack > .grid-stack-item > .grid-stack-item-content {
+        position: relative;
+        height: auto;
+        min-height: 240px;
+        inset: auto;
+    }
+    .grid-stack-item .ui-resizable-handle,
+    .grid-stack-item .ui-resizable-se {
+        display: none;
+    }
+}
+

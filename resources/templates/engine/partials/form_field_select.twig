@@ -1,0 +1,352 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/form_field_select.twig
+  @description Selection and relational controls (select, reference, boolean, picklist, icon picker).
+#}
+{% types {
+    field: 'object',
+    record?: 'iterable',
+    is_readonly_mode?: 'bool',
+    view_mode?: 'string'
+} %}
+{% if field.uitypeName in ['boolean', 'toggle', 'boolean_toggle', 'superuser_toggle'] %}
+    {% set is_protected_self_toggle = field.uitypeName == 'superuser_toggle'
+        and record is defined and record.id is defined
+        and ((current_user_id is defined and record.id == current_user_id)
+            or (current_user() is defined and current_user().id is defined and record.id == current_user().id))
+        and (record[field.fieldKey] is defined
+            and (record[field.fieldKey] == '1' or record[field.fieldKey] == 1)) %}
+    {% set is_toggle_disabled = is_readonly_mode
+        or not (can_write_field|default(true))
+        or is_protected_self_toggle %}
+    <div class="form-control form-control-sm d-flex align-items-center justify-content-between">
+        <div class="form-check form-switch mb-0 d-flex align-items-center gap-2">
+            {% set is_toggle_checked = (record[field.fieldKey] is defined and (
+                record[field.fieldKey] == '1' or record[field.fieldKey] == 1
+                or record[field.fieldKey] === true
+            )) or (record[field.fieldKey] is not defined and (field.defaultValue == '1' or field.defaultValue == 1)) %}
+            <input type="checkbox"
+                   class="form-check-input"
+                   id="field-{{ field.fieldKey|e('html_attr') }}"
+                   name="{{ field.fieldKey|e('html_attr') }}"
+                   value="1"
+                   {% if is_toggle_checked %}checked{% endif %}
+                   {% if is_toggle_disabled %}disabled{% endif %}>
+            <label class="form-check-label engine-field-value-text"
+                   for="field-{{ field.fieldKey|e('html_attr') }}">
+                {{ is_toggle_checked
+                    ? (field.fieldKey in ['special_access', 'status']
+                        ? ('active'|trans('app')|default('Active'))
+                        : ('on'|trans('app')|default('On')))
+                    : (field.fieldKey in ['special_access', 'status']
+                        ? ('inactive'|trans('app')|default('Inactive'))
+                        : ('off'|trans('app')|default('Off'))) }}
+            </label>
+        </div>
+        {% if is_protected_self_toggle %}
+            <input type="hidden" name="{{ field.fieldKey|e('html_attr') }}" value="1">
+            <span class="badge bg-secondary-subtle text-body-secondary hstack gap-1 py-1 px-2 border"
+                  title="{{ 'protected_self_permission_hint'|trans('app')
+                      |default('Only another authorized administrator can change this permission') }}"
+                  data-bs-toggle="tooltip">
+                <i class="bi bi-shield-lock-fill text-warning"></i>
+                <small>{{ 'protected_status'|trans('app')|default('Protected') }}</small>
+            </span>
+        {% endif %}
+    </div>
+
+{% elseif field.uitypeName in ['multi_domain', 'domains_input'] or field.fieldKey == 'domains' %}
+    {% include 'uitypes/form/multi_domain.twig' with {
+        field: field,
+        record: record,
+        is_readonly_mode: is_readonly_mode,
+        view_mode: view_mode|default('create')
+    } %}
+
+{% elseif field.uitypeName in ['shared_emails', '7009'] or field.fieldKey == 'shared_with' %}
+    {% include 'uitypes/form/shared_emails.twig' with {
+        field: field,
+        record: record,
+        is_readonly_mode: is_readonly_mode,
+        view_mode: view_mode|default('create'),
+        module: module|default(currentModule|default(null))
+    } %}
+
+{% elseif field.uitypeName in ['tags', '6013'] or field.uitypeId == 6013 %}
+    {% include 'uitypes/form/tags.twig' with {
+        field: field,
+        record: record,
+        is_readonly_mode: is_readonly_mode,
+        view_mode: view_mode|default('create'),
+        module: module|default(currentModule|default(null))
+    } only %}
+
+{% elseif field.fieldKey == 'hidden_views' %}
+    {% set raw_hidden_val = record[field.fieldKey]|default('') %}
+    {% set current_hidden_views = raw_hidden_val is iterable
+        ? raw_hidden_val
+        : (raw_hidden_val ? raw_hidden_val|split(',') : []) %}
+    {% set hidden_view_opts = [
+        {'value': 'list', 'label': 'view_list'|trans('app')|default('List')},
+        {'value': 'create', 'label': 'view_create'|trans('app')|default('Create')},
+        {'value': 'edit', 'label': 'view_edit'|trans('app')|default('Edit')},
+        {'value': 'detail', 'label': 'view_detail'|trans('app')|default('View')}
+    ]|locale_sort('label', current_locale|default('pl')) %}
+    {% if view_mode is defined and view_mode == 'detail' %}
+        <div class="d-flex flex-wrap gap-1 align-items-center py-1">
+            {% set has_any_hidden = false %}
+            {% for opt in hidden_view_opts %}
+                {% if opt.value in current_hidden_views %}
+                    {% set has_any_hidden = true %}
+                    <span class="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle">
+                        {{ opt.label|e('html') }}
+                    </span>
+                {% endif %}
+            {% endfor %}
+            {% if not has_any_hidden %}
+                <span class="text-body-secondary small">-</span>
+            {% endif %}
+        </div>
+    {% else %}
+        <input type="hidden" name="{{ field.fieldKey|e('html_attr') }}" value="">
+        <select class="form-select form-select-sm engine-tom-select"
+                id="field-{{ field.fieldKey|e('html_attr') }}"
+                name="{{ field.fieldKey|e('html_attr') }}[]"
+                multiple
+                data-placeholder="{{ field.label|trans('field')|e('html_attr') }}..."
+                {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+                {% if is_readonly_mode %}disabled{% endif %}>
+            {% for opt in hidden_view_opts %}
+                <option value="{{ opt.value|e('html_attr') }}"
+                        {% if opt.value in current_hidden_views %}selected{% endif %}>
+                    {{ opt.label|e('html') }}
+                </option>
+            {% endfor %}
+        </select>
+    {% endif %}
+
+{% elseif field.fieldKey in ['source_module_ids', 'target_module_ids'] %}
+    {% set raw_mod_val = record[field.fieldKey]|default([]) %}
+    {% set current_mod_ids = raw_mod_val is iterable
+        ? raw_mod_val
+        : (raw_mod_val|slice(0, 1) == '[' ? (raw_mod_val|json_decode|default([])) : raw_mod_val|split(',')) %}
+    <select class="form-select form-select-sm engine-tom-select"
+            id="field-{{ field.fieldKey|e('html_attr') }}"
+            name="{{ field.fieldKey|e('html_attr') }}[]"
+            multiple
+            data-placeholder="{{ field.label|trans('field')|e('html_attr') }}..."
+            {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+            {% if is_readonly_mode %}disabled{% endif %}>
+        {% if module_options is defined and module_options is not empty %}
+            {% for opt in module_options|locale_sort('label', current_locale|default('pl')) %}
+                <option value="{{ opt.id|e('html_attr') }}"
+                        data-name="{{ opt.name|e('html_attr') }}"
+                        {% if opt.id in current_mod_ids or (opt.id ~ '') in current_mod_ids %}
+                            selected
+                        {% endif %}>
+                    {{ opt.label|trans('module')|e('html') }}
+                </option>
+            {% endfor %}
+        {% endif %}
+    </select>
+
+{% elseif field.uitypeName == 'module_reference'
+    or (field.relationTable is not empty and (field.relationTable ends with 'core_module_records')) %}
+    <select class="form-select form-select-sm engine-tom-select"
+            id="field-{{ field.fieldKey|e('html_attr') }}"
+            name="{{ field.fieldKey|e('html_attr') }}"
+            data-placeholder="{{ field.label|trans('field')|e('html_attr') }}..."
+            {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+            {% if is_readonly_mode %}disabled{% endif %}>
+        <option value="">-- {{ 'select'|trans('app')|default('Select') }} --</option>
+        {% if module_options is defined and module_options is not empty %}
+            {% for opt in module_options|locale_sort('label', current_locale|default('pl')) %}
+                {% set opt_val = field.relationKey == 'name' ? opt.name : opt.id %}
+                <option value="{{ opt_val|e('html_attr') }}"
+                        data-name="{{ opt.name|e('html_attr') }}"
+                        {% if record[field.fieldKey] is defined
+                            and (record[field.fieldKey] == opt_val
+                                or record[field.fieldKey] == opt.id
+                                or record[field.fieldKey] == opt.name) %}
+                            selected
+                        {% endif %}>
+                    {{ opt.label|trans('module')|e('html') }}
+                </option>
+            {% endfor %}
+        {% endif %}
+    </select>
+
+{% elseif field.fieldKey in ['co_owners', 'structures']
+    or field.uitypeName in ['user_reference', 'multi_user_reference']
+    or (field.relationTable is not empty
+        and ((field.relationTable ends with 'mod_users_records')
+            or (field.relationTable ends with 'mod_structure_records'))
+        and field.fieldKey != 'parent_id') %}
+    {% include 'engine/partials/form_field_user_structure.twig' with {
+        field: field,
+        record: record,
+        is_readonly_mode: is_readonly_mode,
+        user_options: user_options|default([]),
+        structure_options: structure_options|default([]),
+        current_user_id: current_user_id|default(null),
+        view_mode: view_mode|default('create'),
+        base_path: base_path|default(''),
+        current_locale: current_locale|default('pl')
+    } only %}
+
+{% elseif field.uitypeName in ['relation_1m_picklist', '1M_picklist']
+    or field.fieldKey == 'picklist_id' %}
+    {% include 'engine/partials/form_field_entity_relation.twig' with {
+        field: field,
+        record: record,
+        is_readonly_mode: is_readonly_mode,
+        picklist_options: picklist_options|default([]),
+        view_mode: view_mode|default('create'),
+        module: module|default(currentModule|default(null))
+    } %}
+
+{% elseif field.uitypeName == 'relation_polymorphic' %}
+    {% include 'uitypes/form/relation_polymorphic.twig' with {
+        field: field,
+        record: record,
+        record_id: record_id|default(record.id|default('')),
+        is_readonly_mode: is_readonly_mode,
+        view_mode: view_mode|default('create'),
+        module: module|default(currentModule|default(null)),
+        currentModule: currentModule|default(null),
+        module_name: module_name|default(''),
+        base_path: base_path|default('')
+    } only %}
+
+{% elseif field.uitypeName in ['entity_reference', 'autocomplete', 'relation_1m']
+    or (field.hasRelation()
+        and not (field.relationTable ends with 'core_module_records')
+        and (not (field.relationTable ends with 'mod_users_records') or field.fieldKey == 'parent_id')) %}
+    {% include 'engine/partials/form_field_entity_relation.twig' with {
+        field: field,
+        record: record,
+        is_readonly_mode: is_readonly_mode,
+        picklist_options: picklist_options|default([]),
+        view_mode: view_mode|default('create'),
+        module: module|default(currentModule|default(null))
+    } %}
+
+{% elseif field.uitypeName == 'icon_picker' or field.fieldKey == 'icon_class' %}
+    {% set current_icon = record[field.fieldKey]|default(field.defaultValue) %}
+    <select class="form-select form-select-sm engine-icon-select"
+            id="field-{{ field.fieldKey|e('html_attr') }}"
+            name="{{ field.fieldKey|e('html_attr') }}"
+            data-placeholder="{{ field.label|trans('field')|default('Select icon...')|e('html_attr') }}"
+            {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+            {% if is_readonly_mode %}disabled{% endif %}>
+        <option value="">-- {{ 'select'|trans('app')|default('Select icon...') }} --</option>
+        {% if current_icon %}
+            <option value="{{ current_icon|e('html_attr') }}" selected>
+                {{ current_icon|e('html') }}
+            </option>
+        {% endif %}
+    </select>
+
+{% elseif field.uitypeName == 'fields_selector' or field.fieldKey == 'visible_fields' %}
+    {% set initial_fields_val = (record[field.fieldKey] is defined
+        ? (record[field.fieldKey] is iterable
+            ? record[field.fieldKey]|json_encode(15)
+            : record[field.fieldKey])
+        : '[]') %}
+    <select class="form-select form-select-sm fields-selector-tomselect"
+            id="field-{{ field.fieldKey|e('html_attr') }}"
+            name="{{ field.fieldKey|e('html_attr') }}[]"
+            multiple
+            data-initial-val="{{ initial_fields_val|e('html_attr') }}"
+            data-placeholder="{{ 'select_visible_fields_placeholder'|trans('app')
+                |default('Select and organize visible fields...')|e('html_attr') }}"
+            {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+            {% if is_readonly_mode %}disabled{% endif %}>
+    </select>
+
+{% elseif field.uitypeName == 'field_sort_selector' or field.fieldKey == 'default_sort' %}
+    {% set current_sort_val = record[field.fieldKey]|default(field.defaultValue|default('id')) %}
+    <select class="form-select form-select-sm field-sort-selector-select"
+            id="field-{{ field.fieldKey|e('html_attr') }}"
+            name="{{ field.fieldKey|e('html_attr') }}"
+            data-initial-val="{{ current_sort_val|e('html_attr') }}"
+            data-placeholder="{{ 'select_sort_field_placeholder'|trans('app')
+                |default('Default sort field...')|e('html_attr') }}"
+            {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+            {% if is_readonly_mode %}disabled{% endif %}>
+        <option value="{{ current_sort_val|e('html_attr') }}" selected>{{ current_sort_val }}</option>
+    </select>
+
+{% elseif field.uitypeName in ['special_access', '6010'] or field.fieldKey == 'special_access' %}
+    {% include 'uitypes/form/special_access.twig' with {
+        field: field,
+        record: record|default([]),
+        is_readonly_mode: is_readonly_mode|default(false),
+        view_mode: view_mode|default('create'),
+        module: module|default(currentModule|default(null))
+    } only %}
+
+{% elseif field.uitypeName in ['multi_select', '6015'] %}
+    {% include 'uitypes/form/multi_select.twig' with {
+        field: field,
+        record: record|default([]),
+        is_readonly_mode: is_readonly_mode|default(false),
+        view_mode: view_mode|default('create')
+    } only %}
+
+{% elseif (field.filterOptions is defined and field.filterOptions is not empty)
+    or field.uitypeName in ['single_select', 'picklist', 'badge_status']
+    or (field.picklistId is defined and field.picklistId > 0) %}
+    {% set current_selected_val = record[field.fieldKey]|default(field.defaultValue) %}
+    {% set filter_opts = field.filterOptions|default({}) %}
+    {% if view_mode is defined and view_mode == 'detail' %}
+        {% set fallback_opt = filter_opts[current_selected_val ~ '']|default(current_selected_val|default('-')) %}
+        {% set display_label = filter_opts[current_selected_val]|default(fallback_opt) %}
+        {% set trans_detail_val = trans_option(display_label, current_selected_val)|default(display_label) %}
+        <div class="form-control form-control-sm d-flex align-items-center min-w-0">
+            {% if field.uitypeName == 'badge_status' %}
+                {% set status_cls = (current_selected_val in ['active', '1', 1, 'success'])
+                    ? 'bg-success-subtle text-success-emphasis border border-success-subtle'
+                    : ((current_selected_val in ['error', 'failed'])
+                        ? 'bg-danger-subtle text-danger-emphasis border border-danger-subtle'
+                        : 'bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle') %}
+                <span class="badge {{ status_cls }} text-truncate" title="{{ trans_detail_val|e('html_attr') }}">
+                    {{ trans_detail_val|e('html') }}
+                </span>
+            {% else %}
+                <span class="engine-field-value-text text-body text-truncate"
+                      title="{{ trans_detail_val|e('html_attr') }}">
+                    {{ trans_detail_val|e('html') }}
+                </span>
+            {% endif %}
+        </div>
+    {% else %}
+        {% set matched_opt = false %}
+        <select class="form-select form-select-sm engine-tom-select"
+                id="field-{{ field.fieldKey|e('html_attr') }}"
+                name="{{ field.fieldKey|e('html_attr') }}"
+                data-placeholder="{{ field.label|trans('field')|e('html_attr') }}..."
+                {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+                {% if is_readonly_mode %}disabled{% endif %}>
+            {% if not field.isMandatory or current_selected_val is empty %}
+                <option value="">-- {{ 'select'|trans('app')|default('Select') }} --</option>
+            {% endif %}
+            {% for optVal, optLabel in filter_opts %}
+                {% set optIsSelected = (current_selected_val is not null
+                    and (current_selected_val == optVal or (current_selected_val ~ '') == (optVal ~ ''))) %}
+                {% if optIsSelected %}{% set matched_opt = true %}{% endif %}
+                {% set trans_opt_val = trans_option(optLabel, optVal)|default(optLabel) %}
+                <option value="{{ optVal|e('html_attr') }}" {% if optIsSelected %}selected{% endif %}>
+                    {{ trans_opt_val|e('html') }}
+                </option>
+            {% endfor %}
+            {% if not matched_opt and current_selected_val is not empty %}
+                {% set fallback_trans = trans_option(current_selected_val, current_selected_val) %}
+                <option value="{{ current_selected_val|e('html_attr') }}" selected>
+                    {{ fallback_trans|e('html') }}
+                </option>
+            {% endif %}
+        </select>
+    {% endif %}
+{% endif %}

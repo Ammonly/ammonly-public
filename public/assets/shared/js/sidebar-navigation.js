@@ -1,0 +1,369 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+"use strict";
+
+/**
+ * @file public/assets/shared/js/sidebar-navigation.js
+ * @description Manages accordion state with single active group + explorer group and collapsible top categories.
+ */
+
+(function () {
+    "use strict";
+
+    /**
+     * Resolves the ID of the module dropdown collapse group containing the currently active module link.
+     *
+     * @param {HTMLElement} accordion Root sidebar menu accordion container.
+     * @returns {string|null} ID of active module group collapse element, or null if none.
+     */
+    function getActiveGroupId(accordion) {
+        const activeLink = accordion.querySelector(
+            ".sidebar-subitem-link.active, .nav-link.active"
+        );
+        if (activeLink) {
+            const parentCollapse = activeLink.closest(".dropdown-menu.collapse");
+            if (parentCollapse && parentCollapse.id) {
+                return parentCollapse.id;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Closes any previously opened non-active explorer groups when a new module group is shown.
+     * Guarantees at most 2 groups open: current active group + 1 currently explored group.
+     * Operates exclusively on module sub-groups (.dropdown-menu.collapse), never on top-level categories.
+     *
+     * @param {HTMLElement} accordion Root sidebar menu accordion container.
+     * @param {string} newlyOpenedId ID of the group just opened.
+     */
+    function collapseOtherExplorerGroups(accordion, newlyOpenedId) {
+        const newlyOpenedEl = document.getElementById(newlyOpenedId);
+        if (!newlyOpenedEl || !newlyOpenedEl.classList.contains("dropdown-menu")) {
+            return;
+        }
+
+        const activeGroupId = getActiveGroupId(accordion);
+        const openCollapses = accordion.querySelectorAll(".dropdown-menu.collapse.show");
+
+        openCollapses.forEach((collapseEl) => {
+            const elId = collapseEl.id;
+            if (elId !== activeGroupId && elId !== newlyOpenedId) {
+                collapseEl.classList.remove("show");
+                const toggleBtn = accordion.querySelector(
+                    `button[data-bs-target="#${elId}"]`
+                );
+                if (toggleBtn) {
+                    toggleBtn.classList.add("collapsed");
+                    toggleBtn.setAttribute("aria-expanded", "false");
+                }
+            }
+        });
+    }
+
+    /**
+     * Closes all other top-level categories and their dropdowns when another category is opened.
+     *
+     * @param {HTMLElement} accordion Root sidebar menu accordion container.
+     * @param {string} targetCategoryId ID of the active category to remain expanded.
+     */
+    function collapseOtherCategories(accordion, targetCategoryId) {
+        const categoryCollapses = accordion.querySelectorAll(".nav-category-collapse");
+        categoryCollapses.forEach((catEl) => {
+            if (catEl.id !== targetCategoryId) {
+                catEl.classList.remove("show");
+                const toggleBtn = accordion.querySelector(
+                    `button[data-bs-target="#${catEl.id}"]`
+                );
+                if (toggleBtn) {
+                    toggleBtn.classList.add("collapsed");
+                    toggleBtn.setAttribute("aria-expanded", "false");
+                }
+                catEl.querySelectorAll(".dropdown-menu.collapse.show").forEach((sub) => {
+                    sub.classList.remove("show");
+                    const subBtn = accordion.querySelector(
+                        `button[data-bs-target="#${sub.id}"]`
+                    );
+                    if (subBtn) {
+                        subBtn.classList.add("collapsed");
+                        subBtn.setAttribute("aria-expanded", "false");
+                    }
+                });
+            }
+        });
+    }
+
+    /**
+     * Synchronizes top-level categories (.nav-category-collapse) state based on active link.
+     * Guarantees that only the category containing the active link (or matching the current scope)
+     * is expanded, while all other top-level categories and their sub-groups are collapsed.
+     *
+     * @param {HTMLElement} accordion Root sidebar menu accordion container.
+     */
+    function syncCategoryStates(accordion) {
+        const categoryCollapses = accordion.querySelectorAll(".nav-category-collapse");
+        if (categoryCollapses.length === 0) {
+            return;
+        }
+
+        let activeCat = null;
+        categoryCollapses.forEach((catEl) => {
+            if (catEl.querySelector(".active")) {
+                activeCat = catEl;
+            }
+        });
+
+        if (!activeCat) {
+            const currentScope = accordion.dataset.currentScope || "admin";
+            categoryCollapses.forEach((catEl) => {
+                const btn = accordion.querySelector(`button[data-bs-target="#${catEl.id}"]`);
+                const isClient = btn && btn.classList.contains("nav-category-badge--client");
+                if ((currentScope === "client" && isClient) || (currentScope !== "client" && !isClient)) {
+                    activeCat = catEl;
+                }
+            });
+        }
+
+        categoryCollapses.forEach((catEl) => {
+            const toggleBtn = accordion.querySelector(`button[data-bs-target="#${catEl.id}"]`);
+            if (catEl === activeCat) {
+                catEl.classList.add("show");
+                if (toggleBtn) {
+                    toggleBtn.classList.remove("collapsed");
+                    toggleBtn.setAttribute("aria-expanded", "true");
+                }
+            } else {
+                catEl.classList.remove("show");
+                if (toggleBtn) {
+                    toggleBtn.classList.add("collapsed");
+                    toggleBtn.setAttribute("aria-expanded", "false");
+                }
+                catEl.querySelectorAll(".dropdown-menu.collapse.show").forEach((sub) => {
+                    sub.classList.remove("show");
+                    const subBtn = accordion.querySelector(`button[data-bs-target="#${sub.id}"]`);
+                    if (subBtn) {
+                        subBtn.classList.add("collapsed");
+                        subBtn.setAttribute("aria-expanded", "false");
+                    }
+                });
+            }
+        });
+    }
+
+    /**
+     * Checks if a navigation link route matches the current path.
+     *
+     * @param {string} href Target link href attribute.
+     * @param {string} currentPath Current window location pathname.
+     * @param {boolean} allowCleanMatch Whether to allow de-scoped module matching.
+     * @returns {boolean} True if route should be considered active.
+     */
+    function isRouteMatch(href, currentPath, allowCleanMatch) {
+        if (!href || href === "#") {
+            return false;
+        }
+
+        if (href === currentPath) {
+            return true;
+        }
+
+        if (href !== "/" && href !== "/dashboard" && currentPath.startsWith(href + "/")) {
+            return true;
+        }
+
+        if (!allowCleanMatch) {
+            return false;
+        }
+
+        const clean = (p) => p.replace(/^\/(panel|helpdesk|crm|shop)\//, "/");
+        const normHref = clean(href);
+        const normCurrent = clean(currentPath);
+
+        if (normHref === "/" || normHref === "/dashboard") {
+            return false;
+        }
+
+        const isPrefix = normCurrent === normHref || normCurrent.startsWith(normHref + "/");
+        if (!isPrefix) {
+            return false;
+        }
+
+        const tierOf = (p) => (p.match(/^\/(panel|helpdesk|crm|shop)\//) || [])[1] || "";
+        const currentTier = tierOf(currentPath);
+        const hrefTier = tierOf(href);
+        if (currentTier && hrefTier && currentTier !== hrefTier) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Resolves the navigation source ('pinned' or 'menu') from sessionStorage or cookie.
+     *
+     * @returns {string} Navigation source identifier.
+     */
+    function getNavSource() {
+        try {
+            const sessionVal = globalThis.sessionStorage?.getItem("ammonly_nav_source");
+            if (sessionVal === "pinned" || sessionVal === "menu") {
+                return sessionVal;
+            }
+            const match = document.cookie.match(/(?:^|;\s*)ammonly_nav_source=([^;]+)/);
+            if (match?.[1]) {
+                const cookieVal = decodeURIComponent(match[1]);
+                if (cookieVal === "pinned" || cookieVal === "menu") {
+                    return cookieVal;
+                }
+            }
+        } catch (e) {
+            globalThis.AmmonlyDebug?.(e);
+        }
+        return "menu";
+    }
+
+    function persistNavSource(source) {
+        try {
+            globalThis.sessionStorage?.setItem("ammonly_nav_source", source);
+            const secureAttr = globalThis.location?.protocol === "https:" ? "; Secure" : "";
+            document.cookie = `ammonly_nav_source=${source}; path=/; SameSite=Lax${secureAttr}`;
+        } catch (e) {
+            globalThis.AmmonlyDebug?.(e);
+        }
+    }
+
+    /**
+     * Captures navigation clicks to track whether user clicked from pinned shortcuts or regular menu.
+     */
+    function initClickSourceTracking() {
+        document.addEventListener("click", (event) => {
+            const link = event.target.closest("a");
+            if (!link) {
+                return;
+            }
+            const isPinned = link.closest("#sidebar-pinned-items-container")
+                || link.classList.contains("sidebar-pinned-link");
+            if (isPinned) {
+                persistNavSource("pinned");
+            } else if (link.closest("#sidebar-menu-accordion")) {
+                persistNavSource("menu");
+            }
+        }, true);
+    }
+
+    /**
+     * Activates a matching navigation link and optionally expands its parent group accordion.
+     *
+     * @param {HTMLElement} link Active navigation link element.
+     * @param {boolean} expandParent Whether to expand parent group dropdown collapse.
+     */
+    function activateNavLink(link, expandParent = true) {
+        link.classList.add("active");
+        if (!expandParent) {
+            return;
+        }
+
+        const parentCollapse = link.closest(".dropdown-menu.collapse");
+        if (parentCollapse) {
+            parentCollapse.classList.add("show");
+            const toggleBtn = document.querySelector(`button[data-bs-target="#${parentCollapse.id}"]`);
+            if (toggleBtn) {
+                toggleBtn.classList.remove("collapsed");
+                toggleBtn.setAttribute("aria-expanded", "true");
+            }
+        }
+    }
+
+    function findMatchingSidebarLink(navLinks, currentPath) {
+        for (const allowDeScoped of [false, true]) {
+            for (const link of navLinks) {
+                if (isRouteMatch(link.getAttribute("href"), currentPath, allowDeScoped)) {
+                    return link;
+                }
+            }
+        }
+        return null;
+    }
+
+    function syncExpandedGroupsForActiveLink(accordion, activeLink) {
+        const isPinnedSource = getNavSource() === "pinned";
+        activateNavLink(activeLink, !isPinnedSource);
+        const activeGroupId = isPinnedSource ? null : getActiveGroupId(accordion);
+        if (!isPinnedSource && !activeGroupId) {
+            return;
+        }
+        accordion.querySelectorAll(".dropdown-menu.collapse.show").forEach((collapseEl) => {
+            if (!isPinnedSource && collapseEl.id === activeGroupId) {
+                return;
+            }
+            collapseEl.classList.remove("show");
+            const toggleBtn = accordion.querySelector(`button[data-bs-target="#${collapseEl.id}"]`);
+            if (toggleBtn) {
+                toggleBtn.classList.add("collapsed");
+                toggleBtn.setAttribute("aria-expanded", "false");
+            }
+        });
+    }
+
+    /**
+     * Synchronizes active route link in sidebar on page load or after HTMX swaps.
+     * Ensures only the current active group is expanded on fresh page navigation.
+     */
+    function syncSidebarState() {
+        const accordion = document.getElementById("sidebar-menu-accordion");
+        if (!accordion) {
+            return;
+        }
+        const navLinks = accordion.querySelectorAll(".nav-link, .sidebar-subitem-link");
+        const activeLink = findMatchingSidebarLink(navLinks, globalThis.location.pathname);
+        if (activeLink) {
+            syncExpandedGroupsForActiveLink(accordion, activeLink);
+        }
+        syncCategoryStates(accordion);
+    }
+
+    /**
+     * Initializes Bootstrap collapse listeners for single-explorer accordion and top-level categories.
+     */
+    function initCollapseListeners() {
+        const accordion = document.getElementById("sidebar-menu-accordion");
+        if (!accordion || accordion.dataset.listenersBound === "true") {
+            return;
+        }
+
+        accordion.dataset.listenersBound = "true";
+
+        const handleCollapse = (event) => {
+            const target = event.target;
+            if (!target || !target.id) {
+                return;
+            }
+            if (target.classList.contains("dropdown-menu")) {
+                collapseOtherExplorerGroups(accordion, target.id);
+                const parentCat = target.closest(".nav-category-collapse");
+                if (parentCat) {
+                    collapseOtherCategories(accordion, parentCat.id);
+                }
+            } else if (target.classList.contains("nav-category-collapse")) {
+                collapseOtherCategories(accordion, target.id);
+            }
+        };
+
+        accordion.addEventListener("show.bs.collapse", handleCollapse);
+        accordion.addEventListener("shown.bs.collapse", handleCollapse);
+    }
+
+    function init() {
+        initClickSourceTracking();
+        syncSidebarState();
+        initCollapseListeners();
+    }
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", init);
+    } else {
+        init();
+    }
+
+    document.body?.addEventListener("htmx:afterOnLoad", syncSidebarState);
+})();

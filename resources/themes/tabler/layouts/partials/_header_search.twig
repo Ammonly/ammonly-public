@@ -1,0 +1,248 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{# 
+  @file resources/themes/tabler/layouts/partials/_header_search.twig
+  @description Top navigation global search box with module filter, mode selector, and help popover.
+#}
+<search class="topbar-search d-none d-sm-flex position-relative align-items-center"
+        id="topbar-search-box"
+        aria-label="{{ 'search.global_search'|trans('app')|default('Global search') }}">
+    {# Module Selection Dropdown #}
+    <div class="topbar-search__module-wrapper">
+        <select class="form-select form-select-sm topbar-search__module-select"
+                id="topbar-search-module"
+                title="{{ 'search.select_module'|trans('app')|default('Select module') }}"
+                aria-label="{{ 'search.select_module'|trans('app')|default('Select module') }}">
+            <option value="">{{ 'search.all_modules'|trans('app')|default('All') }}</option>
+        </select>
+    </div>
+
+    {# Search Input Field #}
+    <div class="topbar-search__input-wrapper position-relative flex-grow-1">
+        <span class="topbar-search__icon" aria-hidden="true">
+            <i class="bi bi-search fs-4"></i>
+        </span>
+        <input type="search"
+               class="topbar-search__input"
+               id="topbar-global-search"
+               placeholder="{{ 'app.search'|trans('app')|default('Search') }}"
+               aria-label="{{ 'app.search'|trans('app')|default('Search') }}"
+               autocomplete="off">
+        <kbd class="topbar-search__shortcut d-none d-xl-inline-block">Ctrl+K</kbd>
+    </div>
+
+    {# Search Mode Selector #}
+    <div class="topbar-search__mode-wrapper">
+        <select class="form-select form-select-sm topbar-search__mode-select"
+                id="topbar-search-mode"
+                title="{{ 'search.select_mode'|trans('app')|default('Search mode') }}"
+                aria-label="{{ 'search.select_mode'|trans('app')|default('Search mode') }}">
+            <option value="smart" selected>
+                {{ 'search.mode_smart'|trans('app')|default('Smart') }}
+            </option>
+            <option value="words_and">
+                {{ 'search.mode_words_and'|trans('app')|default('All words (AND)') }}
+            </option>
+            <option value="words_or">
+                {{ 'search.mode_words_or'|trans('app')|default('Any word (OR)') }}
+            </option>
+            <option value="exact_phrase">
+                {{ 'search.mode_exact_phrase'|trans('app')|default('Exact phrase') }}
+            </option>
+            <option value="partial">
+                {{ 'search.mode_partial'|trans('app')|default('Partial (prefix)') }}
+            </option>
+        </select>
+    </div>
+
+    {# Settings Button #}
+    <button type="button"
+            class="topbar-search__settings-btn btn btn-icon btn-sm btn-ghost-secondary"
+            id="btn-topbar-search-settings"
+            data-action="open-search-settings"
+            title="{{ 'search.settings_title'|trans('app')|default('Search settings') }}"
+            aria-label="{{ 'search.settings_title'|trans('app')|default('Search settings') }}">
+        <i class="bi bi-sliders fs-5" aria-hidden="true"></i>
+    </button>
+
+    {# Help Button #}
+    <button type="button"
+            class="topbar-search__help-btn btn btn-icon btn-sm btn-ghost-secondary"
+            id="btn-topbar-search-help"
+            data-action="toggle-search-help"
+            title="{{ 'search.help_title'|trans('app')|default('Search help and modes') }}"
+            aria-label="{{ 'search.help_title'|trans('app')|default('Search help and modes') }}"
+            aria-expanded="false"
+            aria-controls="topbar-search-help-popover">
+        <i class="bi bi-question-circle fs-5" aria-hidden="true"></i>
+    </button>
+
+    {# Keyboard Shortcuts Button #}
+    <button type="button"
+            class="topbar-search__shortcuts-btn btn btn-icon btn-sm btn-ghost-secondary"
+            id="btn-topbar-shortcuts"
+            data-bs-toggle="modal"
+            data-bs-target="#modal-keyboard-shortcuts"
+            title="{{ 'button_title'|trans('shortcuts')|default('Keyboard Shortcuts (?)') }}"
+            aria-label="{{ 'button_title'|trans('shortcuts')|default('Keyboard Shortcuts (?)') }}"
+            aria-haspopup="dialog"
+            aria-expanded="false">
+        <i class="bi bi-keyboard fs-5" aria-hidden="true"></i>
+    </button>
+
+    {# Help Popover Container #}
+    <div class="topbar-search__help-popover shadow-lg rounded-3 border d-none"
+         id="topbar-search-help-popover"
+         role="region"
+         aria-label="{{ 'search.help_title'|trans('app')|default('Search help and modes') }}">
+        <div class="d-flex align-items-center justify-content-between pb-2 mb-2 border-bottom">
+            <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-info-circle-fill text-primary fs-4" aria-hidden="true"></i>
+                <h4 class="m-0 fw-bold fs-4">
+                    {{ 'search.help_header'|trans('app')|default('How does search work?') }}
+                </h4>
+            </div>
+            <button type="button"
+                    class="btn-close btn-close-sm"
+                    id="btn-topbar-search-help-close"
+                    aria-label="{{ 'app.close'|trans('app')|default('Close') }}">
+            </button>
+        </div>
+
+        <div class="topbar-search__help-content">
+            {# Search Modes Section #}
+            <div class="mb-3">
+                <div class="text-uppercase text-secondary fw-bold small mb-2">
+                    {{ 'search.help_modes_title'|trans('app')|default('Search modes') }}
+                </div>
+                <div class="list-group list-group-flush gap-1">
+                    <div class="list-group-item p-2 rounded border-0 bg-surface-secondary">
+                        <div class="d-flex align-items-center justify-content-between mb-1">
+                            <strong class="text-body small">
+                                {{ 'search.mode_smart'|trans('app')|default('Smart') }}
+                            </strong>
+                            <span class="badge bg-primary-lt topbar-search__help-badge">
+                                {{ 'search.default'|trans('app')|default('Default') }}
+                            </span>
+                        </div>
+                        <div class="text-secondary small">
+                            {{ 'search.help_mode_smart_desc'|trans('app')|default(
+                                'Automatically adapts strategy: words, quotes, and operators.'
+                            ) }}
+                        </div>
+                    </div>
+                    <div class="list-group-item p-2 rounded border-0 bg-surface-secondary">
+                        <strong class="text-body small d-block mb-1">
+                            {{ 'search.mode_words_and'|trans('app')|default('All words (AND)') }}
+                        </strong>
+                        <div class="text-secondary small">
+                            {{ 'search.help_mode_and_desc'|trans('app')|default(
+                                'Every word must appear in the record (in any order).'
+                            ) }}
+                        </div>
+                    </div>
+                    <div class="list-group-item p-2 rounded border-0 bg-surface-secondary">
+                        <strong class="text-body small d-block mb-1">
+                            {{ 'search.mode_words_or'|trans('app')|default('Any word (OR)') }}
+                        </strong>
+                        <div class="text-secondary small">
+                            {{ 'search.help_mode_or_desc'|trans('app')|default(
+                                'At least one of the words must appear in the record.'
+                            ) }}
+                        </div>
+                    </div>
+                    <div class="list-group-item p-2 rounded border-0 bg-surface-secondary">
+                        <strong class="text-body small d-block mb-1">
+                            {{ 'search.mode_exact_phrase'|trans('app')|default('Exact phrase') }}
+                        </strong>
+                        <div class="text-secondary small">
+                            {{ 'search.help_mode_exact_desc'|trans('app')|default(
+                                'Searches for the exact character sequence in order.'
+                            ) }}
+                        </div>
+                    </div>
+                    <div class="list-group-item p-2 rounded border-0 bg-surface-secondary">
+                        <strong class="text-body small d-block mb-1">
+                            {{ 'search.mode_partial'|trans('app')|default('Partial (prefix)') }}
+                        </strong>
+                        <div class="text-secondary small">
+                            {{ 'search.help_mode_partial_desc'|trans('app')|default(
+                                'Matches word prefixes (e.g. "inv" matches "invoice", "invoicing").'
+                            ) }}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {# Search Operators Section #}
+            <div class="mb-3">
+                <div class="text-uppercase text-secondary fw-bold small mb-2">
+                    {{ 'search.help_operators_title'|trans('app')|default('Operators (in Smart mode)') }}
+                </div>
+                <div class="d-flex flex-column gap-1">
+                    <div class="p-2 rounded bg-surface-secondary d-flex align-items-center gap-2">
+                        <code class="px-2 py-1 rounded bg-surface border text-primary fw-bold small">
+                            {{ 'search.op_plus_example'|trans('app')|default('+word') }}
+                        </code>
+                        <span class="text-secondary small">
+                            {{ 'search.help_op_plus'|trans('app')|default('Word required in the record.') }}
+                        </span>
+                    </div>
+                    <div class="p-2 rounded bg-surface-secondary d-flex align-items-center gap-2">
+                        <code class="px-2 py-1 rounded bg-surface border text-danger fw-bold small">
+                            {{ 'search.op_minus_example'|trans('app')|default('-word') }}
+                        </code>
+                        <span class="text-secondary small">
+                            {{ 'search.help_op_minus'|trans('app')|default(
+                                'Exclusion (record will be omitted).'
+                            ) }}
+                        </span>
+                    </div>
+                    <div class="p-2 rounded bg-surface-secondary d-flex align-items-center gap-2">
+                        <code class="px-2 py-1 rounded bg-surface border text-info fw-bold small">
+                            {{ 'search.op_phrase_example'|trans('app')|default('"phrase"') }}
+                        </code>
+                        <span class="text-secondary small">
+                            {{ 'search.help_op_phrase'|trans('app')|default(
+                                'Search for an exact phrase in quotes.'
+                            ) }}
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            {# Keyboard Shortcuts Section #}
+            <div>
+                <div class="text-uppercase text-secondary fw-bold small mb-2">
+                    {{ 'search.help_shortcuts_title'|trans('app')|default('Keyboard Shortcuts') }}
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <div class="d-flex align-items-center gap-1 small text-secondary">
+                        <kbd class="topbar-search__shortcut-key">Ctrl+K</kbd>
+                        <span>{{ 'search.shortcut_focus'|trans('app')|default('Search') }}</span>
+                    </div>
+                    <div class="d-flex align-items-center gap-1 small text-secondary">
+                        <kbd class="topbar-search__shortcut-key">↑</kbd>
+                        <kbd class="topbar-search__shortcut-key">↓</kbd>
+                        <span>{{ 'search.shortcut_nav'|trans('app')|default('Navigation') }}</span>
+                    </div>
+                    <div class="d-flex align-items-center gap-1 small text-secondary">
+                        <kbd class="topbar-search__shortcut-key">Enter</kbd>
+                        <span>{{ 'search.shortcut_open'|trans('app')|default('Select') }}</span>
+                    </div>
+                    <div class="d-flex align-items-center gap-1 small text-secondary">
+                        <kbd class="topbar-search__shortcut-key">Esc</kbd>
+                        <span>{{ 'search.shortcut_close'|trans('app')|default('Close') }}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {# Live Search Dropdown Container under Topbar Input #}
+    <div class="topbar-search__dropdown shadow-lg rounded-3 border d-none"
+         id="topbar-search-dropdown"
+         role="listbox"
+         aria-label="{{ 'search.results_label'|trans('app')|default('Search results') }}">
+    </div>
+</search>

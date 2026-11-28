@@ -1,0 +1,138 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/calendar_settings_offcanvas.twig
+  @description Compact slide-out offcanvas panel for calendar settings and user filtering.
+  @var object $module Active calendar module definition.
+#}
+<div class="offcanvas offcanvas-end shadow engine-calendar-offcanvas border-start"
+     tabindex="-1"
+     id="calendar-settings-offcanvas-{{ module.name|e('html_attr') }}"
+     aria-labelledby="calendar-settings-offcanvas-title-{{ module.name|e('html_attr') }}"
+     data-module="{{ module.name|e('html_attr') }}">
+    <div class="offcanvas-header border-bottom py-3 px-3.5 bg-body-tertiary">
+        <div class="d-flex align-items-center gap-2.5">
+            <div class="engine-calendar-offcanvas-icon-box bg-primary-subtle text-primary-emphasis
+                        rounded d-flex align-items-center justify-content-center">
+                <i class="bi bi-gear-fill fs-3" aria-hidden="true"></i>
+            </div>
+            <div>
+                <h5 class="offcanvas-title fw-bold text-body m-0"
+                    id="calendar-settings-offcanvas-title-{{ module.name|e('html_attr') }}">
+                    {{ 'calendar_settings_title'|trans('calendar')|default('Calendar Settings') }}
+                </h5>
+                <span class="text-secondary small d-block mt-0.5"
+                      id="calendar-offcanvas-filter-name-{{ module.name|e('html_attr') }}">
+                    {{ 'calendar_filter_scope'|trans('calendar')|default('Filter Scope') }}
+                </span>
+            </div>
+        </div>
+        <button type="button"
+                class="btn-close text-reset"
+                data-bs-dismiss="offcanvas"
+                aria-label="{{ 'close'|trans('action')|default('Close') }}"></button>
+    </div>
+
+    <div class="offcanvas-body p-3.5 d-flex flex-column gap-3.5">
+        {# Row 1: Displayed Days Mode (5 working days vs 7 full days) #}
+        <div class="engine-calendar-setting-row">
+            <div class="d-flex align-items-center justify-content-between mb-1.5">
+                <label class="form-label fw-semibold mb-0 small text-body d-flex align-items-center">
+                    <i class="bi bi-calendar-range text-primary me-2 fs-5" aria-hidden="true"></i>
+                    <span>{{ 'calendar_days_mode_title'|trans('calendar')|default('Displayed Days') }}</span>
+                </label>
+                <span class="badge bg-primary-subtle text-primary-emphasis fw-medium"
+                      id="calendar-days-mode-badge-{{ module.name|e('html_attr') }}">
+                    {{ 'calendar_days_7_badge'|trans('calendar')|default('7 days (Full)') }}
+                </span>
+            </div>
+            <div class="engine-calendar-segmented-pills rounded-2 d-flex"
+                 role="radiogroup"
+                 aria-label="{{ 'calendar_days_mode_title'|trans('calendar')|default('Displayed Days') }}">
+                <input type="radio"
+                       class="btn-check btn-cal-days-mode"
+                       name="calendar-days-mode-{{ module.name|e('html_attr') }}"
+                       id="cal-days-mode-5-{{ module.name|e('html_attr') }}"
+                       value="5"
+                       autocomplete="off">
+                <label class="engine-calendar-pill-btn flex-fill text-center py-1.5 px-2 rounded-1
+                              d-flex align-items-center justify-content-center gap-1.5"
+                       for="cal-days-mode-5-{{ module.name|e('html_attr') }}"
+                       title="{{ 'calendar_days_mode_5_title'|trans('calendar')
+                                |default('Monday to Friday (5 days)') }}">
+                    <i class="bi bi-briefcase-fill me-1 engine-pill-icon" aria-hidden="true"></i>
+                    <span>{{ 'calendar_days_mode_5'|trans('calendar')|default('5 working days') }}</span>
+                </label>
+
+                <input type="radio"
+                       class="btn-check btn-cal-days-mode"
+                       name="calendar-days-mode-{{ module.name|e('html_attr') }}"
+                       id="cal-days-mode-7-{{ module.name|e('html_attr') }}"
+                       value="7"
+                       autocomplete="off"
+                       checked>
+                <label class="engine-calendar-pill-btn flex-fill text-center py-1.5 px-2 rounded-1
+                              d-flex align-items-center justify-content-center gap-1.5"
+                       for="cal-days-mode-7-{{ module.name|e('html_attr') }}"
+                       title="{{ 'calendar_days_mode_7_title'|trans('calendar')
+                                |default('Monday to Sunday (7 days)') }}">
+                    <i class="bi bi-calendar-week-fill me-1 engine-pill-icon" aria-hidden="true"></i>
+                    <span>{{ 'calendar_days_mode_7'|trans('calendar')|default('7 full days') }}</span>
+                </label>
+            </div>
+        </div>
+
+        {# Row 2: User Filter with subtle icon action buttons in header #}
+        <div class="engine-calendar-setting-row">
+            <div class="d-flex align-items-center justify-content-between mb-1.5">
+                <label for="calendar-user-tomselect-{{ module.name|e('html_attr') }}"
+                       class="form-label fw-semibold mb-0 small text-body d-flex align-items-center">
+                    <i class="bi bi-people text-primary me-2 fs-5" aria-hidden="true"></i>
+                    <span>{{ 'filter_by_users'|trans('calendar')|default('Filter by Users') }}</span>
+                </label>
+                <div class="d-flex align-items-center gap-1">
+                    <span class="badge bg-secondary-subtle text-secondary-emphasis me-1 font-monospace"
+                          id="calendar-users-count-badge-{{ module.name|e('html_attr') }}">
+                        0
+                    </span>
+                    <button type="button"
+                            class="engine-calendar-action-btn engine-calendar-action-btn--primary"
+                            id="btn-calendar-reset-my-events-{{ module.name|e('html_attr') }}"
+                            data-bs-toggle="tooltip"
+                            data-bs-placement="top"
+                            title="{{ 'show_my_calendar'|trans('calendar')|default('Show only my calendar') }}"
+                            aria-label="{{ 'show_my_calendar'|trans('calendar')|default('Show only my calendar') }}">
+                        <i class="bi bi-person-check fs-5" aria-hidden="true"></i>
+                    </button>
+                    <button type="button"
+                            class="engine-calendar-action-btn"
+                            id="btn-calendar-select-all-users-{{ module.name|e('html_attr') }}"
+                            data-bs-toggle="tooltip"
+                            data-bs-placement="top"
+                            title="{{ 'select_all'|trans('action')|default('Select all') }}"
+                            aria-label="{{ 'select_all'|trans('action')|default('Select all') }}">
+                        <i class="bi bi-check-all fs-4" aria-hidden="true"></i>
+                    </button>
+                    <button type="button"
+                            class="engine-calendar-action-btn"
+                            id="btn-calendar-clear-users-{{ module.name|e('html_attr') }}"
+                            data-bs-toggle="tooltip"
+                            data-bs-placement="top"
+                            title="{{ 'clear'|trans('action')|default('Clear') }}"
+                            aria-label="{{ 'clear'|trans('action')|default('Clear') }}">
+                        <i class="bi bi-x-lg fs-6" aria-hidden="true"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="position-relative">
+                <select id="calendar-user-tomselect-{{ module.name|e('html_attr') }}"
+                        class="form-select form-select-sm"
+                        multiple
+                        placeholder="{{ 'select_users_placeholder'|trans('calendar')|default('Type to search...') }}"
+                        aria-label="{{ 'filter_by_users'|trans('calendar')|default('Filter by Users') }}">
+                </select>
+            </div>
+        </div>
+    </div>
+</div>

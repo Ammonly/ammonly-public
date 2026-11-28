@@ -1,0 +1,344 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+    @file resources/themes/tabler/views/about/libraries.twig
+    @description Software Libraries and Dependencies Catalog View.
+    Supports interactive column sorting, column search filters, category tabs, and word-wrapped cell presentation.
+#}
+{% extends "layouts/admin_main.twig" %}
+
+{% block styles %}
+<link rel="stylesheet" href="{{ asset('/assets/modules/about/about-libraries.css') }}">
+{% endblock %}
+
+{% block workspace_breadcrumbs %}{% endblock %}
+
+{% block content %}
+<section class="w-100 p-0 m-0 engine-module-section"
+         data-module-name="about_libraries"
+         aria-labelledby="page-title-libraries">
+
+    {# 1. Breadcrumbs Bar #}
+    <div class="engine-breadcrumbs-bar d-flex align-items-center justify-content-between w-100">
+        <div class="d-flex align-items-center flex-wrap gap-2">
+            <nav aria-label="{{ 'breadcrumb'|trans('app')|default('Navigation') }}"
+                 class="d-inline-flex align-items-center">
+                <ol class="breadcrumb m-0 p-0 d-inline-flex align-items-center small gap-1">
+                    <li class="breadcrumb-item d-inline-flex align-items-center">
+                        <a href="{{ base_path|default('') }}/dashboard"
+                           class="text-secondary text-decoration-none d-inline-flex align-items-center
+                                  engine-breadcrumb-home-link"
+                           title="{{ 'home'|trans('app')|default('Home') }}">
+                            <i class="bi bi-house-door" aria-hidden="true"></i>
+                            <span class="visually-hidden">{{ 'home'|trans('app')|default('Home') }}</span>
+                        </a>
+                    </li>
+                    <li class="breadcrumb-item d-inline-flex align-items-center">
+                        <span class="text-secondary">{{ 'system'|trans('app')|default('System') }}</span>
+                    </li>
+                    <li class="breadcrumb-item active d-inline-flex align-items-center fw-semibold text-body"
+                        aria-current="page">
+                        <i class="bi bi-collection me-1 text-primary" aria-hidden="true"></i>
+                        <span id="page-title-libraries">{{ page_title
+                            |default('Libraries and dependencies'|trans) }}</span>
+                    </li>
+                </ol>
+            </nav>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+            <span id="libraries-count-badge" class="badge bg-primary-lt fs-7 px-2 py-1">
+                <i class="bi bi-box-seam me-1" aria-hidden="true"></i>
+                <span id="libraries-total-counter">{{ total_count|default(packages|length) }}</span>
+                {{ 'libraries_count_suffix'|trans('app')|default('libraries') }}
+            </span>
+        </div>
+    </div>
+
+    {# 2. Main Content Card #}
+    <div class="card border shadow-sm">
+        <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2 py-2">
+            <div class="d-flex align-items-center gap-3">
+                <h3 class="card-title m-0 fw-bold d-flex align-items-center gap-2">
+                    <i class="bi bi-collection text-primary fs-4" aria-hidden="true"></i>
+                    <span>{{ page_title|default('Software libraries and dependencies'|trans) }}</span>
+                </h3>
+
+                {# Quick Category Filter Buttons #}
+                <div class="about-libraries-cat-group" role="group" aria-label="{{ 'Filter category'|trans('app') }}">
+                    <button type="button"
+                            class="btn btn-primary active about-libraries-cat-btn"
+                            data-cat-filter="all">
+                        {{ 'All'|trans('app') }}
+                        <span class="badge ms-1 about-libraries-cat-badge">
+                            {{ total_count|default(packages|length) }}
+                        </span>
+                    </button>
+                    <button type="button"
+                            class="btn btn-outline-secondary about-libraries-cat-btn"
+                            data-cat-filter="backend">
+                        <i class="bi bi-filetype-php me-1 text-primary" aria-hidden="true"></i>
+                        {{ 'Backend PHP'|trans('app') }}
+                        <span class="badge ms-1 about-libraries-cat-badge">
+                            {{ backend_count|default(0) }}
+                        </span>
+                    </button>
+                    <button type="button"
+                            class="btn btn-outline-secondary about-libraries-cat-btn"
+                            data-cat-filter="frontend">
+                        <i class="bi bi-window-sidebar me-1 text-info" aria-hidden="true"></i>
+                        {{ 'Frontend JS/CSS'|trans('app') }}
+                        <span class="badge ms-1 about-libraries-cat-badge">
+                            {{ frontend_count|default(0) }}
+                        </span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="d-flex align-items-center gap-2">
+                <span class="text-secondary small">
+                    <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
+                    {{ 'Click column header to sort'|trans('app') }}
+                </span>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-vcenter table-hover table-striped card-table about-libraries-table"
+                   id="libraries-table">
+                <thead>
+                    {# Row 1: Sortable Column Headers #}
+                    <tr>
+                        <th scope="col"
+                            class="about-libraries-sortable about-libraries-col-package align-middle"
+                            data-sort-col="name"
+                            aria-sort="none">
+                            <button type="button"
+                                    class="btn btn-link p-0 border-0 text-reset text-decoration-none
+                                           d-inline-flex align-items-center justify-content-between w-100 fw-semibold">
+                                <span>{{ 'package_or_library'|trans('app')|default('Package / Library') }}</span>
+                                <i class="bi bi-arrow-down-up ms-1 text-secondary small about-libraries-sort-icon"
+                                   aria-hidden="true"></i>
+                            </button>
+                        </th>
+                        <th scope="col"
+                            class="about-libraries-sortable about-libraries-col-compact align-middle"
+                            data-sort-col="version"
+                            aria-sort="none">
+                            <button type="button"
+                                    class="btn btn-link p-0 border-0 text-reset text-decoration-none
+                                           d-inline-flex align-items-center justify-content-between w-100 fw-semibold">
+                                <span>{{ 'version_label'|trans('app')|default('Version') }}</span>
+                                <i class="bi bi-arrow-down-up ms-1 text-secondary small about-libraries-sort-icon"
+                                   aria-hidden="true"></i>
+                            </button>
+                        </th>
+                        <th scope="col"
+                            class="about-libraries-sortable about-libraries-col-compact align-middle"
+                            data-sort-col="license"
+                            aria-sort="none">
+                            <button type="button"
+                                    class="btn btn-link p-0 border-0 text-reset text-decoration-none
+                                           d-inline-flex align-items-center justify-content-between w-100 fw-semibold">
+                                <span>{{ 'license_label'|trans('app')|default('License') }}</span>
+                                <i class="bi bi-arrow-down-up ms-1 text-secondary small about-libraries-sort-icon"
+                                   aria-hidden="true"></i>
+                            </button>
+                        </th>
+                        <th scope="col"
+                            class="about-libraries-sortable about-libraries-col-compact align-middle"
+                            data-sort-col="type"
+                            aria-sort="none">
+                            <button type="button"
+                                    class="btn btn-link p-0 border-0 text-reset text-decoration-none
+                                           d-inline-flex align-items-center justify-content-between w-100 fw-semibold">
+                                <span>{{ 'type_label'|trans('app')|default('Type') }}</span>
+                                <i class="bi bi-arrow-down-up ms-1 text-secondary small about-libraries-sort-icon"
+                                   aria-hidden="true"></i>
+                            </button>
+                        </th>
+                        <th scope="col"
+                            class="about-libraries-sortable about-libraries-col-desc align-middle"
+                            data-sort-col="description"
+                            aria-sort="none">
+                            <button type="button"
+                                    class="btn btn-link p-0 border-0 text-reset text-decoration-none
+                                           d-inline-flex align-items-center justify-content-between w-100 fw-semibold">
+                                <span>{{ 'description_label'|trans('app')|default('Description') }}</span>
+                                <i class="bi bi-arrow-down-up ms-1 text-secondary small about-libraries-sort-icon"
+                                   aria-hidden="true"></i>
+                            </button>
+                        </th>
+                    </tr>
+                    {# Row 2: Column Search Filters #}
+                    <tr class="about-libraries-filter-row">
+                        <th scope="col" class="py-1 px-2 border-bottom-0 about-libraries-col-package">
+                            <div class="d-flex align-items-center gap-1">
+                                <button type="button"
+                                         class="btn btn-sm btn-ghost-secondary p-1 border-0 rounded
+                                                about-libraries-clear-filters"
+                                         id="btn-clear-libraries-filters"
+                                         title="{{ 'Clear filters'|trans('app') }}"
+                                         aria-label="{{ 'Clear filters'|trans('app') }}">
+                                     <i class="bi bi-x-circle fs-5" aria-hidden="true"></i>
+                                     <span class="visually-hidden">{{ 'Clear filters'|trans('app') }}</span>
+                                </button>
+                                <input type="search"
+                                       class="form-control form-control-sm about-libraries-filter-input"
+                                       data-filter-col="name"
+                                       placeholder="{{ 'Filter package...'|trans('app') }}"
+                                       aria-label="{{ 'Filter package'|trans('app') }}">
+                            </div>
+                        </th>
+                        <th scope="col" class="py-1 px-2 border-bottom-0 about-libraries-col-compact">
+                            <input type="search"
+                                   class="form-control form-control-sm about-libraries-filter-input"
+                                   data-filter-col="version"
+                                   placeholder="{{ 'filter_version_placeholder'|trans('app')|default('Version...') }}"
+                                   aria-label="{{ 'Filter version'|trans('app') }}">
+                        </th>
+                        <th scope="col" class="py-1 px-2 border-bottom-0 about-libraries-col-compact">
+                            <input type="search"
+                                   class="form-control form-control-sm about-libraries-filter-input"
+                                   data-filter-col="license"
+                                   placeholder="{{ 'filter_license_placeholder'|trans('app')|default('License...') }}"
+                                   aria-label="{{ 'Filter license'|trans('app') }}">
+                        </th>
+                        <th scope="col" class="py-1 px-2 border-bottom-0 about-libraries-col-compact">
+                            <input type="search"
+                                   class="form-control form-control-sm about-libraries-filter-input"
+                                   data-filter-col="type"
+                                   placeholder="{{ 'filter_type_placeholder'|trans('app')|default('Type...') }}"
+                                   aria-label="{{ 'Filter type'|trans('app') }}">
+                        </th>
+                        <th scope="col" class="py-1 px-2 border-bottom-0 about-libraries-col-desc">
+                            <input type="search"
+                                   class="form-control form-control-sm about-libraries-filter-input"
+                                   data-filter-col="description"
+                                   placeholder="{{ 'Filter description...'|trans('app') }}"
+                                   aria-label="{{ 'Filter description'|trans('app') }}">
+                        </th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for pkg in packages %}
+                    <tr class="about-libraries-row"
+                        data-col-category="{{ pkg.category|default('backend')|e('html_attr') }}"
+                        data-col-name="{{ pkg.name|e('html_attr') }}"
+                        data-col-version="{{ pkg.version|e('html_attr') }}"
+                        data-col-license="{{ pkg.license|default('Proprietary')|e('html_attr') }}"
+                        data-col-type="{{ pkg.type|default('library')|e('html_attr') }}"
+                        data-col-description="{{ pkg.description|default('')|e('html_attr') }}">
+                        <td class="align-top about-libraries-col-package">
+                            <div class="d-flex align-items-baseline gap-2 about-libraries-pkg-box">
+                                {% if pkg.category == 'frontend' %}
+                                    <i class="bi bi-window-sidebar text-info flex-shrink-0"
+                                       aria-hidden="true"
+                                       title="Frontend (JS/CSS/Assets)"></i>
+                                {% else %}
+                                    <i class="bi bi-filetype-php text-primary flex-shrink-0"
+                                       aria-hidden="true"
+                                       title="Backend (PHP)"></i>
+                                {% endif %}
+                                {% set safe_hp = pkg.homepage|default('')|trim %}
+                                {% if safe_hp starts with 'https://' or safe_hp starts with 'http://' %}
+                                    <a href="{{ safe_hp|e('html_attr') }}"
+                                       target="_blank"
+                                       rel="noopener noreferrer"
+                                       class="fw-semibold text-reset text-decoration-none"
+                                       title="{{ safe_hp|e('html_attr') }}">
+                                        {{ pkg.name }}
+                                        <i class="bi bi-box-arrow-up-right ms-1 text-body-secondary fs-7 flex-shrink-0"
+                                           aria-hidden="true"></i>
+                                    </a>
+                                {% else %}
+                                    <span class="fw-semibold">{{ pkg.name }}</span>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td class="text-nowrap align-top about-libraries-col-compact">
+                            <span class="badge bg-azure-lt font-monospace fs-7">
+                                {{ pkg.version }}
+                            </span>
+                        </td>
+                        <td class="text-nowrap align-top about-libraries-col-compact">
+                            {% set lic = pkg.license|default('Proprietary') %}
+                            {% set is_open = 'MIT' in lic or 'BSD' in lic or 'Apache' in lic %}
+                            <span class="badge {{ is_open ? 'bg-green-lt' : 'bg-secondary-lt' }} fs-7">
+                                <i class="bi {{ is_open ? 'bi-patch-check' : 'bi-shield' }} me-1 flex-shrink-0"
+                                   aria-hidden="true"></i>
+                                {{ lic }}
+                            </span>
+                        </td>
+                        <td class="text-nowrap align-top about-libraries-col-compact">
+                            {% if pkg.category == 'frontend' %}
+                                <span class="badge bg-info-lt fs-7">
+                                    {{ pkg.type|default('frontend') }}
+                                </span>
+                            {% else %}
+                                <span class="badge bg-secondary-subtle text-secondary-emphasis fs-7">
+                                    {{ pkg.type|default('library') }}
+                                </span>
+                            {% endif %}
+                        </td>
+                        <td class="text-break align-top about-libraries-col-desc">
+                            <div class="text-secondary small about-libraries-desc-text">
+                                {{ pkg.description|default('-') }}
+                            </div>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="5" class="text-center py-4 text-secondary">
+                            <i class="bi bi-inbox fs-2 d-block mb-2 text-body-secondary" aria-hidden="true"></i>
+                            {{ 'No installed packages or libraries found'|trans('app') }}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                    <tr id="libraries-no-results-row" class="d-none">
+                        <td colspan="5" class="text-center py-4 text-secondary">
+                            <i class="bi bi-search fs-2 d-block mb-2 text-body-secondary" aria-hidden="true"></i>
+                            {{ 'No libraries matching the selected search criteria'|trans('app') }}
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        <footer class="card-footer engine-grid-footer d-flex align-items-center justify-content-between flex-wrap
+                       gap-2 py-2 px-3">
+            <div class="d-flex align-items-center gap-2">
+                <span class="text-secondary small font-monospace" id="libraries-pagination-info">
+                    {{ 'Showing'|trans('app')|default('Showing') }} 1 - 15 {{ 'of'|trans('app')|default('of') }}
+                    {{ total_count|default(packages|length) }}
+                </span>
+            </div>
+
+            <div class="d-flex align-items-center gap-2 ms-auto">
+                <div class="d-flex align-items-center gap-1">
+                    {% set page_unit = 'page_short'|trans('app')|default('page') %}
+                    <label for="libraries-page-limit" class="visually-hidden">
+                        {{ 'Records per page'|trans('app')|default('Records per page') }}
+                    </label>
+                    <select class="form-select form-select-sm text-secondary"
+                            id="libraries-page-limit"
+                            aria-label="{{ 'Records per page'|trans('app')|default('Records per page') }}">
+                        <option value="10">10 / {{ page_unit }}</option>
+                        <option value="15" selected>15 / {{ page_unit }}</option>
+                        <option value="25">25 / {{ page_unit }}</option>
+                        <option value="50">50 / {{ page_unit }}</option>
+                        <option value="100">100 / {{ page_unit }}</option>
+                    </select>
+                </div>
+
+                <nav aria-label="{{ 'libraries_pagination'|trans('app')|default('Libraries pagination') }}">
+                    <ul class="pagination pagination-sm m-0" id="libraries-pagination-list">
+                    </ul>
+                </nav>
+            </div>
+        </footer>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script {{ csp_script_attr() }} src="{{ asset('/assets/modules/about/about-libraries.js') }}" defer></script>
+{% endblock %}

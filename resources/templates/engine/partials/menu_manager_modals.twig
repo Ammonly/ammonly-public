@@ -1,0 +1,349 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/menu_manager_modals.twig
+  @description Modals for creating, editing, and deleting menu items and sections composed via
+               `shared/components/modal.twig` (`{% embed ... only %}`) and `AppTier` enum cases.
+#}
+{% set tier_opts = enum_cases('App\\Core\\Tier\\Domain\\Model\\AppTier')|map(t => [
+    t.tierId(),
+    'tier_' ~ t.value,
+    t.name ~ ' (' ~ t.tierId() ~ ')'
+]) %}
+
+{# Modal 1: Create New Section / Group #}
+{% embed 'shared/components/modal.twig' with {
+    id: 'modal-menu-add-section',
+    title: 'modal_add_section_title'|trans('menu')|default('Add Menu Section'),
+    icon: 'bi-folder-plus',
+    blur: false,
+    form_id: 'form-menu-add-section',
+    save_id: 'btn-submit-add-section',
+    save_label: 'save_section'|trans('menu')|default('Create Section'),
+    tier_opts: tier_opts
+} only %}
+    {% block body %}
+        <form id="form-menu-add-section" autocomplete="off" novalidate>
+            {{ csrf_field()|raw }}
+            <div class="mb-3">
+                <label for="section-label" class="form-label required small fw-semibold">
+                    {{ 'section_label'|trans('menu')|default('Section Label') }}
+                </label>
+                <input type="text" class="form-control form-control-sm" id="section-label"
+                       name="label" required placeholder="{{ 'e.g. Sales, System, Support'|trans }}"
+                       maxlength="128">
+            </div>
+            <div class="mb-3">
+                <label for="section-icon" class="form-label small fw-semibold">
+                    {{ 'section_icon'|trans('menu')|default('Icon (Bootstrap Icons class)') }}
+                </label>
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text" id="section-icon-preview">
+                        <i class="bi bi-folder2 text-primary" aria-hidden="true"></i>
+                    </span>
+                    <input type="text" class="form-control" id="section-icon" name="icon_class"
+                           value="bi bi-folder2" placeholder="bi bi-folder2" maxlength="64">
+                </div>
+            </div>
+            <div class="row g-2">
+                <div class="col-6">
+                    <label for="section-type" class="form-label small fw-semibold">
+                        {{ 'section_type'|trans('menu')|default('Section Type') }}
+                    </label>
+                    <select class="form-select form-select-sm" id="section-type" name="type">
+                        <option value="group">{{ 'type_group'|trans('menu')|default('Dropdown Group') }}</option>
+                        <option value="header">{{ 'type_header'|trans('menu')|default('Section Header') }}</option>
+                    </select>
+                </div>
+                <div class="col-6">
+                    <label for="section-tier-id" class="form-label small fw-semibold">
+                        {{ 'target_tier'|trans('menu')|default('Target Tier') }}
+                    </label>
+                    <select class="form-select form-select-sm" id="section-tier-id" name="target_tier_id">
+                        {% for t in tier_opts %}
+                            <option value="{{ t[0] }}">{{ t[1]|trans('menu')|default(t[2]) }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+        </form>
+    {% endblock %}
+{% endembed %}
+
+{# Modal 2: Edit / Create Menu Item #}
+{% embed 'shared/components/modal.twig' with {
+    id: 'modal-menu-item-editor',
+    size: 'lg',
+    title: 'modal_edit_item_title'|trans('menu')|default('Edit Menu Item'),
+    title_span_id: 'menu-item-editor-title-text',
+    icon: 'bi-pencil-square',
+    blur: false,
+    form_id: 'form-menu-item-editor',
+    save_id: 'btn-submit-item-editor',
+    save_label: 'save_changes'|trans('action')|default('Save Changes'),
+    tier_opts: tier_opts,
+    menu_locations: menu_locations|default([]),
+    view_access_levels: view_access_levels|default([]),
+    templates: templates|default([]),
+    target_types: target_types|default([]),
+    languages: languages|default([]),
+    sort_modes: sort_modes|default([]),
+    modules: modules|default([])
+} only %}
+    {% block body %}
+        <form id="form-menu-item-editor" autocomplete="off" novalidate>
+            {{ csrf_field()|raw }}
+            <input type="hidden" id="item-editor-id" name="id" value="0">
+            {% include 'engine/partials/_menu_item_dest_picker.twig' with { modules: modules } only %}
+
+            <div class="row g-3">
+                <div class="col-12 col-md-6">
+                    <div class="mb-2">
+                        <label for="item-editor-label" class="form-label required small fw-semibold">
+                            {{ 'item_label'|trans('menu')|default('Item Label') }}
+                        </label>
+                        <input type="text" class="form-control form-control-sm" id="item-editor-label"
+                               name="label" required
+                               placeholder="{{ 'e.g. Dashboard, Products, About Us'|trans }}" maxlength="128">
+                    </div>
+                    <div class="mb-2">
+                        <label for="item-editor-icon" class="form-label small fw-semibold">
+                            {{ 'item_icon'|trans('menu')|default('Icon Class') }}
+                        </label>
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text" id="item-editor-icon-preview">
+                                <i class="bi bi-app text-primary" aria-hidden="true"></i>
+                            </span>
+                            <input type="text" class="form-control" id="item-editor-icon"
+                                   name="icon_class" placeholder="bi bi-speedometer2" maxlength="64">
+                            <button type="button" class="btn btn-outline-secondary"
+                                    id="btn-menu-pick-icon"
+                                    title="{{ 'Browse icons'|trans('app')|default('Browse icons') }}"
+                                    aria-label="{{ 'Browse icons'|trans('app')|default('Browse icons') }}">
+                                <i class="bi bi-grid-3x3-gap" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                        <div class="cms-icon-picker-tray d-none mt-1 p-2 border rounded bg-body-tertiary"
+                             id="menu-icon-picker-tray"></div>
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-6">
+                            <label for="item-editor-type" class="form-label small fw-semibold">
+                                {{ 'item_type'|trans('menu')|default('Element Type') }}
+                            </label>
+                            <select class="form-select form-select-sm" id="item-editor-type" name="type">
+                                {% set item_types = [
+                                    ['view', 'type_view', 'View'], ['link', 'type_link', 'Link'],
+                                    ['group', 'type_group', 'Group'], ['header', 'type_header', 'Header'],
+                                    ['divider', 'type_divider', 'Divider']
+                                ] %}
+                                {% for it in item_types %}
+                                    <option value="{{ it[0] }}">{{ it[1]|trans('menu')|default(it[2]) }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label for="item-editor-menu-location" class="form-label small fw-semibold">
+                                {{ 'menu_location'|trans('menu')|default('Menu Location') }}
+                            </label>
+                            <select class="form-select form-select-sm" id="item-editor-menu-location"
+                                    name="menu_location">
+                                {% for loc in menu_locations %}
+                                    <option value="{{ loc.value|e('html_attr') }}">
+                                        {{ loc.label|trans('menu')|default(loc.label) }}
+                                    </option>
+                                {% else %}
+                                    <option value="sidebar_main">{{ 'Sidebar Navigation'|trans }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-12 col-md-6">
+                    <div class="mb-2">
+                        <label for="item-editor-parent-id" class="form-label small fw-semibold">
+                            {{ 'parent_section'|trans('menu')|default('Parent Item / Group') }}
+                        </label>
+                        <select class="form-select form-select-sm" id="item-editor-parent-id" name="parent_id">
+                            <option value="0">
+                                {{ 'root_no_parent'|trans('menu')|default('(Top level - No parent)') }}
+                            </option>
+                        </select>
+                    </div>
+                    <div class="mb-2">
+                        <label for="item-editor-route-url" class="form-label small fw-semibold">
+                            {{ 'route_url'|trans('menu')|default('Target Route URL / Slug') }}
+                        </label>
+                        <input type="text" class="form-control form-control-sm" id="item-editor-route-url"
+                               name="route_url" placeholder="{{ '/users, /shop/about-us'|trans }}" maxlength="255">
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-6">
+                            <label for="item-editor-view-access" class="form-label small fw-semibold">
+                                {{ 'view_access'|trans('menu')|default('Visibility Access') }}
+                            </label>
+                            <select class="form-select form-select-sm" id="item-editor-view-access" name="view_access">
+                                {% for acc in view_access_levels %}
+                                    <option value="{{ acc.value|e('html_attr') }}">
+                                        {{ acc.label|trans('menu')|default(acc.label) }}
+                                    </option>
+                                {% else %}
+                                    <option value="guest">{{ 'Guest (No Login Required)'|trans }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-6 d-flex align-items-end gap-3 pb-1">
+                            <div class="form-check form-switch mb-0">
+                                <input class="form-check-input" type="checkbox" role="switch"
+                                       id="item-editor-is-active" name="is_active" checked>
+                                <label class="form-check-label small fw-semibold" for="item-editor-is-active">
+                                    {{ 'is_active_label'|trans('menu')|default('Active') }}
+                                </label>
+                            </div>
+                            <div class="form-check form-switch mb-0">
+                                <input class="form-check-input" type="checkbox" role="switch"
+                                       id="item-editor-is-home" name="is_home">
+                                <label class="form-check-label small fw-semibold" for="item-editor-is-home">
+                                    {{ 'is_home_label'|trans('menu')|default('Home') }}
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <details class="mt-2 pt-2 border-top">
+                <summary class="small fw-semibold text-body-secondary cursor-pointer">
+                    <i class="bi bi-sliders me-1" aria-hidden="true"></i>
+                    {{ 'Advanced Settings (Template, Layout & Multilingual)'|trans('app')
+                        |default('Advanced Settings (Template, Layout & Multilingual)') }}
+                </summary>
+                <div class="row g-2 mt-2">
+                    <div class="col-12 col-md-4">
+                        <label for="item-editor-template-id" class="form-label extra-small fw-semibold">
+                            {{ 'view_template'|trans('menu')|default('View Template') }}
+                        </label>
+                        <select class="form-select form-select-sm" id="item-editor-template-id" name="template_id">
+                            <option value="0">{{ '(No template assigned)'|trans }}</option>
+                            {% for tpl in templates %}
+                                <option value="{{ tpl.id|e('html_attr') }}"
+                                        data-target-type="{{ tpl.target_type|default('module_view')|e('html_attr') }}">
+                                    {{ tpl.name }} ({{ tpl.template_key }})
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-4">
+                        <label for="item-editor-target-type" class="form-label extra-small fw-semibold">
+                            {{ 'target_type'|trans('menu')|default('Target View Type') }}
+                        </label>
+                        <select class="form-select form-select-sm" id="item-editor-target-type" name="target_type">
+                            {% for ttype in target_types %}
+                                <option value="{{ ttype.value|e('html_attr') }}">
+                                    {{ ttype.label|trans('menu')|default(ttype.label) }}
+                                </option>
+                            {% else %}
+                                <option value="module_view">{{ 'Module View (CRUD / Tree)'|trans }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-4" id="item-editor-entity-wrap">
+                        <label for="item-editor-target-entity-id" class="form-label extra-small fw-semibold">
+                            {{ 'target_entity_id'|trans('menu')|default('Target Record ID') }}
+                        </label>
+                        <input type="number" class="form-control form-control-sm"
+                               id="item-editor-target-entity-id" name="target_entity_id" min="1">
+                    </div>
+                    <div class="col-6 col-md-4">
+                        <label for="item-editor-language-code" class="form-label extra-small fw-semibold">
+                            {{ 'language_code'|trans('menu')|default('Language') }}
+                        </label>
+                        <select class="form-select form-select-sm" id="item-editor-language-code" name="language_code">
+                            <option value="*">* ({{ 'All Languages'|trans }})</option>
+                            {% for lang in languages %}
+                                <option value="{{ lang.code|e('html_attr') }}">
+                                    {{ lang.native_name|default(lang.name) }} ({{ lang.code }})
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-4">
+                        <label for="item-editor-sidebar-position" class="form-label extra-small fw-semibold">
+                            {{ 'sidebar_position'|trans('menu')|default('Sidebar Position') }}
+                        </label>
+                        <select class="form-select form-select-sm" id="item-editor-sidebar-position"
+                                name="sidebar_position">
+                            <option value="default">{{ 'Default (Inherit)'|trans }}</option>
+                            <option value="left">{{ 'Sidebar Left'|trans }}</option>
+                            <option value="right">{{ 'Sidebar Right'|trans }}</option>
+                            <option value="both">{{ 'Both Sidebars (3 Columns)'|trans }}</option>
+                            <option value="none">{{ 'No Sidebar (Full Width)'|trans }}</option>
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-4">
+                        <label for="item-editor-sort-mode" class="form-label extra-small fw-semibold">
+                            {{ 'sort_mode'|trans('menu')|default('Content Ordering') }}
+                        </label>
+                        <select class="form-select form-select-sm" id="item-editor-sort-mode" name="sort_mode">
+                            {% for sm in sort_modes %}
+                                <option value="{{ sm.value|e('html_attr') }}">
+                                    {{ sm.label|trans('menu')|default(sm.label) }}
+                                </option>
+                            {% else %}
+                                <option value="use_default">{{ 'Use Category Default'|trans }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-4">
+                        <label for="item-editor-page-heading" class="form-label extra-small fw-semibold">
+                            {{ 'page_heading'|trans('menu')|default('Custom H1') }}
+                        </label>
+                        <input type="text" class="form-control form-control-sm" id="item-editor-page-heading"
+                               name="page_heading" maxlength="255">
+                    </div>
+                    <div class="col-4">
+                        <label for="item-editor-association-key" class="form-label extra-small fw-semibold">
+                            {{ 'association_key'|trans('menu')|default('Translation Group Key') }}
+                        </label>
+                        <input type="text" class="form-control form-control-sm" id="item-editor-association-key"
+                               name="association_key" maxlength="64">
+                    </div>
+                    <div class="col-4">
+                        <label for="item-editor-tier-id" class="form-label extra-small fw-semibold">
+                            {{ 'target_tier'|trans('menu')|default('Target Tier') }}
+                        </label>
+                        <select class="form-select form-select-sm" id="item-editor-tier-id" name="target_tier_id">
+                            {% for t in tier_opts %}
+                                <option value="{{ t[0] }}">{{ t[1]|trans('menu')|default(t[2]) }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+            </details>
+        </form>
+    {% endblock %}
+{% endembed %}
+
+{# Modal 3: Delete Confirmation #}
+{% embed 'shared/components/modal.twig' with {
+    id: 'modal-menu-delete-confirm',
+    size: 'sm',
+    title: 'delete_confirm_title'|trans('action')|default('Delete Menu Item'),
+    icon: 'bi-exclamation-triangle-fill',
+    icon_color: 'danger',
+    header_variant: 'danger',
+    blur: false,
+    save_id: 'btn-confirm-delete-menu-item',
+    save_label: 'delete'|trans('action')|default('Remove'),
+    save_variant: 'danger',
+    save_icon: 'bi-trash3'
+} only %}
+    {% block body %}
+        <p class="mb-1 text-body">
+            {{ 'delete_item_prompt'|trans('menu')
+                |default('Are you sure you want to remove this navigation element?') }}
+        </p>
+        <div class="fw-semibold text-danger-emphasis" id="menu-delete-item-label"></div>
+    {% endblock %}
+{% endembed %}

@@ -1,0 +1,120 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file mentions-inbox.css
+ * @description Dedicated styles for the Mentions (@) and Notifications communication center.
+ */
+
+/* ==========================================================================
+   Mentions Stream Container & Card Layout
+   ========================================================================== */
+
+.mentions-stream {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.mentions-card {
+    position: relative;
+    border-radius: var(--tblr-border-radius, 8px);
+    transition: box-shadow 0.2s ease-in-out, border-color 0.2s ease-in-out;
+    background-color: var(--tblr-card-bg, #ffffff);
+    border: 1px solid var(--tblr-border-color, rgba(0, 0, 0, 0.1));
+    overflow: hidden;
+}
+
+.mentions-card:hover {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+    border-color: var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.15));
+}
+
+/* ==========================================================================
+   Unread Mentions State (Accent Watermark Indicator)
+   ========================================================================== */
+
+.mentions-card--unread {
+    border-left: 4px solid var(--tblr-primary, #206bc4);
+    background-color: rgba(var(--tblr-primary-rgb, 32, 107, 196), 0.02);
+}
+
+[data-bs-theme="dark"] .mentions-card--unread {
+    background-color: rgba(var(--tblr-primary-rgb, 32, 107, 196), 0.06);
+}
+
+/* ==========================================================================
+   Mention Badges & Hierarchy Context Bar
+   ========================================================================== */
+
+.mentions-token-badge {
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.2rem 0.45rem;
+    border-radius: 9999px;
+}
+
+.mentions-context-bar {
+    background-color: var(--tblr-bg-surface-secondary, rgba(0, 0, 0, 0.02));
+    font-size: 0.8125rem;
+    color: var(--tblr-secondary, #6c757d);
+}
+
+.mentions-context-badge {
+    transition: transform 0.15s ease, filter 0.15s ease;
+    font-weight: 500;
+}
+
+.mentions-context-badge:hover {
+    transform: translateY(-1px);
+    filter: brightness(0.95);
+}
+
+/* ==========================================================================
+   Mentions Comment Body Content & In-text Highlighting
+   ========================================================================== */
+
+.mentions-card__body {
+    font-size: 0.9375rem;
+    line-height: 1.5;
+}
+
+.mentions-comment-content p:last-child {
+    margin-bottom: 0;
+}
+
+.mentions-comment-content a.mention-link,
+.mentions-comment-content span.mention-tag {
+    color: var(--tblr-primary, #206bc4);
+    background-color: rgba(var(--tblr-primary-rgb, 32, 107, 196), 0.1);
+    font-weight: 600;
+    padding: 0.1rem 0.35rem;
+    border-radius: 4px;
+    text-decoration: none;
+    display: inline-block;
+}
+
+.mentions-comment-content a.hashtag-link,
+.mentions-comment-content span.hashtag-tag {
+    color: var(--tblr-teal, #0ca678);
+    font-weight: 500;
+    text-decoration: none;
+}
+
+.mentions-card__header {
+    background-color: var(--tblr-bg-surface-secondary, rgba(0, 0, 0, 0.02));
+}
+
+
+/* ==========================================================================
+   Responsive Multi-Device Layouts (< 576px)
+   ========================================================================== */
+
+@media (max-width: 575.98px) {
+    .mentions-context-bar {
+        font-size: 0.75rem;
+    }
+
+    .mentions-card__body {
+        font-size: 0.875rem;
+    }
+}

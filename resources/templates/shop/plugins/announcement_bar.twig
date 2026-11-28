@@ -1,0 +1,131 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/plugins/announcement_bar.twig
+  @description Storefront Announcement Bar with rotating messages, dismiss, free-shipping progress & countdown.
+  @var string variant Display variant (`inline_bar`|`default`|`compact`).
+  @var string bar_id Unique key for dismiss persistence in sessionStorage.
+  @var string pill_text Optional badge text.
+  @var string pill_icon Sanitized Bootstrap Icons class.
+  @var list<array<string, string>> messages One or more announcement messages.
+  @var list<array<string, string>> right_badges Optional right-side trust chips.
+  @var bool dismissible Whether dismiss button is shown.
+  @var int rotate_ms Rotation interval in milliseconds when messages|length > 1.
+  @var string countdown_until Optional ISO-8601 UTC deadline.
+  @var array<string, mixed>|null shipping_progress Optional free-shipping progress payload.
+#}
+{% set is_compact = variant|default('default') == 'compact' %}
+{% set is_multi = messages|length > 1 %}
+
+<div class="shop-announcement-bar shop-announcement-bar--{{ variant|default('default')|e('html_attr') }}"
+     role="region"
+     aria-label="{{ pill_text|default('Announcement')|e('html_attr') }}"
+     data-announcement-bar="{{ bar_id|default('store-bar')|e('html_attr') }}"
+     data-rotate-ms="{{ rotate_ms|default(5000)|e('html_attr') }}">
+    <div class="container-xl shop-announcement-bar__inner">
+        <div class="shop-announcement-bar__main">
+            {% if pill_text|default('') != '' %}
+                <span class="shop-badge shop-badge--featured shop-announcement-pill">
+                    <i class="{{ pill_icon|default('bi bi-stars')|e('html_attr') }}" aria-hidden="true"></i>
+                    <span>{{ pill_text }}</span>
+                </span>
+            {% endif %}
+
+            {% if is_multi %}
+                {% set prev_lbl = 'announcement_prev_aria'|trans('shop')|default('Previous announcement') %}
+                <button type="button"
+                        class="shop-announcement-nav"
+                        data-announcement-prev
+                        aria-label="{{ prev_lbl|e('html_attr') }}"
+                        title="{{ prev_lbl|e('html_attr') }}">
+                    <i class="bi bi-chevron-left" aria-hidden="true"></i>
+                </button>
+            {% endif %}
+
+            <div class="shop-announcement-messages" aria-live="polite">
+                {% for msg in messages %}
+                    <div class="shop-announcement-slide{{ loop.first ? ' is-active' : '' }}"
+                         data-announcement-slide="{{ loop.index0 }}"
+                         {%- if not loop.first %} hidden{% endif %}>
+                        {% if msg.url|default('') != '' and msg.cta_label|default('') == '' %}
+                            <a href="{{ msg.url|safe_storefront_url('#')|e('html_attr') }}"
+                               class="shop-announcement-msg">
+                                <i class="{{ msg.icon|default('bi bi-truck')|e('html_attr') }}" aria-hidden="true"></i>
+                                <span>{{ msg.text }}</span>
+                            </a>
+                        {% else %}
+                            <span class="shop-announcement-msg">
+                                <i class="{{ msg.icon|default('bi bi-truck')|e('html_attr') }}" aria-hidden="true"></i>
+                                <span>{{ msg.text }}</span>
+                                {% if msg.url|default('') != '' and msg.cta_label|default('') != '' %}
+                                    <a href="{{ msg.url|safe_storefront_url('#')|e('html_attr') }}"
+                                       class="shop-announcement-cta">
+                                        <span>{{ msg.cta_label }}</span>
+                                        <i class="bi bi-arrow-right-short" aria-hidden="true"></i>
+                                    </a>
+                                {% endif %}
+                            </span>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+            </div>
+
+            {% if is_multi %}
+                {% set next_lbl = 'announcement_next_aria'|trans('shop')|default('Next announcement') %}
+                <button type="button"
+                        class="shop-announcement-nav"
+                        data-announcement-next
+                        aria-label="{{ next_lbl|e('html_attr') }}"
+                        title="{{ next_lbl|e('html_attr') }}">
+                    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                </button>
+            {% endif %}
+
+            {% if countdown_until|default('') != '' %}
+                <span class="shop-announcement-countdown tabular-nums"
+                      data-countdown-until="{{ countdown_until|e('html_attr') }}"
+                      data-label-d="{{ 'countdown_days'|trans('shop')|default('d')|e('html_attr') }}"
+                      data-label-h="{{ 'countdown_hours'|trans('shop')|default('h')|e('html_attr') }}"
+                      data-label-m="{{ 'countdown_minutes'|trans('shop')|default('m')|e('html_attr') }}"
+                      data-label-s="{{ 'countdown_seconds'|trans('shop')|default('s')|e('html_attr') }}"
+                      data-label-ended="{{ 'countdown_ended'|trans('shop')|default('Offer ended')|e('html_attr') }}">
+                    <i class="bi bi-clock" aria-hidden="true"></i>
+                    <span data-countdown-display>--:--:--</span>
+                </span>
+            {% endif %}
+
+            {% if shipping_progress is defined and shipping_progress is not null %}
+                <div class="shop-announcement-shipping">
+                    <span class="shop-announcement-shipping__text">{{ shipping_progress.label }}</span>
+                    <progress class="shop-announcement-progress"
+                              value="{{ shipping_progress.percent|e('html_attr') }}"
+                              max="100"
+                              aria-label="{{ shipping_progress.label|e('html_attr') }}"></progress>
+                </div>
+            {% endif %}
+        </div>
+
+        <div class="shop-announcement-bar__aside">
+            {% if not is_compact and right_badges is not empty %}
+                <div class="shop-announcement-badges">
+                    {% for badge in right_badges %}
+                        <span class="shop-announcement-badge">
+                            <i class="{{ badge.icon|e('html_attr') }}" aria-hidden="true"></i>
+                            <span>{{ badge.text }}</span>
+                        </span>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            {% if dismissible|default(false) %}
+                {% set dismiss_lbl = 'announcement_dismiss_aria'|trans('shop')|default('Dismiss announcement') %}
+                <button type="button"
+                        class="shop-announcement-dismiss"
+                        data-announcement-dismiss
+                        aria-label="{{ dismiss_lbl|e('html_attr') }}"
+                        title="{{ dismiss_lbl|e('html_attr') }}">
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                </button>
+            {% endif %}
+        </div>
+    </div>
+</div>

@@ -1,0 +1,179 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/workflow/partials/workflow_canvas.twig
+  @description Visual DAG canvas for Module Workflows in 8/12 record detail layout.
+  @var int record_id Primary key of the workflow record.
+  @var array record Active workflow record data snapshot.
+#}
+{% types { record_id: 'int|string', record: 'array' } %}
+
+{% if not embedded_in_manager|default(false) %}
+<link rel="stylesheet" href="{{ asset('/assets/css/workflow/workflow_editor.css') }}">
+{% endif %}
+
+<article class="card shadow-sm workflow-card border-secondary-subtle d-flex flex-column h-100"
+         id="workflow-canvas-container"
+         aria-label="{{ 'Workflow diagram editor'|trans }}">
+
+    {# Canvas Header Toolbar #}
+    <div class="workflow-toolbar">
+        <div class="d-flex align-items-center gap-1" role="toolbar" aria-label="{{ 'Add block tools'|trans }}">
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-outline-warning"
+                    id="btn-add-node-condition"
+                    title="{{ 'Condition (IF / ELSE)'|trans }}"
+                    aria-label="{{ 'Condition (IF / ELSE)'|trans }}">
+                <i class="bi bi-question-diamond fs-4" aria-hidden="true"></i>
+            </button>
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-outline-success"
+                    id="btn-add-node-set-field"
+                    title="Set Field"
+                    aria-label="Set Field">
+                <i class="bi bi-pencil fs-4" aria-hidden="true"></i>
+            </button>
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-outline-danger"
+                    id="btn-add-node-abort"
+                    title="Block Entry (Error)"
+                    aria-label="Block Entry (Error)">
+                <i class="bi bi-shield-x fs-4" aria-hidden="true"></i>
+            </button>
+            <div class="dropdown d-inline-block">
+                <button type="button"
+                        class="btn btn-icon btn-sm btn-outline-info dropdown-toggle dropdown-toggle-no-caret"
+                        id="btn-add-node-actions-dropdown"
+                        data-bs-toggle="dropdown"
+                        aria-expanded="false"
+                        title="Dodatkowe klocki akcji"
+                        aria-label="Dodatkowe klocki akcji">
+                    <i class="bi bi-plus-circle fs-4" aria-hidden="true"></i>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-start shadow-sm"
+                    aria-labelledby="btn-add-node-actions-dropdown">
+                    <li><button type="button" class="dropdown-item py-1 small" id="btn-add-node-lookup-contact">
+                        <i class="bi bi-person-bounding-box me-2 text-info" aria-hidden="true"></i>
+                        {{ 'Search Contact'|trans }}</button></li>
+                    <li><button type="button" class="dropdown-item py-1 small" id="btn-add-node-check-prefix">
+                        <i class="bi bi-tag me-2 text-warning" aria-hidden="true"></i>
+                        Check Prefix Tickets</button></li>
+                    <li><button type="button" class="dropdown-item py-1 small" id="btn-add-node-create-ticket">
+                        <i class="bi bi-ticket-detailed me-2 text-success" aria-hidden="true"></i>
+                        Create Ticket (Ticket)</button></li>
+                    <li><button type="button" class="dropdown-item py-1 small" id="btn-add-node-send-email">
+                        <i class="bi bi-envelope-paper me-2 text-primary" aria-hidden="true"></i>
+                        Send Template E-mail</button></li>
+                    <li><hr class="dropdown-divider my-1"></li>
+                    <li><button type="button" class="dropdown-item py-1 small" id="btn-add-node-business-hours">
+                        <i class="bi bi-calendar2-week me-2 text-warning" aria-hidden="true"></i>
+                        {{ __t('Business Hours Check (SLA)') }}</button></li>
+                    <li><button type="button" class="dropdown-item py-1 small" id="btn-add-node-delay-timer">
+                        <i class="bi bi-hourglass-split me-2 text-azure" aria-hidden="true"></i>
+                        {{ __t('Delay / Wait Timer') }}</button></li>
+                    <li><button type="button" class="dropdown-item py-1 small" id="btn-add-node-pending-timer">
+                        <i class="bi bi-alarm me-2 text-warning" aria-hidden="true"></i>
+                        {{ __t('Set Pending Timer (Alarm)') }}</button></li>
+                    <li><button type="button" class="dropdown-item py-1 small" id="btn-add-node-pause-sla">
+                        <i class="bi bi-pause-circle me-2 text-danger" aria-hidden="true"></i>
+                        {{ __t('Pause / Resume SLA Clock') }}</button></li>
+                    <li><button type="button" class="dropdown-item py-1 small" id="btn-add-node-lock-ticket">
+                        <i class="bi bi-lock me-2 text-secondary" aria-hidden="true"></i>
+                        {{ __t('Lock / Unlock Ticket') }}</button></li>
+                    <li><button type="button" class="dropdown-item py-1 small" id="btn-add-node-round-robin">
+                        <i class="bi bi-arrow-repeat me-2 text-teal" aria-hidden="true"></i>
+                        {{ __t('Round-Robin Agent Assignment') }}</button></li>
+                    <li><button type="button" class="dropdown-item py-1 small" id="btn-add-node-cadence-step">
+                        <i class="bi bi-calendar2-check me-2 text-azure" aria-hidden="true"></i>
+                        {{ __t('Cadence Follow-up Step') }}</button></li>
+                    <li><button type="button" class="dropdown-item py-1 small" id="btn-add-node-create-comment">
+                        <i class="bi bi-chat-left-text me-2 text-info" aria-hidden="true"></i>
+                        {{ __t('Add Automated Comment') }}</button></li>
+                    <li><button type="button" class="dropdown-item py-1 small" id="btn-add-node-append-email">
+                        <i class="bi bi-envelope-arrow-down me-2 text-success" aria-hidden="true"></i>
+                        {{ __t('Append Email to Ticket') }}</button></li>
+                    <li><button type="button" class="dropdown-item py-1 small" id="btn-add-node-send-notification">
+                        <i class="bi bi-bell me-2 text-purple" aria-hidden="true"></i>
+                        {{ __t('Send In-App Notification') }}</button></li>
+                    <li><hr class="dropdown-divider my-1"></li>
+                    <li><button type="button" class="dropdown-item py-1 small" id="btn-add-node-switch">
+                        <i class="bi bi-signpost-split me-2 text-warning" aria-hidden="true"></i>
+                        n8n Switch (Multi-Branch Router)</button></li>
+                    <li><button type="button" class="dropdown-item py-1 small" id="btn-add-node-filter-gate">
+                        <i class="bi bi-funnel me-2 text-warning" aria-hidden="true"></i>
+                        n8n Filter Gate (Silent Branch Stop)</button></li>
+                    <li><button type="button" class="dropdown-item py-1 small" id="btn-add-node-edit-fields">
+                        <i class="bi bi-sliders me-2 text-success" aria-hidden="true"></i>
+                        n8n Edit Fields / Set (Expressions)</button></li>
+                    <li><button type="button" class="dropdown-item py-1 small" id="btn-add-node-merge-branches">
+                        <i class="bi bi-intersect me-2 text-azure" aria-hidden="true"></i>
+                        n8n Merge Branches</button></li>
+                    <li><button type="button" class="dropdown-item py-1 small" id="btn-add-node-split-batches">
+                        <i class="bi bi-layers me-2 text-teal" aria-hidden="true"></i>
+                        n8n Split In Batches</button></li>
+                    <li><button type="button" class="dropdown-item py-1 small" id="btn-add-node-code-transform">
+                        <i class="bi bi-braces me-2 text-purple" aria-hidden="true"></i>
+                        n8n Code Transform &amp; SHA-256</button></li>
+                    <li><button type="button" class="dropdown-item py-1 small" id="btn-add-node-sub-workflow">
+                        <i class="bi bi-diagram-3 me-2 text-primary" aria-hidden="true"></i>
+                        n8n Execute Sub-Workflow</button></li>
+                </ul>
+            </div>
+        </div>
+
+        <div class="d-flex align-items-center gap-1">
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary"
+                    id="btn-wf-zoom-out"
+                    title="Oddal"
+                    aria-label="Oddal">
+                <i class="bi bi-zoom-out fs-4" aria-hidden="true"></i>
+            </button>
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary"
+                    id="btn-wf-zoom-reset"
+                    title="Reset scale"
+                    aria-label="Reset scale">
+                <i class="bi bi-aspect-ratio fs-4" aria-hidden="true"></i>
+            </button>
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary"
+                    id="btn-wf-zoom-in"
+                    title="zoom in"
+                    aria-label="zoom in">
+                <i class="bi bi-zoom-in fs-4" aria-hidden="true"></i>
+            </button>
+            <div class="vr mx-1"></div>
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-primary"
+                    id="btn-wf-fullscreen"
+                    title="Full Screen"
+                    aria-label="Full Screen">
+                <i class="bi bi-arrows-fullscreen fs-4" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="btn btn-primary btn-sm ms-2" id="btn-wf-save-graph">
+                <i class="bi bi-cloud-arrow-up me-1" aria-hidden="true"></i>Save diagram
+            </button>
+        </div>
+    </div>
+
+    {# Drawflow Interactive Canvas #}
+    <div class="workflow-canvas-container flex-grow-1"
+         id="drawflow-canvas"
+         data-workflow-id="{{ record_id }}"
+         data-graph-data="{{ record.graph_data|default('')|e('html_attr') }}"
+         data-target-module="{{ record.target_module|default('tickets')|e('html_attr') }}"
+         data-trigger-type="{{ record.trigger_type|default('after_create')|e('html_attr') }}"
+         aria-label="Canvas diagramu Drawflow">
+    </div>
+</article>
+
+{# Offcanvas Node Inspector #}
+{% include '@Automation/partials/_workflow_node_inspector.twig' only %}
+
+{% if not embedded_in_manager|default(false) %}
+<script {{ csp_script_attr() }} src="{{ asset('/assets/js/workflow/ammonly-dag-renderer.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/js/workflow/ammonly-dag-canvas.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/js/workflow/workflow_nodes.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/js/workflow/workflow_editor.js') }}" defer></script>
+{% endif %}

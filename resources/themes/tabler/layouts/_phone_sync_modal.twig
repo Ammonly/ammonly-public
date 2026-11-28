@@ -1,0 +1,326 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{% import 'shared/macros/ui.twig' as ui %}
+
+{#
+  @file resources/themes/tabler/layouts/_phone_sync_modal.twig
+  @description Central modern modal for mobile synchronization (CalDAV & CardDAV) with QR code and device manager.
+#}
+{% embed 'shared/components/modal.twig' with {
+    id: 'modal-phone-sync',
+    title_id: 'modal-phone-sync-title',
+    size: 'lg',
+    scrollable: true,
+    body_class: 'p-4'
+} only %}
+    {% block header_start %}
+        <div class="hstack gap-3">
+            <span class="avatar avatar-md rounded-circle bg-primary-lt text-primary shadow-sm">
+                <i class="bi bi-phone-flip fs-2" aria-hidden="true"></i>
+            </span>
+            <div>
+                <h3 class="modal-title fs-2 fw-bold text-body mb-0" id="modal-phone-sync-title">
+                    {{ 'Smartphone synchronization'|trans|default('Smartphone synchronization') }}
+                </h3>
+                <small class="text-body-secondary">
+                    {{ 'Automatic Calendar (CalDAV) and Contacts (CardDAV) synchronization'|trans }}
+                </small>
+            </div>
+        </div>
+    {% endblock %}
+
+    {% block body %}
+                {# Status Banner #}
+                <div class="alert alert-info border-info-subtle d-flex align-items-center gap-3 mb-4">
+                    <i class="bi bi-check2-circle fs-1 text-info flex-shrink-0" aria-hidden="true"></i>
+                    <div class="flex-grow-1 min-w-0">
+                        <div class="fw-bold text-body">
+                            Serwer pocztowy: {{ dav_server_host|default('—') }}
+                        </div>
+                        <div class="small text-secondary text-truncate">
+                            {{ 'DAV Account:'|trans }} <strong>
+                            {{ current_user_email() }}</strong> &bull; SSL/TLS Port 443
+                        </div>
+                    </div>
+                    <span class="badge bg-success text-white shadow-sm flex-shrink-0">
+                        {{ 'Service active'|trans }}
+                    </span>
+                </div>
+
+                {# Tab Navigation #}
+                <nav class="mb-4"
+                     aria-label="{{ 'phone_sync.nav'|trans|default('Nawigacja synchronizacji telefonu') }}">
+                    <div class="nav nav-tabs nav-fill border-secondary-subtle" id="nav-tab-devices" role="tablist">
+                        <button class="nav-link active fw-semibold d-flex align-items-center
+                                       justify-content-center gap-2"
+                                id="tab-devices-list"
+                                data-bs-toggle="tab"
+                                data-bs-target="#panel-devices-list"
+                                type="button"
+                                role="tab"
+                                aria-controls="panel-devices-list"
+                                aria-selected="true">
+                            <i class="bi bi-phone" aria-hidden="true"></i>
+                            <span>{{ 'Connected devices'|trans }}</span>
+                        </button>
+                        <button class="nav-link fw-semibold d-flex align-items-center
+                                       justify-content-center gap-2"
+                                id="tab-devices-new"
+                                data-bs-toggle="tab"
+                                data-bs-target="#panel-devices-new"
+                                type="button"
+                                role="tab"
+                                aria-controls="panel-devices-new"
+                                aria-selected="false">
+                            <i class="bi bi-qr-code-scan" aria-hidden="true"></i>
+                            <span>{{ 'Add new device (QR code)'|trans }}</span>
+                        </button>
+                    </div>
+                </nav>
+
+                {# Tab Content #}
+                <div class="tab-content">
+                    {# Panel 1: List of Connected Devices #}
+                    <div class="tab-pane fade show active"
+                         id="panel-devices-list"
+                         role="tabpanel"
+                         aria-labelledby="tab-devices-list">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <span class="text-secondary small">{{ 'Active sync tokens:'|trans }}</span>
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-primary d-flex align-items-center gap-1"
+                                    id="btn-switch-to-add-device">
+                                <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                                <span>{{ 'Connect new smartphone'|trans }}</span>
+                            </button>
+                        </div>
+
+                        {# Container for devices list dynamically rendered by phone-sync.js #}
+                        <div id="dav-devices-list-container" class="vstack gap-2">
+                            {{ ui.skeleton_rows(3, 3, 'Loading connected devices...'|trans) }}
+                        </div>
+                    </div>
+
+                    {# Panel 2: Add New Device Wizard #}
+                    <div class="tab-pane fade"
+                         id="panel-devices-new"
+                         role="tabpanel"
+                         aria-labelledby="tab-devices-new">
+                        {# Form to create device pairing #}
+                        <div id="dav-add-device-form-section">
+                            <div class="row g-3 mb-3">
+                                <div class="col-md-7">
+                                    <label class="form-label text-secondary small" for="input-device-name">
+                                        {{ 'Device name'|trans }}
+                                    </label>
+                                    <input type="text"
+                                           class="form-control"
+                                           id="input-device-name"
+                                           placeholder="{{ 'e.g. My iPhone 15 Pro, Samsung Galaxy, iPad'|trans }}"
+                                           maxlength="100">
+                                </div>
+                                <div class="col-md-5">
+                                    <label class="form-label text-secondary small" for="select-device-type">
+                                        System operacyjny
+                                    </label>
+                                    <select class="form-select" id="select-device-type">
+                                        <option value="ios" selected>Apple iOS (iPhone / iPad)</option>
+                                        <option value="android">Android (Smartfon / Tablet)</option>
+                                        <option value="macos">Apple Mac (macOS)</option>
+                                        <option value="other">Inny komputer / Thunderbird</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <button type="button"
+                                    class="btn btn-primary w-100 d-flex align-items-center justify-content-center"
+                                    id="btn-generate-device-qr">
+                                <i class="bi bi-qr-code" aria-hidden="true"></i>
+                                <span>{{ 'Generate QR code and connection'|trans }}</span>
+                            </button>
+                        </div>
+
+                        {# QR Code & Result Section (revealed after generation) #}
+                        <div id="dav-device-qr-result-section" class="d-none mt-3">
+                            <div class="card bg-body-tertiary border p-3 mb-3 text-center">
+                                <h4 class="text-body mb-2" id="qr-result-device-title">{{ 'Connect device'|trans }}</h4>
+                                <p class="text-secondary small mb-3">
+                                    {{ ('Scan the QR code below with your phone camera to configure '
+                                    ~ 'synchronization.')|trans }}
+                                </p>
+
+                                {# SVG QR Code Container #}
+                                <div class="d-inline-block am-qr-pad p-3 rounded shadow mx-auto mb-3"
+                                     id="sync-qr-svg-container">
+                                </div>
+
+                                <label for="input-sync-setup-url" class="visually-hidden">
+                                    Link do konfiguracji synchronizacji
+                                </label>
+                                <div class="input-group mb-2">
+                                    <input type="text"
+                                           class="form-control form-control-sm text-secondary"
+                                           id="input-sync-setup-url"
+                                           aria-label="{{ 'Synchronization setup link'|trans }}"
+                                           readonly>
+                                    <button class="btn btn-sm btn-outline-secondary"
+                                            type="button"
+                                            id="btn-copy-setup-url"
+                                            title="{{ 'Copy link'|trans }}">
+                                        <i class="bi bi-copy me-1" aria-hidden="true"></i>{{ 'Copy link'|trans }}
+                                    </button>
+                                </div>
+                            </div>
+
+                            {# Platform Specific Quick Instructions #}
+                            <div class="accordion" id="accordionSyncInstructions">
+                                {# Apple iOS #}
+                                <div class="accordion-item">
+                                    <h5 class="accordion-header" id="headingApple">
+                                        <button class="accordion-button collapsed py-2"
+                                                type="button"
+                                                data-bs-toggle="collapse"
+                                                data-bs-target="#collapseApple"
+                                                aria-expanded="false"
+                                                aria-controls="collapseApple">
+                                            <i class="bi bi-apple fs-3 text-body me-2" aria-hidden="true"></i>
+                                            <span>
+                                            {{ 'Instructions for iPhone / iPad (.mobileconfig profile)'|trans }}
+                                            </span>
+                                        </button>
+                                    </h5>
+                                    <div id="collapseApple"
+                                         class="accordion-collapse collapse"
+                                         aria-labelledby="headingApple"
+                                         data-bs-parent="#accordionSyncInstructions">
+                                        <div class="accordion-body small text-secondary">
+                                            <a href="#apple-profiles"
+                                               id="btn-download-apple-profiles"
+                                               class="btn btn-sm btn-outline-primary w-100 mb-2"
+                                               download>
+                                                <i class="bi bi-download me-1" aria-hidden="true"></i>
+                                                {{ 'Download Apple configuration profile (.mobileconfig)'|trans }}
+                                            </a>
+                                            <ol class="ps-3 mb-0">
+                                                <li>
+                                                    {{ 'Scan QR or download profile.'|trans
+                                                        |default('Scan the QR code or download the profile.') }}
+                                                </li>
+                                                <li>
+                                                    {{ 'In Safari browser click'|trans }} <strong>
+                                                    {{ 'Allow'|trans }}</strong>
+                                                    {{ 'when prompted for the profile.'|trans
+                                                        |default('when prompted for the profile.') }}
+                                                </li>
+                                                <li>
+                                                {{ 'Go to Settings > Profile Downloaded > Install.'|trans
+                                                    |default('Go to Settings > Profile Downloaded > Install.') }}
+                                                </li>
+                                                <li>
+                                                {{ 'Enter your phone passcode and mail account password.'|trans }}
+                                                </li>
+                                            </ol>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {# Android #}
+                                <div class="accordion-item">
+                                    <h5 class="accordion-header" id="headingAndroid">
+                                        <button class="accordion-button collapsed py-2"
+                                                type="button"
+                                                data-bs-toggle="collapse"
+                                                data-bs-target="#collapseAndroid"
+                                                aria-expanded="false"
+                                                aria-controls="collapseAndroid">
+                                            <i class="bi bi-android2 fs-3 text-success me-2" aria-hidden="true"></i>
+                                            <span>
+                                                {{ 'Android instructions (DAVx⁵ / Exchange ActiveSync)'|trans
+                                                    |default('Android instructions (DAVx⁵ / Exchange ActiveSync)') }}
+                                            </span>
+                                        </button>
+                                    </h5>
+                                    <div id="collapseAndroid"
+                                         class="accordion-collapse collapse"
+                                         aria-labelledby="headingAndroid"
+                                         data-bs-parent="#accordionSyncInstructions">
+                                        <div class="accordion-body small text-secondary">
+                                            <p class="mb-2">
+                                                <strong>
+                                                    {{ 'Option 1 (No app):'|trans|default('Option 1 (No app):') }}
+                                                </strong>
+                                                {{ 'In the Gmail app select'|trans|default('In the Gmail app select') }}
+                                                <em>{{ 'Add Account > Exchange'|trans
+                                                    |default('Add Account > Exchange') }}</em>,
+                                                {{ 'enter'|trans|default('enter') }}
+                                                <code>{{ current_user_email() }}</code> {{ 'and password.'|trans }}
+                                            </p>
+                                            <p class="mb-0">
+                                                <strong>
+                                                    {{ 'Option 2 (DAVx⁵):'|trans|default('Option 2 (DAVx⁵):') }}
+                                                </strong>
+                                                {{ ('Install the DAVx⁵ app and tap the auto-configuration link '
+                                                ~ 'on your phone.')|trans }}
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {# Manual Configuration #}
+                                <div class="accordion-item">
+                                    <h5 class="accordion-header" id="headingManual">
+                                        <button class="accordion-button collapsed py-2"
+                                                type="button"
+                                                data-bs-toggle="collapse"
+                                                data-bs-target="#collapseManual"
+                                                aria-expanded="false"
+                                                aria-controls="collapseManual">
+                                            <i class="bi bi-gear fs-3 text-warning me-2" aria-hidden="true"></i>
+                                            <span>
+                                            {{ 'Manual configuration (Thunderbird / macOS / Outlook)'|trans }}
+                                            </span>
+                                        </button>
+                                    </h5>
+                                    <div id="collapseManual"
+                                         class="accordion-collapse collapse"
+                                         aria-labelledby="headingManual"
+                                         data-bs-parent="#accordionSyncInstructions">
+                                        <div class="accordion-body small text-secondary">
+                                            <div class="mb-2">
+                                                <small class="d-block text-secondary">URL Kalendarza (CalDAV):</small>
+                                                <code class="user-select-all small d-block text-break">
+/SOGo/dav/{{ current_user_email() }}/Calendar/personal/
+                                                </code>
+                                            </div>
+                                            <div class="mb-2">
+                                                <small class="d-block text-secondary">
+                                                {{ 'Contacts URL (CardDAV):'|trans }}
+                                                </small>
+                                                <code class="user-select-all small d-block text-break">
+/SOGo/dav/{{ current_user_email() }}/Contacts/personal/
+                                                </code>
+                                            </div>
+                                            <div>
+                                                <small class="d-block text-secondary">{{ 'Username:'|trans }}</small>
+                                                <code>{{ current_user_email() }}</code>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <button type="button"
+                                    class="btn btn-outline-secondary w-100 mt-3"
+                                    id="btn-back-to-device-form">
+                                <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>
+                                {{ 'Add another device'|trans }}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+    {% endblock %}
+
+    {% block footer %}
+        <button type="button" class="btn btn-secondary btn-sm ms-auto" data-bs-dismiss="modal">
+            {{ 'Close'|trans }}
+        </button>
+    {% endblock %}
+{% endembed %}

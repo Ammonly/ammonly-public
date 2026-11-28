@@ -1,0 +1,21 @@
+{
+    "keys": {
+        "release-primary-v1": {
+            "key_id": "release-primary-v1",
+            "algorithm": "ed25519",
+            "public_key": "c2cbc175030caf4f457288b0afa18bc1b5e1f13ce7c4262b13c22d81529cf0d9",
+            "role": "release",
+            "status": "active",
+            "valid_from": "2026-11-27T20:29:18.634Z"
+        },
+        "release-recovery-v1": {
+            "key_id": "release-recovery-v1",
+            "algorithm": "ed25519",
+            "public_key": "13c09781243b7dcfe06e7129421c6a7945e0cc7c147c9016bac3fa9ea2260f85",
+            "role": "release",
+            "status": "active",
+            "valid_from": "2026-11-27T20:29:18.635Z"
+        }
+    },
+    "revoked_releases": []
+}

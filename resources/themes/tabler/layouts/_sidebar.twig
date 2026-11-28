@@ -1,0 +1,66 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/layouts/_sidebar.twig
+  @description Pure position-driven vertical sidebar (`brand`, `sidebar-left`, `sidebar-bottom`).
+#}
+{% set resolved_side = admin_side_pos
+    |default(sidebar_position|default(style_config.sidebar_position|default('left'))) %}
+{% set is_right_sidebar = resolved_side == 'right' %}
+<aside class="navbar navbar-vertical {{ is_right_sidebar ? 'navbar-right offcanvas-end' : 'offcanvas-start' }}
+              navbar-expand-lg offcanvas-lg overflow-x-hidden"
+       id="sidebar-menu-offcanvas"
+       tabindex="-1"
+       aria-label="{{ 'menu_main'|trans('menu')|default('Sidebar Navigation')|e('html_attr') }}">
+    <div class="container-fluid d-flex flex-column p-0 h-100 overflow-x-hidden">
+        <div class="sidebar-header-container">
+            <div class="sidebar-header-row">
+                {% if has_configured_plugins() %}
+                    {{ render_position('brand', 'tabler') }}
+                {% else %}
+                    {{ render_plugin(
+                        'ui_brand_identity',
+                        {},
+                        'App\\Modules\\Admin\\ViewTemplates\\Presentation\\Block\\BrandIdentityPluginBlock'
+                    ) }}
+                {% endif %}
+
+                <button type="button"
+                        class="btn-close d-lg-none flex-shrink-0 ms-1"
+                        data-bs-dismiss="offcanvas"
+                        data-bs-target="#sidebar-menu-offcanvas"
+                        aria-label="{{ 'ui_close_menu'|trans('app')|default('Close menu')|e('html_attr') }}">
+                </button>
+            </div>
+        </div>
+
+        <div class="collapse navbar-collapse flex-grow-1 p-0" id="sidebar-menu">
+            {{ render_position('sidebar-left', 'tabler') }}
+        </div>
+
+        {% if count_position('sidebar-bottom', 'tabler') > 0 or not has_configured_plugins() %}
+        <div class="mt-auto py-2 px-3 w-100 d-flex justify-content-between align-items-center gap-2
+                    border-top border-secondary-subtle"
+             id="sidebar-bottom-controls">
+            {% if has_configured_plugins() %}
+                {{ render_position('sidebar-bottom', 'tabler') }}
+            {% else %}
+                <div class="sidebar-bottom-left flex-grow-1 min-w-0">
+                    {{ render_plugin(
+                        'ui_sidebar_tier_switcher',
+                        {},
+                        'App\\Core\\Tier\\Presentation\\Block\\TierSwitcherPluginBlock'
+                    ) }}
+                </div>
+                <div class="sidebar-bottom-right flex-shrink-0">
+                    {{ render_plugin(
+                        'ui_sidebar_collapse_toggle',
+                        {},
+                        'App\\Modules\\Admin\\ViewTemplates\\Presentation\\Block\\SidebarCollapseTogglePluginBlock'
+                    ) }}
+                </div>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+</aside>

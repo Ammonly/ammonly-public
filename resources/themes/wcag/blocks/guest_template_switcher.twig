@@ -1,0 +1,58 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/wcag/blocks/guest_template_switcher.twig
+  @description WCAG 2.2 AAA override for `GuestTemplateSwitcherPluginBlock`.
+#}
+{% if is_authenticated %}
+<form action="{{ action_url|e('html_attr') }}"
+      method="POST"
+      class="d-inline-flex align-items-center gap-1 m-0 ammonly-plugin-template-switcher wcag-dock-select-wrap">
+    <input type="hidden" name="_csrf" value="{{ csrf_token|e('html_attr') }}">
+    <input type="hidden" name="return_url" value="{{ return_url|e('html_attr') }}">
+    <select name="theme"
+            class="form-select"
+            aria-label="{{ label|e('html_attr') }}"
+            data-auto-submit="change">
+        {% for tpl in templates %}
+        <option value="{{ tpl.value|e('html_attr') }}"{% if tpl.selected %} selected{% endif %}>
+            {{ tpl.label }}
+        </option>
+        {% endfor %}
+    </select>
+    <button type="submit" class="btn wcag-a11y-btn"
+            title="{{ label|e('html_attr') }}"
+            aria-label="{{ label|e('html_attr') }}">
+        <i class="bi bi-check2" aria-hidden="true"></i>
+    </button>
+</form>
+{% elseif is_compact_pill %}
+<div class="ammonly-plugin-template-switcher wcag-dock-select-wrap" title="{{ label|e('html_attr') }}">
+    <select id="select-ui-theme"
+            name="ui_theme"
+            form="login-form"
+            class="form-select"
+            aria-label="{{ label|e('html_attr') }}">
+        {% for tpl in templates %}
+        <option value="{{ tpl.value|e('html_attr') }}"{% if tpl.selected %} selected{% endif %}>
+            {{ tpl.label }}
+        </option>
+        {% endfor %}
+    </select>
+</div>
+{% else %}
+<div class="ammonly-plugin-template-switcher">
+    <label for="select-ui-theme" class="form-label fw-bold mb-1">{{ label }}</label>
+    <select id="select-ui-theme"
+            name="ui_theme"
+            form="login-form"
+            class="form-select"
+            aria-label="{{ label|e('html_attr') }}">
+        {% for tpl in templates %}
+        <option value="{{ tpl.value|e('html_attr') }}"{% if tpl.selected %} selected{% endif %}>
+            {{ tpl.label }}
+        </option>
+        {% endfor %}
+    </select>
+</div>
+{% endif %}

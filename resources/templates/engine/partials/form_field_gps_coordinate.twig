@@ -1,0 +1,28 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/form_field_gps_coordinate.twig
+  @description Dedicated GPS coordinate (latitude / longitude) input with map picker trigger.
+  @package Ammonly\Core\Engine
+#}
+{% set val = record[field.fieldKey]|default(field.defaultValue) %}
+{% if not is_readonly_mode and field.fieldKey == 'address_latitude' %}
+    <div class="engine-field-input-wrapper position-relative flex-grow-1 d-flex align-items-center">
+        <input type="text" class="form-control form-control-sm pe-4"
+               id="field-{{ field.fieldKey|e('html_attr') }}" name="{{ field.fieldKey|e('html_attr') }}"
+               value="{{ val|e('html_attr') }}" placeholder="np. 52.2297"
+               {% if field.isMandatory %}required{% endif %}>
+        <button type="button" class="btn btn-icon btn-sm text-primary js-open-gps-picker"
+                title="{{ 'pick_on_map'|trans('app')|default('Pick on map') }}"
+                aria-label="{{ 'pick_on_map'|trans('app')|default('Pick on map') }}">
+            <i class="bi bi-geo-alt-fill" aria-hidden="true"></i>
+        </button>
+    </div>
+{% else %}
+    <input type="text" class="form-control form-control-sm"
+           id="field-{{ field.fieldKey|e('html_attr') }}" name="{{ field.fieldKey|e('html_attr') }}"
+           value="{{ val|e('html_attr') }}"
+           placeholder="{{ field.fieldKey == 'address_latitude' ? 'np. 52.2297' : 'np. 21.0122' }}"
+           {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+           {% if is_readonly_mode %}disabled readonly{% endif %}>
+{% endif %}

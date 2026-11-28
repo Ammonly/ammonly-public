@@ -1,0 +1,81 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/projects/partials/stage_gantt_tab.twig
+  @description Interactive Gantt chart extension tab for Project Stage detail view (8/12 block).
+  @var int record_id Stage primary key ID.
+  @var array record Current stage record dataset.
+#}
+<div class="card shadow-sm border border-secondary-subtle rounded-top-0 d-flex flex-column h-100 gantt-tab-card"
+     id="stage-gantt-tab-wrapper-{{ record_id }}"
+     data-stage-id="{{ record_id|e('html_attr') }}">
+
+    {# Stage Gantt Toolbar #}
+    <div class="card-header bg-body-tertiary py-2 px-3 border-bottom
+                d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <span class="badge bg-azure-subtle text-azure border border-azure-subtle px-2 py-1">
+                <i class="bi bi-bar-chart-steps me-1" aria-hidden="true"></i>
+                {{ 'stage_gantt_chart'|trans('project')|default('Stage Task Schedule') }}
+            </span>
+
+            {# Scale Selector #}
+            <div class="btn-group btn-group-sm" aria-label="Gantt time scale">
+                <button type="button"
+                        class="btn btn-outline-secondary active btn-gantt-scale"
+                        data-scale="Day">
+                    {{ 'scale_days'|trans('gantt')|default('Days') }}
+                </button>
+                <button type="button"
+                        class="btn btn-outline-secondary btn-gantt-scale"
+                        data-scale="Week">
+                    {{ 'scale_weeks'|trans('gantt')|default('Weeks') }}
+                </button>
+                <button type="button"
+                        class="btn btn-outline-secondary btn-gantt-scale"
+                        data-scale="Month">
+                    {{ 'scale_months'|trans('gantt')|default('Months') }}
+                </button>
+            </div>
+        </div>
+
+        {# Right Tools: Refresh #}
+        <div class="d-flex align-items-center gap-2">
+            <button type="button"
+                    class="btn btn-sm btn-icon btn-ghost-secondary btn-gantt-fullscreen"
+                    title="{{ 'fullscreen'|trans('action')|default('Full Screen') }}"
+                    aria-label="{{ 'fullscreen'|trans('action')|default('Full Screen') }}">
+                <i class="bi bi-fullscreen" aria-hidden="true"></i>
+            </button>
+            <button type="button"
+                    class="btn btn-sm btn-icon btn-ghost-secondary btn-gantt-popout"
+                    title="{{ 'open_in_new_window'|trans('action')|default('Open in new window') }}"
+                    aria-label="{{ 'open_in_new_window'|trans('action')|default('Open in new window') }}">
+                <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+            </button>
+            <button type="button"
+                    class="btn btn-sm btn-icon btn-ghost-secondary btn-gantt-refresh"
+                    id="btn-refresh-stage-gantt-{{ record_id }}"
+                    title="{{ 'refresh'|trans('action')|default('Refresh') }}"
+                    aria-label="{{ 'refresh'|trans('action')|default('Refresh') }}">
+                <i class="bi bi-arrow-clockwise fs-5" aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+
+    {# Stage Gantt Canvas Container #}
+    <div class="card-body p-0 flex-grow-1 position-relative gantt-viewport-body">
+        <div class="gantt-loading-overlay d-none" id="stage-gantt-loader-{{ record_id }}">
+            <output class="spinner-border text-azure" aria-live="polite">
+                <span class="visually-hidden">Loading stage chart...</span>
+            </output>
+        </div>
+
+        <div id="stage-gantt-container-{{ record_id }}"
+             class="ammonly-gantt-workspace w-100 h-100"
+             data-api-endpoint="/api/v1/project-stages/{{ record_id|e('html_attr') }}/gantt"
+             data-record-type="stage"
+             data-record-id="{{ record_id|e('html_attr') }}">
+        </div>
+    </div>
+</div>

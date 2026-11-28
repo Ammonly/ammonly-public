@@ -1,0 +1,26 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file src/Modules/User/Calendar/Resources/views/rsvp_error.twig
+  @description Public Calendar RSVP error response page.
+  @var string $lang Active UI language code.
+  @var string $title Error heading text.
+  @var string $message User-facing error description.
+#}
+<!DOCTYPE html>
+<html lang="{{ lang|default('pl')|e('html_attr') }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ title|default('Invitation Error') }}</title>
+    <link rel="stylesheet" href="/assets/vendor/tabler/tabler.min.css">
+</head>
+<body class="bg-light min-vh-100 d-flex align-items-center justify-content-center py-4">
+    <main class="container container-tight">
+        <article class="card shadow-sm p-4 text-center" role="alert">
+            <h1 class="h4 text-danger mb-2">{{ title|default('Invitation Error') }}</h1>
+            <p class="text-body-secondary mb-0">{{ message }}</p>
+        </article>
+    </main>
+</body>
+</html>

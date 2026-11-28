@@ -1,0 +1,107 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/suppliers.twig
+  @description Storefront directory of authorized manufacturers and brands using Clean Commerce Design System v2.
+#}
+{% extends 'shop/layout.twig' %}
+{% import 'shop/macros/ui.twig' as ui %}
+{% import 'shop/partials/_catalog_plural.twig' as plural %}
+
+{% block title -%}
+    {{ page_title|default('suppliers_page_title'|trans('shop')|default('Suppliers & Brands')) }}
+{%- endblock %}
+
+{% block content %}
+{% set shop_base = base_path|default('/shop') %}
+<div class="container-xl py-3 py-md-4">
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb mb-0">
+            <li class="breadcrumb-item">
+                <a href="{{ shop_base|e('html_attr') }}">{{ 'breadcrumb_store'|trans('shop')|default('Store') }}</a>
+            </li>
+            <li class="breadcrumb-item active" aria-current="page">
+                {{ 'suppliers_breadcrumb'|trans('shop')|default('Brands & Suppliers') }}
+            </li>
+        </ol>
+    </nav>
+
+    <header class="shop-catalog-hero mb-4">
+        <div class="shop-catalog-hero__main">
+            <h1 class="shop-catalog-hero__title">
+                {{ 'leading_brands'|trans('shop')|default('Authorized Manufacturers & Brands') }}
+            </h1>
+            <p class="shop-catalog-hero__desc">
+                {{ 'suppliers_hero_desc'|trans('shop')|default(
+                    'Browse products and technical services directly by certified manufacturer or partner brand.'
+                ) }}
+            </p>
+        </div>
+        <div class="shop-catalog-hero__meta">
+            <span class="shop-badge shop-badge--neutral tabular-nums">
+                <i class="bi bi-building-check" aria-hidden="true"></i>
+                <span>
+                    {{ suppliers|default([])|length }}
+                    {{ 'suppliers_count_label'|trans('shop')|default('partners') }}
+                </span>
+            </span>
+        </div>
+    </header>
+
+    <div class="row g-3 g-md-4">
+        {% for supp in suppliers|default([]) %}
+            <div class="col-12 col-sm-6 col-lg-4">
+                <a href="{{ shop_base|e('html_attr') }}/supplier/{{ supp.slug|e('url') }}"
+                   class="shop-card supplier-brand-card p-4 text-decoration-none
+                          d-flex flex-column justify-content-between h-100">
+                    <div>
+                        <div class="d-flex align-items-center justify-content-between gap-3 mb-3">
+                            <div class="supplier-brand-logo-wrap">
+                                {% if supp.logoUrl %}
+                                    {% set sup_ph = '/assets/images/shop/placeholder-product.webp' %}
+                                    {% set sup_logo = supp.logoUrl|safe_storefront_url(sup_ph) %}
+                                    <img src="{{ sup_logo|e('html_attr') }}"
+                                         alt="{{ supp.name|e('html_attr') }}"
+                                         class="supplier-brand-logo"
+                                         loading="lazy" decoding="async">
+                                {% else %}
+                                    <span class="h4 fw-bold shop-text-heading m-0">{{ supp.name|e('html') }}</span>
+                                {% endif %}
+                            </div>
+                            <span class="shop-badge shop-badge--featured tabular-nums">
+                                {{ plural.plural_count(supp.productsCount|default(0), 'products') }}
+                            </span>
+                        </div>
+                        <h2 class="h5 fw-bold shop-text-heading mb-2">{{ supp.name|e('html') }}</h2>
+                        {% if supp.description %}
+                            <p class="small shop-text-secondary mb-3 text-truncate-3">
+                                {{ supp.description|e('html') }}
+                            </p>
+                        {% endif %}
+                    </div>
+                    <div class="pt-3 border-top d-flex align-items-center justify-content-between">
+                        <span class="extra-small shop-text-muted">
+                            <i class="bi bi-patch-check-fill me-1" aria-hidden="true"></i>
+                            {{ 'authorized_partner'|trans('shop')|default('Authorized Partner') }}
+                        </span>
+                        <span class="shop-section-head__action small">
+                            <span>{{ 'supplier_browse_offer'|trans('shop')|default('Browse catalog') }}</span>
+                            <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                        </span>
+                    </div>
+                </a>
+            </div>
+        {% else %}
+            <div class="col-12">
+                <div class="shop-card">
+                    {{ ui.empty_state({
+                        'icon': 'building',
+                        'title': 'suppliers_empty_title'|trans('shop')|default('No manufacturers configured yet'),
+                        'cta_label': 'view_full_catalog'|trans('shop')|default('View full catalog'),
+                        'cta_href': shop_base ~ '/products'
+                    }) }}
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

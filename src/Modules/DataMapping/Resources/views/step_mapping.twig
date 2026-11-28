@@ -1,0 +1,147 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/data_exchange/step_mapping.twig
+  @description Step 2 of Data Import Wizard: Column mapping and deduplication configuration.
+  @var ModuleMetadata module
+  @var list<string> file_headers
+  @var list<array<string, string>> sample_rows
+  @var list<array{key: string, label: string, uitype: string, is_mandatory: bool, is_unique: bool}> module_fields
+  @var array<string, string> suggested_mapping
+  @var string temp_file_path
+#}
+<form hx-post="/htmx/engine/{{ module.name|e('html_attr') }}/import-start"
+      hx-target="#import-wizard-content-{{ module.name|e('html_attr') }}"
+      hx-swap="innerHTML"
+      id="form-import-step-mapping-{{ module.name|e('html_attr') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="temp_file_path" value="{{ temp_file_path|e('html_attr') }}">
+
+    {# Options Bar: Deduplication & Execution Mode #}
+    <div class="bg-body-tertiary border rounded-3 p-3 mb-3">
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label fw-semibold small" for="dedup-strat-{{ module.name|e('html_attr') }}">
+                    {{ 'deduplication_strategy'|trans('app')|default('Duplicate Handling') }}
+                </label>
+                <select class="form-select form-select-sm"
+                        name="deduplication_strategy"
+                        id="dedup-strat-{{ module.name|e('html_attr') }}">
+                    <option value="insert_all">
+                        {{ 'insert_all'|trans('app')|default('Create all as new records') }}
+                    </option>
+                    <option value="skip_duplicates" selected>
+                        {{ 'skip_duplicates'|trans('app')|default('Skip duplicate records') }}
+                    </option>
+                    <option value="update_duplicates">
+                        {{ 'update_duplicates'|trans('app')|default('Update existing matching records') }}
+                    </option>
+                </select>
+            </div>
+
+            <div class="col-md-4">
+                <label class="form-label fw-semibold small" for="unique-field-{{ module.name|e('html_attr') }}">
+                    {{ 'unique_field'|trans('app')|default('Matching Unique Field') }}
+                </label>
+                <select class="form-select form-select-sm"
+                        name="unique_identifier_field"
+                        id="unique-field-{{ module.name|e('html_attr') }}">
+                    <option value="">{{ 'select_field'|trans('app')|default('-- None --') }}</option>
+                    {% for field in module_fields %}
+                        <option value="{{ field.key|e('html_attr') }}"
+                                {% if field.is_unique or field.key in ['email', 'code', 'name'] %}selected{% endif %}>
+                            {{ field.label|e('html') }} ({{ field.key|e('html') }})
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-md-4 d-flex align-items-end gap-3">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" name="is_dry_run" value="1"
+                           id="dry-run-{{ module.name|e('html_attr') }}">
+                    <label class="form-check-label small" for="dry-run-{{ module.name|e('html_attr') }}">
+                        <strong>{{ 'dry_run'|trans('app')|default('Dry Run Validation') }}</strong>
+                        <span class="text-body-secondary d-block small">
+                            {{ 'dry_run_hint'|trans('app')|default('Test without saving data') }}
+                        </span>
+                    </label>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {# Column Mapping Table #}
+    <div class="table-responsive border rounded-3 mb-3 data-exchange-mapping-scroll">
+        <table class="table table-sm table-hover align-middle mb-0"
+               aria-label="{{ 'field_mapping'|trans('app')|default('Field Mapping Table') }}">
+            <thead class="sticky-top bg-body-tertiary">
+                <tr>
+                    <th scope="col" class="col-w-45">
+                        {{ 'file_column_and_sample'|trans('app')|default('File Column & Sample Values') }}
+                    </th>
+                    <th scope="col" class="text-center col-w-10">
+                        <i class="bi bi-arrow-right text-body-secondary" aria-hidden="true"></i>
+                    </th>
+                    <th scope="col" class="col-w-45">
+                        {{ 'target_system_field'|trans('app')|default('Target System Field') }}
+                    </th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for header in file_headers %}
+                    {% set auto_matched = suggested_mapping[header]|default('') %}
+                    <tr>
+                        <td>
+                            <div class="fw-semibold text-body">{{ header|e('html') }}</div>
+                            <div class="text-body-secondary small text-truncate max-w-320">
+                                {% for srow in sample_rows %}
+                                    <span class="badge bg-body-tertiary text-body border me-1 font-monospace">
+                                        {{ srow[header]|default('-')|e('html') }}
+                                    </span>
+                                {% endfor %}
+                            </div>
+                        </td>
+                        <td class="text-center text-body-secondary">
+                            <i class="bi bi-arrow-right fs-5" aria-hidden="true"></i>
+                        </td>
+                        <td>
+                            <select class="form-select form-select-sm"
+                                    name="mapping[{{ header|e('html_attr') }}]"
+                                    aria-label="Target field for {{ header|e('html_attr') }}">
+                                <option value="">
+                                    {{ 'do_not_import'|trans('app')|default('-- Skip this column --') }}
+                                </option>
+                                {% for field in module_fields %}
+                                    <option value="{{ field.key|e('html_attr') }}"
+                                            {% if auto_matched == field.key %}selected{% endif %}>
+                                        {{ field.label|e('html') }}
+                                        {% if field.is_mandatory %} *{% endif %}
+                                        ({{ field.uitype|e('html') }})
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="d-flex justify-content-between align-items-center pt-2 border-top">
+        <button type="button"
+                class="btn btn-outline-secondary d-flex align-items-center gap-1.5"
+                hx-get="/engine/{{ module.name|e('html_attr') }}/import-modal"
+                hx-target="#import-wizard-content-{{ module.name|e('html_attr') }}"
+                hx-swap="innerHTML">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i>
+            <span>{{ 'back'|trans('action')|default('Back') }}</span>
+        </button>
+        <button type="submit"
+                class="btn btn-success d-flex align-items-center gap-1.5"
+                id="btn-start-import-{{ module.name|e('html_attr') }}">
+            <i class="bi bi-play-fill fs-5" aria-hidden="true"></i>
+            <span>{{ 'start_import'|trans('action')|default('Start Import Process') }}</span>
+        </button>
+    </div>
+</form>

@@ -1,0 +1,101 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/data_exchange/step_summary.twig
+  @description Step 4 of Data Import Wizard: Import completion metrics and error report.
+  @var ModuleMetadata module
+  @var int total_rows
+  @var int imported_rows
+  @var int updated_rows
+  @var int skipped_rows
+  @var int failed_rows
+  @var list<array{row: int, message: string}> errors
+#}
+<div class="import-summary-container py-3 px-2">
+    <div class="text-center mb-4">
+        {% if failed_rows == 0 %}
+            <i class="bi bi-check-circle-fill text-success display-4 mb-2 d-block" aria-hidden="true"></i>
+            <h3 class="fs-5 fw-semibold text-success mb-1">
+                {{ 'import_completed_success'|trans('app')|default('Data Import Completed Successfully!') }}
+            </h3>
+        {% else %}
+            <i class="bi bi-exclamation-triangle-fill text-warning display-4 mb-2 d-block" aria-hidden="true"></i>
+            <h3 class="fs-5 fw-semibold text-warning mb-1">
+                {{ 'import_completed_with_errors'|trans('app')|default('Import Finished with Validation Errors') }}
+            </h3>
+        {% endif %}
+        <p class="text-secondary small">
+            {{ 'summary_total_processed'|trans('app')|default('Total processed records') }}:
+            <strong>{{ total_rows }}</strong>
+        </p>
+    </div>
+
+    {# Metric Counters #}
+    <div class="row g-2 mb-4 text-center">
+        <div class="col-3">
+            <div class="p-2.5 bg-success-subtle border border-success-subtle rounded-3">
+                <div class="fs-4 fw-bold text-success">{{ imported_rows }}</div>
+                <div class="small text-success fw-medium">{{ 'imported'|trans('app')|default('New Records') }}</div>
+            </div>
+        </div>
+        <div class="col-3">
+            <div class="p-2.5 bg-primary-subtle border border-primary-subtle rounded-3">
+                <div class="fs-4 fw-bold text-primary">{{ updated_rows }}</div>
+                <div class="small text-primary fw-medium">{{ 'updated'|trans('app')|default('Updated') }}</div>
+            </div>
+        </div>
+        <div class="col-3">
+            <div class="p-2.5 bg-secondary-subtle border border-secondary-subtle rounded-3">
+                <div class="fs-4 fw-bold text-secondary">{{ skipped_rows }}</div>
+                <div class="small text-secondary fw-medium">{{ 'skipped'|trans('app')|default('Skipped') }}</div>
+            </div>
+        </div>
+        <div class="col-3">
+            <div class="p-2.5 bg-danger-subtle border border-danger-subtle rounded-3">
+                <div class="fs-4 fw-bold text-danger">{{ failed_rows }}</div>
+                <div class="small text-danger fw-medium">{{ 'failed'|trans('app')|default('Failed') }}</div>
+            </div>
+        </div>
+    </div>
+
+    {# Errors Accordion / Table #}
+    {% if errors is not empty %}
+        <div class="mb-4">
+            <h4 class="fs-6 fw-semibold text-danger d-flex align-items-center gap-1.5 mb-2">
+                <i class="bi bi-x-octagon-fill" aria-hidden="true"></i>
+                <span>{{ 'validation_errors_log'|trans('app')|default('Row Validation Errors (UiType Guard)') }}</span>
+            </h4>
+            <div class="table-responsive border rounded-3 overflow-y-auto data-exchange-summary-scroll">
+                <table class="table table-sm table-striped table-hover align-middle mb-0 small"
+                       aria-label="{{ 'validation_errors_log'|trans('app')|default('Errors Log') }}">
+                    <thead class="sticky-top bg-body-tertiary">
+                        <tr>
+                            <th scope="col" class="col-w-15">{{ 'row'|trans('app')|default('Row #') }}</th>
+                            <th scope="col" class="col-w-85">
+                                {{ 'error_details'|trans('app')|default('Reason') }}
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for err in errors %}
+                            <tr>
+                                <td class="font-monospace fw-bold text-danger">{{ err.row }}</td>
+                                <td>{{ err.message|e('html') }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    {% endif %}
+
+    <div class="d-flex justify-content-end gap-2 pt-3 border-top">
+        <button type="button"
+                class="btn btn-primary d-flex align-items-center gap-1.5 btn-import-finish-reload"
+                data-bs-dismiss="modal"
+                data-module="{{ module.name|e('html_attr') }}">
+            <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+            <span>{{ 'done_refresh'|trans('action')|default('Done & Refresh Grid') }}</span>
+        </button>
+    </div>
+</div>

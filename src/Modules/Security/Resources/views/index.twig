@@ -1,0 +1,325 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{# 
+  @file access/index.twig
+  @description Access Management Matrix & Security Rules Console
+#}
+{% extends 'layouts/admin_main.twig' %}
+{% import 'shared/macros/ui.twig' as ui %}
+
+{% set pageTitle = (scope is defined and scope == 'user')
+    ? 'permissions_users_user'|trans('access')|default('Permissions - Users (User)')
+    : 'permissions_administrators'|trans('access')|default('Permissions - Administrators') %}
+
+{% block styles %}
+<link rel="stylesheet" href="{{ asset('/assets/access/access-matrix.css') }}">
+{% endblock %}
+
+{% block workspace_breadcrumbs %}{% endblock %}
+
+{% block content %}
+<!-- Top Breadcrumbs Bar -->
+<nav aria-label="breadcrumb"
+     class="engine-breadcrumbs-bar card border-secondary-subtle shadow-sm py-2 px-3 mb-3
+            d-flex flex-row align-items-center justify-content-between w-100">
+    <ol class="breadcrumb m-0 p-0 d-flex align-items-center small gap-1">
+        <li class="breadcrumb-item d-inline-flex align-items-center">
+            <a href="{{ base_path|default('') }}/dashboard" class="text-decoration-none text-secondary">
+                <i class="bi bi-house-door me-1" aria-hidden="true"></i>
+                <span>{{ 'dashboard'|trans('app')|default('Dashboard') }}</span>
+            </a>
+        </li>
+        <li class="breadcrumb-item d-inline-flex align-items-center text-secondary">
+            <span>{{ 'permissions'|trans('app')|default('Permissions') }}</span>
+        </li>
+        <li class="breadcrumb-item active d-inline-flex align-items-center fw-semibold text-body" aria-current="page">
+            <i class="bi bi-shield-lock-fill me-1" aria-hidden="true"></i>
+            <span>{{ pageTitle }}</span>
+        </li>
+    </ol>
+</nav>
+
+<!-- Main Matrix Card -->
+<div class="card border-secondary-subtle shadow-sm">
+    <div class="card-header bg-body-tertiary d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <h5 class="card-title m-0 fw-semibold text-body">
+                <i class="bi bi-grid-3x3-gap-fill text-primary me-1"></i>
+                {{ 'access_level_matrix'|trans('access')|default('Access Level Matrix') }}
+            </h5>
+
+            <div class="vr mx-1 d-none d-md-block"></div>
+
+            {# Active Tier Indicator #}
+            <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle px-2 py-1.5">
+                <i class="bi bi-hdd-rack me-1" aria-hidden="true"></i>
+                <span>{{ admin_active_tier().label() }}</span>
+            </span>
+        </div>
+
+        <div class="d-flex align-items-center gap-2 ms-auto">
+            <!-- Filter by Module Type -->
+            <select id="moduleTypeFilter" class="form-select form-select-sm w-auto">
+                <option value="all">{{ 'all_module_types'|trans('access')|default('All Module Types') }}</option>
+                <option value="crud">
+                    {{ 'crud_modules'|trans('access')|default('CRUD Modules (Record-based)') }}
+                </option>
+                <option value="dynamic">
+                    {{ 'dynamic_modules'|trans('access')|default('Dynamic Modules') }}
+                </option>
+                <option value="log">
+                    {{ 'audit_logs'|trans('access')|default('Event Logs (Audit)') }}
+                </option>
+            </select>
+
+            <!-- Quick Search Filter -->
+            <div class="input-icon position-relative">
+                <input type="text" id="moduleSearchInput" class="form-control form-control-sm access-matrix-search"
+                       placeholder="{{ 'search_module'|trans('access')|default('Search module...') }}"
+                       aria-label="{{ 'search_module'|trans('access')|default('Search module...') }}">
+            </div>
+
+            <!-- Recalculate Permissions Button -->
+            <button type="button" id="btnRecompileAll"
+                    class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1"
+                    title="{{ 'recalculate_permissions_hint'|trans('access')
+                        |default('Recalculates materialized permissions fast-join table') }}">
+                <i class="bi bi-arrow-repeat"></i>
+                <span class="d-none d-sm-inline">
+                    {{ 'recalculate_permissions'|trans('access')|default('Recalculate Permissions') }}
+                </span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Matrix Table -->
+    <div class="table-responsive m-0">
+        <table class="table table-vcenter table-hover table-bordered m-0 align-middle"
+               id="accessMatrixTable" data-scope="{{ scope|default('admin') }}">
+            <thead class="bg-body-tertiary text-center align-middle">
+                <tr>
+                    <th class="text-start access-col-module">
+                        {{ 'module'|trans('access')|default('Module') }}
+                    </th>
+                    <th class="access-col-type">
+                        {{ 'type'|trans('access')|default('Type') }}
+                    </th>
+                    <th class="access-col-header access-col-tier" data-level="public_read"
+                        data-bs-toggle="tooltip"
+                        title="{{ 'access_tier_public_read_desc'|trans('access')
+                            |default('Every logged in user sees all records in module. Click to set for all.') }}">
+                        <label class="d-flex align-items-center justify-content-center gap-1 m-0 cursor-pointer">
+                            <input type="radio" class="form-check-input column-bulk-select cursor-pointer m-0 me-1"
+                                   name="bulk_column_level" value="public_read"
+                                   data-level="public_read"
+                                   aria-label="{{ 'select_public_view_all'|trans('access')
+                                       |default('Select Public: View for all modules') }}">
+                            <span>
+                                <i class="bi bi-eye text-info me-1"></i>
+                                {{ 'public_view'|trans('access')|default('Public: View') }}
+                            </span>
+                        </label>
+                    </th>
+                    <th class="access-col-header access-col-tier" data-level="public_edit"
+                        data-bs-toggle="tooltip"
+                        title="{{ 'access_tier_public_edit_desc'|trans('access')
+                            |default('Everyone sees and edits records. Click to set for all CRUD modules.') }}">
+                        <label class="d-flex align-items-center justify-content-center gap-1 m-0 cursor-pointer">
+                            <input type="radio" class="form-check-input column-bulk-select cursor-pointer m-0 me-1"
+                                   name="bulk_column_level" value="public_edit"
+                                   data-level="public_edit"
+                                   aria-label="{{ 'select_public_edit_all'|trans('access')
+                                       |default('Select Public: Edit for all modules') }}">
+                            <span>
+                                <i class="bi bi-pencil text-warning me-1"></i>
+                                {{ 'public_edit'|trans('access')|default('Public: Edit') }}
+                            </span>
+                        </label>
+                    </th>
+                    <th class="access-col-header access-col-tier" data-level="public_delete"
+                        data-bs-toggle="tooltip"
+                        title="{{ 'access_tier_public_delete_desc'|trans('access')
+                            |default('Full public access with deletion. Click to set for all CRUD modules.') }}">
+                        <label class="d-flex align-items-center justify-content-center gap-1 m-0 cursor-pointer">
+                            <input type="radio" class="form-check-input column-bulk-select cursor-pointer m-0 me-1"
+                                   name="bulk_column_level" value="public_delete"
+                                   data-level="public_delete"
+                                   aria-label="{{ 'select_public_delete_all'|trans('access')
+                                       |default('Select Public: Delete for all modules') }}">
+                            <span>
+                                <i class="bi bi-trash text-danger me-1"></i>
+                                {{ 'public_delete'|trans('access')|default('Public: Delete') }}
+                            </span>
+                        </label>
+                    </th>
+                    <th class="access-col-header access-col-tier-sm" data-level="private"
+                        data-bs-toggle="tooltip"
+                        title="{{ 'access_tier_private_desc'|trans('access')
+                            |default('Access restricted to own records and rules. Click to set for all.') }}">
+                        <label class="d-flex align-items-center justify-content-center gap-1 m-0 cursor-pointer">
+                            <input type="radio" class="form-check-input column-bulk-select cursor-pointer m-0 me-1"
+                                   name="bulk_column_level" value="private"
+                                   data-level="private"
+                                   aria-label="{{ 'select_private_all'|trans('access')
+                                       |default('Select Private for all modules') }}">
+                            <span>
+                                <i class="bi bi-lock-fill text-secondary me-1"></i>
+                                {{ 'private'|trans('access')|default('Private') }}
+                            </span>
+                        </label>
+                    </th>
+                    <th class="access-col-rules">
+                        {{ 'rules'|trans('access')|default('Rules') }}
+                    </th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for mod in matrix %}
+                {% set mod_trans = mod.name|trans('module')|default(mod.label|trans('module')|default(mod.label)) %}
+                <tr class="module-row" data-name="{{ mod.name }}"
+                    data-tier-id="{{ mod.tier_id|default(1) }}"
+                    data-label="{{ mod_trans|lower }}"
+                    data-type="{{ mod.type }}">
+                    <td class="text-start">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="avatar avatar-xs bg-primary-subtle text-primary-emphasis rounded">
+                                <i class="{{ mod.icon_class }}"></i>
+                            </span>
+                            <div>
+                                <div class="fw-semibold text-body">
+                                    {{ mod_trans }}
+                                </div>
+                                <div class="text-secondary small font-monospace">{{ mod.name }}</div>
+                            </div>
+                        </div>
+                    </td>
+                    <td class="text-center">
+                        {% if mod.type == 'crud' %}
+                            <span class="badge bg-blue-subtle text-primary border border-blue-subtle">CRUD</span>
+                        {% elseif mod.type == 'dynamic' %}
+                            <span class="badge bg-purple-subtle text-purple border border-purple-subtle">
+                                {{ 'dynamic'|trans('access')|default('Dynamic') }}
+                            </span>
+                        {% else %}
+                            <span class="badge bg-secondary-subtle text-secondary-emphasis border
+                                         border-secondary-subtle">
+                                {{ 'log'|trans('access')|default('Log') }}
+                            </span>
+                        {% endif %}
+                    </td>
+
+                    <!-- Radio: Public Read -->
+                    <td class="text-center">
+                        <label class="form-check form-check-inline m-0 cursor-pointer">
+                            <input type="radio" class="form-check-input access-tier-radio"
+                                   name="level_{{ mod.name }}" value="public_read"
+                                   data-module="{{ mod.name }}"
+                                   {% if mod.access_level == 'public_read' %}checked{% endif %}>
+                        </label>
+                    </td>
+
+                    <!-- Radio: Public Edit -->
+                    <td class="text-center">
+                        {% if mod.is_crud %}
+                        <label class="form-check form-check-inline m-0 cursor-pointer">
+                            <input type="radio" class="form-check-input access-tier-radio"
+                                   name="level_{{ mod.name }}" value="public_edit"
+                                   data-module="{{ mod.name }}"
+                                   {% if mod.access_level == 'public_edit' %}checked{% endif %}>
+                        </label>
+                        {% else %}
+                        <span class="text-body-secondary small"
+                              title="{{ 'unavailable_for_module_type'|trans('access')
+                                  |default('Unavailable for this module type') }}">–</span>
+                        {% endif %}
+                    </td>
+
+                    <!-- Radio: Public Delete -->
+                    <td class="text-center">
+                        {% if mod.is_crud %}
+                        <label class="form-check form-check-inline m-0 cursor-pointer">
+                            <input type="radio" class="form-check-input access-tier-radio"
+                                   name="level_{{ mod.name }}" value="public_delete"
+                                   data-module="{{ mod.name }}"
+                                   {% if mod.access_level == 'public_delete' %}checked{% endif %}>
+                        </label>
+                        {% else %}
+                        <span class="text-body-secondary small"
+                              title="{{ 'unavailable_for_module_type'|trans('access')
+                                  |default('Unavailable for this module type') }}">–</span>
+                        {% endif %}
+                    </td>
+
+                    <!-- Radio: Private -->
+                    <td class="text-center">
+                        <label class="form-check form-check-inline m-0 cursor-pointer">
+                            <input type="radio" class="form-check-input access-tier-radio"
+                                   name="level_{{ mod.name }}" value="private"
+                                   data-module="{{ mod.name }}"
+                                   {% if mod.access_level == 'private' %}checked{% endif %}>
+                        </label>
+                    </td>
+
+                    <!-- Rules Action Cell -->
+                    <td class="text-center rules-cell" data-module="{{ mod.name }}">
+                        {% if mod.access_level == 'private' %}
+                            <button class="btn btn-sm btn-outline-primary btn-open-rules
+                                           d-inline-flex align-items-center gap-1"
+                                    data-module="{{ mod.name }}"
+                                    data-label="{{ mod_trans }}"
+                                    data-type="{{ mod.type }}">
+                                <i class="bi bi-sliders"></i>
+                                <span>{{ 'rules'|trans('access')|default('Rules') }}</span>
+                                <span class="badge bg-primary text-white ms-1 rounded-pill rules-badge">
+                                    {{ mod.rules_count }}
+                                </span>
+                            </button>
+                        {% else %}
+                            <span class="badge bg-secondary-subtle text-secondary-emphasis rules-placeholder">
+                                {{ 'public'|trans('access')|default('Public') }}
+                            </span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Centered Modal Dialog for Module Rules (Search, Filter, Pagination) -->
+<div class="modal fade" id="accessRulesModal" tabindex="-1"
+     aria-labelledby="rulesModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl">
+        <div class="modal-content shadow-lg border border-secondary-subtle">
+            <div class="modal-header bg-body-tertiary border-bottom border-secondary-subtle py-3 px-4">
+                <div>
+                    <h4 class="modal-title fw-bold text-body m-0 d-flex align-items-center gap-2"
+                        id="rulesModalTitle">
+                        <i class="bi bi-shield-lock-fill text-primary"></i>
+                        <span>
+                            {{ 'access_rules_for_module'|trans('access')|default('Access rules for module') }}
+                        </span>
+                    </h4>
+                    <div class="text-secondary small font-monospace mt-1" id="rulesModalSubtitle"></div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"
+                        aria-label="{{ 'close'|trans('access')|default('Close') }}"></button>
+            </div>
+            <div class="modal-body p-3" id="rulesModalContent">
+                {{ ui.skeleton_rows(
+                    5,
+                    4,
+                    'loading_module_rules'|trans('access')|default('Loading module rules...')
+                ) }}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script {{ csp_script_attr() }} src="{{ asset('/assets/access/access-rules-pagination.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/access/access-rules-modal.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/access/access-matrix.js') }}" defer></script>
+{% endblock %}

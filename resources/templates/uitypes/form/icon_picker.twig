@@ -1,0 +1,27 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/form/icon_picker.twig
+  @description UiType Form Template for Icon Picker with live preview and catalog selector.
+  @var FieldMetadata field              The active field metadata.
+  @var array         record             The active record payload.
+  @var bool          is_readonly_mode   Whether the field is in read-only mode.
+#}
+{% set current_icon = record[field.fieldKey]|default(field.defaultValue)|default('bi bi-box-seam') %}
+<div class="input-group input-group-sm engine-icon-picker-group">
+    <span class="input-group-text engine-icon-preview-addon"
+          id="addon-icon-{{ field.fieldKey|e('html_attr') }}">
+        <i class="{{ current_icon|e('html_attr') }} fs-5" aria-hidden="true"></i>
+    </span>
+    <select class="form-select form-select-sm engine-icon-select"
+            id="field-{{ field.fieldKey|e('html_attr') }}"
+            name="{{ field.fieldKey|e('html_attr') }}"
+            data-placeholder="{{ field.label|trans('field')|default('Select icon...')|e('html_attr') }}"
+            {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+            {% if is_readonly_mode %}disabled{% endif %}>
+        <option value="">-- {{ 'select'|trans('app')|default('Select icon...') }} --</option>
+        {% if current_icon %}
+            <option value="{{ current_icon|e('html_attr') }}" selected>{{ current_icon|e('html') }}</option>
+        {% endif %}
+    </select>
+</div>

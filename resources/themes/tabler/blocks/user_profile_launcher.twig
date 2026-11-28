@@ -1,0 +1,49 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/blocks/user_profile_launcher.twig
+  @description Overrideable User Profile & Avatar Launcher UI plugin template (`status` position).
+#}
+{% set profiles = current_user_profile() %}
+{% set default_name = app_profile|default('') == 'crm' ? 'User' : 'Administrator' %}
+{% set display_name = profiles.full_name|default(current_user_name(default_name)) %}
+{% set profile_aria = profile_label ~ ': ' ~ display_name %}
+{% set btn_cls = variant == 'avatar_pill'
+    ? 'btn-sm btn-ghost-secondary rounded-pill px-2 gap-2 d-inline-flex align-items-center'
+    : 'btn-icon p-0 border-0 bg-transparent rounded-circle' %}
+<span class="ammonly-status-group--account ammonly-plugin-user-profile d-inline-flex align-items-center gap-1">
+    <button type="button"
+            class="btn btn-sm btn-warning text-dark fw-bold rounded-pill px-2 py-0.5 d-none"
+            id="btn-bext-topbar-pending"
+            data-bs-toggle="modal"
+            data-bs-target="#modal-browser-extension-import"
+            title="{{ 'bext_open_import_modal'|trans('app')
+                |default('Review pending contacts from browser extension')|e('html_attr') }}"
+            aria-label="{{ 'bext_open_import_modal'|trans('app')
+                |default('Review pending contacts from browser extension')|e('html_attr') }}">
+        <i class="bi bi-puzzle-fill me-1" aria-hidden="true"></i>
+        <span id="bext-topbar-pending-count">0</span>
+    </button>
+    <button type="button"
+            class="btn {{ btn_cls }} topbar-profiles-btn"
+            id="btn-topbar-user-profiles"
+            data-bs-toggle="offcanvas"
+            data-bs-target="#offcanvas-user-profiles"
+            aria-controls="offcanvas-user-profiles"
+            title="{{ profile_aria|e('html_attr') }}"
+            aria-label="{{ profile_aria|e('html_attr') }}">
+        {% if profiles.avatar_url is defined and profiles.avatar_url is not empty %}
+        <img src="{{ profiles.avatar_url|e('html_attr') }}"
+             alt="{{ display_name|e('html_attr') }}"
+             class="avatar avatar-sm rounded-circle shadow-sm topbar-avatar-ring object-cover topbar-user-avatar">
+        {% else %}
+        <span class="avatar avatar-sm rounded-circle shadow-sm fw-bold topbar-avatar-ring
+                     topbar-user-avatar bg-primary-subtle text-primary-emphasis">
+            {{ profiles.initial|default(current_user_initial()) }}
+        </span>
+        {% endif %}
+        {% if variant == 'avatar_pill' %}
+        <span class="small fw-semibold text-body d-none d-md-inline text-truncate">{{ display_name }}</span>
+        {% endif %}
+    </button>
+</span>

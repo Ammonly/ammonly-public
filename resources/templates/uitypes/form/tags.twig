@@ -1,0 +1,81 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/form/tags.twig
+  @description User-extensible Tags UIType (6013) TomSelect input and badge display component.
+  @var FieldMetadata       field            Field metadata instance.
+  @var array               record           Current record data map.
+  @var bool                is_readonly_mode Whether the control is in read-only mode.
+  @var string              view_mode        Active view mode ('detail', 'edit', 'create').
+  @var ModuleMetadata|null module           Active module metadata.
+#}
+{% types {
+    field: 'object',
+    record?: 'iterable',
+    is_readonly_mode?: 'bool',
+    view_mode?: 'string',
+    module?: 'object|null'
+} %}
+{% set raw_tags = record[field.fieldKey]|default(field.defaultValue|default([])) %}
+{% if raw_tags is iterable %}
+    {% set raw_tag_items = raw_tags %}
+{% elseif raw_tags is not empty and raw_tags|slice(0, 1) == '[' %}
+    {% set raw_tag_items = raw_tags|json_decode|default([]) %}
+{% elseif raw_tags is not empty %}
+    {% set raw_tag_items = raw_tags|split(',') %}
+{% else %}
+    {% set raw_tag_items = [] %}
+{% endif %}
+
+{% set current_tags = raw_tag_items|map(i => (i ~ '')|trim)|filter(v => v != '')|unique %}
+
+{% set filter_opts = field.filterOptions|default({}) %}
+
+{% if view_mode is defined and view_mode == 'detail' %}
+    <div class="form-control form-control-sm d-flex flex-wrap gap-1 align-items-center py-1 js-tags-badge-container">
+        {% if current_tags is not empty %}
+            {% for tag_val in current_tags %}
+                {% set tag_label = filter_opts[tag_val]|default(tag_val) %}
+                <span class="badge bg-azure-lt text-azure border d-inline-flex align-items-center gap-1">
+                    <i class="bi bi-tag-fill small" aria-hidden="true"></i>
+                    <span>{{ tag_label|e('html') }}</span>
+                </span>
+            {% endfor %}
+        {% else %}
+            <span class="text-body-secondary engine-field-value-text">-</span>
+        {% endif %}
+    </div>
+{% else %}
+    {% set resolved_mod_id = field.moduleId|default(module is defined and module ? module.id : 0) %}
+    {% set known_tag_codes = filter_opts|keys|map(k => k ~ '')|values %}
+    {% set known_tag_labels = filter_opts|values|map(v => v ~ '') %}
+    <select class="form-select form-select-sm engine-tags-tomselect"
+            id="field-{{ field.fieldKey|e('html_attr') }}"
+            name="{{ field.fieldKey|e('html_attr') }}[]"
+            multiple
+            data-uitype="tags"
+            data-module-id="{{ resolved_mod_id|e('html_attr') }}"
+            data-field-key="{{ field.fieldKey|e('html_attr') }}"
+            data-placeholder="{{ field.placeholder
+                |default('Select or type a new tag and press Enter...'|trans('field'))|e('html_attr') }}"
+            {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+            {% if is_readonly_mode %}disabled{% endif %}>
+        {% for opt_val, opt_label in filter_opts %}
+            {% set opt_str = opt_val ~ '' %}
+            {% set lbl_str = opt_label ~ '' %}
+            {% set is_selected = (opt_str in current_tags) or (lbl_str in current_tags) %}
+            <option value="{{ lbl_str|e('html_attr') }}"
+                    data-code="{{ opt_str|e('html_attr') }}"
+                    {% if is_selected %}selected{% endif %}>
+                {{ lbl_str|e('html') }}
+            </option>
+        {% endfor %}
+        {% for tag_val in current_tags %}
+            {% if (tag_val not in known_tag_codes) and (tag_val not in known_tag_labels) %}
+                <option value="{{ tag_val|e('html_attr') }}" selected>
+                    {{ tag_val|e('html') }}
+                </option>
+            {% endif %}
+        {% endfor %}
+    </select>
+{% endif %}

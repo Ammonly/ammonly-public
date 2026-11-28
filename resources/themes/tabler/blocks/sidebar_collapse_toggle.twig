@@ -1,0 +1,21 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/blocks/sidebar_collapse_toggle.twig
+  @description Overrideable Sidebar Collapse/Expand Toggle UI plugin template (`sidebar-bottom` position).
+#}
+{% set btn_cls = variant == 'labeled'
+    ? 'btn-sm btn-ghost-secondary gap-1'
+    : 'btn-icon btn-ghost-secondary rounded-circle' %}
+<button class="btn {{ btn_cls }} ammonly-plugin-sidebar-collapse"
+        type="button"
+        id="btn-toggle-main-sidebar"
+        data-bs-toggle="tooltip"
+        data-bs-placement="right"
+        title="{{ label|e('html_attr') }}"
+        aria-label="{{ label|e('html_attr') }}">
+    <i class="bi bi-layout-sidebar-inset fs-3 text-body" aria-hidden="true"></i>
+    {% if variant == 'labeled' %}
+    <span class="small fw-medium">{{ label }}</span>
+    {% endif %}
+</button>

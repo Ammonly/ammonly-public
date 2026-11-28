@@ -1,0 +1,91 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * Ammonly Maps Engine - Address Autocomplete Stylesheet
+ *
+ * @package App\Modules\Map
+ */
+
+.ammonly-autocomplete-wrapper {
+    position: relative;
+    width: 100%;
+}
+
+.ammonly-autocomplete-dropdown {
+    position: absolute;
+    top: calc(100% + 2px);
+    left: 0;
+    right: 0;
+    z-index: 1050;
+    max-height: 280px;
+    overflow-y: auto;
+    background-color: var(--tblr-bg-surface, #ffffff);
+    border: 1px solid var(--tblr-border-color, #e6e7e9);
+    border-radius: var(--tblr-border-radius, 6px);
+    box-shadow: 0 8px 16px rgba(0, 0, 0, 0.12);
+    padding: 0.25rem 0;
+    margin: 0;
+    list-style: none;
+}
+
+.ammonly-autocomplete-item {
+    padding: 0.5rem 0.75rem;
+    font-size: 0.8125rem;
+    cursor: pointer;
+    transition: background-color 0.12s ease;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+}
+
+.ammonly-autocomplete-item:hover,
+.ammonly-autocomplete-item--active {
+    background-color: var(--tblr-bg-surface-secondary, #f8fafc);
+}
+
+.ammonly-autocomplete-item__title {
+    font-weight: 600;
+    color: var(--tblr-body-color, #1e293b);
+}
+
+.ammonly-autocomplete-item__desc {
+    font-size: 0.75rem;
+    color: var(--tblr-secondary, #64748b);
+}
+
+.ammonly-geo-badge-success {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.725rem;
+    padding: 0.2rem 0.5rem;
+    border-radius: 4px;
+    background-color: #dcfce7;
+    color: #14532d;
+    font-weight: 600;
+    transition: opacity 0.3s ease;
+}
+
+[data-bs-theme="dark"] .ammonly-geo-badge-success {
+    background-color: #064e3b;
+    color: #a7f3d0;
+}
+
+[data-bs-theme="dark"] .ammonly-autocomplete-dropdown {
+    background-color: #1e293b;
+    border-color: #334155;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+}
+
+[data-bs-theme="dark"] .ammonly-autocomplete-item:hover,
+[data-bs-theme="dark"] .ammonly-autocomplete-item--active {
+    background-color: #2c3b59;
+}
+
+[data-bs-theme="dark"] .ammonly-autocomplete-item__title {
+    color: #f8fafc;
+}
+
+[data-bs-theme="dark"] .ammonly-autocomplete-item__desc {
+    color: #94a3b8;
+}

@@ -1,0 +1,50 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+$invoicesIcon = 'bi bi-receipt-cutoff';
+
+return [
+    'id' => 70,
+    'name' => 'invoices',
+    'label' => 'Invoices',
+    'type' => 'crud',
+    'version' => '1.0.0',
+    'table_name' => 'c_mod_invoices_records',
+    'table_alias' => 'inv',
+    'route_url' => '/invoices',
+    'api_endpoint' => '/htmx/engine/invoices/list',
+    'icon_class' => $invoicesIcon,
+    'description' => 'Sales e-invoices (FA(3)), named consumer invoices, advances, corrections, and visualizations',
+    'tier_id' => 3,
+    'tier' => 'crm',
+    'allowed_profiles' => ['crm'],
+    'has_inventory' => 1,
+    'prefix' => [
+        'code' => 'INV',
+        'field_key' => 'invoice_number',
+        'pattern' => '{PREFIX}/{picklist:buyer_entity_type}/{NUMBER}',
+        'leading_zeros' => 5,
+    ],
+    'menu' => [
+        'parent' => 'group_sales',
+        'parent_label' => 'Sales',
+        'parent_icon' => 'bi bi-briefcase',
+        'sort_order' => 55,
+        'label' => 'Invoices',
+        'icon' => $invoicesIcon,
+    ],
+    'dependencies' => ['companies', 'contacts', 'orders'],
+    'permissions' => [
+        'access' => 'Access sales invoices module',
+        'create' => 'Create new draft invoice',
+        'edit' => 'Edit draft or unapproved invoice',
+        'delete' => 'Cancel or archive draft invoice',
+    ],
+    'settings' => [],
+    'cron' => [],
+];

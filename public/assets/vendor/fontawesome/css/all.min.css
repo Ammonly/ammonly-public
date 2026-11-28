@@ -1,0 +1,40 @@
+/*! Font Awesome Free 6.7.2 Local Offline Compatibility Stylesheet | License: CC-BY-4.0 AND MIT */
+@font-face{font-family:"AmmonlyFaCompat";src:url("../../bootstrap-icons/fonts/bootstrap-icons.woff2") format("woff2"),url("../../bootstrap-icons/fonts/bootstrap-icons.woff") format("woff");font-display:swap;font-weight:400;font-style:normal}
+.fa,.fas,.far,.fab,.fa-solid,.fa-regular,.fa-brands,[class^="icon-"],[class*=" icon-"]{font-family:"AmmonlyFaCompat",sans-serif;font-style:normal;font-weight:400;font-variant:normal;text-transform:none;line-height:1;display:inline-block;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+.fa-fw{text-align:center;width:1.25em}
+.fa-lg{font-size:1.25em;line-height:.05em;vertical-align:-.075em}
+.fa-2x{font-size:2em}.fa-3x{font-size:3em}
+.fa-bars::before,.icon-menu::before{content:"\f479"}
+.fa-magnifying-glass::before,.fa-search::before,.icon-search::before{content:"\f52a"}
+.fa-user::before,.icon-user::before{content:"\f4e1"}
+.fa-lock::before,.icon-lock::before{content:"\f47b"}
+.fa-envelope::before,.icon-envelope::before,.icon-mail::before{content:"\f32f"}
+.fa-house::before,.fa-home::before,.icon-home::before{content:"\f425"}
+.fa-gear::before,.fa-cog::before,.icon-cog::before,.icon-options::before{content:"\f3e5"}
+.fa-bell::before,.icon-bell::before{content:"\f18a"}
+.fa-calendar::before,.fa-calendar-days::before,.icon-calendar::before{content:"\f1e8"}
+.fa-clock::before,.icon-clock::before{content:"\f293"}
+.fa-chevron-down::before,.fa-angle-down::before,.icon-chevron-down::before{content:"\f282"}
+.fa-chevron-up::before,.fa-angle-up::before,.icon-chevron-up::before{content:"\f286"}
+.fa-chevron-right::before,.fa-angle-right::before,.icon-chevron-right::before{content:"\f285"}
+.fa-chevron-left::before,.fa-angle-left::before,.icon-chevron-left::before{content:"\f284"}
+.fa-arrow-up::before,.icon-arrow-up::before{content:"\f148"}
+.fa-arrow-down::before,.icon-arrow-down::before{content:"\f128"}
+.fa-arrow-right::before,.icon-arrow-right::before{content:"\f138"}
+.fa-arrow-left::before,.icon-arrow-left::before{content:"\f12f"}
+.fa-check::before,.fa-circle-check::before,.icon-checkmark::before,.icon-publish::before{content:"\f26e"}
+.fa-xmark::before,.fa-times::before,.icon-times::before,.icon-unpublish::before{content:"\f62a"}
+.fa-plus::before,.icon-plus::before{content:"\f4fe"}
+.fa-minus::before,.icon-minus::before{content:"\f2ea"}
+.fa-trash::before,.fa-trash-can::before,.icon-trash::before{content:"\f5de"}
+.fa-pen::before,.fa-pencil::before,.fa-edit::before,.icon-edit::before{content:"\f4cb"}
+.fa-eye::before,.icon-eye::before{content:"\f341"}
+.fa-globe::before,.fa-language::before,.icon-globe::before{content:"\f3ee"}
+.fa-sun::before{content:"\f5a2"}.fa-moon::before{content:"\f497"}
+.fa-universal-access::before{content:"\f601"}
+.fa-right-from-bracket::before,.fa-sign-out-alt::before,.icon-out::before{content:"\f1c3"}
+.fa-tag::before,.fa-tags::before,.icon-tag::before{content:"\f5b0"}
+.fa-folder::before,.fa-folder-open::before,.icon-folder::before{content:"\f3d7"}
+.fa-circle-info::before,.fa-info-circle::before,.icon-info-circle::before{content:"\f431"}
+.fa-triangle-exclamation::before,.fa-exclamation-triangle::before,.icon-warning::before{content:"\f33b"}
+.fa-cart-shopping::before,.fa-shopping-cart::before,.icon-cart::before{content:"\f242"}

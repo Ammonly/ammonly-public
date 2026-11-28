@@ -1,0 +1,96 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/gantt_board.twig
+  @description Global Gantt chart view for module list page (projects).
+  @var ModuleMetadata module Current module metadata.
+#}
+<article id="view-gantt-container-{{ module.name|e('html_attr') }}"
+         class="card shadow-sm border border-secondary-subtle engine-view-gantt-card mb-3 {{
+             module.defaultView != 'gantt' ? 'd-none' : '' }}"
+         aria-label="{{ 'gantt_view'|trans('app')|default('View wykresu Gantt') }}">
+
+    {# Gantt List Toolbar #}
+    <div class="card-header bg-body-tertiary py-2 px-3 border-bottom
+                d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle px-2 py-1">
+                <i class="bi bi-bar-chart-steps me-1" aria-hidden="true"></i>
+                {{ 'global_gantt'|trans('project')|default('Harmonogram all projects') }}
+            </span>
+
+            {# Scale Selector #}
+            <div class="btn-group btn-group-sm" aria-label="Skala czasu Gantt">
+                <button type="button"
+                        class="btn btn-outline-secondary active btn-gantt-scale"
+                        data-scale="Day">
+                    {{ 'scale_days'|trans('gantt')|default('Dni') }}
+                </button>
+                <button type="button"
+                        class="btn btn-outline-secondary btn-gantt-scale"
+                        data-scale="Week">
+                    {{ 'scale_weeks'|trans('gantt')|default('Weeks') }}
+                </button>
+                <button type="button"
+                        class="btn btn-outline-secondary btn-gantt-scale"
+                        data-scale="Month">
+                    {{ 'scale_months'|trans('gantt')|default('Months') }}
+                </button>
+            </div>
+
+            {# Tree Collapse/Expand #}
+            <div class="btn-group btn-group-sm" aria-label="Zwijanie drzewa">
+                <button type="button"
+                        class="btn btn-outline-secondary btn-gantt-expand-all"
+                        title="{{ 'expand_all'|trans('gantt')|default('Expand everything') }}">
+                    <i class="bi bi-arrows-expand" aria-hidden="true"></i>
+                </button>
+                <button type="button"
+                        class="btn btn-outline-secondary btn-gantt-collapse-all"
+                        title="{{ 'collapse_all'|trans('gantt')|default('Collapse everything') }}">
+                    <i class="bi bi-arrows-collapse" aria-hidden="true"></i>
+                </button>
+            </div>
+        </div>
+
+        {# Right Tools #}
+        <div class="d-flex align-items-center gap-2">
+            <button type="button"
+                    class="btn btn-sm btn-icon btn-ghost-secondary btn-gantt-fullscreen"
+                    title="{{ 'fullscreen'|trans('action')|default('Full Screen') }}"
+                    aria-label="{{ 'fullscreen'|trans('action')|default('Full Screen') }}">
+                <i class="bi bi-fullscreen" aria-hidden="true"></i>
+            </button>
+            <button type="button"
+                    class="btn btn-sm btn-icon btn-ghost-secondary btn-gantt-popout"
+                    title="{{ 'open_in_new_window'|trans('action')|default('Open w nowym oknie') }}"
+                    aria-label="{{ 'open_in_new_window'|trans('action')|default('Open w nowym oknie') }}">
+                <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+            </button>
+            <button type="button"
+                    class="btn btn-sm btn-icon btn-ghost-secondary btn-gantt-refresh"
+                    id="btn-refresh-global-gantt-{{ module.name|e('html_attr') }}"
+                    data-module="{{ module.name|e('html_attr') }}"
+                    title="{{ 'refresh'|trans('action')|default('Refresh chart') }}"
+                    aria-label="{{ 'refresh'|trans('action')|default('Refresh chart') }}">
+                <i class="bi bi-arrow-clockwise fs-5" aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+
+    {# Gantt Canvas Workspace #}
+    <div class="card-body p-0 position-relative engine-gantt-viewport">
+        <div class="gantt-loading-overlay d-none" id="global-gantt-loader-{{ module.name|e('html_attr') }}">
+            <output class="spinner-border text-primary" aria-live="polite">
+                <span class="visually-hidden">Wczytywanie wykresu projects...</span>
+            </output>
+        </div>
+
+        <div id="global-gantt-workspace-{{ module.name|e('html_attr') }}"
+             class="ammonly-gantt-workspace w-100"
+             data-api-endpoint="/api/v1/projects/gantt"
+             data-record-type="global"
+             data-module="{{ module.name|e('html_attr') }}">
+        </div>
+    </div>
+</article>

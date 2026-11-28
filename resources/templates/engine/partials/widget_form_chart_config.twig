@@ -1,0 +1,261 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/widget_form_chart_config.twig
+  @description Analytical chart configuration options for grid widget builder.
+#}
+{# 3A. Chart configuration section #}
+<div id="widget-section-chart-config">
+    <div class="row g-2 mb-3">
+        <div class="col-12 col-md-4">
+            <label for="widget-select-chart-type" class="form-label fw-semibold small">
+                {{ 'chart_type'|trans('app')|default('Chart type') }}
+            </label>
+            <select class="form-select form-select-sm"
+                    id="widget-select-chart-type"
+                    name="chart_type">
+                <option value="bar">
+                    {{ 'bar_vertical'|trans('app')|default('Vertical bar') }}
+                </option>
+                <option value="grouped_bar">
+                    {{ 'bar_grouped'|trans('app')|default('Grouped bar') }}
+                </option>
+                <option value="stacked_bar">
+                    {{ 'bar_stacked'|trans('app')|default('Stacked bar') }}
+                </option>
+                <option value="horizontal_bar">
+                    {{ 'bar_horizontal'|trans('app')|default('Horizontal bar') }}
+                </option>
+                <option value="line">
+                    {{ 'line_chart'|trans('app')|default('Line') }}
+                </option>
+                <option value="area">
+                    {{ 'area_chart'|trans('app')|default('Area') }}
+                </option>
+                <option value="doughnut">
+                    {{ 'doughnut_chart'|trans('app')|default('Doughnut') }}
+                </option>
+                <option value="pie">
+                    {{ 'pie_chart'|trans('app')|default('Pie') }}
+                </option>
+                <option value="polar_area">
+                    {{ 'polar_chart'|trans('app')|default('Polar (Radar/Polar)') }}
+                </option>
+            </select>
+        </div>
+
+        <div class="col-12 col-md-4">
+            <label for="widget-select-group-field" class="form-label fw-semibold small required">
+                {{ 'group_by_field'|trans('app')|default('Group by field (X-Axis)') }}
+            </label>
+            <select class="form-select form-select-sm"
+                    id="widget-select-group-field"
+                    name="group_by_field">
+            </select>
+        </div>
+
+        <div class="col-12 col-md-4" id="widget-palette-col">
+            <label for="widget-select-palette" class="form-label fw-semibold small">
+                {{ 'color_palette'|trans('app')|default('Color scheme') }}
+            </label>
+            <select class="form-select form-select-sm"
+                    id="widget-select-palette"
+                    name="palette">
+                <option value="default">Tabler Ocean Blue</option>
+                <option value="emerald">Emerald Nature Green</option>
+                <option value="neon">Neon Vivid Purple</option>
+                <option value="sunset">Sunset Amber Warm</option>
+                <option value="monochrome">Monochrome Slate</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="row g-2 mb-3">
+        <div class="col-12 col-md-4 d-none" id="widget-group-date-interval-col">
+            <label for="widget-select-date-interval" class="form-label fw-semibold small">
+                {{ 'date_interval'|trans('app')|default('Date aggregation interval') }}
+            </label>
+            <select class="form-select form-select-sm"
+                    id="widget-select-date-interval"
+                    name="date_interval">
+                <option value="month" selected>{{ 'Month'|trans }}</option>
+                <option value="quarter">{{ 'Quarter'|trans }}</option>
+                <option value="year">{{ 'year_interval'|trans('app')|default('Year') }}</option>
+                <option value="week">{{ 'Week'|trans }}</option>
+                <option value="day">{{ 'Day'|trans }}</option>
+                <option value="day_of_week">{{ 'day_of_week'|trans('app')|default('Day of week (Mon-Sun)') }}</option>
+                <option value="hour">{{ 'hour_of_day'|trans('app')|default('Hour of day (00:00-23:00)') }}</option>
+            </select>
+        </div>
+
+        <div class="col-12 d-none" id="widget-picklist-values-wrapper">
+            <label class="form-label fw-semibold small mb-1">
+                {{ 'filter_picklist_values'|trans('app')
+                    |default('Filter selected picklist values (Optional)') }}
+            </label>
+            <div class="d-flex flex-wrap gap-2 p-2 border rounded bg-body-tertiary"
+                 id="widget-picklist-values-container">
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-2 mb-3">
+        <div class="col-12 col-md-4">
+            <label for="widget-select-metric-type" class="form-label fw-semibold small">
+                {{ 'metric_type'|trans('app')|default('Aggregation metric') }}
+            </label>
+            <select class="form-select form-select-sm"
+                    id="widget-select-metric-type"
+                    name="metric_type">
+                <option value="count">
+                    {{ 'count_records'|trans('app')|default('Record count (COUNT)') }}
+                </option>
+                <option value="count_distinct">
+                    {{ 'count_distinct'|trans('app')|default('Unique values (COUNT DISTINCT)') }}
+                </option>
+                <option value="sum">
+                    {{ 'sum_values'|trans('app')|default('Sum of values (SUM)') }}
+                </option>
+                <option value="avg">
+                    {{ 'avg_values'|trans('app')|default('Average (AVG)') }}
+                </option>
+                <option value="min">
+                    {{ 'min_value'|trans('app')|default('Minimum (MIN)') }}
+                </option>
+                <option value="max">
+                    {{ 'max_value'|trans('app')|default('Maximum (MAX)') }}
+                </option>
+            </select>
+        </div>
+
+        <div class="col-12 col-md-8 d-none" id="widget-metric-field-col">
+            <label for="widget-select-metric-field"
+                   class="form-label fw-semibold small required"
+                   id="widget-metric-field-label">
+                {{ 'metric_field'|trans('app')|default('Numeric / currency value field') }}
+            </label>
+            <select class="form-select form-select-sm"
+                    id="widget-select-metric-field"
+                    name="metric_field">
+            </select>
+        </div>
+    </div>
+
+    <div class="row g-2 mb-3 d-none" id="widget-kpi-extra-row">
+        <div class="col-12 col-md-5">
+            <label for="widget-input-kpi-unit" class="form-label fw-semibold small">
+                {{ 'kpi_unit_suffix'|trans('app')|default('Value unit / suffix (optional)') }}
+            </label>
+            <input type="text"
+                   class="form-control form-control-sm"
+                   id="widget-input-kpi-unit"
+                   name="unit"
+                   maxlength="16"
+                   placeholder="e.g. s, ms, %, PLN">
+        </div>
+        <div class="col-12 col-md-7 d-flex align-items-end pb-1">
+            <label class="form-check m-0">
+                <input type="checkbox"
+                       class="form-check-input"
+                       id="widget-check-kpi-invert-delta"
+                       name="invert_delta"
+                       value="1">
+                <span class="form-check-label small">
+                    {{ 'kpi_invert_delta'|trans('app')
+                        |default('Treat increase as negative (e.g. errors, failed logins)') }}
+                </span>
+            </label>
+        </div>
+    </div>
+
+    {# Series comparison card (Hidden for pie and doughnut charts) #}
+    <div class="card mb-3 border-secondary-subtle" id="widget-chart-series-comparison-card">
+        <div class="card-header py-1.5 px-3 bg-body-tertiary">
+            <label class="form-label fw-semibold small m-0">
+                {{ 'series_comparison'|trans('app')
+                    |default('Series comparison and second dimension (Cross-Tabulation)') }}
+            </label>
+        </div>
+        <div class="card-body p-2.5">
+            <div class="row g-2 mb-2">
+                <div class="col-12 col-md-4">
+                    <label for="widget-select-comparison-mode" class="form-label small mb-1">
+                        {{ 'comparison_mode'|trans('app')|default('Comparison mode') }}
+                    </label>
+                    <select class="form-select form-select-sm"
+                            id="widget-select-comparison-mode"
+                            name="comparison_mode">
+                        <option value="none" selected>
+                            {{ 'single_series'|trans('app')|default('None (Single series)') }}
+                        </option>
+                        <option value="sub_group">
+                            {{ 'second_field'|trans('app')
+                                |default('Second field (e.g. Stage x Owner)') }}
+                        </option>
+                        <option value="multi_filter">
+                            {{ 'multi_filter_mode'|trans('app')
+                                |default('Compare multiple module filters') }}
+                        </option>
+                    </select>
+                </div>
+                <div class="col-12 col-md-4 d-none" id="widget-split-field-col">
+                    <label for="widget-select-split-field" class="form-label small mb-1">
+                        {{ 'split_by_field'|trans('app')
+                            |default('Second split field (Series / Bars)') }}
+                    </label>
+                    <select class="form-select form-select-sm"
+                            id="widget-select-split-field"
+                            name="split_by_field">
+                    </select>
+                </div>
+                <div class="col-12 col-md-4 d-none" id="widget-split-layout-col">
+                    <label for="widget-select-split-layout" class="form-label small mb-1">
+                        {{ 'bars_layout'|trans('app')|default('Bar layout') }}
+                    </label>
+                    <select class="form-select form-select-sm"
+                            id="widget-select-split-layout"
+                            name="split_layout">
+                        <option value="stacked" selected>
+                            {{ 'stacked_bars'|trans('app')
+                                |default('Stacked bar') }}
+                        </option>
+                        <option value="grouped">
+                            {{ 'side_by_side_bars'|trans('app')
+                                |default('Side by side (Grouped)') }}
+                        </option>
+                    </select>
+                </div>
+            </div>
+            <div class="row g-2 d-none" id="widget-split-date-interval-row">
+                <div class="col-12 col-md-4">
+                    <label for="widget-select-split-date-interval"
+                           class="form-label small mb-1">
+                        {{ 'split_date_interval'|trans('app')
+                            |default('Second date field interval') }}
+                    </label>
+                    <select class="form-select form-select-sm"
+                            id="widget-select-split-date-interval"
+                            name="split_date_interval">
+                        <option value="month" selected>{{ 'Month'|trans }}</option>
+                        <option value="quarter">{{ 'Quarter'|trans }}</option>
+                        <option value="year">{{ 'year_interval'|trans('app')|default('Year') }}</option>
+                        <option value="week">{{ 'Week'|trans }}</option>
+                        <option value="day">{{ 'Day'|trans }}</option>
+                    </select>
+                </div>
+            </div>
+            <div class="d-none mt-2" id="widget-multi-filter-container">
+                <div class="text-secondary small mb-2">
+                    {{ 'combine_filters_desc'|trans('app')|default(
+                        'Select filters to compare on a single chart. Each filter will create a separate bar series.'
+                    ) }}
+                </div>
+                <div class="d-flex flex-wrap gap-2" id="widget-combine-filters-container">
+                    <span class="text-body-secondary small">
+                        {{ 'select_module_first'|trans('app')|default('Select a module first.') }}
+                    </span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,306 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file engine-forms-widgets-docking.css
+ * @description Priority slider widget, docking controls, and responsive styling.
+ * @module EngineStyles/Forms
+ */
+
+.engine-cal-status-control .engine-cal-badge-pill,
+.engine-cal-status-control #cal-field-status-badge {
+    font-size: 0.75rem;
+    line-height: 1.2;
+    padding: 0.25rem 0.6rem;
+    font-weight: 500;
+    white-space: nowrap;
+    width: auto;
+    min-width: fit-content;
+    max-width: 100%;
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
+}
+
+/* Polymorphic Relation Addon & Module Selector Font Size Alignment */
+.engine-poly-dropdown-wrapper {
+    padding: 0;
+}
+
+.engine-poly-module-btn {
+    font-size: 0.78125rem;
+    font-weight: 500;
+    color: var(--tblr-secondary-color, #64748b);
+    line-height: 1.2;
+    text-decoration: none;
+    box-shadow: none;
+    padding: 0.2rem 0.5rem;
+    height: 28px;
+    min-height: 28px;
+}
+
+.engine-poly-module-btn:hover,
+.engine-poly-module-btn:focus {
+    color: var(--tblr-body-color, #1e293b);
+    background-color: transparent;
+}
+
+.engine-poly-btn-text {
+    font-size: 0.78125rem;
+    font-weight: 500;
+    color: inherit;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* -------------------------------------------------------------------------
+ * Priority Stepped Slider Widget
+ * ------------------------------------------------------------------------- */
+.engine-priority-slider-widget {
+    min-height: 48px;
+    background-color: var(--tblr-bg-surface-secondary, rgba(248, 249, 250, 0.75));
+    border-radius: var(--tblr-border-radius, 4px);
+}
+
+.engine-priority-steps {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    gap: 2px;
+}
+
+.engine-priority-step-btn {
+    flex: 1 1 0;
+    text-align: center;
+    cursor: pointer;
+    font-size: 0.75rem;
+    padding: 1px 2px;
+    border-radius: 4px;
+    transition: color 0.15s ease, background-color 0.15s ease;
+    white-space: nowrap;
+}
+
+.engine-priority-step-btn:hover:not(:disabled) {
+    background-color: rgba(0, 0, 0, 0.05);
+}
+
+[data-bs-theme="dark"] .engine-priority-step-btn:hover:not(:disabled) {
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.engine-priority-step-btn.active {
+    font-weight: 600;
+}
+
+.engine-priority-range-wrapper {
+    position: relative;
+    width: 100%;
+    padding: 0 4px;
+}
+
+.engine-priority-range {
+    cursor: pointer;
+    height: 1.25rem;
+    margin: 0;
+}
+
+.engine-priority-range[data-level="0"] {
+    accent-color: #6c757d;
+}
+
+.engine-priority-range[data-level="1"] {
+    accent-color: #206bc4;
+}
+
+.engine-priority-range[data-level="2"] {
+    accent-color: #f59f00;
+}
+
+.engine-priority-range[data-level="3"] {
+    accent-color: #d63939;
+}
+
+/* ==========================================================================
+   Google-Style Quick Create & Form Presentation Docking
+   ========================================================================== */
+
+.engine-hero-title-group {
+    position: relative;
+}
+
+.engine-hero-title-input {
+    font-size: 1.375rem;
+    font-weight: 600;
+    border: none;
+    border-bottom: 2px solid var(--tblr-primary, #206bc4);
+    border-radius: 0;
+    padding: 0.25rem 0.15rem;
+    background: transparent;
+    transition: border-color 0.15s ease-in-out;
+}
+
+.engine-hero-title-input:focus {
+    outline: 2px solid transparent;
+    box-shadow: none;
+    border-bottom-color: var(--tblr-primary-hover, #1a569d);
+}
+
+.engine-hero-title-input.is-invalid {
+    border-bottom: 2px solid var(--tblr-danger, #d63939);
+}
+
+.engine-hero-title-input.is-invalid:focus {
+    border-bottom-color: var(--tblr-danger, #d63939);
+    box-shadow: 0 2px 0 0 var(--tblr-danger, #d63939);
+}
+
+.engine-hero-title-group .invalid-feedback,
+.engine-hero-title-group .is-invalid ~ .invalid-feedback {
+    display: block;
+    margin-top: 0.35rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--tblr-danger, #d63939);
+}
+
+[data-bs-theme="dark"] .engine-hero-title-input {
+    color: #f8fafc;
+    border-bottom-color: var(--tblr-primary, #206bc4);
+}
+
+[data-bs-theme="dark"] .engine-hero-title-input.is-invalid {
+    border-bottom-color: var(--tblr-danger, #d63939);
+}
+
+.btn-dock-to-sidebar,
+.btn-undock-to-modal {
+    transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+.btn-dock-to-sidebar:hover,
+.btn-undock-to-modal:hover {
+    transform: scale(1.05);
+}
+
+.engine-full-fields-wrapper {
+    transition: opacity 0.2s ease, max-height 0.3s ease;
+}
+
+/* Layout Presentation Mode Switcher (Center Modal / Right Modal / Docked 4/12) */
+.engine-footer-modes-wrapper {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.engine-footer-divider {
+    height: 18px;
+    width: 1px;
+    margin: 0 4px;
+    background-color: var(--tblr-border-color, rgba(0, 0, 0, 0.2));
+}
+
+[data-bs-theme="dark"] .engine-footer-divider {
+    background-color: rgba(255, 255, 255, 0.2);
+}
+
+.engine-layout-mode-group {
+    background-color: var(--tblr-bg-surface-secondary, rgba(0, 0, 0, 0.04));
+    border: 1px solid var(--tblr-border-color, rgba(0, 0, 0, 0.12));
+    border-radius: var(--tblr-border-radius, 6px);
+    padding: 2px;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+}
+
+[data-bs-theme="dark"] .engine-layout-mode-group {
+    background-color: rgba(255, 255, 255, 0.05);
+    border-color: rgba(255, 255, 255, 0.1);
+}
+
+.engine-layout-mode-group .js-btn-layout-mode {
+    border: none;
+    border-radius: calc(var(--tblr-border-radius, 6px) - 2px);
+    padding: 3px 7px;
+    font-size: 0.85rem;
+    color: var(--tblr-secondary, #6c757d);
+    background: transparent;
+    line-height: 1;
+    transition: all 0.15s ease-in-out;
+}
+
+.engine-layout-mode-group .js-btn-layout-mode:hover:not(:disabled):not(.active) {
+    color: var(--tblr-body-color, #1e293b);
+    background-color: rgba(0, 0, 0, 0.06);
+}
+
+[data-bs-theme="dark"] .engine-layout-mode-group .js-btn-layout-mode:hover:not(:disabled):not(.active) {
+    color: #f8fafc;
+    background-color: #334155;
+}
+
+.engine-layout-mode-group .js-btn-layout-mode.active,
+.engine-layout-mode-group .js-btn-layout-mode:disabled {
+    color: var(--tblr-primary, #206bc4);
+    background-color: var(--tblr-bg-surface, #ffffff);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    cursor: default;
+    pointer-events: none;
+    opacity: 1;
+}
+
+[data-bs-theme="dark"] .engine-layout-mode-group .js-btn-layout-mode.active,
+[data-bs-theme="dark"] .engine-layout-mode-group .js-btn-layout-mode:disabled {
+    color: #ffffff;
+    background-color: #1e293b;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
+/* Right-Side Drawer Modal (Mode 2: Side Modal) */
+.modal.fade .modal-dialog.modal-dialog-side-end {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    margin: 0;
+    width: 600px;
+    max-width: min(600px, 100vw);
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100vh;
+    max-height: 100dvh;
+    transform: translateX(100%);
+    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+                max-width 0.35s cubic-bezier(0.16, 1, 0.3, 1),
+                width 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.modal.show .modal-dialog.modal-dialog-side-end {
+    transform: translateX(0);
+}
+
+.modal-dialog.modal-dialog-side-end.modal-dialog-spotlight {
+    width: 775px;
+    max-width: min(775px, 100vw);
+}
+
+.modal-dialog.modal-dialog-side-end .modal-content {
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100vh;
+    max-height: 100dvh;
+    border-radius: 0;
+    border-right: none;
+    border-top: none;
+    border-bottom: none;
+    box-shadow: -8px 0 28px rgba(0, 0, 0, 0.18);
+}
+
+.modal-dialog.modal-dialog-side-end .modal-body {
+    max-height: calc(100vh - 110px);
+    max-height: calc(100dvh - 110px);
+    overflow-y: auto;
+}
+

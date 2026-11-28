@@ -1,0 +1,139 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/layouts/_keyboard_shortcuts_modal.twig
+  @description Accessible modal dialog displaying dynamic keyboard shortcuts cheat sheet and customizer.
+#}
+<div class="modal fade"
+     id="modal-keyboard-shortcuts"
+     tabindex="-1"
+     aria-labelledby="modalKeyboardShortcutsTitle"
+     aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg">
+            {# Modal Header #}
+            <div class="modal-header border-bottom py-3">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="avatar avatar-sm bg-primary-subtle text-primary-emphasis rounded-circle"
+                                 aria-hidden="true">
+                        <i class="bi bi-keyboard fs-4"></i>
+                    </span>
+                        <div>
+                            <div class="d-flex align-items-center gap-2">
+                                <h5 class="modal-title fw-bold mb-0" id="modalKeyboardShortcutsTitle">
+                                    {{ 'modal_title'|trans('shortcuts')|default('Keyboard Shortcuts') }}
+                                </h5>
+                                <span class="badge bg-primary-lt text-primary small">
+                                    <kbd class="px-1 py-0 fs-6">?</kbd>
+                                </span>
+                            </div>
+                            <small class="text-secondary fs-6">
+                                {{ 'modal_desc'|trans('shortcuts')
+                                   |default('Overview of active keyboard shortcuts with customization and '
+                                       ~ 'conflict detection.') }}
+                            </small>
+                        </div>
+                    </div>
+                    <button type="button"
+                            class="btn-close"
+                            data-bs-dismiss="modal"
+                            aria-label="{{ 'Close'|trans('app')|default('Close') }}"></button>
+                </div>
+
+                {# Modal Body #}
+                <div class="modal-body p-3">
+                    {# Filter and WCAG Single Key Toggle Bar #}
+                    <div class="row g-2 align-items-center mb-3">
+                        <div class="col-sm-7">
+                            <div class="input-icon">
+                                <span class="input-icon-addon">
+                                    <i class="bi bi-search text-secondary" aria-hidden="true"></i>
+                                </span>
+                                <input type="search"
+                                       id="shortcuts-search-filter"
+                                       class="form-control form-control-sm"
+                                       placeholder="{{ 'search_placeholder'|trans('shortcuts')
+                                                    |default('Filter actions or shortcuts...') }}"
+                                       aria-label="{{ 'search_placeholder'|trans('shortcuts')
+                                                   |default('Filter actions or shortcuts...') }}">
+                            </div>
+                        </div>
+                        <div class="col-sm-5 d-flex justify-content-sm-end">
+                            <div class="form-check form-switch m-0 d-flex align-items-center gap-2">
+                                <input class="form-check-input"
+                                       type="checkbox"
+                                       role="switch"
+                                       id="shortcuts-toggle-single-key"
+                                       checked>
+                                <label class="form-check-label small text-secondary" for="shortcuts-toggle-single-key">
+                                    {{ 'toggle_single_key'|trans('shortcuts')|default('Single-key shortcuts') }}
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    {# Shortcuts Table Container #}
+                    <div class="table-responsive border rounded bg-surface">
+                        <table class="table table-vcenter card-table table-hover mb-0"
+                               id="shortcuts-table"
+                               aria-label="{{ 'modal_title'|trans('shortcuts')|default('Keyboard Shortcuts') }}">
+                            <thead>
+                                <tr class="bg-surface-secondary text-secondary small">
+                                    <th scope="col" class="w-75">
+                                        {{ 'col_action'|trans('shortcuts')|default('Action & Description') }}
+                                    </th>
+                                    <th scope="col" class="w-25 text-end text-nowrap">
+                                        {{ 'col_shortcut'|trans('shortcuts')|default('Keyboard Shortcut') }}
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody id="shortcuts-table-tbody">
+                                {# Rendered dynamically by AmmonlyKeyboardModalUI #}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    {# Helpful Hints for User Customization & Collision Prevention #}
+                    <div class="mt-3 p-2 rounded bg-surface-secondary border border-secondary-subtle
+                                small text-secondary">
+                        <div class="d-flex align-items-start gap-2">
+                            <i class="bi bi-info-circle text-primary fs-5 mt-1" aria-hidden="true"></i>
+                            <div>
+                                <strong>
+                                    {{ 'hint_title'|trans('shortcuts')|default('Tips & Collision Protection:') }}
+                                </strong>
+                                <ul class="mb-0 ps-3 mt-1">
+                                    <li>
+                                        {{ 'hint_conflict'|trans('shortcuts')|default(
+                                            'The system guards against browser-reserved keys and Polish AltGr '
+                                            ~ 'collisions on Windows.'
+                                        ) }}
+                                    </li>
+                                    <li>
+                                        {{ 'hint_inputs'|trans('shortcuts')|default(
+                                            'Character key shortcuts are muted in form inputs per WCAG 2.1 guidelines.'
+                                        ) }}
+                                    </li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {# Modal Footer #}
+                <div class="modal-footer border-top py-2 d-flex justify-content-between">
+                    <button type="button"
+                            class="btn btn-sm btn-ghost-danger"
+                            id="btn-shortcuts-reset-all"
+                            title="{{ 'reset_all_title'|trans('shortcuts')
+                                |default('Restore default keyboard shortcuts') }}">
+                        <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>
+                        {{ 'reset_all'|trans('shortcuts')|default('Reset All to Defaults') }}
+                    </button>
+                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">
+                        {{ 'app.close'|trans('app')|default('Close') }}
+                    </button>
+                </div>
+        </div>
+    </div>
+</div>

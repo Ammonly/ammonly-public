@@ -1,0 +1,202 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/account/complaints_list.twig
+  @description Customer account complaints (RMA) history list view with responsive mobile cards.
+  @var array complaints
+#}
+{% extends 'shop/layout.twig' %}
+{% import 'shop/macros/ui.twig' as ui %}
+
+{% block title %}
+    {{- 'complaints_menu'|trans('shop')|default('Warranty Complaints (RMA)') -}}
+    {{ ' - ' ~ app_name|default('Ammonly Store')|e('html') }}
+{% endblock %}
+
+{% block content %}
+{% set acc_base = shop_base|default('/shop') %}
+<div class="container-xl py-4 py-md-5">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+        <div>
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-2">
+                    <li class="breadcrumb-item">
+                        <a href="{{ acc_base|e('html_attr') }}">
+                            {{- 'breadcrumb_store'|trans('shop')|default('Store') -}}
+                        </a>
+                    </li>
+                    <li class="breadcrumb-item">
+                        <a href="{{ acc_base|e('html_attr') }}/account">
+                            {{- 'account_breadcrumb'|trans('shop')|default('Account') -}}
+                        </a>
+                    </li>
+                    <li class="breadcrumb-item active" aria-current="page">
+                        {{ 'complaints_menu'|trans('shop')|default('Warranty Complaints (RMA)') }}
+                    </li>
+                </ol>
+            </nav>
+            <h1 class="h2 fw-extrabold shop-text-heading mb-0">
+                {{ 'complaints_menu'|trans('shop')|default('Warranty Complaints (RMA)') }}
+            </h1>
+        </div>
+        <div>
+            {{ ui.button('complaint_submit_new_btn'|trans('shop')|default('Submit new claim'), {
+                'variant': 'primary',
+                'href': acc_base ~ '/account/orders',
+                'icon': 'shield-plus'
+            }) }}
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-12 col-lg-3">
+            {% include 'shop/account/_sidebar.twig' with {'active_nav': 'complaints'} %}
+        </div>
+
+        <div class="col-12 col-lg-9">
+            <section class="shop-surface-card overflow-hidden">
+                {% if complaints is empty %}
+                    <div class="p-4">
+                        {{ ui.empty_state({
+                            'icon': 'shield-check',
+                            'title': 'complaints_menu'|trans('shop')|default('Warranty Complaints (RMA)'),
+                            'text': 'complaint_no_claims'|trans('shop')|default('No active or past warranty claims.'),
+                            'cta_label': 'my_orders_nav'|trans('shop')|default('My orders'),
+                            'cta_href': acc_base ~ '/account/orders'
+                        }) }}
+                    </div>
+                {% else %}
+                    <div class="d-md-none p-3 d-flex flex-column gap-3">
+                        {% for cmp in complaints %}
+                            {% set rma_no = cmp.complaint_number|default(cmp.rma_number|default('')) %}
+                            {% set sol = cmp.resolution_type|default(cmp.preferred_solution|default('')) %}
+                            {% set sol_lbl = sol == 'repair'
+                                ? ('solution_repair'|trans('shop')|default('Repair item'))
+                                : (sol == 'replacement'
+                                    ? ('solution_replacement'|trans('shop')|default('Replace with new unit'))
+                                    : (sol == 'price_reduction'
+                                        ? ('solution_price_reduction'|trans('shop')|default('Price reduction'))
+                                        : (sol == 'refund'
+                                            ? ('solution_refund'|trans('shop')|default('Full refund'))
+                                            : sol))) %}
+                            {% set st_lbl = cmp.status in ['new', 'submitted']
+                                ? ('complaint_status_submitted'|trans('shop')|default('Submitted'))
+                                : (cmp.status in ['in_verification', 'in_progress', 'in_review']
+                                    ? ('complaint_status_in_review'|trans('shop')|default('Under Review'))
+                                    : (cmp.status in ['resolved', 'accepted', 'closed']
+                                        ? ('complaint_status_resolved'|trans('shop')|default('Resolved & Closed'))
+                                        : (cmp.status == 'rejected'
+                                            ? ('complaint_status_rejected'|trans('shop')|default('Rejected'))
+                                            : cmp.status|upper))) %}
+                            {% set st_kind = cmp.status in ['resolved', 'accepted', 'closed']
+                                ? 'featured'
+                                : (cmp.status == 'rejected' ? 'sale' : 'low-stock') %}
+                            {% include 'shop/account/_record_card.twig' with {
+                                'title': rma_no,
+                                'title_href': acc_base ~ '/account/complaints/' ~ cmp.id,
+                                'mono_title': true,
+                                'subtitle': cmp.created_at|date('d.m.Y H:i'),
+                                'badge_label': st_lbl,
+                                'badge_kind': st_kind,
+                                'pairs': [
+                                    {
+                                        'label': 'order_col'|trans('shop')|default('Order'),
+                                        'value': cmp.order_number,
+                                        'mono': true
+                                    },
+                                    {
+                                        'label': 'complaint_preferred_solution'|trans('shop')|default('Resolution'),
+                                        'value': sol_lbl
+                                    }
+                                ],
+                                'actions': [
+                                    {
+                                        'label': 'details'|trans('shop')|default('Details'),
+                                        'href': acc_base ~ '/account/complaints/' ~ cmp.id,
+                                        'variant': 'primary'
+                                    }
+                                ]
+                            } %}
+                        {% endfor %}
+                    </div>
+
+                    <div class="d-none d-md-block table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead>
+                                <tr class="shop-text-muted small text-uppercase">
+                                    <th class="ps-4">
+                                        {{ 'complaint_rma_number_col'|trans('shop')|default('RMA Number') }}
+                                    </th>
+                                    <th>{{ 'order_col'|trans('shop')|default('Order') }}</th>
+                                    <th>{{ 'submission_date_col'|trans('shop')|default('Submitted') }}</th>
+                                    <th>{{ 'complaint_preferred_solution'|trans('shop')|default('Resolution') }}</th>
+                                    <th class="pe-4">
+                                        {{ 'complaint_status_col'|trans('shop')|default('RMA Status') }}
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for cmp in complaints %}
+                                {% set rma_no = cmp.complaint_number|default(cmp.rma_number|default('')) %}
+                                {% set tck_no = cmp.ticket_no|default('') %}
+                                {% set sol = cmp.resolution_type|default(cmp.preferred_solution|default('')) %}
+                                {% set note = cmp.resolution_comment|default(cmp.admin_notes|default('')) %}
+                                {% set sol_lbl = sol == 'repair'
+                                    ? ('solution_repair'|trans('shop')|default('Repair item'))
+                                    : (sol == 'replacement'
+                                        ? ('solution_replacement'|trans('shop')|default('Replace with new unit'))
+                                        : (sol == 'price_reduction'
+                                            ? ('solution_price_reduction'|trans('shop')|default('Price reduction'))
+                                            : (sol == 'refund'
+                                                ? ('solution_refund'|trans('shop')|default('Full refund'))
+                                                : sol))) %}
+                                {% set st_lbl = cmp.status in ['new', 'submitted']
+                                    ? ('complaint_status_submitted'|trans('shop')|default('Submitted'))
+                                    : (cmp.status in ['in_verification', 'in_progress', 'in_review']
+                                        ? ('complaint_status_in_review'|trans('shop')|default('Under Review'))
+                                        : (cmp.status in ['resolved', 'accepted', 'closed']
+                                            ? ('complaint_status_resolved'|trans('shop')|default('Resolved & Closed'))
+                                            : (cmp.status == 'rejected'
+                                                ? ('complaint_status_rejected'|trans('shop')|default('Rejected'))
+                                                : cmp.status|upper))) %}
+                                {% set st_kind = cmp.status in ['resolved', 'accepted', 'closed']
+                                    ? 'featured'
+                                    : (cmp.status == 'rejected' ? 'sale' : 'low-stock') %}
+                                <tr>
+                                    <td class="ps-4">
+                                        <a href="{{ acc_base|e('html_attr') }}/account/complaints/{{ cmp.id }}"
+                                           class="fw-bold font-monospace shop-text-heading text-decoration-none">
+                                            {{- rma_no|e('html') -}}
+                                        </a>
+                                        {% if tck_no and tck_no != rma_no %}
+                                            <div class="extra-small shop-text-muted font-monospace mt-0.5">
+                                                #{{ tck_no|e('html') }}
+                                            </div>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <a href="{{ acc_base|e('html_attr') }}/account/orders/{{ cmp.order_id }}"
+                                           class="text-decoration-none fw-semibold shop-text-heading">
+                                            {{- cmp.order_number|e('html') -}}
+                                        </a>
+                                    </td>
+                                    <td class="shop-text-muted small tabular-nums">
+                                        {{- cmp.created_at|date('d.m.Y H:i') -}}
+                                    </td>
+                                    <td>
+                                        <span>{{ sol_lbl|e('html') }}</span>
+                                        {% if note %}
+                                            <div class="extra-small shop-text-muted mt-1">{{ note|e('html') }}</div>
+                                        {% endif %}
+                                    </td>
+                                    <td class="pe-4">{{ ui.badge(st_kind, st_lbl) }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% endif %}
+            </section>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,163 @@
+-- For full copyright and license information, please see the LICENSE.md file.
+
+-- ============================================================================
+-- Domain Module: Menu - Metadata (Platform Navigation Hierarchy)
+-- ============================================================================
+
+INSERT INTO `p_core_menu_records` (
+    `id`, `parent_id`, `module_name`, `type`, `label`, `route_url`,
+    `icon_class`, `sort_order`, `is_active`, `created_by`, `owner`
+) VALUES
+    -- 0. Platform Root
+    (10, NULL, 'root_platform', 'header', 'Menu', NULL, 'bi bi-menu-button-wide', 10, 1, 1, 1),
+
+    -- 1. Dashboard (direct item without parent group)
+    (110, 10, 'dashboard', 'view', 'Dashboard', '/dashboard', 'bi bi-speedometer2', 10, 1, 1, 1),
+
+    -- 2. Permissions
+    (200, 10, 'group_permissions', 'group', 'Permissions', NULL, 'bi bi-shield-lock', 200, 1, 1, 1),
+    (210, 200, 'system_structure', 'view', 'Structure', '/structure', 'bi bi-diagram-3', 10, 1, 1, 1),
+    (220, 200, 'users', 'view', 'Users',
+     '/users', 'bi bi-people', 20, 1, 1, 1),
+    (230, 200, 'system_access', 'view', 'Access Rules', '/system/access', 'bi bi-shield-lock-fill', 30, 1, 1, 1),
+    (240, 200, 'system_profiles', 'view', 'Profiles', '/system/profiles', 'bi bi-person-badge', 40, 1, 1, 1),
+    (245, 200, 'system_sharing', 'view', 'Sharing', '/system/sharing', 'bi bi-share-fill', 45, 1, 1, 1),
+    (250, 200, 'impersonation', 'view', 'Impersonation',
+     '/system/impersonation', 'bi bi-arrow-left-right', 50, 1, 1, 1),
+    (295, 200, 'system_api', 'view', 'API Accounts', '/system/api', 'bi bi-key-fill', 55, 1, 1, 1),
+
+    -- 3. Security
+    (260, 10, 'group_security', 'group', 'Security', NULL, 'bi bi-shield-check', 250, 1, 1, 1),
+    (270, 260, 'account_lockouts', 'view', 'Account Lockouts',
+     '/security/lockouts', 'bi bi-shield-slash', 10, 1, 1, 1),
+    (280, 260, 'user_password_resets', 'view', 'Password Resets',
+     '/security/password-resets', 'bi bi-key', 20, 1, 1, 1),
+
+    -- 4. Server
+    (300, 10, 'group_server', 'group', 'Server', NULL, 'bi bi-server', 300, 1, 1, 1),
+    (310, 300, 'settings_parameters', 'view', 'Parameters', '/settings/parameters', 'bi bi-sliders2', 10, 1, 1, 1),
+    (320, 300, 'about_requirements', 'view', 'Requirements', '/about/requirements', 'bi bi-cpu', 20, 1, 1, 1),
+    (330, 300, 'system_updates', 'view', 'Updates', '/system/updates', 'bi bi-cloud-arrow-up', 30, 1, 1, 1),
+    (335, 300, 'server_instances', 'view', 'Instances', '/server/instances', 'bi bi-hdd-network', 35, 1, 1, 1),
+    (340, 300, 'system_debugging', 'view', 'Debugging', '/system/debugging', 'bi bi-bug', 40, 1, 1, 1),
+    (350, 300, 'server_dns', 'view', 'DNS Servers', '/server/dns', 'bi bi-globe2', 50, 1, 1, 1),
+
+    -- 5. System
+    (400, 10, 'group_system', 'group', 'System', NULL, 'bi bi-boxes', 400, 1, 1, 1),
+    (410, 400, 'system_modules', 'view', 'Modules', '/system/modules', 'bi bi-boxes', 10, 1, 1, 1),
+    (420, 400, 'system_fields', 'view', 'Fields', '/system/fields', 'bi bi-list-columns', 20, 1, 1, 1),
+    (430, 400, 'system_picklists', 'view', 'Picklists', '/system/picklists', 'bi bi-bookmark-star', 30, 1, 1, 1),
+    (435, 400, 'system_tags', 'view', 'Tags', '/system/tags', 'bi bi-tags', 35, 1, 1, 1),
+    (440, 400, 'system_prefixes', 'view', 'Prefixes', '/system/prefixes', 'bi bi-123', 40, 1, 1, 1),
+    (450, 400, 'system_sections', 'view', 'Sections', '/system/sections', 'bi bi-layout-split', 50, 1, 1, 1),
+    (460, 400, 'system_filters', 'view', 'Filters', '/system/filters', 'bi bi-funnel', 60, 1, 1, 1),
+    (470, 400, 'system_actions', 'view', 'Actions', '/system/actions', 'bi bi-lightning-charge', 70, 1, 1, 1),
+    (480, 400, 'system_uitypes', 'view', 'Uitype', '/system/uitypes', 'bi bi-ui-checks', 80, 1, 1, 1),
+
+    -- 6. Relations
+    (500, 10, 'group_relations', 'group', 'Relations', NULL, 'bi bi-intersect', 500, 1, 1, 1),
+    (510, 500, 'system_relations_1m', 'view', '1:M Relations',
+     '/system/relations-1m', 'bi bi-link-45deg', 10, 1, 1, 1),
+    (520, 500, 'system_relations_mm', 'view', 'M:M Relations',
+     '/system/relations-mm', 'bi bi-intersect', 20, 1, 1, 1),
+    (530, 500, 'system_relations_grid', 'view', 'Grid Relations',
+     '/system/relations-grid', 'bi bi-grid-3x3-gap', 30, 1, 1, 1),
+
+    -- 7. Navigation & Appearance (Menu, Templates, Plugins, Categories, Pages)
+    (600, 10, 'group_navigation', 'group', 'Navigation & Appearance',
+     NULL, 'bi bi-layout-sidebar-inset', 600, 1, 1, 1),
+    (605, 600, 'system_menu', 'view', 'Menu', '/system/menu', 'bi bi-menu-button-wide', 5, 1, 1, 1),
+    (608, 600, 'view_templates', 'view', 'Templates',
+     '/system/view-templates', 'bi bi-layout-text-window-reverse', 8, 1, 1, 1),
+    (609, 600, 'layout_widgets', 'view', 'Plugins',
+     '/system/widgets-layout', 'bi bi-plug', 9, 1, 1, 1),
+    (630, 600, 'categories', 'view', 'Categories', '/categories', 'bi bi-diagram-3', 30, 1, 1, 1),
+    (640, 600, 'shop_pages', 'view', 'Pages',
+     '/shop-pages', 'bi bi-file-earmark-richtext', 40, 1, 1, 1),
+
+    -- 7B. Widgets (Grid, Record, Record Views)
+    (650, 10, 'group_widgets', 'group', 'Widgets', NULL, 'bi bi-window-stack', 650, 1, 1, 1),
+    (610, 650, 'system_widgets', 'view', 'Widgets - Grid', '/system/widgets', 'bi bi-grid-1x2', 10, 1, 1, 1),
+    (620, 650, 'system_widgets_record', 'view', 'Widgets - Record',
+     '/system/widgets-record', 'bi bi-window-stack', 20, 1, 1, 1),
+    (622, 650, 'system_record_views', 'view', 'Record Views',
+     '/system/record-views', 'bi bi-columns-gap', 22, 1, 1, 1),
+
+    -- 8. Mail
+    (700, 10, 'group_mail', 'group', 'Mail', NULL, 'bi bi-envelope', 700, 1, 1, 1),
+    (710, 700, 'mail_servers', 'view', 'Mail Servers', '/mail/servers', 'bi bi-hdd-network', 10, 1, 1, 1),
+    (720, 700, 'mail_smtp', 'view', 'SMTP Servers', '/mail/smtp', 'bi bi-server', 20, 1, 1, 1),
+    (735, 700, 'user_mailboxes', 'view', 'Mailboxes',
+     '/mailboxes', 'bi bi-inboxes', 30, 1, 1, 1),
+    (740, 700, 'mail_queue', 'view', 'Email Queue', '/mail/queue', 'bi bi-envelope-paper', 40, 1, 1, 1),
+
+    -- 8B. Finance
+    (750, 10, 'group_finance', 'group', 'Finance', NULL, 'bi bi-cash-coin', 750, 1, 1, 1),
+    (760, 750, 'currencies', 'view', 'Currencies',
+     '/settings/currencies', 'bi bi-currency-exchange', 10, 1, 1, 1),
+    (770, 750, 'taxes', 'view', 'Taxes & VAT',
+     '/settings/taxes', 'bi bi-receipt-cutoff', 20, 1, 1, 1),
+    (780, 750, 'discounts', 'view', 'Discounts & Offers',
+     '/settings/discounts', 'bi bi-percent', 30, 1, 1, 1),
+    (785, 750, 'shop_shipping_methods', 'view', 'Shipping Methods',
+     '/settings/shipping-methods', 'bi bi-truck', 40, 1, 1, 1),
+    (790, 750, 'shop_payment_methods', 'view', 'Payment Methods',
+     '/settings/payment-methods', 'bi bi-credit-card-2-front', 50, 1, 1, 1),
+
+    -- 9. Settings
+    (800, 10, 'group_settings', 'group', 'Settings', NULL, 'bi bi-gear', 800, 1, 1, 1),
+    (820, 800, 'system_languages', 'view', 'Languages', '/system/languages', 'bi bi-translate', 20, 1, 1, 1),
+    (830, 800, 'data_mapping', 'view', 'Data Mapping',
+     '/settings/data-mapping', 'bi bi-bezier2', 30, 1, 1, 1),
+
+    -- 9B. Tools
+    (150, 10, 'group_tools', 'group', 'Tools', NULL, 'bi bi-tools', 850, 1, 1, 1),
+    (120, 150, 'maps', 'view', 'Map', '/maps', 'bi bi-geo-alt', 10, 1, 1, 1),
+
+    -- 10. Templates & Builders
+    (900, 10, 'group_templates', 'group', 'Templates & Builders', NULL, 'bi bi-magic', 900, 1, 1, 1),
+    (910, 900, 'mail_templates', 'view', 'Email Templates', '/mail/templates', 'bi bi-envelope-paper', 10, 1, 1, 1),
+    (920, 900, 'pdf_templates', 'view', 'PDF Templates', '/pdf-templates', 'bi bi-file-earmark-pdf', 20, 1, 1, 1),
+
+    -- 11. Automation
+    (1000, 10, 'group_automation', 'group', 'Automation', NULL, 'bi bi-robot', 1000, 1, 1, 1),
+    (1010, 1000, 'automation_cron', 'view', 'CRON', '/automation/cron', 'bi bi-clock-history', 10, 1, 1, 1),
+    (1020, 1000, 'workflows', 'view', 'Workflow', '/automation/workflows', 'bi bi-diagram-3-fill', 20, 1, 1, 1),
+    (1030, 1000, 'integrations', 'view', 'Integrations',
+     '/automation/integrations', 'bi bi-plug', 30, 1, 1, 1),
+    (1040, 1000, 'automation_queue', 'view', 'Task Queue',
+     '/automation/queue', 'bi bi-stack', 40, 1, 1, 1),
+    (1050, 1000, 'notifications', 'view', 'Notifications',
+     '/system/notifications', 'bi bi-bell', 50, 1, 1, 1),
+
+    -- 12. Audit & Logs
+    (1100, 10, 'group_audit_logs', 'group', 'Audit & Logs', NULL, 'bi bi-shield-check', 1100, 1, 1, 1),
+    (1110, 1100, 'logs_api', 'view', 'API Logs', '/system/logs-api', 'bi bi-activity', 10, 1, 1, 1),
+    (1120, 1100, 'logs_auth', 'view', 'Auth Logs', '/logs/auth', 'bi bi-journal-text', 20, 1, 1, 1),
+    (1130, 1100, 'logs_sessions', 'view', 'Session Logs', '/logs/sessions', 'bi bi-clock-history', 30, 1, 1, 1),
+    (1140, 1100, 'logs_cron', 'view', 'CRON Logs', '/logs/cron', 'bi bi-cpu', 40, 1, 1, 1),
+    (1150, 1100, 'logs_audit_create', 'view', 'Audit: Create',
+     '/logs/audit/create', 'bi bi-plus-circle', 50, 1, 1, 1),
+    (1160, 1100, 'logs_audit_read', 'view', 'Audit: Read',
+     '/logs/audit/read', 'bi bi-eye', 60, 1, 1, 1),
+    (1170, 1100, 'logs_audit_update', 'view', 'Audit: Update',
+     '/logs/audit/update', 'bi bi-pencil-square', 70, 1, 1, 1),
+    (1180, 1100, 'logs_audit_delete', 'view', 'Audit: Delete',
+     '/logs/audit/delete', 'bi bi-trash', 80, 1, 1, 1),
+
+    -- 13. About
+    (1200, 10, 'group_about', 'group', 'About', NULL, 'bi bi-info-circle', 1200, 1, 1, 1),
+    (1210, 1200, 'about_licenses', 'view', 'License', '/about/licenses', 'bi bi-file-earmark-code', 10, 1, 1, 1),
+    (1220, 1200, 'about_libraries', 'view', 'Libraries', '/about/libraries', 'bi bi-collection', 20, 1, 1, 1),
+
+    -- 99. Other (Fallback for new / unassigned modules)
+    (9900, 10, 'group_other', 'group', 'Other', NULL, 'bi bi-three-dots', 9900, 1, 1, 1)
+ON DUPLICATE KEY UPDATE
+    `parent_id` = VALUES(`parent_id`),
+    `type` = VALUES(`type`),
+    `module_name` = VALUES(`module_name`),
+    `label` = VALUES(`label`),
+    `route_url` = VALUES(`route_url`),
+    `icon_class` = VALUES(`icon_class`),
+    `sort_order` = VALUES(`sort_order`),
+    `is_active` = 1;

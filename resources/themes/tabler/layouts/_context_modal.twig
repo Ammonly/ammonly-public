@@ -1,0 +1,171 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{# 
+  @file resources/themes/tabler/layouts/_context_modal.twig
+  @description Instance Context Switcher modal dialog for selecting local console or remote user SaaS instances.
+#}
+{% if app_profile == 'panel' and can_view('server_instances') %}
+{% set activeInst = active_instance() %}
+{% set allInst = all_active_instances() %}
+<div class="modal fade"
+     id="contextModal"
+     tabindex="-1"
+     aria-labelledby="contextModalLabel"
+     aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-md">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header border-bottom py-3">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="avatar avatar-sm bg-primary-subtle text-primary-emphasis rounded-circle">
+                        <i class="bi bi-hdd-network-fill fs-4" aria-hidden="true"></i>
+                    </span>
+                    <div>
+                        <h5 class="modal-title fw-bold mb-0" id="contextModalLabel">
+                            {{ 'app.instance_context'|trans|default('Instance Context') }}
+                        </h5>
+                        <small class="text-secondary fs-6">
+                            {{ 'app.select_active_instance'|trans
+                               |default('Select active instance to manage') }}
+                        </small>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"
+                        title="{{ 'Close'|trans('app')|default('Close')|e('html_attr') }}"
+                        aria-label="{{ 'Close'|trans('app')|default('Close')|e('html_attr') }}"></button>
+            </div>
+            <div class="modal-body p-3">
+                {% if allInst is not empty %}
+                    <div class="mb-3">
+                        <label for="contextSearchInput" class="visually-hidden">
+                            {{ 'app.search'|trans|default('Search') }}
+                        </label>
+                        <div class="input-icon">
+                            <span class="input-icon-addon">
+                                <i class="bi bi-search text-secondary" aria-hidden="true"></i>
+                            </span>
+                            <input type="search"
+                                   class="form-control form-control-sm"
+                                   id="contextSearchInput"
+                                   placeholder="{{ 'app.search_instance_placeholder'|trans
+                                       |default('Search environment or instance...') }}"
+                                   autocomplete="off"
+                                   aria-label="{{ 'app.search'|trans|default('Search') }}">
+                        </div>
+                    </div>
+                {% endif %}
+
+                <div class="d-flex flex-column gap-2" id="contextModalList">
+                    {# Local Panel Console Option #}
+                    <div class="context-option-item">
+                        <button type="button"
+                                class="btn w-100 text-start p-3 border rounded-3 d-flex
+                                       align-items-center justify-content-between
+                                       {% if not activeInst %}
+                                           border-primary bg-primary-subtle text-primary-emphasis shadow-sm
+                                       {% else %}
+                                           border-secondary-subtle bg-body-tertiary text-body
+                                       {% endif %}"
+                                data-switch-instance="0">
+                            {% set localAvatarBg = not activeInst
+                                ? 'bg-primary text-white'
+                                : 'bg-secondary-subtle text-secondary-emphasis' %}
+                            <div class="d-flex align-items-center gap-3 min-w-0">
+                                <span class="avatar avatar-md rounded-circle flex-shrink-0 {{ localAvatarBg }}">
+                                    <i class="bi bi-hdd-network fs-3" aria-hidden="true"></i>
+                                </span>
+                                <div class="min-w-0">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="fw-bold text-truncate">
+                                            {{ 'app.local_panel_context'|trans|default('Local: Panel') }}
+                                        </span>
+                                        {% if not activeInst %}
+                                            <span class="badge bg-primary text-white px-1.5 py-0.5">
+                                                {{ 'Active'|trans('app')|default('Active') }}
+                                            </span>
+                                        {% endif %}
+                                    </div>
+                                    <small class="text-secondary d-block text-truncate">
+                                        {{ 'app.local_panel_context_desc'|trans
+                                            |default('Local Panel control plane and database') }}
+                                    </small>
+                                </div>
+                            </div>
+                            {% if not activeInst %}
+                                <i class="bi bi-check-circle-fill text-primary fs-3 ms-2 flex-shrink-0"
+                                   aria-hidden="true"></i>
+                            {% else %}
+                                <i class="bi bi-chevron-right text-secondary opacity-50 fs-4 ms-2 flex-shrink-0"
+                                   aria-hidden="true"></i>
+                            {% endif %}
+                        </button>
+                    </div>
+
+                    {% if allInst is not empty %}
+                        <div class="d-flex align-items-center gap-2 my-2">
+                            <span class="text-uppercase fs-6 fw-bold text-secondary">
+                                {{ 'app.remote_user_instances'|trans
+                                   |default('Remote CRM Instances (SaaS)') }}
+                            </span>
+                            <span class="badge bg-secondary-subtle text-secondary-emphasis rounded-pill">
+                                {{ allInst|length }}
+                            </span>
+                            <hr class="flex-grow-1 my-0 opacity-25">
+                        </div>
+
+                        {% for inst in allInst %}
+                            {% set isInstActive = activeInst and activeInst.id == inst.id %}
+                            {% set instAvatarBg = isInstActive
+                                ? 'bg-info text-white'
+                                : 'bg-secondary-subtle text-secondary-emphasis' %}
+                            <div class="context-option-item">
+                                <button type="button"
+                                        class="btn w-100 text-start p-3 border rounded-3 d-flex
+                                               align-items-center justify-content-between
+                                               {% if isInstActive %}
+                                                   border-info bg-info-subtle text-info-emphasis shadow-sm
+                                               {% else %}
+                                                   border-secondary-subtle bg-body-tertiary text-body
+                                               {% endif %}"
+                                        data-switch-instance="{{ inst.id }}">
+                                    <div class="d-flex align-items-center gap-3 min-w-0">
+                                        <span class="avatar avatar-md rounded-circle flex-shrink-0
+                                            {{ instAvatarBg }}">
+                                            <i class="bi bi-cloud-check fs-3"></i>
+                                        </span>
+                                        <div class="min-w-0">
+                                            <div class="d-flex align-items-center gap-2">
+                                                <span class="fw-bold text-truncate">{{ inst.name|e('html') }}</span>
+                                                <span class="badge bg-secondary-subtle text-secondary-emphasis px-1.5
+                                                             py-0.5">
+                                                    {{ inst.environment|e('html')|upper }}
+                                                </span>
+                                                {% if isInstActive %}
+                                                    <span class="badge bg-info text-white px-1.5 py-0.5">Active</span>
+                                                {% endif %}
+                                            </div>
+                                            <small class="text-secondary d-block text-truncate">
+                                                {{ inst.apiBaseUrl|e('html') }}
+                                            </small>
+                                        </div>
+                                    </div>
+                                    {% if isInstActive %}
+                                        <i class="bi bi-check-circle-fill text-info fs-3 ms-2 flex-shrink-0"></i>
+                                    {% else %}
+                                        <i class="bi bi-chevron-right text-secondary opacity-50
+                                           fs-4 ms-2 flex-shrink-0"></i>
+                                    {% endif %}
+                                </button>
+                            </div>
+                        {% endfor %}
+                    {% endif %}
+                </div>
+            </div>
+            <div class="modal-footer d-flex justify-content-end border-top py-2 px-3">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">
+                    {{ 'app.close'|trans|default('Close') }}
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}

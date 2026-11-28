@@ -1,0 +1,236 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/pdf/order_invoice.twig
+  @description Printable A4 PDF order confirmation and tax summary document.
+#}
+<!DOCTYPE html>
+<html lang="{{ current_locale|default('pl')|e('html_attr') }}">
+<head>
+    <meta charset="UTF-8">
+    <title>
+        {{- 'pdf_doc_confirmation'|trans('shop')|default('ORDER CONFIRMATION') -}}
+        {{ ' ' ~ order.order_number }}
+    </title>
+</head>
+<body>
+
+<div class="header">
+    <div>
+        <h1 class="brand-title">
+            {{ app_name|default('AMMONLY STORE')|upper|e('html') }}
+        </h1>
+        <div class="brand-sub">
+            {{ 'pdf_platform_subtitle'|trans('shop')|default('E-Commerce Platform & B2B Services') }}
+        </div>
+    </div>
+    <div class="doc-title">
+        <h2 class="doc-name">
+            {{ document_heading|default('pdf_doc_confirmation'|trans('shop')|default('ORDER CONFIRMATION'))|e('html') }}
+        </h2>
+        <div class="doc-number">{{ order.order_number|e('html') }}</div>
+        <div class="doc-meta">
+            {{ 'order_date_col'|trans('shop')|default('Order Date') }}:
+            {{ order.created_at|date('d.m.Y H:i') }}<br>
+            {{ 'status_col'|trans('shop')|default('Status') }}: {{ order.status|upper|e('html') }}
+            | {{ 'payment_col'|trans('shop')|default('Payment') }}: {{ order.payment_status|upper|e('html') }}
+        </div>
+    </div>
+</div>
+
+<table class="parties" cellspacing="0" cellpadding="0">
+    <tr>
+        <td class="party-box">
+            <div class="party-label">{{ 'pdf_seller_label'|trans('shop')|default('Seller') }}</div>
+            <div class="party-name">{{ seller.name|default(app_name|default('Ammonly Store'))|e('html') }}</div>
+            <div class="party-details">
+                {% if seller.vat_id|default('') != '' %}
+                    {{ 'vat_id_label'|trans('shop')|default('VAT ID:') }} {{ seller.vat_id|e('html') }}<br>
+                {% endif %}
+                {% if seller.street|default('') != '' %}
+                    {{ seller.street|e('html') }}<br>
+                {% endif %}
+                {% if seller.postal_code|default('') != '' or seller.city|default('') != '' %}
+                    {{ seller.postal_code|default('')|e('html') }} {{ seller.city|default('')|e('html') }}<br>
+                {% endif %}
+                {% if seller.email|default('') != '' %}
+                    {{ 'email_label'|trans('shop')|default('Email:') }} {{ seller.email|e('html') }}
+                {% endif %}
+            </div>
+        </td>
+        <td class="party-gap"></td>
+        <td class="party-box">
+            <div class="party-label">{{ 'pdf_buyer_label'|trans('shop')|default('Buyer') }}</div>
+            <div class="party-name">
+                {% if buyer.company_name %}
+                    {{ buyer.company_name|e('html') }}
+                {% else %}
+                    {{ buyer.first_name|e('html') }} {{ buyer.last_name|e('html') }}
+                {% endif %}
+            </div>
+            <div class="party-details">
+                {% if buyer.vat_id %}
+                    <strong>
+                        {{ 'vat_id_label'|trans('shop')|default('VAT ID:') }} {{ buyer.vat_id|e('html') }}
+                    </strong><br>
+                {% endif %}
+                {{ buyer.street|default('')|e('html') }} {{ buyer.building_number|default('')|e('html') }}<br>
+                {{ buyer.postal_code|default('')|e('html') }} {{ buyer.city|default('')|e('html') }}<br>
+                {{ 'email_label'|trans('shop')|default('Email:') }} {{ buyer.email|default('')|e('html') }}
+                {% if buyer.phone %}
+                    | {{ 'phone_short_label'|trans('shop')|default('Tel:') }} {{ buyer.phone|e('html') }}
+                {% endif %}
+            </div>
+        </td>
+    </tr>
+</table>
+
+<table class="items-table">
+    <thead>
+        <tr>
+            <th>{{ 'pdf_lp_col'|trans('shop')|default('No.') }}</th>
+            <th>{{ 'th_name_details'|trans('shop')|default('Name & Details') }}</th>
+            <th class="num">{{ 'th_quantity'|trans('shop')|default('Qty') }}</th>
+            <th class="num">{{ 'b2b_net_col'|trans('shop')|default('Net Price') }}</th>
+            <th class="num">{{ 'pdf_tax_rate_col'|trans('shop')|default('Tax Rate') }}</th>
+            <th class="num">{{ 'th_total'|trans('shop')|default('Total') }}</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for item in items %}
+        <tr>
+            <td>{{ loop.index }}</td>
+            <td>
+                <strong>{{ item.name|e('html') }}</strong>
+                {% if item.sku %}
+                    <br><span class="sku-note">SKU: {{ item.sku|e('html') }}</span>
+                {% endif %}
+            </td>
+            <td class="num">{{ item.quantity }}</td>
+            <td class="num">{{ item.unit_price_net|number_format(2, ',', ' ') }} {{ order.currency|e('html') }}</td>
+            <td class="num">{{ item.tax_rate|default(0)|number_format(0) }}%</td>
+            <td class="num">
+                <strong>{{ item.total_gross|number_format(2, ',', ' ') }} {{ order.currency|e('html') }}</strong>
+            </td>
+        </tr>
+        {% endfor %}
+        {% if order.shipping_cost_gross > 0 %}
+        {% set eff_ship_rate = is_reverse_charge ? 0 : shipping_tax_rate|default(0) %}
+        {% set calc_ship_net = eff_ship_rate > 0
+            ? (order.shipping_cost_gross / (1 + eff_ship_rate / 100))
+            : order.shipping_cost_gross %}
+        {% set eff_ship_net = shipping_net is defined ? shipping_net : calc_ship_net %}
+        <tr>
+            <td>{{ items|length + 1 }}</td>
+            <td>
+                {{ 'delivery_method_prefix'|trans('shop')|default('Delivery') }}:
+                {{ order.shipping_method|default('Courier')|e('html') }}
+            </td>
+            <td class="num">1</td>
+            <td class="num">
+                {{ eff_ship_net|number_format(2, ',', ' ') }} {{ order.currency|e('html') }}
+            </td>
+            <td class="num">{{ eff_ship_rate|number_format(0) }}%</td>
+            <td class="num">
+                <strong>
+                    {{ order.shipping_cost_gross|number_format(2, ',', ' ') }} {{ order.currency|e('html') }}
+                </strong>
+            </td>
+        </tr>
+        {% endif %}
+        {% if discount_gross|default(0) > 0 %}
+        <tr>
+            <td>-</td>
+            <td colspan="4">
+                <strong>{{ 'discount_row_label'|trans('shop')|default('Promotional Discount') }}</strong>
+                {% if coupon_code|default('') != '' %}({{ coupon_code|e('html') }}){% endif %}
+            </td>
+            <td class="num">
+                <strong>-{{ discount_gross|number_format(2, ',', ' ') }} {{ order.currency|e('html') }}</strong>
+            </td>
+        </tr>
+        {% endif %}
+    </tbody>
+</table>
+
+<div class="summary-wrap">
+    <table class="tax-table">
+        <thead>
+            <tr>
+                <th class="left">{{ 'pdf_tax_rate_col'|trans('shop')|default('Tax Rate') }}</th>
+                <th>{{ 'total_net_label'|trans('shop')|default('Net total:') }}</th>
+                <th>{{ 'vat_label'|trans('shop')|default('Estimated VAT:') }}</th>
+                <th>{{ 'total_gross_label'|trans('shop')|default('Total Gross:') }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% if tax_summary_rows is defined and tax_summary_rows is not empty %}
+                {% for trow in tax_summary_rows %}
+                <tr>
+                    <td class="left">{{ trow.label|e('html') }}</td>
+                    <td class="num">{{ trow.net|number_format(2, ',', ' ') }}</td>
+                    <td class="num">{{ trow.tax|number_format(2, ',', ' ') }}</td>
+                    <td class="num"><strong>{{ trow.gross|number_format(2, ',', ' ') }}</strong></td>
+                </tr>
+                {% endfor %}
+            {% else %}
+                <tr>
+                    <td class="left">
+                        {% if legal_note %}
+                            {{ 'pdf_reverse_charge_rate'|trans('shop')|default('0% (Reverse Charge)') }}
+                        {% else %}
+                            {% set dyn_tax_pct = order.total_net|default(0) > 0
+                                ? ((order.total_tax|default(0) / order.total_net) * 100)|round(0)
+                                : 0 %}
+                            {{ dyn_tax_pct }}%
+                        {% endif %}
+                    </td>
+                    <td class="num">{{ order.total_net|number_format(2, ',', ' ') }}</td>
+                    <td class="num">{{ order.total_tax|number_format(2, ',', ' ') }}</td>
+                    <td class="num"><strong>{{ order.total_gross|number_format(2, ',', ' ') }}</strong></td>
+                </tr>
+            {% endif %}
+        </tbody>
+    </table>
+
+    <div class="totals-box">
+        <div class="total-due-label">
+            {{ 'pdf_total_due_gross'|trans('shop')|default('TOTAL DUE (GROSS)') }}
+        </div>
+        <div class="total-due-val">
+            <strong>
+                {{ order.total_gross|number_format(2, ',', ' ') }} {{ order.currency|e('html') }}
+            </strong>
+        </div>
+        <div class="total-vat-sub">
+            {{ 'pdf_vat_included_line'|trans('shop')|default('Including VAT amount:') }}
+            {{ order.total_tax|number_format(2, ',', ' ') }} {{ order.currency|e('html') }}
+        </div>
+    </div>
+</div>
+
+{% if legal_note %}
+<div class="legal-badge">
+    {{ 'pdf_legal_tax_note'|trans('shop')|default('Tax annotation:') }} {{ legal_note|e('html') }}
+</div>
+{% endif %}
+
+<div class="payment-info">
+    <strong>{{ 'payment_method_label'|trans('shop')|default('Payment method:') }}</strong>
+    {{ order.payment_method|default('Bank transfer')|e('html') }}<br>
+    {% if seller.iban|default('') != '' %}
+        <strong>{{ 'pdf_bank_account_label'|trans('shop')|default('Bank account (IBAN):') }}</strong>
+        {{ seller.iban|e('html') }}<br>
+    {% endif %}
+    <strong>{{ 'pdf_transfer_title_label'|trans('shop')|default('Transfer reference:') }}</strong>
+    {{ 'order_col'|trans('shop')|default('Order') }} {{ order.order_number|e('html') }}
+    {% if order.ksef_reference_number|default('') != '' %}
+        <br><strong>KSeF FA(3) ID:</strong> {{ order.ksef_reference_number|e('html') }}
+    {% endif %}
+    {% if sha256_digest|default('') != '' %}
+        <br><strong>{{ 'pdf_sha256_digest_label'|trans('shop')|default('Document Integrity SHA-256:') }}</strong>
+        <code>{{ sha256_digest|e('html') }}</code>
+    {% endif %}
+</div>
+
+</body>
+</html>

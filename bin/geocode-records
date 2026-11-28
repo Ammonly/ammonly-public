@@ -1,0 +1,180 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+define('AMMONLY_APP', true);
+
+/**
+ * CLI Bulk Missing Geolocation Coordinates Resolver for Ammonly Records.
+ *
+ * Scans companies, partners and contacts for missing latitude/longitude coordinates
+ * and automatically populates them using the Ammonly Nominatim Maps Engine.
+ *
+ * Usage:
+ *   php bin/geocode-records [--module=companies|partners|contacts|all] [--limit=500] [--tier=crm|panel|helpdesk|shop]
+ *
+ * @package Ammonly\AppAdmin\Bin
+ */
+
+if (PHP_SAPI !== 'cli') {
+    fwrite(STDERR, "This script can only be executed in CLI mode.\n");
+    exit(1);
+}
+
+umask(0027);
+
+$rootDir = dirname(__DIR__);
+require_once $rootDir . '/vendor/autoload.php';
+
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Map\Application\Service\MapGeocodingService;
+use App\Modules\Map\Infrastructure\Client\AmmonlyMapApiClient;
+use App\Shared\Infrastructure\Config\InstallerConfigLoader;
+
+$config = InstallerConfigLoader::load();
+$mapsConfig = is_array($config['maps'] ?? null) ? $config['maps'] : [];
+
+$options = getopt('m:l:p:t:d:h', ['module:', 'limit:', 'profile:', 'tier:', 'db:', 'help']);
+
+if (isset($options['help']) || isset($options['h'])) {
+    echo "Usage: php bin/geocode-records [options]\n";
+    echo "Options:\n";
+    echo "  --module, -m   Target module: 'companies', 'partners', 'contacts' or 'all' (default: all)\n";
+    echo "  --limit, -l    Max records to process per module (default: 200)\n";
+    echo "  --tier, -t     Target tier: 'crm' (default), 'panel', 'helpdesk', or 'shop'\n";
+    echo "  --db, -d       Override database name\n";
+    exit(0);
+}
+
+$targetModule = (string) ($options['module'] ?? $options['m'] ?? 'all');
+$rawLimit = isset($options['limit']) ? (int) $options['limit'] : (isset($options['l']) ? (int) $options['l'] : 200);
+$limit = max(1, min(1000, $rawLimit));
+$rawTier = (string) ($options['tier'] ?? $options['t'] ?? $options['profile'] ?? $options['p'] ?? 'crm');
+$resolvedTier = AppTier::tryFromProfile($rawTier);
+if ($resolvedTier === null) {
+    fwrite(STDERR, "Unknown tier '{$rawTier}'. Expected crm, panel, helpdesk, or shop.\n");
+    exit(1);
+}
+$tierPrefix = $resolvedTier->prefix();
+$dbConfig = InstallerConfigLoader::resolveTierDbConfig($resolvedTier, $config);
+$customDb = isset($options['db']) ? (string) $options['db'] : (isset($options['d']) ? (string) $options['d'] : null);
+
+$defaultDbName = (string) ($dbConfig['dbname'] ?? $dbConfig['database'] ?? 'ammonly_dev');
+$dbname = ($customDb !== null && $customDb !== '') ? $customDb : $defaultDbName;
+
+$host = (string) ($dbConfig['host'] ?? '127.0.0.1');
+$port = (int) ($dbConfig['port'] ?? 3306);
+$user = (string) ($dbConfig['username'] ?? 'root');
+$pass = (string) ($dbConfig['password'] ?? '');
+$charset = (string) ($dbConfig['charset'] ?? 'utf8mb4');
+
+$apiUrl = (string) ($mapsConfig['api_url'] ?? $_ENV['AMMONLY_MAP_API_URL'] ?? '');
+$apiKey = (string) ($mapsConfig['api_key'] ?? $_ENV['AMMONLY_MAP_API_KEY'] ?? '');
+
+$mapClient = new AmmonlyMapApiClient($apiUrl, $apiKey);
+$geocoder = new MapGeocodingService($mapClient);
+
+try {
+    $dsn = "mysql:host={$host};port={$port};dbname={$dbname};charset={$charset}";
+    $pdo = new PDO($dsn, $user, $pass, [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+    ]);
+} catch (\Exception $e) {
+    fwrite(STDERR, "Database connection failed: {$e->getMessage()}\n");
+    exit(1);
+}
+
+$moduleMap = [
+    'companies' => $tierPrefix . 'mod_companies_records',
+    'partners'  => $tierPrefix . 'mod_partners_records',
+    'contacts'  => $tierPrefix . 'mod_contacts_records',
+];
+
+$modulesToProcess = $targetModule === 'all' ? array_keys($moduleMap) : [$targetModule];
+
+echo "\n=======================================================\n";
+echo "   Ammonly Bulk Geocoding CLI [Target DB: {$dbname}]\n";
+echo "=======================================================\n\n";
+
+$totalResolved = 0;
+
+foreach ($modulesToProcess as $mod) {
+    if (!isset($moduleMap[$mod])) {
+        echo "Skipping unknown module: {$mod}\n";
+        continue;
+    }
+
+    $table = $moduleMap[$mod];
+    echo "Processing module '{$mod}' (table: {$table})...\n";
+
+    $sql = "SELECT id, address_street, address_building_number, address_postal_code, address_city " .
+           "FROM `{$table}` " .
+           "WHERE special_access = 1 " .
+           "  AND (address_latitude IS NULL OR address_longitude IS NULL) " .
+           "  AND ((address_street IS NOT NULL AND address_street != '') " .
+           "       OR (address_city IS NOT NULL AND address_city != '')) " .
+           "LIMIT :limit";
+
+    $stmt = $pdo->prepare($sql);
+    $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
+    $stmt->execute();
+    $rows = $stmt->fetchAll();
+
+    echo "Found " . count($rows) . " records missing coordinates.\n";
+
+    $updateStmt = $pdo->prepare(
+        "UPDATE `{$table}` SET `address_latitude` = :lat, `address_longitude` = :lon WHERE `id` = :id"
+    );
+
+    $modResolved = 0;
+    foreach ($rows as $row) {
+        $id = (int) $row['id'];
+        $street = trim((string) ($row['address_street'] ?? ''));
+        $bldg = trim((string) ($row['address_building_number'] ?? ''));
+        $postal = trim((string) ($row['address_postal_code'] ?? ''));
+        $city = trim((string) ($row['address_city'] ?? ''));
+
+        $streetBldg = trim("{$street} {$bldg}");
+        $queryParts = [];
+        if ($streetBldg !== '') {
+            $queryParts[] = $streetBldg;
+        }
+        if ($postal !== '') {
+            $queryParts[] = $postal;
+        }
+        if ($city !== '') {
+            $queryParts[] = $city;
+        }
+
+        $query = implode(', ', $queryParts);
+        if ($query === '') {
+            continue;
+        }
+
+        $points = $geocoder->searchAddress($query, 1);
+        if (empty($points[0]) && $city !== '' && $query !== $city) {
+            $points = $geocoder->searchAddress($city, 1);
+        }
+
+        if (!empty($points[0])) {
+            $updateStmt->execute([
+                ':lat' => $points[0]->latitude,
+                ':lon' => $points[0]->longitude,
+                ':id'  => $id,
+            ]);
+            $modResolved++;
+            $totalResolved++;
+            echo " [OK] ID {$id}: {$query} -> ({$points[0]->latitude}, {$points[0]->longitude})\n";
+        } else {
+            echo " [FAIL] ID {$id}: Unable to resolve address: {$query}\n";
+        }
+    }
+
+    echo "Finished '{$mod}': {$modResolved}/" . count($rows) . " updated.\n\n";
+}
+
+echo "All done! Total coordinates resolved: {$totalResolved}.\n\n";

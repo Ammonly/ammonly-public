@@ -1,0 +1,115 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/data_mapping/partials/editor.twig
+  @description Interactive HTMX editor for field mapping configuration between two modules.
+#}
+<div class="card w-100">
+    <div class="card-header border-bottom d-flex justify-content-between align-items-center">
+        <div>
+            <h3 class="card-title mb-0">
+                <i class="bi bi-gear-wide-connected me-2"></i>
+                {{ source_module.label|e('html') }}
+                <i class="bi bi-arrow-right mx-2 text-primary"></i>
+                {{ target_module.label|e('html') }}
+            </h3>
+            <div class="text-secondary small mt-1">
+                {{ 'Define which fields from source record populate fields in the target record'|trans('mapping') }}
+            </div>
+        </div>
+    </div>
+    <div class="card-body">
+        <form id="mapping-edit-form"
+              method="POST"
+              action="{{ base_path|default('') }}/htmx/data-mapping/save"
+              hx-post="{{ base_path|default('') }}/htmx/data-mapping/save"
+              hx-target="#mapping-editor-container"
+              hx-swap="innerHTML">
+            {{ csrf_field()|raw }}
+            <input type="hidden" name="source_module_id" value="{{ source_module.id }}">
+            <input type="hidden" name="target_module_id" value="{{ target_module.id }}">
+
+            <div class="row g-3 mb-4">
+                <div class="col-12 col-md-8">
+                    <label for="mapping-name-input" class="form-label required">
+                        {{ 'Mapping Configuration Name'|trans('mapping')|default('Mapping Name') }}
+                    </label>
+                    <input type="text" id="mapping-name-input" name="mapping_name"
+                           class="form-control" value="{{ mapping_name|e('html_attr') }}" required>
+                </div>
+                <div class="col-12 col-md-4 d-flex align-items-end">
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" id="copy-inventory-items"
+                               name="copy_inventory_items" value="1" {{ copy_inventory ? 'checked' : '' }}>
+                        <label class="form-check-label" for="copy-inventory-items">
+                            <span class="fw-bold d-block">
+                                {{ 'Copy Line Items'|trans('mapping')|default('Copy Line Items') }}
+                            </span>
+                            <span class="text-secondary small">
+                                {{ 'Duplicate inventory rows'|trans('mapping') }}
+                            </span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <h4 class="mb-3 border-bottom pb-2">
+                <i class="bi bi-columns-gap me-2"></i>
+                {{ 'Field Mapping Rules'|trans('mapping')|default('Field Mapping Rules') }}
+            </h4>
+
+            <div class="table-responsive mb-4">
+                <table class="table table-vcenter card-table table-striped">
+                    <thead>
+                        <tr>
+                            <th class="w-50">
+                                {{ 'Target Field'|trans('mapping') }} ({{ target_module.label|e('html') }})
+                            </th>
+                            <th class="w-50">
+                                {{ 'Source Field'|trans('mapping') }} ({{ source_module.label|e('html') }})
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for tf in target_fields %}
+                            <tr>
+                                <td>
+                                    <strong class="d-block">{{ tf.label|e('html') }}</strong>
+                                    <span class="badge bg-secondary-lt text-secondary font-monospace small">
+                                        {{ tf.name }}
+                                    </span>
+                                    {% if tf.isMandatory %}
+                                        <span class="badge bg-danger-lt text-danger ms-1 small">
+                                            {{ 'Mandatory'|trans('mapping') }}
+                                        </span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <select name="rules[{{ tf.name }}]" class="form-select form-select-sm"
+                                            aria-label="{{ tf.label|e('html_attr') }}">
+                                        <option value="">
+                                            {{ '-- Do not map (leave empty) --'|trans('mapping') }}
+                                        </option>
+                                        {% for sf in source_fields %}
+                                            <option value="{{ sf.name }}"
+                                                {{ (saved_rules[tf.name]|default('') == sf.name) ? 'selected' : '' }}>
+                                                {{ sf.label|e('html') }} ({{ sf.name }})
+                                            </option>
+                                        {% endfor %}
+                                    </select>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="d-flex justify-content-end gap-2">
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-check-lg me-1"></i>
+                    {{ 'Save Mapping Configuration'|trans('mapping')|default('Save Mapping') }}
+                </button>
+            </div>
+        </form>
+    </div>
+</div>

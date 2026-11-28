@@ -1,0 +1,381 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\Shop\Application\Service;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Modules\Shop\Checkout\Domain\Repository\ShopShippingAndPaymentMethodRepositoryInterface;
+use App\Modules\Shop\Checkout\Infrastructure\Repository\SqlShopShippingAndPaymentMethodRepository;
+use App\Modules\Shop\Domain\Model\StorefrontOperationalPolicy;
+use App\Modules\Shop\Domain\Model\StorefrontRetentionPolicy;
+use App\Modules\Shop\Domain\Model\StorefrontShippingCutoffPolicy;
+use App\Modules\Shop\Infrastructure\Repository\SqlStorefrontLayoutRepository;
+
+/**
+ * Centralized storefront configuration service backed by `s_mod_structure_records` (merchant identity & logo),
+ * `s_core_settings_records`, and `s_core_language_records`.
+ *
+ * @phpstan-import-type EffectiveMerchantIdentity from StorefrontStructureIdentityResolver
+ */
+final class StorefrontConfigService
+{
+    private const array FALLBACK_LOCALES = ['pl', 'en'];
+    public const array ALLOWED_PRESETS = [
+        'orbital-pro', 'atelier-editorial', 'pulse-bento',
+        'clean-retail', 'industrial-b2b', 'luxury-minimal', 'tech-dark',
+    ];
+    public const string DEFAULT_LOGO_ON_DARK = '/assets/images/brand/ammonly-store-logo-white.svg?v=1.2.0';
+    public const string DEFAULT_LOGO_ON_LIGHT = '/assets/images/brand/ammonly-store-logo-dark.svg?v=1.2.0';
+    private const string SHOP_PREFIX = '/shop/';
+    private const string LEGAL_PREFIX = '/shop/legal/';
+
+    /** @var list<string> */
+    public const array DEFAULT_SHIPPABLE_COUNTRIES = [
+        'AT', 'BE', 'BG', 'CH', 'CY', 'CZ', 'DE', 'DK', 'EE', 'ES', 'FI', 'FR', 'GB', 'GR', 'HR', 'HU',
+        'IE', 'IS', 'IT', 'LI', 'LT', 'LU', 'LV', 'MT', 'NL', 'NO', 'PL', 'PT', 'RO', 'SE', 'SI', 'SK',
+    ];
+    private const array DEFAULT_EN_SLUGS = [
+        'regulamin' => 'terms', 'polityka-prywatnosci' => 'privacy-policy',
+        'zwroty-i-reklamacje' => 'returns-and-complaints', 'dostawa-i-platnosci' => 'shipping-and-payments',
+        'kontakt' => 'contact', 'o-nas' => 'about-us',
+    ];
+
+    /** @var array<string, string>|null */
+    private ?array $settingsCache = null;
+    /** @var list<string>|null */
+    private ?array $localesCache = null;
+    private ?StorefrontOperationalPolicy $operationalCache = null;
+    /** @var EffectiveMerchantIdentity|null */
+    private ?array $identityCache = null;
+
+    /** @param array<string, string> $overrides */
+    public function __construct(
+        private readonly ?SqlStorefrontLayoutRepository $layoutRepository = null,
+        private readonly array $overrides = [],
+        private readonly ?ShopShippingAndPaymentMethodRepositoryInterface $methodRepository = null
+    ) {
+    }
+
+    public function appName(): string { return $this->readString('app_name', '', 'Ammonly Shop'); }
+    public function defaultCurrency(): string { return strtoupper($this->readString('default_currency', '', 'PLN')); }
+    public function timezone(): string { return $this->readString('timezone', '', 'Europe/Warsaw'); }
+    public function companyName(): string { return $this->identity()['company_name']; }
+    public function companyTaxId(): string { return $this->identity()['company_tax_id']; }
+    public function companyNip(): string { return $this->identity()['company_tax_id']; }
+    public function companyKrs(): string { return $this->identity()['company_krs']; }
+    public function companyRegon(): string { return $this->identity()['company_regon']; }
+    public function companyBdo(): string { return $this->identity()['company_bdo']; }
+    public function companyStreet(): string { return $this->identity()['company_street']; }
+    public function companyPostalCode(): string { return $this->identity()['company_postal_code']; }
+    public function companyCity(): string { return $this->identity()['company_city']; }
+    public function companyCountry(): string { return $this->identity()['company_country']; }
+    public function companyCountryDisplay(): string { return $this->identity()['company_country_display']; }
+    public function contactEmail(): string { return $this->identity()['contact_email']; }
+    public function contactPhone(): string { return $this->identity()['contact_phone']; }
+    public function companyWebsite(): string { return $this->identity()['company_website']; }
+    public function supportHours(): string
+    {
+        return $this->readString('shop.support_hours', '', 'Mon-Fri 08:00-18:00');
+    }
+    public function bankIban(): string { return $this->identity()['bank_iban']; }
+    public function logoUrl(): string { return $this->identity()['logo_url']; }
+    public function hasStructureLogo(): bool { return $this->identity()['has_structure_logo']; }
+    public function logoDarkUrl(): string { return $this->identity()['logo_dark_url']; }
+    public function logoLightUrl(): string { return $this->identity()['logo_light_url']; }
+    public function viesApiUrl(): string { return $this->readString('shop.vies_api_url', 'SHOP_VIES_API_URL', ''); }
+    public function euOssEnabled(): bool { return $this->readBool('shop.eu_oss_enabled', false); }
+    public function shippingCutoffHour(): int
+    {
+        $raw = (int) $this->readString('shop.shipping_cutoff_hour', '', '14');
+        return ($raw >= 6 && $raw <= 20) ? $raw : 14;
+    }
+    /** @return array<string, int|bool|string> */
+    public function shippingCutoffInfo(?\DateTimeImmutable $now = null): array
+    {
+        return StorefrontShippingCutoffPolicy::resolve($this->shippingCutoffHour(), $now, $this->timezone());
+    }
+    /** @return list<string> */
+    public function allowedLocales(): array
+    {
+        if ($this->localesCache !== null) {
+            return $this->localesCache;
+        }
+        $dbLocales = $this->layoutRepository?->fetchActiveLanguageCodes() ?? [];
+        if ($dbLocales !== []) {
+            return $this->localesCache = $dbLocales;
+        }
+        $cfgLocales = SqlShopShippingAndPaymentMethodRepository::loadDefaults()['locales'] ?? self::FALLBACK_LOCALES;
+        return $this->localesCache = is_array($cfgLocales) && $cfgLocales !== []
+            ? array_values(array_map('strval', $cfgLocales)) : self::FALLBACK_LOCALES;
+    }
+    public static function createDefaultMethodRepository(): ShopShippingAndPaymentMethodRepositoryInterface
+    {
+        return new SqlShopShippingAndPaymentMethodRepository();
+    }
+    public function defaultLocale(): string
+    {
+        $allowed = $this->allowedLocales();
+        $fallback = $allowed[0] ?? 'pl';
+        $raw = strtolower($this->readString('shop.default_locale', '', $fallback));
+        return in_array($raw, $allowed, true) ? $raw : $fallback;
+    }
+    public function displayCompanyName(): string { return $this->companyName() ?: $this->appName(); }
+    public function themePreset(): string
+    {
+        $raw = strtolower(trim($this->readString('shop.theme_preset', 'SHOP_THEME_PRESET', 'clean-retail')));
+        return in_array($raw, self::ALLOWED_PRESETS, true) ? $raw : 'clean-retail';
+    }
+    public function seoSchemaContextUrl(): string
+    {
+        $scoped = $this->readString('shop.seo_schema_context_url', '', '');
+        return $scoped !== '' ? $scoped : $this->readString('seo_schema_context_url', 'AMMONLY_SCHEMA_CONTEXT_URL', '');
+    }
+    public function hasSellerAddress(): bool { return $this->companyStreet() !== '' || $this->companyCity() !== ''; }
+    public function hasSellerIdentity(): bool
+    {
+        return $this->companyName() !== '' || $this->companyNip() !== '' || $this->companyKrs() !== ''
+            || $this->companyRegon() !== '' || $this->companyBdo() !== '' || $this->hasSellerAddress()
+            || $this->contactEmail() !== '' || $this->contactPhone() !== ''
+            || $this->companyWebsite() !== '' || $this->bankIban() !== '';
+    }
+    public function freeShippingThreshold(): float
+    {
+        $def = (float) (SqlShopShippingAndPaymentMethodRepository::loadDefaults()['settings']['free_shipping_threshold']
+            ?? 0.0);
+        return $this->readPositiveFloat('shop.free_shipping_threshold', $def);
+    }
+    public function shippingCourierPrice(): float { return $this->readShippingRate('courier'); }
+    public function shippingLockerPrice(): float { return $this->readShippingRate('locker'); }
+    public function shippingExpressPrice(): float { return $this->readShippingRate('express'); }
+    private function readShippingRate(string $type): float
+    {
+        $raw = $this->readString('shop.shipping_' . $type . '_price', '', '');
+        return ($raw !== '' && is_numeric($raw) && (float) $raw >= 0.0)
+            ? round((float) $raw, 2)
+            : $this->resolveMethodPrice($type);
+    }
+    public function primaryShippingServiceName(): string
+    {
+        $methods = ($this->methodRepository ?? new SqlShopShippingAndPaymentMethodRepository())
+            ->findActiveShippingMethods(true);
+        $name = trim((string) ($methods[0]['name'] ?? ''));
+        return $name !== '' ? $name : 'Standard Shipping';
+    }
+    private function resolveMethodPrice(string $deliveryType): float
+    {
+        $repo = $this->methodRepository ?? new SqlShopShippingAndPaymentMethodRepository();
+        foreach ($repo->findActiveShippingMethods(true) as $m) {
+            if (($m['delivery_type'] ?? '') === $deliveryType) {
+                return (float) ($m['price_gross'] ?? $m['base_price_gross'] ?? 0.0);
+            }
+        }
+        return 0.0;
+    }
+    /** @return list<string> */
+    public function shippableCountries(): array
+    {
+        $raw = $this->readString('shop.shippable_countries', 'SHOP_SHIPPABLE_COUNTRIES', '');
+        $parsed = [];
+        foreach ($raw !== '' ? explode(',', $raw) : [] as $part) {
+            $code = strtoupper(trim($part));
+            if (preg_match('/^[A-Z]{2}$/', $code) === 1 && !in_array($code, $parsed, true)) {
+                $parsed[] = $code;
+            }
+        }
+        if ($parsed !== []) {
+            return $parsed;
+        }
+        $cfg = SqlShopShippingAndPaymentMethodRepository::loadDefaults()['shippable_countries'] ?? null;
+        return is_array($cfg) && $cfg !== []
+            ? array_values(array_map('strval', $cfg)) : self::DEFAULT_SHIPPABLE_COUNTRIES;
+    }
+    public function requireTermsAcceptance(): bool { return $this->readBool('shop.require_terms_acceptance', true); }
+    public function cookieBannerEnabled(): bool { return $this->readBool('shop.cookie_banner_enabled', true); }
+    public function newsletterDoiTtlHours(): int { return $this->retentionPolicy()->newsletterDoiTtlHours; }
+    public function newsletterUnsubTokenTtlHours(): int { return $this->retentionPolicy()->newsletterUnsubTtlHours; }
+    public function newsletterResendCooldownSeconds(): int
+    {
+        $raw = (int) $this->readString('shop.newsletter_resend_cooldown_seconds', '', '120');
+        return ($raw >= 10 && $raw <= 3600) ? $raw : 120;
+    }
+    public function newsletterDefaultCategory(): string
+    {
+        $raw = strtolower(trim($this->readString('shop.newsletter_default_category', '', 'shop_news')));
+        return preg_match('/^[a-z0-9_.-]{2,64}$/', $raw) === 1 ? $raw : 'shop_news';
+    }
+    public function operationalPolicy(): StorefrontOperationalPolicy
+    {
+        return $this->operationalCache ??= StorefrontOperationalPolicy::fromSettings($this->loadSettings());
+    }
+    private function op(): StorefrontOperationalPolicy { return $this->operationalPolicy(); }
+    public function loyaltyEnabled(): bool { return $this->op()->loyaltyEnabled; }
+    public function loyaltyMinOrderGross(): float { return $this->op()->loyaltyMinOrderGross; }
+    public function loyaltyPointsDivisor(): float { return $this->op()->loyaltyPointsDivisor; }
+    public function loyaltyCashbackRate(): float { return $this->op()->loyaltyCashbackRate; }
+    public function ewalletEscrowDays(): int { return $this->op()->ewalletEscrowDays; }
+    public function returnEwalletBonusRate(): float { return $this->op()->returnEwalletBonusRate; }
+    public function orderGraceWindowMinutes(): int { return $this->op()->orderGraceWindowMinutes; }
+    public function calendarCheckoutHoldMinutes(): int { return $this->op()->calendarCheckoutHoldMinutes; }
+    public function defaultAppointmentDurationMinutes(): int { return $this->op()->defaultAppointmentDurationMinutes; }
+    public function returnWindowDays(): int { return $this->op()->returnWindowDays; }
+    public function b2bRfqValidityDays(): int { return $this->op()->b2bRfqValidityDays; }
+    public function sharedCartTtlHours(): int { return $this->op()->sharedCartTtlHours; }
+    public function catalogPerPage(): int { return $this->op()->catalogPerPage; }
+    public function ordersPerPage(): int { return $this->op()->ordersPerPage; }
+    public function passwordMinLength(): int { return $this->op()->passwordMinLength; }
+    public function abandonedCartMinHours(): int { return $this->op()->abandonedCartMinHours; }
+    public function abandonedCartMaxHours(): int { return $this->op()->abandonedCartMaxHours; }
+    public function abandonedCartBatchLimit(): int { return $this->op()->abandonedCartBatchLimit; }
+    public function abandonedCartCouponEnabled(): bool { return $this->op()->abandonedCartCouponEnabled; }
+    public function abandonedCartCouponPercent(): float { return $this->op()->abandonedCartCouponPercent; }
+    public function abandonedCartCouponTtlHours(): int { return $this->op()->abandonedCartCouponTtlHours; }
+    public function reviewInviteMinDays(): int { return $this->op()->reviewInviteMinDays; }
+    public function reviewInviteMaxDays(): int { return $this->op()->reviewInviteMaxDays; }
+    public function reviewInviteBatchLimit(): int { return $this->op()->reviewInviteBatchLimit; }
+    public function searchBoostWeight(string $type): int { return $this->op()->searchBoostFor($type); }
+    public function termsPageSlug(string $loc = 'pl'): string { return $this->slug('terms', 'regulamin', $loc); }
+    public function privacyPageSlug(string $loc = 'pl'): string
+    {
+        return $this->slug('privacy', 'polityka-prywatnosci', $loc);
+    }
+    public function privacyUrl(string $loc = 'pl'): string { return self::SHOP_PREFIX . $this->privacyPageSlug($loc); }
+    public function newsletterUnsubscribeUrl(): string { return '/shop/newsletter/unsubscribe'; }
+    public function withdrawalUrl(string $loc = 'pl'): string
+    {
+        return strtolower(trim($loc)) === 'pl' ? '/shop/odstapienie-od-umowy' : '/shop/withdrawal';
+    }
+    public function accessibilityUrl(string $loc = 'pl'): string
+    {
+        return strtolower(trim($loc)) === 'pl' ? '/shop/deklaracja-dostepnosci' : '/shop/accessibility-statement';
+    }
+    public function returnsPageSlug(string $loc = 'pl'): string
+    {
+        return $this->slug('returns', 'zwroty-i-reklamacje', $loc);
+    }
+    public function shippingPageSlug(string $loc = 'pl'): string
+    {
+        return $this->slug('shipping', 'dostawa-i-platnosci', $loc);
+    }
+    public function contactPageSlug(string $loc = 'pl'): string { return $this->slug('contact', 'kontakt', $loc); }
+    public function aboutPageSlug(string $loc = 'pl'): string { return $this->localizeSlug('o-nas', $loc); }
+    private function slug(string $type, string $default, string $loc): string
+    {
+        return $this->localizeSlug($this->readString('shop.' . $type . '_page_slug', '', $default), $loc);
+    }
+
+    /** @return array<string, string> */
+    public function toSellerPdfArray(): array
+    {
+        $id = $this->identity();
+        return [
+            'name' => $this->displayCompanyName(), 'vat_id' => $id['company_tax_id'],
+            'tax_id' => $id['company_tax_id'], 'krs' => $id['company_krs'],
+            'regon' => $id['company_regon'], 'bdo' => $id['company_bdo'],
+            'street' => $id['company_street'], 'postal_code' => $id['company_postal_code'],
+            'city' => $id['company_city'], 'country' => $id['company_country'],
+            'country_display' => $id['company_country_display'], 'email' => $id['contact_email'],
+            'phone' => $id['contact_phone'], 'website' => $id['company_website'],
+            'iban' => $id['bank_iban'], 'logo_url' => $id['logo_url'],
+        ];
+    }
+    public function retentionPolicy(): StorefrontRetentionPolicy
+    {
+        return StorefrontRetentionPolicy::fromSettings($this->loadSettings());
+    }
+    /** @return array<string, mixed> */
+    public function toTwigArray(string $locale = 'pl'): array
+    {
+        $slugs = [
+            'terms' => $this->termsPageSlug($locale), 'privacy' => $this->privacyPageSlug($locale),
+            'returns' => $this->returnsPageSlug($locale), 'shipping' => $this->shippingPageSlug($locale),
+            'contact' => $this->contactPageSlug($locale), 'about' => $this->aboutPageSlug($locale),
+        ];
+        $ops = $this->operationalPolicy();
+        $id = $this->identity();
+        $identityExport = $id;
+        unset($identityExport['logo']);
+
+        return array_merge($identityExport, [
+            'app_name' => $this->appName(), 'currency' => $this->defaultCurrency(),
+            'timezone' => $this->timezone(), 'default_locale' => $this->defaultLocale(),
+            'allowed_locales' => $this->allowedLocales(), 'display_company_name' => $this->displayCompanyName(),
+            'company_nip' => $id['company_tax_id'], 'support_hours' => $this->supportHours(),
+            'has_seller_address' => $this->hasSellerAddress(), 'has_seller_identity' => $this->hasSellerIdentity(),
+            'free_shipping_threshold' => $this->freeShippingThreshold(),
+            'shipping_courier_price' => $this->shippingCourierPrice(),
+            'shipping_locker_price' => $this->shippingLockerPrice(),
+            'shipping_express_price' => $this->shippingExpressPrice(),
+            'require_terms_acceptance' => $this->requireTermsAcceptance(),
+            'cookie_banner_enabled' => $this->cookieBannerEnabled(),
+            'terms_slug' => $slugs['terms'], 'privacy_slug' => $slugs['privacy'], 'returns_slug' => $slugs['returns'],
+            'shipping_slug' => $slugs['shipping'], 'contact_slug' => $slugs['contact'], 'about_slug' => $slugs['about'],
+            'terms_url' => self::SHOP_PREFIX . $slugs['terms'], 'privacy_url' => self::SHOP_PREFIX . $slugs['privacy'],
+            'returns_url' => self::SHOP_PREFIX . $slugs['returns'],
+            'shipping_url' => self::SHOP_PREFIX . $slugs['shipping'],
+            'contact_url' => self::SHOP_PREFIX . $slugs['contact'], 'about_url' => self::SHOP_PREFIX . $slugs['about'],
+            'terms_modal_url' => self::LEGAL_PREFIX . $slugs['terms'],
+            'privacy_modal_url' => self::LEGAL_PREFIX . $slugs['privacy'],
+            'returns_modal_url' => self::LEGAL_PREFIX . $slugs['returns'],
+            'newsletter_default_category' => $this->newsletterDefaultCategory(),
+            'newsletter_unsubscribe_url' => '/shop/newsletter/unsubscribe', 'theme_preset' => $this->themePreset(),
+            'withdrawal_url' => $this->withdrawalUrl($locale), 'accessibility_url' => $this->accessibilityUrl($locale),
+            'eu_oss_enabled' => $this->euOssEnabled(), 'seo_schema_context_url' => $this->seoSchemaContextUrl(),
+            'shipping_cutoff' => $this->shippingCutoffInfo(),
+            'password_min_length' => $ops->passwordMinLength, 'return_window_days' => $ops->returnWindowDays,
+            'return_ewallet_bonus_rate' => $ops->returnEwalletBonusRate,
+            'return_ewallet_bonus_pct' => (int) round($ops->returnEwalletBonusRate * 100),
+            'order_grace_window_minutes' => $ops->orderGraceWindowMinutes,
+            'catalog_per_page' => $ops->catalogPerPage, 'orders_per_page' => $ops->ordersPerPage,
+            'loyalty_enabled' => $ops->loyaltyEnabled,
+            'operational' => $ops->toArray(), 'retention' => $this->retentionPolicy()->toArray(),
+        ]);
+    }
+    /** @return EffectiveMerchantIdentity */
+    private function identity(): array
+    {
+        return $this->identityCache ??= StorefrontStructureIdentityResolver::resolveMerchantIdentity(
+            $this->layoutRepository?->fetchStorefrontIdentityStructureRow(),
+            $this->loadSettings(),
+            self::DEFAULT_LOGO_ON_LIGHT,
+            self::DEFAULT_LOGO_ON_DARK
+        );
+    }
+    private function localizeSlug(string $slug, string $locale): string
+    {
+        $cleanSlug = trim($slug, '/ ');
+        if (strtolower(trim($locale)) === 'en' && isset(self::DEFAULT_EN_SLUGS[$cleanSlug])) {
+            return self::DEFAULT_EN_SLUGS[$cleanSlug];
+        }
+        return $cleanSlug !== '' ? $cleanSlug : 'regulamin';
+    }
+    private function readString(string $key, string $envKey, string $default): string
+    {
+        $resolved = StorefrontStructureIdentityResolver::readSettingOrEnv($this->loadSettings(), $key, $envKey);
+        return $resolved !== '' ? $resolved : $default;
+    }
+    private function readPositiveFloat(string $key, float $default): float
+    {
+        $raw = $this->readString($key, '', '');
+        $val = ($raw !== '' && is_numeric($raw)) ? round((float) $raw, 2) : -1.0;
+        return $val >= 0.0 ? $val : $default;
+    }
+    private function readBool(string $key, bool $default): bool
+    {
+        $settings = $this->loadSettings();
+        if (!array_key_exists($key, $settings) || $settings[$key] === '') {
+            return $default;
+        }
+        return in_array(strtolower($settings[$key]), ['1', 'true', 'yes', 'on'], true);
+    }
+    /** @return array<string, string> */
+    private function loadSettings(): array
+    {
+        return $this->settingsCache ??= array_merge(
+            $this->layoutRepository?->fetchStorefrontSettingsMap() ?? [], $this->overrides
+        );
+    }
+}

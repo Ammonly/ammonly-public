@@ -1,0 +1,43 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+$digitalsIcon = 'bi bi-cloud-check';
+
+return [
+    'id' => 99,
+    'name' => 'digitals',
+    'label' => 'Digitals',
+    'type' => 'crud',
+    'version' => '1.0.0',
+    'table_name' => 'c_mod_digitals_records',
+    'table_alias' => 'dig',
+    'route_url' => '/digitals',
+    'api_endpoint' => '/htmx/engine/digitals/list',
+    'icon_class' => $digitalsIcon,
+    'description' => 'Digital goods, SaaS subscriptions, software licenses, vouchers, and virtual entitlements catalog',
+    'tier_id' => 3,
+    'tier' => 'crm',
+    'allowed_profiles' => ['crm'],
+    'prefix' => [
+        'code' => 'CY',
+        'field_key' => 'digital_no',
+        'pattern' => '{PREFIX}{NUMBER}',
+        'leading_zeros' => 5,
+    ],
+    'menu' => [
+        'parent' => 'inventory',
+        'parent_label' => 'Products & Services',
+        'parent_icon' => 'bi bi-box-seam',
+        'sort_order' => 22,
+        'label' => 'Digitals',
+        'icon' => $digitalsIcon,
+    ],
+    'has_list' => 1,
+    'has_grid' => 1,
+    'default_view' => 'list',
+];

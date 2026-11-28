@@ -1,0 +1,140 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/modules/map/index.twig
+  @description Ammonly Enterprise Maps & GIS Navigation Dashboard.
+                Full Tabler UI integration, address geocoding, multi-point routes,
+                and company hierarchy visualization.
+#}
+{% extends 'layouts/admin_main.twig' %}
+
+{% block styles %}
+    <link rel="stylesheet" href="/assets/vendor/leaflet/leaflet.css">
+    <link rel="stylesheet" href="{{ asset('/assets/modules/map/map-view.css') }}">
+    <link rel="stylesheet" href="{{ asset('/assets/modules/map/map-view-pins.css') }}">
+{% endblock %}
+
+{% block content %}
+<section class="container-fluid p-0 m-0 d-flex flex-column flex-grow-1" aria-label="Ammonly Maps Engine">
+    {# Top Breadcrumbs Bar #}
+    <header class="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <span class="avatar avatar-sm bg-primary-lt text-primary">
+                <i class="bi bi-geo-alt fs-3" aria-hidden="true"></i>
+            </span>
+            <div>
+                <h1 class="h3 m-0 fw-bold">{{ page_title|default('Ammonly Maps')|e('html') }}</h1>
+            </div>
+            {% if is_map_configured %}
+                <span class="badge bg-success-lt d-flex align-items-center gap-2 py-1 px-2 ms-2">
+                    <span class="status-dot status-dot-animated bg-success"></span>
+                    <span>{{ active_provider_label|e('html') }}</span>
+                </span>
+            {% else %}
+                <span class="badge bg-warning-lt d-flex align-items-center gap-2 py-1 px-2 ms-2"
+                      title="{{ 'map_server_offline_tooltip'|trans('app')
+                          |default('No active map tile server') }}">
+                    <span class="status-dot bg-warning"></span>
+                    <span>{{ 'map_server_offline'|trans('app')|default('Map server offline') }}</span>
+                </span>
+            {% endif %}
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <button type="button"
+                    class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1.5"
+                    id="btn-header-fit-poland">
+                <i class="bi bi-crosshair" aria-hidden="true"></i>
+                <span>{{ 'fit_poland'|trans('app')|default('Fit to region') }}</span>
+            </button>
+        </div>
+    </header>
+
+    {# Interactive Map Canvas (Tools Sidebar rendered via LayoutWidgets in sidebar-right / workspace-left) #}
+    <article class="ammonly-map-layout shadow-sm flex-grow-1">
+        {# Map Canvas Container #}
+        <div class="ammonly-map-container">
+            <div id="ammonly-map-canvas"
+                 class="ammonly-map-canvas"
+                 data-tile-url="{{ tile_url_template|e('html_attr') }}"
+                 data-tile-dark-url="{{ tile_dark_url_template|e('html_attr') }}"
+                 data-tile-maptiler-url="{{ tile_maptiler_url|e('html_attr') }}"
+                 data-tile-dark-maptiler-url="{{ tile_dark_maptiler_url|e('html_attr') }}"
+                 data-api-base-url="{{ api_base_url|e('html_attr') }}"
+                 data-target-module="{{ target_module|e('html_attr') }}"
+                 data-target-id="{{ target_id|default(0)|e('html_attr') }}"
+                 data-batch-ids="{{ batch_ids|join(',')|e('html_attr') }}"
+                 data-default-lat="52.0693"
+                 data-default-lng="19.4803"
+                 data-default-zoom="6"></div>
+
+            {% if not is_map_configured %}
+                {% include 'modules/map/partials/map_empty_state.twig' %}
+            {% endif %}
+
+            {# Map Floating Controls #}
+            <div class="ammonly-map-controls" aria-label="Map Controls">
+                <button type="button"
+                        class="ammonly-map-controls__btn"
+                        id="btn-map-toggle-sidebar"
+                        title="{{ 'toggle_sidebar'|trans('app')|default('Show / Hide Sidebar') }}"
+                        aria-label="{{ 'toggle_sidebar'|trans('app')|default('Toggle sidebar') }}">
+                    <i class="bi bi-layout-sidebar-inset-reverse" aria-hidden="true"></i>
+                </button>
+                <button type="button"
+                        class="ammonly-map-controls__btn"
+                        id="btn-map-fullscreen"
+                        title="{{ 'toggle_fullscreen'|trans('app')|default('Full Screen') }}"
+                        aria-label="{{ 'toggle_fullscreen'|trans('app')|default('Full Screen') }}">
+                    <i class="bi bi-arrows-fullscreen" aria-hidden="true"></i>
+                </button>
+                <button type="button"
+                        class="ammonly-map-controls__btn"
+                        id="btn-map-theme-toggle"
+                        title="{{ 'toggle_map_theme'|trans('app')|default('Toggle map mode (Light / Dark)') }}"
+                        aria-label="{{ 'toggle_map_theme'|trans('app')|default('Toggle map mode') }}">
+                    <i class="bi bi-moon-stars text-primary" id="map-theme-icon" aria-hidden="true"></i>
+                </button>
+                <button type="button"
+                        class="ammonly-map-controls__btn"
+                        id="btn-map-zoom-in"
+                        title="{{ 'zoom_in'|trans('app')|default('Zoom in') }}"
+                        aria-label="{{ 'zoom_in'|trans('app')|default('Zoom in') }}">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                </button>
+                <button type="button"
+                        class="ammonly-map-controls__btn"
+                        id="btn-map-zoom-out"
+                        title="{{ 'zoom_out'|trans('app')|default('Zoom out') }}"
+                        aria-label="{{ 'zoom_out'|trans('app')|default('Zoom out') }}">
+                    <i class="bi bi-dash-lg" aria-hidden="true"></i>
+                </button>
+                <button type="button"
+                        class="ammonly-map-controls__btn"
+                        id="btn-map-center-poland"
+                        title="{{ 'center_poland'|trans('app')|default('Center map') }}"
+                        aria-label="{{ 'center_poland'|trans('app')|default('Center map') }}">
+                    <i class="bi bi-crosshair" aria-hidden="true"></i>
+                </button>
+            </div>
+        </div>
+        {% if not has_configured_plugins() %}
+            {{ render_plugin(
+                'ui_maps_tools_sidebar',
+                {'current_module': 'maps', 'position_code': 'sidebar-right'},
+                'App\\Modules\\Map\\Presentation\\Block\\MapToolsSidebarPluginBlock'
+            ) }}
+        {% endif %}
+    </article>
+</section>
+{% endblock %}
+
+{% block scripts %}
+    <script {{ csp_script_attr() }} src="/assets/vendor/leaflet/leaflet.js" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/modules/map/map-icons.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/modules/map/map-theme-controls.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/modules/map/map-routing.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/modules/map/map-trip-optimizer.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/modules/map/map-clusters.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/modules/map/map-modals.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/modules/map/map-view.js') }}" defer></script>
+{% endblock %}

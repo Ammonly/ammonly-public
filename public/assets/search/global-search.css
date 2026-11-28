@@ -1,0 +1,202 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file public/assets/search/global-search.css
+ * @description Advanced Global Search and Command Palette styling.
+ */
+
+/* Modal Backdrop and Container */
+.global-search-modal .modal-dialog {
+    max-width: 760px;
+    margin-top: 5vh;
+}
+
+.global-search-content {
+    border-radius: var(--bs-border-radius-lg, 0.75rem);
+    background-color: var(--bs-body-bg);
+    overflow: hidden;
+    backdrop-filter: blur(8px);
+}
+
+/* Header & Search Input */
+.global-search-header {
+    background-color: var(--bs-body-bg);
+}
+
+.global-search-input {
+    font-size: 1.15rem;
+    background: transparent;
+    color: var(--bs-body-color);
+}
+
+.global-search-input::placeholder {
+    color: var(--bs-secondary-color);
+    opacity: 0.75;
+}
+
+/* Mode Switch Pills */
+.global-search-mode-pill {
+    border-radius: 2rem;
+    font-size: 0.75rem;
+    padding: 0.2rem 0.65rem;
+    transition: all 0.15s ease-in-out;
+}
+
+.global-search-mode-pill.active {
+    background-color: var(--bs-primary);
+    color: #ffffff;
+    border-color: var(--bs-primary);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+/* Results Body */
+.global-search-body {
+    min-height: 280px;
+    max-height: 480px;
+}
+
+/* Module Group Header */
+.search-group-header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background-color: var(--tblr-bg-surface-secondary, #f8fafc);
+    padding: 0.5rem 1rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--tblr-secondary-color, #64748b);
+    border-bottom: 1px solid var(--tblr-border-color, #e2e8f0);
+}
+
+[data-bs-theme="dark"] .search-group-header {
+    background-color: #1b2434;
+    color: #94a3b8;
+    border-bottom-color: rgba(255, 255, 255, 0.12);
+}
+
+/* Result Row Item */
+.search-result-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.65rem 1rem;
+    border-bottom: 1px solid var(--tblr-border-color, #f1f5f9);
+    text-decoration: none;
+    color: var(--tblr-body-color, #1e293b);
+    transition: background-color 0.12s ease-in-out;
+    cursor: pointer;
+}
+
+.search-result-item:not(.is-restricted):hover,
+.search-result-item.is-active {
+    background-color: rgba(0, 84, 166, 0.08);
+    color: var(--tblr-primary, #0054a6);
+}
+
+.search-result-item.is-restricted {
+    cursor: not-allowed;
+    background-color: var(--tblr-bg-surface-secondary, #f8fafc);
+}
+
+[data-bs-theme="dark"] .search-result-item {
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+    color: #f1f5f9;
+}
+
+[data-bs-theme="dark"] .search-result-item:not(.is-restricted):hover,
+[data-bs-theme="dark"] .search-result-item.is-active {
+    background-color: #1e293b;
+    color: #93c5fd;
+}
+
+[data-bs-theme="dark"] .search-result-item.is-restricted {
+    background-color: rgba(15, 23, 42, 0.45);
+}
+
+.search-result-title {
+    font-weight: 500;
+    font-size: 0.95rem;
+}
+
+.search-result-snippet {
+    font-size: 0.825rem;
+    color: var(--tblr-secondary-color, #64748b);
+}
+
+[data-bs-theme="dark"] .search-result-snippet {
+    color: #94a3b8;
+}
+
+/* Highlighted Matching Words */
+.search-highlight {
+    background-color: rgba(255, 224, 102, 0.45);
+    color: inherit;
+    font-weight: 600;
+    padding: 0.05rem 0.2rem;
+    border-radius: 0.2rem;
+}
+
+[data-bs-theme="dark"] .search-highlight {
+    background-color: #423505;
+    color: #fde047;
+}
+
+/* Module Accordion in Settings */
+.search-settings-module-card {
+    border: 1px solid var(--tblr-border-color, #e2e8f0);
+    border-radius: var(--bs-border-radius, 0.375rem);
+    margin-bottom: 0.5rem;
+    background-color: var(--tblr-bg-surface, #ffffff);
+    overflow: hidden;
+}
+
+[data-bs-theme="dark"] .search-settings-module-card {
+    border-color: #334155;
+    background-color: #1b2434;
+}
+
+.search-settings-module-header {
+    padding: 0.65rem 1rem;
+    background-color: var(--tblr-bg-surface-secondary, #f8fafc);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+[data-bs-theme="dark"] .search-settings-module-header {
+    background-color: #182433;
+}
+
+.search-field-chip {
+    font-size: 0.8rem;
+    border-radius: 0.375rem;
+    padding: 0.35rem 0.65rem;
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--bs-body-bg);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+/* Width Constraints for User Matrix */
+.user-matrix-col-base {
+    width: 140px;
+}
+
+.user-matrix-col-action {
+    width: 80px;
+}
+
+.user-matrix-col-fields {
+    width: 90px;
+}
+
+.user-matrix-col-toggle {
+    width: 48px;
+}
+
+.max-w-400 {
+    max-width: 400px;
+}

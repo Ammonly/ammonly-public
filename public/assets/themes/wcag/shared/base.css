@@ -1,0 +1,381 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/* ==========================================================================
+   Ammonly Architectural WCAG 2.2 AAA Shared Core
+   Daylight AAA (>= 7:1): #000000 on #ffffff, Cobalt #003399, Solid 2px borders
+   High-Contrast Night AAA (>= 16:1): #ffffff on #000000, Accent #fde047
+   ========================================================================== */
+
+:root[data-theme="wcag"] {
+    --w-bg: #ffffff;
+    --w-surface: #f3f5f9;
+    --w-surface-strong: #e8edf5;
+    --w-text: #000000;
+    --w-muted: #1f2937;
+    --w-border: #111827;
+    --w-accent: #003399;
+    --w-accent-hover: #002266;
+    --w-accent-fg: #ffffff;
+    --w-focus: #003399;
+    --w-danger: #9b0000;
+    --w-success: #005a28;
+    --w-warning: #5c3800;
+    --w-radius: 4px;
+    --w-font-scale: 1rem;
+    --tblr-primary: var(--w-accent);
+    --bs-primary: var(--w-accent);
+    --bs-body-bg: var(--w-bg);
+    --bs-body-color: var(--w-text);
+    --bs-border-color: var(--w-border);
+}
+
+:root[data-theme="wcag"][data-wcag-contrast="high"],
+:root[data-theme="wcag"][data-bs-theme="dark"] {
+    --w-bg: #000000;
+    --w-surface: #0d0d0d;
+    --w-surface-strong: #171717;
+    --w-text: #ffffff;
+    --w-muted: #e5e7eb;
+    --w-border: #ffffff;
+    --w-accent: #fde047;
+    --w-accent-hover: #facc15;
+    --w-accent-fg: #000000;
+    --w-focus: #fde047;
+    --w-danger: #fda4af;
+    --w-success: #6ee7b7;
+    --w-warning: #fde047;
+    --tblr-primary: var(--w-accent);
+    --bs-primary: var(--w-accent);
+    --bs-body-bg: var(--w-bg);
+    --bs-body-color: var(--w-text);
+    --bs-border-color: var(--w-border);
+}
+
+:root[data-theme="wcag"][data-wcag-font="small"] { font-size: 93.75%; }
+:root[data-theme="wcag"][data-wcag-font="normal"] { font-size: 100%; }
+:root[data-theme="wcag"][data-wcag-font="large"] { font-size: 118.75%; }
+:root[data-theme="wcag"][data-wcag-font="xlarge"] { font-size: 131.25%; }
+
+body#wcag-app {
+    background-color: var(--w-bg);
+    color: var(--w-text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.55;
+    letter-spacing: 0.01em;
+    --w-tab-min-h: 40px;
+}
+
+/* Zero decorative shadows or glass blur in WCAG AAA */
+body#wcag-app .card,
+body#wcag-app .modal-content,
+body#wcag-app .dropdown-menu,
+body#wcag-app .offcanvas,
+body#wcag-app .btn {
+    box-shadow: none;
+    backdrop-filter: none;
+}
+
+/* Explicit 3px high-contrast focus indicator (WCAG 2.4.13) */
+body#wcag-app :is(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 3px solid var(--w-focus);
+    outline-offset: 2px;
+}
+
+body#wcag-app a {
+    color: var(--w-accent);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+/* Architectural 2px solid shell landmarks */
+body#wcag-app .wcag-sidebar {
+    background-color: var(--w-surface);
+    color: var(--w-text);
+    border-inline-end: 2px solid var(--w-border);
+}
+
+body#wcag-app .wcag-sidebar-brand-wrapper {
+    min-height: 58px;
+    border-bottom: 2px solid var(--w-border);
+    background-color: var(--w-bg);
+}
+
+body#wcag-app #page-header-topbar {
+    min-height: 58px;
+    background-color: var(--w-bg);
+    color: var(--w-text);
+    border-bottom: 2px solid var(--w-border);
+}
+
+body#wcag-app .wcag-footer {
+    background-color: var(--w-surface);
+    color: var(--w-text);
+    border-top: 2px solid var(--w-border);
+}
+
+/* Architectural Cards, Modals, Tables & Inputs */
+body#wcag-app .card,
+body#wcag-app .modal-content,
+body#wcag-app .dropdown-menu,
+body#wcag-app .offcanvas {
+    background-color: var(--w-bg);
+    color: var(--w-text);
+    border: 2px solid var(--w-border);
+    border-radius: var(--w-radius);
+}
+
+body#wcag-app .card-header,
+body#wcag-app .modal-header,
+body#wcag-app .offcanvas-header {
+    background-color: var(--w-surface);
+    color: var(--w-text);
+    border-bottom: 2px solid var(--w-border);
+}
+
+body#wcag-app .form-control,
+body#wcag-app .form-select {
+    background-color: var(--w-bg);
+    color: var(--w-text);
+    border: 2px solid var(--w-border);
+    border-radius: var(--w-radius);
+    font-weight: 500;
+}
+
+body#wcag-app .form-control::placeholder {
+    color: var(--w-muted);
+    opacity: 0.85;
+}
+
+body#wcag-app .btn-primary,
+body#wcag-app .auth-submit-btn {
+    background-color: var(--w-accent);
+    border: 2px solid var(--w-accent);
+    color: var(--w-accent-fg);
+    font-weight: 700;
+    border-radius: var(--w-radius);
+    text-decoration: none;
+}
+
+body#wcag-app .btn-primary:hover,
+body#wcag-app .auth-submit-btn:hover {
+    background-color: var(--w-accent-hover);
+    border-color: var(--w-border);
+    color: var(--w-accent-fg);
+}
+
+body#wcag-app .wcag-a11y-btn {
+    background-color: var(--w-bg);
+    color: var(--w-text);
+    border: 2px solid var(--w-border);
+    border-radius: var(--w-radius);
+    font-weight: 700;
+    text-decoration: none;
+    min-height: 40px;
+    padding: 0.375rem 0.75rem;
+}
+
+body#wcag-app .wcag-a11y-btn:hover,
+body#wcag-app .wcag-a11y-btn.is-active,
+body#wcag-app .wcag-a11y-btn[aria-pressed="true"] {
+    background-color: var(--w-accent);
+    color: var(--w-accent-fg);
+    border-color: var(--w-border);
+}
+
+body#wcag-app .dropdown-item {
+    color: var(--w-text);
+    font-weight: 600;
+    text-decoration: none;
+    border-radius: 2px;
+}
+
+body#wcag-app .dropdown-item:hover,
+body#wcag-app .dropdown-item.active {
+    background-color: var(--w-accent);
+    color: var(--w-accent-fg);
+}
+
+body#wcag-app .nav-link,
+body#wcag-app .sidebar-subitem-link {
+    color: var(--w-text);
+    font-weight: 600;
+    text-decoration: none;
+    border: 2px solid transparent;
+    border-radius: var(--w-radius);
+}
+
+body#wcag-app .nav-link:hover,
+body#wcag-app .sidebar-subitem-link:hover {
+    background-color: var(--w-surface-strong);
+    border-color: var(--w-border);
+}
+
+body#wcag-app .nav-link.active,
+body#wcag-app .sidebar-subitem-link.active {
+    background-color: var(--w-accent);
+    color: var(--w-accent-fg);
+    border-color: var(--w-border);
+}
+
+/* Architectural WCAG Chromes */
+body#wcag-app .wcag-chrome-card,
+body#wcag-app .wcag-chrome-sidebar-panel {
+    background-color: var(--w-bg);
+    border: 2px solid var(--w-border);
+    border-radius: var(--w-radius);
+    margin-bottom: 1rem;
+}
+
+body#wcag-app .wcag-chrome-card__header {
+    background-color: var(--w-surface);
+    border-bottom: 2px solid var(--w-border);
+    padding: 0.625rem 0.875rem;
+}
+
+body#wcag-app .wcag-chrome-card__title,
+body#wcag-app .wcag-chrome-sidebar-panel__title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--w-text);
+}
+
+body#wcag-app .wcag-chrome-sidebar-panel__title {
+    padding: 0.5rem 0.875rem;
+    background-color: var(--w-surface);
+    border-bottom: 2px solid var(--w-border);
+}
+
+body#wcag-app .wcag-chrome-card__body,
+body#wcag-app .wcag-chrome-sidebar-panel__body {
+    padding: 0.875rem;
+}
+
+body#wcag-app .wcag-chrome-alert-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.625rem 1rem;
+    background-color: var(--w-surface);
+    border-bottom: 2px solid var(--w-border);
+    font-weight: 700;
+}
+
+/* Tables, Alerts & Badges */
+body#wcag-app table {
+    border-collapse: collapse;
+    border: 2px solid var(--w-border);
+}
+
+body#wcag-app th,
+body#wcag-app td {
+    border: 1px solid var(--w-border);
+    color: var(--w-text);
+    background-color: var(--w-bg);
+}
+
+body#wcag-app thead th {
+    background-color: var(--w-surface);
+    font-weight: 700;
+}
+
+body#wcag-app .alert {
+    border: 2px solid var(--w-border);
+    background-color: var(--w-surface);
+    color: var(--w-text);
+    border-inline-start-width: 6px;
+}
+
+body#wcag-app .alert-danger { border-inline-start-color: var(--w-danger); }
+body#wcag-app .alert-success { border-inline-start-color: var(--w-success); }
+body#wcag-app .alert-warning { border-inline-start-color: var(--w-warning); }
+
+/* Single-Row Topbar & Adaptive Sidebar-Right */
+body#wcag-app .wcag-topbar-plugins {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    width: 100%;
+}
+
+body#wcag-app .wcag-topbar-plugins > .ammonly-plugin-lang {
+    margin-inline-end: auto;
+}
+
+body#wcag-app .wcag-workspace-grid--with-aside {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 310px;
+    gap: 1.25rem;
+    align-items: start;
+}
+
+@media (max-width: 1199.98px) {
+    body#wcag-app .wcag-workspace-grid--with-aside {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+body#wcag-app .ammonly-tp-preview {
+    outline: 3px solid var(--w-accent);
+    outline-offset: 2px;
+    background-color: var(--w-surface);
+}
+
+/* Docked Bootstrap-Tabs Engine Toolbar (WCAG 2.2 AAA 2px solid geometry) */
+body#wcag-app.ui-mode-tablet {
+    --w-tab-min-h: 44px;
+}
+
+body#wcag-app.ui-mode-mobile {
+    --w-tab-min-h: 48px;
+}
+
+body#wcag-app .engine-tabs-toolbar {
+    margin-bottom: -2px;
+}
+
+body#wcag-app .engine-tabs-toolbar :is(
+    .engine-view-mode-toggle,
+    .engine-filter-nav-tabs .nav-link,
+    .engine-add-record-btn
+) {
+    min-height: var(--w-tab-min-h, 40px);
+    height: auto;
+    margin-bottom: 0;
+    border: 2px solid var(--w-border);
+    border-radius: var(--w-radius) var(--w-radius) 0 0;
+    background-color: var(--w-surface);
+    color: var(--w-text);
+    box-shadow: none;
+}
+
+body#wcag-app .engine-tabs-toolbar .engine-filter-nav-tabs .nav-link:not(.active) {
+    background-color: var(--w-bg);
+    border-color: transparent;
+    border-bottom-color: var(--w-border);
+}
+
+body#wcag-app .engine-tabs-toolbar .engine-filter-nav-tabs .nav-link:not(.active):hover {
+    background-color: var(--w-surface-strong);
+    border-color: var(--w-border);
+}
+
+body#wcag-app .engine-tabs-toolbar .engine-filter-nav-tabs .nav-link.active {
+    background-color: var(--w-accent);
+    color: var(--w-accent-fg);
+    border-color: var(--w-border);
+    border-bottom-color: var(--w-accent);
+}
+
+body#wcag-app .engine-tabs-toolbar ~ .card {
+    border-width: 2px;
+}
+
+@media (forced-colors: active) {
+    body#wcag-app :is(a, button, input, select, textarea):focus-visible {
+        outline: 3px solid Highlight;
+    }
+}

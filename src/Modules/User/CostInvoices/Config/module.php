@@ -1,0 +1,49 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+$costInvoicesIcon = 'bi bi-file-earmark-arrow-down';
+
+return [
+    'id' => 72,
+    'name' => 'cost_invoices',
+    'label' => 'Purchase Invoices',
+    'type' => 'crud',
+    'version' => '1.0.0',
+    'table_name' => 'c_mod_cost_invoices_records',
+    'table_alias' => 'cinv',
+    'route_url' => '/cost-invoices',
+    'api_endpoint' => '/htmx/engine/cost_invoices/list',
+    'icon_class' => $costInvoicesIcon,
+    'description' => 'Inbound purchase and cost e-invoices (KSeF Subject2 FA(3)) registry and visualization',
+    'tier_id' => 3,
+    'tier' => 'crm',
+    'allowed_profiles' => ['crm'],
+    'prefix' => [
+        'code' => 'CINV',
+        'field_key' => 'internal_number',
+        'pattern' => 'CINV/{YYYY}/{NUMBER}',
+        'leading_zeros' => 5,
+    ],
+    'menu' => [
+        'parent' => 'group_sales',
+        'parent_label' => 'Sales',
+        'parent_icon' => 'bi bi-briefcase',
+        'sort_order' => 58,
+        'label' => 'Purchase Invoices',
+        'icon' => $costInvoicesIcon,
+    ],
+    'dependencies' => ['suppliers', 'companies'],
+    'permissions' => [
+        'access' => 'Access purchase invoices registry',
+        'create' => 'Import or register purchase invoice',
+        'edit' => 'Update purchase invoice metadata',
+        'delete' => 'Archive purchase invoice',
+    ],
+    'settings' => [],
+    'cron' => [],
+];

@@ -1,0 +1,262 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\Engine\Application\Validator;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Service\FieldDefinitionUiTypeValidatorInterface;
+use App\Core\Engine\Domain\Service\InlinePicklistCreationServiceInterface;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
+use PDO;
+
+/**
+ * Validates and normalizes field definitions based on their specific UiType requirements.
+ *
+ * @package App\Core\Engine\Application\Validator
+ */
+final readonly class FieldDefinitionUiTypeValidator implements FieldDefinitionUiTypeValidatorInterface
+{
+    private string $tablePrefix;
+
+    /**
+     * FieldDefinitionUiTypeValidator constructor.
+     *
+     * @param PDO $pdo Database connection.
+     * @param InlinePicklistCreationServiceInterface $inlinePicklistService Inline picklist generator.
+     * @param string|null $tablePrefix Optional database table prefix.
+     */
+    public function __construct(
+        private PDO $pdo,
+        private InlinePicklistCreationServiceInterface $inlinePicklistService,
+        ?string $tablePrefix = null
+    ) {
+        $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
+    }
+
+    /**
+     * Validates field payload against its UiType requirements and enriches relational/picklist data.
+     *
+     * @param array<string, mixed> $data Field data being prepared for persistence (modified in-place).
+     * @param-out array<string, mixed> $data
+     * @param array<string, mixed> $input Raw input data from request.
+     * @param PermissionContext|null $context Actor security context.
+     * @return string|null Error message or null if valid.
+     */
+    public function validateAndEnrich(array &$data, array $input, ?PermissionContext $context = null): ?string
+    {
+        $uitypeId = (int) ($data['uitype_id'] ?? $input['uitype_id'] ?? 0);
+        if ($uitypeId <= 0) {
+            return 'Valid UiType is required.';
+        }
+
+        if ($this->isSpecialUiType($uitypeId)) {
+            return $this->dispatchTypeValidation($uitypeId, $data, $input, $context);
+        }
+
+        $this->cleanIrrelevantRelationalData($data);
+
+        return null;
+    }
+
+    private function isSpecialUiType(int $uitypeId): bool
+    {
+        return $this->isPicklistUiType($uitypeId)
+            || $this->isRelationalUiType($uitypeId)
+            || $uitypeId === 1010;
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     * @param-out array<string, mixed> $data
+     * @param array<string, mixed> $input
+     */
+    private function dispatchTypeValidation(
+        int $uitypeId,
+        array &$data,
+        array $input,
+        ?PermissionContext $context
+    ): ?string {
+        return match (true) {
+            $this->isPicklistUiType($uitypeId) => $this->validateAndEnrichPicklistField($data, $input, $context),
+            $this->isRelationalUiType($uitypeId) => $this->validateAndEnrichRelationalField($data, $input),
+            $uitypeId === 1010 => $this->validateCompositeField($data, $input),
+            default => null,
+        };
+    }
+
+    /**
+     * Checks if given UiType ID represents a dictionary picklist.
+     */
+    public function isPicklistUiType(int $uitypeId): bool
+    {
+        return in_array($uitypeId, [6001, 7005, 6009], true);
+    }
+
+    /**
+     * Checks if given UiType ID represents a module entity relation.
+     */
+    public function isRelationalUiType(int $uitypeId): bool
+    {
+        return in_array($uitypeId, [7001, 7002, 7003, 7004, 7007, 7008], true);
+    }
+
+    /**
+     * Validates and enriches picklist-type fields, creating picklist in-line if values are provided.
+     *
+     * @param array<string, mixed> $data
+     * @param-out array<string, mixed> $data
+     * @param array<string, mixed> $input
+     * @param PermissionContext|null $context
+     */
+    private function validateAndEnrichPicklistField(
+        array &$data,
+        array $input,
+        ?PermissionContext $context = null
+    ): ?string {
+        $rawNewValues = $input['new_picklist_values'] ?? $data['new_picklist_values'] ?? null;
+        if (!empty($rawNewValues)) {
+            return $this->handleInlinePicklistCreation($data, $input, $context, $rawNewValues);
+        }
+
+        $picklistId = (int) ($data['picklist_id'] ?? $input['picklist_id'] ?? 0);
+        $validationError = $this->validateExistingPicklistId($picklistId);
+        if ($validationError !== null) {
+            return $validationError;
+        }
+
+        $data['picklist_id'] = $picklistId;
+        $data['relation_module'] = null;
+        $data['relation_table'] = null;
+        $data['relation_key'] = null;
+
+        return null;
+    }
+
+    private function validateExistingPicklistId(int $picklistId): ?string
+    {
+        if ($picklistId <= 0) {
+            return 'Choosing an existing picklist or providing new picklist values is required for picklist field.';
+        }
+
+        return !$this->picklistExists($picklistId)
+            ? sprintf('Selected picklist ID "%d" does not exist.', $picklistId)
+            : null;
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     * @param-out array<string, mixed> $data
+     * @param array<string, mixed> $input
+     */
+    private function handleInlinePicklistCreation(
+        array &$data,
+        array $input,
+        ?PermissionContext $context,
+        mixed $rawNewValues
+    ): ?string {
+        $moduleId = (int) ($data['module_id'] ?? $input['module_id'] ?? 0);
+        $fieldLabel = (string) ($data['label'] ?? $input['label'] ?? 'Field');
+        $fieldKey = (string) ($data['field_key'] ?? $input['field_key'] ?? 'field');
+        $customName = (string) ($input['new_picklist_name'] ?? $data['new_picklist_name'] ?? '');
+        $userId = $context !== null ? $context->actorUserId : 1;
+
+        try {
+            $newPicklistId = $this->inlinePicklistService->createInlinePicklist(
+                $moduleId,
+                $fieldLabel,
+                $fieldKey,
+                $customName !== '' ? $customName : null,
+                $rawNewValues,
+                $userId
+            );
+            $data['picklist_id'] = $newPicklistId;
+            unset($data['new_picklist_values'], $data['new_picklist_name']);
+
+            return null;
+        } catch (\Exception $e) {
+            error_log('[FieldDefinitionUiTypeValidator] Inline picklist creation failed: ' . $e->getMessage());
+
+            return 'Failed to create inline picklist. Please verify the provided values and try again.';
+        }
+    }
+
+    /**
+     * Validates relational field requirements and resolves relation table and key.
+     *
+     * @param array<string, mixed> $data
+     * @param array<string, mixed> $input
+     */
+    private function validateAndEnrichRelationalField(array &$data, array $input): ?string
+    {
+        $relModule = trim((string) ($data['relation_module'] ?? $input['relation_module'] ?? ''));
+        if ($relModule === '') {
+            return 'Target related module (relation_module) is required for relational field.';
+        }
+
+        $table = SqlIdentifierValidator::quote($this->tablePrefix . 'core_module_records');
+        $stmt = $this->pdo->prepare("SELECT id, table_name, primary_key FROM {$table} WHERE name = :name LIMIT 1");
+        $stmt->execute([':name' => $relModule]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!is_array($row)) {
+            return sprintf('Target relation module "%s" does not exist.', $relModule);
+        }
+
+        $data['relation_module'] = $relModule;
+        $data['relation_table'] = !empty($row['table_name']) ? (string) $row['table_name'] : null;
+        $data['relation_key'] = !empty($row['primary_key']) ? (string) $row['primary_key'] : 'id';
+        $data['picklist_id'] = null;
+
+        return null;
+    }
+
+    /**
+     * Validates virtual composite field components.
+     *
+     * @param array<string, mixed> $data
+     * @param array<string, mixed> $input
+     */
+    private function validateCompositeField(array &$data, array $input): ?string
+    {
+        $comp = $input['composite_fields'] ?? $data['composite_fields'] ?? null;
+        if (!is_array($comp) || count(array_filter($comp)) < 2) {
+            return 'At least two source fields are required for virtual composite field.';
+        }
+
+        $data['picklist_id'] = null;
+        $data['relation_module'] = null;
+
+        return null;
+    }
+
+    /**
+     * Cleans up picklist and relation attributes for standalone scalar fields.
+     *
+     * @param array<string, mixed> $data
+     */
+    private function cleanIrrelevantRelationalData(array &$data): void
+    {
+        $data['picklist_id'] = null;
+        $data['relation_module'] = null;
+        $data['relation_table'] = null;
+        $data['relation_key'] = null;
+    }
+
+    /**
+     * Checks if picklist exists in database.
+     */
+    public function picklistExists(int $picklistId): bool
+    {
+        $table = SqlIdentifierValidator::quote($this->tablePrefix . 'core_picklist_records');
+        $stmt = $this->pdo->prepare("SELECT id FROM {$table} WHERE id = :id LIMIT 1");
+        $stmt->execute([':id' => $picklistId]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+}

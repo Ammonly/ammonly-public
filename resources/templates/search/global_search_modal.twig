@@ -1,0 +1,150 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/search/global_search_modal.twig
+  @description Global Search Command Palette modal dialog with multi-language support.
+#}
+<div class="modal fade global-search-modal"
+     id="global-search-modal"
+     tabindex="-1"
+     aria-labelledby="global-search-title"
+     aria-modal="true"
+     role="dialog">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content global-search-content shadow-lg border-0">
+            {# Modal Header: Search Input & Mode Controls #}
+            <div class="modal-header global-search-header p-3 border-bottom d-flex flex-column gap-2.5">
+                <div class="d-flex align-items-center w-100 gap-2">
+                    <span class="text-secondary fs-4 d-flex align-items-center flex-shrink-0" aria-hidden="true">
+                        <i class="bi bi-search"></i>
+                    </span>
+                    <label id="global-search-title" for="global-search-input" class="visually-hidden">
+                        {{ 'search.input_label'|trans('app')|default('Search in application') }}
+                    </label>
+                    <input type="search"
+                           class="form-control form-control-lg border-0 shadow-none p-0
+                                  global-search-input flex-grow-1"
+                           id="global-search-input"
+                           placeholder="{{ 'search.input_placeholder'
+                               |trans('app')|default('Search in modules... (enter phrase)') }}"
+                           autocomplete="off"
+                           spellcheck="false">
+                    <div class="spinner-border spinner-border-sm text-primary d-none flex-shrink-0"
+                         id="global-search-spinner"
+                         role="status"
+                         aria-label="{{ 'search.searching'|trans('app')|default('Searching...') }}"></div>
+                    <button type="button"
+                            class="btn btn-icon btn-sm btn-ghost-secondary flex-shrink-0 d-none"
+                            id="global-search-btn-clear"
+                            title="{{ 'search.clear_query'|trans('app')|default('Clear query') }}"
+                            aria-label="{{ 'search.clear_query'|trans('app')|default('Clear query') }}">
+                        <i class="bi bi-x-circle-fill fs-5" aria-hidden="true"></i>
+                    </button>
+                    <button type="button"
+                            class="btn btn-icon btn-sm btn-ghost-secondary flex-shrink-0"
+                            id="btn-search-open-settings"
+                            title="{{ 'search.settings_title'|trans('app')|default('Search settings') }}"
+                            aria-label="{{ 'search.settings_title'|trans('app')|default('Search settings') }}">
+                        <i class="bi bi-sliders fs-4" aria-hidden="true"></i>
+                    </button>
+                    <button type="button"
+                            class="btn-close ms-1 flex-shrink-0"
+                            data-bs-dismiss="modal"
+                            aria-label="{{ 'search.close'|trans('app')|default('Close') }}"></button>
+                </div>
+
+                {# Mode Selector Pills Toolbar #}
+                <div class="d-flex align-items-center justify-content-between w-100 flex-wrap gap-2 pt-1">
+                    <div class="d-flex align-items-center gap-1.5 flex-wrap"
+                         id="global-search-modes"
+                         role="radiogroup"
+                         aria-label="{{ 'search.mode_label'|trans('app')|default('Search mode') }}">
+                        <button type="button"
+                                class="btn btn-sm btn-outline-secondary global-search-mode-pill active"
+                                data-mode="smart"
+                                role="radio"
+                                aria-checked="true">
+                            <i class="bi bi-magic me-1" aria-hidden="true"></i>
+                            <span>{{ 'search.mode_smart'|trans('app')|default('Smart') }}</span>
+                        </button>
+                        <button type="button"
+                                class="btn btn-sm btn-outline-secondary global-search-mode-pill"
+                                data-mode="words_and"
+                                role="radio"
+                                aria-checked="false">
+                            {{ 'search.mode_words_and'|trans('app')|default('All words (AND)') }}
+                        </button>
+                        <button type="button"
+                                class="btn btn-sm btn-outline-secondary global-search-mode-pill"
+                                data-mode="words_or"
+                                role="radio"
+                                aria-checked="false">
+                            {{ 'search.mode_words_or'|trans('app')|default('Any word (OR)') }}
+                        </button>
+                        <button type="button"
+                                class="btn btn-sm btn-outline-secondary global-search-mode-pill"
+                                data-mode="exact_phrase"
+                                role="radio"
+                                aria-checked="false">
+                            {{ 'search.mode_exact_phrase'|trans('app')|default('Exact phrase') }}
+                        </button>
+                        <button type="button"
+                                class="btn btn-sm btn-outline-secondary global-search-mode-pill"
+                                data-mode="partial"
+                                role="radio"
+                                aria-checked="false">
+                            {{ 'search.mode_partial'|trans('app')|default('Partial (prefix)') }}
+                        </button>
+                    </div>
+
+                    <span class="small text-secondary" id="global-search-metrics-badge">
+                        {{ 'search.ready'|trans('app')|default('Ready to search') }}
+                    </span>
+                </div>
+            </div>
+
+            {# Modal Body: Live Results List #}
+            <div class="modal-body global-search-body p-0"
+                 id="global-search-results"
+                 tabindex="0"
+                 aria-live="polite">
+                {# Initial Empty State #}
+                <div class="text-center py-5 text-secondary global-search-empty-state" id="search-initial-state">
+                    <i class="bi bi-search fs-1 opacity-25 d-block mb-2" aria-hidden="true"></i>
+                    <div class="fw-semibold text-body mb-1">
+                        {{ 'search.advanced_title'|trans('app')|default('Advanced global search') }}
+                    </div>
+                    <div class="small text-secondary max-w-400 mx-auto">
+                        {{ 'search.instructions'|trans('app')|default(
+                            'Search by names, titles, codes, and text fields. Use quotes for an exact phrase, '
+                                ~ 'plus (+) for required words, or minus (-) for exclusions.'
+                        ) }}
+                    </div>
+                </div>
+            </div>
+
+            {# Modal Footer: Keyboard Shortcuts #}
+            <div class="modal-footer global-search-footer py-2 px-3 bg-body-tertiary border-top
+                        d-flex align-items-center justify-content-between flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-3 small text-secondary">
+                    <span class="d-flex align-items-center gap-1">
+                        <kbd class="bg-body text-body border shadow-sm">↑</kbd>
+                        <kbd class="bg-body text-body border shadow-sm">↓</kbd>
+                        <span>{{ 'search.navigate'|trans('app')|default('Navigation') }}</span>
+                    </span>
+                    <span class="d-flex align-items-center gap-1">
+                        <kbd class="bg-body text-body border shadow-sm">Enter</kbd>
+                        <span>{{ 'search.open_record'|trans('app')|default('Open record') }}</span>
+                    </span>
+                    <span class="d-flex align-items-center gap-1">
+                        <kbd class="bg-body text-body border shadow-sm">Esc</kbd>
+                        <span>{{ 'search.close'|trans('app')|default('Close') }}</span>
+                    </span>
+                </div>
+                <div class="small text-secondary font-monospace" id="global-search-exec-time">
+                    0.00 ms
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

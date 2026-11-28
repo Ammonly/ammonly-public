@@ -1,0 +1,132 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/module_builder/partials/step_fields_list.twig
+  @description Right column defined fields list grouped by section.
+#}
+
+        {# Right column: Defined fields list grouped by section #}
+        <div class="col-lg-7">
+            <div class="card border-secondary-subtle shadow-sm h-100">
+                <header class="card-header bg-body-tertiary py-2 px-3 border-bottom d-flex
+                    align-items-center justify-content-between">
+                    <span class="fw-semibold text-body">
+                        <i class="bi bi-list-columns me-1" aria-hidden="true"></i>
+                        {{ 'Fields in module ('|trans }}<span id="fields-count-badge">0</span>)
+                    </span>
+                    <span class="small text-secondary">
+                        {{ 'Standard audit fields (ID, Created at, Owner) are added automatically.'|trans }}
+                    </span>
+                </header>
+
+                <div class="card-body p-3 overflow-auto">
+                    {# 1. Primary business field "Name" #}
+                    <div class="card border-primary border-opacity-25 bg-primary-subtle bg-opacity-10 p-3 mb-3">
+                        <div class="d-flex align-items-center justify-content-between">
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge bg-primary text-white">
+                                    <i class="bi bi-star-fill me-1"></i> {{ 'Primary field'|trans }}
+                                </span>
+                                <span class="fw-bold text-body" id="main-field-label-display">{{ 'Name'|trans }}</span>
+                                <span class="font-monospace text-secondary small">(name)</span>
+                                <span class="badge bg-danger-subtle text-danger-emphasis">{{ 'Required'|trans }}</span>
+                            </div>
+                            <span class="text-secondary smaller">
+                                {{ 'Primary record field (indexed and visible in list)'|trans }}
+                            </span>
+                        </div>
+                    </div>
+
+                    {# 2. Custom fields added to module #}
+                    <div class="mb-3">
+                        <span class="fw-semibold small text-secondary d-block mb-2">
+                            {{ 'custom_module_fields'|trans('builder')|default('Custom module fields:') }}
+                        </span>
+                        <div class="table-responsive">
+                            <table class="table table-sm table-vcenter card-table table-hover mb-0">
+                                <thead>
+                                    <tr class="text-secondary small border-bottom">
+                                        <th class="py-1 text-center builder-col-seq">
+                                            {{ 'row_number'|trans('builder')|default('#') }}
+                                        </th>
+                                        <th class="py-1">{{ 'label'|trans('builder')|default('Label') }}</th>
+                                        <th class="py-1">{{ 'db_key'|trans('builder')|default('Database Key') }}</th>
+                                        <th class="py-1">{{ 'data_type'|trans('builder')|default('Data Type') }}</th>
+                                        <th class="py-1 text-center">
+                                            {{ 'required'|trans('builder')|default('Required') }}
+                                        </th>
+                                        <th class="py-1 text-end builder-col-actions">
+                                            {{ 'actions'|trans('builder')|default('Actions') }}
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody id="fields-list-body">
+                                    {# Populated dynamically by JS #}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    {# 3. Built-in CRUD system fields #}
+                    <div class="card border-secondary-subtle bg-body-tertiary p-3 mt-3">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <span class="fw-semibold small text-secondary d-flex align-items-center gap-1">
+                                <i class="bi bi-shield-check text-success"></i>
+                                {{ 'Automatic CRUD system fields (System Engine)'|trans }}
+                            </span>
+                            <span class="badge bg-secondary-subtle text-secondary-emphasis">
+                                {{ 'Added automatically to SQL'|trans }}
+                            </span>
+                        </div>
+                        <p class="text-secondary smaller mb-2">
+                            {{ ('The following fields are built into every business module structure. You do '
+                                ~ 'not need to add them manually:')|trans }}
+                        </p>
+                        <div class="row g-2 font-monospace smaller">
+                            <div class="col-sm-6 col-md-4">
+                                <div class="p-2 border rounded bg-body d-flex
+                                    align-items-center justify-content-between">
+                                    <span><strong>id</strong> (PK, Auto-inc)</span>
+                                    <i class="bi bi-key text-warning" title="Primary Key"></i>
+                                </div>
+                            </div>
+                            <div class="col-sm-6 col-md-4">
+                                <div class="p-2 border rounded bg-body d-flex
+                                    align-items-center justify-content-between">
+                                    <span><strong>created_at</strong> (DATETIME)</span>
+                                    <i class="bi bi-clock-history text-secondary" title="Audit"></i>
+                                </div>
+                            </div>
+                            <div class="col-sm-6 col-md-4">
+                                <div class="p-2 border rounded bg-body d-flex
+                                    align-items-center justify-content-between">
+                                    <span><strong>updated_at</strong> (DATETIME)</span>
+                                    <i class="bi bi-arrow-repeat text-secondary" title="Audit"></i>
+                                </div>
+                            </div>
+                            <div class="col-sm-6 col-md-4">
+                                <div class="p-2 border rounded bg-body d-flex
+                                    align-items-center justify-content-between">
+                                    <span><strong>created_by</strong> (User ID)</span>
+                                    <i class="bi bi-person text-secondary" title="Creator"></i>
+                                </div>
+                            </div>
+                            <div class="col-sm-6 col-md-4">
+                                <div class="p-2 border rounded bg-body d-flex
+                                    align-items-center justify-content-between">
+                                    <span><strong>owner</strong> (User ID)</span>
+                                    <i class="bi bi-person-badge text-secondary" title="Owner"></i>
+                                </div>
+                            </div>
+                            <div class="col-sm-6 col-md-4">
+                                <div class="p-2 border rounded bg-body d-flex
+                                    align-items-center justify-content-between">
+                                    <span><strong>special_access</strong> (TINYINT)</span>
+                                    <i class="bi bi-lock text-secondary" title="Security"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>

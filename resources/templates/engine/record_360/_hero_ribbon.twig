@@ -1,0 +1,177 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/record_360/_hero_ribbon.twig
+  @description Zone 1 of 360° Record Workspace: Identity Ribbon, Health Badge, Parent Entity Chips,
+               Quick Actions, 4 Relation KPIs (`tabular-nums`), and Collapsible All-Fields Drawer.
+#}
+{% set hero = ws.hero|default({}) %}
+{% set health = hero.health|default({'state': 'idle', 'label': 'No Next Step', 'color': 'secondary'}) %}
+{% set health_key_map = {
+    'overdue': 'r360_health_overdue',
+    'healthy': 'r360_health_healthy',
+    'idle': 'r360_health_idle',
+    'active': 'r360_health_active'
+} %}
+{% set health_i18n_key = health_key_map[health.state|default('idle')]|default('r360_health_active') %}
+{% set kpi_label_map = {
+    'Record Value': 'r360_record_value',
+    'Portfolio Value': 'r360_portfolio_value',
+    'Linked Records': 'r360_linked_records',
+    'Open Actions': 'r360_open_actions',
+    'Logged Time': 'r360_logged_time',
+    'Activity Stream': 'r360_activity_stream'
+} %}
+{% set rail = ws.right_rail|default({}) %}
+
+<section class="card shadow-sm border-secondary-subtle engine-r360-hero-card mb-3"
+         aria-label="{{ record_title|e('html_attr') }}">
+    <div class="card-body p-3">
+        <div class="d-flex flex-wrap align-items-start justify-content-between gap-3">
+            {# Left: Module Avatar, Title, Status, Health, Parent Entity Chips #}
+            <div class="d-flex align-items-start gap-3 min-w-0 flex-grow-1">
+                <div class="engine-r360-hero-avatar flex-shrink-0" aria-hidden="true">
+                    <i class="{{ module.getIconClass is defined
+                        ? module.getIconClass()|e('html_attr') : 'bi bi-bullseye' }}"></i>
+                </div>
+                <div class="min-w-0 flex-grow-1">
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                        <h1 class="h3 m-0 fw-bold text-body text-truncate">
+                            {{ record_title|e('html') }}
+                        </h1>
+                        {% if hero.status|default('') != '' %}
+                            <span class="badge bg-primary-lt text-primary text-uppercase fw-semibold">
+                                {{ hero.status|trans('picklist')|default(hero.status)|e('html') }}
+                            </span>
+                        {% endif %}
+                        <span class="badge bg-{{ health.color|default('secondary')|e('html_attr') }}-lt
+                                     text-{{ health.color|default('secondary')|e('html_attr') }}
+                                     d-inline-flex align-items-center gap-1">
+                            <i class="{{ health.icon|default('bi bi-circle')|e('html_attr') }}"
+                               aria-hidden="true"></i>
+                            <span>{{ health_i18n_key|trans('app')|default(health.label|default('Active')) }}</span>
+                        </span>
+                        {% if hero.progress is defined and hero.progress is not null %}
+                            <span class="badge bg-azure-lt text-azure font-monospace">{{ hero.progress }}%</span>
+                        {% endif %}
+                    </div>
+
+                    {# Parent Entity Context Chips + Owner + Direct Contact #}
+                    <div class="d-flex flex-wrap align-items-center gap-2 small text-secondary mt-1">
+                        {% for pl in hero.parent_links|default([]) %}
+                            {% set pl_url = (current_base and not (pl.url starts with current_base))
+                                ? (current_base ~ pl.url) : pl.url %}
+                            <a href="{{ pl_url|e('html_attr') }}"
+                               class="engine-r360-parent-chip text-decoration-none">
+                                <i class="{{ pl.icon|default('bi bi-link-45deg')|e('html_attr') }} text-primary"
+                                   aria-hidden="true"></i>
+                                <span class="text-secondary">{{ pl.label|trans('module')|default(pl.label) }}:</span>
+                                <span class="fw-medium text-body">{{ pl.title|e('html') }}</span>
+                            </a>
+                        {% endfor %}
+                        {% if hero.owner is defined and hero.owner is not null %}
+                            <span class="d-inline-flex align-items-center gap-1">
+                                <i class="bi bi-person-badge text-secondary" aria-hidden="true"></i>
+                                <span>{{ hero.owner.name|e('html') }}</span>
+                            </span>
+                        {% endif %}
+                        {% if hero.email|default('') != '' %}
+                            <a href="mailto:{{ hero.email|e('html_attr') }}"
+                               class="text-secondary text-decoration-none d-inline-flex align-items-center gap-1">
+                                <i class="bi bi-envelope" aria-hidden="true"></i>
+                                <span>{{ hero.email|e('html') }}</span>
+                            </a>
+                        {% endif %}
+                        {% if hero.phone|default('') != '' %}
+                            <a href="tel:{{ hero.phone|e('html_attr') }}"
+                               class="text-secondary text-decoration-none d-inline-flex align-items-center gap-1">
+                                <i class="bi bi-telephone" aria-hidden="true"></i>
+                                <span>{{ hero.phone|e('html') }}</span>
+                            </a>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            {# Right: Action Toolbar #}
+            <div class="d-flex flex-wrap align-items-center gap-1.5 flex-shrink-0">
+                {% if rail.can_schedule|default(false) %}
+                    {% set cal_create_url = current_base ~ '/calendar/create?modal=1' %}
+                    {% set sched_fld = rail.schedule_prefill_field|default('related_party_ref') %}
+                    <button type="button"
+                            class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1 js-r360-open-modal"
+                            data-modal-url="{{ cal_create_url|e('html_attr') }}"
+                            data-target-module="calendar"
+                            data-prefill-field="{{ sched_fld|e('html_attr') }}"
+                            data-prefill-value="{{ rail.schedule_prefill_value|default('')|e('html_attr') }}"
+                            title="{{ 'r360_schedule_activity'|trans('app')|default('Schedule Activity') }}"
+                            aria-label="{{ 'r360_schedule_activity'|trans('app')|default('Schedule Activity') }}">
+                        <i class="bi bi-calendar-plus" aria-hidden="true"></i>
+                        <span>{{ 'r360_schedule_activity'|trans('app')|default('Schedule Activity') }}</span>
+                    </button>
+                {% endif %}
+                {% if module.isWritable is defined and module.isWritable() %}
+                    {% set edit_url = mod_route ~ '/' ~ record_id ~ '/edit?return_url='
+                        ~ ((mod_route ~ '/' ~ record_id ~ tier_query)|url_encode) ~ tier_param %}
+                    <a href="{{ edit_url|e('html_attr') }}"
+                       class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
+                       title="{{ 'edit'|trans('action')|default('Edit') }}"
+                       aria-label="{{ 'edit'|trans('action')|default('Edit') }}">
+                        <i class="bi bi-pencil" aria-hidden="true"></i>
+                        <span class="d-none d-sm-inline">{{ 'edit'|trans('action')|default('Edit') }}</span>
+                    </a>
+                {% endif %}
+                <button type="button"
+                        class="btn btn-sm btn-ghost-secondary d-inline-flex align-items-center gap-1"
+                        id="btn-r360-toggle-fields-{{ record_id|e('html_attr') }}"
+                        data-r360-action="toggle-all-fields"
+                        aria-expanded="false"
+                        aria-controls="r360-all-fields-drawer-{{ record_id|e('html_attr') }}"
+                        title="{{ 'r360_all_fields_toggle'|trans('app')|default('All Record Fields') }}">
+                    <i class="bi bi-sliders2-vertical" aria-hidden="true"></i>
+                    <span class="d-none d-md-inline">
+                        {{ 'r360_all_fields_toggle'|trans('app')|default('All Record Fields') }}
+                    </span>
+                </button>
+            </div>
+        </div>
+
+        {# 4 Relation-Driven KPI Strip #}
+        {% if hero.kpis|default([])|length > 0 %}
+            <div class="engine-r360-kpi-grid mt-3 pt-3 border-top">
+                {% for kpi in hero.kpis %}
+                    {% set k_label_key = kpi_label_map[kpi.label]|default('') %}
+                    {% set k_label = k_label_key != '' ? (k_label_key|trans('app')|default(kpi.label)) : kpi.label %}
+                    <div class="engine-r360-kpi-tile">
+                        <span class="engine-r360-kpi-icon bg-{{ kpi.color|default('primary')|e('html_attr') }}-lt
+                                     text-{{ kpi.color|default('primary')|e('html_attr') }}"
+                              aria-hidden="true">
+                            <i class="{{ kpi.icon|default('bi bi-bar-chart')|e('html_attr') }}"></i>
+                        </span>
+                        <div class="min-w-0">
+                            <div class="engine-r360-kpi-label text-secondary text-truncate">
+                                {{ k_label|e('html') }}
+                            </div>
+                            <div class="engine-r360-kpi-value fw-bold text-body">{{ kpi.value|e('html') }}</div>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        {# Collapsible All Record Fields Drawer (Zero-Loss Access to Every Field) #}
+        <div class="engine-r360-fields-drawer d-none mt-3 pt-3 border-top"
+             id="r360-all-fields-drawer-{{ record_id|e('html_attr') }}">
+            {% include 'engine/partials/form_fields.twig' with {
+                'fields': fields,
+                'sections': sections,
+                'record': record,
+                'record_id': record_id,
+                'module_options': module_options,
+                'user_options': user_options,
+                'current_user_id': current_user_id,
+                'view_mode': 'detail'
+            } %}
+        </div>
+    </div>
+</section>

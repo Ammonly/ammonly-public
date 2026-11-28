@@ -1,0 +1,27 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/mini_cart_offcanvas.twig
+  @description Clean Commerce Mini-Cart offcanvas drawer using Design System v2 `.shop-sheet`.
+#}
+<div class="offcanvas offcanvas-end shop-sheet shop-sheet--side"
+     tabindex="-1"
+     id="shopMiniCartOffcanvas"
+     aria-labelledby="shopMiniCartLabel">
+    <div class="offcanvas-header shop-sheet__header">
+        <div>
+            <h2 class="offcanvas-title shop-sheet__title d-flex align-items-center gap-2" id="shopMiniCartLabel">
+                <i class="bi bi-cart3" aria-hidden="true"></i>
+                <span>{{ 'cart_mini_title'|trans('shop')|default('Your Shopping Cart') }}</span>
+            </h2>
+            <div class="extra-small shop-text-muted">
+                {{- 'cart_mini_subtitle'|trans('shop')|default('Review items in your active session') -}}
+            </div>
+        </div>
+        <button type="button"
+                class="btn-close"
+                data-bs-dismiss="offcanvas"
+                aria-label="{{ 'Close'|trans }}"
+                title="{{ 'Close'|trans }}"></button>
+    </div>
+    {% include 'shop/partials/mini_cart_body.twig' with {'is_oob': false} %}
+</div>

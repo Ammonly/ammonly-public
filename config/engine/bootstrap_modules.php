@@ -1,0 +1,228 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+/**
+ * Declarative pre-DB bootstrap module & projection fallback definitions.
+ *
+ * Runtime services resolve module ownership, tier allowances, Kanban/Calendar configs, and route
+ * aliases directly from `*_core_module_records` and `*_core_field_records`. This configuration
+ * acts strictly as the declarative fallback when `$pdo === null` or minimal SQLite schemas omit
+ * catalog tables in isolated unit tests.
+ *
+ * @return array<string, mixed>
+ */
+return [
+    'common_modules' => [
+        'dashboard', 'calendar', 'webmail', 'currencies',
+    ],
+    'geocoding_modules' => [
+        'companies', 'partners', 'contacts', 'places',
+    ],
+    'control_plane_only' => [
+        'account_lockouts', 'automation_cron', 'automation_queue',
+        'logs_api', 'logs_cron', 'mail_queue', 'mail_servers', 'mail_smtp',
+        'server_instances', 'sso_providers', 'sync_monitor', 'sync_profiles',
+        'system_debugging', 'system_record_views', 'system_sharing',
+        'user_password_resets', 'workflows',
+    ],
+    'multi_tier_modules' => [
+        'users'            => [1, 2, 3, 4],
+        'system_users'     => [1, 2, 3, 4],
+        'structure'        => [1, 2, 3, 4],
+        'system_structure' => [1, 2, 3, 4],
+        'companies'        => [2, 3],
+        'tickets'          => [2, 3],
+        'contracts'        => [2, 3],
+        'work_time'        => [2, 3],
+        'documents'        => [2, 3],
+        'comments'         => [2, 3],
+        'sold_items'       => [2, 3],
+        'knowledge_base'   => [2, 3],
+        'process_targets'  => [2, 3],
+        'emails'           => [2, 3],
+        'checklist'        => [1, 2, 3, 4],
+        'maps'             => [1, 2, 3],
+        'categories'       => [1, 2, 3, 4],
+        'carts'            => [3],
+        'inquiries'        => [3],
+        'orders'           => [3, 4],
+        'order'            => [3, 4],
+        'shop_categories'  => [1, 4],
+        'shop_pages'            => [1, 2, 3, 4],
+        'pages'                 => [1, 2, 3, 4],
+        'view_templates'        => [1, 2, 3, 4],
+        'system_view_templates' => [1, 2, 3, 4],
+        'layout_widgets'        => [1, 2, 3, 4],
+        'notifications'         => [1, 2, 3, 4],
+        'logs_auth'             => [1, 2, 3, 4],
+        'logs_sessions'         => [1, 2, 3, 4],
+        'logs_ai_chat'          => [1, 2, 3, 4],
+    ],
+    'tier_modules' => [
+        'panel' => [
+            'about', 'about_licenses', 'about_libraries', 'server_instances', 'serverinstances',
+            'system_instances', 'system_logs', 'systemlogs', 'platform_settings',
+            'system_debugging', 'maps',
+        ],
+        'helpdesk' => [
+            'structure', 'profiles', 'profile', 'tax', 'taxes',
+            'currencies', 'currency', 'mailboxes', 'mailbox', 'automation', 'cron',
+        ],
+        'crm' => [
+            'companies', 'contacts', 'opportunities', 'quotes', 'orders', 'order', 'contracts', 'projects',
+            'project_stages', 'project_tasks', 'tickets', 'products', 'services',
+            'digitals', 'sold_items', 'knowledge_base', 'categories', 'newsletter', 'suppliers',
+            'calendar', 'webmail', 'emails', 'work_time', 'comments', 'dav', 'documents', 'partners',
+            'user_mailboxes', 'usermailboxes', 'inventory', 'pricing_lookup', 'carts', 'inquiries',
+            'process_targets', 'accounts',
+        ],
+        'shop' => [
+            'shop', 'store', 'cart', 'checkout',
+            'product_variants', 'product_attributes', 'product_media',
+            'shop_orders', 'shop_products', 'shop_services', 'shop_categories',
+            'shop_cart', 'shop_companies', 'shop_contacts', 'shop_catalog',
+            'shop_settings', 'shop_banners', 'shop_pages', 'shop_reviews', 'shop_inquiries',
+        ],
+    ],
+    'panel_managed_modules' => [
+        'logs_auth', 'logs_sessions', 'logs_ai_chat', 'logs_audit_create', 'logs_audit_read', 'logs_audit_update',
+        'logs_audit_delete', 'logs_audit_actions', 'logs_api', 'logs_cron', 'users', 'system_users',
+        'structure', 'system_structure', 'system_modules', 'modules', 'system_fields', 'fields',
+        'system_sections', 'sections', 'system_filters', 'filters', 'system_picklists', 'picklists',
+        'system_tags', 'tags', 'system_uitypes', 'uitypes', 'system_prefixes', 'prefixes',
+        'system_actions', 'actions', 'system_profiles', 'profiles', 'system_access', 'access', 'system_sharing',
+        'system_relations_1m', 'relations_1m', 'system_relations_mm', 'relations_mm',
+        'system_relations_grid', 'relations_grid', 'system_widgets', 'widgets',
+        'system_widgets_record', 'widgets_record', 'settings_parameters', 'settings',
+        'currencies', 'taxes', 'discounts', 'mail_templates', 'pdf_templates',
+        'automation_cron', 'cron', 'automation_queue', 'queue', 'workflows', 'checklist', 'integrations',
+        'notifications', 'server_instances', 'instances', 'categories', 'shop_categories',
+        'shop_pages', 'pages', 'view_templates', 'system_view_templates',
+        'layout_widgets', 'system_widgets_layout', 'system_menu', 'menu', 'sync_profiles',
+        'sync_monitor', 'data_mapping', 'user_password_resets', 'account_lockouts',
+        'mail_smtp', 'mail_queue', 'mail_servers', 'user_mailboxes',
+    ],
+    'route_aliases' => [
+        'user_password_resets' => ['/logs/password-resets'],
+        'users'                => [
+            '/users', '/system/users', '/panel/users', '/crm/users',
+            '/helpdesk/users', '/shop/users', '/shop/customers',
+        ],
+        'system_users'         => [
+            '/users', '/system/users', '/panel/users', '/crm/users',
+            '/helpdesk/users', '/shop/users', '/shop/customers',
+        ],
+        'system_profiles'      => ['/profiles', '/system/profiles'],
+        'system_languages'     => ['/translations', '/system/translations'],
+        'system_structure'     => ['/structure', '/system/structure'],
+        'layout_widgets'       => ['/system/plugins', '/system/widgets-layout'],
+        'notifications'        => ['/notifications', '/system/notifications'],
+    ],
+    'kanban_defaults' => [
+        'tickets' => [
+            'table'       => 'c_mod_tickets_records',
+            'status_col'  => 'ticket_status',
+            'name_col'    => 'subject',
+            'picklist_id' => 61,
+            'mod_id'      => 50,
+        ],
+        'projects' => [
+            'table'       => 'c_mod_projects_records',
+            'status_col'  => 'project_status',
+            'name_col'    => 'project_name',
+            'picklist_id' => 110,
+            'mod_id'      => 75,
+        ],
+        'project_stages' => [
+            'table'       => 'c_mod_project_stages_records',
+            'status_col'  => 'stage_status',
+            'name_col'    => 'stage_name',
+            'picklist_id' => 113,
+            'mod_id'      => 76,
+        ],
+        'project_tasks' => [
+            'table'       => 'c_mod_project_tasks_records',
+            'status_col'  => 'task_status',
+            'name_col'    => 'task_name',
+            'picklist_id' => 116,
+            'mod_id'      => 77,
+        ],
+    ],
+    'calendar_projection' => [
+        'title_candidates' => [
+            'subject', 'title', 'name', 'project_name', 'task_name', 'stage_name', 'order_number', 'quote_number',
+        ],
+        'start_candidates' => [
+            'start_date', 'start_time', 'due_date', 'issue_date', 'order_date', 'valid_until', 'created_at',
+        ],
+        'end_candidates' => [
+            'end_date', 'end_time', 'due_date', 'valid_until', 'expiration_date', 'start_date',
+        ],
+    ],
+    'related_parent_fk_map' => [
+        'companies'      => ['company_id', 'related_party_ref'],
+        'partners'       => ['partner_id', 'related_party_ref'],
+        'contacts'       => ['contact_id', 'related_party_ref'],
+        'projects'       => ['project_id', 'process_ref'],
+        'contracts'      => ['contract_id', 'process_ref'],
+        'project_stages' => ['stage_id', 'subprocess_ref'],
+        'project_tasks'  => ['task_id', 'subprocess_ref'],
+        'tickets'        => ['ticket_id', 'subprocess_ref'],
+    ],
+    'mm_primary_fields' => [
+        'contacts'  => ['first_name', 'last_name', 'job_title', 'email', 'phone', 'address_city'],
+        'companies' => ['name', 'tax_identifier', 'email', 'phone', 'address_city', 'status'],
+        'partners'  => ['name', 'tax_identifier', 'email', 'phone', 'address_city', 'status'],
+        'tickets'   => ['ticket_no', 'subject', 'ticket_status', 'priority', 'resolution_due'],
+        'contracts' => ['contract_no', 'subject', 'contract_status', 'start_date', 'end_date'],
+    ],
+    'module_assets' => require __DIR__ . '/bootstrap_module_assets.php',
+    'canonical_module_aliases' => ['system_users' => 'users'],
+    'password_default_tier_map' => ['system_users' => 'crm'],
+    'contact_org_pivot_map' => [
+        'companies' => ['table' => 'c_rel_companies_contacts_records', 'fk' => 'company_id'],
+        'partners'  => ['table' => 'c_rel_partners_contacts_records', 'fk' => 'partner_id'],
+    ],
+    'module_capabilities' => [
+        'identity'              => ['system_users', 'users'],
+        'module_catalog'        => ['system_modules', 'modules'],
+        'field_definition'      => ['system_fields'],
+        'profile_matrix'        => ['profiles', 'system_profiles'],
+        'structure_hierarchy'   => ['structure', 'system_structure'],
+        'access_control'        => ['access', 'system_access'],
+        'picklist_dictionary'   => ['system_picklists', 'picklists'],
+        'tags_catalog'          => ['system_tags', 'tags'],
+        'calendar_events'       => ['calendar'],
+        'contact_person'        => ['contacts'],
+        'cards_view'            => ['users', 'system_users', 'contacts', 'shop_contacts'],
+        'integration_connector' => ['integrations'],
+        'checklist_definition'  => ['checklist'],
+        'cron_scheduler'        => ['automation_cron', 'cron'],
+        'filter_definition'     => ['system_filters', 'filters'],
+        'account_lockout'       => ['account_lockouts'],
+        'newsletter_campaign'   => ['newsletter'],
+        'catalog_item_ref'      => ['sold_items'],
+        'activity_polymorphic'  => ['calendar', 'work_time'],
+        'polymorphic_prefill'   => ['calendar', 'work_time', 'documents'],
+        'duration_autocalc'     => ['work_time'],
+        'email_thread'          => ['tickets', 'contacts', 'companies'],
+        'cross_tier_email_sync' => ['tickets'],
+        'bulk_map'              => ['companies', 'partners', 'contacts', 'leads', 'logs_auth'],
+        'bulk_trip'             => ['companies', 'partners', 'contacts', 'leads'],
+        'cms_page'                  => ['shop_pages', 'pages'],
+        'menu_navigation'           => ['system_menu', 'menu'],
+        'slug_from_label'           => [
+            'system_widgets', 'widgets', 'system_widgets_record', 'widgets_record',
+            'system_relations_grid', 'relations_grid', 'system_picklists', 'picklists',
+        ],
+        'widget_key_from_title'     => ['layout_widgets', 'system_widgets_layout'],
+        'exclusive_default_by_type'    => ['view_templates', 'system_view_templates'],
+        'exclusive_default_global'     => ['system_languages'],
+        'exclusive_storefront_default' => ['structure', 'system_structure'],
+    ],
+];

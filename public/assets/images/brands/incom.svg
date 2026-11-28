@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 60" fill="none">
+  <rect width="200" height="60" rx="8" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.12)" stroke-width="1.5"/>
+  <path d="M32 40 L45 16 L58 40 L45 34 Z" stroke="#F59E0B" stroke-width="2.5" fill="none"/>
+  <text x="125" y="38" font-family="'Plus Jakarta Sans', Inter, sans-serif" font-size="22" font-weight="800" fill="#FBBF24" text-anchor="middle" letter-spacing="2">INCOM</text>
+</svg>

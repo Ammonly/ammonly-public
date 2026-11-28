@@ -1,0 +1,189 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/record_360/_portfolio_groups.twig
+  @description Zone 2 of 360° Record Workspace: Grouped Domain Relation Cards (`sales`, `operations`,
+               `finance_docs`) with internal pill tabs, monetary/hours sums, top 5 rows, `+ Add`
+               prefilled modal trigger, and quiet Quick-Create Pills for 0-count relations.
+#}
+{% set groups = ws.portfolio_groups|default([]) %}
+{% set quick_pills = ws.quick_create_pills|default([]) %}
+{% set group_title_map = {
+    'sales': 'r360_sales_offer',
+    'operations': 'r360_delivery_support',
+    'finance_docs': 'r360_finance_docs'
+} %}
+
+{% for group in groups %}
+    {% set g_title_key = group_title_map[group.key]|default('') %}
+    {% set g_title = g_title_key != '' ? (g_title_key|trans('app')|default(group.title)) : group.title %}
+    <article class="card shadow-sm border-secondary-subtle engine-r360-portfolio-card"
+             data-r360-group="{{ group.key|e('html_attr') }}">
+        <div class="card-header py-2.5 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div class="d-flex align-items-center gap-2">
+                <span class="avatar avatar-xs bg-primary-lt text-primary rounded" aria-hidden="true">
+                    <i class="{{ group.icon|default('bi bi-layers')|e('html_attr') }}"></i>
+                </span>
+                <h2 class="h4 m-0 fw-semibold text-body">{{ g_title|e('html') }}</h2>
+                <span class="badge bg-secondary-subtle text-secondary-emphasis rounded-pill font-monospace">
+                    {{ group.total_items|default(0) }}
+                </span>
+            </div>
+
+            {# Internal Pill Tabs when >= 2 non-empty relations share the same domain group #}
+            <div class="engine-r360-tab-pills" role="tablist">
+                {% for tab in group.tabs %}
+                    {% set tab_label = tab.label|trans('module')|default(tab.label) %}
+                    {% set tab_pane_id = 'r360-pane-' ~ group.key ~ '-' ~ tab.name %}
+                    <button type="button"
+                            role="tab"
+                            class="engine-r360-tab-btn {{ loop.first ? 'active' : '' }}"
+                            data-r360-tab-target="{{ tab_pane_id|e('html_attr') }}"
+                            aria-selected="{{ loop.first ? 'true' : 'false' }}">
+                        <i class="{{ tab.icon_class|default('bi bi-folder2')|e('html_attr') }}"
+                           aria-hidden="true"></i>
+                        <span>{{ tab_label|e('html') }}</span>
+                        <span class="engine-r360-tab-count">{{ tab.total_count }}</span>
+                    </button>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="card-body p-0">
+            {% for tab in group.tabs %}
+                {% set pane_id = 'r360-pane-' ~ group.key ~ '-' ~ tab.name %}
+                {% set create_href = (current_base and not (tab.create_url starts with current_base))
+                    ? (current_base ~ tab.create_url) : tab.create_url %}
+                {% set list_href = (current_base and not (tab.list_url starts with current_base))
+                    ? (current_base ~ tab.list_url) : tab.list_url %}
+                <div class="engine-r360-tab-pane {{ loop.first ? '' : 'd-none' }}"
+                     id="{{ pane_id|e('html_attr') }}"
+                     role="tabpanel">
+                    {# Subheader with optional Monetary/Hours Sum + Add & Show All buttons #}
+                    <div class="px-3 py-2 bg-body-tertiary border-bottom d-flex flex-wrap
+                                align-items-center justify-content-between gap-2 small">
+                        <div class="d-flex align-items-center gap-3 text-secondary">
+                            <span>
+                                {{ tab.label|trans('module')|default(tab.label)|e('html') }}:
+                                <strong class="text-body font-monospace">{{ tab.total_count }}</strong>
+                            </span>
+                            {% if tab.total_amount is not null %}
+                                <span class="engine-r360-tabular">
+                                    Σ <strong class="text-primary">{{
+                                        tab.total_amount|number_format(2, '.', ' ')
+                                    }}</strong>
+                                </span>
+                            {% endif %}
+                            {% if tab.total_hours is not null %}
+                                <span class="engine-r360-tabular">
+                                    ⏱ <strong class="text-body">{{
+                                        tab.total_hours|number_format(1, '.', '')
+                                    }} h</strong>
+                                </span>
+                            {% endif %}
+                        </div>
+                        <div class="d-flex align-items-center gap-1.5">
+                            {% if tab.can_create %}
+                                <button type="button"
+                                        class="btn btn-sm btn-ghost-primary py-0.5 px-2 js-r360-open-modal"
+                                        data-modal-url="{{ create_href|e('html_attr') }}"
+                                        data-target-module="{{ tab.target_module|e('html_attr') }}"
+                                        data-prefill-field="{{ tab.target_field_key|e('html_attr') }}"
+                                        data-prefill-value="{{ record_id|e('html_attr') }}"
+                                        title="{{ 'r360_add_related'|trans('app')|default('Add') }}">
+                                    <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>
+                                    <span>{{ 'r360_add_related'|trans('app')|default('Add') }}</span>
+                                </button>
+                            {% endif %}
+                            {% if tab.total_count > (tab.items|length) %}
+                                <a href="{{ list_href|e('html_attr') }}"
+                                   class="btn btn-sm btn-ghost-secondary py-0.5 px-2">
+                                    <span>{{ 'r360_show_all'|trans('app')|default('Show all') }}</span>
+                                    <i class="bi bi-arrow-right-short ms-0.5" aria-hidden="true"></i>
+                                </a>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    {# Compact Top-5 Rows List #}
+                    <div class="divide-y">
+                        {% for item in tab.items %}
+                            {% set item_url = (current_base and not (item.url starts with current_base))
+                                ? (current_base ~ item.url) : item.url %}
+                            <div class="px-3 py-2.5 d-flex align-items-center justify-content-between gap-2
+                                        engine-r360-portfolio-row">
+                                <div class="min-w-0 flex-grow-1">
+                                    <a href="{{ item_url|e('html_attr') }}"
+                                       class="fw-medium text-body text-decoration-none d-block text-truncate
+                                              engine-r360-row-link">
+                                        {{ item.title|e('html') }}
+                                    </a>
+                                    {% if item.date != '' %}
+                                        <span class="text-secondary small">{{ item.date|slice(0, 16)|e('html') }}</span>
+                                    {% endif %}
+                                </div>
+                                <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                                    {% if item.status != '' %}
+                                        <span class="badge bg-secondary-subtle text-secondary-emphasis">
+                                            {{ item.status|trans('picklist')|default(item.status)|e('html') }}
+                                        </span>
+                                    {% endif %}
+                                    {% if item.amount is not null %}
+                                        <span class="fw-semibold text-body small engine-r360-tabular">
+                                            {{ item.amount|number_format(2, '.', ' ') }} {{ item.currency|e('html') }}
+                                        </span>
+                                    {% elseif item.hours is not null %}
+                                        <span class="fw-semibold text-secondary small engine-r360-tabular">
+                                            {{ item.hours|number_format(1, '.', '') }} h
+                                        </span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    </article>
+{% endfor %}
+
+{# Quiet Quick-Create Bar for 0-Count Relations (Zero Empty-Table Clutter) #}
+{% if groups|length == 0 and quick_pills|length == 0 %}
+    <div class="card shadow-sm border-secondary-subtle">
+        <div class="card-body py-4 text-center text-secondary">
+            <i class="bi bi-diagram-3 fs-2 text-primary d-block mb-1" aria-hidden="true"></i>
+            <div class="fw-semibold text-body">
+                {{ 'r360_empty_relations_title'|trans('app')|default('No related records yet') }}
+            </div>
+            <div class="small mt-0.5">
+                {{ 'r360_empty_relations_desc'|trans('app')
+                    |default('Create the first linked item using the buttons below or schedule a next step.') }}
+            </div>
+        </div>
+    </div>
+{% endif %}
+
+{% if quick_pills|length > 0 %}
+    <div class="engine-r360-quick-pills-bar d-flex flex-wrap align-items-center gap-1.5 px-1">
+        <span class="text-secondary small fw-medium me-1">
+            {{ 'r360_quick_add_label'|trans('app')|default('Quick create related:') }}
+        </span>
+        {% for qp in quick_pills %}
+            {% set qp_url = (current_base and not (qp.create_url starts with current_base))
+                ? (current_base ~ qp.create_url) : qp.create_url %}
+            {% set qp_label = qp.label|trans('module')|default(qp.label) %}
+            <button type="button"
+                    class="engine-r360-quick-pill js-r360-open-modal"
+                    data-modal-url="{{ qp_url|e('html_attr') }}"
+                    data-target-module="{{ qp.target_module|e('html_attr') }}"
+                    data-prefill-field="{{ qp.prefill_field|e('html_attr') }}"
+                    data-prefill-value="{{ qp.prefill_value|e('html_attr') }}"
+                    title="{{ ('+ ' ~ qp_label)|e('html_attr') }}">
+                <i class="bi bi-plus-lg text-primary" aria-hidden="true"></i>
+                <i class="{{ qp.icon_class|default('bi bi-folder2')|e('html_attr') }} text-secondary"
+                   aria-hidden="true"></i>
+                <span>{{ qp_label|e('html') }}</span>
+            </button>
+        {% endfor %}
+    </div>
+{% endif %}

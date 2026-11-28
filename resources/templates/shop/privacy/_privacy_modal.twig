@@ -1,0 +1,132 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/privacy/_privacy_modal.twig
+  @description Role-isolated quick modal body loaded into #shopPrivacyModalBody via HTMX.
+  @var array<string, mixed> privacy Role-scoped privacy & telemetry snapshot.
+#}
+{% set ep = privacy.endpoints|default({}) %}
+{% set pd = privacy.protected_data|default({}) %}
+{% set cd = privacy.clearable_data|default({}) %}
+{% set cart_info = cd.cart|default({}) %}
+{% set consent = privacy.consent|default({}) %}
+{% set ret = privacy.retention|default({}) %}
+{% set is_cust = privacy.actor_type|default('guest') == 'customer' %}
+{% set policy_url = storefront_config.privacy_url|default('/shop/polityka-prywatnosci')
+    |safe_storefront_url('/shop/polityka-prywatnosci') %}
+
+<div class="d-flex flex-column gap-3">
+    <div data-shop-privacy-status hidden role="status" aria-live="polite"></div>
+
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-2 border-bottom">
+        <span class="shop-hud-chip">
+            <i class="bi {{ is_cust ? 'bi-person-check-fill text-success' : 'bi-incognito text-info' }}"
+               aria-hidden="true"></i>
+            <span>
+                {{- is_cust
+                    ? 'privacy_badge_customer'|trans('shop')|default('Customer GDPR')
+                    : 'privacy_badge_guest'|trans('shop')|default('Guest GDPR') -}}
+            </span>
+        </span>
+        <span class="extra-small shop-text-muted font-monospace">
+            IP: {{ pd.ip_address|default('0.0.0.0')|e('html') }} &middot;
+            {{ pd.session_id_masked|default('-')|e('html') }}
+        </span>
+    </div>
+
+    <div class="d-flex align-items-start justify-content-between gap-3 pb-3 border-bottom">
+        <div>
+            <div class="fw-bold small shop-text-heading">
+                {{ 'cookie_cat_essential_title'|trans('shop')|default('Strictly Necessary Cookies') }}
+            </div>
+            <div class="extra-small shop-text-muted">
+                {{ 'cookie_cat_essential_desc'|trans('shop')|default(
+                    'Required for cart persistence, CSRF protection, and session security.'
+                ) }}
+            </div>
+        </div>
+        <input class="form-check-input mt-1" type="checkbox" checked disabled
+               aria-label="{{ 'cookie_cat_essential_title'|trans('shop')|default('Essential')|e('html_attr') }}">
+    </div>
+
+    <div class="d-flex align-items-start justify-content-between gap-3 pb-3 border-bottom">
+        <div>
+            <label class="fw-bold small shop-text-heading" for="cookieOptFunctional">
+                {{ 'cookie_cat_functional_title'|trans('shop')|default('Functional & UX Preferences') }}
+            </label>
+            <div class="extra-small shop-text-muted">
+                {{ 'cookie_cat_functional_desc'|trans('shop')|default(
+                    'Stores language & theme in optional browser cookies (otherwise server session only).'
+                ) }}
+            </div>
+        </div>
+        <input class="form-check-input mt-1" type="checkbox" id="cookieOptFunctional"
+               {% if consent.functional|default(false) %}checked{% endif %}>
+    </div>
+
+    <div class="d-flex align-items-start justify-content-between gap-3 pb-3 border-bottom">
+        <div>
+            <label class="fw-bold small shop-text-heading" for="cookieOptAnalytics">
+                {{ 'cookie_cat_analytics_title'|trans('shop')|default('Analytics & Diagnostics') }}
+            </label>
+            <div class="extra-small shop-text-muted">
+                {{ 'cookie_cat_analytics_desc'|trans('shop')|default(
+                    'Helps measure catalog speed and improve storefront navigation.'
+                ) }}
+            </div>
+        </div>
+        <input class="form-check-input mt-1" type="checkbox" id="cookieOptAnalytics"
+               {% if consent.analytics|default(false) %}checked{% endif %}>
+    </div>
+
+    <div class="d-flex align-items-start justify-content-between gap-3 pb-3 border-bottom">
+        <div>
+            <label class="fw-bold small shop-text-heading" for="cookieOptMarketing">
+                {{ 'cookie_cat_marketing_title'|trans('shop')|default('Marketing & Personalization') }}
+            </label>
+            <div class="extra-small shop-text-muted">
+                {{ 'cookie_cat_marketing_desc'|trans('shop')|default(
+                    'Optional product recommendations and campaign attribution.'
+                ) }}
+            </div>
+        </div>
+        <input class="form-check-input mt-1" type="checkbox" id="cookieOptMarketing"
+               {% if consent.marketing|default(false) %}checked{% endif %}>
+    </div>
+
+    <div class="p-3 rounded-3 border shop-border-subtle">
+        <div class="extra-small shop-text-muted mb-2">
+            {{ 'privacy_quick_clear_hint'|trans('shop')|default('Clearable data in this session:') }}
+            <strong data-shop-privacy-cart-count>{{ cart_info.items_count|default(0) }}</strong>
+            {{ 'privacy_cart_items_unit'|trans('shop')|default('cart items') }}
+            &middot; {{ 'privacy_ret_cookie_short'|trans('shop')|default('Consent retention:') }}
+            {{ ret.cookie_consent_retention_days|default(365) }}
+            {{ 'privacy_days_unit'|trans('shop')|default('days') }}
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3"
+                    data-shop-privacy-clear="cart"
+                    data-endpoint="{{ ep.clear_url|default('')|e('html_attr') }}">
+                {{ 'privacy_clear_cart_btn'|trans('shop')|default('Clear Cart') }}
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3"
+                    data-shop-privacy-clear="all_optional"
+                    data-endpoint="{{ ep.clear_url|default('')|e('html_attr') }}">
+                {{ 'privacy_clear_all_btn'|trans('shop')|default('Clear All Optional Data') }}
+            </button>
+        </div>
+        <div class="mt-2 d-flex flex-column gap-1" data-shop-privacy-storage-list></div>
+    </div>
+
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-1">
+        {% set priv_page_href = ep.page_url|default('/shop/guest/privacy')
+            |safe_storefront_url('/shop/guest/privacy') %}
+        <a href="{{ priv_page_href|e('html_attr') }}"
+           class="small text-info fw-semibold">
+            <i class="bi bi-shield-lock me-1" aria-hidden="true"></i>
+            <span>{{ 'cookie_manage_center_link'|trans('shop')|default('Manage Privacy & Data') }}</span>
+        </a>
+        <a href="{{ policy_url|e('html_attr') }}" class="small shop-text-muted">
+            {{ 'footer_privacy'|trans('shop')|default('Privacy Policy') }}
+        </a>
+    </div>
+</div>

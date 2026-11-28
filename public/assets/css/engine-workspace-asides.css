@@ -1,0 +1,108 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * Symmetrical Workspace Left (`workspace-left`) & Right (`sidebar-right`) Plugin Grid
+ * for Tabler & WCAG 2.2 AAA shells (Maps, Calendar, Documents, and custom UI plugins).
+ */
+
+:is(.ammonly-workspace-grid--with-aside, .wcag-workspace-grid--with-aside) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 310px;
+    gap: 1rem;
+    align-items: start;
+}
+
+:is(.ammonly-workspace-grid--with-left-aside, .wcag-workspace-grid--with-left-aside) {
+    display: grid;
+    grid-template-columns: 310px minmax(0, 1fr);
+    gap: 1rem;
+    align-items: start;
+}
+
+:is(.ammonly-workspace-grid--with-both-asides, .wcag-workspace-grid--with-both-asides) {
+    display: grid;
+    grid-template-columns: 310px minmax(0, 1fr) 310px;
+    gap: 1rem;
+    align-items: start;
+}
+
+:is(.ammonly-workspace-grid--with-aside, .wcag-workspace-grid--with-aside).is-right-aside-rail {
+    grid-template-columns: minmax(0, 1fr) 44px;
+}
+
+:is(.ammonly-workspace-grid--with-left-aside, .wcag-workspace-grid--with-left-aside).is-left-aside-rail {
+    grid-template-columns: 44px minmax(0, 1fr);
+}
+
+:is(
+    .ammonly-workspace-grid--with-aside.is-right-aside-hidden,
+    .wcag-workspace-grid--with-aside.is-right-aside-hidden,
+    .ammonly-workspace-grid--with-left-aside.is-left-aside-hidden,
+    .wcag-workspace-grid--with-left-aside.is-left-aside-hidden
+) {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+:is(.ammonly-workspace-left, .ammonly-sidebar-right).is-aside-hidden {
+    display: none;
+}
+
+.ammonly-workspace-grid:fullscreen,
+.ammonly-workspace-grid:-webkit-full-screen {
+    height: 100dvh;
+    width: 100vw;
+    padding: 0.75rem;
+    background-color: var(--tblr-bg-surface, #ffffff);
+    align-items: stretch;
+    overflow: hidden;
+}
+
+.ammonly-workspace-grid:fullscreen :is(.ammonly-workspace-left, .ammonly-sidebar-right) {
+    position: static;
+    padding-top: 0;
+    height: 100%;
+}
+
+@media (min-width: 1200px) {
+    .ammonly-workspace-grid > :is(.ammonly-workspace-left, .ammonly-sidebar-right) {
+        position: sticky;
+        top: 4.5rem;
+        padding-top: 2.35rem;
+    }
+}
+
+@media (max-width: 1199.98px) {
+    :is(
+        .ammonly-workspace-grid--with-aside,
+        .wcag-workspace-grid--with-aside,
+        .ammonly-workspace-grid--with-left-aside,
+        .wcag-workspace-grid--with-left-aside,
+        .ammonly-workspace-grid--with-both-asides,
+        .wcag-workspace-grid--with-both-asides
+    ) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    :is(.ammonly-workspace-left, .ammonly-sidebar-right).is-mobile-aside-open {
+        display: block;
+        position: fixed;
+        top: 0;
+        bottom: 0;
+        width: min(320px, 90vw);
+        max-width: min(320px, 90vw);
+        padding: 0;
+        z-index: 1065;
+        background-color: var(--tblr-bg-surface, #ffffff);
+        box-shadow: 0 12px 32px rgba(15, 23, 42, 0.25);
+    }
+
+    .ammonly-sidebar-right.is-mobile-aside-open {
+        right: 0;
+        left: auto;
+    }
+
+    .ammonly-workspace-left.is-mobile-aside-open {
+        left: 0;
+        right: auto;
+    }
+}

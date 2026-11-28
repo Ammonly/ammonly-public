@@ -1,0 +1,154 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/tax/partials/settings_tab.twig
+  @description Tax Engine Calculation and Rounding settings.
+#}
+{% set tax_cfg = tax_settings|default(settings|default({})) %}
+{% set cur_price_mode = tax_cfg.default_price_mode|default('exclusive') %}
+{% set cur_wht = tax_cfg.wht_enabled is defined ? tax_cfg.wht_enabled : true %}
+{% set cur_round_strat = tax_cfg.rounding_strategy|default('line_level') %}
+{% set cur_round_mode = tax_cfg.math_rounding_mode|default('half_up') %}
+<form method="POST"
+      action="{{ base_path|default('') }}/htmx/tax/settings-save"
+      hx-post="{{ base_path|default('') }}/htmx/tax/settings-save"
+      hx-target="#tab-settings"
+      hx-swap="innerHTML">
+{{ csrf_field()|raw }}
+<div class="row g-3">
+    <div class="col-md-6">
+        <div class="card h-100 border">
+            <div class="card-header border-bottom">
+                <h3 class="card-title">
+                    <i class="bi bi-gear me-2" aria-hidden="true"></i>
+                    {{ 'calc_presentation'|trans('tax')|default('Calculation & Price Presentation') }}
+                </h3>
+            </div>
+            <div class="card-body">
+                <fieldset class="mb-3">
+                    <legend class="form-label fw-bold fs-6">
+                        {{ 'default_price_mode'|trans('tax')|default('Default Price Input Mode') }}
+                    </legend>
+                    <div class="form-selectgroup">
+                        <label class="form-selectgroup-item">
+                            <input type="radio" name="default_price_mode" value="exclusive"
+                                   class="form-selectgroup-input"
+                                   {{ cur_price_mode != 'inclusive' ? 'checked' : '' }}>
+                            <span class="form-selectgroup-label">
+                                <i class="bi bi-building me-1" aria-hidden="true"></i>
+                                {{ 'netto_b2b'|trans('tax')|default('Netto (B2B Exclusive)') }}
+                            </span>
+                        </label>
+                        <label class="form-selectgroup-item">
+                            <input type="radio" name="default_price_mode" value="inclusive"
+                                   class="form-selectgroup-input"
+                                   {{ cur_price_mode == 'inclusive' ? 'checked' : '' }}>
+                            <span class="form-selectgroup-label">
+                                <i class="bi bi-person me-1" aria-hidden="true"></i>
+                                {{ 'brutto_b2c'|trans('tax')|default('Brutto (B2C Inclusive)') }}
+                            </span>
+                        </label>
+                    </div>
+                    <small class="form-hint">
+                        {{ 'price_mode_hint'|trans('tax')|default(
+                            'Entered prices include or exclude VAT by default.'
+                        ) }}
+                    </small>
+                </fieldset>
+
+                <div class="mb-3">
+                    <span class="form-label fw-bold d-block">
+                        {{ 'wht_module'|trans('tax')|default('Withholding Tax (WHT) Module') }}
+                    </span>
+                    <label class="form-check form-switch" for="tax-wht-enabled">
+                        <input class="form-check-input" type="checkbox" id="tax-wht-enabled"
+                               name="wht_enabled" value="1" {{ cur_wht ? 'checked' : '' }}>
+                        <span class="form-check-label">
+                            {{ 'enable_wht'|trans('tax')|default('Enable Cross-Border WHT Deductions') }}
+                        </span>
+                    </label>
+                    <small class="form-hint">
+                        {{ 'wht_hint'|trans('tax')|default(
+                            'Calculate WHT retention on foreign intangible service purchases.'
+                        ) }}
+                    </small>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="card h-100 border">
+            <div class="card-header border-bottom">
+                <h3 class="card-title">
+                    <i class="bi bi-calculator me-2" aria-hidden="true"></i>
+                    {{ 'rounding_precision'|trans('tax')|default('Rounding Precision & Algorithms') }}
+                </h3>
+            </div>
+            <div class="card-body">
+                <fieldset class="mb-3">
+                    <legend class="form-label fw-bold fs-6">
+                        {{ 'rounding_strategy'|trans('tax')|default('Rounding Strategy Level') }}
+                    </legend>
+                    <div class="form-selectgroup form-selectgroup-vertical">
+                        <label class="form-selectgroup-item">
+                            <input type="radio" name="rounding_strategy" value="line_level"
+                                   class="form-selectgroup-input"
+                                   {{ cur_round_strat != 'header_level' ? 'checked' : '' }}>
+                            <span class="form-selectgroup-label d-flex align-items-center p-3">
+                                <div>
+                                    <div class="fw-bold">
+                                        {{ 'strategy_line'|trans('tax')|default('Line Level (Row-by-Row) — Standard') }}
+                                    </div>
+                                    <div class="text-body-secondary small">
+                                        {{ 'strategy_line_hint'|trans('tax')|default(
+                                            'Tax rounded on each item line.'
+                                        ) }}
+                                    </div>
+                                </div>
+                            </span>
+                        </label>
+                        <label class="form-selectgroup-item">
+                            <input type="radio" name="rounding_strategy" value="header_level"
+                                   class="form-selectgroup-input"
+                                   {{ cur_round_strat == 'header_level' ? 'checked' : '' }}>
+                            <span class="form-selectgroup-label d-flex align-items-center p-3">
+                                <div>
+                                    <div class="fw-bold">
+                                        {{ 'strategy_header'|trans('tax')|default('Header Level (Summary Table)') }}
+                                    </div>
+                                    <div class="text-body-secondary small">
+                                        {{ 'strategy_header_hint'|trans('tax')|default(
+                                            'Tax rounded on summary total.'
+                                        ) }}
+                                    </div>
+                                </div>
+                            </span>
+                        </label>
+                    </div>
+                </fieldset>
+
+                <div class="mb-3">
+                    <label class="form-label fw-bold" for="tax-math-rounding-mode">
+                        {{ 'math_rounding'|trans('tax')|default('Mathematical Rounding Mode') }}
+                    </label>
+                    <select id="tax-math-rounding-mode" name="math_rounding_mode" class="form-select">
+                        <option value="half_up" {{ cur_round_mode != 'half_even' ? 'selected' : '' }}>
+                            {{ 'round_half_up'|trans('tax')|default('Half Up (>= 0.005 rounds up to 0.01)') }}
+                        </option>
+                        <option value="half_even" {{ cur_round_mode == 'half_even' ? 'selected' : '' }}>
+                            {{ 'round_half_even'|trans('tax')|default('Half Even (Banker\'s Rounding)') }}
+                        </option>
+                    </select>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 d-flex justify-content-end">
+        <button type="submit" class="btn btn-primary">
+            <i class="bi bi-check-lg me-1" aria-hidden="true"></i>
+            {{ 'Save'|trans('app')|default('Save') }}
+        </button>
+    </div>
+</div>
+</form>

@@ -1,0 +1,215 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{# 
+  @file resources/templates/shared/grid.twig
+  @description Standalone Generic DateGrid template for dynamic non-engine modules.
+#}
+{% extends "layouts/admin_main.twig" %}
+
+{% block workspace_breadcrumbs %}
+    {% set currentModule = module|default({
+        'name': 'datagrid',
+        'label': 'DateGrid',
+        'routeUrl': request.uri.path|default('/'),
+        'getIconClass': 'bi bi-table'
+    }) %}
+    {% set bc_theme = active_theme|default('tabler') %}
+    {% if has_configured_plugins() %}
+        {% if count_position('breadcrumbs', bc_theme) > 0 %}
+            {{ render_position('breadcrumbs', bc_theme, {'module': currentModule, 'view_type': 'list'}) }}
+        {% endif %}
+    {% else %}
+        {% include 'engine/partials/breadcrumbs.twig' with {'view_type': 'list', 'module': currentModule} %}
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+{% set currentModule = module|default({
+    'name': 'datagrid',
+    'label': 'DateGrid',
+    'routeUrl': request.uri.path|default('/'),
+    'getIconClass': 'bi bi-table'
+}) %}
+<section class="w-100 p-0 m-0" aria-labelledby="datagrid-page-title">
+
+    {# 2. DateGrid Card with Integrated Module Header #}
+    <article class="card shadow-sm border-secondary-subtle">
+        <div class="card-header bg-body border-bottom py-3 px-3 d-flex align-items-center justify-content-between">
+            <h1 class="card-title fw-bold text-body m-0 d-flex align-items-center gap-2" id="datagrid-page-title">
+                <i class="{{ currentModule.getIconClass|default('bi bi-table') }} text-primary" aria-hidden="true"></i>
+                <span>{{ currentModule.label|trans('module')|default(currentModule.label)|e('html') }}</span>
+            </h1>
+        </div>
+        <div class="card-body p-0">
+            {% set filterQuery = '' %}
+            {% for fKey, fVal in request.filters|default({}) %}
+                {% if fVal is not empty %}
+                    {% set filterQuery = filterQuery ~ '&filter[' ~ (fKey|url_encode) ~ ']=' ~ (fVal|url_encode) %}
+                {% endif %}
+            {% endfor %}
+            {% set sortQ = 'sort=' ~ (request.sortColumn|default('')|url_encode)
+                ~ '&dir=' ~ (request.sortDirection|default('')|url_encode) ~ filterQuery %}
+            <div class="table-responsive">
+                <table class="table table-vcenter table-hover card-table m-0">
+                    <thead>
+                        <tr class="text-uppercase fs-7 text-secondary fw-semibold bg-body-tertiary">
+                            {% for col in columns %}
+                                <th class="py-2 px-3 border-bottom border-top-0">
+                                    {% if col.isSortable %}
+                                        {% set nextDir = 'ASC' %}
+                                        {% if request.sortColumn == col.key and request.sortDirection == 'ASC' %}
+                                            {% set nextDir = 'DESC' %}
+                                        {% endif %}
+                                        <a href="?sort={{ col.key|url_encode }}&dir={{ nextDir|url_encode }}{{
+                                            filterQuery }}"
+                                           class="text-decoration-none text-secondary">
+                                            {{ col.label|e('html') }}
+                                            {% if request.sortColumn == col.key %}
+                                                <i class="bi bi-arrow-{%
+                                                    if request.sortDirection == 'ASC'
+                                                    %}up{% else %}down{% endif %} text-primary ms-1"></i>
+                                            {% endif %}
+                                        </a>
+                                    {% else %}
+                                        {{ col.label|e('html') }}
+                                    {% endif %}
+                                </th>
+                            {% endfor %}
+                        </tr>
+                        <tr class="bg-body-tertiary">
+                            {% for col in columns %}
+                                <th class="py-2 px-2 border-bottom-0">
+                                    {% if col.isFilterable %}
+                                        <form method="GET" class="m-0">
+                                            <input type="hidden" name="sort" value="{{ request.sortColumn }}">
+                                            <input type="hidden" name="dir" value="{{ request.sortDirection }}">
+                                            {% for fKey, fVal in request.filters|default({}) %}
+                                                {% if fKey != col.key and fVal is not empty %}
+                                                    <input type="hidden"
+                                                           name="filter[{{ fKey }}]"
+                                                           value="{{ fVal }}">
+                                                {% endif %}
+                                            {% endfor %}
+                                            <label for="filter-{{ col.key }}"
+                                                   class="visually-hidden">
+                                                {{ 'filter_by'|trans('app')|default('Filter by') }} {{ col.label }}
+                                            </label>
+                                            <input type="search"
+                                                   class="form-control form-control-sm"
+                                                   id="filter-{{ col.key }}"
+                                                   name="filter[{{ col.key }}]"
+                                                   value="{{ request.filters[col.key]|default('') }}"
+                                                   placeholder="{{ col.label }}..."
+                                                   data-auto-submit="true">
+                                        </form>
+                                    {% endif %}
+                                </th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if result.rows is empty %}
+                            <tr>
+                                <td colspan="{{ columns|length }}" class="text-center py-5 text-secondary">
+                                    <i class="bi bi-inbox fs-2 d-block mb-2 text-body-secondary" aria-hidden="true"></i>
+                                    {{ 'no_records_found'|trans('app')|default('No records found.') }}
+                                </td>
+                            </tr>
+                        {% else %}
+                            {% for row in result.rows %}
+                                <tr>
+                                    {% for col in columns %}
+                                        <td>
+                                            {% set cellVal = col.format(attribute(row, col.key), row) %}
+                                            {% if col.key == 'icon_class' and cellVal != '-' %}
+                                                <i class="{{ cellVal|e('html_attr') }} me-1" aria-hidden="true"
+                                                ></i> {{ cellVal|e('html') }}
+                                            {% elseif col.key in ['name', 'license', 'type', 'is_active']
+                                                or (col.key == 'version' and cellVal is not empty) %}
+                                                {% set okBadge = 'badge bg-success-subtle text-success-emphasis'
+                                                    ~ ' border border-success-subtle' %}
+                                                {% set priBadge = 'badge bg-primary-subtle text-primary-emphasis'
+                                                    ~ ' border border-primary-subtle font-monospace' %}
+                                                {% set secBadge = 'badge bg-secondary-subtle text-secondary-emphasis'
+                                                    ~ ' border border-secondary-subtle' %}
+                                                {% set isAct = col.key == 'is_active'
+                                                    and (cellVal == 'Active' or cellVal == '1') %}
+                                                {% set cellCls = col.key == 'name'
+                                                    ? 'fw-medium font-monospace small text-body'
+                                                    : (col.key == 'license' or isAct ? okBadge
+                                                        : (col.key == 'version' ? priBadge : secBadge)) %}
+                                                <span class="{{ cellCls }}">{{ cellVal|e('html') }}</span>
+                                            {% else %}
+                                                {{ cellVal|e('html') }}
+                                            {% endif %}
+                                        </td>
+                                    {% endfor %}
+                                </tr>
+                            {% endfor %}
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        {% if result.totalPages > 1 %}
+            <footer class="card-footer d-flex align-items-center justify-content-between py-2 px-3 border-top">
+                <span class="text-secondary small">
+                    {{ 'showing'|trans('app')|default('Displaying') }}
+                    {{ ((result.gridRequest.page - 1) * result.gridRequest.limit) + 1
+                    }}–{{ min(result.totalRecords, result.gridRequest.page * result.gridRequest.limit) }}
+                    {{ 'of'|trans('app')|default('of') }} {{ result.totalRecords }}
+                    {{ 'records'|trans('app')|default('records') }}
+                </span>
+                <ul class="pagination pagination-sm m-0">
+                    {# First page (<<) #}
+                    <li class="page-item {% if result.gridRequest.page <= 1 %}disabled{% endif %}">
+                        <a class="page-link"
+                           href="?page=1&{{ sortQ }}"
+                           title="{{ 'first'|trans('app')|default('First page') }}"
+                           aria-label="{{ 'first'|trans('app')|default('First page') }}">
+                            <i class="bi bi-chevron-double-left" aria-hidden="true"></i>
+                        </a>
+                    </li>
+                    {# Previous page (<) #}
+                    <li class="page-item {% if result.gridRequest.page <= 1 %}disabled{% endif %}">
+                        <a class="page-link"
+                           href="?page={{ result.gridRequest.page - 1 }}&{{ sortQ }}"
+                           title="{{ 'previous'|trans('app')|default('Previous') }}"
+                           aria-label="{{ 'previous'|trans('app')|default('Previous') }}">
+                            <i class="bi bi-chevron-left" aria-hidden="true"></i>
+                        </a>
+                    </li>
+                    {% set windowStart = max(1, result.gridRequest.page - 2) %}
+                    {% set windowEnd = min(result.totalPages, windowStart + 4) %}
+                    {% set windowStart = max(1, windowEnd - 4) %}
+                    {% for p in windowStart..windowEnd %}
+                        <li class="page-item {% if p == result.gridRequest.page %}active{% endif %}">
+                            <a class="page-link"
+                               href="?page={{ p }}&{{ sortQ }}">{{ p }}</a>
+                        </li>
+                    {% endfor %}
+                    {# Next page (>) #}
+                    <li class="page-item {% if result.gridRequest.page >= result.totalPages %}disabled{% endif %}">
+                        <a class="page-link"
+                           href="?page={{ result.gridRequest.page + 1 }}&{{ sortQ }}"
+                           title="{{ 'next'|trans('app')|default('Next') }}"
+                           aria-label="{{ 'next'|trans('app')|default('Next') }}">
+                            <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                        </a>
+                    </li>
+                    {# Last page (>>) #}
+                    <li class="page-item {% if result.gridRequest.page >= result.totalPages %}disabled{% endif %}">
+                        <a class="page-link"
+                           href="?page={{ result.totalPages }}&{{ sortQ }}"
+                           title="{{ 'last'|trans('app')|default('Last page') }}"
+                           aria-label="{{ 'last'|trans('app')|default('Last page') }}">
+                            <i class="bi bi-chevron-double-right" aria-hidden="true"></i>
+                        </a>
+                    </li>
+                </ul>
+            </footer>
+        {% endif %}
+    </article>
+</section>
+{% endblock %}

@@ -1,0 +1,212 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * Ammonly Kanban Cards and Badges Stylesheet.
+ *
+ * @package App\Core\Engine
+ */
+
+/* Kanban Cards */
+.ammonly-kanban-card {
+    background: var(--tblr-bg-surface, #ffffff);
+    border: 1px solid var(--tblr-border-color, #e6e7e9);
+    border-radius: 6px;
+    padding: 0.75rem;
+    margin-bottom: 0.65rem;
+    cursor: grab;
+    user-select: none;
+    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+    position: relative;
+    border-left: 3px solid transparent;
+}
+
+.ammonly-kanban-card:hover {
+    border-color: var(--tblr-primary-border-subtle, #a5c5ee);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.08);
+    transform: translateY(-2px);
+}
+
+.ammonly-kanban-card:active {
+    cursor: grabbing;
+}
+
+/* Overdue Card Highlight */
+.ammonly-kanban-card--overdue {
+    border-left-color: var(--tblr-danger, #d63939);
+    background: linear-gradient(90deg, rgba(214, 57, 57, 0.03) 0%, var(--tblr-bg-surface, #ffffff) 15%);
+}
+
+.ammonly-kanban-card__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.4rem;
+}
+
+.ammonly-kanban-card__number {
+    font-size: 0.7rem;
+    font-weight: 600;
+    font-family: var(--tblr-font-monospace);
+    color: var(--tblr-secondary, #6c757d);
+}
+
+.ammonly-kanban-card__title {
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--tblr-body-color, #1e293b);
+    text-decoration: none;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin-bottom: 0.45rem;
+}
+
+.ammonly-kanban-card__title:hover {
+    color: var(--tblr-primary, #206bc4);
+    text-decoration: underline;
+}
+
+/* Card Summary Badges */
+.ammonly-kanban-card__badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-bottom: 0.5rem;
+}
+
+.ammonly-kanban-card__badge-pill {
+    font-size: 0.72rem;
+    font-weight: 500;
+    line-height: 1.3;
+    padding: 0.2rem 0.5rem;
+    border-radius: 4px;
+    background: var(--tblr-bg-surface-secondary, rgba(241, 245, 249, 0.6));
+    color: var(--tblr-body-color, #334155);
+    border: 1px solid var(--tblr-border-color, #e2e8f0);
+    max-width: 190px;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.ammonly-kanban-card__badge-pill i {
+    font-size: 0.72rem;
+    opacity: 0.85;
+    flex-shrink: 0;
+}
+
+.ammonly-kanban-card__badge-text {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Subtle Badge Color Modifiers */
+.ammonly-kanban-card__badge-pill--azure {
+    background: rgba(66, 153, 225, 0.12);
+    border-color: rgba(66, 153, 225, 0.28);
+    color: var(--tblr-azure, #4299e1);
+}
+
+.ammonly-kanban-card__badge-pill--primary {
+    background: rgba(32, 107, 196, 0.12);
+    border-color: rgba(32, 107, 196, 0.28);
+    color: var(--tblr-primary, #206bc4);
+}
+
+.ammonly-kanban-card__badge-pill--warning,
+.ammonly-kanban-card__badge-pill--orange {
+    background: rgba(245, 159, 0, 0.12);
+    border-color: rgba(245, 159, 0, 0.28);
+    color: var(--tblr-warning, #f59f00);
+}
+
+.ammonly-kanban-card__badge-pill--yellow {
+    background-color: #fef3c7;
+    border-color: #fde68a;
+    color: #451a03;
+}
+
+[data-bs-theme="dark"] .ammonly-kanban-card__badge-pill--yellow {
+    background-color: #78350f;
+    border-color: #92400e;
+    color: #fef3c7;
+}
+
+.ammonly-kanban-card__badge-pill--danger {
+    background: rgba(214, 57, 57, 0.12);
+    border-color: rgba(214, 57, 57, 0.28);
+    color: var(--tblr-danger, #d63939);
+}
+
+.ammonly-kanban-card__badge-pill--success {
+    background: rgba(47, 179, 68, 0.12);
+    border-color: rgba(47, 179, 68, 0.28);
+    color: var(--tblr-success, #2fb344);
+}
+
+.ammonly-kanban-card__badge-pill--purple {
+    background-color: #f3e8ff;
+    border-color: #e9d5ff;
+    color: #3b0764;
+}
+
+[data-bs-theme="dark"] .ammonly-kanban-card__badge-pill--purple {
+    background-color: #581c87;
+    border-color: #6b21a8;
+    color: #f3e8ff;
+}
+
+.ammonly-kanban-card__priority-badge {
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    padding: 0.2rem 0.45rem;
+    border-radius: 4px;
+}
+
+/* Progress bar */
+.ammonly-kanban-card__progress {
+    height: 4px;
+    border-radius: 2px;
+    background-color: var(--tblr-gray-200, #e6e7e9);
+    overflow: hidden;
+    margin-bottom: 0.5rem;
+}
+
+/* Card Footer */
+.ammonly-kanban-card__footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.75rem;
+    color: var(--tblr-secondary, #6c757d);
+    padding-top: 0.35rem;
+    border-top: 1px solid var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.05));
+}
+
+.ammonly-kanban-card__owner {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    max-width: 130px;
+}
+
+.ammonly-kanban-card__avatar {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    object-fit: cover;
+    background: var(--tblr-primary-subtle);
+    color: var(--tblr-primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.65rem;
+    font-weight: 600;
+}

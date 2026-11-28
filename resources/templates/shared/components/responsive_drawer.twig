@@ -1,0 +1,51 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/shared/components/responsive_drawer.twig
+  @description Single-DOM Bootstrap 5.3.9 responsive sidebar/drawer (`offcanvas-lg` / `offcanvas-xl`).
+               Renders inline above breakpoint and as a focus-trapped accessible drawer below breakpoint.
+#}
+{% types {
+    id: 'string',
+    title: 'string',
+    breakpoint?: 'string',
+    placement?: 'string',
+    icon?: 'string|null',
+    badge?: 'string|int|null',
+    panel_class?: 'string',
+    body_class?: 'string'
+} %}
+{% set bp = (breakpoint ?? 'lg') in ['sm', 'md', 'lg', 'xl', 'xxl'] ? (breakpoint ?? 'lg') : 'lg' %}
+{% set side = (placement ?? 'start') in ['start', 'end', 'top', 'bottom'] ? (placement ?? 'start') : 'start' %}
+{% set label_id = id ~ '-label' %}
+{% set close_lbl = 'close'|trans('action')|default('Close') %}
+
+<div class="offcanvas-{{ bp }} offcanvas-{{ side }} {{ panel_class|default('')|e('html_attr') }}"
+     tabindex="-1"
+     id="{{ id|e('html_attr') }}"
+     aria-labelledby="{{ label_id|e('html_attr') }}">
+    <header class="offcanvas-header d-{{ bp }}-none border-bottom py-2 px-3 bg-body-tertiary">
+        <h2 class="offcanvas-title h5 mb-0 hstack gap-2" id="{{ label_id|e('html_attr') }}">
+            {% if icon|default(null) %}
+                <i class="bi {{ icon|e('html_attr') }} text-primary" aria-hidden="true"></i>
+            {% endif %}
+            <span>{{ title|e('html') }}</span>
+            {% if badge is defined and badge is not null and badge != '' %}
+                <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle
+                             rounded-pill tabular-nums">{{ badge|e('html') }}</span>
+            {% endif %}
+        </h2>
+        <div class="hstack gap-2 ms-auto">
+            {% block header_actions %}{% endblock %}
+            <button type="button"
+                    class="btn-close"
+                    data-bs-dismiss="offcanvas"
+                    data-bs-target="#{{ id|e('html_attr') }}"
+                    title="{{ close_lbl|e('html_attr') }}"
+                    aria-label="{{ close_lbl|e('html_attr') }}"></button>
+        </div>
+    </header>
+    <div class="offcanvas-body {{ body_class|default('p-3')|e('html_attr') }} flex-column">
+        {% block body %}{% endblock %}
+    </div>
+</div>

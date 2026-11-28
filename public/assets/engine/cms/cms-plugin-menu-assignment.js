@@ -1,0 +1,391 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+"use strict";
+
+/**
+ * @file public/assets/engine/cms/cms-plugin-menu-assignment.js
+ * @description Joomla 6-grade 8/12 Menu Assignment interactive tree controller for Plugins (`layout_widgets`).
+ *              Pure DOM API rendering (zero innerHTML sinks), tri-state group toggles, live search,
+ *              create/edit #record-form sync, and 1-click detail PUT persistence.
+ */
+(function () {
+    const VALID_MODES = new Set(["all", "none", "selected", "except"]);
+    const t = (k, fb) => { const o = globalThis.AmmonlyUtils?.t?.(k, fb); return typeof o === "string" && o ? o : fb; };
+    const getCsrfToken = () => globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+
+    function el(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined && text !== null) node.textContent = String(text);
+        return node;
+    }
+    const iconEl = (cls) => { const i = el("i", cls); i.setAttribute("aria-hidden", "true"); return i; };
+    function parseMenuIds(raw) {
+        const out = new Set();
+        const tokens = Array.isArray(raw) ? raw.map(String) : (String(raw || "").match(/\d+/g) || []);
+        tokens.forEach((tok) => { const n = Number.parseInt(tok, 10); if (n > 0) out.add(n); });
+        return out;
+    }
+    function serializeMenuIds(mode, idSet) {
+        if (mode !== "selected" && mode !== "except") return "";
+        const sorted = Array.from(idSet).filter((n) => Number.isInteger(n) && n > 0).sort((a, b) => a - b);
+        return sorted.length > 0 ? JSON.stringify(sorted) : "";
+    }
+    function normalizeMenuNode(item, id) {
+        return {
+            id, parentId: item.parent_id ? Number.parseInt(String(item.parent_id), 10) : null,
+            label: String(item.label || item.name || `#${id}`), type: String(item.type || "view"),
+            location: String(item.menu_location || "sidebar_main"), routeUrl: String(item.route_url || ""),
+            iconClass: String(item.icon_class || ""), isHome: Boolean(Number(item.is_home || 0)),
+            isActive: item.is_active === undefined ? true : Boolean(Number(item.is_active)),
+            language: String(item.language_code || "*"), sortOrder: Number(item.sort_order || 0), children: [],
+        };
+    }
+    function collectTreeNodes(items, nodeMap) {
+        if (!Array.isArray(items)) return;
+        items.forEach((item) => {
+            if (!item || typeof item !== "object") return;
+            const id = Number.parseInt(String(item.id || 0), 10);
+            if (id <= 0 || nodeMap.has(id)) return;
+            nodeMap.set(id, normalizeMenuNode(item, id));
+            collectTreeNodes(item.items, nodeMap);
+        });
+    }
+    function sortTreeNodes(list) {
+        list.sort((a, b) => (a.sortOrder - b.sortOrder) || (a.id - b.id));
+        list.forEach((n) => sortTreeNodes(n.children));
+    }
+    function buildLocationTrees(payload) {
+        const data = payload?.data || payload || {};
+        const nodeMap = new Map();
+        collectTreeNodes(data.sections, nodeMap);
+        collectTreeNodes(data.orphans, nodeMap);
+        const roots = [];
+        nodeMap.forEach((node) => {
+            if (node.parentId && nodeMap.has(node.parentId) && node.parentId !== node.id) {
+                nodeMap.get(node.parentId).children.push(node);
+            } else roots.push(node);
+        });
+        sortTreeNodes(roots);
+        const locLabels = new Map();
+        (Array.isArray(data.menu_locations) ? data.menu_locations : []).forEach((loc) => {
+            const val = String(loc.value ?? loc.item_value ?? "");
+            if (val !== "") locLabels.set(val, String(loc.label ?? loc.item_label ?? val));
+        });
+        const groups = new Map();
+        roots.forEach((r) => {
+            const loc = r.location || "sidebar_main";
+            if (!groups.has(loc)) groups.set(loc, { code: loc, label: locLabels.get(loc) || loc, roots: [] });
+            groups.get(loc).roots.push(r);
+        });
+        return { groups: Array.from(groups.values()), allNodes: Array.from(nodeMap.values()) };
+    }
+    const collectSubtreeIds = (node, acc) => {
+        acc.push(node.id);
+        node.children.forEach((c) => collectSubtreeIds(c, acc));
+        return acc;
+    };
+
+    function syncRecordFormInputs(state) {
+        if (state.viewMode !== "create" && state.viewMode !== "edit") return;
+        const form = document.getElementById("record-form");
+        const modeIn = form?.querySelector('[name="menu_assignment"]');
+        const idsIn = form?.querySelector('[name="assigned_menu_ids"]');
+        if (modeIn && modeIn.value !== state.mode) {
+            modeIn.value = state.mode;
+            modeIn.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        const serialized = serializeMenuIds(state.mode, state.selectedIds);
+        if (idsIn && idsIn.value !== serialized) {
+            idsIn.value = serialized;
+            idsIn.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+    }
+
+    function updateSummaryAndForm(root, state) {
+        const isPicker = state.mode === "selected" || state.mode === "except";
+        root.querySelectorAll(".js-ma-mode-btn").forEach((btn) => {
+            const active = btn.dataset.mode === state.mode;
+            btn.setAttribute("aria-checked", active ? "true" : "false");
+            btn.classList.toggle("is-active", active);
+            btn.classList.toggle("border-primary", active);
+            btn.classList.toggle("bg-primary-lt", active);
+            btn.classList.toggle("bg-body", !active);
+        });
+        root.querySelector(".js-ma-static-notice")?.classList.toggle("d-none", isPicker);
+        root.querySelector(".js-ma-tree-card")?.classList.toggle("cms-ma-tree-muted", !isPicker);
+
+        const selCount = state.selectedIds.size;
+        const countEl = root.querySelector(".js-ma-count");
+        if (countEl) countEl.textContent = `${selCount} / ${state.allIds.length}`;
+        const badge = root.querySelector(".js-ma-summary-badge");
+        if (badge) {
+            const map = {
+                all: t("On all pages", "On all pages"), none: t("No pages", "No pages"),
+                selected: `${t("Only selected", "Only selected")} (${selCount})`,
+                except: `${t("All except", "All except")} (${selCount})`,
+            };
+            badge.textContent = map[state.mode] || map.all;
+        }
+        syncRecordFormInputs(state);
+    }
+
+    function syncCheckboxStates(root, state) {
+        const disabled = !state.canEdit || (state.mode !== "selected" && state.mode !== "except");
+        root.querySelectorAll(".js-ma-item-cb").forEach((cb) => {
+            cb.checked = state.selectedIds.has(Number.parseInt(cb.dataset.menuId || "0", 10));
+            cb.disabled = disabled;
+        });
+        root.querySelectorAll(".js-ma-branch-cb").forEach((cb) => {
+            const ids = (cb.dataset.descIds || "").split(",").map(Number).filter((n) => n > 0);
+            const hit = ids.filter((id) => state.selectedIds.has(id)).length;
+            cb.checked = ids.length > 0 && hit === ids.length;
+            cb.indeterminate = hit > 0 && hit < ids.length;
+            cb.disabled = disabled;
+        });
+    }
+
+    function createBranchToggle(li) {
+        const toggle = el("button", "btn btn-xs btn-ghost-secondary p-0 cms-ma-chevron js-ma-toggle-branch");
+        toggle.type = "button";
+        toggle.setAttribute("aria-expanded", "true");
+        toggle.setAttribute("aria-label", t("Toggle branch", "Toggle branch"));
+        toggle.appendChild(iconEl("bi bi-chevron-down"));
+        toggle.addEventListener("click", () => {
+            const exp = toggle.getAttribute("aria-expanded") === "true";
+            toggle.setAttribute("aria-expanded", exp ? "false" : "true");
+            li.querySelector(":scope > ul.cms-ma-tree-children")?.classList.toggle("d-none", exp);
+            const ico = toggle.querySelector("i");
+            if (ico) ico.className = exp ? "bi bi-chevron-right" : "bi bi-chevron-down";
+        });
+        return toggle;
+    }
+    function createNodeCheckbox(node, state, isBranchGroup, onChange) {
+        const cb = el("input", "form-check-input m-0 flex-shrink-0");
+        cb.type = "checkbox";
+        cb.id = `cms-ma-cb-${state.instanceId}-${node.id}`;
+        if (isBranchGroup) {
+            const descIds = collectSubtreeIds(node, []).filter((id) => id !== node.id);
+            cb.classList.add("js-ma-branch-cb");
+            cb.dataset.descIds = descIds.join(",");
+            cb.addEventListener("change", () => {
+                descIds.forEach((id) => (cb.checked ? state.selectedIds.add(id) : state.selectedIds.delete(id)));
+                onChange();
+            });
+            return cb;
+        }
+        cb.classList.add("js-ma-item-cb");
+        cb.dataset.menuId = String(node.id);
+        cb.addEventListener("change", () => {
+            if (cb.checked) state.selectedIds.add(node.id); else state.selectedIds.delete(node.id);
+            onChange();
+        });
+        return cb;
+    }
+    function createNodeLabel(node, cbId, isContainer) {
+        const lbl = el("label", "d-flex align-items-center gap-1 flex-grow-1 min-w-0 mb-0 small cursor-pointer");
+        lbl.setAttribute("for", cbId);
+        if (node.isHome) lbl.appendChild(iconEl("bi bi-house-fill text-warning flex-shrink-0"));
+        else if (node.iconClass) lbl.appendChild(iconEl(`${node.iconClass} text-secondary flex-shrink-0`));
+        lbl.appendChild(el("span", isContainer ? "fw-semibold text-truncate" : "text-truncate", node.label));
+        if (node.routeUrl) lbl.appendChild(el("span", "extra-small text-secondary font-monospace ms-1", node.routeUrl));
+        return lbl;
+    }
+    function renderTreeNode(node, state, onChange) {
+        const li = el("li", "cms-ma-tree-item");
+        li.dataset.searchText = `${node.label} ${node.routeUrl} ${node.id}`.toLowerCase();
+        const row = el("div", "d-flex align-items-center gap-2 py-1 px-2 rounded cms-ma-tree-row");
+        const hasChildren = node.children.length > 0;
+        const isContainer = node.type === "header" || node.type === "group";
+        const cb = createNodeCheckbox(node, state, isContainer && hasChildren, onChange);
+        row.append(
+            hasChildren ? createBranchToggle(li) : el("span", "cms-ma-chevron-spacer"),
+            cb, createNodeLabel(node, cb.id, isContainer)
+        );
+        if (node.language && node.language !== "*") {
+            row.appendChild(el("span", "badge bg-info-lt text-info extra-small text-uppercase", node.language));
+        }
+        if (!node.isActive) {
+            row.appendChild(el("span", "badge bg-secondary-lt text-secondary extra-small", t("Disabled", "Disabled")));
+        }
+        li.appendChild(row);
+        if (hasChildren) {
+            const ul = el("ul", "list-unstyled cms-ma-tree-children ms-3 ps-2 border-start");
+            node.children.forEach((child) => ul.appendChild(renderTreeNode(child, state, onChange)));
+            li.appendChild(ul);
+        }
+        return li;
+    }
+    function createGroupActions(group, state, onChange) {
+        const groupIds = [];
+        group.roots.forEach((r) => collectSubtreeIds(r, groupIds));
+        const selectable = groupIds.filter((id) => state.selectableSet.has(id));
+        const btns = el("div", "d-flex gap-1");
+        const specs = [[t("All", "All"), "primary", true], [t("Clear", "Clear"), "secondary", false]];
+        specs.forEach(([lbl, tone, add]) => {
+            const b = el("button", `btn btn-xs btn-ghost-${tone} py-0 px-1`, lbl);
+            b.type = "button";
+            b.addEventListener("click", () => {
+                if (state.mode !== "selected" && state.mode !== "except") return;
+                selectable.forEach((id) => (add ? state.selectedIds.add(id) : state.selectedIds.delete(id)));
+                onChange();
+            });
+            btns.appendChild(b);
+        });
+        return btns;
+    }
+    function renderLocationGroups(root, state, onChange) {
+        const body = root.querySelector(".js-ma-tree-body");
+        if (!body) return;
+        body.replaceChildren();
+        if (state.groups.length === 0) {
+            body.appendChild(el("div", "text-center text-secondary py-4 small",
+                t("No menu items found for this tier.", "No menu items found for this tier.")));
+            return;
+        }
+        state.groups.forEach((group) => {
+            const wrapper = el("div", "mb-3 js-ma-loc-group");
+            const head = el("div", "d-flex align-items-center justify-content-between mb-1 pb-1 border-bottom");
+            head.appendChild(el("span", "extra-small fw-bold text-uppercase text-secondary", group.label));
+            if (state.canEdit) head.appendChild(createGroupActions(group, state, onChange));
+            const ul = el("ul", "list-unstyled mb-0 cms-ma-tree");
+            group.roots.forEach((r) => ul.appendChild(renderTreeNode(r, state, onChange)));
+            wrapper.append(head, ul);
+            body.appendChild(wrapper);
+        });
+    }
+
+    function applySearchFilter(root, query) {
+        const needle = String(query || "").trim().toLowerCase();
+        root.querySelectorAll(".js-ma-loc-group").forEach((grp) => {
+            let hits = 0;
+            grp.querySelectorAll("li.cms-ma-tree-item").forEach((li) => {
+                if (needle === "") { li.classList.remove("d-none"); hits++; return; }
+                const own = (li.dataset.searchText || "").includes(needle);
+                const sub = Array.from(li.querySelectorAll("li.cms-ma-tree-item"))
+                    .some((c) => (c.dataset.searchText || "").includes(needle));
+                li.classList.toggle("d-none", !(own || sub));
+                if (own || sub) hits++;
+            });
+            grp.classList.toggle("d-none", needle !== "" && hits === 0);
+        });
+    }
+    function setAllBranchesExpanded(root, expanded) {
+        root.querySelectorAll(".js-ma-toggle-branch").forEach((btn) => {
+            btn.setAttribute("aria-expanded", expanded ? "true" : "false");
+            btn.closest("li")?.querySelector(":scope > ul.cms-ma-tree-children")?.classList.toggle("d-none", !expanded);
+            const ico = btn.querySelector("i");
+            if (ico) ico.className = expanded ? "bi bi-chevron-down" : "bi bi-chevron-right";
+        });
+    }
+    async function saveAssignment(root, state) {
+        const statusEl = root.querySelector(".js-ma-status");
+        const saveBtn = root.querySelector(".js-ma-save-btn");
+        if (!state.canEdit || state.recordId <= 0) return;
+        const serialized = serializeMenuIds(state.mode, state.selectedIds);
+        const qs = state.tier !== "" ? `?tier=${encodeURIComponent(state.tier)}` : "";
+        const url = `${state.basePath}/api/v1/engine/${encodeURIComponent(state.module)}/${state.recordId}${qs}`;
+        if (saveBtn) saveBtn.disabled = true;
+        if (statusEl) statusEl.textContent = t("Saving menu assignment...", "Saving menu assignment...");
+        try {
+            const resp = await globalThis.fetch(url, {
+                method: "PUT",
+                headers: {
+                    "Content-Type": "application/json", "Accept": "application/json",
+                    "X-CSRF-Token": getCsrfToken(), "X-Requested-With": "XMLHttpRequest",
+                },
+                body: JSON.stringify({ menu_assignment: state.mode, assigned_menu_ids: serialized }),
+            });
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            const msg = t("Menu assignment saved.", "Menu assignment saved.");
+            if (statusEl) statusEl.textContent = msg;
+            globalThis.AmmonlyUtils?.showToast?.("success", msg);
+            const sync = globalThis.AmmonlyDetailQuickEdit?.syncRowDisplayValue;
+            const rMode = document.querySelector('.engine-detail-editable[data-field-key="menu_assignment"]');
+            const rIds = document.querySelector('.engine-detail-editable[data-field-key="assigned_menu_ids"]');
+            if (rMode && sync) sync(rMode, "menu_assignment", state.mode);
+            if (rIds && sync) sync(rIds, "assigned_menu_ids", serialized);
+        } catch (err) {
+            if (statusEl) statusEl.textContent = `${t("Save failed", "Save failed")}: ${err.message}`;
+        } finally { if (saveBtn) saveBtn.disabled = false; }
+    }
+    function bindToolbar(root, state, refreshUi) {
+        const ensurePicker = () => {
+            if (state.mode !== "selected" && state.mode !== "except") state.mode = "selected";
+        };
+        const on = (sel, ev, fn) => root.querySelector(sel)?.addEventListener(ev, fn);
+        root.querySelectorAll(".js-ma-mode-btn").forEach((btn) => btn.addEventListener("click", () => {
+            if (state.canEdit && VALID_MODES.has(btn.dataset.mode)) { state.mode = btn.dataset.mode; refreshUi(); }
+        }));
+        on(".js-ma-select-all", "click", () => {
+            if (!state.canEdit) return;
+            ensurePicker(); state.allIds.forEach((id) => state.selectedIds.add(id)); refreshUi();
+        });
+        on(".js-ma-select-none", "click", () => { if (state.canEdit) { state.selectedIds.clear(); refreshUi(); } });
+        on(".js-ma-invert", "click", () => {
+            if (!state.canEdit) return;
+            ensurePicker();
+            state.allIds.forEach((id) => (state.selectedIds.has(id)
+                ? state.selectedIds.delete(id) : state.selectedIds.add(id)));
+            refreshUi();
+        });
+        on(".js-ma-expand-all", "click", () => setAllBranchesExpanded(root, true));
+        on(".js-ma-collapse-all", "click", () => setAllBranchesExpanded(root, false));
+        on(".js-ma-search", "input", (e) => applySearchFilter(root, e.target.value));
+        on(".js-ma-save-btn", "click", () => saveAssignment(root, state));
+        if (state.viewMode !== "create" && state.viewMode !== "edit") return;
+        const fm = document.querySelector('#record-form [name="menu_assignment"]');
+        fm?.addEventListener("change", () => {
+            const next = String(fm.value || "").toLowerCase();
+            if (VALID_MODES.has(next) && next !== state.mode) { state.mode = next; refreshUi(); }
+        });
+    }
+    let instanceSeq = 0;
+    async function loadMenuTreeIntoPanel(root, state, refreshUi) {
+        try {
+            const url = `${state.basePath}/api/v1/menu/manage-tree?tier_id=${encodeURIComponent(String(state.tierId))}`;
+            const resp = await globalThis.fetch(url, { headers: { "Accept": "application/json" } });
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            const tree = buildLocationTrees(await resp.json());
+            state.groups = tree.groups;
+            state.allIds = tree.allNodes
+                .filter((n) => !(n.children.length > 0 && (n.type === "header" || n.type === "group")))
+                .map((n) => n.id);
+            state.selectableSet = new Set(state.allIds);
+            renderLocationGroups(root, state, refreshUi);
+            refreshUi();
+        } catch (err) {
+            const body = root.querySelector(".js-ma-tree-body");
+            if (!body) return;
+            body.replaceChildren(el("div", "alert alert-warning mb-0 small",
+                `${t("Failed to load menu tree", "Failed to load menu tree")}: ${err.message}`));
+        }
+    }
+    async function initPanel(root) {
+        if (!root || root.dataset.maBound === "1") return;
+        root.dataset.maBound = "1";
+        const d = root.dataset;
+        const initMode = String(d.initialMode || "all").toLowerCase();
+        const state = {
+            instanceId: ++instanceSeq, module: d.module || "layout_widgets",
+            recordId: Number.parseInt(d.recordId || "0", 10), viewMode: d.viewMode || "detail",
+            tier: (d.tier || "panel").trim(), tierId: Number.parseInt(d.tierId || "1", 10) || 1,
+            basePath: d.basePath || "", canEdit: d.canEdit === "1",
+            mode: VALID_MODES.has(initMode) ? initMode : "all",
+            selectedIds: parseMenuIds(d.initialIds || ""), groups: [], allIds: [], selectableSet: new Set(),
+        };
+        const refreshUi = () => { updateSummaryAndForm(root, state); syncCheckboxStates(root, state); };
+        bindToolbar(root, state, refreshUi);
+        refreshUi();
+        await loadMenuTreeIntoPanel(root, state, refreshUi);
+    }
+    const initAll = (scope) => (scope instanceof Element || scope instanceof Document ? scope : document)
+        .querySelectorAll(".js-cms-plugin-menu-assignment").forEach(initPanel);
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => initAll(document));
+    else initAll(document);
+    document.addEventListener("htmx:afterSwap", (evt) => initAll(evt.target || document));
+    globalThis.AmmonlyCmsPluginMenuAssignment = {
+        initAll, initPanel, parseMenuIds, serializeMenuIds, buildLocationTrees,
+    };
+})();

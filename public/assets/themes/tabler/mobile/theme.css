@@ -1,0 +1,174 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * Ammonly Tabler Modern Enterprise Mobile Theme.
+ * Device target: Mobile (< 768px, coarse touch, thumb zone, safe areas, 48px touch targets).
+ */
+
+@layer theme-tabler-mobile {
+  :root[data-theme="tabler"],
+  body.theme-tabler {
+    --tblr-body-font-size: 1rem;
+    --tblr-font-sans-serif: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --tblr-card-border-radius: 0.75rem;
+    --tblr-border-radius: 0.5rem;
+    --tblr-box-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.03);
+  }
+
+  /* 1. Viewport & 100dvh Mobile Shell ------------------------------------------------------------- */
+  html,
+  body.theme-tabler {
+    min-width: 320px;
+    min-height: 100dvh;
+    touch-action: manipulation;
+    -webkit-text-size-adjust: 100%;
+    overflow-x: hidden;
+  }
+
+  body.theme-tabler .mobile-app-shell {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  body.theme-tabler .mobile-main-content {
+    padding-bottom: calc(72px + env(safe-area-inset-bottom, 16px));
+    width: 100%;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* 2. Mobile App Header & Topbar ----------------------------------------------------------------- */
+  body.theme-tabler :is(.mobile-app-header, #mobile-app-header) {
+    min-height: 56px;
+    height: 56px;
+    padding-inline: 0.75rem;
+    display: flex;
+    align-items: center;
+    position: sticky;
+    top: 0;
+    z-index: 1025;
+    background-color: var(--tblr-body-bg, #ffffff);
+    border-bottom: 1px solid var(--tblr-border-color, #e2e8f0);
+  }
+
+  body.theme-tabler .mobile-header-btn {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0.5rem;
+    border: 1px solid var(--tblr-border-color, #e2e8f0);
+  }
+
+  /* 3. Mobile Bottom Navigation Bar & Floating Action Button (FAB) -------------------------------- */
+  body.theme-tabler :is(.mobile-bottom-nav, #mobile-bottom-navigation) {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: calc(62px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    background-color: var(--tblr-body-bg, #ffffff);
+    border-top: 1px solid var(--tblr-border-color, #e2e8f0);
+    box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.06);
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    z-index: 1030;
+    padding-inline: 0.5rem;
+  }
+
+  body.theme-tabler .mobile-nav-item {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 48px;
+    min-height: 48px;
+    text-decoration: none;
+    color: var(--tblr-secondary-color, #64748b);
+    padding: 0.25rem;
+  }
+
+  body.theme-tabler .mobile-nav-item:is(:hover, :focus, .active) {
+    color: var(--tblr-primary, #206bc4);
+    font-weight: 600;
+  }
+
+  body.theme-tabler :is(#mobile-nav-quick-add, .mobile-nav-action-fab) {
+    width: 52px;
+    height: 52px;
+    min-width: 52px;
+    min-height: 52px;
+    border-radius: 50%;
+    background-color: var(--tblr-primary, #206bc4);
+    color: #ffffff;
+    box-shadow: 0 4px 12px rgba(32, 107, 196, 0.4);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: -20px;
+    border: 3px solid var(--tblr-body-bg, #ffffff);
+  }
+
+  /* 4. Touch Ergonomics (>= 48px Minimum Tap Targets) --------------------------------------------- */
+  body.theme-tabler :is(.btn, .form-control, .form-select) {
+    min-height: 48px;
+    font-size: 16px;
+  }
+
+  body.theme-tabler .auth-submit-btn {
+    min-height: 52px;
+    font-size: 1.0625rem;
+  }
+
+  body.theme-tabler .auth-input-clean {
+    min-height: 48px;
+    font-size: 16px;
+  }
+
+  body.theme-tabler .auth-password-toggle {
+    min-width: 48px;
+    min-height: 48px;
+  }
+
+  /* 5. Accessible Focus Appearance & Contrast ----------------------------------------------------- */
+  body.theme-tabler :focus-visible {
+    outline: 2px solid var(--tblr-primary, #206bc4);
+    outline-offset: 2px;
+  }
+
+  /* 6. Dark Mode Contrast Enhancement (WCAG 2.2 AA Contrast >= 4.5:1) -------------------------- */
+  [data-bs-theme="dark"] body.theme-tabler {
+    --tblr-secondary-color: #94a3b8;
+    --tblr-muted: #94a3b8;
+    --tblr-body-color: #f1f5f9;
+    --tblr-border-color-translucent: rgba(255, 255, 255, 0.12);
+  }
+
+  [data-bs-theme="dark"] body.theme-tabler .card {
+    border-color: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  }
+
+  [data-bs-theme="dark"] body.theme-tabler :is(.mobile-bottom-nav, #mobile-bottom-navigation,
+    .mobile-app-header, #mobile-app-header) {
+    background-color: #1e293b;
+    border-color: rgba(255, 255, 255, 0.12);
+  }
+
+  [data-bs-theme="dark"] body.theme-tabler :is(#mobile-nav-quick-add, .mobile-nav-action-fab) {
+    border-color: #1e293b;
+  }
+
+  [data-bs-theme="dark"] body.theme-tabler .text-secondary,
+  [data-bs-theme="dark"] body.theme-tabler .text-muted,
+  [data-bs-theme="dark"] body.theme-tabler .form-hint,
+  [data-bs-theme="dark"] body.theme-tabler .form-text {
+    color: #94a3b8;
+  }
+}

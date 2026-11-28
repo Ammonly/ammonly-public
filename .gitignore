@@ -1,0 +1,18 @@
+# Ammonly Production Release Gitignore
+/vendor/
+/runtime/*
+!/runtime/.gitkeep
+/storage/cache/*
+!/storage/cache/.gitkeep
+/storage/logs/*
+!/storage/logs/.gitkeep
+/storage/uploads/*
+!/storage/uploads/.gitkeep
+/storage/temp/*
+!/storage/temp/.gitkeep
+/config/settings/*.php
+!/config/settings/index.php
+!/config/settings/*.example.php
+/.env.local
+*.log
+*.tmp

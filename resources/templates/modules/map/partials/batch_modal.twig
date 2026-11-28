@@ -1,0 +1,107 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/modules/map/partials/batch_modal.twig
+  @description HTMX Partial Modal for viewing multiple selected DateGrid entities on the map.
+#}
+<div class="modal modal-blur fade show d-block" id="modal-map-batch-view" tabindex="-1" aria-modal="true">
+    <div class="modal-dialog modal-xxl modal-dialog-centered">
+        <div class="modal-content shadow-lg border-0">
+            <div class="modal-header bg-body-tertiary">
+                <div class="hstack gap-2">
+                    <span class="avatar bg-info-lt text-info">
+                        <i class="bi bi-geo-fill fs-3" aria-hidden="true"></i>
+                    </span>
+                    <div>
+                        <h3 class="modal-title m-0 fw-bold">
+                            {{ 'selected_records_on_map'|trans('app')|default('Selected records na mapie') }}
+                        </h3>
+                        <small class="text-body-secondary">
+                            {{ 'showing_selected_locations'|trans('app')|default('Number displayed points:') }}
+                            <strong>{{ records|length }}</strong>
+                        </small>
+                    </div>
+                </div>
+                <div class="hstack gap-2">
+                    {% set ids = records|map(r => r.id)|values %}
+                    <a href="/maps?module={{ module|e('html_attr') }}&ids={{ ids|join(',')|e('html_attr') }}"
+                       class="btn btn-sm btn-primary hstack gap-1"
+                       title="{{ 'open_in_fullscreen'|trans('app')
+                           |default('Open na full mapie i wyznacz route') }}">
+                        <i class="bi bi-signpost-split-fill" aria-hidden="true"></i>
+                        <span>{{ 'plan_route_fullscreen'|trans('app')|default('Wyznacz route detour') }}</span>
+                    </a>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+            </div>
+
+            <div class="modal-body p-0">
+                <div class="row g-0">
+                    {# Map display (8 cols) #}
+                    <div class="col-12 col-lg-8 border-end position-relative">
+                        <div id="modal-map-batch-canvas"
+                             class="w-100 ammonly-modal-map-canvas"
+                             data-tile-url="{{ tile_url_template|e('html_attr') }}"
+                             data-tile-dark-url="{{ tile_dark_url_template|e('html_attr') }}"
+                             data-tile-maptiler-url="{{ tile_maptiler_url|default('')|e('html_attr') }}"
+                             data-tile-dark-maptiler-url="{{ tile_dark_maptiler_url|default('')|e('html_attr') }}"
+                             data-records="{{ records|json_encode(15)|e('html_attr') }}"></div>
+                    </div>
+
+                    {# Selected entities list (4 cols) #}
+                    <div class="col-12 col-lg-4 p-3 d-flex flex-column bg-body-tertiary">
+                        <h4 class="fw-semibold mb-2 hstack gap-2">
+                            <i class="bi bi-list-check text-info" aria-hidden="true"></i>
+                            <span>{{ 'selected_points_list'|trans('app')|default('Lista points') }}</span>
+                        </h4>
+
+                        <div class="list-group list-group-flush overflow-auto flex-grow-1 border rounded bg-body">
+                            {% for r in records %}
+                                <div class="list-group-item d-flex align-items-center
+                                            justify-content-between py-2 px-3">
+                                    <div>
+                                        <div class="fs-6 fw-semibold">{{ r.name|e('html') }}</div>
+                                        <small class="text-body-secondary">
+                                            {{ [r.address_city, r.address_street, r.address_building_number]
+                                                |filter(v => v is not empty)
+                                                |join(' ')|default('None adresu')|e('html') }}
+                                        </small>
+                                    </div>
+                                    {% if r.marker_type == 'auth_log' %}
+                                        <span class="badge bg-{{ r.marker_color|default('info') }}-lt">
+                                            <i class="bi bi-shield-lock me-1"></i>
+                                            {{ r.is_success ? 'Success' : 'Error' }}
+                                        </span>
+                                    {% elseif r.address_latitude is not empty and r.address_longitude is not empty %}
+                                        <span class="badge bg-success-lt" title="Coordinates saved">
+                                            <i class="bi bi-check2"></i> GPS
+                                        </span>
+                                    {% else %}
+                                        <span class="badge bg-warning-lt" title="None coordinates">
+                                            <i class="bi bi-question"></i> None GPS
+                                        </span>
+                                    {% endif %}
+                                </div>
+                            {% else %}
+                                <div class="p-3 text-center text-body-secondary small">
+                                    {{ 'no_records_selected'|trans('app')|default('None zaznaczonych records.') }}
+                                </div>
+                            {% endfor %}
+                        </div>
+
+                        <div class="mt-auto pt-3 border-top">
+                            <a href="/maps?module={{ module|e('html_attr') }}&ids={{ ids|join(',')|e('html_attr') }}"
+                               class="btn btn-outline-primary w-100">
+                                <i class="bi bi-arrows-fullscreen me-1" aria-hidden="true"></i>
+                                <span>
+                                    {{ 'open_in_fullscreen_module'|trans('app')
+                                        |default('Go to do moduleu Mapy') }}
+                                </span>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

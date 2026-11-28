@@ -1,0 +1,239 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/access_manager_board.twig
+  @description Dedicated visual management board for record access definitions and sharing rules.
+  @var ModuleMetadata module Current module metadata.
+#}
+{% set current_base = base_path|default('') %}
+{% set contextual_route = module.routeUrl|default('/system/access') %}
+{% if current_base and not (contextual_route starts with current_base) %}
+    {% set route_suffix = contextual_route starts with '/' ? contextual_route : ('/' ~ contextual_route) %}
+    {% set contextual_route = current_base ~ route_suffix %}
+{% endif %}
+<article id="view-tree-container-{{ module.name|e('html_attr') }}"
+         class="card shadow-sm border border-secondary-subtle engine-view-tree-card mb-3 {{
+             module.defaultView != 'tree' ? 'd-none' : '' }}"
+         data-route-url="{{ contextual_route|e('html_attr') }}"
+         aria-label="{{ 'access_manager'|trans('access')|default('Data Access Management') }}">
+
+    {# 1. Header Toolbar with Access Definition Selector, Search & Actions #}
+    <header class="card-header bg-body-tertiary py-2 px-3 border-bottom d-flex align-items-center
+                   justify-content-between flex-wrap gap-2 engine-tree-toolbar">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            {# Access Definition Selector #}
+            <div class="d-flex align-items-center gap-1 me-2">
+                <label for="access-manager-select"
+                       class="small fw-semibold text-secondary mb-0 text-nowrap">
+                    <i class="bi bi-shield-lock-fill text-primary me-1" aria-hidden="true"></i>
+                    {{ 'access_definition'|trans('access')|default('Access:') }}
+                </label>
+                <select id="access-manager-select"
+                        class="form-select form-select-sm w-auto fw-medium shadow-none"
+                        aria-label="{{ 'select_access'|trans('access')|default('Select access level') }}">
+                    <option value="" disabled selected>
+                        {{ 'loading_access'|trans('access')|default('Loading access levels...') }}
+                    </option>
+                </select>
+            </div>
+
+            <div class="vr mx-1 d-none d-md-block"></div>
+
+            {# Live Search Filter #}
+            <div class="input-icon engine-tree-search-box">
+                <span class="input-icon-addon">
+                    <i class="bi bi-search text-secondary" aria-hidden="true"></i>
+                </span>
+                <input type="text"
+                       id="access-manager-search"
+                       class="form-control form-control-sm"
+                       placeholder="{{ 'search_module_placeholder'|trans('access')|default('Search module...') }}"
+                       autocomplete="off"
+                       aria-label="{{ 'search_module'|trans('access')|default('Search module') }}">
+            </div>
+
+            {# Module Type Filter #}
+            <select id="access-manager-type-filter"
+                    class="form-select form-select-sm w-auto shadow-none"
+                    aria-label="{{ 'all_module_types'|trans('access')|default('All Module Types') }}">
+                <option value="all">{{ 'all_module_types'|trans('access')|default('All Module Types') }}</option>
+                <option value="crud">{{ 'crud_modules'|trans('access')|default('CRUD Modules') }}</option>
+                <option value="dynamic">{{ 'dynamic_modules'|trans('access')|default('Dynamic Modules') }}</option>
+            </select>
+        </div>
+
+        {# Header Actions (Details, Recompile & Refresh) #}
+        <div class="d-flex align-items-center gap-1">
+            <a href="{{ contextual_route|e('html_attr') }}"
+               id="btn-access-open-record"
+               class="btn btn-sm btn-outline-primary d-none align-items-center gap-1 shadow-none"
+               title="{{ 'details'|trans('action')|default('Details') }}"
+               aria-label="{{ 'details'|trans('action')|default('Details') }}">
+                <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                <span class="d-none d-xl-inline">
+                    {{ 'details'|trans('action')|default('Details') }}
+                </span>
+            </a>
+            <button type="button"
+                    id="btn-access-recompile"
+                    class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1 shadow-none"
+                    aria-label="{{ 'recalculate_permissions'|trans('access')|default('Recalculate Permissions') }}"
+                    title="{{ 'recalculate_permissions'|trans('access')|default('Recalculate Permissions') }}">
+                <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+                <span class="d-none d-lg-inline">
+                    {{ 'recalculate_permissions'|trans('access')|default('Recalculate Permissions') }}
+                </span>
+            </button>
+            <button type="button"
+                    id="btn-access-refresh"
+                    class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1 shadow-none"
+                    aria-label="{{ 'refresh'|trans('app')|default('Refresh') }}"
+                    title="{{ 'refresh'|trans('app')|default('Refresh') }}">
+                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+            </button>
+        </div>
+    </header>
+
+    {# 2. Workspace Body: Access Matrix Table #}
+    <div id="access-tree-workspace" class="card-body p-0 position-relative">
+        <div id="access-loading-spinner"
+             class="text-center py-5 d-none"
+             role="status"
+             aria-live="polite">
+            <div class="spinner-border text-primary mb-2" role="status">
+                <span class="visually-hidden">
+                    {{ 'loading_matrix'|trans('access')|default('Loading permissions...') }}
+                </span>
+            </div>
+            <div class="text-secondary small">
+                {{ 'loading_matrix_desc'|trans('access')
+                    |default('Loading module and field permissions matrix...') }}
+            </div>
+        </div>
+
+        <div class="table-responsive m-0">
+            <table class="table table-vcenter table-hover table-bordered m-0 align-middle access-matrix-table"
+                   id="access-manager-table"
+                   aria-label="{{ 'access_level_matrix'|trans('access')|default('Access Level Matrix') }}">
+                <thead class="bg-body-tertiary text-center align-middle">
+                    <tr>
+                        <th class="text-start ps-3">
+                            {{ 'module'|trans('access')|default('Module') }}
+                        </th>
+                        <th class="text-center">
+                            {{ 'type'|trans('access')|default('Type') }}
+                        </th>
+                        <th class="text-center">
+                            <div class="d-inline-flex align-items-center gap-1">
+                                <i class="bi bi-eye text-info" aria-hidden="true"></i>
+                                <span>{{ 'public_view'|trans('access')|default('Public: View') }}</span>
+                                <button type="button"
+                                        class="btn btn-icon btn-sm btn-ghost-secondary p-1 ms-1 btn-access-bulk-level"
+                                        data-level="public_read"
+                                        title="{{ 'select_public_view_all'|trans('access')
+                                            |default('Select Public: View for all modules') }}"
+                                        aria-label="{{ 'select_public_view_all'|trans('access')
+                                            |default('Select Public: View for all modules') }}">
+                                    <i class="bi bi-check2-all" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                        </th>
+                        <th class="text-center">
+                            <div class="d-inline-flex align-items-center gap-1">
+                                <i class="bi bi-pencil text-warning" aria-hidden="true"></i>
+                                <span>{{ 'public_edit'|trans('access')|default('Public: Edit') }}</span>
+                                <button type="button"
+                                        class="btn btn-icon btn-sm btn-ghost-secondary p-1 ms-1 btn-access-bulk-level"
+                                        data-level="public_edit"
+                                        title="{{ 'select_public_edit_all'|trans('access')
+                                            |default('Select Public: Edit for all modules') }}"
+                                        aria-label="{{ 'select_public_edit_all'|trans('access')
+                                            |default('Select Public: Edit for all modules') }}">
+                                    <i class="bi bi-check2-all" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                        </th>
+                        <th class="text-center">
+                            <div class="d-inline-flex align-items-center gap-1">
+                                <i class="bi bi-trash text-danger" aria-hidden="true"></i>
+                                <span>{{ 'public_delete'|trans('access')|default('Public: Delete') }}</span>
+                                <button type="button"
+                                        class="btn btn-icon btn-sm btn-ghost-secondary p-1 ms-1 btn-access-bulk-level"
+                                        data-level="public_delete"
+                                        title="{{ 'select_public_delete_all'|trans('access')
+                                            |default('Select Public: Delete for all modules') }}"
+                                        aria-label="{{ 'select_public_delete_all'|trans('access')
+                                            |default('Select Public: Delete for all modules') }}">
+                                    <i class="bi bi-check2-all" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                        </th>
+                        <th class="text-center">
+                            <div class="d-inline-flex align-items-center gap-1">
+                                <i class="bi bi-lock-fill text-secondary" aria-hidden="true"></i>
+                                <span>{{ 'private'|trans('access')|default('Private') }}</span>
+                                <button type="button"
+                                        class="btn btn-icon btn-sm btn-ghost-secondary p-1 ms-1 btn-access-bulk-level"
+                                        data-level="private"
+                                        title="{{ 'select_private_all'|trans('access')
+                                            |default('Select Private for all modules') }}"
+                                        aria-label="{{ 'select_private_all'|trans('access')
+                                            |default('Select Private for all modules') }}">
+                                    <i class="bi bi-check2-all" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                        </th>
+                        <th class="text-center pe-3">
+                            {{ 'rules'|trans('access')|default('Rules') }}
+                        </th>
+                    </tr>
+                </thead>
+                <tbody id="access-manager-tbody">
+                    {# Dynamic module access rows rendered via JavaScript #}
+                </tbody>
+            </table>
+        </div>
+
+        <div id="access-empty-state" class="text-center py-5 d-none">
+            <i class="bi bi-shield-x text-secondary fs-1 mb-2 d-inline-block" aria-hidden="true"></i>
+            <h4 class="h5 mb-1 text-body">
+                {{ 'no_modules_found'|trans('access')|default('No modules found for selected tier') }}
+            </h4>
+            <p class="text-secondary small mb-0">
+                {{ 'no_modules_found_desc'|trans('access')
+                    |default('No modules matching the selected criteria were found.') }}
+            </p>
+        </div>
+    </div>
+</article>
+
+<div class="modal fade" id="accessRulesModal" tabindex="-1"
+     aria-labelledby="rulesModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xxl">
+        <div class="modal-content shadow-lg border border-secondary-subtle">
+            <div class="modal-header bg-body-tertiary border-bottom border-secondary-subtle py-3 px-4">
+                <div>
+                    <h4 class="modal-title fw-bold text-body m-0 d-flex align-items-center gap-2"
+                        id="rulesModalTitle">
+                        <i class="bi bi-shield-lock-fill text-primary" aria-hidden="true"></i>
+                        <span>
+                            {{ 'access_rules_for_module'|trans('access')|default('Access rules for module') }}
+                        </span>
+                    </h4>
+                    <div class="text-secondary small font-monospace mt-1" id="rulesModalSubtitle"></div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"
+                        title="{{ 'close'|trans('access')|default('Close') }}"
+                        aria-label="{{ 'close'|trans('access')|default('Close') }}"></button>
+            </div>
+            <div class="modal-body p-0" id="rulesModalContent">
+                <div class="p-5 text-center text-secondary">
+                    <div class="spinner-border text-primary mb-3" role="status"></div>
+                    <div class="fs-5">
+                        {{ 'loading_module_rules'|trans('access')|default('Loading module rules...') }}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

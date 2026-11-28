@@ -1,0 +1,159 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/catalog_list.twig
+  @description Horizontal List View (`shop_catalog_list` ID 17) with atomic HTMX facets, ratings,
+               Design System v2 pricing/buttons, skeleton loaders, and Compare Tray.
+#}
+{% extends "shop/layout.twig" %}
+{% import 'shop/macros/ui.twig' as ui %}
+
+{% block title %}{{ page_title|default('catalog_title'|trans('shop')|default('Product Catalog')) }}{% endblock %}
+
+{% block content %}
+{% set shop_base = base_path|default('/shop') %}
+<div class="container-xl py-3 py-md-4">
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb mb-0">
+            <li class="breadcrumb-item">
+                <a href="{{ shop_base|e('html_attr') }}">{{ 'breadcrumb_store'|trans('shop')|default('Store') }}</a>
+            </li>
+            <li class="breadcrumb-item active" aria-current="page">
+                {{ page_title|default('breadcrumb_catalog'|trans('shop')|default('Product catalog'))|e('html') }}
+            </li>
+        </ol>
+    </nav>
+
+    <div id="catalog-workspace" class="row g-4">
+        <aside class="col-12 col-lg-3">
+            {% include 'shop/partials/_catalog_filters.twig' %}
+        </aside>
+
+        <section class="col-12 col-lg-9 position-relative" id="catalog-products-container">
+            {% include 'shop/partials/_catalog_toolbar.twig' %}
+            {% include 'shop/partials/_catalog_skeleton.twig' %}
+
+            <div class="d-flex flex-column gap-3 mb-4" id="catalog-grid-items">
+                {% for prod in products %}
+                    {% set p_placeholder = '/assets/images/shop/placeholder-product.webp' %}
+                    {% set p_img = prod.primaryImageUrl|default(p_placeholder) ?: p_placeholder %}
+                    {% set p_url = shop_base ~ '/p/' ~ (prod.slug|e('url')) %}
+                    {% set p_curr = prod.currency|default(base_currency|default('')) %}
+                    {% set p_omni = omnibus_map[prod.id]|default(null) %}
+                    {% set p_meta = listing_meta_map[prod.id]|default({}) %}
+                    {% set p_rating = ratings_map[prod.id]|default(null) %}
+                    {% set is_cmp = prod.id in (compare_ids|default([])) %}
+                    <article class="shop-card shop-list-card p-3 p-md-4">
+                        <a href="{{ p_url|e('html_attr') }}" class="shop-list-card__media">
+                            <img src="{{ p_img|safe_storefront_url(p_placeholder)|e('html_attr') }}"
+                                 alt="{{ prod.productName|e('html_attr') }}"
+                                 width="120" height="120" loading="lazy" decoding="async"
+                                 class="shop-list-card__img">
+                        </a>
+                        <div class="shop-list-card__info">
+                            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                {% if prod.supplierName %}
+                                    <span class="shop-pcard__brand">{{ prod.supplierName|e('html') }}</span>
+                                {% endif %}
+                                {% if prod.sku %}
+                                    <span class="extra-small shop-text-muted">
+                                        {{ 'sku_label'|trans('shop')|default('SKU:') }} {{ prod.sku|e('html') }}
+                                    </span>
+                                {% endif %}
+                            </div>
+                            <h2 class="h5 fw-bold mb-1">
+                                <a href="{{ p_url|e('html_attr') }}" class="shop-pcard__title-link">
+                                    {{ prod.productName|e('html') }}
+                                </a>
+                            </h2>
+                            {% if p_rating is not null and p_rating.count|default(0) > 0 %}
+                                <div class="mb-2">
+                                    {{ ui.stars(p_rating.avg, p_rating.count, {'show_value': true}) }}
+                                </div>
+                            {% endif %}
+                            {% if prod.shortDescription %}
+                                <p class="small shop-text-secondary mb-2">{{ prod.shortDescription|e('html') }}</p>
+                            {% endif %}
+                            <div class="d-flex flex-wrap gap-2 align-items-center">
+                                {% if prod.isAvailableForSale() %}
+                                    {{ ui.badge('neutral', 'available_label'|trans('shop')|default('Available'), {
+                                        'icon': 'check-circle'
+                                    }) }}
+                                {% else %}
+                                    {% set unav_l = 'unavailable_label'|trans('shop')|default('Unavailable') %}
+                                    {{ ui.badge('low-stock', unav_l) }}
+                                {% endif %}
+                                <form action="{{ shop_base|e('html_attr') }}/compare/toggle" method="post"
+                                      class="m-0" data-shop-compare-form="1"
+                                      data-product-id="{{ prod.id|e('html_attr') }}"
+                                      data-product-name="{{ prod.productName|e('html_attr') }}"
+                                      data-product-slug="{{ prod.slug|e('html_attr') }}"
+                                      data-product-img="{{ p_img|e('html_attr') }}">
+                                    {{ csrf_field() }}
+                                    <input type="hidden" name="product_id" value="{{ prod.id }}">
+                                    {{ ui.button('compare_add_btn'|trans('shop')|default('Compare'), {
+                                        'type': 'submit', 'variant': 'ghost', 'size': 'sm',
+                                        'icon': 'arrow-left-right',
+                                        'class': is_cmp ? 'is-active' : '',
+                                        'attrs': {
+                                            'data-compare-btn': prod.id,
+                                            'aria-pressed': is_cmp ? 'true' : 'false'
+                                        }
+                                    }) }}
+                                </form>
+                            </div>
+                        </div>
+                        <div class="shop-list-card__buy">
+                            {{ ui.price({
+                                'gross': prod.salesPriceGross,
+                                'regular': p_meta.regular_price_gross|default(null),
+                                'regular_net': p_meta.regular_price_net|default(null),
+                                'net': prod.salesPriceNet,
+                                'currency': p_curr,
+                                'omnibus': (p_omni and p_omni.isDiscounted) ? p_omni.lowestPrice30DaysGross : null
+                            }) }}
+                            <div class="mt-2">
+                                {% if not prod.isAvailableForSale() %}
+                                    {{ ui.button('notify_when_available'|trans('shop')|default('Notify me'), {
+                                        'variant': 'secondary', 'size': 'sm', 'icon': 'bell',
+                                        'href': p_url ~ '#notify-available'
+                                    }) }}
+                                {% elseif prod.hasVariants|default(false) %}
+                                    {{ ui.button('card_choose_options'|trans('shop')|default('Choose options'), {
+                                        'variant': 'primary', 'size': 'sm', 'icon': 'sliders', 'href': p_url
+                                    }) }}
+                                {% else %}
+                                    <form action="{{ shop_base|e('html_attr') }}/cart/add" method="POST"
+                                          hx-post="{{ shop_base|e('html_attr') }}/cart/add" hx-swap="none" class="m-0">
+                                        {{ csrf_field() }}
+                                        <input type="hidden" name="product_id" value="{{ prod.id }}">
+                                        <input type="hidden" name="quantity" value="1">
+                                        {{ ui.button('add_to_cart_btn'|trans('shop')|default('Add to cart'), {
+                                            'type': 'submit', 'variant': 'primary', 'size': 'sm', 'icon': 'cart-plus'
+                                        }) }}
+                                    </form>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </article>
+                {% else %}
+                    <div class="shop-card">
+                        {{ ui.empty_state({
+                            'icon': 'search',
+                            'title': 'no_products_found'|trans('shop')|default('No products found'),
+                            'cta_label': 'catalog_clear_all_filters'|trans('shop')|default('Clear all'),
+                            'cta_href': clear_all_url|default(shop_base ~ '/products')
+                        }) }}
+                    </div>
+                {% endfor %}
+            </div>
+
+            {% include 'shop/partials/_catalog_pagination.twig' %}
+        </section>
+    </div>
+</div>
+{% include 'shop/partials/_compare_tray.twig' %}
+{% endblock %}
+
+{% block scripts %}
+<script {{ csp_script_attr() }} src="{{ asset('/assets/js/shop-catalog-v2.js') }}" defer></script>
+{% endblock %}

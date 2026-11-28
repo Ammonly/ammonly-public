@@ -1,0 +1,12 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/form_field_color_picker.twig
+  @description Dedicated partial for Color Picker UiType form controls.
+#}
+{% include 'uitypes/form/color_picker.twig' with {
+    'field': field,
+    'record': record,
+    'is_readonly_mode': is_readonly_mode,
+    'view_mode': view_mode
+} %}

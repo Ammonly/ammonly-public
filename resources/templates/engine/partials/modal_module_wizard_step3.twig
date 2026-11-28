@@ -1,0 +1,146 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/modal_module_wizard_step3.twig
+  @description Step 3 of the Module Builder Wizard: Required Module Identity, Routing, SQL Table, Icon & Description.
+#}
+<div class="builder-step" id="mw-step-3" data-mw-step-pane="3">
+    {# Selected Module Type Contextual Banner #}
+    <div class="alert alert-info bg-primary-subtle border-primary-subtle text-body py-2 px-3 mb-3
+                d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2.5">
+            <span class="uitype-tile-icon-box" id="mw-step2-type-icon-box">
+                <i class="bi bi-database-fill-gear fs-5" id="mw-step2-type-icon" aria-hidden="true"></i>
+            </span>
+            <div>
+                <div class="fw-bold small" id="mw-step2-type-title">
+                    Standard CRUD Business Module (crud)
+                </div>
+                <div class="text-secondary fs-7" id="mw-step2-type-desc">
+                    Creates a physical SQL table, form sections, fields, default filter, and navigation route.
+                </div>
+            </div>
+        </div>
+        <div class="d-flex align-items-center gap-1.5">
+            <button type="button"
+                    class="btn btn-sm btn-outline-primary py-0.5 px-2 fs-7"
+                    data-mw-step-btn="1">
+                <i class="bi bi-cpu me-1" aria-hidden="true"></i>
+                <span>{{ 'Change type'|trans('module')|default('Change type') }}</span>
+            </button>
+            <button type="button"
+                    class="btn btn-sm btn-outline-secondary py-0.5 px-2 fs-7"
+                    data-mw-step-btn="2">
+                <i class="bi bi-lightning-charge me-1" aria-hidden="true"></i>
+                <span>{{ 'Change template'|trans('module')|default('Change template') }}</span>
+            </button>
+        </div>
+    </div>
+
+    {# Core Required Identity Card #}
+    <div class="card border-secondary-subtle shadow-sm">
+        <div class="card-header bg-body-tertiary py-2 px-3 fw-semibold small d-flex align-items-center gap-2">
+            <i class="bi bi-asterisk text-danger" aria-hidden="true"></i>
+            <span>{{ 'Required Module Identity, Routing & Visual Icon'|trans('module')
+                |default('Required Module Identity, Routing & Visual Icon') }}</span>
+        </div>
+        <div class="card-body p-3">
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label for="mw-label" class="form-label small fw-semibold mb-1">
+                        {{ 'Module Display Label'|trans('module')|default('Module Display Label') }}
+                        <span class="text-danger">*</span>
+                    </label>
+                    <input type="text"
+                           class="form-control"
+                           id="mw-label"
+                           name="label"
+                           placeholder="{{ 'e.g. Fleet Vehicles, Service Orders'|trans('module')
+                               |default('e.g. Fleet Vehicles, Service Orders') }}"
+                           required>
+                </div>
+                <div class="col-md-4">
+                    <label for="mw-name" class="form-label small fw-semibold mb-1">
+                        {{ 'System Key (name)'|trans('module')|default('System Key (name)') }}
+                        <span class="text-danger">*</span>
+                    </label>
+                    <input type="text"
+                           class="form-control font-monospace"
+                           id="mw-name"
+                           name="name"
+                           placeholder="e.g. fleet_vehicles"
+                           required>
+                    <div class="form-text fs-7 text-secondary">
+                        {{ 'Lowercase snake_case identifier ([a-z0-9_]).'|trans('module')
+                            |default('Lowercase snake_case identifier ([a-z0-9_]).') }}
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <label for="mw-route-url" class="form-label small fw-semibold mb-1">
+                        {{ 'Route URL (route_url)'|trans('module')|default('Route URL (route_url)') }}
+                        <span class="text-danger">*</span>
+                    </label>
+                    <input type="text"
+                           class="form-control font-monospace"
+                           id="mw-route-url"
+                           name="route_url"
+                           placeholder="/fleet_vehicles"
+                           required>
+                </div>
+
+                {# Icon Picker & Physical SQL Table Row #}
+                <div class="col-md-7">
+                    <label for="mw-icon-class" class="form-label small fw-semibold mb-1">
+                        {{ 'Module Icon (Bootstrap Icons)'|trans('module')
+                            |default('Module Icon (Bootstrap Icons)') }}
+                    </label>
+                    <div class="input-group input-group-sm mb-2">
+                        <span class="input-group-text bg-primary-subtle text-primary-emphasis">
+                            <i class="bi bi-box-seam fs-5" id="mw-icon-preview" aria-hidden="true"></i>
+                        </span>
+                        <input type="text"
+                               class="form-control font-monospace"
+                               id="mw-icon-class"
+                               name="icon_class"
+                               value="bi-box-seam"
+                               placeholder="bi-box-seam">
+                    </div>
+                    <div class="d-flex flex-wrap gap-1" id="mw-quick-icons-bar"
+                         aria-label="Quick icon presets">
+                        {# Populated by module-wizard-structure.js #}
+                    </div>
+                </div>
+                <div class="col-md-5" id="mw-col-table-name">
+                    <label for="mw-table-name" class="form-label small fw-semibold mb-1">
+                        {{ 'Physical SQL Table (table_name)'|trans('module')
+                            |default('Physical SQL Table (table_name)') }}
+                        <span class="text-danger">*</span>
+                    </label>
+                    <input type="text"
+                           class="form-control form-control-sm font-monospace"
+                           id="mw-table-name"
+                           name="table_name"
+                           placeholder="c_mod_fleet_vehicles_records">
+                    <div class="form-text fs-7 text-secondary">
+                        {{ 'Auto-prefixed by tier (p_, h_, c_, s_) and ends with _records.'|trans('module')
+                            |default('Auto-prefixed by tier (p_, h_, c_, s_) and ends with _records.') }}
+                    </div>
+                </div>
+
+                <div class="col-12">
+                    <label for="mw-description" class="form-label small fw-semibold mb-1">
+                        {{ 'Module Description (Optional)'|trans('module')
+                            |default('Module Description (Optional)') }}
+                    </label>
+                    <textarea class="form-control form-control-sm"
+                              id="mw-description"
+                              name="description"
+                              rows="2"
+                              placeholder="{{ 'Brief summary of module purpose and business scope...'
+                                  |trans('module')
+                                  |default('Brief summary of module purpose and business scope...') }}"></textarea>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

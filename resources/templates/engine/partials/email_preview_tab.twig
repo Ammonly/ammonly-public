@@ -1,0 +1,97 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/email_preview_tab.twig
+  @description Standalone responsive email preview tab for record detail view (8/12 block).
+  @var array  record      Current mail template record payload.
+  @var int    record_id   Record primary key ID.
+  @var string module_name Active module name.
+#}
+{% set builder_url = base_path|default('') ~ '/mail/templates/builder/' ~ record_id %}
+
+<div class="card shadow-sm border-secondary-subtle border-top-0 rounded-top-0 d-flex flex-column p-0 h-100">
+    {# 1. Top Action Toolbar #}
+    <div class="card-header bg-body-tertiary py-2 px-3 border-bottom
+                d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <i class="bi bi-envelope-paper text-purple fs-4" aria-hidden="true"></i>
+            <span class="fw-semibold fs-5 text-body">
+                {{ 'Email message preview'|trans }}
+            </span>
+            <span class="badge bg-purple-lt text-purple ms-1">
+                {{ record.language_code|default('pl')|upper }}
+            </span>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+            {# Viewport Switcher #}
+            <div class="btn-group btn-group-sm" role="group" aria-label="{{ 'Device view selection'|trans }}">
+                <button type="button"
+                        class="btn btn-outline-secondary active"
+                        id="btn-detail-view-desktop"
+                        title="{{ 'Desktop view (600px)'|trans }}">
+                    <i class="bi bi-display me-1" aria-hidden="true"></i>
+                    Desktop
+                </button>
+                <button type="button"
+                        class="btn btn-outline-secondary"
+                        id="btn-detail-view-mobile"
+                        title="{{ 'Mobile view (375px)'|trans }}">
+                    <i class="bi bi-phone me-1" aria-hidden="true"></i>
+                    Mobile
+                </button>
+            </div>
+
+            <a href="{{ builder_url }}"
+               class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1 shadow-sm"
+               id="btn-detail-open-builder">
+                <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                <span>{{ 'edit_in_builder'|trans('action')|default('Edit in builder') }}</span>
+            </a>
+        </div>
+    </div>
+
+    {# 2. Preview Canvas Area #}
+    <div class="card-body p-3 bg-body-tertiary overflow-auto d-flex justify-content-center
+                align-items-start email-preview-container"
+         id="email-preview-canvas-wrapper">
+        {% if record.body_html is defined and record.body_html is not empty %}
+            {% set preview_csp = "default-src 'none'; style-src 'unsafe-inline'; img-src data: cid:; "
+                ~ "script-src 'none'; object-src 'none'; frame-src 'none'; "
+                ~ "base-uri 'none'; form-action 'none';" %}
+            {% set preview_srcdoc = '<!DOCTYPE html><html><head><meta charset="utf-8">'
+                ~ '<meta http-equiv="Content-Security-Policy" content="' ~ preview_csp ~ '">'
+                ~ '<base target="_blank" rel="noopener noreferrer">'
+                ~ '<meta name="referrer" content="no-referrer"></head><body>'
+                ~ record.body_html ~ '</body></html>' %}
+            <div id="email-preview-container"
+                 class="bg-body rounded shadow-sm border border-secondary-subtle
+                        transition-all overflow-hidden email-preview-card">
+                <iframe id="email-preview-iframe"
+                        class="w-100 border-0 d-block email-preview-frame"
+                        srcdoc="{{ preview_srcdoc|e('html_attr') }}"
+                        sandbox="allow-popups"
+                        referrerpolicy="no-referrer"
+                        title="{{ 'email_preview'|trans('app')|default('Email Message Preview') }}">
+                </iframe>
+            </div>
+        {% else %}
+            <div class="text-center py-5 px-4 my-auto">
+                <div class="avatar avatar-xl rounded-circle bg-purple-subtle text-purple mb-3 mx-auto">
+                    <i class="bi bi-envelope-paper fs-1" aria-hidden="true"></i>
+                </div>
+                <h3 class="h4 fw-bold mb-2">
+                    {{ 'template_empty_title'|trans('app')|default('Template has no content defined yet') }}
+                </h3>
+                <p class="text-secondary mb-3 email-preview-desc">
+                    {{ 'template_empty_desc'|trans('app')
+                        |default('Use the visual block builder to design headers, content, and footers.') }}
+                </p>
+                <a href="{{ builder_url }}" class="btn btn-primary d-inline-flex align-items-center gap-1">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                    {{ 'design_template_in_builder'|trans('action')|default('Design template in builder') }}
+                </a>
+            </div>
+        {% endif %}
+    </div>
+</div>

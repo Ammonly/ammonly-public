@@ -1,0 +1,185 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file engine-layout-mobile.css
+ * @description Mobile Responsive Drawer Sidebar and Viewport Breakpoints.
+ * @module EngineStyles/LayoutMobile
+ */
+
+@media (max-width: 991.98px) {
+    /* Responsive Offcanvas Sidebar (< 992px) */
+    aside.navbar-vertical,
+    .navbar-vertical.offcanvas-lg {
+        position: fixed;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        z-index: 1045;
+        width: 280px;
+        min-width: 280px;
+        max-width: 85vw;
+        height: 100vh;
+        height: 100dvh;
+        min-height: -webkit-fill-available;
+        background-color: var(--tblr-bg-surface);
+        border-right: 1px solid var(--tblr-border-color);
+        border-bottom: 0;
+        transform: translateX(-100%);
+        transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+        box-shadow: 0 0 25px rgba(0, 0, 0, 0.5);
+        display: flex;
+        flex-direction: column;
+    }
+
+    aside.navbar-vertical.show,
+    .navbar-vertical.offcanvas-lg.show {
+        transform: translateX(0);
+        visibility: visible;
+    }
+
+    /* Offcanvas body & menu containment strictly inside drawer on mobile */
+    aside.navbar-vertical #sidebar-menu,
+    aside.navbar-vertical .navbar-collapse,
+    .navbar-vertical.offcanvas-lg #sidebar-menu,
+    .navbar-vertical.offcanvas-lg .navbar-collapse {
+        display: block;
+        visibility: visible;
+        opacity: 1;
+        position: static;
+        top: auto;
+        left: auto;
+        right: auto;
+        bottom: auto;
+        float: none;
+        width: 100%;
+        max-height: 100%;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        flex-grow: 1;
+        background: transparent;
+        box-shadow: none;
+        border: none;
+        padding: 0 0.75rem;
+    }
+
+    /* Strict Left Alignment for Mobile Navigation */
+    aside.navbar-vertical .navbar-nav,
+    .navbar-vertical.offcanvas-lg .navbar-nav {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        width: 100%;
+        margin: 0;
+        padding: 0;
+    }
+
+    aside.navbar-vertical .nav-item,
+    .navbar-vertical.offcanvas-lg .nav-item {
+        width: 100%;
+        text-align: left;
+    }
+
+    aside.navbar-vertical .nav-link,
+    .navbar-vertical.offcanvas-lg .nav-link {
+        display: flex;
+        align-items: center;
+        justify-content: flex-start;
+        text-align: left;
+        width: 100%;
+        padding: 0.35rem 0.5rem;
+        min-height: 2.125rem;
+    }
+
+    aside.navbar-vertical .nav-link .nav-link-icon,
+    .navbar-vertical.offcanvas-lg .nav-link .nav-link-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        margin-right: 0.5rem;
+        flex-shrink: 0;
+    }
+
+    aside.navbar-vertical .nav-link .nav-link-title,
+    .navbar-vertical.offcanvas-lg .nav-link .nav-link-title {
+        text-align: left;
+        flex-grow: 1;
+    }
+
+    aside.navbar-vertical .dropdown-toggle:after,
+    .navbar-vertical.offcanvas-lg .dropdown-toggle:after {
+        margin-left: auto;
+    }
+
+    aside.navbar-vertical .dropdown-menu,
+    .navbar-vertical.offcanvas-lg .dropdown-menu {
+        position: static;
+        background: transparent;
+        border: none;
+        box-shadow: none;
+        padding: 0;
+        margin: 0;
+        width: 100%;
+    }
+
+    aside.navbar-vertical .dropdown-menu .dropdown-item,
+    .navbar-vertical.offcanvas-lg .dropdown-menu .dropdown-item {
+        display: flex;
+        align-items: center;
+        justify-content: flex-start;
+        text-align: left;
+        padding-left: 0.75rem;
+        padding-right: 0.75rem;
+        padding-top: 0.25rem;
+        padding-bottom: 0.25rem;
+        min-height: 1.875rem;
+        width: 100%;
+    }
+
+    /* Page Wrapper strictly consumes 100vw on mobile - no horizontal split */
+    .page-wrapper {
+        min-height: auto;
+        max-width: 100vw;
+        width: 100vw;
+        margin-left: 0;
+        padding: 0;
+        box-sizing: border-box;
+        flex: 1 1 100%;
+    }
+}
+
+/* Mobile Screens (< 768px) */
+@media (max-width: 767.98px) {
+    .page-header {
+        margin-bottom: 0.75rem;
+    }
+
+    .page-title {
+        font-size: 1.25rem;
+    }
+}
+
+/* Mobile Bottom Action Sheet Modal (< 576px) */
+@media (max-width: 575.98px) {
+    .modal.mobile-action-sheet {
+        padding: 0;
+    }
+
+    .modal.mobile-action-sheet .modal-dialog {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        width: 100%;
+        max-width: 100%;
+        margin: 0;
+        transform: none;
+    }
+
+    .modal.mobile-action-sheet .modal-content {
+        border-radius: 1.25rem 1.25rem 0 0;
+        max-height: 85vh;
+        padding-bottom: calc(env(safe-area-inset-bottom, 16px) + 8px);
+        box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.25);
+        background-color: var(--tblr-bg-surface, #ffffff);
+    }
+}

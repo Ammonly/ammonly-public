@@ -1,0 +1,350 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file public/assets/css/engine-layout-switcher.css
+ * @description Responsive Layout Switcher for Record Views:
+ *              a) Standard (4/12 left + 8/12 right)
+ *              b) Reversed (8/12 left + 4/12 right via flex-lg-row-reverse)
+ *              c) Widgets (12-column responsive Gridstack canvas)
+ * @module EngineStyles/LayoutSwitcher
+ */
+
+/* 1. Transition Effects on Record Rows */
+.engine-record-main-row {
+    transition: all 0.2s ease-in-out;
+}
+
+/* 3. Record Widgets Gridstack Container (Mode C: Widgets) */
+.engine-record-widgets-container {
+    animation: fadeInRecordGrid 0.2s ease-in-out;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+}
+
+@keyframes fadeInRecordGrid {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.engine-record-gridstack {
+    margin: 0;
+    padding: 0;
+}
+
+.engine-record-gridstack > .grid-stack-item {
+    min-height: 280px;
+}
+
+.engine-record-gridstack .grid-stack-item-content {
+    background-color: var(--tblr-card-bg, #ffffff);
+    border-radius: var(--tblr-border-radius, 8px);
+    border: 1px solid var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.08));
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    overflow: hidden;
+}
+
+[data-bs-theme="dark"] .engine-record-gridstack .grid-stack-item-content {
+    background-color: #1e293b;
+    border-color: rgba(255, 255, 255, 0.1);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+}
+
+.engine-record-gridstack :is(.grid-stack-item-content, form) > .card-header,
+.engine-record-gridstack .record-detail-card-header:not(.admin-security-tab-card .card-header) {
+    background-color: var(--tblr-bg-surface-tertiary, #f8fafc);
+    border-color: var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.08));
+    border-style: solid;
+    border-width: 0 0 1px 0;
+    min-height: 42px;
+    padding: 0.35rem 0.75rem;
+    border-radius: calc(var(--tblr-border-radius, 8px) - 1px) calc(var(--tblr-border-radius, 8px) - 1px) 0 0;
+}
+
+[data-bs-theme="dark"] .engine-record-gridstack :is(.grid-stack-item-content, form) > .card-header,
+[data-bs-theme="dark"] .engine-record-gridstack .record-detail-card-header:not(.admin-security-tab-card .card-header) {
+    background-color: rgba(255, 255, 255, 0.04);
+    border-bottom-color: rgba(255, 255, 255, 0.1);
+}
+
+.engine-record-gridstack .extension-tabs-toolbar {
+    background-color: var(--tblr-bg-surface-tertiary, #f8fafc);
+    border-color: var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.08));
+    border-style: solid;
+    border-width: 0 0 1px 0;
+    min-height: 48px;
+    height: 48px;
+    padding: 0 0.75rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-radius: calc(var(--tblr-border-radius, 8px) - 1px) calc(var(--tblr-border-radius, 8px) - 1px) 0 0;
+}
+
+[data-bs-theme="dark"] .engine-record-gridstack .extension-tabs-toolbar {
+    background-color: rgba(255, 255, 255, 0.04);
+    border-bottom-color: rgba(255, 255, 255, 0.1);
+}
+
+.engine-record-gridstack .extension-tabs-toolbar .extension-nav-tabs {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    border-bottom: none;
+    padding: 0;
+    margin: 0;
+    overflow-x: auto;
+}
+
+.engine-record-gridstack .extension-tabs-toolbar .extension-nav-tabs .nav-item {
+    height: 100%;
+    display: flex;
+    align-items: center;
+}
+
+.engine-record-gridstack .extension-tabs-toolbar .extension-nav-tabs .nav-link {
+    height: 32px;
+    line-height: 30px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 0 0.75rem;
+    margin: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+}
+
+[data-bs-theme="dark"] .engine-record-gridstack .extension-tabs-toolbar .extension-nav-tabs .nav-link {
+    border-color: rgba(255, 255, 255, 0.18);
+}
+
+.engine-record-gridstack .extension-tabs-toolbar .extension-nav-tabs .nav-link.active {
+    border: 1px solid var(--tblr-primary, #0054a6);
+    color: var(--tblr-primary, #0054a6);
+}
+
+[data-bs-theme="dark"] .engine-record-gridstack .extension-tabs-toolbar .extension-nav-tabs .nav-link.active {
+    border: 1px solid #60a5fa;
+    color: #60a5fa;
+}
+
+/* Extension Widget Main Card & Tabs */
+.engine-record-gridstack .extension-main-card {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.engine-record-gridstack .extension-main-card > .tab-content {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+}
+
+.engine-record-gridstack .extension-main-card > .tab-content > .tab-pane {
+    height: 100%;
+    min-height: 0;
+    width: 100%;
+}
+
+.engine-record-gridstack .extension-main-card > .tab-content > .tab-pane.active {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 100%;
+    height: 100%;
+    min-height: 0;
+    width: 100%;
+    overflow: hidden;
+}
+
+.engine-record-gridstack .extension-main-card .tab-pane > div {
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    width: 100%;
+    overflow: hidden;
+}
+
+.engine-record-gridstack .extension-main-card .tab-pane .card {
+    border: none;
+    box-shadow: none;
+    border-radius: 0;
+    background: transparent;
+    min-height: 0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    overflow: hidden;
+}
+
+.engine-record-gridstack .extension-main-card .admin-security-tab-card > .card-header {
+    border-radius: 0;
+    padding: 0.65rem 1rem;
+    cursor: default;
+    user-select: auto;
+    min-height: auto;
+    height: auto;
+    background-color: var(--tblr-bg-surface-secondary, rgba(248, 250, 252, 0.75));
+    border-bottom: 1px solid var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.08));
+}
+
+[data-bs-theme="dark"] .engine-record-gridstack .extension-main-card .admin-security-tab-card > .card-header {
+    background-color: rgba(255, 255, 255, 0.04);
+    border-bottom-color: rgba(255, 255, 255, 0.1);
+}
+
+.engine-record-gridstack .engine-related-tab-header {
+    background-color: var(--tblr-bg-surface, #ffffff);
+    border-bottom: 1px solid var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.06));
+    border-top: none;
+    border-left: none;
+    border-right: none;
+}
+
+[data-bs-theme="dark"] .engine-record-gridstack .engine-related-tab-header {
+    background-color: #1e293b;
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+.engine-record-gridstack .engine-widget-scrollable {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+/* Fixed Bottom Footer for Record Form Widget */
+.engine-record-gridstack #item-widget-fields-summary :is(form, .card) {
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.engine-record-gridstack #item-widget-fields-summary .card-header {
+    flex-shrink: 0;
+}
+
+.engine-record-gridstack #item-widget-fields-summary .card-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+.engine-record-gridstack #item-widget-fields-summary .card-footer {
+    flex-shrink: 0;
+    margin-top: auto;
+    position: relative;
+    z-index: 15;
+    background-color: var(--tblr-bg-surface-tertiary, #f8fafc);
+    border-top: 1px solid var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.08));
+}
+
+[data-bs-theme="dark"] .engine-record-gridstack #item-widget-fields-summary .card-footer {
+    background-color: #1e293b;
+    border-top-color: rgba(255, 255, 255, 0.1);
+}
+
+/* Widget Context Menu & Pinned State */
+.engine-widget-context-menu {
+    min-width: 190px;
+    z-index: 1060;
+    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.25);
+}
+
+.engine-record-gridstack .grid-stack-item.engine-record-widget-pinned :is(.widget-drag-handle, .card-header) {
+    cursor: default;
+}
+
+/* Stacking context: prevent table sticky headers from overlapping breadcrumbs and elevate open dropdowns */
+.engine-breadcrumbs-bar {
+    position: relative;
+    z-index: 20;
+}
+
+.engine-breadcrumbs-bar:has(.dropdown-menu.show, .dropdown.show) {
+    z-index: 1065;
+}
+
+.engine-record-gridstack thead.sticky-top,
+.admin-auth-history-table thead.sticky-top {
+    z-index: 5;
+}
+
+/* Dragging & Resizing Interactions - Matching Dashboard Behavior */
+.engine-record-gridstack .widget-drag-handle {
+    cursor: grab;
+    user-select: none;
+    touch-action: none;
+    transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.engine-record-gridstack .widget-drag-handle:hover {
+    color: var(--tblr-primary, #0054a6);
+    background-color: rgba(0, 84, 166, 0.08);
+}
+
+[data-bs-theme="dark"] .engine-record-gridstack .widget-drag-handle:hover {
+    color: #70a6ff;
+    background-color: #25344d;
+}
+
+.engine-record-gridstack :is(.grid-stack-item.ui-draggable-dragging, .widget-drag-handle:active) .widget-drag-handle {
+    cursor: grabbing;
+}
+
+.engine-record-gridstack .grid-stack-item > .grid-stack-item-content > .card-header {
+    cursor: grab;
+    user-select: none;
+}
+
+.engine-record-gridstack .grid-stack-item:is(.ui-draggable-dragging, :active)
+    > .grid-stack-item-content > .card-header {
+    cursor: grabbing;
+}
+
+.engine-record-gridstack .grid-stack-item .card-header :is(button, a, input, select, .nav-link, .dropdown-menu) {
+    cursor: pointer;
+    user-select: auto;
+}
+
+/* 4. Widget Selector Dropdown Menu */
+.engine-widget-selector-menu {
+    min-width: 280px;
+    z-index: 1060;
+    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.35), 0 8px 10px -6px rgba(0, 0, 0, 0.35);
+}
+
+.engine-widget-selector-item {
+    transition: background-color 0.15s ease-in-out;
+    border-radius: var(--tblr-border-radius, 6px);
+}
+.engine-widget-selector-item:hover {
+    background-color: var(--tblr-bg-surface-secondary, rgba(0, 0, 0, 0.04));
+}
+[data-bs-theme="dark"] .engine-widget-selector-item:hover {
+    background-color: rgba(255, 255, 255, 0.08);
+}
+.engine-widget-selector-item .form-check-input { cursor: pointer; }
+.engine-record-gridstack .ui-resizable-handle { z-index: 100; }
+.engine-breadcrumb-view-slot .engine-view-mode-toggle { border-radius: var(--tblr-border-radius, 6px); }

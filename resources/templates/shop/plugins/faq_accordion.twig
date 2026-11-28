@@ -1,0 +1,37 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/plugins/faq_accordion.twig
+  @description Native accessible FAQ Accordion using `<details>`/`<summary>` (`default`|`card`|`compact`).
+  @var string variant Display variant (`default`|`card`|`compact`).
+  @var string eyebrow Optional eyebrow label.
+  @var string title Section title.
+  @var bool open_first Whether the first FAQ item starts expanded.
+  @var list<array{question: string, answer: string}> items Normalized FAQ entries.
+#}
+{% import 'shop/macros/ui.twig' as ui %}
+{% set var_cls = variant|default('default') %}
+
+<section class="shop-faq shop-faq--{{ var_cls|e('html_attr') }}">
+    {% if title|default('') != '' %}
+        {{ ui.section_head({
+            'eyebrow': eyebrow|default(''),
+            'title': title,
+            'level': 3
+        }) }}
+    {% endif %}
+
+    <div class="shop-faq__list">
+        {% for item in items %}
+            <details class="shop-card shop-faq__item"
+                     {%- if open_first|default(false) and loop.first %} open{% endif %}>
+                <summary class="shop-faq__question">
+                    <span>{{ item.question }}</span>
+                    <i class="bi bi-chevron-down shop-faq__chevron" aria-hidden="true"></i>
+                </summary>
+                <div class="shop-faq__answer">
+                    <p>{{ item.answer }}</p>
+                </div>
+            </details>
+        {% endfor %}
+    </div>
+</section>

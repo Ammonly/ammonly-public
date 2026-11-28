@@ -1,0 +1,95 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/cms/featured_articles.twig
+  @description Featured Articles frontpage showcase (Hero Lead + Editorial Grid).
+  @var array articles
+  @var array style_config
+#}
+{% extends "shop/layout.twig" %}
+
+{% set containerClass = style_config.container_size|default('container-xl') %}
+{% set featTitle = page_title|default('Featured Stories') %}
+
+{% block title %}{{ featTitle }}{% endblock %}
+
+{% block content %}
+<div class="{{ containerClass|e('html_attr') }} py-4 py-md-5">
+    {% set leadArticle = (articles|default([]))|first %}
+    {% set gridArticles = (articles|default([]))|slice(1) %}
+
+    {% if leadArticle %}
+        <section class="shop-surface-card shop-hud-frame rounded-4 overflow-hidden mb-5">
+            <div class="row g-0 align-items-center">
+                {% set safe_lead_img = leadArticle.imageUrl|default('')|safe_storefront_url('') %}
+                {% if safe_lead_img != '' %}
+                    <div class="col-12 col-lg-6">
+                        <div class="shop-article-cover-wrap">
+                            <img src="{{ safe_lead_img|e('html_attr') }}"
+                                 alt="{{ leadArticle.title|e('html_attr') }}"
+                                 class="shop-article-cover">
+                        </div>
+                    </div>
+                {% endif %}
+                <div class="col-12 {{ safe_lead_img != '' ? 'col-lg-6' : 'col-lg-12' }} p-4 p-md-5">
+                    <span class="shop-telemetry-pill shop-telemetry-pill--warning mb-3">
+                        <i class="bi bi-star-fill" aria-hidden="true"></i>
+                        <span>{{ 'featured_lead_story'|trans('shop')|default('Featured Story') }}</span>
+                    </span>
+                    <h1 class="display-6 fw-extrabold shop-text-heading mb-3">{{ leadArticle.title|e('html') }}</h1>
+                    {% if leadArticle.excerpt %}
+                        <p class="fs-5 shop-text-muted mb-4">{{ leadArticle.excerpt|e('html') }}</p>
+                    {% endif %}
+                    <a href="/shop/{{ leadArticle.slug|e('url') }}"
+                       class="btn btn-shop-primary px-4 py-2 d-inline-flex align-items-center gap-2">
+                        <span>{{ 'read_full_story'|trans('shop')|default('Read Full Article') }}</span>
+                        <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                    </a>
+                </div>
+            </div>
+        </section>
+    {% endif %}
+
+    {% if gridArticles is not empty %}
+        <section class="mb-5">
+            <div class="d-flex align-items-center justify-content-between mb-4">
+                <h2 class="h4 fw-extrabold shop-text-heading mb-0">
+                    {{ 'more_featured_articles'|trans('shop')|default('Editor Picks & Briefings') }}
+                </h2>
+            </div>
+            <div class="row g-4">
+                {% for item in gridArticles %}
+                    <div class="col-12 col-md-6 col-lg-4">
+                        <article class="shop-article-card p-4 d-flex flex-column position-relative">
+                            <h3 class="h5 fw-bold mb-2">
+                                <a href="/shop/{{ item.slug|e('url') }}"
+                                   class="shop-text-heading text-decoration-none stretched-link">
+                                    {{ item.title|e('html') }}
+                                </a>
+                            </h3>
+                            <p class="shop-text-muted small flex-grow-1 mb-3">
+                                {{ (item.excerpt|default(item.content|striptags|slice(0, 140)))|e('html') }}
+                            </p>
+                            <div class="small shop-price-accent fw-bold mt-auto">
+                                {{ 'read_more'|trans('shop')|default('Read more') }}
+                                <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                            </div>
+                        </article>
+                    </div>
+                {% endfor %}
+            </div>
+        </section>
+    {% elseif not leadArticle %}
+        <div class="shop-surface-card p-5 text-center rounded-4">
+            <h1 class="h4 fw-bold shop-text-heading mb-2">
+                {{ 'no_featured_articles'|trans('shop')|default('No featured articles available right now.') }}
+            </h1>
+            <p class="shop-text-muted mb-4">
+                {{ 'explore_store_instead'|trans('shop')|default('Explore our product catalog instead.') }}
+            </p>
+            <a href="/shop/products" class="btn btn-shop-primary btn-sm px-4">
+                {{ 'go_to_catalog'|trans('shop')|default('Go to catalog') }}
+            </a>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

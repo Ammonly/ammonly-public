@@ -1,0 +1,47 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/engine/partials/cms_category_studio_tab.twig
+  @description 8/12 Visual Category Studio for Categories (`categories` / `shop_categories`):
+               rich HTML description editor + quick layout position & grid columns strip.
+#}
+{% set cat_slug = record.slug|default('')|trim %}
+{% set live_cat_url = cat_slug != '' ? ('/shop/category/' ~ cat_slug) : '' %}
+{% set active_tier_slug = current_level|default(active_tier|default('panel')) %}
+<div class="d-flex flex-column h-100">
+    <div class="px-3 py-2 border-bottom bg-body d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge bg-info-lt text-info">
+                <i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>
+                {{ record.category_scope|default('both')|e('html') }}
+            </span>
+            <span class="small text-secondary">
+                {{ 'Description position'|trans('app')|default('Description position') }}:
+                <strong class="text-body">{{ record.description_position|default('above')|e('html') }}</strong>
+                &bull;
+                {{ 'Grid columns'|trans('app')|default('Grid columns') }}:
+                <strong class="text-body">{{ record.columns_count|default('2')|e('html') }}</strong>
+            </span>
+        </div>
+        {% if live_cat_url != '' %}
+            <a href="{{ live_cat_url|e('html_attr') }}" target="_blank" rel="noopener noreferrer"
+               class="btn btn-xs btn-outline-primary">
+                <i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>
+                <span>{{ 'View category in Shop'|trans('app')|default('View category in Shop') }}</span>
+            </a>
+        {% endif %}
+    </div>
+
+    <div class="flex-grow-1 overflow-hidden">
+        {% include 'engine/partials/cms_html_studio_core.twig' with {
+            'module': module,
+            'record': record|default({}),
+            'record_id': record_id|default(0),
+            'view_mode': view_mode|default('detail'),
+            'studio_field': 'description',
+            'initial_html': record.description|default(''),
+            'studio_kind': 'category_html',
+            'preview_url': live_cat_url,
+            'sync_params_html': false
+        } %}
+    </div>
+</div>

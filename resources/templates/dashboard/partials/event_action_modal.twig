@@ -1,0 +1,343 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file dashboard/partials/event_action_modal.twig
+  @description Interactive event summary and action modal for Calendar affairs.
+#}
+<div class="modal fade"
+     id="dashboard-event-modal"
+     tabindex="-1"
+     aria-labelledby="dashboard-event-modal-title"
+     aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content shadow-lg border-secondary-subtle">
+            <div class="modal-header bg-body-tertiary py-2.5 px-3 border-bottom
+                        justify-content-between align-items-center">
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                    <i class="bi bi-calendar-event text-primary fs-4 flex-shrink-0" aria-hidden="true"></i>
+                    <h2 class="modal-title fs-5 fw-semibold mb-0 text-truncate" id="dashboard-event-modal-title">
+                        {{ 'event_details'|trans('calendar')|default('Event Details') }}
+                    </h2>
+                </div>
+                <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                    <a href="#"
+                       class="btn btn-icon btn-sm btn-ghost-primary"
+                       id="btn-dashboard-event-full-edit"
+                       title="{{ 'edit'|trans('action')|default('Full Edit') }}"
+                       aria-label="{{ 'edit'|trans('action')|default('Full Edit') }}">
+                        <i class="bi bi-pencil fs-4" aria-hidden="true"></i>
+                    </a>
+                    <button type="button"
+                            class="btn-close ms-1"
+                            data-bs-dismiss="modal"
+                            title="{{ 'close'|trans('action')|default('Close') }}"
+                            aria-label="{{ 'close'|trans('action')|default('Close') }}">
+                    </button>
+                </div>
+            </div>
+
+            <div class="modal-body p-3 p-md-4" id="dashboard-event-modal-body">
+                <div class="text-center py-4" id="dashboard-event-modal-spinner">
+                    <output class="spinner-border text-primary"
+                            aria-label="{{ 'loading'|trans('app')|default('Loading...') }}">
+                        <span class="visually-hidden">{{ 'loading'|trans('app')|default('Loading...') }}</span>
+                    </output>
+                </div>
+
+                <div class="d-none" id="dashboard-event-modal-content">
+                    {# Top Subject & Status Badges Bar #}
+                    <div class="d-flex align-items-start justify-content-between flex-wrap gap-2 mb-3
+                                pb-2 border-bottom">
+                        <div class="w-100">
+                            <h3 class="h4 fw-bold text-body mb-2" id="modal-field-subject">—</h3>
+                            <div class="d-flex align-items-center flex-wrap gap-2">
+                                <span class="badge bg-primary-subtle text-primary-emphasis border"
+                                      id="modal-field-type">—</span>
+                                <span class="badge bg-secondary-subtle text-secondary-emphasis border"
+                                      id="modal-field-priority">—</span>
+                                <span class="badge bg-info-subtle text-info-emphasis border"
+                                      id="modal-field-status">—</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    {# Unified Record Detail Grid Layout (Ammonly Engine Standard) #}
+                    <div class="row g-2 mb-2">
+                        {# Left Column: Dates, Location, Meeting URL #}
+                        <div class="col-12 col-md-6">
+                            <div class="input-group input-group-sm engine-form-field-group mb-2 has-validation">
+                                <span class="input-group-text engine-field-icon-addon">
+                                    <i class="bi bi-calendar-event opacity-75" aria-hidden="true"></i>
+                                </span>
+                                <span class="input-group-text engine-field-label-addon">
+                                    <span class="mb-0 fw-medium text-truncate engine-field-label-text">
+                                        {{ 'start_date'|trans('field')|default('Start Date') }}:
+                                    </span>
+                                </span>
+                                <div class="form-control form-control-sm d-flex align-items-center"
+                                     id="modal-field-start">
+                                    <span class="text-truncate">—</span>
+                                </div>
+                            </div>
+
+                            <div class="input-group input-group-sm engine-form-field-group mb-2 has-validation">
+                                <span class="input-group-text engine-field-icon-addon">
+                                    <i class="bi bi-calendar-check opacity-75" aria-hidden="true"></i>
+                                </span>
+                                <span class="input-group-text engine-field-label-addon">
+                                    <span class="mb-0 fw-medium text-truncate engine-field-label-text">
+                                        {{ 'end_date'|trans('field')|default('End Date') }}:
+                                    </span>
+                                </span>
+                                <div class="form-control form-control-sm d-flex align-items-center"
+                                     id="modal-field-end">
+                                    <span class="text-truncate">—</span>
+                                </div>
+                            </div>
+
+                            <div class="input-group input-group-sm engine-form-field-group mb-2 has-validation">
+                                <span class="input-group-text engine-field-icon-addon">
+                                    <i class="bi bi-geo-alt opacity-75" aria-hidden="true"></i>
+                                </span>
+                                <span class="input-group-text engine-field-label-addon">
+                                    <span class="mb-0 fw-medium text-truncate engine-field-label-text">
+                                        {{ 'location'|trans('field')|default('Location') }}:
+                                    </span>
+                                </span>
+                                <div class="form-control form-control-sm d-flex align-items-center"
+                                     id="modal-field-location">
+                                    <span class="text-truncate text-secondary fst-italic">—</span>
+                                </div>
+                            </div>
+
+                            <div class="input-group input-group-sm engine-form-field-group mb-2 has-validation">
+                                <span class="input-group-text engine-field-icon-addon">
+                                    <i class="bi bi-camera-video opacity-75" aria-hidden="true"></i>
+                                </span>
+                                <span class="input-group-text engine-field-label-addon">
+                                    <span class="mb-0 fw-medium text-truncate engine-field-label-text">
+                                        {{ 'meeting_url'|trans('field')|default('Meeting URL') }}:
+                                    </span>
+                                </span>
+                                <div class="form-control form-control-sm d-flex align-items-center"
+                                     id="modal-field-meeting-url">
+                                    <span class="text-truncate text-secondary fst-italic">—</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {# Right Column: Company, Contact, Process, Subprocess #}
+                        <div class="col-12 col-md-6">
+                            <div class="input-group input-group-sm engine-form-field-group mb-2 has-validation">
+                                <span class="input-group-text engine-field-icon-addon">
+                                    <i class="bi bi-building opacity-75" aria-hidden="true"></i>
+                                </span>
+                                <span class="input-group-text engine-field-label-addon">
+                                    <span class="mb-0 fw-medium text-truncate engine-field-label-text">
+                                        {{ 'company'|trans('field')|default('Company') }}:
+                                    </span>
+                                </span>
+                                <div class="form-control form-control-sm d-flex align-items-center"
+                                     id="modal-field-company">
+                                    <span class="text-truncate text-secondary fst-italic">—</span>
+                                </div>
+                            </div>
+
+                            <div class="input-group input-group-sm engine-form-field-group mb-2 has-validation">
+                                <span class="input-group-text engine-field-icon-addon">
+                                    <i class="bi bi-person opacity-75" aria-hidden="true"></i>
+                                </span>
+                                <span class="input-group-text engine-field-label-addon">
+                                    <span class="mb-0 fw-medium text-truncate engine-field-label-text">
+                                        {{ 'contact'|trans('field')|default('Contact') }}:
+                                    </span>
+                                </span>
+                                <div class="form-control form-control-sm d-flex align-items-center"
+                                     id="modal-field-contact">
+                                    <span class="text-truncate text-secondary fst-italic">—</span>
+                                </div>
+                            </div>
+
+                            <div class="input-group input-group-sm engine-form-field-group mb-2 has-validation">
+                                <span class="input-group-text engine-field-icon-addon">
+                                    <i class="bi bi-folder2-open opacity-75" aria-hidden="true"></i>
+                                </span>
+                                <span class="input-group-text engine-field-label-addon">
+                                    <span class="mb-0 fw-medium text-truncate engine-field-label-text">
+                                        {{ 'process'|trans('field')|default('Process') }}:
+                                    </span>
+                                </span>
+                                <div class="form-control form-control-sm d-flex align-items-center"
+                                     id="modal-field-process">
+                                    <span class="text-truncate text-secondary fst-italic">—</span>
+                                </div>
+                            </div>
+
+                            <div class="input-group input-group-sm engine-form-field-group mb-2 has-validation">
+                                <span class="input-group-text engine-field-icon-addon">
+                                    <i class="bi bi-diagram-3 opacity-75" aria-hidden="true"></i>
+                                </span>
+                                <span class="input-group-text engine-field-label-addon">
+                                    <span class="mb-0 fw-medium text-truncate engine-field-label-text">
+                                        {{ 'subprocess'|trans('field')|default('Subprocess') }}:
+                                    </span>
+                                </span>
+                                <div class="form-control form-control-sm d-flex align-items-center"
+                                     id="modal-field-subprocess">
+                                    <span class="text-truncate text-secondary fst-italic">—</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {# Attendees Descriptive Card #}
+                    <div class="engine-descriptive-field-card mb-2" id="modal-group-attendees">
+                        <div class="engine-descriptive-field-header">
+                            <i class="bi bi-people opacity-75" aria-hidden="true"></i>
+                            <span class="mb-0 fw-medium text-truncate engine-field-label-text flex-grow-1">
+                                {{ 'attendees'|trans('field')|default('Guests & Attendees') }}:
+                            </span>
+                        </div>
+                        <div class="engine-descriptive-field-body p-2" id="modal-field-attendees">
+                            <span class="text-secondary small fst-italic">
+                                {{ 'no_attendees_invited'|trans('calendar')|default('No attendees invited') }}
+                            </span>
+                        </div>
+                    </div>
+
+                    {# Description Descriptive Card #}
+                    <div class="engine-descriptive-field-card mb-0" id="modal-group-description">
+                        <div class="engine-descriptive-field-header">
+                            <i class="bi bi-text-paragraph opacity-75" aria-hidden="true"></i>
+                            <span class="mb-0 fw-medium text-truncate engine-field-label-text flex-grow-1">
+                                {{ 'description'|trans('field')|default('Description') }}:
+                            </span>
+                        </div>
+                        <div class="engine-descriptive-field-body p-3 text-body small"
+                             id="modal-field-description">
+                            —
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {# Footer: "Reschedule" on the Left, "Completed" & "Cancelled" on the Right #}
+            <div class="modal-footer bg-body-tertiary py-2.5 px-3 border-top
+                        justify-content-between align-items-center flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <div class="dropdown dropup d-inline-block">
+                        <button type="button"
+                                class="btn btn-outline-primary dropdown-toggle d-inline-flex align-items-center gap-2"
+                                id="btn-modal-postpone-dropdown"
+                                data-bs-toggle="dropdown"
+                                aria-expanded="false">
+                            <i class="bi bi-arrow-repeat fs-5 me-1" aria-hidden="true"></i>
+                            <span>{{ 'reschedule'|trans('calendar')|default('Reschedule') }}</span>
+                        </button>
+                        <ul class="dropdown-menu shadow-lg" aria-labelledby="btn-modal-postpone-dropdown">
+                            <li>
+                                <button type="button"
+                                        class="dropdown-item py-1.5 btn-modal-postpone-preset"
+                                        data-offset-minutes="30">
+                                    <i class="bi bi-clock me-2 text-secondary"></i>
+                                    {{ 'postpone_30_min'|trans('calendar')|default('+30 minutes') }}
+                                </button>
+                            </li>
+                            <li>
+                                <button type="button"
+                                        class="dropdown-item py-1.5 btn-modal-postpone-preset"
+                                        data-offset-minutes="60">
+                                    <i class="bi bi-clock-history me-2 text-secondary"></i>
+                                    {{ 'postpone_60_min'|trans('calendar')|default('+60 minutes (1 hour)') }}
+                                </button>
+                            </li>
+                            <li>
+                                <button type="button"
+                                        class="dropdown-item py-1.5 btn-modal-postpone-preset"
+                                        data-offset-minutes="90">
+                                    <i class="bi bi-clock-history me-2 text-secondary"></i>
+                                    {{ 'postpone_90_min'|trans('calendar')|default('+90 minutes (1.5 hours)') }}
+                                </button>
+                            </li>
+                            <li>
+                                <button type="button"
+                                        class="dropdown-item py-1.5 btn-modal-postpone-preset"
+                                        data-offset-minutes="120">
+                                    <i class="bi bi-clock-history me-2 text-secondary"></i>
+                                    {{ 'postpone_120_min'|trans('calendar')|default('+120 minutes (2 hours)') }}
+                                </button>
+                            </li>
+                            <li>
+                                <button type="button"
+                                        class="dropdown-item py-1.5 btn-modal-postpone-preset"
+                                        data-offset-minutes="240">
+                                    <i class="bi bi-clock-history me-2 text-secondary"></i>
+                                    {{ 'postpone_240_min'|trans('calendar')|default('+240 minutes (4 hours)') }}
+                                </button>
+                            </li>
+                            <li>
+                                <button type="button"
+                                        class="dropdown-item py-1.5 btn-modal-postpone-preset"
+                                        data-offset-minutes="1440">
+                                    <i class="bi bi-calendar-plus me-2 text-secondary"></i>
+                                    {{ 'postpone_1_day'|trans('calendar')|default('+1 day (tomorrow)') }}
+                                </button>
+                            </li>
+                            <li>
+                                <button type="button"
+                                        class="dropdown-item py-1.5 btn-modal-postpone-preset"
+                                        data-offset-minutes="4320">
+                                    <i class="bi bi-calendar-range me-2 text-secondary"></i>
+                                    {{ 'postpone_3_days'|trans('calendar')|default('+3 days') }}
+                                </button>
+                            </li>
+                            <li>
+                                <button type="button"
+                                        class="dropdown-item py-1.5 btn-modal-postpone-preset"
+                                        data-offset-minutes="10080">
+                                    <i class="bi bi-calendar-week me-2 text-secondary"></i>
+                                    {{ 'postpone_7_days'|trans('calendar')|default('+7 days (1 week)') }}
+                                </button>
+                            </li>
+                            <li>
+                                <button type="button"
+                                        class="dropdown-item py-1.5 btn-modal-postpone-preset"
+                                        data-offset-minutes="43200">
+                                    <i class="bi bi-calendar-month me-2 text-secondary"></i>
+                                    {{ 'postpone_30_days'|trans('calendar')|default('+30 days (1 month)') }}
+                                </button>
+                            </li>
+                            <li><hr class="dropdown-divider my-1"></li>
+                            <li>
+                                <a href="#"
+                                   class="dropdown-item py-1.5 text-primary fw-medium"
+                                   id="btn-modal-open-custom-postpone"
+                                   target="_blank"
+                                   rel="noopener noreferrer">
+                                    <i class="bi bi-box-arrow-up-right me-2"></i>
+                                    {{ 'select_custom_date'|trans('calendar')|default('Select custom date...') }}
+                                </a>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+
+                <div class="d-flex align-items-center gap-2 ms-auto">
+                    <button type="button"
+                            class="btn btn-success d-inline-flex align-items-center gap-2 btn-action-complete"
+                            id="btn-modal-action-complete">
+                        <i class="bi bi-check2-circle fs-5 me-1" aria-hidden="true"></i>
+                        <span>{{ 'completed'|trans('calendar')|default('Completed') }}</span>
+                    </button>
+
+                    <button type="button"
+                            class="btn btn-outline-secondary d-inline-flex align-items-center gap-2"
+                            data-bs-dismiss="modal">
+                        <i class="bi bi-slash-circle fs-5 me-1" aria-hidden="true"></i>
+                        <span>{{ 'close'|trans('action')|default('Close') }}</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

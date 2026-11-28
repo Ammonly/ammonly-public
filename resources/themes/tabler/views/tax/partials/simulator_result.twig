@@ -1,0 +1,113 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/tax/partials/simulator_result.twig
+  @description HTMX partial rendering the calculation results and JSON payload for live simulator.
+#}
+{% set sim_curr = base_currency|default('') %}
+<div class="card border">
+    <div class="card-header border-bottom py-2 d-flex justify-content-between align-items-center">
+        <h3 class="card-title text-primary m-0">
+            <i class="bi bi-graph-up-arrow me-2"></i>
+            {{ 'sim_outcome'|trans('tax')|default('Real-Time Calculation Outcome') }}
+        </h3>
+        <span class="badge bg-success-lt">
+            {{ 'calculated'|trans('tax')|default('Calculated') }} ({{ summary.roundingStrategy.value }})
+        </span>
+    </div>
+    <div class="card-body">
+        <div class="row g-2 mb-3">
+            <div class="col-4">
+                <div class="p-2 border rounded bg-muted-lt text-center">
+                    <div class="text-body-secondary small">
+                        {{ 'sim_total_net'|trans('tax')|default('Total Net Base') }}
+                    </div>
+                    <div class="fs-4 fw-bold font-monospace text-body">
+                        {{ summary.totalNet|number_format(2) }} {{ sim_curr }}
+                    </div>
+                </div>
+            </div>
+            <div class="col-4">
+                <div class="p-2 border rounded bg-muted-lt text-center">
+                    <div class="text-body-secondary small">
+                        {{ 'sim_total_tax'|trans('tax')|default('Total Tax (VAT)') }}
+                    </div>
+                    <div class="fs-4 fw-bold font-monospace text-primary">
+                        {{ summary.totalTax|number_format(2) }} {{ sim_curr }}
+                    </div>
+                </div>
+            </div>
+            <div class="col-4">
+                <div class="p-2 border rounded bg-muted-lt text-center">
+                    <div class="text-body-secondary small">
+                        {{ 'sim_total_gross'|trans('tax')|default('Total Gross') }}
+                    </div>
+                    <div class="fs-4 fw-bold font-monospace text-success">
+                        {{ summary.totalGross|number_format(2) }} {{ sim_curr }}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {% if summary.totalWht > 0 %}
+            <div class="alert alert-warning py-2 mb-3 small d-flex align-items-center">
+                <i class="bi bi-exclamation-triangle-fill fs-4 me-2"></i>
+                <div>
+                    <strong>{{ 'wht_deducted'|trans('tax')|default('Withholding Tax (WHT) Deducted:') }}</strong>
+                    {{ summary.totalWht|number_format(2) }} {{ sim_curr }}.
+                    {{ 'net_payable'|trans('tax')|default('Net Payable to Vendor:') }}
+                    <strong>{{ summary.totalPaymentDue|number_format(2) }} {{ sim_curr }}</strong>.
+                </div>
+            </div>
+        {% endif %}
+
+        <h4 class="card-title fs-5 mb-2">
+            {{ 'sim_breakdown'|trans('tax')|default('Tax Breakdown Table (Document Summary)') }}
+        </h4>
+        <div class="table-responsive mb-3">
+            <table class="table table-sm table-bordered table-vcenter">
+                <thead>
+                    <tr>
+                        <th>{{ 'tax_code_name'|trans('tax')|default('Tax Code & Name') }}</th>
+                        <th class="text-end">{{ 'col_rate'|trans('tax')|default('Rate (%)') }}</th>
+                        <th class="text-end">{{ 'sim_total_net'|trans('tax')|default('Net Base') }}</th>
+                        <th class="text-end">{{ 'sim_total_tax'|trans('tax')|default('Tax Amount') }}</th>
+                        <th class="text-end">{{ 'sim_total_gross'|trans('tax')|default('Gross Amount') }}</th>
+                        <th>{{ 'legal_exemption_label'|trans('tax')|default('Legal / Exemption Note') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for entry in summary.taxBreakdown %}
+                        <tr>
+                            <td class="fw-bold font-monospace">{{ entry.taxCode }} - {{ entry.taxName }}</td>
+                            <td class="text-end">{{ entry.ratePercent|number_format(2) }}%</td>
+                            <td class="text-end font-monospace">{{ entry.netBase|number_format(2) }}</td>
+                            <td class="text-end font-monospace fw-bold text-primary">
+                                {{ entry.taxAmount|number_format(2) }}
+                            </td>
+                            <td class="text-end font-monospace fw-bold">{{ entry.grossAmount|number_format(2) }}</td>
+                            <td class="small text-body-secondary">{{ entry.legalClause|default('—') }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div class="accordion" id="json-accordion">
+            <div class="accordion-item border">
+                <h2 class="accordion-header">
+                    <button class="accordion-button collapsed py-2" type="button"
+                            data-bs-toggle="collapse" data-bs-target="#json-collapse">
+                        <i class="bi bi-code-slash me-2"></i>
+                        {{ 'sim_snapshot_json'|trans('tax')|default('Document Tax Snapshot JSON Payload') }}
+                    </button>
+                </h2>
+                <div id="json-collapse" class="accordion-collapse collapse" data-bs-parent="#json-accordion">
+                    <div class="accordion-body p-2 bg-dark">
+                        <pre class="m-0 text-white font-monospace small"><code>{{ json|e('html') }}</code></pre>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

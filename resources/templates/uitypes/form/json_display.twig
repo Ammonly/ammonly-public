@@ -1,0 +1,32 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/uitypes/form/json_display.twig
+  @description Structured JSON viewer (pretty-printed monospace block in Detail mode)
+               and formatted monospace JSON textarea editor in Create/Edit modes.
+#}
+{% set raw_json = record[field.fieldKey]|default(field.defaultValue|default('')) %}
+{% set raw_str = raw_json is iterable ? (raw_json|json_encode(448)) : (raw_json ~ '') %}
+{% set decoded_json = raw_str|trim != '' ? raw_str|json_decode : [] %}
+{% set pretty_json = decoded_json is not empty ? (decoded_json|json_encode(448)) : raw_str %}
+
+{% if view_mode is defined and view_mode == 'detail' %}
+    {% if pretty_json|trim != '' %}
+        <pre class="engine-json-viewer mb-0 p-2 rounded border bg-body-tertiary font-monospace extra-small
+                    overflow-auto">{{ pretty_json|e('html') }}</pre>
+    {% else %}
+        <div class="text-secondary extra-small py-1">-</div>
+    {% endif %}
+    <textarea class="d-none"
+              id="field-{{ field.fieldKey|e('html_attr') }}"
+              name="{{ field.fieldKey|e('html_attr') }}"
+              disabled readonly>{{ pretty_json|e('html') }}</textarea>
+{% else %}
+    <textarea class="form-control form-control-sm font-monospace engine-json-editor"
+              id="field-{{ field.fieldKey|e('html_attr') }}"
+              name="{{ field.fieldKey|e('html_attr') }}"
+              rows="6"
+              spellcheck="false"
+              {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+              {% if is_readonly_mode %}disabled readonly{% endif %}
+    >{{ pretty_json|e('html') }}</textarea>
+{% endif %}

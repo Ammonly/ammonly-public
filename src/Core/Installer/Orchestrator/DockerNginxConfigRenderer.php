@@ -1,0 +1,153 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\Installer\Orchestrator;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Installer\Dto\InstallBlueprintDto;
+
+/**
+ * Renders Nginx TLS ingress configuration (`nginx-gateway.generated.conf`) scoped to enabled tiers
+ * and configured routing mode (`paths` or `subdomains`), ensuring every configured tier host
+ * redirects cleanly from HTTP port 80 to HTTPS without trusting raw `$host`.
+ */
+final readonly class DockerNginxConfigRenderer
+{
+    /** @param array<string, mixed> $tlsMeta */
+    public function render(InstallBlueprintDto $blueprint, array $tlsMeta): string
+    {
+        $tiers = $blueprint->enabledTiers;
+        $certPath = (string) ($tlsMeta['container_cert_path'] ?? '/etc/ammonly/tls/fullchain.pem');
+        $keyPath = (string) ($tlsMeta['container_key_path'] ?? '/etc/ammonly/tls/privkey.pem');
+        $defaultPool = 'php_' . ($tiers[0] ?? 'panel');
+        $acme = "        location /.well-known/acme-challenge/ { root /var/www/certbot; allow all; }\n";
+
+        $upstreams = [];
+        $uriMaps = [];
+        foreach ($tiers as $tier) {
+            $upstreams[] = "    upstream php_{$tier} {\n        server app_{$tier}:9000;\n        keepalive 16;\n    }";
+            $uriMaps[] = "        ~^/({$tier}|api/v1/{$tier})(/|\\?|$) php_{$tier};";
+        }
+
+        $httpRedirects = $this->renderPort80RedirectBlocks($blueprint, $acme);
+        $serverBlocks = $blueprint->routingMode === InstallBlueprintDto::ROUTING_SUBDOMAINS
+            ? $this->renderSubdomainServers($blueprint)
+            : $this->renderSingleDomainServer($blueprint);
+
+        return "user nginx;\nworker_processes auto;\npid /var/run/nginx.pid;\n"
+            . "error_log /var/log/nginx/error.log warn;\nevents { worker_connections 2048; }\nhttp {\n"
+            . "    include /etc/nginx/mime.types;\n    default_type application/octet-stream;\n"
+            . "    server_tokens off;\n    client_max_body_size 128M;\n"
+            . implode("\n", $upstreams) . "\n"
+            . "    map \$request_uri \$effective_backend {\n" . implode("\n", $uriMaps) . "\n"
+            . "        default {$defaultPool};\n    }\n"
+            . $httpRedirects
+            . "    server {\n        listen 80 default_server;\n        server_name _;\n{$acme}"
+            . "        location / { return 444; }\n    }\n"
+            . "    ssl_protocols TLSv1.2 TLSv1.3;\n    ssl_certificate {$certPath};\n"
+            . "    ssl_certificate_key {$keyPath};\n" . $serverBlocks . "}\n";
+    }
+
+    private function renderPort80RedirectBlocks(InstallBlueprintDto $blueprint, string $acme): string
+    {
+        $hosts = $this->collectCanonicalHttpHosts($blueprint);
+        $blocks = [];
+        foreach ($hosts as $host) {
+            $blocks[] = "    server {\n        listen 80;\n        server_name {$host};\n{$acme}"
+                . "        location / { return 301 https://\$server_name\$request_uri; }\n    }\n";
+        }
+
+        return implode('', $blocks);
+    }
+
+    /** @return list<string> */
+    private function collectCanonicalHttpHosts(InstallBlueprintDto $blueprint): array
+    {
+        $hosts = [];
+        $baseHost = $blueprint->baseDomain ?: 'localhost';
+        if ($blueprint->routingMode === InstallBlueprintDto::ROUTING_SUBDOMAINS) {
+            foreach ($blueprint->enabledTiers as $tier) {
+                $tierHost = $blueprint->tierDomains[$tier] ?? ($tier . '.' . $baseHost);
+                $clean = (string) preg_replace('/:\d+$/', '', trim($tierHost));
+                if ($clean !== '') {
+                    $hosts[] = $clean;
+                }
+            }
+        }
+        $cleanBase = (string) preg_replace('/:\d+$/', '', trim($baseHost));
+        if ($cleanBase !== '') {
+            $hosts[] = $cleanBase;
+        }
+
+        return array_values(array_unique($hosts));
+    }
+
+    private function renderSingleDomainServer(InstallBlueprintDto $blueprint): string
+    {
+        $serverName = $blueprint->baseDomain ?: 'localhost';
+
+        return "    server {\n"
+            . "        listen 443 ssl default_server;\n        http2 on;\n"
+            . "        server_name {$serverName} _;\n"
+            . "        root /var/www/html/public;\n        index index.php;\n        autoindex off;\n"
+            . $this->renderSecurityHeaders()
+            . "        location /assets/ { expires 7d; access_log off; try_files \$uri =404; }\n"
+            . "        location = / { try_files /portal.html /index.php?\$query_string; }\n"
+            . "        location / { try_files \$uri /index.php?\$query_string; }\n"
+            . $this->renderFastCgiLocations('$effective_backend', '')
+            . "    }\n";
+    }
+
+    private function renderSubdomainServers(InstallBlueprintDto $blueprint): string
+    {
+        $blocks = [];
+        $isFirst = true;
+        foreach ($blueprint->enabledTiers as $tier) {
+            $domain = $blueprint->tierDomains[$tier] ?? ($tier . '.' . $blueprint->baseDomain);
+            $defaultFlag = $isFirst ? ' default_server' : '';
+            $isFirst = false;
+            $profileParam = "            fastcgi_param AMMONLY_APP_PROFILE {$tier};\n";
+            $blocks[] = "    server {\n"
+                . "        listen 443 ssl{$defaultFlag};\n        http2 on;\n"
+                . "        server_name {$domain};\n"
+                . "        root /var/www/html/public;\n        index index.php;\n        autoindex off;\n"
+                . $this->renderSecurityHeaders()
+                . "        location /assets/ { expires 7d; access_log off; try_files \$uri =404; }\n"
+                . "        location / { try_files \$uri /index.php?\$query_string; }\n"
+                . $this->renderFastCgiLocations("php_{$tier}", $profileParam)
+                . "    }\n";
+        }
+
+        return implode('', $blocks);
+    }
+
+    private function renderFastCgiLocations(string $upstream, string $extraParam): string
+    {
+        $base = "            include fastcgi_params;\n            fastcgi_pass {$upstream};\n"
+            . $extraParam
+            . "            fastcgi_param DOCUMENT_ROOT /var/www/html/public;\n"
+            . "            fastcgi_param HTTP_PROXY \"\";\n";
+
+        return "        location = /index.php {\n{$base}"
+            . "            fastcgi_param SCRIPT_FILENAME /var/www/html/public/index.php;\n        }\n"
+            . "        location = /w/gate.php {\n{$base}"
+            . "            fastcgi_param SCRIPT_FILENAME /var/www/html/public/w/gate.php;\n        }\n"
+            . "        location ~ \\.php\$ { return 404; }\n";
+    }
+
+    private function renderSecurityHeaders(): string
+    {
+        $blocked = 'config|storage|src|vendor|profiles|database|bin|tests|\\.git|\\.agents';
+
+        return "        add_header Strict-Transport-Security \"max-age=31536000; includeSubDomains\" always;\n"
+            . "        add_header X-Content-Type-Options \"nosniff\" always;\n"
+            . "        add_header X-Frame-Options \"SAMEORIGIN\" always;\n"
+            . "        add_header Referrer-Policy \"strict-origin-when-cross-origin\" always;\n"
+            . "        location ~ /\\.(?!well-known) { deny all; access_log off; log_not_found off; }\n"
+            . "        location ~ ^/({$blocked})/ { deny all; return 404; }\n";
+    }
+}

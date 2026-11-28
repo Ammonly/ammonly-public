@@ -1,0 +1,391 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file Tabler UI Sidebar, Touch Targets & Brand Styling
+ */
+
+/* ==========================================================================
+   Tabler Fluid Vertical Sidebar Submenu & Active Indicator Styling
+   ========================================================================== */
+
+#sidebar-menu .dropdown-menu::before,
+.navbar-vertical .nav-item.active > .nav-link::before,
+.navbar-vertical .nav-link.active::before {
+    display: none;
+    content: none;
+}
+
+/* Instant Zero-Delay Toggle for Sidebar Accordion */
+.navbar-vertical .collapse,
+.navbar-vertical .collapsing {
+    transition: none;
+}
+
+/* Submenu child links - clean optical rhythm and indentation inside sections */
+#sidebar-menu .nav-category-collapse > .navbar-nav,
+#sidebar-menu .sidebar-pinned-collapse > .navbar-nav {
+    padding-inline: 0;
+    gap: 0.125rem;
+}
+
+#sidebar-menu > .navbar-nav {
+    gap: 0.125rem;
+}
+
+#sidebar-menu .dropdown-menu,
+#sidebar-menu .dropdown-menu-columns {
+    background: transparent;
+    box-shadow: none;
+    position: static;
+    padding: 0;
+    margin: 0;
+    border: 0;
+}
+
+#sidebar-menu .dropdown-menu-column {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    padding: 0;
+    margin: 0;
+    border: 0;
+}
+
+#sidebar-menu .dropdown-menu .dropdown-item {
+    position: relative;
+    padding: var(--density-submenu-padding-y, 0.25rem) var(--density-menu-padding-x, 0.5rem);
+    padding-inline-start: calc(var(--density-menu-padding-x, 0.5rem) + 0.5rem);
+    min-height: var(--density-submenu-min-height, 1.8125rem);
+    color: var(--tblr-secondary-color, #64748b);
+    border-radius: 6px;
+    margin-bottom: 0;
+    background: transparent;
+    font-size: var(--density-menu-font-size, 0.84375rem);
+    transition: color 0.15s ease-in-out, background-color 0.15s ease-in-out;
+}
+
+#sidebar-menu .dropdown-menu .dropdown-item:hover {
+    color: var(--tblr-body-color, #0f172a);
+    background-color: var(--tblr-bg-surface-secondary, rgba(0, 0, 0, 0.05));
+}
+
+#sidebar-menu .dropdown-menu .dropdown-item.active,
+#sidebar-menu .dropdown-menu .dropdown-item.active:hover {
+    color: #ffffff;
+    background-color: var(--tblr-primary, #206bc4);
+    font-weight: 600;
+}
+
+#sidebar-menu .dropdown-menu .dropdown-item.active * {
+    color: #ffffff;
+}
+
+/* Active Navigation Item (Clean, Modern Pill Style with Indicator) */
+.navbar-vertical .nav-item.active > .nav-link,
+.navbar-vertical .nav-link.active,
+html:not(.sidebar-collapsed)[data-spacing-density]
+    body:not(.sidebar-collapsed)
+    .navbar-vertical[class*="navbar-expand"]
+    .navbar-nav
+    .nav-item.active > .nav-link,
+html:not(.sidebar-collapsed)[data-spacing-density]
+    body:not(.sidebar-collapsed)
+    .navbar-vertical[class*="navbar-expand"]
+    .navbar-nav
+    .nav-link.active {
+    position: relative;
+    color: var(--tblr-primary, #206bc4);
+    background-color: color-mix(in srgb, var(--tblr-primary) 12%, transparent);
+    font-weight: 600;
+    border-radius: 6px;
+    border-left: 3px solid var(--tblr-primary, #206bc4);
+    padding-left: calc(var(--density-menu-padding-x, 0.5rem) - 3px);
+}
+
+/* Top-Level Section Category Headers (Clean Text Labels) */
+.navbar-vertical .nav-category-header {
+    margin-top: 0.25rem;
+    margin-bottom: 0.125rem;
+}
+.navbar-vertical .nav-category-header:first-child {
+    margin-top: 0;
+}
+.navbar-vertical .nav-category-badge {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.25rem var(--density-menu-padding-x, 0.5rem) 0.125rem;
+    border-radius: 0;
+    background-color: transparent;
+    border: none;
+    box-shadow: none;
+}
+button.nav-category-badge {
+    cursor: pointer;
+    font-family: inherit;
+    width: 100%;
+    background-color: transparent;
+    border: none;
+    user-select: none;
+}
+button.nav-category-badge:hover {
+    background-color: transparent;
+    border: none;
+}
+button.nav-category-badge:focus-visible {
+    outline: 2px solid var(--tblr-primary);
+    outline-offset: 2px;
+    border-radius: 4px;
+}
+.navbar-vertical .nav-category-badge--admin,
+.navbar-vertical .nav-category-badge--tenant,
+.navbar-vertical .nav-category-badge--user,
+.navbar-vertical .nav-category-badge--client {
+    border-left: none;
+}
+.navbar-vertical .nav-category-badge__title {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--tblr-secondary-color, #64748b);
+}
+.navbar-vertical .nav-category-badge__icon-box {
+    width: 1.25rem;
+    min-width: 1.25rem;
+    height: 1.25rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin: 0;
+}
+.navbar-vertical .nav-category-badge__icon {
+    font-size: 0.8125rem;
+    color: var(--tblr-secondary-color, #64748b);
+}
+.navbar-vertical .nav-category-badge__tag {
+    font-size: 0.625rem;
+    font-weight: 700;
+    padding: 0.1rem 0.35rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+.nav-category-badge__chevron {
+    font-size: 0.6875rem;
+    color: var(--tblr-secondary-color, #64748b);
+    transition: transform 0.2s ease-in-out;
+    display: inline-flex;
+    align-items: center;
+}
+button.nav-category-badge.collapsed .nav-category-badge__chevron {
+    transform: rotate(-90deg);
+}
+.nav-category-collapse {
+    transition: height 0.25s ease;
+}
+[data-bs-theme="dark"] .navbar-vertical .nav-category-badge,
+[data-bs-theme="dark"] button.nav-category-badge,
+[data-bs-theme="dark"] button.nav-category-badge:hover,
+[data-bs-theme="dark"] button.nav-category-badge:focus-visible {
+    background-color: transparent;
+    border: none;
+}
+[data-bs-theme="dark"] .navbar-vertical .nav-category-badge__title { color: #94a3b8; }
+
+/* Mini Sidebar (Collapsed Icon-Only Mode) Category Headers */
+.sidebar-collapsed .navbar-vertical .nav-category-badge__text,
+.sidebar-collapsed .navbar-vertical .nav-category-badge__tag,
+.sidebar-collapsed .navbar-vertical .nav-category-badge__chevron { display: none; }
+.sidebar-collapsed .navbar-vertical .nav-category-header {
+    padding: 0.35rem 0;
+    display: flex;
+    justify-content: center;
+}
+.sidebar-collapsed button.nav-category-badge {
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    max-width: 32px;
+    padding: 0;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    border-left-width: 1px;
+}
+.sidebar-collapsed .nav-category-badge__title {
+    margin: 0;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.sidebar-collapsed .nav-category-badge__icon { font-size: 1.15rem; margin: 0; }
+
+/* Swatch Classes */
+.swatch-blue { background-color: #206bc4; } .swatch-azure { background-color: #4299e1; }
+.swatch-indigo { background-color: #4263eb; } .swatch-purple { background-color: #ae3ec9; }
+.swatch-pink { background-color: #d6336c; } .swatch-red { background-color: #d63939; }
+.swatch-orange { background-color: #f76707; } .swatch-yellow { background-color: #f59f00; }
+.swatch-lime { background-color: #74b816; } .swatch-green { background-color: #2fb344; }
+.swatch-teal { background-color: #0ca678; } .swatch-cyan { background-color: #17a2b8; }
+.swatch-point { background-color: #3269ff; }
+
+/* Point Cybersecurity Enterprise Theme Palette */
+[data-theme-base="point"][data-bs-theme="dark"] {
+    --tblr-body-bg: #040922;
+    --tblr-bg-surface: #0b1338;
+    --tblr-card-bg: #0b1338;
+    --tblr-border-color: rgba(50, 105, 255, 0.16);
+    --tblr-border-color-translucent: rgba(50, 105, 255, 0.08);
+    --tblr-body-color: #f1f5f9;
+    --tblr-secondary-color: #a5b4fc;
+    --tblr-primary: #3269ff;
+}
+
+[data-theme-base="point"][data-bs-theme="dark"] aside.navbar-vertical,
+[data-theme-base="point"][data-bs-theme="dark"] .navbar-vertical {
+    background-color: #050c2c;
+    border-right: 1px solid rgba(50, 105, 255, 0.18);
+}
+
+[data-theme-base="point"][data-bs-theme="dark"] .page-header-topbar {
+    background: rgba(4, 9, 34, 0.88);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid rgba(50, 105, 255, 0.18);
+}
+
+[data-theme-base="point"][data-bs-theme="dark"] .card {
+    background-color: #0b1338;
+    border: 1px solid rgba(50, 105, 255, 0.18);
+    box-shadow: 0 4px 20px rgba(4, 9, 34, 0.4);
+}
+
+[data-theme-base="point"][data-bs-theme="light"] {
+    --tblr-body-bg: #f4f6fc;
+    --tblr-bg-surface: #ffffff;
+    --tblr-card-bg: #ffffff;
+    --tblr-border-color: #dde5ff;
+    --tblr-border-color-translucent: #edf2ff;
+    --tblr-body-color: #040922;
+    --tblr-secondary-color: #425a9e;
+    --tblr-primary: #0f2385;
+}
+
+[data-theme-base="point"][data-bs-theme="light"] aside.navbar-vertical,
+[data-theme-base="point"][data-bs-theme="light"] .navbar-vertical {
+    background-color: #ffffff;
+    border-right: 1px solid #dde5ff;
+}
+
+[data-theme-base="point"][data-bs-theme="light"] .page-header-topbar {
+    background: rgba(255, 255, 255, 0.9);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid #dde5ff;
+}
+
+/* Brand Dynamic Hierarchy Logo */
+.brand-auth-logo {
+    max-height: 52px;
+    max-width: 220px;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    transition: opacity 0.2s ease-in-out;
+}
+
+.brand-auth-logo--dark { display: none; }
+[data-bs-theme="dark"] .brand-auth-logo--light { display: none; }
+[data-bs-theme="dark"] .brand-auth-logo--dark { display: inline-block; }
+
+
+.brand-sidebar-logo {
+    max-height: 38px;
+    max-width: 145px;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    display: block;
+}
+
+[data-bs-theme="dark"] .brand-sidebar-logo,
+[data-bs-theme="dark"] .brand-auth-logo {
+    filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.4));
+}
+
+.table,
+.card-table,
+.pagination,
+.badge,
+.font-tabular {
+    font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+    outline: 2px solid var(--tblr-primary, #206bc4);
+    outline-offset: 2px;
+    scroll-margin-top: 80px;
+    scroll-margin-bottom: 80px;
+}
+
+/* Safe Area Inset Support */
+:root {
+    --safe-area-top: env(safe-area-inset-top, 0px);
+    --safe-area-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-area-left: env(safe-area-inset-left, 0px);
+    --safe-area-right: env(safe-area-inset-right, 0px);
+}
+
+/* Touch targets for coarse pointers (WCAG 2.2 AA / AAA standard) */
+@media (pointer: coarse) {
+    .btn-icon,
+    .btn-touch {
+        min-width: 44px;
+        min-height: 44px;
+    }
+}
+
+.visually-hidden-focusable:not(:focus):not(:focus-within) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.btn, .nav-link, .dropdown-item, .card, .table tbody tr {
+    transition: background-color 0.15s ease-out, border-color 0.15s ease-out, color 0.15s ease-out,
+                box-shadow 0.15s ease-out, transform 0.15s ease-out;
+}
+
+.btn:active:not(:disabled) {
+    transform: scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms;
+        animation-iteration-count: 1;
+        transition-duration: 0.01ms;
+        scroll-behavior: auto;
+    }
+}
+
+body {
+    font-family: var(--tblr-body-font-family, 'Inter', -apple-system, BlinkMacSystemFont, sans-serif);
+    letter-spacing: -0.011em;
+}
+
+h1, h2, h3, h4, h5, h6, .page-title, .navbar-brand, .card-title {
+    font-family: 'Plus Jakarta Sans', var(--tblr-body-font-family, 'Inter', sans-serif);
+    letter-spacing: -0.025em;
+}

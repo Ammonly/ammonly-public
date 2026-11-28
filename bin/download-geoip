@@ -1,0 +1,200 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+define('AMMONLY_APP', true);
+
+/**
+ * CLI Tool to download or update MaxMind GeoLite2 City database.
+ *
+ * Usage: php bin/download-geoip [--url=<https_url>] [--sha256=<hex64>] [--force]
+ *
+ * @package Ammonly\AppAdmin\Bin
+ */
+
+if (PHP_SAPI !== 'cli') {
+    fwrite(STDERR, "CLI only.\n");
+    exit(1);
+}
+
+umask(0027);
+
+$rootDir = dirname(__DIR__);
+require_once $rootDir . '/vendor/autoload.php';
+
+use App\Core\Database\Connection\YiiDbConnectionFactory;
+use App\Core\Security\Http\SsrfGuard;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Shared\Infrastructure\Config\InstallerConfigLoader;
+
+$targetDir = $rootDir . '/resources/geoip';
+$targetFile = $targetDir . '/GeoLite2-City.mmdb';
+
+if (!is_dir($targetDir) && !mkdir($targetDir, 0755, true) && !is_dir($targetDir)) {
+    fwrite(STDERR, "Error: Unable to create target directory: {$targetDir}\n");
+    exit(1);
+}
+
+$options = getopt('u:s:fh', ['url:', 'sha256:', 'force', 'allow-unverified', 'help']);
+if (isset($options['help']) || isset($options['h'])) {
+    echo "Ammonly GeoLite2 City Database Downloader\n"
+        . "Usage: php bin/download-geoip [options]\n"
+        . "Options:\n"
+        . "  --url, -u           HTTPS download URL for GeoLite2-City.mmdb\n"
+        . "  --sha256, -s        Expected 64-char hex SHA-256 digest (required unless --allow-unverified)\n"
+        . "  --force, -f         Overwrite existing file even if present\n"
+        . "  --allow-unverified  Allow download without SHA-256 verification (dev only)\n"
+        . "  --help, -h          Display this help message\n";
+    exit(0);
+}
+
+$force = isset($options['force']) || isset($options['f']);
+$allowUnverified = isset($options['allow-unverified']);
+if (file_exists($targetFile) && !$force) {
+    $size = round(filesize($targetFile) / (1024 * 1024), 2);
+    echo "GeoLite2-City database already exists ({$size} MB) at: {$targetFile}\n";
+    echo "Use --force to re-download and overwrite.\n";
+    exit(0);
+}
+
+/** @return array{url: string, sha256: string} */
+$loadDbGeoIpSettings = static function (): array {
+    $result = ['url' => '', 'sha256' => ''];
+    try {
+        $dbCfg = InstallerConfigLoader::resolveTierDbConfig(AppTier::Panel);
+        $pdo = YiiDbConnectionFactory::createPdo($dbCfg);
+        $stmt = $pdo->prepare(
+            "SELECT `setting_key`, `setting_value` FROM `p_core_settings_records` "
+            . "WHERE `setting_key` IN ('geoip_download_url', 'geoip_download_sha256')"
+        );
+        $stmt->execute();
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $key = (string) ($row['setting_key'] ?? '');
+            $val = trim((string) ($row['setting_value'] ?? ''));
+            if ($key === 'geoip_download_url') {
+                $result['url'] = $val;
+            } elseif ($key === 'geoip_download_sha256') {
+                $result['sha256'] = $val;
+            }
+        }
+    } catch (Exception) {
+        // Optional DB setting lookup; CLI/env configuration remains available offline.
+    }
+
+    return $result;
+};
+
+$dbSettings = $loadDbGeoIpSettings();
+$cliUrl = trim((string) ($options['url'] ?? $options['u'] ?? ''));
+$envUrl = trim((string) (getenv('GEOIP_DOWNLOAD_URL') ?: ($_ENV['GEOIP_DOWNLOAD_URL'] ?? '')));
+$downloadUrl = $cliUrl !== '' ? $cliUrl : ($envUrl !== '' ? $envUrl : $dbSettings['url']);
+
+$cliSha = trim((string) ($options['sha256'] ?? $options['s'] ?? ''));
+$envSha = trim((string) (getenv('GEOIP_DOWNLOAD_SHA256') ?: ($_ENV['GEOIP_DOWNLOAD_SHA256'] ?? '')));
+$expectedSha256 = $cliSha !== '' ? $cliSha : ($envSha !== '' ? $envSha : $dbSettings['sha256']);
+
+if ($downloadUrl === '') {
+    echo "GeoIP download URL is not configured. Skipping download.\n"
+        . "Configure one of the following sources to download GeoLite2-City.mmdb:\n"
+        . "  1. CLI argument: php bin/download-geoip --url=https://... [--sha256=<hex64>]\n"
+        . "  2. Environment : GEOIP_DOWNLOAD_URL=https://... [GEOIP_DOWNLOAD_SHA256=<hex64>]\n"
+        . "  3. Setting     : p_core_settings_records ('geoip_download_url' / 'geoip_download_sha256')\n";
+    exit(0);
+}
+
+if (!str_starts_with(strtolower($downloadUrl), 'https://')) {
+    fwrite(STDERR, "Error: GeoIP download URL must use https:// scheme.\n");
+    exit(1);
+}
+
+if ($expectedSha256 === '' && !$allowUnverified) {
+    fwrite(
+        STDERR,
+        "Error: Missing SHA-256 checksum. Pass --sha256=<hex64>, set GEOIP_DOWNLOAD_SHA256, "
+        . "or pass --allow-unverified for dev use.\n"
+    );
+    exit(1);
+}
+
+if ($expectedSha256 !== '' && preg_match('/^[a-f\d]{64}$/i', $expectedSha256) !== 1) {
+    fwrite(STDERR, "Error: Expected SHA-256 digest must be a 64-character hex string.\n");
+    exit(1);
+}
+
+try {
+    $pinnedOptions = SsrfGuard::buildPinnedCurlOptions($downloadUrl, false);
+} catch (InvalidArgumentException $e) {
+    fwrite(STDERR, 'Error: ' . $e->getMessage() . "\n");
+    exit(1);
+}
+
+$tempFile = tempnam($targetDir, 'geoip_');
+if ($tempFile === false) {
+    fwrite(STDERR, "Error: Cannot allocate temporary file in: {$targetDir}\n");
+    exit(1);
+}
+chmod($tempFile, 0640);
+$fp = fopen($tempFile, 'w+b');
+if ($fp === false) {
+    unlink($tempFile);
+    fwrite(STDERR, "Error: Cannot open temporary file for writing: {$tempFile}\n");
+    exit(1);
+}
+
+echo "Downloading MaxMind GeoLite2-City.mmdb from configured HTTPS endpoint...\n";
+$ch = curl_init($downloadUrl);
+$curlOptions = $pinnedOptions + [
+    CURLOPT_FILE           => $fp,
+    CURLOPT_TIMEOUT        => 300,
+    CURLOPT_CONNECTTIMEOUT => 15,
+    CURLOPT_USERAGENT      => 'Ammonly-GeoIP-Updater/1.0',
+];
+$curlOptions[CURLOPT_FOLLOWLOCATION] = false;
+$curlOptions[CURLOPT_PROTOCOLS] = CURLPROTO_HTTPS;
+$curlOptions[CURLOPT_SSL_VERIFYPEER] = true;
+$curlOptions[CURLOPT_SSL_VERIFYHOST] = 2;
+curl_setopt_array($ch, $curlOptions);
+
+$success = curl_exec($ch);
+$httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+unset($ch);
+fclose($fp);
+
+$verifyMmdbTrailer = static function (string $filePath): bool {
+    $size = is_file($filePath) ? (int) filesize($filePath) : 0;
+    if ($size < 64) {
+        return false;
+    }
+    $readLen = min($size, 131072);
+    $tail = (string) file_get_contents($filePath, false, null, $size - $readLen, $readLen);
+
+    return str_contains($tail, "\xab\xcd\xefMaxMind.com");
+};
+
+$shaValid = ($expectedSha256 === '' && $allowUnverified)
+    || ($expectedSha256 !== '' && is_file($tempFile)
+        && hash_equals(strtolower($expectedSha256), (string) hash_file('sha256', $tempFile)));
+
+if (!$success || $httpCode !== 200 || !$verifyMmdbTrailer($tempFile) || !$shaValid) {
+    if (is_file($tempFile)) {
+        unlink($tempFile);
+    }
+    fwrite(
+        STDERR,
+        "Error: Download failed (HTTP {$httpCode}), invalid MaxMind .mmdb trailer, or SHA-256 mismatch.\n"
+    );
+    exit(1);
+}
+
+if (!rename($tempFile, $targetFile)) {
+    if (is_file($tempFile)) {
+        unlink($tempFile);
+    }
+    fwrite(STDERR, "Error: Unable to move verified GeoIP database into place: {$targetFile}\n");
+    exit(1);
+}
+$finalSize = round(filesize($targetFile) / (1024 * 1024), 2);
+echo "Successfully downloaded and verified GeoLite2-City.mmdb ({$finalSize} MB) at: {$targetFile}\n";

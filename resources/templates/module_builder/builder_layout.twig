@@ -1,0 +1,214 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/module_builder/builder_layout.twig
+  @description Interactive Multi-Step Module & Field Builder Wizard.
+  @var string mode             'create' or 'edit'
+  @var int|null module_id      Module primary key if editing
+  @var array metadata          UiTypes, picklists, modules metadata dictionary
+  @var array|null existing_schema Pre-loaded schema in edit mode
+#}
+{% extends 'layouts/admin_main.twig' %}
+
+{% block styles %}
+    <link rel="stylesheet" href="{{ asset('/assets/engine/module-builder/module-builder-stepper.css') }}">
+    <link rel="stylesheet" href="{{ asset('/assets/engine/module-builder/module-builder-tiles.css') }}">
+    <link rel="stylesheet" href="{{ asset('/assets/engine/module-builder/module-builder.css') }}">
+{% endblock %}
+
+{% block workspace_breadcrumbs %}{% endblock %}
+
+{% block content %}
+{% set current_base = base_path|default('') %}
+<main class="container-fluid px-3 px-lg-4 py-3" id="module-builder-app">
+    {# Builder header #}
+    <header class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4 border-bottom pb-3">
+        <div>
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-1 small">
+                    <li class="breadcrumb-item">
+                        <a href="{{ current_base }}/system/modules" class="text-decoration-none">
+                            <i class="bi bi-boxes me-1" aria-hidden="true"></i> {{ 'Modules'|trans }}
+                        </a>
+                    </li>
+                    <li class="breadcrumb-item active" aria-current="page">
+                        {% if mode == 'edit' %}
+                            {{ 'Edit module'|trans }}
+                        {% else %}
+                            {{ 'Module Builder'|trans }}
+                        {% endif %}
+                    </li>
+                </ol>
+            </nav>
+            <h1 class="h3 m-0 d-flex align-items-center gap-2">
+                <i class="bi bi-magic text-primary" aria-hidden="true"></i>
+                <span id="page-title-text">
+                    {% if mode == 'edit' %}
+                        {{ 'Edit module in builder'|trans }}
+                    {% else %}
+                        {{ 'New modules and fields builder'|trans }}
+                    {% endif %}
+                </span>
+                {% set badgeClass = mode == 'edit'
+                    ? 'bg-warning-subtle text-warning-emphasis'
+                    : 'bg-primary-subtle text-primary-emphasis' %}
+                <span class="badge {{ badgeClass }} fs-6">
+                    {{ mode == 'edit' ? ('Edit mode'|trans) : ('New module'|trans) }}
+                </span>
+            </h1>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+            {% if mode != 'edit' %}
+            <div class="btn-group btn-group-sm" role="group" aria-label="{{ 'Builder mode selection'|trans }}">
+                <button type="button" class="btn btn-outline-primary active" id="btn-mode-advanced">
+                    <i class="bi bi-diagram-3 me-1" aria-hidden="true"></i> {{ 'Advanced Mode'|trans }}
+                </button>
+                <button type="button" class="btn btn-outline-primary" id="btn-mode-express">
+                    <i class="bi bi-lightning-charge-fill me-1 text-warning" aria-hidden="true"></i>
+                    {{ 'Express Mode'|trans }}
+                </button>
+            </div>
+            {% endif %}
+            <a href="{{ current_base }}/system/modules" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-x-lg me-1" aria-hidden="true"></i> {{ 'Cancel and go back'|trans }}
+            </a>
+        </div>
+    </header>
+
+    {# Navigation stepper (Step progress bar) #}
+    <nav class="card border-secondary-subtle shadow-sm mb-4" aria-label="{{ 'Wizard steps'|trans }}">
+        <div class="card-body p-2">
+            <ol class="builder-stepper list-unstyled m-0 d-flex justify-content-between">
+                <li class="stepper-item active" data-step-target="1">
+                    <button type="button" class="btn btn-sm btn-link text-decoration-none stepper-btn" data-step="1">
+                        <span class="stepper-badge">1</span>
+                        <span class="stepper-label d-none d-md-inline">{{ 'Module'|trans }}</span>
+                    </button>
+                </li>
+                <li class="stepper-divider" aria-hidden="true"></li>
+                <li class="stepper-item" data-step-target="2">
+                    <button type="button" class="btn btn-sm btn-link text-decoration-none stepper-btn" data-step="2">
+                        <span class="stepper-badge">2</span>
+                        <span class="stepper-label d-none d-md-inline">{{ 'Sections'|trans }}</span>
+                    </button>
+                </li>
+                <li class="stepper-divider" aria-hidden="true"></li>
+                <li class="stepper-item" data-step-target="3">
+                    <button type="button" class="btn btn-sm btn-link text-decoration-none stepper-btn" data-step="3">
+                        <span class="stepper-badge">3</span>
+                        <span class="stepper-label d-none d-md-inline">{{ 'Fields & UiTypes'|trans }}</span>
+                    </button>
+                </li>
+                <li class="stepper-divider" aria-hidden="true"></li>
+                <li class="stepper-item" data-step-target="4">
+                    <button type="button" class="btn btn-sm btn-link text-decoration-none stepper-btn" data-step="4">
+                        <span class="stepper-badge">4</span>
+                        <span class="stepper-label d-none d-md-inline">{{ 'Filters & List'|trans }}</span>
+                    </button>
+                </li>
+                <li class="stepper-divider" aria-hidden="true"></li>
+                <li class="stepper-item" data-step-target="5">
+                    <button type="button" class="btn btn-sm btn-link text-decoration-none stepper-btn" data-step="5">
+                        <span class="stepper-badge">5</span>
+                        <span class="stepper-label d-none d-md-inline">{{ 'Relations'|trans }}</span>
+                    </button>
+                </li>
+                <li class="stepper-divider" aria-hidden="true"></li>
+                <li class="stepper-item" data-step-target="6">
+                    <button type="button" class="btn btn-sm btn-link text-decoration-none stepper-btn" data-step="6">
+                        <span class="stepper-badge">6</span>
+                        <span class="stepper-label d-none d-md-inline">{{ 'Summary'|trans }}</span>
+                    </button>
+                </li>
+            </ol>
+        </div>
+    </nav>
+
+    {# Form errors alert #}
+    <div class="alert alert-danger d-none mb-4" id="builder-error-alert" role="alert">
+        <i class="bi bi-exclamation-triangle-fill me-2" aria-hidden="true"></i>
+        <span id="builder-error-text">{{ 'An error occurred during validation.'|trans }}</span>
+    </div>
+
+    {# Builder steps container #}
+    <div class="builder-steps-container">
+        {% include 'module_builder/step_basic.twig' %}
+        {% include 'module_builder/step_sections.twig' %}
+        {% include 'module_builder/step_fields.twig' %}
+        {% include 'module_builder/step_filters.twig' %}
+        {% include 'module_builder/step_relations.twig' %}
+        {% include 'module_builder/step_summary.twig' %}
+    </div>
+
+    {# Sticky bottom navigation bar #}
+    <footer class="builder-footer card border-secondary-subtle shadow-lg p-3 mt-4">
+        <div class="d-flex justify-content-between align-items-center">
+            <button type="button" class="btn btn-outline-secondary" id="btn-prev-step" disabled>
+                <i class="bi bi-arrow-left me-1" aria-hidden="true"></i> {{ 'Previous step'|trans }}
+            </button>
+
+            <span class="text-secondary small fw-semibold" id="stepper-step-indicator">
+                {{ 'Step 1 of 6'|trans }}
+            </span>
+
+            <div class="d-flex gap-2">
+                <button type="button" class="btn btn-primary" id="btn-next-step">
+                    {{ 'Next step'|trans }} <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
+                </button>
+
+                <button type="button" class="btn btn-success d-none" id="btn-save-module">
+                    <span class="spinner-border spinner-border-sm d-none me-1"
+                          id="save-spinner" role="status" aria-hidden="true"></span>
+                    <i class="bi bi-check-circle-fill me-1" id="save-icon" aria-hidden="true"></i>
+                    <span id="save-btn-text">
+                        {{ mode == 'edit' ? ('Save module changes'|trans) : ('Confirm and create module'|trans) }}
+                    </span>
+                </button>
+            </div>
+        </div>
+    </footer>
+
+    {# Hidden configuration data container for JavaScript #}
+    <div id="module-builder-config"
+         class="d-none"
+         data-mode="{{ mode }}"
+         data-module-id="{{ module_id|default('') }}"
+         data-schema="{{ existing_schema ? existing_schema|json_encode(15)|e('html_attr') : '' }}"
+         data-metadata="{{ metadata|json_encode(15)|e('html_attr') }}">
+    </div>
+
+    {# Icon picker modal #}
+    {% include 'module_builder/icon_picker_modal.twig' %}
+
+    {# Smart Paste modal #}
+    {% include 'module_builder/smart_paste_modal.twig' %}
+
+    {# Module creation progress bar modal #}
+    {% include 'module_builder/progress_modal.twig' %}
+</main>
+{% endblock %}
+
+{% block scripts %}
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/icons-catalog.js') }}"></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/engine/module-builder/module-builder-state.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/engine/module-builder/module-builder-nav.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/engine/module-builder/module-builder-basic.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/engine/module-builder/module-builder-clone.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/engine/module-builder/module-builder-sections.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/engine/module-builder/module-builder-fields.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/engine/module-builder/module-builder-relations.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/engine/module-builder/module-builder-preview.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/engine/module-builder/module-builder-executor.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/engine/module-builder/module-builder.js') }}" defer></script>
+{% endblock %}

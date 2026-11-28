@@ -1,0 +1,208 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/*
+ * Ammonly Tier 4 Storefront — Fleet Catalog Filters, B2B Wholesale Matrix, Search & Pagination.
+ * Supports Deep-Space Dark (shop-body-dark) and Orbital Daylight (shop-body-light).
+ */
+
+.shop-catalog-sidebar {
+    position: sticky;
+    top: 92px;
+    border-radius: 18px;
+    background: var(--shop-bg-surface);
+    border: 1px solid var(--shop-border);
+    box-shadow: var(--shop-card-shadow);
+    padding: 1.25rem;
+}
+
+.shop-filter-heading {
+    font-size: 0.74rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--shop-text-muted);
+    margin-bottom: 0.65rem;
+}
+
+.shop-filter-cat-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.45rem 0.7rem;
+    border-radius: 10px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--shop-text-secondary);
+    text-decoration: none;
+    border: 1px solid transparent;
+    transition: all var(--shop-transition-fast);
+}
+
+.shop-filter-cat-link:hover {
+    color: var(--shop-text-primary);
+    background: var(--shop-bg-inset);
+}
+
+.shop-filter-cat-link.is-active {
+    color: var(--shop-accent-azure);
+    background: color-mix(in oklch, var(--shop-accent-azure) 12%, transparent);
+    border-color: color-mix(in oklch, var(--shop-accent-azure) 30%, transparent);
+}
+
+.shop-catalog-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem;
+    padding: 0.85rem 1.15rem;
+    border-radius: 16px;
+    background: var(--shop-bg-surface);
+    border: 1px solid var(--shop-border);
+    box-shadow: var(--shop-card-shadow);
+}
+
+.shop-view-switcher,
+.shop-view-toggle-group {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: var(--shop-radius-pill, 9999px);
+    background: var(--shop-bg-inset);
+    border: 1px solid var(--shop-border-strong);
+}
+
+.shop-view-btn,
+.shop-view-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.38rem;
+    padding: 0.32rem 0.78rem;
+    border-radius: var(--shop-radius-pill, 9999px);
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--shop-text-secondary);
+    text-decoration: none;
+    transition: all var(--shop-transition-fast);
+}
+
+.shop-view-btn:hover,
+.shop-view-toggle-btn:hover { color: var(--shop-text-primary); }
+
+.shop-view-btn.is-active,
+.shop-view-toggle-btn.active,
+.shop-view-toggle-btn.is-active {
+    background: var(--shop-accent-azure);
+    color: var(--shop-text-inverse, #ffffff);
+}
+
+/* Active Filter Pills */
+.shop-active-filter-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.25rem 0.7rem;
+    border-radius: 9999px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    background: color-mix(in oklch, var(--shop-accent-azure) 12%, transparent);
+    border: 1px solid color-mix(in oklch, var(--shop-accent-azure) 30%, transparent);
+    color: var(--shop-accent-azure);
+    text-decoration: none;
+}
+
+.shop-active-filter-chip:hover {
+    background: color-mix(in oklch, var(--shop-accent-rose) 14%, transparent);
+    border-color: color-mix(in oklch, var(--shop-accent-rose) 35%, transparent);
+    color: var(--shop-accent-rose);
+}
+
+/* B2B Wholesale Order Matrix Table */
+.shop-b2b-matrix-card {
+    border-radius: 18px;
+    background: var(--shop-bg-surface);
+    border: 1px solid var(--shop-border);
+    box-shadow: var(--shop-card-shadow);
+    overflow: hidden;
+}
+
+.shop-b2b-matrix-table th {
+    font-size: 0.72rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 0.85rem 1rem;
+}
+
+.shop-b2b-matrix-table td {
+    padding: 0.85rem 1rem;
+    vertical-align: middle;
+}
+
+.shop-b2b-thumb {
+    width: 44px;
+    height: 44px;
+    object-fit: contain;
+    padding: 2px;
+    border-radius: var(--shop-radius-sm);
+    border: 1px solid var(--shop-border);
+    background: var(--shop-bg-muted);
+}
+
+.shop-b2b-qty-input {
+    width: 74px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Smart Search Filter Tabs & Cards */
+.shop-search-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.42rem 0.95rem;
+    border-radius: 9999px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    background: var(--shop-bg-inset);
+    border: 1px solid var(--shop-border-strong);
+    color: var(--shop-text-secondary);
+    text-decoration: none;
+    transition: all var(--shop-transition-fast);
+}
+
+.shop-search-tab:hover,
+.shop-search-tab.is-active {
+    border-color: var(--shop-accent-azure);
+    color: var(--shop-accent-azure);
+    background: color-mix(in oklch, var(--shop-accent-azure) 12%, transparent);
+}
+
+/* Pagination */
+.shop-pagination .page-link {
+    background-color: var(--shop-bg-surface);
+    border: 1px solid var(--shop-border-strong);
+    color: var(--shop-text-primary);
+    border-radius: 10px;
+    margin-inline: 2px;
+    font-weight: 700;
+    font-size: 0.84rem;
+    min-width: 38px;
+    text-align: center;
+}
+
+.shop-pagination .page-link:hover {
+    border-color: var(--shop-accent-azure);
+    color: var(--shop-accent-azure);
+}
+
+.shop-pagination .page-item.active .page-link {
+    background: var(--shop-accent-azure);
+    border-color: var(--shop-accent-azure);
+    color: var(--shop-text-inverse, #ffffff);
+}
+
+.shop-pagination .page-item.disabled .page-link {
+    opacity: 0.45;
+    pointer-events: none;
+}

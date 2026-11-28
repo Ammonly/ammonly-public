@@ -1,0 +1,99 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\Sharing\Domain\Model;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+/**
+ * Immutable domain value object representing per-tier, per-module ownership field toggles
+ * (`owner`, `co_owners`, `shared_with`) managed in `/system/sharing` (#245).
+ *
+ * @package App\Core\Sharing\Domain\Model
+ */
+final readonly class SharingFieldPolicy
+{
+    public const array GOVERNED_FIELDS = ['owner', 'co_owners', 'shared_with'];
+
+    public function __construct(
+        public int $tierId,
+        public int $moduleId,
+        public string $moduleName,
+        public bool $enableOwner = true,
+        public bool $enableCoOwners = true,
+        public bool $enableSharedWith = true,
+    ) {
+    }
+
+    public static function defaultForTier(int $tierId, string $moduleName, int $moduleId = 0): self
+    {
+        return match ($tierId) {
+            1       => new self($tierId, $moduleId, $moduleName, true, true, false),
+            2, 4    => new self($tierId, $moduleId, $moduleName, true, false, true),
+            default => new self($tierId, $moduleId, $moduleName, true, true, true),
+        };
+    }
+
+    public static function allEnabled(int $tierId, string $moduleName, int $moduleId = 0): self
+    {
+        return new self($tierId, $moduleId, $moduleName, true, true, true);
+    }
+
+    public static function isGovernedField(string $fieldKey): bool
+    {
+        return in_array($fieldKey, self::GOVERNED_FIELDS, true);
+    }
+
+    public function isFieldEnabled(string $fieldKey): bool
+    {
+        return match ($fieldKey) {
+            'owner', 'owner_id' => $this->enableOwner,
+            'co_owners'         => $this->enableCoOwners,
+            'shared_with'       => $this->enableSharedWith,
+            default             => true,
+        };
+    }
+
+    public function hasAnyEnabled(): bool
+    {
+        return $this->enableOwner || $this->enableCoOwners || $this->enableSharedWith;
+    }
+
+    #[\NoDiscard]
+    public function withFieldToggled(string $fieldKey, bool $enabled): self
+    {
+        return new self(
+            tierId:           $this->tierId,
+            moduleId:         $this->moduleId,
+            moduleName:       $this->moduleName,
+            enableOwner:      $fieldKey === 'owner' ? $enabled : $this->enableOwner,
+            enableCoOwners:   $fieldKey === 'co_owners' ? $enabled : $this->enableCoOwners,
+            enableSharedWith: $fieldKey === 'shared_with' ? $enabled : $this->enableSharedWith,
+        );
+    }
+
+    /**
+     * @return array{
+     *     tier_id: int,
+     *     module_id: int,
+     *     module_name: string,
+     *     enable_owner: bool,
+     *     enable_co_owners: bool,
+     *     enable_shared_with: bool
+     * }
+     */
+    public function toArray(): array
+    {
+        return [
+            'tier_id'            => $this->tierId,
+            'module_id'          => $this->moduleId,
+            'module_name'        => $this->moduleName,
+            'enable_owner'       => $this->enableOwner,
+            'enable_co_owners'   => $this->enableCoOwners,
+            'enable_shared_with' => $this->enableSharedWith,
+        ];
+    }
+}

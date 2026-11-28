@@ -1,0 +1,158 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/messages_list_pagination.twig
+  @description Pagination controls and record range display for webmail message list.
+#}
+{% if total > 0 %}
+    {% set perPage = 25 %}
+    {% set totalPages = ((total + perPage - 1) // perPage)|default(1) %}
+    {% set startRecord = ((page - 1) * perPage) + 1 %}
+    {% set endRecord = (page * perPage < total) ? (page * perPage) : total %}
+    {% set windowSize = 5 %}
+    {% set startPage = max(1, page - 2) %}
+    {% set endPage = min(totalPages, startPage + windowSize - 1) %}
+    {% set startPage = max(1, endPage - windowSize + 1) %}
+    {% set crit = criteria ?? null %}
+    {% set sortField = crit ? crit.sortField : 'date' %}
+    {% set sortDir = crit ? crit.sortDirection : 'desc' %}
+    {% set listMode = crit ? crit.listMode : 'list' %}
+    {% set advParams = '' %}
+    {% if crit %}
+        {% set advParams = (crit.from ? '&from=' ~ crit.from|e('url') : '')
+            ~ (crit.to ? '&to=' ~ crit.to|e('url') : '')
+            ~ (crit.cc ? '&cc=' ~ crit.cc|e('url') : '')
+            ~ (crit.subject ? '&subject=' ~ crit.subject|e('url') : '')
+            ~ (crit.body ? '&body=' ~ crit.body|e('url') : '')
+            ~ (crit.sinceDate ? '&date_from=' ~ crit.sinceDate|e('url') : '')
+            ~ (crit.beforeDate ? '&date_to=' ~ crit.beforeDate|e('url') : '')
+            ~ (crit.minSizeKb ? '&min_size=' ~ crit.minSizeKb : '')
+            ~ (crit.maxSizeKb ? '&max_size=' ~ crit.maxSizeKb : '')
+            ~ (crit.isAnsweredOnly ? '&answered=1' : '') %}
+    {% endif %}
+    {% set pageQuery = '&filter=' ~ filter
+        ~ (search ? ('&q=' ~ search|e('url')) : '')
+        ~ '&sort_field=' ~ sortField|e('url')
+        ~ '&sort_dir=' ~ sortDir|e('url')
+        ~ '&list_mode=' ~ listMode|e('url')
+        ~ advParams %}
+
+    <div class="webmail-list-footer p-2 border-top bg-body-tertiary d-flex
+                align-items-center justify-content-between flex-wrap gap-1 small">
+        <span class="text-secondary extra-small font-monospace"
+              id="webmail-records-info">
+            {{ startRecord }}–{{ endRecord }} / {{ total }}
+        </span>
+        <nav aria-label="{{ 'Message pages navigation'|trans }}">
+            <ul class="pagination pagination-sm m-0" id="webmail-pagination-list">
+                {# First page #}
+                <li class="page-item {% if page <= 1 %}disabled{% endif %}">
+                    {% if page > 1 %}
+                        <button type="button"
+                                class="page-link"
+                                title="{{ 'First page'|trans }}"
+                                aria-label="{{ 'First page'|trans }}"
+                                hx-get="{{ baseUrl }}&page=1{{ pageQuery }}"
+                                hx-target="#webmail-messages-container">
+                            <i class="bi bi-chevron-double-left" aria-hidden="true"></i>
+                        </button>
+                    {% else %}
+                        <button type="button"
+                                class="page-link"
+                                title="{{ 'First page'|trans }}"
+                                aria-label="{{ 'First page'|trans }}"
+                                disabled>
+                            <i class="bi bi-chevron-double-left" aria-hidden="true"></i>
+                        </button>
+                    {% endif %}
+                </li>
+                {# Previous page #}
+                <li class="page-item {% if page <= 1 %}disabled{% endif %}">
+                    {% if page > 1 %}
+                        <button type="button"
+                                class="page-link"
+                                title="{{ 'Previous page'|trans }}"
+                                aria-label="{{ 'Previous page'|trans }}"
+                                hx-get="{{ baseUrl }}&page={{ page - 1 }}{{ pageQuery }}"
+                                hx-target="#webmail-messages-container">
+                            <i class="bi bi-chevron-left" aria-hidden="true"></i>
+                        </button>
+                    {% else %}
+                        <button type="button"
+                                class="page-link"
+                                title="{{ 'Previous page'|trans }}"
+                                aria-label="{{ 'Previous page'|trans }}"
+                                disabled>
+                            <i class="bi bi-chevron-left" aria-hidden="true"></i>
+                        </button>
+                    {% endif %}
+                </li>
+                {# Page numbers #}
+                {% for p in startPage..endPage %}
+                    <li class="page-item {{ p == page ? 'active' : '' }}">
+                        {% if p != page %}
+                            <button type="button"
+                                    class="page-link"
+                                    title="{{ 'Page'|trans }} {{ p }}"
+                                    aria-label="{{ 'Page'|trans }} {{ p }}"
+                                    hx-get="{{ baseUrl }}&page={{ p }}{{ pageQuery }}"
+                                    hx-target="#webmail-messages-container">
+                                {{ p }}
+                            </button>
+                        {% else %}
+                            <button type="button"
+                                    class="page-link"
+                                    title="{{ 'Page'|trans }} {{ p }}"
+                                    aria-label="{{ 'Page'|trans }} {{ p }}"
+                                    disabled>
+                                {{ p }}
+                            </button>
+                        {% endif %}
+                    </li>
+                {% endfor %}
+                {# Next page #}
+                <li class="page-item {% if page >= totalPages %}disabled{% endif %}">
+                    {% if page < totalPages %}
+                        <button type="button"
+                                class="page-link"
+                                title="{{ 'Next page'|trans }}"
+                                aria-label="{{ 'Next page'|trans }}"
+                                hx-get="{{ baseUrl }}&page={{ page + 1 }}{{ pageQuery }}"
+                                hx-target="#webmail-messages-container">
+                            <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                        </button>
+                    {% else %}
+                        <button type="button"
+                                class="page-link"
+                                title="{{ 'Next page'|trans }}"
+                                aria-label="{{ 'Next page'|trans }}"
+                                disabled>
+                            <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                        </button>
+                    {% endif %}
+                </li>
+                {# Last page #}
+                <li class="page-item {% if page >= totalPages %}disabled{% endif %}">
+                    {% if page < totalPages %}
+                        <button type="button"
+                                class="page-link"
+                                title="{{ 'Last page'|trans }}"
+                                aria-label="{{ 'Last page'|trans }}"
+                                hx-get="{{ baseUrl }}&page={{ totalPages }}{{ pageQuery }}"
+                                hx-target="#webmail-messages-container">
+                            <i class="bi bi-chevron-double-right" aria-hidden="true"></i>
+                        </button>
+                    {% else %}
+                        <button type="button"
+                                class="page-link"
+                                title="{{ 'Last page'|trans }}"
+                                aria-label="{{ 'Last page'|trans }}"
+                                disabled>
+                            <i class="bi bi-chevron-double-right" aria-hidden="true"></i>
+                        </button>
+                    {% endif %}
+                </li>
+            </ul>
+        </nav>
+    </div>
+{% endif %}

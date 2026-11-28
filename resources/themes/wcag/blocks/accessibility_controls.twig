@@ -1,0 +1,49 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/wcag/blocks/accessibility_controls.twig
+  @description WCAG 2.2 AAA override for `AccessibilityControlsPluginBlock` (A-/A/A+ & Contrast).
+#}
+{% if is_shop or variant == 'shop_pills' %}
+<div class="d-inline-flex align-items-center gap-1 ammonly-plugin-a11y-controls ammonly-plugin-a11y-shop">
+    <button type="button"
+            class="shop-action-pill shop-theme-toggle"
+            id="btn-shop-theme-toggle"
+            data-shop-theme-toggle="1"
+            aria-pressed="{{ is_dark ? 'true' : 'false' }}"
+            title="{{ mode_label|e('html_attr') }}"
+            aria-label="{{ mode_label|e('html_attr') }}">
+        <i class="bi {{ is_dark ? 'bi-sun-fill' : 'bi-moon-stars-fill' }}" aria-hidden="true"></i>
+    </button>
+</div>
+{% else %}
+<div class="d-inline-flex align-items-center gap-2 ammonly-plugin-a11y-controls">
+    <div class="btn-group" role="group" aria-label="{{ scale_label|e('html_attr') }}">
+        <button type="button"
+                class="btn wcag-a11y-btn{{ cur_font == 'small' ? ' is-active' : '' }}"
+                id="wcag-font-dec"
+                title="{{ dec_label|e('html_attr') }}"
+                aria-label="{{ dec_label|e('html_attr') }}">A-</button>
+        <button type="button"
+                class="btn wcag-a11y-btn{{ cur_font == 'normal' ? ' is-active' : '' }}"
+                id="wcag-font-reset"
+                title="{{ reset_label|e('html_attr') }}"
+                aria-current="{{ cur_font == 'normal' ? 'true' : 'false' }}"
+                aria-label="{{ reset_label|e('html_attr') }}">A</button>
+        <button type="button"
+                class="btn wcag-a11y-btn{{ cur_font == 'large' ? ' is-active' : '' }}"
+                id="wcag-font-inc"
+                title="{{ inc_label|e('html_attr') }}"
+                aria-label="{{ inc_label|e('html_attr') }}">A+</button>
+    </div>
+    <button type="button"
+            class="btn wcag-a11y-btn d-inline-flex align-items-center gap-1"
+            id="wcag-contrast-toggle"
+            title="{{ mode_label|e('html_attr') }}"
+            aria-pressed="{{ is_dark ? 'true' : 'false' }}"
+            aria-label="{{ mode_label|e('html_attr') }}">
+        <i class="bi bi-circle-half" aria-hidden="true"></i>
+        <span class="d-none d-md-inline">{{ mode_label }}</span>
+    </button>
+</div>
+{% endif %}

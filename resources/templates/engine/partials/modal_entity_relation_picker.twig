@@ -1,0 +1,102 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/modal_entity_relation_picker.twig
+  @description Searchable modal table to pick 1:M related entities with cycle conflict prevention.
+#}
+<div class="modal fade"
+     id="modal-entity-relation-picker"
+     tabindex="-1"
+     aria-labelledby="modal-entity-relation-picker-title"
+     aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header border-bottom bg-body-tertiary py-3 px-4">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-diagram-3 text-primary fs-3" aria-hidden="true"></i>
+                    <div>
+                        <h5 class="modal-title fw-semibold m-0" id="modal-entity-relation-picker-title">
+                            {{ 'select_record'|trans('app')|default('Select record') }}
+                        </h5>
+                        <small class="text-secondary" id="modal-entity-relation-picker-subtitle">
+                            {{ 'related_module'|trans('app')|default('Linked module') }}
+                        </small>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-0">
+                {# Search bar in modal #}
+                <div class="p-3 border-bottom bg-body-tertiary">
+                    <div class="input-icon position-relative w-100">
+                        <span class="input-icon-addon ps-3 pe-2 text-secondary d-flex align-items-center">
+                            <i class="bi bi-search fs-5" aria-hidden="true"></i>
+                        </span>
+                        <label for="modal-entity-relation-search-input" class="visually-hidden">
+                            {{ 'search_records_placeholder'|trans('app')|default('Search record') }}
+                        </label>
+                        <input type="text"
+                               class="form-control ps-5 pe-5 py-2"
+                               id="modal-entity-relation-search-input"
+                               aria-label="{{ 'search_records_placeholder'|trans('app')|default('Search record') }}"
+                               placeholder="{{ 'search_records_placeholder'|trans('app')
+                                   |default('Search record (enter phrase)...') }}"
+                               autocomplete="off">
+                        <button type="button"
+                                class="btn btn-sm btn-icon btn-ghost-secondary position-absolute
+                                       end-0 top-50 translate-middle-y me-2 d-none"
+                                id="modal-entity-relation-search-clear"
+                                title="{{ 'clear'|trans('action')|default('Clear') }}"
+                                aria-label="{{ 'clear'|trans('action')|default('Clear') }}">
+                            <i class="bi bi-x-lg" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                </div>
+                {# Table container #}
+                <div class="table-responsive m-0 engine-max-h-420 engine-min-h-220">
+                    <div class="d-flex justify-content-center align-items-center py-5"
+                         id="modal-entity-relation-loader">
+                        <output class="spinner-border text-primary">
+                            <span class="visually-hidden">
+                                {{ 'loading'|trans('action')|default('Loading...') }}
+                            </span>
+                        </output>
+                    </div>
+                    <table class="table table-hover table-vcenter card-table m-0 d-none"
+                           id="modal-entity-relation-table">
+                        <thead class="sticky-top bg-body-tertiary border-bottom">
+                            <tr>
+                                <th class="engine-col-w-80">ID</th>
+                                <th>{{ 'name'|trans('field')|default('Name / Title') }}</th>
+                                <th>{{ 'additional_info'|trans('field')|default('Dodatkowe information') }}</th>
+                                <th class="text-center engine-col-w-60">
+                                    {{ 'action'|trans('general')|default('Akcja') }}
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody id="modal-entity-relation-tbody">
+                            {# Loaded dynamically via JS #}
+                        </tbody>
+                    </table>
+                    <div class="p-5 text-center text-secondary d-none" id="modal-entity-relation-empty">
+                        <i class="bi bi-inbox fs-2 d-block mb-2 text-body-secondary" aria-hidden="true"></i>
+                        <span>
+                            {{ 'no_matching_records'|trans('app')
+                                |default('No records meeting kryteria wyboru.') }}
+                        </span>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-top py-2.5 px-4 bg-body-tertiary
+                        d-flex justify-content-between align-items-center">
+                <small class="text-body-secondary">
+                    {{ 'pick_record_hint'|trans('app')
+                        |default('Click row or button „Select”, aby link record.') }}
+                </small>
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">
+                    {{ 'back'|trans('app')|default('Return') }}
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

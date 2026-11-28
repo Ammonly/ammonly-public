@@ -1,0 +1,125 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file engine-widget-effects.css
+ * @description Configurable widget entrance animations and per-page select sizing.
+ * @module EngineStyles/WidgetEffects
+ */
+
+/* Per-page select width fix to prevent arrow overlap */
+.trans-panel__per-page-select {
+    min-width: 148px;
+    width: 148px;
+}
+
+/* Widget Entrance Animation States */
+.grid-stack-item[data-entrance-effect="none"] > .grid-stack-item-content,
+.dashboard-widget[data-entrance-effect="none"],
+.engine-record-widget-item[data-entrance-effect="none"] > .grid-stack-item-content {
+    animation: none;
+}
+
+.grid-stack-item[data-entrance-effect="fade-in"] > .grid-stack-item-content,
+.dashboard-widget[data-entrance-effect="fade-in"],
+.engine-record-widget-item[data-entrance-effect="fade-in"] > .grid-stack-item-content {
+    animation: widgetEntranceFadeIn 0.2s ease-out forwards;
+}
+
+.grid-stack-item[data-entrance-effect="scale-up"] > .grid-stack-item-content,
+.dashboard-widget[data-entrance-effect="scale-up"],
+.engine-record-widget-item[data-entrance-effect="scale-up"] > .grid-stack-item-content {
+    animation: widgetEntranceScaleUp 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.grid-stack-item[data-entrance-effect="slide-down"] > .grid-stack-item-content,
+.dashboard-widget[data-entrance-effect="slide-down"],
+.engine-record-widget-item[data-entrance-effect="slide-down"] > .grid-stack-item-content {
+    animation: widgetEntranceSlideDown 0.2s ease-out forwards;
+}
+
+.grid-stack-item[data-entrance-effect="slide-up"] > .grid-stack-item-content,
+.dashboard-widget[data-entrance-effect="slide-up"],
+.engine-record-widget-item[data-entrance-effect="slide-up"] > .grid-stack-item-content {
+    animation: widgetEntranceSlideUp 0.2s ease-out forwards;
+}
+
+.grid-stack-item[data-entrance-effect="blur-in"] > .grid-stack-item-content,
+.dashboard-widget[data-entrance-effect="blur-in"],
+.engine-record-widget-item[data-entrance-effect="blur-in"] > .grid-stack-item-content {
+    animation: widgetEntranceBlurIn 0.24s ease-out forwards;
+}
+
+/* Keyframes Definitions */
+@keyframes widgetEntranceFadeIn {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes widgetEntranceScaleUp {
+    from {
+        opacity: 0;
+        transform: scale(0.975);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+@keyframes widgetEntranceSlideDown {
+    from {
+        opacity: 0;
+        transform: translateY(-10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes widgetEntranceSlideUp {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes widgetEntranceBlurIn {
+    from {
+        opacity: 0;
+        filter: blur(6px);
+    }
+    to {
+        opacity: 1;
+        filter: blur(0);
+    }
+}
+
+/* Effect Selector Dropdown Menu Styles */
+.widget-effect-option.is-active {
+    font-weight: 600;
+    color: var(--tblr-primary, #0054a6);
+}
+
+.widget-effect-option.is-active::after {
+    content: "✓";
+    margin-left: auto;
+    font-weight: bold;
+}
+
+/* Respect Accessibility Reduced Motion Preferences */
+@media (prefers-reduced-motion: reduce) {
+    .grid-stack-item[data-entrance-effect] > .grid-stack-item-content,
+    .dashboard-widget[data-entrance-effect],
+    .engine-record-widget-item[data-entrance-effect] > .grid-stack-item-content {
+        animation: none;
+    }
+}

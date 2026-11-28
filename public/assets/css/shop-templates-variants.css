@@ -1,0 +1,342 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/*
+ * Ammonly Tier 4 Storefront — Package Typography Overrides, Editorial/Bento Hero & Card Variants.
+ *   1. Self-hosted WOFF2 Font Pairing Tokens (`data-shop-font="serif|display|sans|mono"`)
+ *   2. Atelier Editorial 50/50 Split Hero & Gallery Card
+ *   3. Pulse Bento Multi-Tile Hero, Price Dock & Bento Island Footer
+ *   4. HTMX Product Quick-View Modal & Reduced-Motion Guard
+ */
+
+:root[data-shop-font="serif"],
+body[data-shop-font="serif"] {
+    --shop-font-heading: 'Cormorant Garamond', Georgia, "Palatino Linotype", serif;
+    --shop-heading-weight: 600;
+    --shop-heading-tracking: -0.015em;
+}
+
+:root[data-shop-font="display"],
+body[data-shop-font="display"] {
+    --shop-font-body: 'Plus Jakarta Sans', 'Roboto', system-ui, -apple-system, sans-serif;
+    --shop-font-heading: 'Plus Jakarta Sans', 'Roboto', system-ui, sans-serif;
+    --shop-heading-tracking: -0.025em;
+}
+
+:root[data-shop-font="sans"],
+body[data-shop-font="sans"] {
+    --shop-font-body: 'Roboto', system-ui, -apple-system, "Segoe UI", sans-serif;
+    --shop-font-heading: 'Roboto', system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+:root[data-shop-font="mono"],
+body[data-shop-font="mono"] {
+    --shop-font-heading: var(--shop-font-mono);
+}
+
+/* ==========================================================================
+   1. ATELIER EDITORIAL — 50/50 SPLIT LOOKBOOK HERO & GALLERY CARD
+   ========================================================================== */
+.shop-hero-editorial {
+    padding: clamp(2rem, 4.5vw, 4rem) 0;
+    background: var(--hero-bg, var(--shop-bg-muted));
+    border-bottom: 1px solid var(--shop-border);
+}
+
+.shop-editorial-hero-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--shop-space-7);
+    align-items: center;
+}
+
+@media (min-width: 992px) {
+    .shop-editorial-hero-grid {
+        grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+        gap: var(--shop-space-9);
+    }
+}
+
+.shop-editorial-eyebrow {
+    display: inline-block;
+    font-size: var(--shop-fs-xs);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.16em;
+    color: var(--shop-color-primary);
+    padding-bottom: var(--shop-space-2);
+    margin-bottom: var(--shop-space-4);
+    border-bottom: 1px solid var(--shop-border-strong);
+}
+
+.shop-editorial-headline {
+    font-family: var(--shop-font-heading);
+    font-size: var(--shop-fs-3xl);
+    font-weight: var(--shop-heading-weight);
+    line-height: 1.08;
+    letter-spacing: var(--shop-heading-tracking);
+    color: var(--hero-text, var(--shop-text-primary));
+    margin-bottom: var(--shop-space-4);
+    overflow-wrap: break-word;
+    hyphens: auto;
+}
+
+.shop-editorial-accent {
+    color: var(--shop-color-primary);
+    font-style: italic;
+    font-weight: 600;
+}
+
+.shop-editorial-lead {
+    font-size: var(--shop-fs-md);
+    line-height: var(--shop-lh-base);
+    color: var(--hero-muted, var(--shop-text-secondary));
+    max-width: 36rem;
+    margin-bottom: var(--shop-space-6);
+}
+
+.shop-editorial-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--shop-space-3);
+    margin-bottom: var(--shop-space-6);
+}
+
+.shop-editorial-provenance {
+    display: flex;
+    align-items: center;
+    gap: var(--shop-space-3);
+    font-size: var(--shop-fs-xs);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--shop-text-muted);
+}
+
+.shop-editorial-rule {
+    width: 2.25rem;
+    height: 1px;
+    background: var(--shop-border-strong);
+    flex-shrink: 0;
+}
+
+.shop-editorial-frame {
+    display: block;
+    background: var(--hero-surface, var(--shop-bg-surface));
+    border: 1px solid var(--shop-border-strong);
+    padding: var(--shop-space-3);
+    transition: border-color var(--shop-dur-base) var(--shop-ease-out),
+        transform var(--shop-dur-base) var(--shop-ease-out);
+}
+
+.shop-editorial-frame:hover {
+    border-color: var(--shop-color-primary);
+    transform: translateY(-2px);
+}
+
+.shop-editorial-img-box {
+    aspect-ratio: 4 / 4.6;
+    overflow: hidden;
+    background: var(--shop-bg-muted);
+}
+
+.shop-editorial-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.shop-editorial-placard {
+    padding: var(--shop-space-3) var(--shop-space-1) var(--shop-space-1);
+    color: var(--shop-text-primary);
+}
+
+.shop-editorial-prod-title {
+    font-family: var(--shop-font-heading);
+    font-size: var(--shop-fs-lg);
+    font-weight: var(--shop-heading-weight);
+    color: var(--shop-text-primary);
+}
+
+.shop-atelier-card-tag {
+    background: var(--shop-bg-surface);
+    color: var(--shop-text-primary);
+    border: 1px solid var(--shop-border-strong);
+    padding: 0.2rem var(--shop-space-2);
+    font-size: var(--shop-fs-xs);
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+.shop-atelier-hover-bar {
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    background: var(--shop-bg-surface);
+    border-top: 1px solid var(--shop-border);
+    transition: opacity var(--shop-dur-base) var(--shop-ease-out),
+        transform var(--shop-dur-base) var(--shop-ease-out);
+}
+
+@media (pointer: coarse) {
+    .product-card--atelier .product-card-img-count {
+        bottom: 2.85rem;
+    }
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .product-card--atelier .shop-atelier-hover-bar {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+    .product-card--atelier:is(:hover, :focus-within) .shop-atelier-hover-bar {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.shop-atelier-footer-masthead h2 {
+    font-family: var(--shop-font-heading);
+    font-weight: var(--shop-heading-weight);
+}
+
+/* ==========================================================================
+   2. PULSE BENTO — MULTI-TILE HERO, PRICE DOCK & ISLAND FOOTER
+   ========================================================================== */
+.shop-hero-bento {
+    padding: var(--shop-space-3) 0 var(--shop-space-5);
+    background: transparent;
+    border: none;
+    box-shadow: none;
+}
+
+:root[data-shop-preset="pulse-bento"] .ammonly-hero.shop-hero-bento {
+    max-width: none;
+    margin: 0;
+    border: none;
+    box-shadow: none;
+    background: transparent;
+}
+
+.shop-bento-hero-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--shop-space-4);
+}
+
+@media (min-width: 992px) {
+    .shop-bento-hero-grid {
+        grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+        gap: var(--shop-space-5);
+    }
+}
+
+.shop-bento-tile {
+    background: var(--hero-bg, var(--shop-bg-surface));
+    border: 1px solid var(--shop-border);
+    border-radius: var(--shop-radius-xl);
+    padding: clamp(1.25rem, 3vw, 2.25rem);
+    box-shadow: var(--shop-shadow-1);
+    display: flex;
+    flex-direction: column;
+}
+
+.shop-bento-tile--spotlight {
+    background: var(--hero-surface, var(--shop-bg-muted));
+    padding: var(--shop-space-5);
+}
+
+.shop-bento-pill-badge {
+    background: var(--shop-bg-muted);
+    border: 1px solid var(--shop-border);
+    border-radius: var(--shop-radius-pill);
+    padding: 0.25rem var(--shop-space-3);
+    font-size: var(--shop-fs-xs);
+    font-weight: 600;
+    color: var(--shop-text-primary);
+    width: fit-content;
+}
+
+.shop-bento-headline {
+    font-size: var(--shop-fs-3xl);
+    font-weight: var(--shop-heading-weight);
+    line-height: 1.08;
+    letter-spacing: var(--shop-heading-tracking);
+    color: var(--hero-text, var(--shop-text-primary));
+    margin-bottom: var(--shop-space-3);
+    overflow-wrap: break-word;
+    hyphens: auto;
+}
+
+.shop-bento-subtitle {
+    font-size: var(--shop-fs-base);
+    line-height: var(--shop-lh-base);
+    color: var(--hero-muted, var(--shop-text-secondary));
+    max-width: 38rem;
+    margin-bottom: var(--shop-space-5);
+}
+
+.shop-bento-spotlight-img-wrap {
+    display: block;
+    aspect-ratio: 16 / 10;
+    border-radius: var(--shop-radius-lg);
+    overflow: hidden;
+    background: var(--shop-bg-surface);
+    border: 1px solid var(--shop-border);
+}
+
+.shop-bento-spotlight-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.shop-bento-cat-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.3rem var(--shop-space-3);
+    border-radius: var(--shop-radius-pill);
+    font-size: var(--shop-fs-xs);
+    font-weight: 600;
+    color: var(--shop-text-primary);
+    background: var(--shop-bg-muted);
+    border: 1px solid var(--shop-border);
+    text-decoration: none;
+    transition: border-color var(--shop-dur-base) var(--shop-ease-out),
+        color var(--shop-dur-base) var(--shop-ease-out);
+}
+
+.shop-bento-cat-chip:hover {
+    border-color: var(--shop-color-primary);
+    color: var(--shop-color-primary);
+}
+
+.shop-bento-price-dock {
+    background: var(--shop-bg-muted);
+    border: 1px solid var(--shop-border);
+    border-radius: var(--shop-radius-md);
+}
+
+.shop-bento-footer-tile {
+    background: var(--shop-bg-muted);
+    border: 1px solid var(--shop-border);
+    border-radius: var(--shop-radius-lg);
+}
+
+/* ==========================================================================
+   3. QUICK-VIEW MODAL & REDUCED MOTION
+   ========================================================================== */
+.shop-qv-image {
+    max-height: 320px;
+}
+
+.shop-qv-qty {
+    max-width: 3.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .shop-editorial-frame,
+    .shop-atelier-hover-bar,
+    .shop-bento-cat-chip {
+        transition: none;
+    }
+}

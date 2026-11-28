@@ -1,0 +1,227 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/*
+ * Ammonly Tier 4 Storefront — List View, Search Cards, Quick-View Media,
+ * Compare Sticky Matrix & Floating Compare Tray (Clean Commerce 2026).
+ * Note: Never write descendant `parent :is(...)` (CSS minifier strips spaces around `:`).
+ */
+
+/* 1. List View Card, Search Cards & Quick View */
+.shop-list-card {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--shop-space-3);
+}
+
+@media (min-width: 768px) {
+    .shop-list-card {
+        grid-template-columns: 7.5rem 1fr auto;
+        align-items: center;
+    }
+}
+
+.shop-list-card__media {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 1 / 1;
+    padding: var(--shop-space-2);
+    background: var(--shop-bg-muted);
+    border-radius: var(--shop-radius-md);
+}
+
+.shop-list-card__img { width: 100%; height: 100%; object-fit: contain; }
+
+.shop-search-hero-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--shop-space-2);
+    max-width: 40rem;
+}
+
+.shop-search-hero-form .form-control { flex: 1 1 14rem; }
+
+.shop-search-secondary-card {
+    display: flex;
+    flex-direction: column;
+    padding: var(--shop-space-3) var(--shop-space-4);
+    text-decoration: none;
+}
+
+.shop-qv-media {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: var(--shop-aspect-product);
+    padding: var(--shop-space-4);
+    background: var(--shop-bg-muted);
+    border-radius: var(--shop-radius-md);
+}
+
+.shop-qv-image { width: 100%; height: 100%; object-fit: contain; }
+
+/* 2. Compare Table (sticky header + diff highlight) */
+.shop-compare-diff-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--shop-space-2);
+    font-size: var(--shop-fs-sm);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.shop-compare-scroll { overflow-x: auto; }
+
+.shop-compare-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    vertical-align: top;
+    background: var(--shop-bg-surface);
+    border-bottom: 2px solid var(--shop-border-strong);
+}
+
+.shop-compare-table__label-col { min-width: 10rem; }
+.shop-compare-table__prod-col { min-width: 13rem; }
+
+.shop-compare-prod-head {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--shop-space-2);
+    padding: var(--shop-space-2);
+    text-align: center;
+}
+
+.shop-compare-prod-head__remove { position: absolute; top: 0; right: 0; }
+
+.shop-compare-prod-head__media {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 6.5rem;
+    height: 6.5rem;
+    padding: var(--shop-space-2);
+    background: var(--shop-bg-muted);
+    border-radius: var(--shop-radius-md);
+}
+
+.shop-compare-prod-head__img { width: 100%; height: 100%; object-fit: contain; }
+
+.shop-compare-prod-head__title {
+    font-size: var(--shop-fs-sm);
+    font-weight: 700;
+    color: var(--shop-text-primary);
+    text-decoration: none;
+}
+
+.shop-compare-table tbody tr.is-diff { background: var(--shop-color-primary-soft); }
+
+/* 3. Floating Sticky Compare Tray */
+.shop-compare-tray {
+    position: fixed;
+    right: var(--shop-space-4);
+    bottom: calc(var(--shop-space-4) + env(safe-area-inset-bottom));
+    left: var(--shop-space-4);
+    z-index: calc(var(--shop-z-sticky) + 4);
+    max-width: var(--shop-container-max);
+    margin: 0 auto;
+    padding: var(--shop-space-2) var(--shop-space-3);
+    background: var(--shop-bg-surface);
+    border: 1px solid var(--shop-border-strong);
+    border-radius: var(--shop-radius-lg);
+    box-shadow: var(--shop-shadow-3);
+}
+
+@media (min-width: 992px) {
+    .shop-compare-tray {
+        left: auto;
+        right: var(--shop-space-5);
+        max-width: min(46rem, calc(100vw - 31rem));
+        margin: 0;
+    }
+}
+
+@media (max-width: 991.98px) {
+    body.shop-has-mobile-bottom-nav .shop-compare-tray {
+        bottom: calc(var(--shop-mobile-nav-h, 60px) + var(--shop-space-2) + env(safe-area-inset-bottom, 0px));
+    }
+}
+
+.shop-compare-tray.is-hidden { display: none; }
+
+.shop-compare-tray__inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--shop-space-2);
+}
+
+.shop-compare-tray__items {
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--shop-space-2);
+    min-width: 0;
+}
+
+.shop-compare-tray__chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--shop-space-2);
+    max-width: 13rem;
+    padding: var(--shop-space-1) var(--shop-space-2);
+    background: var(--shop-bg-muted);
+    border: 1px solid var(--shop-border);
+    border-radius: var(--shop-radius-md);
+}
+
+.shop-compare-tray__thumb {
+    width: 2rem;
+    height: 2rem;
+    flex-shrink: 0;
+    object-fit: contain;
+    background: var(--shop-bg-surface);
+    border-radius: var(--shop-radius-sm);
+}
+
+.shop-compare-tray__name {
+    overflow: hidden;
+    font-size: var(--shop-fs-xs);
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.shop-compare-tray__remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    padding: 0;
+    color: var(--shop-text-muted);
+    cursor: pointer;
+    background: transparent;
+    border: 0;
+    border-radius: 50%;
+}
+
+.shop-compare-tray__actions { display: flex; align-items: center; gap: var(--shop-space-2); }
+
+/* 4. Coarse pointer & WCAG AAA */
+@media (pointer: coarse) {
+    .shop-compare-tray__remove {
+        min-width: var(--shop-tap-min);
+        min-height: var(--shop-tap-min);
+    }
+}
+
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-compare-tray,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-compare-card {
+    border: 2px solid var(--shop-border-strong);
+    box-shadow: none;
+}

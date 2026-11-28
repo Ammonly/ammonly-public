@@ -1,0 +1,86 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/themes/tabler/blocks/navigation_horizontal.twig
+  @description Multi-tier Horizontal Navigation Menu Block (Bootstrap 5 dropdowns) for top `menu` / `topbar` positions
+               in Tabler, WCAG, Shop, and imported Joomla 6 templates (Cassiopeia, Nature, Atum).
+#}
+{%- set active_path = currentPath|default('/') -%}
+{%- set current_base = base_path|default('') -%}
+{%- set raw_items = [] -%}
+{%- for root_item in menuTree|default([]) -%}
+    {%- if (root_item.type|default('') in ['header', 'category'])
+        and root_item.children is defined and root_item.children is not empty -%}
+        {%- for sub in root_item.children -%}
+            {%- set raw_items = raw_items|merge([sub]) -%}
+        {%- endfor -%}
+    {%- else -%}
+        {%- set raw_items = raw_items|merge([root_item]) -%}
+    {%- endif -%}
+{%- endfor -%}
+
+<nav aria-label="{{ ('menu_main'|trans('menu')|default('Primary navigation'))|e('html_attr') }}"
+     class="ammonly-horizontal-menu">
+    <ul class="navbar-nav flex-row flex-wrap align-items-center gap-1 mb-0">
+        {%- for item in raw_items -%}
+            {%- if item.type|default('link') not in ['separator', 'divider'] -%}
+                {%- set item_label = (item.label|trans('menu'))|default(item.label) -%}
+                {%- set has_children = item.children is defined and item.children is not empty -%}
+                {%- set item_url = item.routeUrl|default('#') -%}
+                {%- if item_url != '#' and not (item_url starts with 'http')
+                    and current_base and not (item_url starts with current_base) -%}
+                    {%- set item_url = current_base ~ (item_url starts with '/' ? item_url : ('/' ~ item_url)) -%}
+                {%- endif -%}
+                {%- set is_active = item_url != '#' and (active_path == item_url
+                    or (item_url != '/' and active_path starts with (item_url ~ '/'))) -%}
+                <li class="nav-item {{ has_children ? 'dropdown' : '' }}">
+                    {%- if has_children -%}
+                        <button type="button"
+                                class="nav-link dropdown-toggle d-inline-flex align-items-center gap-1
+                                       bg-transparent border-0 {{ is_active ? 'active fw-semibold' : '' }}"
+                                data-bs-toggle="dropdown"
+                                aria-expanded="false">
+                            {%- if item.iconClass|default('') != '' -%}
+                                <i class="{{ item.iconClass|e('html_attr') }}" aria-hidden="true"></i>
+                            {%- endif -%}
+                            <span>{{ item_label|e('html') }}</span>
+                        </button>
+                        <ul class="dropdown-menu">
+                            {%- for child in item.children -%}
+                                {%- if child.type|default('link') in ['separator', 'divider'] -%}
+                                    <li><hr class="dropdown-divider"></li>
+                                {%- else -%}
+                                    {%- set c_label = (child.label|trans('menu'))|default(child.label) -%}
+                                    {%- set c_url = child.routeUrl|default('#') -%}
+                                    {%- if c_url != '#' and not (c_url starts with 'http')
+                                        and current_base and not (c_url starts with current_base) -%}
+                                        {%- set c_url = current_base
+                                            ~ (c_url starts with '/' ? c_url : ('/' ~ c_url)) -%}
+                                    {%- endif -%}
+                                    <li>
+                                        <a class="dropdown-item d-flex align-items-center gap-2
+                                                  {{ active_path == c_url ? 'active' : '' }}"
+                                           href="{{ c_url|e('html_attr') }}">
+                                            <i class="{{ child.iconClass|default('bi bi-dot')|e('html_attr') }}"
+                                               aria-hidden="true"></i>
+                                            <span>{{ c_label|e('html') }}</span>
+                                        </a>
+                                    </li>
+                                {%- endif -%}
+                            {%- endfor -%}
+                        </ul>
+                    {%- else -%}
+                        <a class="nav-link d-inline-flex align-items-center gap-1 px-2
+                                  {{ is_active ? 'active fw-semibold' : '' }}"
+                           href="{{ item_url|e('html_attr') }}"
+                           {% if is_active %}aria-current="page"{% endif %}>
+                            {%- if item.iconClass|default('') != '' -%}
+                                <i class="{{ item.iconClass|e('html_attr') }}" aria-hidden="true"></i>
+                            {%- endif -%}
+                            <span>{{ item_label|e('html') }}</span>
+                        </a>
+                    {%- endif -%}
+                </li>
+            {%- endif -%}
+        {%- endfor -%}
+    </ul>
+</nav>

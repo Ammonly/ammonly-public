@@ -1,0 +1,78 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/messages_list_bulk.twig
+  @description Bulk actions toolbar for webmail message selection.
+#}
+{# Bulk Actions Bar (Always visible, action icons appear when records selected) #}
+<div class="webmail-bulk-toolbar border-top bg-body-tertiary px-2 py-1.5 d-flex
+            align-items-center justify-content-between gap-1 flex-shrink-0"
+     id="webmail-bulk-toolbar"
+     data-mailbox-id="{{ mailbox_id }}"
+     data-folder="{{ currentFolder|e('html_attr') }}"
+     data-filter="{{ filter|e('html_attr') }}">
+    <div class="d-flex align-items-center gap-1 min-w-0 d-none" id="webmail-bulk-actions-group">
+        <span class="badge bg-primary-subtle text-primary-emphasis font-monospace extra-small py-1 px-1.5 text-nowrap"
+              id="webmail-bulk-selected-badge">
+            {{ 'Selected'|trans }} (<span id="webmail-bulk-selected-count">0</span>)
+        </span>
+        {% if total > messages|length %}
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-primary d-none flex-shrink-0"
+                    id="btn-webmail-select-all-scope"
+                    data-total="{{ total }}"
+                    data-page-count="{{ messages|length }}"
+                    data-bs-toggle="tooltip"
+                    data-bs-placement="top"
+                    title="{{ 'Select all in folder'|trans }} ({{ total }})"
+                    aria-label="{{ 'Select all in folder'|trans }} ({{ total }})">
+                <i class="bi bi-asterisk" aria-hidden="true"></i>
+            </button>
+        {% endif %}
+        <div class="d-flex align-items-center gap-1 flex-shrink-0 ms-1">
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary webmail-bulk-action-btn"
+                    data-action="read"
+                    data-bs-toggle="tooltip"
+                    data-bs-placement="top"
+                    title="{{ 'Mark as read'|trans }}"
+                    aria-label="{{ 'Mark as read'|trans }}">
+                <i class="bi bi-envelope-open text-primary" aria-hidden="true"></i>
+            </button>
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary webmail-bulk-action-btn"
+                    data-action="unread"
+                    data-bs-toggle="tooltip"
+                    data-bs-placement="top"
+                    title="{{ 'Mark as unread'|trans }}"
+                    aria-label="{{ 'Mark as unread'|trans }}">
+                <i class="bi bi-envelope text-primary" aria-hidden="true"></i>
+            </button>
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary webmail-bulk-action-btn"
+                    data-action="flag"
+                    data-bs-toggle="tooltip"
+                    data-bs-placement="top"
+                    title="{{ 'Add star'|trans }}"
+                    aria-label="{{ 'Add star'|trans }}">
+                <i class="bi bi-star text-warning" aria-hidden="true"></i>
+            </button>
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-danger webmail-bulk-action-btn"
+                    data-action="trash"
+                    data-bs-toggle="tooltip"
+                    data-bs-placement="top"
+                    title="{{ 'Move to trash'|trans }}"
+                    aria-label="{{ 'Move to trash'|trans }}">
+                <i class="bi bi-trash text-danger" aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+
+    {# Right side: Master checkbox #}
+    <input type="checkbox"
+           class="form-check-input webmail-row-checkbox webmail-master-checkbox ms-auto"
+           id="webmail-select-all-page"
+           title="{{ 'Select all on this page'|trans }}"
+           aria-label="{{ 'Select all on this page'|trans }}">
+</div>

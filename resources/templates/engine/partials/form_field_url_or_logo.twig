@@ -1,0 +1,91 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/form_field_url_or_logo.twig
+  @description URL and logo field renderer with compact single-row thumbnail preview.
+  @var FieldMetadata field             The active field metadata.
+  @var array         record            The active record data payload.
+  @var bool          is_readonly_mode  Whether the field is rendered as read-only.
+  @var string        view_mode         Current view mode ('create', 'edit', 'detail').
+  @var string        field_trans_label Translated field label string.
+#}
+{% set url_val = record[field.fieldKey]|default('')|trim %}
+{% set is_safe_local_media = url_val is not empty
+    and (url_val matches '#^/(assets|uploads|shop)/#')
+    and ('..' not in url_val) %}
+{% set is_img_logo = is_safe_local_media and (
+    field.fieldKey in ['logo', 'logo_url', 'brand_logo', 'company_logo']
+    or url_val matches '/\\.(svg|png|jpe?g|webp|gif|avif)(\\?.*)?$/i'
+) %}
+{% set is_safe_http_or_rel = url_val starts with 'http://'
+    or url_val starts with 'https://'
+    or (url_val starts with '/' and not (url_val starts with '//')) %}
+{% set has_unsafe_scheme = (url_val starts with '//')
+    or (not is_safe_http_or_rel and (url_val matches '/^[a-zA-Z][a-zA-Z0-9+.-]*:/')) %}
+
+{% if view_mode is defined and view_mode == 'detail' %}
+    <div class="form-control form-control-sm d-flex align-items-center justify-content-between px-2 py-0
+                overflow-hidden engine-field-logo-control js-detail-display-box">
+        {% if url_val is not empty %}
+            {% if is_img_logo %}
+                <span class="d-inline-flex align-items-center text-truncate"
+                      id="logo-thumb-{{ field.fieldKey|e('html_attr') }}"
+                      title="{{ field_trans_label|default(field.label)|e('html_attr') }}">
+                    <img src="{{ url_val|e('html_attr') }}"
+                         alt="{{ field_trans_label|default(field.label)|e('html_attr') }}"
+                         referrerpolicy="no-referrer"
+                         class="engine-logo-thumbnail">
+                </span>
+            {% elseif not has_unsafe_scheme %}
+                {% set full_url = is_safe_http_or_rel ? url_val : ('https://' ~ url_val) %}
+                <a href="{{ full_url|e('html_attr') }}"
+                   target="_blank"
+                   rel="noopener noreferrer"
+                   class="engine-field-value-text text-truncate text-primary text-decoration-none"
+                   id="link-url-{{ field.fieldKey|e('html_attr') }}"
+                   title="{{ url_val|e('html_attr') }}"
+                   aria-label="{{ url_val|e('html_attr') }}">
+                    {{ url_val|e('html') }}
+                </a>
+            {% else %}
+                <span class="engine-field-value-text text-truncate text-body">{{ url_val|e('html') }}</span>
+            {% endif %}
+        {% else %}
+            <span class="engine-field-value-text text-secondary small">-</span>
+        {% endif %}
+    </div>
+    <input type="text"
+           class="form-control form-control-sm d-none js-detail-inline-input"
+           id="field-{{ field.fieldKey|e('html_attr') }}"
+           name="{{ field.fieldKey|e('html_attr') }}"
+           value="{{ url_val|e('html_attr') }}"
+           disabled readonly>
+{% else %}
+    {% if is_img_logo and url_val is not empty %}
+        <span class="input-group-text p-1 engine-logo-preview-addon"
+              title="{{ url_val|e('html_attr') }}">
+            <img src="{{ url_val|e('html_attr') }}"
+                 alt="Preview"
+                 referrerpolicy="no-referrer"
+                 class="engine-logo-thumbnail engine-logo-thumbnail--preview">
+        </span>
+        <input type="text"
+               class="form-control form-control-sm"
+               id="field-{{ field.fieldKey|e('html_attr') }}"
+               name="{{ field.fieldKey|e('html_attr') }}"
+               value="{{ url_val|e('html_attr') }}"
+               placeholder="{{ field.placeholder ? field.placeholder|trans('field')|e('html_attr') : '' }}"
+               {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+               {% if is_readonly_mode %}disabled readonly{% endif %}>
+    {% else %}
+        <input type="url" inputmode="url"
+               class="form-control form-control-sm"
+               id="field-{{ field.fieldKey|e('html_attr') }}"
+               name="{{ field.fieldKey|e('html_attr') }}"
+               value="{{ url_val|e('html_attr') }}"
+               autocomplete="url"
+               placeholder="{{ field.placeholder ? field.placeholder|trans('field')|e('html_attr') : '' }}"
+               {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+               {% if is_readonly_mode %}disabled readonly{% endif %}>
+    {% endif %}
+{% endif %}

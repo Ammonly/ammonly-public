@@ -1,0 +1,48 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/administrators/partials/login_map_tab.twig
+  @description Extension tab container for administrator IP login geographic map.
+  @var int|string record_id Primary key of the administrator record.
+#}
+{% set target_record_id = record_id|default(record.id|default('')) %}
+{% set current_base = base_path|default('') %}
+
+<section class="card shadow-sm border-0 flex-grow-1 h-100 d-flex flex-column admin-security-tab-card"
+         id="admin-login-map-panel-{{ target_record_id|e('html_attr') }}"
+         data-record-id="{{ target_record_id|e('html_attr') }}"
+         aria-label="{{ 'Sign-in map'|trans('app') }}">
+
+    <div class="flex-grow-1 d-flex flex-column overflow-auto"
+         id="admin-login-map-stream-{{ target_record_id|e('html_attr') }}"
+         hx-get="{{ current_base }}/htmx/administrators/{{ target_record_id }}/login-map"
+         hx-trigger="load, shown.bs.tab from:#tab-btn-login_map"
+         hx-swap="innerHTML">
+        <div class="d-flex flex-column justify-content-center align-items-center h-100 py-5 text-secondary">
+            <output class="spinner-border spinner-border-sm text-primary mb-2"></output>
+            <span class="small">{{ 'Loading IP sign-in map...'|trans('app') }}</span>
+        </div>
+    </div>
+
+    <footer class="card-footer bg-body-tertiary py-2 px-3 border-top flex-shrink-0
+                   d-flex align-items-center justify-content-start text-secondary small">
+        <div class="d-flex align-items-center gap-1">
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary border-0"
+                    id="btn-admin-map-fit-bounds"
+                    title="{{ 'Fit map view to all points'|trans('app') }}"
+                    aria-label="{{ 'Fit view'|trans('app') }}">
+                <i class="bi bi-arrows-fullscreen fs-5" aria-hidden="true"></i>
+            </button>
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary border-0"
+                    hx-get="{{ current_base }}/htmx/administrators/{{ target_record_id }}/login-map"
+                    hx-target="#admin-login-map-stream-{{ target_record_id }}"
+                    hx-swap="innerHTML"
+                    title="{{ 'Refresh map'|trans('app') }}"
+                    aria-label="{{ 'Refresh'|trans('app') }}">
+                <i class="bi bi-arrow-clockwise fs-5" aria-hidden="true"></i>
+            </button>
+        </div>
+    </footer>
+</section>

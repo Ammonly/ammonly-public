@@ -1,0 +1,190 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/modal_module_builder_wizard.twig
+  @description Centered 5-step Module Builder Wizard modal for creating and editing modules.
+#}
+<div class="modal fade"
+     id="modal-module-builder-wizard"
+     tabindex="-1"
+     aria-labelledby="module-wizard-modal-title"
+     aria-hidden="true"
+     data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered modal-xxl modal-dialog-scrollable">
+        <div class="modal-content border-secondary-subtle shadow-lg">
+            {# Header #}
+            <div class="modal-header bg-body-tertiary py-2.5 px-4 border-bottom">
+                <div class="d-flex align-items-center gap-2.5">
+                    <span class="uitype-tile-icon-box rounded-circle">
+                        <i class="bi bi-magic fs-4" aria-hidden="true"></i>
+                    </span>
+                    <div>
+                        <h5 class="modal-title fs-4 fw-bold m-0 d-flex align-items-center gap-2"
+                            id="module-wizard-modal-title">
+                            <span id="module-wizard-title-text">
+                                {{ 'Module Builder Wizard'|trans('module')|default('Module Builder Wizard') }}
+                            </span>
+                            <span class="badge bg-primary-subtle text-primary-emphasis
+                                         border border-primary-subtle fs-7"
+                                  id="module-wizard-mode-badge">
+                                {{ 'New module'|trans('module')|default('New module') }}
+                            </span>
+                        </h5>
+                        <div class="text-body-secondary small" id="module-wizard-subtitle">
+                            {% set mw_sub = 'Configure module type, template, identity, structure, and views' %}
+                            {{ mw_sub|trans('module')|default(mw_sub) }}
+                        </div>
+                    </div>
+                </div>
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        title="{{ 'Close'|trans('action')|default('Close') }}"
+                        aria-label="{{ 'Close'|trans('action')|default('Close') }}"></button>
+            </div>
+
+            {# 5-Step Progress Stepper Bar #}
+            <div class="bg-body border-bottom px-4 py-2">
+                <div class="builder-stepper" role="tablist" aria-label="Module Builder Steps">
+                    <div class="stepper-item active" data-mw-step-item="1">
+                        <button type="button" class="stepper-btn" data-mw-step-btn="1">
+                            <span class="stepper-badge">1</span>
+                            <span class="d-flex flex-column text-start">
+                                <span class="stepper-label small fw-semibold">
+                                    {{ '1. Type & Tier'|trans('module')|default('1. Type & Tier') }}
+                                </span>
+                                <span class="text-secondary fs-7" id="mw-step1-summary-badge">
+                                    CRUD / CRM
+                                </span>
+                            </span>
+                        </button>
+                    </div>
+                    <div class="stepper-divider"></div>
+                    <div class="stepper-item" data-mw-step-item="2">
+                        <button type="button" class="stepper-btn" data-mw-step-btn="2">
+                            <span class="stepper-badge">2</span>
+                            <span class="d-flex flex-column text-start">
+                                <span class="stepper-label small fw-semibold">
+                                    {{ '2. Template'|trans('module')|default('2. Template') }}
+                                </span>
+                                <span class="text-secondary fs-7" id="mw-step-template-summary-badge">
+                                    {{ 'Preset or clone'|trans('module')|default('Preset or clone') }}
+                                </span>
+                            </span>
+                        </button>
+                    </div>
+                    <div class="stepper-divider"></div>
+                    <div class="stepper-item" data-mw-step-item="3">
+                        <button type="button" class="stepper-btn" data-mw-step-btn="3">
+                            <span class="stepper-badge">3</span>
+                            <span class="d-flex flex-column text-start">
+                                <span class="stepper-label small fw-semibold">
+                                    {{ '3. Identity & Route'|trans('module')|default('3. Identity & Route') }}
+                                </span>
+                                <span class="text-secondary fs-7" id="mw-step2-summary-badge">
+                                    {{ 'Name, route & table'|trans('module')|default('Name, route & table') }}
+                                </span>
+                            </span>
+                        </button>
+                    </div>
+                    <div class="stepper-divider"></div>
+                    <div class="stepper-item" data-mw-step-item="4">
+                        <button type="button" class="stepper-btn" data-mw-step-btn="4">
+                            <span class="stepper-badge">4</span>
+                            <span class="d-flex flex-column text-start">
+                                <span class="stepper-label small fw-semibold">
+                                    {{ '4. Structure'|trans('module')|default('4. Structure') }}
+                                </span>
+                                <span class="text-secondary fs-7" id="mw-step4-summary-badge">
+                                    {{ 'Sections & fields'|trans('module')|default('Sections & fields') }}
+                                </span>
+                            </span>
+                        </button>
+                    </div>
+                    <div class="stepper-divider"></div>
+                    <div class="stepper-item" data-mw-step-item="5">
+                        <button type="button" class="stepper-btn" data-mw-step-btn="5">
+                            <span class="stepper-badge">5</span>
+                            <span class="d-flex flex-column text-start">
+                                <span class="stepper-label small fw-semibold">
+                                    {{ '5. Views & SQL'|trans('module')|default('5. Views & SQL') }}
+                                </span>
+                                <span class="text-secondary fs-7">
+                                    {{ 'Views & DDL preview'|trans('module')|default('Views & DDL preview') }}
+                                </span>
+                            </span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            {# Modal Body with 5 Step Panels #}
+            <div class="modal-body p-4">
+                <form id="form-module-builder-wizard" novalidate>
+                    {{ csrf_field()|raw }}
+                    <input type="hidden" id="mw-mode" name="wizard_mode" value="create">
+                    <input type="hidden" id="mw-module-id" name="module_id" value="">
+                    <input type="hidden" id="mw-type" name="type" value="crud">
+
+                    <div class="alert alert-danger d-none py-2 px-3 small mb-3 d-flex align-items-center gap-2"
+                         id="mw-error-alert"
+                         role="alert">
+                        <i class="bi bi-exclamation-triangle-fill flex-shrink-0" aria-hidden="true"></i>
+                        <span id="mw-error-text"></span>
+                    </div>
+
+                    {# Step 1: Target Tier & Module Architecture Type #}
+                    {% include 'engine/partials/modal_module_wizard_step1.twig' %}
+
+                    {# Step 2: Quick Start Templates & Clone Existing Structure #}
+                    {% include 'engine/partials/modal_module_wizard_step2.twig' %}
+
+                    {# Step 3: Required Identity, SQL Table, Icon & Description #}
+                    {% include 'engine/partials/modal_module_wizard_step3.twig' %}
+
+                    {# Step 4: Form Sections & Starter Fields #}
+                    {% include 'engine/partials/modal_module_wizard_step4.twig' %}
+
+                    {# Step 5: Views, Lifecycle & Live SQL DDL Preview #}
+                    {% include 'engine/partials/modal_module_wizard_step5.twig' %}
+                </form>
+            </div>
+
+            {# Modal Footer Navigation #}
+            <div class="modal-footer bg-body-tertiary py-2.5 px-4 border-top
+                        d-flex justify-content-between align-items-center">
+                <div>
+                    <button type="button"
+                            class="btn btn-sm btn-outline-secondary d-none"
+                            id="btn-mw-prev-step"
+                            title="{{ 'Previous step'|trans('action')|default('Previous step') }}"
+                            aria-label="{{ 'Previous step'|trans('action')|default('Previous step') }}">
+                        <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>
+                        <span>{{ 'Back'|trans('action')|default('Back') }}</span>
+                    </button>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button"
+                            class="btn btn-sm btn-ghost-secondary"
+                            data-bs-dismiss="modal">
+                        {{ 'Cancel'|trans('action')|default('Cancel') }}
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1.5 px-3"
+                            id="btn-mw-next-step">
+                        <span>{{ 'Next step'|trans('action')|default('Next step') }}</span>
+                        <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm btn-success d-none align-items-center gap-1.5 px-3"
+                            id="btn-mw-submit">
+                        <i class="bi bi-check-lg fs-5" aria-hidden="true"></i>
+                        <span id="btn-mw-submit-text">
+                            {{ 'Create module'|trans('module')|default('Create module') }}
+                        </span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

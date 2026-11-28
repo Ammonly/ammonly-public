@@ -1,0 +1,340 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/checkout_shipping_payment.twig
+  @description Checkout v2 Section 2: Delivery & Payment selection card driven by DB catalogs.
+#}
+{% set need_phys = requires_physical_shipping is defined ? requires_physical_shipping : true %}
+{% set ship_list = shipping_methods|default([]) %}
+{% set pay_list = payment_methods|default([]) %}
+{% set def_ship = ship_list|first.code|default('') %}
+{% set sel_ship = need_phys ? form_data.shipping_method|default(def_ship) : 'electronic' %}
+{% set sel_pay = form_data.payment_method|default(pay_list|first.code|default('')) %}
+{% set sf_cfg = storefront_config|default({}) %}
+{% set curr_code = cart.currency|default(base_currency|default(sf_cfg.currency|default(''))) %}
+{% set log_info = logistics|default({}) %}
+{% set locker_ok = log_info.locker_eligible is defined ? log_info.locker_eligible : true %}
+{% set locker_dyn_p = log_info.locker_price_gross|default(0) %}
+{% set est_date = log_info.estimated_delivery_date|default('') %}
+{% set has_service_item = false %}
+{% for ci in cart.items|default([]) %}
+    {% if ci.itemType == 'service' %}{% set has_service_item = true %}{% endif %}
+{% endfor %}
+
+<section class="shop-surface-card p-4 mb-4" aria-labelledby="checkout-sec-2-heading">
+    <h2 id="checkout-sec-2-heading"
+        class="h4 fw-bold shop-text-heading mb-3 pb-3 border-bottom d-flex align-items-center gap-2">
+        <span class="shop-checkout-step-badge" aria-hidden="true">2</span>
+        <span>{{ 'checkout_section_2_title'|trans('shop')|default('2. Delivery & Payment') }}</span>
+    </h2>
+
+    {% if has_service_item and customer is defined and customer %}
+        {% set hold_mins = sf_cfg.operational.calendar_checkout_hold_minutes|default(15) %}
+        <div class="shop-surface-inset rounded-3 p-3 mb-3">
+            <label for="appointment-slot-input" class="form-label extra-small fw-bold shop-text-heading mb-1">
+                <i class="bi bi-calendar-check me-1" aria-hidden="true"></i>
+                {{ 'checkout_service_slot_label'|trans('shop', {'minutes': hold_mins})|default(
+                    'Preferred service implementation slot (' ~ hold_mins ~ '-min checkout hold):'
+                ) }}
+            </label>
+            <input type="datetime-local"
+                   id="appointment-slot-input"
+                   name="appointment_slot_start"
+                   class="form-control form-control-sm shop-input"
+                   value="{{ form_data.appointment_slot_start|default('')|e('html_attr') }}">
+        </div>
+    {% endif %}
+
+    {% set chk_cutoff = sf_cfg.shipping_cutoff|default(null) %}
+    {% if need_phys and chk_cutoff %}
+        <div class="d-flex align-items-center gap-2 extra-small shop-surface-inset rounded-3 p-2.5 mb-3"
+             data-checkout-cutoff-banner="1">
+            <i class="bi bi-clock-history" aria-hidden="true"></i>
+            {% if chk_cutoff.same_day_eligible %}
+                <span>
+                    {{ 'cutoff_same_day_msg'|trans('shop', {
+                        'hours': chk_cutoff.remaining_hours,
+                        'minutes': chk_cutoff.remaining_minutes
+                    })|default(
+                        'Order within ' ~ chk_cutoff.remaining_hours ~ 'h '
+                        ~ chk_cutoff.remaining_minutes ~ 'm for same-day dispatch'
+                    ) }}
+                </span>
+            {% else %}
+                {% set day_key = 'cutoff_day_' ~ chk_cutoff.next_dispatch_day %}
+                {% set day_lbl = day_key|trans('shop')|default(chk_cutoff.next_dispatch_day) %}
+                <span>
+                    {{ 'cutoff_next_day_msg'|trans('shop', {'day': day_lbl})
+                        |default('Next courier dispatch: ' ~ day_lbl) }}
+                </span>
+            {% endif %}
+        </div>
+    {% endif %}
+
+    <div class="row g-3">
+        <div class="col-md-6">
+            <span class="form-label small fw-bold shop-text-heading d-block mb-2">
+                {{ 'shipping_method_label'|trans('shop')|default('Shipping method:') }}
+            </span>
+            <div class="d-flex flex-column gap-2">
+                {% if not need_phys %}
+                    <label class="card p-3 cursor-pointer shop-option-card
+                                  d-flex flex-row align-items-center justify-content-between is-selected"
+                           id="ship-label-electronic">
+                        <div class="d-flex align-items-center gap-2">
+                            <input type="radio"
+                                   name="shipping_method"
+                                   value="electronic"
+                                   data-ship-cost="0"
+                                   data-free-eligible="1"
+                                   data-delivery-type="electronic"
+                                   checked
+                                   class="form-check-input">
+                            <div>
+                                <div class="fw-bold small shop-text-heading">
+                                    <i class="bi bi-cloud-check text-success me-1" aria-hidden="true"></i>
+                                    {{- 'shipping_electronic'|trans('shop')
+                                        |default('Electronic / Service Fulfillment') -}}
+                                </div>
+                                <div class="extra-small shop-text-muted">
+                                    {{- 'shipping_electronic_sub'|trans('shop')
+                                        |default('No physical courier required') -}}
+                                </div>
+                            </div>
+                        </div>
+                        <span class="fw-bold small tabular-nums shop-text-heading">
+                            {{- 0|user_number(2) }} {{ curr_code|e('html') -}}
+                        </span>
+                    </label>
+                {% else %}
+                    {% for sm in ship_list %}
+                        {% if sm.delivery_type|default('courier') != 'electronic' %}
+                            {% set is_locker = sm.delivery_type|default('') == 'locker'
+                                or sm.requires_locker|default(false) %}
+                            {% set sm_cost = is_locker ? locker_dyn_p : sm.base_price_gross|default(0) %}
+                            {% set sm_free_ok = sm.free_shipping_eligible is defined
+                                ? sm.free_shipping_eligible : true %}
+                            {% set sm_countries = sm.allowed_countries|default([]) %}
+                            {% set sm_ico = is_locker
+                                ? 'bi-box-seam'
+                                : (sm.delivery_type|default('') == 'express' ? 'bi-lightning-charge' : 'bi-truck') %}
+                            {% set sm_title_key = 'shipping_method_' ~ sm.code %}
+                            {% set sm_legacy_key = 'shipping_' ~ sm.code %}
+                            {% set sm_raw_tr = sm_title_key|trans('shop') %}
+                            {% set sm_title = sm_raw_tr != sm_title_key
+                                ? sm_raw_tr
+                                : (sm_legacy_key|trans('shop')|default(sm.name)) %}
+                            {% set sm_sub_key = 'shipping_' ~ sm.code ~ '_sub' %}
+                            {% set sm_sub_tr = sm_sub_key|trans('shop') %}
+                            {% set sm_sub = sm_sub_tr != sm_sub_key
+                                ? sm_sub_tr
+                                : (sm.description|default(sm.lead_time_label|default(''))) %}
+                            {% if is_locker and not locker_ok %}
+                                <div class="extra-small shop-text-muted border rounded-3 p-2">
+                                    <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
+                                    {{ 'locker_ineligible_notice'|trans('shop', {
+                                        'weight': sm.max_weight_kg|default(25)
+                                    })|default(
+                                        'Parcel locker unavailable due to oversize dimensions or weight limits.'
+                                    ) }}
+                                </div>
+                            {% else %}
+                                {% set sm_deliv = sm.delivery_type|default('courier') %}
+                                {% set sm_cnt_json = sm_countries|json_encode(15) %}
+                                <label class="card p-3 cursor-pointer shop-option-card
+                                              d-flex flex-row align-items-center justify-content-between
+                                              {% if sel_ship == sm.code %}is-selected{% endif %}"
+                                       id="ship-label-{{ sm.code|e('html_attr') }}"
+                                       data-ship-method-card="{{ sm.code|e('html_attr') }}">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <input type="radio"
+                                               name="shipping_method"
+                                               value="{{ sm.code|e('html_attr') }}"
+                                               data-ship-cost="{{ sm_cost }}"
+                                               data-free-eligible="{{ sm_free_ok ? '1' : '0' }}"
+                                               data-delivery-type="{{ sm_deliv|e('html_attr') }}"
+                                               data-allowed-countries="{{ sm_cnt_json|e('html_attr') }}"
+                                               {% if sel_ship == sm.code %}checked{% endif %}
+                                               class="form-check-input">
+                                        <div>
+                                            <div class="fw-bold small shop-text-heading">
+                                                <i class="bi {{ sm_ico }} me-1" aria-hidden="true"></i>
+                                                {{- sm_title|e('html') -}}
+                                                {% if is_locker and log_info.max_parcel_size|default('') != '' %}
+                                                    <span class="shop-badge shop-badge--neutral ms-1">
+                                                        {{- log_info.max_parcel_size|e('html') -}}
+                                                    </span>
+                                                {% endif %}
+                                            </div>
+                                            {% if sm_sub != '' %}
+                                                <div class="extra-small shop-text-muted">{{ sm_sub|e('html') }}</div>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+                                    <span class="fw-bold small tabular-nums shop-text-heading text-nowrap">
+                                        {{- sm_cost|user_number(2) }} {{ curr_code|e('html') -}}
+                                    </span>
+                                </label>
+                                {% if is_locker %}
+                                    <div id="paczkomat-code-box"
+                                         class="mt-1{% if sel_ship != sm.code %} d-none{% endif %}">
+                                        <label class="form-label extra-small fw-bold shop-text-heading mb-1"
+                                               for="paczkomat-code-input">
+                                            <i class="bi bi-geo-alt me-1" aria-hidden="true"></i>
+                                            {{ 'checkout_paczkomat_code_label'|trans('shop')
+                                                |default('Selected Locker Code:') }}
+                                            <span class="text-danger" aria-hidden="true">*</span>
+                                        </label>
+                                        {% set l_ph = 'checkout_paczkomat_placeholder'|trans('shop')
+                                            |default('Locker ID') %}
+                                        <input type="text"
+                                               id="paczkomat-code-input"
+                                               name="paczkomat_code"
+                                               class="form-control form-control-sm shop-input text-uppercase mb-1.5"
+                                               placeholder="{{ l_ph|e('html_attr') }}"
+                                               maxlength="16"
+                                               value="{{ form_data.paczkomat_code|default('')|e('html_attr') }}">
+                                        {% set locker_suggestions = suggested_locker_codes|default([]) %}
+                                        {% if locker_suggestions is not empty %}
+                                            <div class="d-flex flex-wrap gap-1">
+                                                {% for l_code in locker_suggestions %}
+                                                    <button type="button"
+                                                            class="shop-btn shop-btn--secondary shop-btn--sm"
+                                                            data-locker-pick="{{ l_code|e('html_attr') }}">
+                                                        {{- l_code|e('html') -}}
+                                                    </button>
+                                                {% endfor %}
+                                            </div>
+                                        {% endif %}
+                                    </div>
+                                {% endif %}
+                            {% endif %}
+                        {% endif %}
+                    {% endfor %}
+                    {% if est_date != '' %}
+                        <div class="extra-small shop-text-muted fw-semibold mt-1">
+                            <i class="bi bi-calendar-event me-1" aria-hidden="true"></i>
+                            {{ 'estimated_delivery_label'|trans('shop')|default('Estimated delivery:') }}
+                            <span class="tabular-nums shop-text-heading">{{ est_date|e('html') }}</span>
+                        </div>
+                    {% endif %}
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            <span class="form-label small fw-bold shop-text-heading d-block mb-2">
+                {{ 'payment_method_label'|trans('shop')|default('Payment method:') }}
+            </span>
+            <div class="d-flex flex-column gap-2">
+                {% set corp_credit_ok = corporate_status is defined and corporate_status
+                    and corporate_status.trade_credit_eligible|default(false) %}
+                {% for pm in pay_list %}
+                    {% set pm_scope = pm.allowed_order_types|default('all') %}
+                    {% set pm_visible = pm.code != 'deferred_invoice' or corp_credit_ok %}
+                    {% if pm_visible %}
+                        {% set pm_fee = pm.surcharge_fee_gross|default(0) %}
+                        {% set pm_min = pm.min_order_gross|default(0) %}
+                        {% set pm_max = pm.max_order_gross is defined and pm.max_order_gross is not null
+                            ? pm.max_order_gross : '' %}
+                        {% set pm_over_cap = pm_max != '' and cart.totalGross|default(0) > pm_max %}
+                        {% set pm_ico = pm.code in ['paynow', 'blik']
+                            ? 'bi-lightning-charge'
+                            : (pm.code == 'cod'
+                                ? 'bi-cash-coin'
+                                : (pm.code == 'deferred_invoice' ? 'bi-file-earmark-text' : 'bi-bank')) %}
+                        {% set pm_key = 'payment_method_' ~ pm.code %}
+                        {% set pm_leg = 'payment_' ~ pm.code %}
+                        {% set pm_tr = pm_key|trans('shop') %}
+                        {% set pm_lbl = pm_tr != pm_key ? pm_tr : (pm_leg|trans('shop')|default(pm.name)) %}
+                        {% set pm_fb_iban = pm.code == 'transfer' ? sf_cfg.bank_iban|default('') : '' %}
+                        {% set pm_iban = pm.bank_iban|default(pm_fb_iban) %}
+                        <label class="card p-3 cursor-pointer shop-option-card
+                                      d-flex flex-row align-items-center justify-content-between gap-2
+                                      {% if sel_pay == pm.code and not pm_over_cap %}is-selected{% endif %}
+                                      {% if pm_over_cap %}opacity-50{% endif %}"
+                               data-payment-method-card="{{ pm.code|e('html_attr') }}">
+                            <div class="d-flex align-items-center gap-2">
+                                <input type="radio"
+                                       name="payment_method"
+                                       value="{{ pm.code|e('html_attr') }}"
+                                       data-payment-surcharge="{{ pm_fee }}"
+                                       data-min-order-gross="{{ pm_min }}"
+                                       data-max-order-gross="{{ pm_max }}"
+                                       data-allowed-order-types="{{ pm_scope|e('html_attr') }}"
+                                       {% if pm_iban != '' %}data-bank-iban="{{ pm_iban|e('html_attr') }}"{% endif %}
+                                       {% if sel_pay == pm.code and not pm_over_cap %}checked{% endif %}
+                                       {% if pm_over_cap %}disabled{% endif %}
+                                       class="form-check-input">
+                                <span class="shop-text-heading small">
+                                    <i class="bi {{ pm_ico }} me-1" aria-hidden="true"></i>
+                                    <strong>{{ pm_lbl|e('html') }}</strong>
+                                    {% if pm_iban != '' %}
+                                        <span class="d-block extra-small font-monospace shop-text-muted">
+                                            {{ 'iban_label'|trans('shop')|default('IBAN:') }} {{ pm_iban|e('html') }}
+                                        </span>
+                                    {% endif %}
+                                    {% if pm.code == 'deferred_invoice' and corp_credit_ok %}
+                                        <span class="shop-badge shop-badge--featured ms-1">
+                                            {{ 'payment_net_terms_badge'|trans('shop', {
+                                                'days': corporate_status.payment_term_days
+                                            })|default('Net ' ~ corporate_status.payment_term_days ~ ' days') }}
+                                        </span>
+                                    {% endif %}
+                                    {% if pm_max != '' %}
+                                        {% set pm_max_fmt = pm_max|user_number(0) %}
+                                        <span class="d-block extra-small shop-text-muted tabular-nums">
+                                            {{ 'payment_cod_max_notice'|trans('shop', {
+                                                'max': pm_max_fmt, 'currency': curr_code
+                                            })|default('Max order: ' ~ pm_max_fmt ~ ' ' ~ curr_code) }}
+                                        </span>
+                                    {% endif %}
+                                </span>
+                            </div>
+                            {% if pm_fee > 0 %}
+                                <span class="shop-badge shop-badge--low-stock tabular-nums text-nowrap">
+                                    +{{ pm_fee|user_number(2) }} {{ curr_code|e('html') }}
+                                </span>
+                            {% endif %}
+                        </label>
+                    {% endif %}
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    {% if need_phys %}
+        <div class="row g-3 mt-1 pt-3 border-top">
+            <div class="col-md-6">
+                <label class="form-label extra-small fw-bold shop-text-heading mb-1"
+                       for="requested-delivery-date-input">
+                    <i class="bi bi-calendar-check me-1" aria-hidden="true"></i>
+                    {{ 'requested_delivery_date_label'|trans('shop')|default('Preferred delivery date (optional):') }}
+                </label>
+                <input type="date"
+                       id="requested-delivery-date-input"
+                       name="requested_delivery_date"
+                       class="form-control form-control-sm shop-input"
+                       value="{{ form_data.requested_delivery_date|default('')|e('html_attr') }}">
+            </div>
+            <div class="col-md-6">
+                <label class="form-label extra-small fw-bold shop-text-heading mb-1" for="split-shipment-select">
+                    <i class="bi bi-boxes me-1" aria-hidden="true"></i>
+                    {{ 'split_shipment_mode_label'|trans('shop')|default('Order fulfillment mode:') }}
+                </label>
+                {% set sel_split = form_data.split_shipment_mode|default('complete') %}
+                <select id="split-shipment-select"
+                        name="split_shipment_mode"
+                        class="form-select form-select-sm shop-input">
+                    <option value="complete" {% if sel_split == 'complete' %}selected{% endif %}>
+                        {{ 'split_shipment_complete'|trans('shop')|default('Ship complete order together') }}
+                    </option>
+                    <option value="partial_as_available"
+                            {% if sel_split == 'partial_as_available' %}selected{% endif %}>
+                        {{ 'split_shipment_partial'|trans('shop')
+                            |default('Split shipment - ship items as available') }}
+                    </option>
+                </select>
+            </div>
+        </div>
+    {% endif %}
+</section>

@@ -1,0 +1,94 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/users/partials/user_profile_matrix_tab.twig
+  @description Read-only profile permissions matrix tab for user detail view.
+  @var int         record_id Primary key ID of the user record.
+  @var array       record    User record data.
+  @var bool        readonly  Readonly flag.
+  @var bool        is_system System record flag.
+#}
+<section class="user-profile-panel card shadow-sm border-0 flex-grow-1"
+         id="user-profile-matrix-panel-{{ record_id|e('html_attr') }}"
+         data-user-id="{{ record_id|e('html_attr') }}"
+         aria-label="{{ 'user_profile_matrix'|trans('app')|default('Profile Permissions Matrix') }}">
+
+    {# Card Toolbar: Status & Live Controls #}
+    <header class="card-header bg-body-tertiary py-2.5 px-3 border-bottom
+                   d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <i class="bi bi-shield-lock text-primary fs-5" aria-hidden="true"></i>
+            <h3 class="card-title m-0 fw-semibold text-body">
+                {{ 'user_profile_matrix_title'|trans('app')|default('Profile Permissions Matrix') }}
+            </h3>
+            <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle"
+                  id="user-profile-name-badge">
+                <i class="bi bi-person-badge me-1" aria-hidden="true"></i>Loading profile...
+            </span>
+            <span class="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle">
+                <i class="bi bi-eye me-1" aria-hidden="true"></i>Read-only
+            </span>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+            <button type="button"
+                    class="btn btn-sm btn-ghost-secondary p-1 border-0 user-profile-matrix__btn-expand-all"
+                    id="btn-user-profile-expand-all"
+                    title="Expand or collapse all fields"
+                    aria-label="Expand or collapse fields">
+                <i class="bi bi-arrows-expand fs-4" aria-hidden="true"></i>
+            </button>
+        </div>
+    </header>
+
+    {# Permissions Matrix Table Container #}
+    <div class="table-responsive flex-grow-1">
+        <table class="table table-vcenter user-profile-matrix m-0">
+            <thead class="user-profile-matrix__header">
+                <tr>
+                    <th class="ps-3 w-40 align-middle">
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text bg-body-tertiary border-end-0 py-1 px-2">
+                                <i class="bi bi-search text-secondary small" aria-hidden="true"></i>
+                            </span>
+                            <input type="search"
+                                   class="form-control form-control-sm border-start-0 py-1 px-2
+                                          user-profile-matrix__search-input"
+                                   id="user-profile-modules-search"
+                                   placeholder="Search module..."
+                                   autocomplete="off"
+                                   aria-label="Search module">
+                        </div>
+                    </th>
+                    <th class="text-center align-middle user-matrix-col-action">
+                        <span class="small fw-semibold text-secondary">Browse</span>
+                    </th>
+                    <th class="text-center align-middle user-matrix-col-action">
+                        <span class="small fw-semibold text-secondary">Create</span>
+                    </th>
+                    <th class="text-center align-middle user-matrix-col-action">
+                        <span class="small fw-semibold text-secondary">Edit</span>
+                    </th>
+                    <th class="text-center align-middle user-matrix-col-action">
+                        <span class="small fw-semibold text-secondary">Delete</span>
+                    </th>
+                    <th class="text-center align-middle user-matrix-col-fields">
+                        <span class="small fw-semibold text-secondary">Fields</span>
+                    </th>
+                    <th class="pe-3 text-end align-middle user-matrix-col-toggle">
+                        <span class="visually-hidden">Expand fields</span>
+                    </th>
+                </tr>
+            </thead>
+            <tbody id="user-profile-matrix-tbody">
+                <tr>
+                    <td colspan="7" class="text-center py-5 text-secondary">
+                        <div class="spinner-border spinner-border-sm text-primary me-2" role="status"
+                             aria-hidden="true"></div>
+                        <span>Loading user profile permissions...</span>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</section>

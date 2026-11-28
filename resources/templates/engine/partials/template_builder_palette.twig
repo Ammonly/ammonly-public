@@ -1,0 +1,359 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/template_builder_palette.twig
+  @description Block palette sidebar for 2D GridStack template builder.
+#}
+{# Left: Palette of 2D Grid Blocks separated by scope #}
+<aside class="template-builder__palette">
+    {# Search filter input #}
+    <div class="template-builder__palette-search mb-2.5">
+        <div class="input-icon">
+            <span class="input-icon-addon">
+                <i class="bi bi-search text-body-secondary" aria-hidden="true"></i>
+            </span>
+            <input type="text"
+                   class="form-control form-control-sm"
+                   id="input-search-palette"
+                   placeholder="{{ 'Search klocka...' }}"
+                   aria-label="{{ 'Search klocek w palecie' }}"
+                   autocomplete="off">
+        </div>
+    </div>
+
+    {# Group 1: Text and Typeography #}
+    <div class="template-builder__palette-group"
+         data-palette-scope="common"
+         data-group-id="structural-text">
+        <div class="template-builder__palette-group-header"
+             role="button"
+             tabindex="0"
+             aria-expanded="true">
+            <span class="d-flex align-items-center gap-1.5 text-truncate">
+                <i class="bi bi-type text-primary" aria-hidden="true"></i>
+                <span class="fw-bold">{{ 'Text i Etykiety' }}</span>
+            </span>
+            <span class="d-flex align-items-center gap-1.5 flex-shrink-0">
+                <span class="badge badge-sm bg-primary-subtle text-primary-emphasis">3</span>
+                <i class="bi bi-chevron-down template-builder__group-arrow"
+                   aria-hidden="true"></i>
+            </span>
+        </div>
+        <div class="template-builder__palette-group-body">
+            <button type="button"
+                    class="template-builder__block-item w-100"
+                    data-block-type="text_inline"
+                    data-w="4"
+                    data-h="1"
+                    data-search-terms="text jednowierszowe tytul naglowek text inline"
+                    title="{{ 'Single linia text, title or value' }}">
+                <span class="d-flex align-items-center gap-2 text-truncate">
+                    <span class="template-builder__block-icon-wrap is-primary">
+                        <i class="bi bi-type" aria-hidden="true"></i>
+                    </span>
+                    <span class="template-builder__block-name text-truncate">
+                        {{ 'Text Jednowierszowy' }}
+                    </span>
+                </span>
+                <span class="template-builder__block-badge">4×1</span>
+            </button>
+            <button type="button"
+                    class="template-builder__block-item w-100"
+                    data-block-type="text_block"
+                    data-w="6"
+                    data-h="3"
+                    data-search-terms="text wielowierszowe paragraf akapit paragraph"
+                    title="{{ 'Blok wielowierszowy z text or template' }}">
+                <span class="d-flex align-items-center gap-2 text-truncate">
+                    <span class="template-builder__block-icon-wrap is-secondary">
+                        <i class="bi bi-paragraph" aria-hidden="true"></i>
+                    </span>
+                    <span class="template-builder__block-name text-truncate">
+                        {{ 'Text Wielowierszowy' }}
+                    </span>
+                </span>
+                <span class="template-builder__block-badge">6×3</span>
+            </button>
+            <button type="button"
+                    class="template-builder__block-item w-100"
+                    data-block-type="text_labeled"
+                    data-w="6"
+                    data-h="2"
+                    data-search-terms="etykieta wartosc para field label value"
+                    title="{{ 'Etykieta i value fields w layout' }}">
+                <span class="d-flex align-items-center gap-2 text-truncate">
+                    <span class="template-builder__block-icon-wrap is-info">
+                        <i class="bi bi-layout-split" aria-hidden="true"></i>
+                    </span>
+                    <span class="template-builder__block-name text-truncate">
+                        {{ 'Etykieta + Value' }}
+                    </span>
+                </span>
+                <span class="template-builder__block-badge">6×2</span>
+            </button>
+        </div>
+    </div>
+
+    {# Group 2: Tables and Grids #}
+    <div class="template-builder__palette-group"
+         data-palette-scope="common"
+         data-group-id="structural-tables">
+        <div class="template-builder__palette-group-header"
+             role="button"
+             tabindex="0"
+             aria-expanded="true">
+            <span class="d-flex align-items-center gap-1.5 text-truncate">
+                <i class="bi bi-table text-success" aria-hidden="true"></i>
+                <span class="fw-bold">{{ 'Tables i Dane' }}</span>
+            </span>
+            <span class="d-flex align-items-center gap-1.5 flex-shrink-0">
+                <span class="badge badge-sm bg-success-subtle text-success-emphasis">4</span>
+                <i class="bi bi-chevron-down template-builder__group-arrow"
+                   aria-hidden="true"></i>
+            </span>
+        </div>
+        <div class="template-builder__palette-group-body">
+            <button type="button"
+                    class="template-builder__block-item w-100"
+                    data-block-type="table_standard"
+                    data-w="12"
+                    data-h="4"
+                    data-search-terms="table naglowki columns items table"
+                    title="{{ 'Table z headers columns i danymi' }}">
+                <span class="d-flex align-items-center gap-2 text-truncate">
+                    <span class="template-builder__block-icon-wrap is-success">
+                        <i class="bi bi-table" aria-hidden="true"></i>
+                    </span>
+                    <span class="template-builder__block-name text-truncate">
+                        {{ 'Table z Headers' }}
+                    </span>
+                </span>
+                <span class="template-builder__block-badge">12×4</span>
+            </button>
+            <button type="button"
+                    class="template-builder__block-item w-100"
+                    data-block-type="table_summary"
+                    data-w="12"
+                    data-h="4"
+                    data-search-terms="table summary footer sumy summary"
+                    title="{{ 'Table z columns i wierszami sumarycznymi' }}">
+                <span class="d-flex align-items-center gap-2 text-truncate">
+                    <span class="template-builder__block-icon-wrap is-warning">
+                        <i class="bi bi-calculator" aria-hidden="true"></i>
+                    </span>
+                    <span class="template-builder__block-name text-truncate">
+                        {{ 'Table z Summarym' }}
+                    </span>
+                </span>
+                <span class="template-builder__block-badge">12×4</span>
+            </button>
+            <button type="button"
+                    class="template-builder__block-item w-100"
+                    data-block-type="table_simple"
+                    data-w="12"
+                    data-h="3"
+                    data-search-terms="table prosta macierz bez naglowkow matrix"
+                    title="{{ 'Lekka grid tabular bez headers' }}">
+                <span class="d-flex align-items-center gap-2 text-truncate">
+                    <span class="template-builder__block-icon-wrap is-secondary">
+                        <i class="bi bi-border-all" aria-hidden="true"></i>
+                    </span>
+                    <span class="template-builder__block-name text-truncate">
+                        {{ 'Table Prosta (Bez headers)' }}
+                    </span>
+                </span>
+                <span class="template-builder__block-badge">12×3</span>
+            </button>
+            <button type="button"
+                    class="template-builder__block-item w-100"
+                    data-block-type="key_value_grid"
+                    data-w="6"
+                    data-h="3"
+                    data-search-terms="grid pol key wartosc columns grid"
+                    title="{{ 'Grid fields key-value w kolumnach' }}">
+                <span class="d-flex align-items-center gap-2 text-truncate">
+                    <span class="template-builder__block-icon-wrap is-info">
+                        <i class="bi bi-grid-3x2" aria-hidden="true"></i>
+                    </span>
+                    <span class="template-builder__block-name text-truncate">
+                        {{ 'Grid Fields (Key-Value)' }}
+                    </span>
+                </span>
+                <span class="template-builder__block-badge">6×3</span>
+            </button>
+        </div>
+    </div>
+
+    {# Group 3: Layout and Containers #}
+    <div class="template-builder__palette-group"
+         data-palette-scope="common"
+         data-group-id="structural-containers">
+        <div class="template-builder__palette-group-header"
+             role="button"
+             tabindex="0"
+             aria-expanded="true">
+            <span class="d-flex align-items-center gap-1.5 text-truncate">
+                <i class="bi bi-box text-purple" aria-hidden="true"></i>
+                <span class="fw-bold">{{ 'Layout i Kontenery' }}</span>
+            </span>
+            <span class="d-flex align-items-center gap-1.5 flex-shrink-0">
+                <span class="badge badge-sm bg-purple-subtle text-purple">4</span>
+                <i class="bi bi-chevron-down template-builder__group-arrow"
+                   aria-hidden="true"></i>
+            </span>
+        </div>
+        <div class="template-builder__palette-group-body">
+            <button type="button"
+                    class="template-builder__block-item w-100"
+                    data-block-type="card_box"
+                    data-w="6"
+                    data-h="3"
+                    data-search-terms="karta frame naglowek tytul boks box"
+                    title="{{ 'Karta / Frame z header i content' }}">
+                <span class="d-flex align-items-center gap-2 text-truncate">
+                    <span class="template-builder__block-icon-wrap is-purple">
+                        <i class="bi bi-card-heading" aria-hidden="true"></i>
+                    </span>
+                    <span class="template-builder__block-name text-truncate">
+                        {{ 'Karta z Titleem' }}
+                    </span>
+                </span>
+                <span class="template-builder__block-badge">6×3</span>
+            </button>
+            <button type="button"
+                    class="template-builder__block-item w-100"
+                    data-block-type="signatures_box"
+                    data-w="12"
+                    data-h="2"
+                    data-search-terms="podpisy pieczatki pages sign"
+                    title="{{ 'Boks signatures pages dokumentu' }}">
+                <span class="d-flex align-items-center gap-2 text-truncate">
+                    <span class="template-builder__block-icon-wrap is-secondary">
+                        <i class="bi bi-pen" aria-hidden="true"></i>
+                    </span>
+                    <span class="template-builder__block-name text-truncate">
+                        {{ 'Bar Signatures' }}
+                    </span>
+                </span>
+                <span class="template-builder__block-badge">12×2</span>
+            </button>
+            <button type="button"
+                    class="template-builder__block-item w-100"
+                    data-block-type="divider_spacer"
+                    data-w="12"
+                    data-h="1"
+                    data-search-terms="linia odstep separator divider spacer"
+                    title="{{ 'Pozioma linia separating or spacing pionowy' }}">
+                <span class="d-flex align-items-center gap-2 text-truncate">
+                    <span class="template-builder__block-icon-wrap is-primary">
+                        <i class="bi bi-dash-lg" aria-hidden="true"></i>
+                    </span>
+                    <span class="template-builder__block-name text-truncate">
+                        {{ 'Linia / Spacing' }}
+                    </span>
+                </span>
+                <span class="template-builder__block-badge">12×1</span>
+            </button>
+            <button type="button"
+                    class="template-builder__block-item w-100"
+                    data-block-type="page_break"
+                    data-w="12"
+                    data-h="1"
+                    data-search-terms="podzial pages a4 druk page break"
+                    title="{{ 'Wymuszenie nowej pages w dokumencie PDF' }}">
+                <span class="d-flex align-items-center gap-2 text-truncate">
+                    <span class="template-builder__block-icon-wrap is-danger">
+                        <i class="bi bi-file-earmark-break" aria-hidden="true"></i>
+                    </span>
+                    <span class="template-builder__block-name text-truncate">
+                        {{ 'Division Pages' }}
+                    </span>
+                </span>
+                <span class="template-builder__block-badge">12×1</span>
+            </button>
+        </div>
+    </div>
+
+    {# Group 4: Media, Visuals and Codes #}
+    <div class="template-builder__palette-group"
+         data-palette-scope="common"
+         data-group-id="structural-media">
+        <div class="template-builder__palette-group-header"
+             role="button"
+             tabindex="0"
+             aria-expanded="true">
+            <span class="d-flex align-items-center gap-1.5 text-truncate">
+                <i class="bi bi-image text-warning" aria-hidden="true"></i>
+                <span class="fw-bold">{{ 'Multimedia i Kody' }}</span>
+            </span>
+            <span class="d-flex align-items-center gap-1.5 flex-shrink-0">
+                <span class="badge badge-sm bg-warning-subtle text-warning-emphasis">3</span>
+                <i class="bi bi-chevron-down template-builder__group-arrow"
+                   aria-hidden="true"></i>
+            </span>
+        </div>
+        <div class="template-builder__palette-group-body">
+            <button type="button"
+                    class="template-builder__block-item w-100"
+                    data-block-type="image_box"
+                    data-w="6"
+                    data-h="2"
+                    data-search-terms="obrazek logo zdjecie grafika image"
+                    title="{{ 'Obrazek, logo companies or attachment' }}">
+                <span class="d-flex align-items-center gap-2 text-truncate">
+                    <span class="template-builder__block-icon-wrap is-warning">
+                        <i class="bi bi-image" aria-hidden="true"></i>
+                    </span>
+                    <span class="template-builder__block-name text-truncate">
+                        {{ 'Obrazek / Logo' }}
+                    </span>
+                </span>
+                <span class="template-builder__block-badge">6×2</span>
+            </button>
+            <button type="button"
+                    class="template-builder__block-item w-100"
+                    data-block-type="code_barcode_qr"
+                    data-w="6"
+                    data-h="3"
+                    data-search-terms="code qr kreskowy barcode scan"
+                    title="{{ 'Dynamiczny code QR 2D or code kreskowy 1D' }}">
+                <span class="d-flex align-items-center gap-2 text-truncate">
+                    <span class="template-builder__block-icon-wrap is-primary">
+                        <i class="bi bi-qr-code" aria-hidden="true"></i>
+                    </span>
+                    <span class="template-builder__block-name text-truncate">
+                        {{ 'Code QR / Kreskowy' }}
+                    </span>
+                </span>
+                <span class="template-builder__block-badge">6×3</span>
+            </button>
+            <button type="button"
+                    class="template-builder__block-item w-100"
+                    data-block-type="kpi_metric"
+                    data-w="4"
+                    data-h="2"
+                    data-search-terms="wskaznik kpi metryka summary kpi"
+                    title="{{ 'Indicator statystyczny / Licznik metryki' }}">
+                <span class="d-flex align-items-center gap-2 text-truncate">
+                    <span class="template-builder__block-icon-wrap is-success">
+                        <i class="bi bi-speedometer2" aria-hidden="true"></i>
+                    </span>
+                    <span class="template-builder__block-name text-truncate">
+                        {{ 'Indicator (KPI)' }}
+                    </span>
+                </span>
+                <span class="template-builder__block-badge">4×2</span>
+            </button>
+        </div>
+    </div>
+
+    {# Empty Search Results State #}
+    <div class="template-builder__palette-empty text-center py-4 d-none"
+         id="palette-empty-state">
+        <i class="bi bi-search fs-3 text-body-secondary mb-2 d-block" aria-hidden="true"></i>
+        <div class="fs-7 fw-semibold text-body-secondary">{{ 'No found klocka' }}</div>
+        <small class="text-secondary fs-8">
+            {{ 'Change search phrase or scope' }}
+        </small>
+    </div>
+</aside>

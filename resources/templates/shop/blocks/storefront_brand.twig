@@ -1,0 +1,32 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/shop/blocks/storefront_brand.twig
+  @description Overrideable Storefront Brand Logo UI plugin template (`brand` position).
+               Renders a single proportional `<img>` when light/dark URLs match (Structure logo),
+               or a dual-theme pair when distinct dark/light variants are configured.
+#}
+{% set logo_h = variant == 'compact' ? 30 : 38 %}
+{% set single_logo = is_single_logo is defined ? is_single_logo : (logo_dark == logo_light) %}
+{% set primary_logo = logo_url|default(logo_light|default(logo_dark)) %}
+<a class="navbar-brand shop-header-brand d-inline-flex align-items-center ammonly-plugin-shop-brand"
+   href="{{ href }}"
+   aria-label="{{ brand_title|e('html_attr') }}">
+    {% if single_logo %}
+        <img src="{{ primary_logo }}"
+             height="{{ logo_h }}"
+             alt="{{ brand_title|e('html_attr') }}"
+             class="shop-brand-logo shop-brand-logo--single">
+    {% else %}
+        <img src="{{ logo_dark }}"
+             width="206"
+             height="{{ logo_h }}"
+             alt="{{ brand_title|e('html_attr') }}"
+             class="shop-brand-logo shop-logo-on-dark">
+        <img src="{{ logo_light }}"
+             width="206"
+             height="{{ logo_h }}"
+             alt="{{ brand_title|e('html_attr') }}"
+             class="shop-brand-logo shop-logo-on-light">
+    {% endif %}
+</a>

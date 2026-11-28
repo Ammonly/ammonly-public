@@ -1,0 +1,12 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/search/relation.twig
+  @description Relational search filter input with text search matching.
+#}
+<input type="text"
+       class="form-control form-control-sm"
+       id="search-{{ field.fieldKey|e('html_attr') }}"
+       name="search[{{ field.fieldKey|e('html_attr') }}]"
+       value="{{ search_value|default('')|e('html_attr') }}"
+       placeholder="{{ 'search_by'|trans('app')|default('Search...')|e('html_attr') }}">

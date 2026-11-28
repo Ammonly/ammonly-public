@@ -1,0 +1,340 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{# 
+  @file Sidebar Menu Dynamic Block Template
+  @description Renders dynamic menu items from database with independent collapsible groups and active state SSR.
+  @var array<int, App\Modules\Menu\Domain\Model\MenuItem> menuTree
+  @var string currentPath
+#}
+{%- macro render_group_item(item, group_id, active_path, target_scope, base_path, best_matched_url, nav_source) -%}
+    {%- set item_display_label = (item.label|trans('menu'))|default(item.label) -%}
+    {%- set is_active_group = false -%}
+    {%- if nav_source|default('menu') != 'pinned' -%}
+        {%- for child in item.children -%}
+            {%- if child.routeUrl is defined and child.routeUrl and child.routeUrl != '#' -%}
+                {%- if best_matched_url -%}
+                    {%- if child.routeUrl == best_matched_url -%}
+                        {%- set is_active_group = true -%}
+                    {%- endif -%}
+                {%- else -%}
+                    {%- if child.routeUrl == active_path -%}
+                        {%- set is_active_group = true -%}
+                    {%- endif -%}
+                {%- endif -%}
+            {%- endif -%}
+            {%- if (child.moduleName in ['users', 'system_users']
+                or child.routeUrl == '/users')
+                and (active_path == '/users' or active_path starts with '/users/') -%}
+                {%- set is_active_group = true -%}
+            {%- endif -%}
+        {%- endfor -%}
+    {%- endif -%}
+    <!-- Accordion Group Dropdown -->
+    <li class="nav-item nav-item-group">
+        <button class="nav-link dropdown-toggle w-100 text-start bg-transparent border-0
+                       sidebar-group-toggle {{ is_active_group ? '' : 'collapsed' }}"
+                type="button"
+                data-bs-toggle="collapse"
+                data-bs-target="#{{ group_id }}"
+                aria-expanded="{{ is_active_group ? 'true' : 'false' }}"
+                aria-controls="{{ group_id }}"
+                data-sidebar-title="{{ item_display_label }}"
+                aria-label="{{ item_display_label }}"
+                data-bs-placement="right">
+            <span class="nav-link-icon d-inline-flex align-items-center justify-content-center sidebar-icon-parent">
+                <i class="{{ item.iconClass ?? 'bi bi-folder' }} fs-5"></i>
+            </span>
+            <span class="nav-link-title fw-bold">{{ item_display_label }}</span>
+        </button>
+        <div class="collapse dropdown-menu {{ is_active_group ? 'show' : '' }}" id="{{ group_id }}">
+            <div class="dropdown-menu-columns">
+                <div class="dropdown-menu-column">
+                    {%- for child in item.children -%}
+                        {%- if child.type == 'separator' or child.type == 'divider' -%}
+                            <div class="dropdown-divider my-0 border-secondary-subtle"></div>
+                        {%- else -%}
+                            {%- set child_display_label = (child.label|trans('menu'))|default(child.label) -%}
+                            {%- set is_child_active = false -%}
+                            {%- if child.routeUrl is defined and child.routeUrl and child.routeUrl != '#' -%}
+                                {%- if best_matched_url -%}
+                                    {%- if child.routeUrl == best_matched_url -%}
+                                        {%- set is_child_active = true -%}
+                                    {%- endif -%}
+                                {%- else -%}
+                                    {%- if child.routeUrl == active_path -%}
+                                        {%- set is_child_active = true -%}
+                                    {%- endif -%}
+                                {%- endif -%}
+                            {%- endif -%}
+                            {%- if (child.moduleName in ['users', 'system_users']
+                                or child.routeUrl == '/users')
+                                and (active_path == '/users' or active_path starts with '/users/') -%}
+                                {%- set is_child_active = true -%}
+                            {%- endif -%}
+                            {%- set child_target_url = child.routeUrl ?? '#' -%}
+                            {%- if child_target_url != '#' and not (child_target_url starts with 'http')
+                                and base_path and not (child_target_url starts with base_path) -%}
+                                {%- set child_target_url = base_path ~ (child_target_url starts with '/'
+                                    ? child_target_url : ('/' ~ child_target_url)) -%}
+                            {%- endif -%}
+                            <a class="dropdown-item d-flex align-items-center sidebar-subitem-link
+                                      {{ is_child_active ? 'active' : '' }}"
+                               href="{{ child_target_url }}"
+                               data-sidebar-title="{{ child_display_label }}"
+                               aria-label="{{ child_display_label }}"
+                               data-bs-placement="right">
+                                <span class="nav-link-icon d-inline-flex align-items-center justify-content-center
+                                             sidebar-icon-child">
+                                    <i class="{{ child.iconClass|default('bi bi-circle') }} fs-6 text-secondary"
+                                       aria-hidden="true"></i>
+                                </span>
+                                <span class="nav-link-title">{{ child_display_label }}</span>
+                            </a>
+                        {%- endif -%}
+                    {%- endfor -%}
+                </div>
+            </div>
+        </div>
+    </li>
+{%- endmacro -%}
+
+{%- macro render_view_item(item, active_path, target_scope, base_path, best_matched_url) -%}
+    {%- set item_display_label = (item.label|trans('menu'))|default(item.label) -%}
+    {%- set is_item_active = false -%}
+    {%- if item.routeUrl is defined and item.routeUrl and item.routeUrl != '#' -%}
+        {%- if best_matched_url -%}
+            {%- if item.routeUrl == best_matched_url -%}
+                {%- set is_item_active = true -%}
+            {%- endif -%}
+        {%- else -%}
+            {%- if item.routeUrl == active_path -%}
+                {%- set is_item_active = true -%}
+            {%- endif -%}
+        {%- endif -%}
+    {%- endif -%}
+    {%- set item_target_url = item.routeUrl ?? '#' -%}
+    {%- if item_target_url != '#' and not (item_target_url starts with 'http')
+        and base_path and not (item_target_url starts with base_path) -%}
+        {%- set item_target_url = base_path ~ (item_target_url starts with '/'
+            ? item_target_url : ('/' ~ item_target_url)) -%}
+    {%- endif -%}
+    <!-- Single Menu Link -->
+    <li class="nav-item">
+        <a class="nav-link {{ is_item_active ? 'active' : '' }}"
+           href="{{ item_target_url }}"
+           data-sidebar-title="{{ item_display_label }}"
+           aria-label="{{ item_display_label }}"
+           data-bs-placement="right">
+            <span class="nav-link-icon d-inline-flex align-items-center justify-content-center sidebar-icon-parent">
+                <i class="{{ item.iconClass ?? 'bi bi-file-earmark' }} fs-5"></i>
+            </span>
+            <span class="nav-link-title">{{ item_display_label }}</span>
+        </a>
+    </li>
+{%- endmacro -%}
+
+{%- import _self as menu_macros -%}
+{%- set active_path = currentPath|default('/') -%}
+{%- set target_scope = currentScope|default('panel') -%}
+{%- set current_base = base_path|default('') -%}
+{%- set nav_source = navSource|default('menu') -%}
+
+{%- set best_matched_url = '' -%}
+{%- set best_match_score = 0 -%}
+{%- for root_item in menuTree -%}
+    {%- set scan_items = [root_item] -%}
+    {%- if root_item.children is defined and root_item.children is not empty -%}
+        {%- for c1 in root_item.children -%}
+            {%- set scan_items = scan_items|merge([c1]) -%}
+            {%- if c1.children is defined and c1.children is not empty -%}
+                {%- for c2 in c1.children -%}
+                    {%- set scan_items = scan_items|merge([c2]) -%}
+                {%- endfor -%}
+            {%- endif -%}
+        {%- endfor -%}
+    {%- endif -%}
+    {%- for cand in scan_items -%}
+        {%- if cand.routeUrl is defined and cand.routeUrl and cand.routeUrl != '#' -%}
+            {%- set c_url = cand.routeUrl -%}
+            {%- set c_clean = c_url|replace({'/crm/': '/', '/panel/': '/', '/helpdesk/': '/', '/shop/': '/'}) -%}
+            {%- set a_clean = active_path|replace({'/crm/': '/', '/panel/': '/', '/helpdesk/': '/', '/shop/': '/'}) -%}
+            {%- if c_url == active_path or c_clean == a_clean -%}
+                {%- set score = (c_url|length) + 1000 -%}
+                {%- if score > best_match_score -%}
+                    {%- set best_match_score = score -%}
+                    {%- set best_matched_url = c_url -%}
+                {%- endif -%}
+            {%- elseif c_url != '/' and c_url != '/dashboard'
+                and (active_path starts with (c_url ~ '/') or a_clean starts with (c_clean ~ '/')) -%}
+                {%- set score = c_url|length -%}
+                {%- if score > best_match_score -%}
+                    {%- set best_match_score = score -%}
+                    {%- set best_matched_url = c_url -%}
+                {%- endif -%}
+            {%- endif -%}
+        {%- endif -%}
+    {%- endfor -%}
+{%- endfor -%}
+
+{%- set user_profile = current_user_profile() -%}
+{%- set hide_pinned_menu = user_profile.hide_pinned_menu|default(1) == 1 -%}
+{%- set active_tier_name = admin_active_tier().value|default('panel') -%}
+
+<ul class="navbar-nav pe-1"
+    id="sidebar-menu-accordion"
+    data-current-scope="{{ target_scope }}"
+    data-app-tier="{{ active_tier_name }}">
+    <!-- Section 1: Pinned Navigation Items -->
+    <li class="nav-item nav-category-item sidebar-pinned-category {{ hide_pinned_menu ? 'd-none' : '' }}"
+        id="sidebar-pinned-category-item">
+        <div class="nav-category-header d-flex align-items-center">
+            <button type="button"
+                    class="nav-category-badge flex-grow-1 text-start border-0 nav-category-badge--pinned"
+                    data-bs-toggle="collapse"
+                    data-bs-target="#sidebar-category-pinned"
+                    aria-expanded="true"
+                    aria-controls="sidebar-category-pinned"
+                    title="{{ 'menu_pinned'|trans('menu')|default('Pinned') }}"
+                    aria-label="{{ 'menu_pinned'|trans('menu')|default('Pinned') }}">
+                <span class="nav-category-badge__title d-flex align-items-center">
+                    <span class="nav-link-icon d-inline-flex align-items-center justify-content-center
+                                 nav-category-badge__icon-box">
+                        <i class="bi bi-pin-angle nav-category-badge__icon" aria-hidden="true"></i>
+                    </span>
+                    <span class="nav-link-badge-text fw-bold">
+                        {{ 'menu_pinned'|trans('menu')|default('Pinned') }}
+                    </span>
+                </span>
+                <i class="bi bi-chevron-down nav-category-badge__chevron" aria-hidden="true"></i>
+            </button>
+            <button type="button"
+                    class="sidebar-pinned-config-trigger btn btn-link p-1 border-0
+                           align-items-center justify-content-center"
+                    id="btn-open-pinned-config"
+                    data-bs-toggle="modal"
+                    data-bs-target="#sidebarPinnedMenuModal"
+                    title="{{ 'menu_configure_pinned'|trans('menu')|default('Configure pinned items') }}"
+                    aria-label="{{ 'menu_configure_pinned'|trans('menu')|default('Configure pinned items') }}">
+                <i class="bi bi-gear" aria-hidden="true"></i>
+            </button>
+        </div>
+        <div class="collapse show sidebar-pinned-collapse" id="sidebar-category-pinned">
+            <ul class="navbar-nav sidebar-pinned-items-container"
+                id="sidebar-pinned-items-container"
+                data-empty-text="{{ 'menu_pin_shortcuts'|trans('menu')|default('Pin shortcuts...') }}"
+                data-empty-title="{{ 'menu_configure_pinned'|trans('menu')|default('Configure pinned items') }}">
+                <!-- Pinned links rendered dynamically by sidebar-pinned-menu.js -->
+            </ul>
+        </div>
+    </li>
+
+    <!-- Section 2: Regular Navigation Tree (Menu) -->
+    {%- for item in menuTree -%}
+        {%- set is_system_root = item.category_type|default('') == 'root'
+            or item.label in ['Panel', 'Helpdesk', 'CRM', 'Shop'] -%}
+        {%- set item_display_label = is_system_root
+            ? ('menu_main'|trans('menu')|default('Menu'))
+            : ((item.label|trans('menu'))|default(item.label)) -%}
+        {%- if item.type == 'group' -%}
+            {%- set grp_id = 'sidebar-group-' ~ loop.index -%}
+            {{- menu_macros.render_group_item(
+                item, grp_id, active_path, target_scope, current_base, best_matched_url, nav_source
+            ) -}}
+        {%- elseif item.type == 'view' or item.type == 'module' -%}
+            {{- menu_macros.render_view_item(item, active_path, target_scope, current_base, best_matched_url) -}}
+        {%- elseif (item.type == 'header' or item.type == 'category')
+            and item.children is defined and item.children is not empty -%}
+            <!-- Category / Section Header (Menu) -->
+            {%- set is_admin_root = item.category_type|default('') == 'panel'
+                or item.tier_code|default('') == 'panel'
+                or item.label == 'Panel' -%}
+            {%- set is_tenant_root = item.category_type|default('') in ['helpdesk', 'crm']
+                or item.label == 'Helpdesk' -%}
+            {%- set category_collapse_id = 'sidebar-category-' ~ loop.index -%}
+            {%- set is_category_active = false -%}
+            {%- if menuTree|length == 1 -%}
+                {%- set is_category_active = true -%}
+            {%- elseif is_admin_root -%}
+                {%- if active_path starts with '/panel/'
+                    or (not (active_path starts with '/crm/')
+                        and not (active_path starts with '/helpdesk/')
+                        and target_scope == 'panel') -%}
+                    {%- set is_category_active = true -%}
+                {%- endif -%}
+            {%- elseif is_tenant_root -%}
+                {%- if active_path starts with '/helpdesk/' -%}
+                    {%- set is_category_active = true -%}
+                {%- endif -%}
+            {%- else -%}
+                {%- if active_path starts with '/crm/'
+                    or target_scope in ['helpdesk', 'crm']
+                    or (not (active_path starts with '/panel/')
+                        and not (active_path starts with '/helpdesk/')) -%}
+                    {%- set is_category_active = true -%}
+                {%- endif -%}
+            {%- endif -%}
+            <li class="nav-item nav-category-item sidebar-menu-tree-category">
+                <div class="nav-category-header">
+                    <button type="button"
+                            class="nav-category-badge w-100 text-start border-0 {{ is_admin_root ?
+                                'nav-category-badge--admin' : (is_tenant_root ?
+                                'nav-category-badge--tenant' : 'nav-category-badge--user') }} {{ is_category_active ?
+                                '' : 'collapsed' }}"
+                            data-bs-toggle="collapse"
+                            data-bs-target="#{{ category_collapse_id }}"
+                            aria-expanded="{{ is_category_active ? 'true' : 'false' }}"
+                            aria-controls="{{ category_collapse_id }}"
+                            title="{{ item_display_label }}"
+                            aria-label="Toggle {{ item_display_label }} section">
+                        <span class="nav-category-badge__title d-flex align-items-center">
+                            {%- set cat_icon = item.iconClass|default('bi bi-menu-button-wide') -%}
+                            {%- if cat_icon == 'bi bi-hdd-rack' or cat_icon == 'bi bi-headset'
+                                or cat_icon == 'bi bi-person-workspace' -%}
+                                {%- set cat_icon = 'bi bi-menu-button-wide' -%}
+                            {%- endif -%}
+                            <span class="nav-link-icon d-inline-flex align-items-center justify-content-center
+                                         nav-category-badge__icon-box">
+                                <i class="{{ cat_icon }} nav-category-badge__icon" aria-hidden="true"></i>
+                            </span>
+                            <span class="nav-link-badge-text fw-bold">{{ item_display_label }}</span>
+                        </span>
+                        <span class="d-flex align-items-center gap-1">
+                            <i class="bi bi-chevron-down nav-category-badge__chevron" aria-hidden="true"></i>
+                        </span>
+                    </button>
+                </div>
+                {%- if item.children is defined and item.children is not empty -%}
+                    <div class="collapse {{ is_category_active ? 'show' : '' }} nav-category-collapse"
+                         id="{{ category_collapse_id }}">
+                        <ul class="navbar-nav">
+                            {%- for child in item.children -%}
+                                {%- if child.type == 'group' -%}
+                                    {%- set sub_id = 'sidebar-subgroup-' ~ loop.parent.loop.index
+                                        ~ '-' ~ loop.index -%}
+                                    {{- menu_macros.render_group_item(
+                                        child, sub_id, active_path, target_scope, current_base, best_matched_url,
+                                        nav_source
+                                    ) -}}
+                                {%- elseif child.type == 'view' or child.type == 'module' -%}
+                                    {{- menu_macros.render_view_item(
+                                        child, active_path, target_scope, current_base, best_matched_url
+                                    ) -}}
+                                {%- endif -%}
+                            {%- endfor -%}
+                        </ul>
+                    </div>
+                {%- endif -%}
+            </li>
+        {%- elseif item.type == 'separator' -%}
+            <!-- Menu Separator -->
+            <li class="nav-item my-1">
+                <hr class="dropdown-divider">
+            </li>
+        {%- endif -%}
+    {%- endfor -%}
+</ul>
+
+{% if not pinned_modal_companion_registered|default(false) %}
+<!-- Modal: Pinned Navigation Items Configuration -->
+{%- include 'layouts/partials/_pinned_menu_modal.twig' with {'menuTree': menuTree, 'base_path': current_base} -%}
+{% endif %}

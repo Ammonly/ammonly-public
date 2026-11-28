@@ -1,0 +1,175 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/account/contracts.twig
+  @description Customer Portal: SLA Contracts, Implementation Projects, Service Calendar Slot Picker,
+               and B2B Shopping Lists using Clean Commerce `.shop-record-card` & `.shop-btn`.
+#}
+{% extends 'shop/layout.twig' %}
+{% import 'shop/macros/ui.twig' as ui %}
+
+{% block title %}{{ 'portal_contracts_nav'|trans('shop')|default('SLA, Calendar & Lists') }}{% endblock %}
+
+{% block content %}
+{% set acc_base = shop_base|default('/shop') %}
+<div class="container-xl py-4">
+    <div class="row g-4">
+        <div class="col-lg-3">
+            {% include 'shop/account/_sidebar.twig' with {'active_nav': 'contracts'} %}
+        </div>
+        <div class="col-lg-9">
+            <h1 class="h3 fw-bold shop-text-heading mb-3 d-flex align-items-center gap-2">
+                <i class="bi bi-calendar2-check" aria-hidden="true"></i>
+                <span>{{ 'portal_contracts_heading'|trans('shop')
+                    |default('SLA Contracts, Service Calendar & Shopping Lists') }}</span>
+            </h1>
+
+            {% if booked_success|default(false) %}
+                <div class="alert alert-success py-2 px-3 small rounded-3 mb-3" role="status">
+                    {{- 'portal_appointment_booked_msg'|trans('shop')
+                        |default('Service appointment reserved in Calendar.') -}}
+                </div>
+            {% elseif booking_error|default(false) %}
+                <div class="alert alert-danger py-2 px-3 small rounded-3 mb-3" role="alert">
+                    {{- 'portal_appointment_conflict_msg'|trans('shop')
+                        |default('Selected slot is unavailable or invalid. Please pick another date/time.') -}}
+                </div>
+            {% endif %}
+
+            <section class="shop-surface-card p-4 mb-4">
+                <h2 class="h5 fw-bold shop-text-heading mb-3 d-flex align-items-center gap-2">
+                    <i class="bi bi-headset" aria-hidden="true"></i>
+                    <span>{{ 'portal_sla_heading'|trans('shop')
+                        |default('Active SLA Contracts & Support Hours') }}</span>
+                </h2>
+                {% if sla_contracts|default([]) is empty %}
+                    <p class="small shop-text-muted mb-0">
+                        {{- 'portal_sla_empty'|trans('shop')
+                            |default('No active SLA contracts linked to your company.') -}}
+                    </p>
+                {% else %}
+                    <div class="d-flex flex-column gap-2">
+                        {% for ctr in sla_contracts %}
+                            {% include 'shop/account/_record_card.twig' with {
+                                'title': ctr.contract_no,
+                                'mono_title': true,
+                                'subtitle': ctr.contract_name,
+                                'badge_label': ctr.sla_level|default(''),
+                                'badge_kind': 'featured',
+                                'pairs': [
+                                    {
+                                        'label': 'portal_sla_remaining_label'|trans('shop')
+                                            |default('Remaining SLA hours'),
+                                        'value': (ctr.remaining_hours_current_cycle|default(0)) ~ ' h / '
+                                            ~ (ctr.included_hours|default(0)) ~ ' h',
+                                        'strong': true
+                                    }
+                                ]
+                            } %}
+                        {% endfor %}
+                    </div>
+                {% endif %}
+
+                {% if crm_projects|default([]) is not empty %}
+                    <h3 class="h6 fw-bold shop-text-heading mt-3 mb-2">
+                        {{ 'portal_projects_heading'|trans('shop')|default('Implementation Projects') }}
+                    </h3>
+                    <div class="d-flex flex-column gap-1.5 small">
+                        {% for prj in crm_projects %}
+                            <div class="d-flex justify-content-between border-top pt-1.5">
+                                <span>{{ prj.project_name|e('html') }}</span>
+                                <span class="shop-badge shop-badge--featured tabular-nums">
+                                    {{ prj.progress|default(0) }}%
+                                </span>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            </section>
+
+            <section class="shop-surface-card p-4 mb-4">
+                <h2 class="h5 fw-bold shop-text-heading mb-3 d-flex align-items-center gap-2">
+                    <i class="bi bi-calendar-plus" aria-hidden="true"></i>
+                    <span>{{ 'portal_calendar_heading'|trans('shop')
+                        |default('Book Service Implementation Slot') }}</span>
+                </h2>
+                <form action="{{ acc_base|e('html_attr') }}/account/appointments/book"
+                      method="POST"
+                      class="row g-2 align-items-end mb-3">
+                    {{ csrf_field() }}
+                    <div class="col-md-5">
+                        <label class="form-label extra-small fw-bold" for="appt-subject">
+                            {{ 'portal_appt_subject_label'|trans('shop')|default('Service / Consultation topic') }}
+                        </label>
+                        <input type="text"
+                               id="appt-subject"
+                               name="subject"
+                               required
+                               class="form-control form-control-sm shop-input"
+                               placeholder="Onboarding / Audit">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label extra-small fw-bold" for="appt-start">
+                            {{ 'portal_appt_slot_label'|trans('shop')|default('Preferred date & time') }}
+                        </label>
+                        <input type="datetime-local"
+                               id="appt-start"
+                               name="slot_start"
+                               required
+                               class="form-control form-control-sm shop-input">
+                    </div>
+                    <div class="col-md-3">
+                        {{ ui.button('portal_book_slot_btn'|trans('shop')|default('Reserve Slot'), {
+                            'variant': 'primary',
+                            'size': 'sm',
+                            'type': 'submit',
+                            'block': true
+                        }) }}
+                    </div>
+                </form>
+                {% if appointments|default([]) is not empty %}
+                    <div class="d-flex flex-column gap-1.5 small border-top pt-2">
+                        {% for ap in appointments %}
+                            <div class="d-flex justify-content-between">
+                                <strong>{{ ap.subject|e('html') }}</strong>
+                                <span class="tabular-nums shop-text-muted">{{ ap.start_date|e('html') }}</span>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            </section>
+
+            <section class="shop-surface-card p-4">
+                <h2 class="h5 fw-bold shop-text-heading mb-3 d-flex align-items-center gap-2">
+                    <i class="bi bi-list-check" aria-hidden="true"></i>
+                    <span>{{ 'portal_shopping_lists_heading'|trans('shop')
+                        |default('Saved B2B Shopping Lists') }}</span>
+                </h2>
+                {% if shopping_lists|default([]) is empty %}
+                    <p class="small shop-text-muted mb-0">
+                        {{- 'portal_shopping_lists_empty'|trans('shop')
+                            |default('Save recurring carts from /shop/cart to reorder in 1 click.') -}}
+                    </p>
+                {% else %}
+                    <div class="d-flex flex-column gap-2">
+                        {% for sl in shopping_lists %}
+                            {% include 'shop/account/_record_card.twig' with {
+                                'title': sl.list_name,
+                                'badge_label': sl.items_count ~ ' ' ~ ('pcs'|trans('shop')|default('pcs')),
+                                'badge_kind': 'neutral',
+                                'actions': [
+                                    {
+                                        'label': 'portal_load_list_btn'|trans('shop')|default('Load into Cart'),
+                                        'post_action': acc_base ~ '/account/lists/load',
+                                        'hidden': {'list_id': sl.id},
+                                        'variant': 'primary'
+                                    }
+                                ]
+                            } %}
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            </section>
+        </div>
+    </div>
+</div>
+{% endblock %}

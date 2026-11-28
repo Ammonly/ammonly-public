@@ -1,0 +1,71 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/integration_status_banner.twig
+  @description Contextual diagnostic and setup alert banner for external integrations.
+  @var array  record Current record data.
+#}
+{% if record is defined and record is not empty %}
+    {% set is_configured = record.setup_status is defined and record.setup_status == 'configured' %}
+    {% set is_active = record.status is defined and record.status == 'active' %}
+    {% set has_errors = record.last_test_status is defined and record.last_test_status == 'failure' %}
+
+    <aside class="mb-3" aria-label="Integration configuration status">
+        {% if not is_configured %}
+            <div class="alert alert-warning border-warning-subtle shadow-xs d-flex align-items-center gap-3 m-0"
+                 role="alert">
+                <i class="bi bi-exclamation-triangle-fill fs-2 text-warning flex-shrink-0" aria-hidden="true"></i>
+                <div class="flex-grow-1">
+                    <div class="fw-semibold text-body">
+                        Configuration required (Missing API key)
+                    </div>
+                    <div class="small text-secondary">
+                        This integration does not have a valid production API key configured.
+                        Enter credentials in the settings tab to activate this service.
+                    </div>
+                </div>
+            </div>
+        {% elseif not is_active %}
+            <div class="alert alert-secondary border-secondary-subtle shadow-xs d-flex align-items-center gap-3 m-0"
+                 role="alert">
+                <i class="bi bi-pause-circle fs-2 text-secondary flex-shrink-0" aria-hidden="true"></i>
+                <div class="flex-grow-1">
+                    <div class="fw-semibold text-body">
+                        Integration is disabled
+                    </div>
+                    <div class="small text-secondary">
+                        Service is currently inactive. Background automated requests are paused for this provider.
+                    </div>
+                </div>
+            </div>
+        {% elseif has_errors %}
+            <div class="alert alert-danger border-danger-subtle shadow-xs d-flex align-items-center gap-3 m-0"
+                 role="alert">
+                <i class="bi bi-x-octagon-fill fs-2 text-danger flex-shrink-0" aria-hidden="true"></i>
+                <div class="flex-grow-1">
+                    <div class="fw-semibold text-body">
+                        API communication errors detected
+                    </div>
+                    <div class="small text-secondary">
+                        Last connection test failed:
+                        {{ record.last_test_response|
+                           default('Authorization error or provider rate limit exceeded')|e('html') }}
+                    </div>
+                </div>
+            </div>
+        {% else %}
+            <div class="alert alert-success border-success-subtle shadow-xs d-flex align-items-center gap-3 m-0"
+                 role="alert">
+                <i class="bi bi-check-circle-fill fs-2 text-success flex-shrink-0" aria-hidden="true"></i>
+                <div class="flex-grow-1">
+                    <div class="fw-semibold text-body">
+                        Integration active and operational
+                    </div>
+                    <div class="small text-secondary">
+                        Service has a valid API key and is ready for automated verification and syncing.
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+    </aside>
+{% endif %}

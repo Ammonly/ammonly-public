@@ -1,0 +1,202 @@
+/* For full copyright and license information, please see the LICENSE.md file. */
+
+.ai-copilot-drawer {
+    width: min(460px, 100vw);
+    max-width: 100vw;
+    z-index: 1065;
+}
+
+body:has(.offcanvas.show, .offcanvas.showing) :is(
+    .engine-tabs-toolbar,
+    .engine-breadcrumbs-bar
+) {
+    z-index: 20;
+}
+
+body.ai-workspace-split .offcanvas-backdrop {
+    opacity: 0;
+    pointer-events: none;
+}
+
+@media (max-width: 1199.98px) {
+    body.ai-workspace-split .modal-backdrop {
+        z-index: 1070;
+    }
+
+    body.ai-workspace-split .modal {
+        z-index: 1075;
+    }
+}
+
+@media (min-width: 1200px) {
+    body.ai-workspace-split .modal {
+        width: calc(100vw - 460px);
+        right: auto;
+        left: 0;
+    }
+
+    body.ai-workspace-split .modal-backdrop {
+        width: calc(100vw - 460px);
+    }
+}
+
+.ai-copilot-messages {
+    scroll-behavior: smooth;
+    min-height: 240px;
+}
+
+.ai-copilot-bubble {
+    border-radius: 0.625rem;
+    padding: 0.625rem 0.75rem;
+    font-size: 0.875rem;
+    line-height: 1.45;
+    overflow-wrap: break-word;
+    white-space: pre-wrap;
+}
+
+.ai-copilot-bubble__content {
+    white-space: normal;
+}
+
+.ai-copilot-spacer {
+    height: 0.375rem;
+}
+
+.ai-copilot-inline-code {
+    padding: 0.1rem 0.35rem;
+    border-radius: 0.25rem;
+    font-size: 0.8125em;
+    background: var(--tblr-bg-surface-tertiary, rgba(15, 23, 42, 0.06));
+}
+
+.ai-copilot-internal-link {
+    color: var(--tblr-primary, #206bc4);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.ai-copilot-bubble--user {
+    align-self: flex-end;
+    max-width: 86%;
+    background: var(--tblr-primary, #206bc4);
+    color: #ffffff;
+}
+
+.ai-copilot-bubble--assistant {
+    align-self: flex-start;
+    max-width: 94%;
+    background: var(--tblr-bg-surface-secondary, #f6f8fb);
+    color: var(--tblr-body-color, #182433);
+    border: 1px solid var(--tblr-border-color, #e6e7e9);
+}
+
+.ai-copilot-icon-btn,
+.ai-copilot-tts-btn {
+    min-width: 28px;
+    min-height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.ai-copilot-tts-btn {
+    padding: 0.125rem 0.375rem;
+    opacity: 0.78;
+}
+
+.ai-copilot-tts-btn:hover,
+.ai-copilot-tts-btn.is-speaking {
+    opacity: 1;
+    color: var(--tblr-primary, #206bc4);
+}
+
+@keyframes aiMicPulse {
+    0%, 100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.65;
+    }
+}
+
+.ai-copilot-mic-btn.is-recording {
+    animation: aiMicPulse 1.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ai-copilot-mic-btn.is-recording {
+        animation: none;
+    }
+
+    .ai-copilot-messages {
+        scroll-behavior: auto;
+    }
+}
+
+@media (pointer: coarse) {
+    .ai-copilot-icon-btn,
+    .ai-copilot-tts-btn {
+        min-width: 44px;
+        min-height: 44px;
+    }
+}
+
+.ai-prefilled-input {
+    border-color: var(--tblr-primary, #206bc4);
+    box-shadow: 0 0 0 2px rgba(32, 107, 196, 0.14);
+}
+
+.ai-copilot-proposal-card {
+    border: 1px solid var(--tblr-warning-border-subtle, #f59f00);
+    border-left-width: 4px;
+    border-radius: 0.625rem;
+    background: var(--tblr-bg-surface, #ffffff);
+}
+
+.ai-copilot-proposal-card--double {
+    border-color: var(--tblr-danger, #d63939);
+}
+
+.ai-copilot-context-pill {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ai-copilot-schema-editor {
+    font-family: var(--tblr-font-monospace, monospace);
+    font-size: 0.8125rem;
+    min-height: 260px;
+}
+
+[data-bs-theme="dark"] .ai-copilot-bubble--assistant {
+    background: #1e293b;
+    border-color: rgba(255, 255, 255, 0.14);
+    color: #f1f5f9;
+}
+
+[data-bs-theme="dark"] .ai-copilot-internal-link {
+    color: #70a6ff;
+}
+
+[data-bs-theme="dark"] .ai-copilot-proposal-card {
+    background: rgba(15, 23, 42, 0.85);
+}
+
+:root[data-theme="wcag"] .ai-copilot-bubble--user,
+:root[data-theme="wcag"] .ai-copilot-bubble--assistant,
+:root[data-theme="wcag"] .ai-copilot-proposal-card {
+    border-width: 2px;
+    font-size: 1rem;
+}
+
+:root[data-theme="wcag"] .ai-copilot-bubble--user {
+    background: #003366;
+    color: #ffffff;
+    border: 2px solid #001a33;
+}
+
+:root[data-theme="wcag"] .ai-copilot-internal-link {
+    color: #003e8a;
+    font-weight: 700;
+}

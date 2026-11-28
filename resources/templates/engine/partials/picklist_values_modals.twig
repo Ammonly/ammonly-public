@@ -1,0 +1,305 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/picklist_values_modals.twig
+  @description Shared Bootstrap modals for Picklist value creation/editing, safe deletion with
+               record reassignment, and Bootstrap Icons catalog picker.
+#}
+{# Modal: Add / Edit Picklist Value #}
+<div class="modal fade"
+     id="modal-picklist-val-form"
+     tabindex="-1"
+     aria-labelledby="modal-val-title"
+     aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-secondary-subtle shadow-lg">
+            <div class="modal-header bg-body-tertiary">
+                <h3 class="modal-title fs-4 fw-semibold" id="modal-val-title">
+                    {{ 'Add Picklist Value'|trans }}
+                </h3>
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="{{ 'Close'|trans }}"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div id="val-modal-alert" class="alert alert-danger d-none mb-3" role="alert"></div>
+
+                {# Live Preview Box #}
+                <div class="p-3 bg-body-tertiary rounded-3 text-center mb-4 border border-secondary-subtle">
+                    <div class="small text-secondary text-uppercase fw-semibold mb-2">
+                        {{ 'Live Badge Preview'|trans }}
+                    </div>
+                    <span id="val-modal-preview-badge"
+                          class="badge bg-secondary-lt border fs-5 px-3 py-2 d-inline-flex align-items-center gap-2">
+                        <span>{{ 'Value preview'|trans }}</span>
+                    </span>
+                </div>
+
+                <form id="form-picklist-val-edit" data-prevent-submit="true">
+                    {{ csrf_field()|raw }}
+                    <div class="row g-3">
+                        <div class="col-12 col-md-4">
+                            <label for="val-modal-label" class="form-label required fw-medium">
+                                {{ 'Display Label'|trans }}
+                            </label>
+                            <input type="text"
+                                   class="form-control"
+                                   id="val-modal-label"
+                                   placeholder="{{ 'e.g. Active, In Progress...'|trans }}"
+                                   required>
+                        </div>
+
+                        <div class="col-12 col-md-4">
+                            <label for="val-modal-value" class="form-label fw-medium">
+                                {{ 'Technical Code'|trans }}
+                            </label>
+                            <input type="text"
+                                   class="form-control font-monospace"
+                                   id="val-modal-value"
+                                   placeholder="{{ 'e.g. active, in_progress...'|trans }}">
+                        </div>
+
+                        <div class="col-12 col-md-4">
+                            <label for="val-modal-short-code" class="form-label fw-medium">
+                                {{ 'Prefix Short Code'|trans }}
+                            </label>
+                            <input type="text"
+                                   class="form-control font-monospace text-uppercase"
+                                   id="val-modal-short-code"
+                                   placeholder="{{ 'e.g. IT, HR, SALE'|trans }}"
+                                   pattern="[A-Za-z0-9_-]+">
+                        </div>
+
+                        <div class="col-12">
+                            <span class="form-label fw-medium d-block mb-2" id="lbl-val-color">
+                                {{ 'Badge Color'|trans }}
+                            </span>
+                            <input type="hidden" id="val-modal-color" value="">
+                            <div class="d-flex flex-wrap gap-2"
+                                 id="val-color-swatches"
+                                 aria-labelledby="lbl-val-color">
+                            </div>
+                        </div>
+
+                        <div class="col-12 col-md-6">
+                            <span class="form-label fw-medium d-block mb-2" id="lbl-val-icon">
+                                {{ 'Icon'|trans }}
+                            </span>
+                            <input type="hidden" id="val-modal-icon" value="">
+                            <div class="input-group" aria-labelledby="lbl-val-icon">
+                                <button type="button"
+                                        class="btn btn-outline-secondary d-inline-flex align-items-center gap-2"
+                                        id="btn-pick-val-icon">
+                                    <i class="bi bi-app fs-4 text-primary"
+                                       id="val-modal-icon-display"
+                                       aria-hidden="true"></i>
+                                    <span>{{ 'Select icon...'|trans }}</span>
+                                </button>
+                                <button type="button"
+                                        class="btn btn-outline-secondary"
+                                        id="btn-clear-val-icon"
+                                        title="{{ 'Clear icon'|trans }}"
+                                        aria-label="{{ 'Clear icon'|trans }}">
+                                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="col-12 col-md-6 d-flex flex-column justify-content-center gap-2 pt-2">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="val-modal-active" checked>
+                                <label class="form-check-label fw-medium" for="val-modal-active">
+                                    {{ 'Active item'|trans }}
+                                </label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="val-modal-default">
+                                <label class="form-check-label" for="val-modal-default">
+                                    {{ 'Set as default value'|trans }}
+                                </label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="val-modal-editable" checked>
+                                <label class="form-check-label" for="val-modal-editable">
+                                    {{ 'Selectable by users'|trans }}
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="col-12 border-top pt-3 mt-2" id="val-modal-stage-metadata-section">
+                            <div class="small text-secondary text-uppercase fw-semibold mb-2">
+                                {{ 'Stage Process Metadata'|trans }}
+                            </div>
+                            <div class="row g-3">
+                                <div class="col-12 col-md-4">
+                                    <label for="val-modal-stage-category" class="form-label fw-medium">
+                                        {{ 'Stage Category'|trans }}
+                                    </label>
+                                    <select class="form-select" id="val-modal-stage-category" name="stage_category">
+                                        <option value="open">{{ 'Open'|trans }}</option>
+                                        <option value="won">{{ 'Won / Completed'|trans }}</option>
+                                        <option value="lost">{{ 'Lost / Rejected'|trans }}</option>
+                                        <option value="on_hold">{{ 'On Hold'|trans }}</option>
+                                        <option value="cancelled">{{ 'Cancelled'|trans }}</option>
+                                    </select>
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <label for="val-modal-default-probability" class="form-label fw-medium">
+                                        {{ 'Default Probability (%)'|trans }}
+                                    </label>
+                                    <input type="number"
+                                           class="form-control"
+                                           id="val-modal-default-probability"
+                                           name="default_probability"
+                                           min="0"
+                                           max="100"
+                                           step="1"
+                                           placeholder="0 - 100">
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <label for="val-modal-sla-max-hours" class="form-label fw-medium">
+                                        {{ 'SLA Max Hours'|trans }}
+                                    </label>
+                                    <input type="number"
+                                           class="form-control"
+                                           id="val-modal-sla-max-hours"
+                                           name="sla_max_hours"
+                                           min="1"
+                                           step="1"
+                                           placeholder="{{ 'e.g. 24, 72'|trans }}">
+                                </div>
+                                <div class="col-12 col-md-5">
+                                    <label for="val-modal-requires-reason-picklist-id" class="form-label fw-medium">
+                                        {{ 'Reason Picklist ID'|trans }}
+                                    </label>
+                                    <input type="number"
+                                           class="form-control font-monospace"
+                                           id="val-modal-requires-reason-picklist-id"
+                                           name="requires_reason_picklist_id"
+                                           min="1"
+                                           step="1"
+                                           placeholder="{{ 'Optional picklist ID'|trans }}">
+                                </div>
+                                <div class="col-12 col-md-7">
+                                    <label for="val-modal-stage-hint" class="form-label fw-medium">
+                                        {{ 'Stage Guidance Hint'|trans }}
+                                    </label>
+                                    <input type="text"
+                                           class="form-control"
+                                           id="val-modal-stage-hint"
+                                           name="stage_hint"
+                                           maxlength="500"
+                                           placeholder="{{ 'Exit criteria or operator guidance...'|trans }}">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer bg-body-tertiary py-2 px-3 border-top
+                        d-flex justify-content-end align-items-center gap-2">
+                <button type="button"
+                        class="btn btn-sm btn-ghost-secondary"
+                        data-bs-dismiss="modal">
+                    {{ 'Cancel'|trans }}
+                </button>
+                <button type="button"
+                        class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1"
+                        id="btn-save-picklist-val">
+                    <i class="bi bi-check-lg" aria-hidden="true"></i>
+                    <span>{{ 'Save'|trans }}</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# Modal: Safe Delete with Reassignment #}
+<div class="modal fade"
+     id="modal-picklist-val-delete"
+     tabindex="-1"
+     aria-labelledby="modal-del-title"
+     aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-danger-subtle shadow-lg">
+            <div class="modal-header bg-danger-lt text-danger">
+                <h3 class="modal-title fs-4 fw-semibold" id="modal-del-title">
+                    <i class="bi bi-exclamation-triangle-fill me-1" aria-hidden="true"></i>
+                    {{ 'Delete Picklist Value'|trans }}
+                </h3>
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="{{ 'Close'|trans }}"></button>
+            </div>
+            <div class="modal-body p-4">
+                <p class="mb-3">
+                    {{ 'Are you sure you want to permanently delete item:'|trans }}
+                    <strong class="text-body" id="del-modal-val-label">—</strong>?
+                </p>
+
+                <div id="del-modal-reassign-block" class="card bg-body-tertiary border p-3 mb-0">
+                    <label for="del-modal-reassign-select" class="form-label fw-medium text-body">
+                        {{ 'Reassign linked records to value:'|trans }}
+                    </label>
+                    <select class="form-select mb-2" id="del-modal-reassign-select"></select>
+                    <div class="small text-secondary">
+                        <i class="bi bi-info-circle me-1 text-primary" aria-hidden="true"></i>
+                        {{ 'Existing records using this value will be reassigned before deletion.'|trans }}
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer bg-body-tertiary py-2 px-3 border-top
+                        d-flex justify-content-end align-items-center gap-2">
+                <button type="button"
+                        class="btn btn-sm btn-ghost-secondary"
+                        data-bs-dismiss="modal">
+                    {{ 'Cancel'|trans }}
+                </button>
+                <button type="button"
+                        class="btn btn-sm btn-danger d-inline-flex align-items-center gap-1"
+                        id="btn-confirm-delete-picklist-val">
+                    <i class="bi bi-trash" aria-hidden="true"></i>
+                    <span>{{ 'Reassign and delete'|trans }}</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# Modal: Bootstrap Icon Picker #}
+<div class="modal fade"
+     id="modal-picklist-icon-picker"
+     tabindex="-1"
+     aria-labelledby="modal-icon-title"
+     aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+        <div class="modal-content border-secondary-subtle shadow-lg">
+            <div class="modal-header bg-body-tertiary">
+                <h3 class="modal-title fs-4 fw-semibold" id="modal-icon-title">
+                    {{ 'Select Bootstrap Icon'|trans }}
+                </h3>
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="{{ 'Close'|trans }}"></button>
+            </div>
+            <div class="modal-body p-3">
+                <div class="input-icon mb-3">
+                    <input type="text"
+                           class="form-control"
+                           id="icon-picker-search"
+                           placeholder="{{ 'Filter icons (e.g. star, check, user, cart)...'|trans }}"
+                           aria-label="{{ 'Filter icons'|trans }}">
+                </div>
+                <div class="row g-2 overflow-auto engine-max-h-400" id="icon-picker-grid"></div>
+            </div>
+            <div class="modal-footer bg-body-tertiary py-2 px-3 border-top">
+                <button type="button" class="btn btn-sm btn-ghost-secondary" data-bs-dismiss="modal">
+                    {{ 'Close'|trans }}
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

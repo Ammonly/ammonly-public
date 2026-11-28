@@ -1,0 +1,242 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/header_storefront.twig
+  @description Clean Commerce 2-row Storefront Header v2 supporting 3 architectures (`sticky`, `editorial_split`,
+               `floating_pill`), desktop Mega-Menu, mobile offcanvas drawer, always-visible mobile search,
+               and 100% dual-path `has_configured_plugins()` (`render_position` + `render_plugin` fallback).
+#}
+{% set hdr_mode = header_variant|default('sticky') %}
+{% set is_editorial = hdr_mode == 'editorial_split' %}
+{% set is_floating = hdr_mode == 'floating_pill' %}
+{% set hdr_cls = is_editorial
+    ? 'shop-header-editorial'
+    : (is_floating ? 'shop-header-floating' : 'shop-header-sticky') %}
+{% set ctx = pos_ctx|default({}) %}
+{% set sf = sf_cfg|default(storefront_config|default({})) %}
+{% set base_url = shop_base|default(base_path|default('/shop')) %}
+{% set use_plugins = has_configured_plugins() %}
+{% set mob_cart_cnt = ctx.cart_count|default(cart_count|default(cart_items_count|default(0))) %}
+{% set prefs_lbl = 'display_preferences'|trans('shop')|default('Display & currency preferences') %}
+{% set util_aria = 'hdr_utility_bar_aria'|trans('shop')|default('Store utilities and preferences') %}
+{% set open_menu_lbl = 'hdr_open_menu_aria'|trans('shop')|default('Open navigation menu') %}
+{% set acct_lbl = 'account'|trans('shop')|default('Account') %}
+{% set wishlist_aria = 'wishlist_header_aria'|trans('shop')|default('Open wishlist') %}
+{% set wishlist_cnt = wishlist_count|default(0) %}
+{% set cart_aria = 'shop_cart_open_aria'|trans('shop')|default('Open shopping cart') %}
+{% set has_prefs_pos = use_plugins ? (count_position('header-prefs', 'shop', ctx) > 0) : true %}
+{% set phone_val = sf.company_phone|default('')|trim %}
+{% set email_val = sf.company_email|default('')|trim %}
+{% set show_utility_strip = has_prefs_pos or phone_val != '' or email_val != '' %}
+
+<header class="shop-navbar shop-header-v2 sticky-top {{ hdr_cls }}"
+        data-header-variant="{{ hdr_mode|e('html_attr') }}"
+        data-shop-header-v2="1">
+    {% if show_utility_strip %}
+    <div class="shop-hdr-utility d-none d-lg-block" role="region" aria-label="{{ util_aria|e('html_attr') }}">
+        <div class="container-xl shop-hdr-utility__inner">
+            <div class="shop-hdr-utility__start">
+                {% if phone_val != '' %}
+                    {% set tel_href = 'tel:' ~ phone_val|replace({' ': '', '-': '', '(': '', ')': ''}) %}
+                    <a href="{{ tel_href|e('html_attr') }}"
+                       class="shop-hdr-utility__link"
+                       aria-label="{{ 'hdr_contact_phone_aria'|trans('shop')|default('Call store support')
+                           |e('html_attr') }}">
+                        <i class="bi bi-telephone" aria-hidden="true"></i>
+                        <span>{{ phone_val }}</span>
+                    </a>
+                {% endif %}
+                {% if email_val != '' %}
+                    <a href="mailto:{{ email_val|e('html_attr') }}" class="shop-hdr-utility__link">
+                        <i class="bi bi-envelope" aria-hidden="true"></i>
+                        <span>{{ email_val }}</span>
+                    </a>
+                {% endif %}
+            </div>
+            <div class="shop-hdr-utility__end">
+                {% if use_plugins %}
+                    {% if has_prefs_pos %}
+                    <div class="shop-pref-dock" role="toolbar" aria-label="{{ prefs_lbl|e('html_attr') }}">
+                        {{ render_position('header-prefs', 'shop', ctx|merge({'chrome': 'raw'})) }}
+                    </div>
+                    {% endif %}
+                {% else %}
+                    <div class="shop-pref-dock" role="toolbar" aria-label="{{ prefs_lbl|e('html_attr') }}">
+                        {{ render_plugin(
+                            'ui_shop_language_switcher',
+                            ctx,
+                            'App\\Core\\Translation\\Presentation\\Block\\LanguageSwitcherPluginBlock'
+                        ) }}
+                        <span class="shop-pref-divider" aria-hidden="true"></span>
+                        {{ render_plugin(
+                            'ui_shop_b2b_controls',
+                            ctx,
+                            'App\\Modules\\Shop\\Presentation\\Block\\StorefrontB2bControlsPluginBlock'
+                        ) }}
+                        <span class="shop-pref-divider" aria-hidden="true"></span>
+                        {{ render_plugin(
+                            'ui_shop_accessibility_controls',
+                            ctx|merge({'display_variant': 'shop_pills'}),
+                            'App\\Modules\\Admin\\ViewTemplates\\Presentation\\Block\\AccessibilityControlsPluginBlock'
+                        ) }}
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="shop-hdr-main">
+        <div class="container-xl">
+            {% if is_floating %}<div class="shop-floating-capsule">{% endif %}
+
+            <div class="shop-hdr-main__grid">
+                <div class="shop-hdr-mobile-menu d-flex d-lg-none">
+                    <button type="button"
+                            class="shop-btn shop-btn--icon shop-btn--ghost shop-hdr-hamburger"
+                            data-bs-toggle="offcanvas"
+                            data-bs-target="#shopMobileNavDrawer"
+                            aria-controls="shopMobileNavDrawer"
+                            aria-label="{{ open_menu_lbl|e('html_attr') }}"
+                            title="{{ open_menu_lbl|e('html_attr') }}">
+                        <i class="bi bi-list" aria-hidden="true"></i>
+                    </button>
+                </div>
+
+                <div class="shop-hdr-brand">
+                    {% if use_plugins %}
+                        {{ render_position('brand', 'shop', ctx) }}
+                    {% else %}
+                        {{ render_plugin(
+                            'ui_shop_brand_identity',
+                            ctx,
+                            'App\\Modules\\Shop\\Presentation\\Block\\StorefrontBrandPluginBlock'
+                        ) }}
+                    {% endif %}
+                </div>
+
+                <div class="shop-hdr-mobile-actions d-flex d-lg-none align-items-center gap-1">
+                    <a href="{{ (base_url ~ '/account/wishlist')|safe_storefront_url(base_url)|e('html_attr') }}"
+                       class="shop-btn shop-btn--icon shop-btn--ghost shop-wishlist-header-link"
+                       aria-label="{{ wishlist_aria|e('html_attr') }}"
+                       title="{{ wishlist_aria|e('html_attr') }}">
+                        <i class="bi bi-heart" aria-hidden="true"></i>
+                        <span class="shop-wishlist-badge tabular-nums{{ wishlist_cnt == 0 ? ' is-empty' : '' }}"
+                              data-shop-wishlist-badge="1"
+                              {% if wishlist_cnt == 0 %}hidden{% endif %}>
+                            {{- wishlist_cnt -}}
+                        </span>
+                    </a>
+                    {% if show_account|default(true) %}
+                        <a href="{{ (base_url ~ (customer ? '/account' : '/login'))
+                               |safe_storefront_url(base_url)|e('html_attr') }}"
+                           class="shop-btn shop-btn--icon shop-btn--ghost shop-hdr-mobile-acct"
+                           aria-label="{{ acct_lbl|e('html_attr') }}"
+                           title="{{ acct_lbl|e('html_attr') }}">
+                            <i class="bi {{ customer ? 'bi-person-fill' : 'bi-person' }}" aria-hidden="true"></i>
+                        </a>
+                    {% endif %}
+                    {% if show_cart|default(true) %}
+                        <a href="{{ base_url|e('html_attr') }}/cart"
+                           class="shop-btn shop-btn--secondary shop-cart-pill shop-hdr-mobile-cart"
+                           data-bs-toggle="offcanvas"
+                           data-bs-target="#shopMiniCartOffcanvas"
+                           aria-controls="shopMiniCartOffcanvas"
+                           aria-label="{{ cart_aria|e('html_attr') }}"
+                           title="{{ cart_aria|e('html_attr') }}">
+                            <i class="bi bi-cart3 shop-cart-icon" aria-hidden="true"></i>
+                            <span class="shop-cart-badge tabular-nums{{ mob_cart_cnt == 0 ? ' is-empty' : '' }}"
+                                  id="cart-counter-badge-mobile"
+                                  data-shop-cart-badge="1"
+                                  {% if mob_cart_cnt == 0 %}hidden{% endif %}>
+                                {{- mob_cart_cnt -}}
+                            </span>
+                        </a>
+                    {% endif %}
+                </div>
+
+                {% if show_search|default(true) %}
+                <div class="shop-hdr-search">
+                    {% if use_plugins %}
+                        {{ render_position('search', 'shop', ctx) }}
+                    {% else %}
+                        {{ render_plugin(
+                            'ui_shop_search_box',
+                            ctx|merge({'display_variant': 'storefront'}),
+                            'App\\Core\\Search\\Presentation\\Block\\GlobalSearchPluginBlock'
+                        ) }}
+                    {% endif %}
+                </div>
+                {% endif %}
+
+                <div class="shop-hdr-status d-none d-lg-flex align-items-center justify-content-end gap-2">
+                    <div class="shop-commerce-dock shop-header-status-plugins shop-header-utilities">
+                        <a href="{{ (base_url ~ '/account/wishlist')|safe_storefront_url(base_url)|e('html_attr') }}"
+                           class="shop-btn shop-btn--icon shop-btn--ghost shop-wishlist-header-link"
+                           aria-label="{{ wishlist_aria|e('html_attr') }}"
+                           title="{{ wishlist_aria|e('html_attr') }}">
+                            <i class="bi bi-heart" aria-hidden="true"></i>
+                            <span class="shop-wishlist-badge tabular-nums{{ wishlist_cnt == 0 ? ' is-empty' : '' }}"
+                                  data-shop-wishlist-badge="1"
+                                  {% if wishlist_cnt == 0 %}hidden{% endif %}>
+                                {{- wishlist_cnt -}}
+                            </span>
+                        </a>
+                        {% if use_plugins %}
+                            {{ render_position('status', 'shop', ctx|merge({'chrome': 'raw'})) }}
+                        {% else %}
+                            {{ render_plugin(
+                                'ui_shop_ai_copilot',
+                                ctx,
+                                'App\\Core\\Assistant\\Presentation\\Block\\AiCopilotLauncherPluginBlock'
+                            ) }}
+                            {{ render_plugin(
+                                'ui_shop_account_menu',
+                                ctx,
+                                'App\\Modules\\Shop\\Presentation\\Block\\StorefrontAccountMenuPluginBlock'
+                            ) }}
+                            {{ render_plugin(
+                                'ui_shop_cart_indicator',
+                                ctx,
+                                'App\\Modules\\Shop\\Presentation\\Block\\CartIndicatorPluginBlock'
+                            ) }}
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            {% if is_floating %}</div>{% endif %}
+        </div>
+    </div>
+
+    {% set has_menu_items = storefront_header_menu|default([]) is not empty %}
+    {% set render_nav_row = use_plugins ? (count_position('menu', 'shop', ctx) > 0) : true %}
+    {% if render_nav_row %}
+    <div id="storeNav" class="shop-hdr-nav-row d-none d-lg-block">
+        <div class="container-xl">
+            <div class="shop-hdr-nav-row__inner{{ is_floating ? ' shop-bento-nav-track' : '' }}">
+                {% if use_plugins %}
+                    {% set menu_pos_html = render_position('menu', 'shop', ctx) %}
+                    {% set menu_pos_str = menu_pos_html ~ '' %}
+                    {% if has_menu_items
+                        and ('ammonly-horizontal-menu' in menu_pos_str)
+                        and not ('ammonly-tp-preview' in menu_pos_str) %}
+                        {% include 'shop/partials/_mega_menu.twig' %}
+                    {% else %}
+                        {{ menu_pos_html }}
+                    {% endif %}
+                {% elseif has_menu_items %}
+                    {% include 'shop/partials/_mega_menu.twig' %}
+                {% else %}
+                    {{ render_plugin(
+                        'ui_shop_navigation_menu',
+                        ctx|merge({'display_variant': 'horizontal_navbar'}),
+                        'App\\Modules\\Menu\\Presentation\\Block\\NavigationMenuBlock'
+                    ) }}
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</header>
+
+{% include 'shop/partials/_mobile_nav_drawer.twig' %}

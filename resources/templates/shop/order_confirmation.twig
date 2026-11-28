@@ -1,0 +1,315 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/order_confirmation.twig
+  @description Order Confirmation v2 showing ordered items, delivery address, shipping method + ETA,
+               prominent "Pay now" CTA for pending online payments, and IBAN/reference copy-to-clipboard buttons.
+  @var \App\Modules\Shop\Checkout\Domain\Model\Order order
+#}
+{% extends "shop/layout.twig" %}
+{% import 'shop/macros/ui.twig' as ui %}
+
+{% block title %}
+    {{- 'order_confirmed_title'|trans('shop')|default('Order Accepted - Thank You!') -}}
+{% endblock %}
+
+{% block content %}
+{% set oc_base = shop_base|default('/shop') %}
+{% set cnf_cfg = style_config|default({}) %}
+{% set show_stepper = cnf_cfg.show_stepper|default(true) %}
+{% set show_print = cnf_cfg.show_print_button|default(true) %}
+{% set sf_cfg = storefront_config|default({}) %}
+{% set pm_meta = payment_method_meta|default({}) %}
+{% set sm_meta = shipping_method_meta|default({}) %}
+{% set eff_iban = pm_meta.bank_iban|default(sf_cfg.bank_iban|default('')) %}
+{% set eff_instr = pm_meta.instructions|default('') %}
+{% set ship_addr = order.shippingAddress|default({}) %}
+{% set is_paid = order.paymentStatus|default('pending') == 'paid' %}
+{% set is_online_pending = not is_paid and order.paymentMethod|default('') in ['paynow', 'blik'] %}
+{% set track_href = tracking_token is defined and tracking_token != ''
+    ? (oc_base ~ '/order-tracking?order_number=' ~ (order.orderNumber|e('url'))
+        ~ '&token=' ~ (tracking_token|e('url')))
+    : (oc_base ~ '/order-tracking?order_number=' ~ (order.orderNumber|e('url'))) %}
+{% set sm_code = order.shippingMethod|default('courier') %}
+{% set sm_key = 'shipping_method_' ~ sm_code %}
+{% set sm_tr = sm_key|trans('shop') %}
+{% set sm_label = sm_tr != sm_key ? sm_tr : sm_meta.name|default(sm_code) %}
+{% set sm_eta = sm_meta.lead_time_label|default(sm_meta.description|default('')) %}
+{% set copied_lbl = 'confirmation_copied_msg'|trans('shop')|default('Copied!') %}
+{% set pos_ctx = {'menu_item_id': 0, 'language_code': current_locale|default('pl'), 'cart_count': 0} %}
+
+<div class="container-xl py-4">
+    {% if show_stepper %}
+        {% include 'shop/partials/checkout_stepper.twig' with {'active_step': 3} %}
+    {% endif %}
+
+    <div class="row justify-content-center py-2">
+        <div class="col-12 col-lg-9 col-xl-8">
+            <div class="shop-surface-card p-4 p-md-5">
+                <div class="text-center mb-4">
+                    <div class="shop-confirm-badge mx-auto mb-3" aria-hidden="true">
+                        <i class="bi bi-check2-circle fs-1"></i>
+                    </div>
+                    <span class="shop-section-eyebrow mb-2">
+                        <i class="bi bi-shield-check" aria-hidden="true"></i>
+                        <span>{{ 'confirmation_badge'|trans('shop')|default('Order Confirmed') }}</span>
+                    </span>
+                    <h1 class="h2 fw-extrabold shop-text-heading mb-2">
+                        {{- 'order_confirmed_h1'|trans('shop')|default('Thank you for your order!') -}}
+                    </h1>
+                    <p class="shop-text-muted small mb-0">
+                        {{- 'order_confirmed_subtitle'|trans('shop')
+                            |default('Your order has been successfully recorded and dispatched for processing.') -}}
+                    </p>
+                </div>
+
+                {% if is_online_pending %}
+                    <div class="shop-confirm-pay-banner mb-4">
+                        <div>
+                            <strong class="d-block shop-text-heading">
+                                {{- 'payment_status_pending'|trans('shop')|default('Awaiting payment') -}}
+                            </strong>
+                            <span class="small shop-text-muted tabular-nums">
+                                {{- order.totalGross|user_number(2) }} {{ order.currency|e('html') -}}
+                            </span>
+                        </div>
+                        {{ ui.button('confirmation_pay_now_btn'|trans('shop')|default('Pay now'), {
+                            'variant': 'primary',
+                            'size': 'lg',
+                            'href': customer is defined and customer
+                                ? (oc_base ~ '/account/orders/' ~ order.id)
+                                : track_href,
+                            'icon': 'credit-card'
+                        }) }}
+                    </div>
+                {% endif %}
+
+                <div class="row g-3 mb-4">
+                    <div class="col-12 col-md-6">
+                        <div class="shop-surface-inset p-3.5 rounded-3 h-100">
+                            <div class="shop-summary-row small">
+                                <span class="shop-text-muted">
+                                    {{- 'order_number_label'|trans('shop')|default('Order Number:') -}}
+                                </span>
+                                <strong class="shop-text-heading font-monospace">
+                                    {{- order.orderNumber|e('html') -}}
+                                </strong>
+                            </div>
+                            <div class="shop-summary-row small">
+                                <span class="shop-text-muted">
+                                    {{- 'order_type_label'|trans('shop')|default('Order Type:') -}}
+                                </span>
+                                <strong class="shop-text-heading">
+                                    {{- order.isB2b
+                                        ? ('type_b2b'|trans('shop')|default('Business (B2B)'))
+                                        : ('type_b2c'|trans('shop')|default('Individual (B2C)')) -}}
+                                </strong>
+                            </div>
+                            <div class="shop-summary-row small">
+                                <span class="shop-text-muted">
+                                    {{- 'payment_status_label'|trans('shop')|default('Payment Status:') -}}
+                                </span>
+                                {% set pay_badge_cls = is_paid ? 'shop-badge--featured' : 'shop-badge--low-stock' %}
+                                <span class="shop-badge {{ pay_badge_cls }}">
+                                    {{- is_paid
+                                        ? ('payment_status_paid'|trans('shop')|default('Paid'))
+                                        : ('payment_status_pending'|trans('shop')|default('Awaiting payment')) -}}
+                                </span>
+                            </div>
+                            <div class="shop-summary-row small pt-2 mt-1 border-top">
+                                <span class="fw-bold shop-text-heading">
+                                    {{- 'order_total_label'|trans('shop')|default('Total amount:') -}}
+                                </span>
+                                <strong class="fs-5 shop-text-heading tabular-nums">
+                                    {{- order.totalGross|user_number(2) }} {{ order.currency|e('html') -}}
+                                </strong>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-12 col-md-6">
+                        <div class="shop-surface-inset p-3.5 rounded-3 h-100">
+                            <h2 class="h6 fw-bold shop-text-heading mb-2 d-flex align-items-center gap-2">
+                                <i class="bi bi-truck" aria-hidden="true"></i>
+                                <span>
+                                    {{- 'confirmation_delivery_title'|trans('shop')|default('Delivery details') -}}
+                                </span>
+                            </h2>
+                            <div class="small shop-text-muted d-grid gap-1">
+                                <div>
+                                    <span>
+                                        {{- 'confirmation_shipping_method_lbl'|trans('shop')
+                                            |default('Shipping method:') -}}
+                                    </span>
+                                    <strong class="shop-text-heading ms-1">{{ sm_label|e('html') }}</strong>
+                                </div>
+                                {% if sm_eta != '' %}
+                                    <div>
+                                        <span>
+                                            {{- 'confirmation_eta_label'|trans('shop')
+                                                |default('Estimated delivery:') -}}
+                                        </span>
+                                        <strong class="shop-text-heading ms-1">{{ sm_eta|e('html') }}</strong>
+                                    </div>
+                                {% endif %}
+                                {% if ship_addr is not empty %}
+                                    <div class="pt-1 mt-1 border-top">
+                                        <div class="fw-semibold shop-text-heading">
+                                            {{- (ship_addr.first_name|default('') ~ ' '
+                                                ~ ship_addr.last_name|default(''))|trim|e('html') -}}
+                                        </div>
+                                        {% if ship_addr.street|default('') != '' %}
+                                            <div>
+                                                {{- ship_addr.street|e('html') }}
+                                                {{ ship_addr.building_number|default('')|e('html') -}}
+                                                {% if ship_addr.apartment_number|default('') != '' %}
+                                                    /{{ ship_addr.apartment_number|e('html') }}
+                                                {% endif %}
+                                            </div>
+                                        {% endif %}
+                                        {% if ship_addr.postal_code|default('') != ''
+                                            or ship_addr.city|default('') != '' %}
+                                            <div>
+                                                {{- ship_addr.postal_code|default('')|e('html') }}
+                                                {{ ship_addr.city|default('')|e('html') -}}
+                                            </div>
+                                        {% endif %}
+                                        {% if ship_addr.paczkomat_code|default('') != '' %}
+                                            <div class="font-monospace">
+                                                {{- ship_addr.paczkomat_code|e('html') -}}
+                                            </div>
+                                        {% endif %}
+                                    </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {% if order.items is defined and order.items is not empty %}
+                    <div class="shop-surface-inset p-3.5 rounded-3 mb-4">
+                        <h2 class="h6 fw-bold shop-text-heading mb-2 d-flex align-items-center gap-2">
+                            <i class="bi bi-bag-check" aria-hidden="true"></i>
+                            <span>{{ 'confirmation_items_title'|trans('shop')|default('Ordered items') }}</span>
+                        </h2>
+                        <ul class="list-unstyled mb-0 d-grid gap-2 small">
+                            {% for it in order.items %}
+                                <li class="d-flex justify-content-between align-items-baseline gap-2
+                                           border-top pt-2">
+                                    <div class="min-w-0">
+                                        <strong class="shop-text-heading">{{ it.name|e('html') }}</strong>
+                                        <span class="shop-text-muted ms-1 tabular-nums">&times;{{ it.quantity }}</span>
+                                        {% if it.sku|default('') != '' %}
+                                            <span class="extra-small shop-text-muted font-monospace ms-1">
+                                                ({{ it.sku|e('html') }})
+                                            </span>
+                                        {% endif %}
+                                    </div>
+                                    <strong class="shop-text-heading tabular-nums text-nowrap">
+                                        {{- it.totalGross|user_number(2) }} {{ order.currency|e('html') -}}
+                                    </strong>
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                {% endif %}
+
+                {% if order.paymentMethod == 'transfer' or eff_iban != '' or eff_instr != '' %}
+                    <div class="shop-surface-inset p-3.5 rounded-3 mb-4 shop-transfer-box">
+                        <h2 class="h6 fw-bold shop-text-heading mb-2 d-flex align-items-center gap-2">
+                            <i class="bi bi-bank" aria-hidden="true"></i>
+                            <span>
+                                {{- 'bank_transfer_details_title'|trans('shop')|default('Bank Transfer Details') -}}
+                            </span>
+                        </h2>
+                        <div class="small shop-text-muted d-grid gap-2">
+                            {% if eff_iban != '' %}
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                    <div>
+                                        <strong>{{ 'iban_label'|trans('shop')|default('IBAN:') }}</strong>
+                                        <span class="font-monospace shop-text-heading ms-1">
+                                            {{- eff_iban|e('html') -}}
+                                        </span>
+                                    </div>
+                                    <button type="button"
+                                            class="shop-btn shop-btn--secondary shop-btn--sm"
+                                            data-copy-clip="{{ eff_iban|e('html_attr') }}"
+                                            data-copied-label="{{ copied_lbl|e('html_attr') }}">
+                                        <i class="bi bi-clipboard" aria-hidden="true"></i>
+                                        <span data-copy-label>
+                                            {{- 'confirmation_copy_iban_btn'|trans('shop')|default('Copy IBAN') -}}
+                                        </span>
+                                    </button>
+                                </div>
+                            {% endif %}
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                <div>
+                                    <strong>
+                                        {{- 'transfer_title_label'|trans('shop')|default('Payment reference:') -}}
+                                    </strong>
+                                    <span class="font-monospace shop-text-heading ms-1">
+                                        {{- order.orderNumber|e('html') -}}
+                                    </span>
+                                </div>
+                                <button type="button"
+                                        class="shop-btn shop-btn--secondary shop-btn--sm"
+                                        data-copy-clip="{{ order.orderNumber|e('html_attr') }}"
+                                        data-copied-label="{{ copied_lbl|e('html_attr') }}">
+                                    <i class="bi bi-clipboard" aria-hidden="true"></i>
+                                    <span data-copy-label>
+                                        {{- 'confirmation_copy_ref_btn'|trans('shop')|default('Copy reference') -}}
+                                    </span>
+                                </button>
+                            </div>
+                            {% if eff_instr != '' %}
+                                <div class="pt-1 border-top">{{ eff_instr|e('html') }}</div>
+                            {% endif %}
+                        </div>
+                    </div>
+                {% endif %}
+
+                <div class="d-flex flex-wrap justify-content-center gap-2 shop-no-print">
+                    {{ ui.button('return_to_store'|trans('shop')|default('Back to Store'), {
+                        'variant': 'primary',
+                        'href': oc_base,
+                        'icon': 'shop'
+                    }) }}
+                    {% if tracking_token is defined and tracking_token != '' %}
+                        {{ ui.button(
+                            'track_or_edit_grace_btn'|trans('shop')|default('Track & Edit Order'),
+                            {
+                                'variant': 'secondary',
+                                'href': track_href,
+                                'icon': 'clock-history'
+                            }
+                        ) }}
+                    {% endif %}
+                    {% if customer is defined and customer %}
+                        {{ ui.button('confirmation_track_order_btn'|trans('shop')|default('View in Customer Portal'), {
+                            'variant': 'secondary',
+                            'href': oc_base ~ '/account/orders',
+                            'icon': 'box-seam'
+                        }) }}
+                    {% else %}
+                        {{ ui.button('create_account_post_order_btn'|trans('shop')|default('Create Account'), {
+                            'variant': 'secondary',
+                            'href': oc_base ~ '/register',
+                            'icon': 'person-plus'
+                        }) }}
+                    {% endif %}
+                    {% if show_print %}
+                        {{ ui.button('confirmation_print_btn'|trans('shop')|default('Print Receipt'), {
+                            'variant': 'ghost',
+                            'icon': 'printer',
+                            'attrs': {'data-shop-print': '1'}
+                        }) }}
+                    {% endif %}
+                </div>
+
+                <div class="mt-4">
+                    {{ render_position('order-confirmation-bottom', 'shop', pos_ctx) }}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

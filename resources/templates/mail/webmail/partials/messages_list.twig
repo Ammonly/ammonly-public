@@ -1,0 +1,89 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/messages_list.twig
+  @description Email message list column with quick filters, multi-criteria search, threads, and pagination.
+#}
+{% set currentFolder = folder|default('INBOX') %}
+{% set baseUrl = '/htmx/mail/messages?mailbox_id=' ~ mailbox_id ~ '&folder=' ~ currentFolder|e('url') %}
+
+<div class="webmail-messages-list-wrapper d-flex flex-column h-100" id="webmail-messages-list-wrapper">
+    {% include 'mail/webmail/partials/messages_list_toolbar.twig' %}
+
+    {# Cache / Offline Banner #}
+    {% if is_cached %}
+        <div class="alert alert-warning-subtle text-warning-emphasis m-2 py-1 px-2 extra-small rounded
+                    d-flex align-items-center justify-content-between">
+            <span>
+                <i class="bi bi-cloud-slash me-1" aria-hidden="true"></i>
+                {{ 'Offline cache mode — displaying buffered data'|trans }}
+            </span>
+            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Cache</span>
+        </div>
+    {% endif %}
+
+    {# Error Banner if any #}
+    {% if error and not is_cached %}
+        <div class="alert alert-warning m-2 py-1 px-2 small">
+            <i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>
+            {{ error|e('html') }}
+        </div>
+    {% endif %}
+
+    {# Message Items List #}
+    <div class="webmail-messages-scroll flex-grow-1 overflow-y-auto">
+        {% if messages is empty %}
+            {% if error and not is_cached %}
+                <div class="text-center py-5 text-body-secondary">
+                    <i class="bi bi-exclamation-triangle fs-1 text-warning opacity-75 d-block mb-2"
+                       aria-hidden="true"></i>
+                    <span class="small d-block fw-semibold text-warning-emphasis mb-1">
+                        {{ 'Failed to load messages'|trans }}
+                    </span>
+                    <span class="extra-small text-body-secondary d-block px-3 mb-2">{{ error|e('html') }}</span>
+                    <button type="button"
+                            class="btn btn-sm btn-outline-secondary mt-2"
+                            hx-get="{{ baseUrl }}&filter={{ filter|e('url') }}&refresh=1"
+                            hx-target="#webmail-messages-container">
+                        <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>{{ 'Try again'|trans }}
+                    </button>
+                </div>
+            {% else %}
+                <div class="text-center py-5 text-body-secondary">
+                    <i class="bi bi-envelope-open fs-1 text-secondary opacity-50 d-block mb-2" aria-hidden="true"></i>
+                    <span class="small">{{ 'No messages in this folder.'|trans }}</span>
+                </div>
+            {% endif %}
+        {% else %}
+            <div class="list-group list-group-flush webmail-messages-group">
+                {% for msg in messages %}
+                    {% include 'mail/webmail/partials/message_row_item.twig' with {
+                        msg: msg,
+                        is_thread_child: false,
+                        mailbox_id: mailbox_id,
+                        currentFolder: currentFolder
+                    } %}
+                    {% if msg.threadCount is defined and msg.threadCount > 1 and msg.threadMessages is not empty %}
+                        <div class="webmail-thread-children d-none bg-body-tertiary"
+                             id="thread-children-{{ msg.uid }}">
+                            {% for childMsg in msg.threadMessages %}
+                                {% if childMsg.uid != msg.uid %}
+                                    {% include 'mail/webmail/partials/message_row_item.twig' with {
+                                        msg: childMsg,
+                                        is_thread_child: true,
+                                        mailbox_id: mailbox_id,
+                                        currentFolder: currentFolder
+                                    } %}
+                                {% endif %}
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                {% endfor %}
+            </div>
+        {% endif %}
+    </div>
+
+    {% include 'mail/webmail/partials/messages_list_bulk.twig' %}
+
+    {% include 'mail/webmail/partials/messages_list_pagination.twig' %}
+</div>

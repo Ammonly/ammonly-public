@@ -1,0 +1,19 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/blocks/storefront_b2b_controls.twig
+  @description Overrideable Storefront NBP Multi-Currency selector plugin template (`header-prefs` / `status`).
+#}
+{% if currencies is not empty and variant|default('default') != 'compact' %}
+<div class="d-inline-flex align-items-center gap-1 ammonly-plugin-shop-b2b">
+    <select class="form-select form-select-sm shop-currency-select d-none d-lg-inline-block w-auto"
+            data-shop-currency-select
+            title="{{ currency_label|e('html_attr') }}"
+            aria-label="{{ currency_label|e('html_attr') }}">
+        {% for cur in currencies %}
+        <option value="{{ cur.code|e('html_attr') }}" data-rate="{{ cur.exchange_rate }}">
+            {{ cur.code }}
+        </option>
+        {% endfor %}
+    </select>
+</div>
+{% endif %}

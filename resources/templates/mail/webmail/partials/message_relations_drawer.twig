@@ -1,0 +1,70 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/message_relations_drawer.twig
+  @description Contextual sliding CRM integration drawer (Company, Partner, Contact, Process, Subprocess).
+#}
+<div class="webmail-relations-drawer-inner d-flex flex-column h-100"
+     id="webmail-relations-drawer-content-{{ uid }}">
+    {# Drawer Header #}
+    <div class="offcanvas-header bg-body-tertiary border-bottom py-2.5 px-3
+                d-flex align-items-center justify-content-between">
+        <div class="d-flex align-items-center gap-2 min-w-0">
+            <i class="bi bi-diagram-3-fill fs-3 text-primary flex-shrink-0" aria-hidden="true"></i>
+            <div>
+                <h5 class="offcanvas-title fw-bold mb-0 text-truncate" id="offcanvasRelationsLabel">
+                    {{ 'CRM Integration'|trans }}
+                </h5>
+                <div class="text-body-secondary extra-small">
+                    {{ 'Message links to business records'|trans }}
+                </div>
+            </div>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            {% if has_associations %}
+                <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle px-2 py-1
+                             extra-small">
+                    <i class="bi bi-check-circle-fill me-1" aria-hidden="true"></i>
+                    {{ associations_count }} {{ 'links'|trans }}
+                </span>
+            {% else %}
+                <span class="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle px-2 py-1
+                             extra-small">
+                    {{ 'No links'|trans }}
+                </span>
+            {% endif %}
+            <button type="button"
+                    class="btn-close"
+                    data-bs-dismiss="offcanvas"
+                    aria-label="{{ 'Close integration panel'|trans }}"></button>
+        </div>
+    </div>
+
+    {# Drawer Toolbar #}
+    <div class="px-3 py-2 bg-body-tertiary border-bottom d-flex align-items-center justify-content-between">
+        <span class="extra-small text-body-secondary">
+            {% if rechecked %}
+                <i class="bi bi-check2 text-success me-1"></i>{{ 'Verified against database'|trans }}
+            {% else %}
+                {{ 'Automatic domain and prefix matching'|trans }}
+            {% endif %}
+        </span>
+        {% set detectVals = {mailbox_id: mailbox_id, folder: folder, uid: uid}|json_encode(15) %}
+        <button type="button"
+                class="btn btn-sm btn-ghost-primary d-inline-flex align-items-center gap-1 py-0 px-2"
+                hx-post="{{ base_path|default('') }}/htmx/mail/message/relations/detect"
+                hx-vals="{{ detectVals|e('html_attr') }}"
+                hx-target="#webmail-relations-drawer-content-{{ uid }}"
+                hx-swap="innerHTML"
+                title="{{ 'Force rescan of headers and body'|trans }}">
+            <i class="bi bi-arrow-repeat text-primary" aria-hidden="true"></i>
+            <span class="extra-small fw-semibold">{{ 'Detect again'|trans }}</span>
+        </button>
+    </div>
+
+    {# Drawer Body with Entity Cards #}
+    <div class="offcanvas-body p-3 overflow-y-auto d-flex flex-column gap-3">
+        {% include 'mail/webmail/partials/relations_people_cards.twig' %}
+        {% include 'mail/webmail/partials/relations_process_cards.twig' %}
+    </div>
+</div>

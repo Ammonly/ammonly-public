@@ -1,0 +1,2 @@
+# Rendered at container boot by 20-envsubst-on-templates.sh into /tmp/nginx-server-names.conf
+server_name ${NGINX_SERVER_NAMES};

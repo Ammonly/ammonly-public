@@ -1,0 +1,239 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\Shop\Newsletter\Application\Service;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Modules\Mail\Application\Service\SystemMailSenderServiceInterface;
+use App\Modules\Shop\Application\Service\StorefrontConfigService;
+use App\Shared\Infrastructure\Security\TrustedDomainService;
+use Yiisoft\Translator\TranslatorInterface;
+
+/**
+ * Dispatches localized Storefront Newsletter Double Opt-In and Unsubscribe confirmation emails
+ * with trusted-host URLs and RFC 8058 One-Click Unsubscribe MIME headers.
+ *
+ * @package App\Modules\Shop\Newsletter\Application\Service
+ */
+final readonly class ShopNewsletterMailerService
+{
+    public const string TEMPLATE_DOI = 'SHOP_NEWSLETTER_DOI';
+    public const string TEMPLATE_UNSUBSCRIBE = 'SHOP_NEWSLETTER_UNSUBSCRIBE_CONFIRM';
+
+    private string $translationsDir;
+
+    public function __construct(
+        private SystemMailSenderServiceInterface $mailSender,
+        private ShopNewsletterTokenService $tokenService,
+        private StorefrontConfigService $configService,
+        private TrustedDomainService $trustedDomainService = new TrustedDomainService(),
+        private ?TranslatorInterface $translator = null,
+        ?string $translationsDir = null
+    ) {
+        $this->translationsDir = $translationsDir ?? dirname(__DIR__, 6) . '/resources/translations';
+    }
+
+    /**
+     * @param list<string> $categoryLabels
+     */
+    public function sendDoiConfirmationEmail(
+        string $email,
+        string $firstName,
+        string $rawToken,
+        array $categoryLabels,
+        string $locale = 'pl',
+        ?string $requestHost = null,
+        string $oneClickScope = '*'
+    ): bool {
+        $normLocale = $this->normalizeLocale($locale);
+        $baseUrl = $this->resolveSafeBaseUrl($requestHost);
+        $confirmUrl = $baseUrl . '/shop/newsletter/confirm?token=' . rawurlencode($rawToken);
+        $unsubscribeUrl = $baseUrl . '/shop/newsletter/unsubscribe';
+        $headers = $this->buildRfc8058Headers($baseUrl, $email, $oneClickScope);
+        $ttlHours = $this->configService->newsletterDoiTtlHours();
+        $appName = $this->configService->appName();
+        $displayName = trim($firstName) !== '' ? trim($firstName) : $email;
+
+        $vars = [
+            'app_name'                  => $appName,
+            'email_subject'             => $this->tr(
+                'newsletter_email_doi_subject',
+                $normLocale,
+                ['{shop}' => $appName]
+            ),
+            'email_heading'             => $this->tr('newsletter_email_doi_heading', $normLocale),
+            'email_greeting'            => $this->tr(
+                'newsletter_email_greeting',
+                $normLocale,
+                ['{name}' => $displayName]
+            ),
+            'email_intro'               => $this->tr('newsletter_email_doi_intro', $normLocale, ['{shop}' => $appName]),
+            'email_category_title'      => $this->tr('newsletter_email_categories_label', $normLocale),
+            'category_labels'           => implode(', ', $categoryLabels),
+            'email_cta_label'           => $this->tr('newsletter_email_doi_cta', $normLocale),
+            'confirm_url'               => $confirmUrl,
+            'email_ttl_notice'          => $this->tr(
+                'newsletter_email_ttl_notice',
+                $normLocale,
+                ['{hours}' => (string) $ttlHours]
+            ),
+            'email_fallback_label'      => $this->tr('newsletter_email_fallback_label', $normLocale),
+            'email_ignore_notice'       => $this->tr('newsletter_email_ignore_notice', $normLocale),
+            'email_footer_unsub_prefix' => $this->tr('newsletter_email_footer_unsub_prefix', $normLocale),
+            'email_footer_unsub_label'  => $this->tr('newsletter_email_footer_unsub_label', $normLocale),
+            'unsubscribe_url'           => $unsubscribeUrl,
+        ];
+
+        return $this->mailSender->sendTemplateEmail(
+            recipientEmail: $email,
+            recipientName: $displayName,
+            templateCode: self::TEMPLATE_DOI,
+            variables: $vars,
+            locale: $normLocale,
+            headers: $headers
+        );
+    }
+
+    /**
+     * @param list<string> $activeCategoryLabels
+     */
+    public function sendUnsubscribeConfirmationEmail(
+        string $email,
+        string $firstName,
+        string $rawToken,
+        array $activeCategoryLabels,
+        string $locale = 'pl',
+        ?string $requestHost = null
+    ): bool {
+        $normLocale = $this->normalizeLocale($locale);
+        $baseUrl = $this->resolveSafeBaseUrl($requestHost);
+        $confirmUrl = $baseUrl . '/shop/newsletter/unsubscribe/confirm?token=' . rawurlencode($rawToken);
+        $headers = $this->buildRfc8058Headers($baseUrl, $email, '*');
+        $ttlHours = $this->configService->newsletterUnsubTokenTtlHours();
+        $appName = $this->configService->appName();
+        $displayName = trim($firstName) !== '' ? trim($firstName) : $email;
+
+        $vars = [
+            'app_name'             => $appName,
+            'email_subject'        => $this->tr(
+                'newsletter_email_unsub_subject',
+                $normLocale,
+                ['{shop}' => $appName]
+            ),
+            'email_heading'        => $this->tr('newsletter_email_unsub_heading', $normLocale),
+            'email_greeting'       => $this->tr('newsletter_email_greeting', $normLocale, ['{name}' => $displayName]),
+            'email_intro'          => $this->tr('newsletter_email_unsub_intro', $normLocale, ['{shop}' => $appName]),
+            'email_category_title' => $this->tr('newsletter_email_active_categories_label', $normLocale),
+            'category_labels'      => implode(', ', $activeCategoryLabels),
+            'email_cta_label'      => $this->tr('newsletter_email_unsub_cta', $normLocale),
+            'confirm_url'          => $confirmUrl,
+            'email_ttl_notice'     => $this->tr(
+                'newsletter_email_ttl_notice',
+                $normLocale,
+                ['{hours}' => (string) $ttlHours]
+            ),
+            'email_fallback_label' => $this->tr('newsletter_email_fallback_label', $normLocale),
+            'email_ignore_notice'  => $this->tr('newsletter_email_unsub_ignore_notice', $normLocale),
+        ];
+
+        return $this->mailSender->sendTemplateEmail(
+            recipientEmail: $email,
+            recipientName: $displayName,
+            templateCode: self::TEMPLATE_UNSUBSCRIBE,
+            variables: $vars,
+            locale: $normLocale,
+            headers: $headers
+        );
+    }
+
+    /**
+     * Builds RFC 8058 One-Click Unsubscribe headers (`List-Unsubscribe` + `List-Unsubscribe-Post`).
+     *
+     * @return array<string, string>
+     */
+    public function buildRfc8058Headers(string $baseUrl, string $email, string $scope = '*'): array
+    {
+        $signed = $this->tokenService->createOneClickToken($email, $scope);
+        $oneClickUrl = rtrim($baseUrl, '/') . '/shop/newsletter/one-click-unsubscribe?token=' . rawurlencode($signed);
+
+        return [
+            'List-Unsubscribe'      => '<' . $oneClickUrl . '>',
+            'List-Unsubscribe-Post' => 'List-Unsubscribe=One-Click',
+        ];
+    }
+
+    public function resolveSafeBaseUrl(?string $requestHost = null): string
+    {
+        if ($requestHost !== null && $requestHost !== '' && $this->trustedDomainService->isHostTrusted($requestHost)) {
+            $cleanHost = strtolower(trim(explode(':', $requestHost)[0]));
+            return 'https://' . $cleanHost;
+        }
+
+        $allowed = $this->trustedDomainService->getAllowedDomains();
+        $primaryHost = $allowed[0] ?? 'localhost';
+
+        return 'https://' . strtolower(trim($primaryHost));
+    }
+
+    public function translateCategoryLabel(string $rawLabel, string $locale = 'pl'): string
+    {
+        $normLocale = $this->normalizeLocale($locale);
+        $translated = $this->translator?->translate($rawLabel, [], 'picklist', $normLocale) ?? $rawLabel;
+        if ($translated === $rawLabel) {
+            $catalog = $this->loadCatalog($normLocale);
+            $translated = $catalog[$rawLabel] ?? $rawLabel;
+        }
+
+        return $translated;
+    }
+
+    /**
+     * @param array<string, string> $replacements
+     */
+    private function tr(string $key, string $locale, array $replacements = []): string
+    {
+        $translated = $this->translator?->translate($key, [], 'shop', $locale) ?? $key;
+        if ($translated === $key) {
+            $catalog = $this->loadCatalog($locale);
+            $translated = $catalog[$key] ?? $this->loadCatalog('en')[$key] ?? $key;
+        }
+
+        return $replacements !== [] ? strtr($translated, $replacements) : $translated;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function loadCatalog(string $locale): array
+    {
+        $baseDir = rtrim($this->translationsDir, '/\\') . '/' . $locale;
+        $merged = [];
+        foreach ([$baseDir . '/shop_part6.php', $baseDir . '/picklist_part2.php'] as $file) {
+            if (!is_file($file)) {
+                continue;
+            }
+            /** @var mixed $data */
+            $data = require $file;
+            if (is_array($data)) {
+                foreach ($data as $k => $v) {
+                    if (is_string($k) && is_string($v)) {
+                        $merged[$k] = $v;
+                    }
+                }
+            }
+        }
+
+        return $merged;
+    }
+
+    private function normalizeLocale(string $locale): string
+    {
+        $clean = strtolower(substr(trim($locale), 0, 2));
+
+        return in_array($clean, ['pl', 'en'], true) ? $clean : 'pl';
+    }
+}

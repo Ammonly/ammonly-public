@@ -1,0 +1,176 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/users/partials/impersonation_configured_list.twig
+  @description Table of currently configured impersonation rules (who can impersonate whom) with editing actions.
+#}
+<div class="card border-secondary-subtle shadow-sm mt-3" id="configuredRulesCard">
+    <div class="card-header bg-body-tertiary py-2.5 px-3 border-bottom
+                d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <i class="bi bi-shield-check text-primary fs-5" aria-hidden="true"></i>
+            <h4 class="card-title m-0 fs-4 fw-semibold text-body">
+                {{ 'impersonation_configured_rules_title'|trans('app')
+                    |default('Configured impersonation rules') }}
+            </h4>
+            <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle fw-semibold"
+                  id="configuredRulesCountBadge">
+                {{ configured_grants|length }}
+            </span>
+            <span class="badge bg-secondary-subtle text-secondary-emphasis small d-none d-sm-inline-block">
+                {{ 'Tier:'|trans }} {{ active_tier_label|default('Platform') }}
+            </span>
+        </div>
+
+        {% if configured_grants %}
+            <div class="input-icon impersonation-rules-filter">
+                <span class="input-icon-addon">
+                    <i class="bi bi-search text-secondary" aria-hidden="true"></i>
+                </span>
+                <input type="search"
+                       class="form-control form-control-sm"
+                       id="configuredGrantsFilterInput"
+                       placeholder="{{ 'filter_rules_placeholder'|trans('app')
+                           |default('Filter rules (name, email)...') }}"
+                       autocomplete="off"
+                       aria-label="{{ 'filter_rules_label'|trans('app')|default('Filter rules list') }}">
+            </div>
+        {% endif %}
+    </div>
+
+    <div class="card-body p-0">
+        {% if not configured_grants %}
+            <div class="text-center py-5 text-secondary">
+                <i class="bi bi-shield-slash fs-1 d-block mb-2 opacity-50 text-secondary" aria-hidden="true"></i>
+                <h5 class="fw-semibold text-body mb-1">
+                    {{ 'impersonation_no_rules_configured'|trans('app')
+                        |default('No impersonation rules configured') }}
+                </h5>
+                <p class="small text-secondary m-0">
+                    {{ 'impersonation_no_rules_prompt'|trans('app')
+                        |default('Select a user in the form above to grant permissions to sign in to other '
+                            ~ 'accounts.') }}
+                </p>
+            </div>
+        {% else %}
+            <div class="table-responsive">
+                <table class="table table-vcenter card-table table-hover m-0" id="configuredGrantsTable">
+                    <thead>
+                        <tr>
+                            <th class="w-1 text-secondary text-uppercase fs-6">#</th>
+                            <th class="text-secondary text-uppercase fs-6">
+                                {{ 'impersonation_table_operator'|trans('app')
+                                    |default('Operator (Who holds permission)') }}
+                            </th>
+                            <th class="w-1 text-center text-secondary text-uppercase fs-6">
+                                <span class="visually-hidden">{{ 'Direction'|trans }}</span>
+                            </th>
+                            <th class="text-secondary text-uppercase fs-6">
+                                {{ 'impersonation_table_targets'|trans('app')
+                                    |default('Allowed target accounts (Into whom)') }}
+                            </th>
+                            <th class="text-end text-secondary text-uppercase fs-6 pe-3">
+                                {{ 'actions'|trans('app')|default('Actions') }}
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody id="configuredGrantsTableBody">
+                        {% set impersonationCsrfToken = csrf_token() %}
+                        {% set canManageImpersonation = can_tool('impersonate') %}
+                        {% for item in configured_grants %}
+                            <tr class="configured-grant-row"
+                                data-operator-name="{{ item.operator.username|lower }}"
+                                data-operator-email="{{ item.operator.email|lower }}"
+                                data-targets-text="{% for t in item.targets %}{{ t.username|lower }} {{
+                                    t.email|lower }} {% endfor %}">
+                                <td class="text-secondary small fw-semibold">{{ loop.index }}</td>
+                                <td>
+                                    <div class="d-flex align-items-center gap-2.5">
+                                        <span class="avatar avatar-sm rounded-circle bg-primary-subtle
+                                                     text-primary-emphasis
+                                                     fw-bold flex-shrink-0">
+                                            {{ item.operator.username
+                                                ? item.operator.username|slice(0, 1)|upper
+                                                : 'U' }}
+                                        </span>
+                                        <div class="min-w-0">
+                                            <div class="fw-bold text-body text-truncate">
+                                                {{ item.operator.username|e('html') }}
+                                            </div>
+                                            <div class="text-secondary small text-truncate">
+                                                {{ item.operator.email|e('html') }}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="text-center text-primary px-1">
+                                    <i class="bi bi-arrow-right fs-4 impersonation-direction-arrow"
+                                       title="{{ 'impersonation_direction_tooltip'|trans('app')
+                                           |default('Can switch to account') }}"></i>
+                                </td>
+                                <td>
+                                    <div class="d-flex align-items-center gap-1.5 flex-wrap">
+                                        {% for t in item.targets %}
+                                            <span class="badge bg-body-secondary text-body border
+                                                         border-secondary-subtle impersonation-target-chip"
+                                                  data-bs-toggle="tooltip"
+                                                  title="{{ t.username|e('html_attr') }} ({{
+                                                      t.email|e('html_attr') }})">
+                                                <span class="avatar rounded-circle bg-primary text-white
+                                                             fw-bold impersonation-chip-avatar">
+                                                    {{ t.username ? t.username|slice(0, 1)|upper : 'U' }}
+                                                </span>
+                                                <span class="fw-semibold">{{ t.username|e('html') }}</span>
+                                            </span>
+                                        {% else %}
+                                            <span class="text-secondary small fst-italic">
+                                                {{ 'impersonation_no_active_targets'|trans('app')
+                                                    |default('No active targets') }}
+                                            </span>
+                                        {% endfor %}
+                                        <span class="badge bg-secondary-subtle text-secondary-emphasis small ms-1">
+                                            {{ item.targets_count }}
+                                        </span>
+                                    </div>
+                                </td>
+                                <td class="text-end pe-3">
+                                    {% if canManageImpersonation %}
+                                    <div class="d-inline-flex align-items-center gap-1">
+                                        <a href="{{ base_path|default('') }}/system/impersonation?tier={{
+                                            active_tier|default('panel') }}&amp;user_id={{
+                                            item.operator.id }}#impersonationContainer"
+                                           class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1"
+                                           title="{{ 'impersonation_edit_rule_tooltip'|trans('app')
+                                               |default('Edit rules for this operator in the form above') }}">
+                                            <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                                            <span>{{ 'edit'|trans('action')|default('Edit') }}</span>
+                                        </a>
+
+
+                                        <form action="{{ base_path|default('') }}/system/impersonation/save"
+                                              method="POST"
+                                              class="d-inline m-0 form-clear-impersonation-rule"
+                                              data-operator-name="{{ item.operator.username|e('html_attr') }}">
+                                            <input type="hidden" name="_csrf" value="{{ impersonationCsrfToken }}">
+                                            <input type="hidden" name="context" value="{{ active_context }}">
+                                            <input type="hidden" name="tier" value="{{ active_tier|default('panel') }}">
+                                            <input type="hidden" name="user_id" value="{{ item.operator.id }}">
+                                            <button type="submit"
+                                                    class="btn btn-sm btn-icon btn-ghost-danger"
+                                                    title="{{ 'impersonation_clear_rule_tooltip'|trans('app')
+                                                        |default('Clear all permissions for this operator') }}"
+                                                    aria-label="{{ 'delete'|trans('action')|default('Remove') }}">
+                                                <i class="bi bi-trash3 text-danger" aria-hidden="true"></i>
+                                            </button>
+                                        </form>
+                                    </div>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    </div>
+</div>

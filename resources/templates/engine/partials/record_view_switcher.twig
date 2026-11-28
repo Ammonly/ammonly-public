@@ -1,0 +1,125 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/record_view_switcher.twig
+  @description Adaptive single-record view switcher rendered on the right side of the breadcrumbs bar:
+               renders 1-click segmented pills when 2-3 views exist, and a compact dropdown for >=4 views or mobile.
+  @var ModuleMetadata module       Active module metadata.
+  @var int|string     record_id    Active record primary key.
+  @var array          record_views Authorized record view definitions for the current record.
+#}
+{% if has_record_view_switcher|default(false) and record_views|default([])|length > 1 %}
+    {% set switcher_route = contextual_route|default(module.routeUrl|default('')) %}
+    {% set qs_parts = [] %}
+    {% if current_level is defined and current_level != '' %}
+        {% set qs_parts = qs_parts|merge(['tier=' ~ (current_level|url_encode)]) %}
+    {% endif %}
+    {% if return_url is defined and return_url != '' %}
+        {% set qs_parts = qs_parts|merge(['return_url=' ~ (return_url|url_encode)]) %}
+    {% endif %}
+    {% set base_qs = qs_parts|join('&') %}
+    {% set use_inline_pills = record_views|length <= 3 %}
+    {% set active_rv = record_views[0] %}
+    {% for rv in record_views %}
+        {% if rv.is_active %}
+            {% set active_rv = rv %}
+        {% endif %}
+    {% endfor %}
+    {% set active_rv_label = active_rv.label|trans('app')|default(active_rv.label) %}
+    {% set mod_name_attr = module.name|e('html_attr') %}
+
+    <div class="d-inline-flex align-items-center engine-record-view-switcher"
+         id="record-view-switcher-{{ mod_name_attr }}"
+         data-module="{{ mod_name_attr }}"
+         data-record-id="{{ record_id|e('html_attr') }}"
+         data-active-view="{{ active_record_view_slug|default('default')|e('html_attr') }}">
+        {% if use_inline_pills %}
+            <div class="d-none d-md-inline-flex align-items-center gap-1 engine-record-view-mode-group"
+                 role="group"
+                 aria-label="{{ 'Record Views'|trans('module')|default('Record Views')|e('html_attr') }}">
+                {% for rv in record_views %}
+                    {% set rv_qs = 'record_view=' ~ (rv.slug|url_encode) ~ (base_qs != '' ? '&' ~ base_qs : '') %}
+                    {% set rv_url = switcher_route ~ '/' ~ record_id ~ '?' ~ rv_qs %}
+                    {% set rv_label = rv.label|trans('app')|default(rv.label) %}
+                    {% set use_htmx_swap = (not (is_custom_record_view|default(false))) and rv.view_kind != 'custom' %}
+                    <a href="{{ rv_url|e('html_attr') }}"
+                       class="js-btn-record-layout js-record-view-pill engine-breadcrumb-pill-btn text-decoration-none
+                              small fw-medium d-inline-flex align-items-center gap-1
+                              {% if rv.is_active %}active{% endif %}"
+                       id="btn-record-view-{{ rv.slug|e('html_attr') }}"
+                       data-record-view-slug="{{ rv.slug|e('html_attr') }}"
+                       data-record-view-kind="{{ rv.view_kind|e('html_attr') }}"
+                       data-record-view-index="{{ loop.index }}"
+                       {% if use_htmx_swap %}
+                       hx-get="{{ rv_url|e('html_attr') }}"
+                       hx-target="#engine-detail-section"
+                       hx-select="#engine-detail-section"
+                       hx-swap="outerHTML"
+                       hx-push-url="true"
+                       {% endif %}
+                       aria-current="{{ rv.is_active ? 'page' : 'false' }}"
+                       title="{{ (rv_label ~ ' (Alt+' ~ loop.index ~ ')')|e('html_attr') }}">
+                        <i class="{{ rv.icon_class|default('bi bi-columns-gap')|e('html_attr') }}"
+                           aria-hidden="true"></i>
+                        <span>{{ rv_label|e('html') }}</span>
+                    </a>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        <div class="dropdown engine-view-mode-dropdown {{ use_inline_pills ? 'd-inline-flex d-md-none' : '' }}">
+            <button type="button"
+                    class="btn btn-sm engine-view-mode-toggle dropdown-toggle"
+                    id="btn-record-view-dropdown-{{ mod_name_attr }}"
+                    data-bs-toggle="dropdown"
+                    aria-expanded="false"
+                    aria-haspopup="true"
+                    title="{{ 'Record Views'|trans('module')|default('Record Views')|e('html_attr') }}"
+                    aria-label="{{ 'Record Views'|trans('module')|default('Record Views')|e('html_attr') }}">
+                <i class="{{ active_rv.icon_class|default('bi bi-columns-gap')|e('html_attr') }}
+                          engine-view-mode-toggle-icon"
+                   aria-hidden="true"></i>
+                <span class="engine-view-mode-toggle-label">{{ active_rv_label|e('html') }}</span>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end shadow-sm engine-view-mode-menu"
+                aria-labelledby="btn-record-view-dropdown-{{ mod_name_attr }}">
+                <li class="dropdown-header engine-view-mode-header">
+                    {{ 'Record Views'|trans('module')|default('Record Views') }}
+                </li>
+                {% for rv in record_views %}
+                    {% set rv_qs = 'record_view=' ~ (rv.slug|url_encode) ~ (base_qs != '' ? '&' ~ base_qs : '') %}
+                    {% set rv_url = switcher_route ~ '/' ~ record_id ~ '?' ~ rv_qs %}
+                    {% set rv_label = rv.label|trans('app')|default(rv.label) %}
+                    {% set use_htmx_swap = (not (is_custom_record_view|default(false))) and rv.view_kind != 'custom' %}
+                    <li>
+                        <a href="{{ rv_url|e('html_attr') }}"
+                           class="dropdown-item engine-btn-view-mode text-decoration-none
+                                  {% if not use_inline_pills %}js-record-view-pill{% endif %}
+                                  {% if rv.is_active %}active{% endif %}"
+                           {% if not use_inline_pills %}
+                           id="btn-record-view-{{ rv.slug|e('html_attr') }}"
+                           data-record-view-slug="{{ rv.slug|e('html_attr') }}"
+                           data-record-view-kind="{{ rv.view_kind|e('html_attr') }}"
+                           data-record-view-index="{{ loop.index }}"
+                           {% endif %}
+                           {% if use_htmx_swap %}
+                           hx-get="{{ rv_url|e('html_attr') }}"
+                           hx-target="#engine-detail-section"
+                           hx-select="#engine-detail-section"
+                           hx-swap="outerHTML"
+                           hx-push-url="true"
+                           {% endif %}
+                           aria-current="{{ rv.is_active ? 'page' : 'false' }}">
+                            <i class="{{ rv.icon_class|default('bi bi-columns-gap')|e('html_attr') }}
+                                      engine-view-item-icon"
+                               aria-hidden="true"></i>
+                            <span class="engine-view-item-label">{{ rv_label|e('html') }}</span>
+                            <i class="bi bi-check2 engine-view-item-check {% if not rv.is_active %}d-none{% endif %}"
+                               aria-hidden="true"></i>
+                        </a>
+                    </li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+{% endif %}

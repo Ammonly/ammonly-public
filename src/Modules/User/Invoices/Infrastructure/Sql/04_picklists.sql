@@ -1,0 +1,111 @@
+-- For full copyright and license information, please see the LICENSE.md file.
+
+-- ============================================================================
+-- Domain Module: User/Invoices - Picklists (IDs 370..378)
+-- ============================================================================
+
+INSERT INTO `p_core_picklist_records`
+(`id`, `module_id`, `name`, `label`, `description`, `is_active`, `is_system`, `created_by`, `owner`)
+VALUES
+(370, 70, 'invoice_kind', 'Invoice Kind (FA(3))',
+ 'Logical FA(3) RodzajFaktury document classification', 1, 1, 1, 1),
+(371, 70, 'invoice_status', 'Invoice Status',
+ 'Five-stage invoice verification, approval, and issuance workflow', 1, 1, 1, 1),
+(372, 70, 'buyer_entity_type', 'Buyer Category',
+ 'B2B company with NIP vs B2C named consumer invoice series discriminator', 1, 1, 1, 1),
+(373, 70, 'calculation_basis', 'Calculation Basis',
+ 'Line item calculation direction: from net (P_9A) or from gross (P_9B)', 1, 1, 1, 1),
+(374, 70, 'invoice_payment_status', 'Payment Status',
+ 'Settlement status of receivables and payables', 1, 1, 1, 1),
+(375, 70, 'ksef_payment_method', 'Payment Method (FA(3))',
+ 'Statutory FA(3) FormaPlatnosci dictionary codes 1..7', 1, 1, 1, 1),
+(376, 70, 'margin_procedure', 'Margin Procedure (PMarzy)',
+ 'Special VAT margin taxation schemes in FA(3) Adnotacje/PMarzy', 1, 1, 1, 1),
+(377, 70, 'ksef_issue_mode', 'KSeF Issue Mode',
+ 'Structured e-invoice issuance mode (Online, Offline24, Emergency, Outside KSeF)', 1, 1, 1, 1),
+(378, 70, 'ksef_sync_status', 'KSeF Submission Status',
+ 'Synchronization state of structured invoice with KSeF 2.0', 1, 1, 1, 1)
+ON DUPLICATE KEY UPDATE
+    `label` = VALUES(`label`),
+    `description` = VALUES(`description`);
+
+INSERT INTO `p_core_picklist_value_records`
+(`id`, `picklist_id`, `value`, `short_code`, `label`, `sort_order`, `color`, `icon_class`,
+ `is_default`, `is_active`, `created_by`, `owner`)
+VALUES
+-- Picklist 370: invoice_kind (FA(3) RodzajFaktury + PROFORMA)
+(37001, 370, 'VAT', 'INV', 'Basic VAT Invoice', 10, 'primary', 'bi bi-receipt', 1, 1, 1, 1),
+(37002, 370, 'ZAL', 'ADV', 'Advance Invoice', 20, 'info', 'bi bi-cash-stack', 0, 1, 1, 1),
+(37003, 370, 'ROZ', 'SET', 'Settlement Invoice', 30, 'teal', 'bi bi-calculator', 0, 1, 1, 1),
+(37004, 370, 'UPR', 'SMP', 'Simplified Invoice', 40, 'azure', 'bi bi-file-earmark-minus', 0, 1, 1, 1),
+(37005, 370, 'KOR', 'KOR', 'Correction Invoice', 50, 'warning', 'bi bi-arrow-left-right', 0, 1, 1, 1),
+(37006, 370, 'KOR_ZAL', 'KZA', 'Advance Correction Invoice', 60, 'orange', 'bi bi-arrow-repeat', 0, 1, 1, 1),
+(37007, 370, 'KOR_ROZ', 'KRO', 'Settlement Correction Invoice',
+ 70, 'orange', 'bi bi-arrow-counterclockwise', 0, 1, 1, 1),
+(37008, 370, 'PROFORMA', 'PRO', 'Proforma Document', 80, 'secondary', 'bi bi-file-earmark-text', 0, 1, 1, 1),
+
+-- Picklist 371: invoice_status (5-Stage Workflow)
+(37101, 371, 'draft', 'DRF', 'Draft', 10, 'secondary', 'bi bi-pencil', 1, 1, 1, 1),
+(37102, 371, 'verification', 'VER', 'In Verification', 20, 'info', 'bi bi-search', 0, 1, 1, 1),
+(37103, 371, 'pending_approval', 'APP', 'Pending Approval', 30, 'warning', 'bi bi-hourglass-split', 0, 1, 1, 1),
+(37104, 371, 'accepted', 'ACC', 'Accepted', 40, 'success', 'bi bi-check-circle-fill', 0, 1, 1, 1),
+(37105, 371, 'cancelled', 'CAN', 'Cancelled', 50, 'danger', 'bi bi-x-circle', 0, 1, 1, 1),
+
+-- Picklist 372: buyer_entity_type (Sub-series COMP vs PERS)
+(37201, 372, 'company', 'COMP', 'Company (B2B with Tax ID)', 10, 'primary', 'bi bi-building', 1, 1, 1, 1),
+(37202, 372, 'person', 'PERS', 'Private Person (Named B2C)', 20, 'teal', 'bi bi-person', 0, 1, 1, 1),
+
+-- Picklist 373: calculation_basis
+(37301, 373, 'net', 'NET', 'Calculated from Net (B2B)', 10, 'primary', 'bi bi-calculator', 1, 1, 1, 1),
+(37302, 373, 'gross', 'GRS', 'Calculated from Gross (B2C)', 20, 'teal', 'bi bi-bag-check', 0, 1, 1, 1),
+
+-- Picklist 374: invoice_payment_status
+(37401, 374, 'unpaid', 'UNP', 'Unpaid', 10, 'warning', 'bi bi-clock', 1, 1, 1, 1),
+(37402, 374, 'partial', 'PRT', 'Partially Paid', 20, 'info', 'bi bi-pie-chart', 0, 1, 1, 1),
+(37403, 374, 'paid', 'PAD', 'Paid', 30, 'success', 'bi bi-check2-all', 0, 1, 1, 1),
+(37404, 374, 'overdue', 'OVD', 'Overdue', 40, 'danger', 'bi bi-exclamation-octagon', 0, 1, 1, 1),
+(37405, 374, 'refunded', 'RFD', 'Refunded', 50, 'secondary', 'bi bi-arrow-return-left', 0, 1, 1, 1),
+
+-- Picklist 375: ksef_payment_method (FA(3) FormaPlatnosci 1..7)
+(37501, 375, '1', 'CSH', 'Cash', 10, 'success', 'bi bi-cash', 0, 1, 1, 1),
+(37502, 375, '2', 'CRD', 'Payment Card', 20, 'primary', 'bi bi-credit-card', 0, 1, 1, 1),
+(37503, 375, '3', 'VCH', 'Voucher / Bon', 30, 'purple', 'bi bi-ticket-perforated', 0, 1, 1, 1),
+(37504, 375, '4', 'CHK', 'Cheque', 40, 'secondary', 'bi bi-journal-check', 0, 1, 1, 1),
+(37505, 375, '5', 'CRD_LN', 'Credit / Installments', 50, 'warning', 'bi bi-bank2', 0, 1, 1, 1),
+(37506, 375, '6', 'TRF', 'Bank Transfer', 60, 'info', 'bi bi-bank', 1, 1, 1, 1),
+(37507, 375, '7', 'MOB', 'Mobile / Online Payment', 70, 'teal', 'bi bi-phone', 0, 1, 1, 1),
+
+-- Picklist 376: margin_procedure (FA(3) PMarzy)
+(37601, 376, 'none', 'NON', 'Standard VAT Rules (No Margin)', 10, 'secondary', 'bi bi-dash', 1, 1, 1, 1),
+(37602, 376, 'tourism', 'TUR', 'Tourism Services Margin (P_PMarzy_2)', 20, 'info', 'bi bi-airplane', 0, 1, 1, 1),
+(37603, 376, 'used_goods', 'USD', 'Second-Hand Goods Margin (P_PMarzy_3_1)',
+ 30, 'primary', 'bi bi-box-seam', 0, 1, 1, 1),
+(37604, 376, 'art_works', 'ART', 'Works of Art Margin (P_PMarzy_3_2)', 40, 'purple', 'bi bi-palette', 0, 1, 1, 1),
+(37605, 376, 'antiques', 'ANT', 'Collector Items & Antiques Margin (P_PMarzy_3_3)',
+ 50, 'warning', 'bi bi-gem', 0, 1, 1, 1),
+
+-- Picklist 377: ksef_issue_mode
+(37701, 377, 'outside_ksef', 'OUT', 'Outside KSeF (Internal / Consumer)',
+ 10, 'secondary', 'bi bi-file-earmark', 1, 1, 1, 1),
+(37702, 377, 'online', 'ONL', 'KSeF Online Session', 20, 'success', 'bi bi-cloud-check', 0, 1, 1, 1),
+(37703, 377, 'offline24', 'O24', 'KSeF Offline24 Mode (Type 2 Certificate)',
+ 30, 'warning', 'bi bi-wifi-off', 0, 1, 1, 1),
+(37704, 377, 'offline_unavailable', 'MNT', 'KSeF System Maintenance Offline', 40, 'orange', 'bi bi-tools', 0, 1, 1, 1),
+(37705, 377, 'emergency', 'EMG', 'KSeF Emergency Failure Mode', 50, 'danger', 'bi bi-exclamation-triangle', 0, 1, 1, 1),
+
+-- Picklist 378: ksef_sync_status
+(37801, 378, 'not_applicable', 'N_A', 'Not Applicable', 10, 'secondary', 'bi bi-dash-circle', 1, 1, 1, 1),
+(37802, 378, 'pending', 'PND', 'Ready for KSeF', 20, 'info', 'bi bi-clock', 0, 1, 1, 1),
+(37803, 378, 'queued', 'QUE', 'Queued for Transmission', 30, 'azure', 'bi bi-hourglass', 0, 1, 1, 1),
+(37804, 378, 'processing', 'PRC', 'Processing in KSeF Session', 40, 'primary', 'bi bi-arrow-repeat', 0, 1, 1, 1),
+(37805, 378, 'offline_pending', 'OFL', 'Issued Offline (Awaiting Next-Day Sync)',
+ 45, 'warning', 'bi bi-qr-code', 0, 1, 1, 1),
+(37806, 378, 'accepted', 'KOK', 'Accepted in KSeF (UPO Ready)', 50, 'success', 'bi bi-patch-check-fill', 0, 1, 1, 1),
+(37807, 378, 'rejected', 'ERR', 'Rejected by KSeF', 60, 'danger', 'bi bi-x-octagon-fill', 0, 1, 1, 1)
+ON DUPLICATE KEY UPDATE
+    `short_code` = VALUES(`short_code`),
+    `label` = VALUES(`label`),
+    `sort_order` = VALUES(`sort_order`),
+    `color` = VALUES(`color`),
+    `icon_class` = VALUES(`icon_class`),
+    `is_default` = VALUES(`is_default`);

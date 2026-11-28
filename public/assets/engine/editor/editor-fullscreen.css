@@ -1,0 +1,280 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file public/assets/engine/editor/editor-fullscreen.css
+ * @description Styles for Fullscreen Zen Mode document editor and rich WYSIWYG toolbar.
+ */
+
+.editor-fullscreen-wrapper {
+  position: relative;
+}
+
+.editor-fullscreen-card {
+  border-radius: var(--tblr-border-radius, 0.5rem);
+  overflow: hidden;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.editor-zen-title,
+.editor-zen-actions,
+.editor-zen-topbar {
+  display: none;
+}
+
+.editor-toolbar-group > * {
+  flex-shrink: 0;
+}
+
+.editor-toolbar-select {
+  display: inline-block;
+  width: auto;
+  flex: 0 0 auto;
+  font-size: 0.785rem;
+  padding: 0.15rem 1.6rem 0.15rem 0.5rem;
+  height: 28px;
+  line-height: 1.2;
+  border-color: var(--tblr-border-color, #cbd5e1);
+  background-color: var(--tblr-card-bg, #ffffff);
+  color: var(--tblr-body-color, #1e293b);
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.editor-toolbar-select--format {
+  width: 122px;
+  max-width: 130px;
+}
+
+.editor-toolbar-select--font {
+  width: 108px;
+  max-width: 115px;
+}
+
+.editor-toolbar-select--size {
+  width: 78px;
+  max-width: 85px;
+}
+
+.editor-color-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.editor-color-dot:hover {
+  transform: scale(1.2);
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.3);
+}
+
+.editor-emoji-grid {
+  user-select: none;
+}
+
+.editor-emoji-grid [data-action="insert-emoji"] {
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--tblr-border-radius, 6px);
+  transition: transform 0.12s cubic-bezier(0.16, 1, 0.3, 1),
+              background-color 0.15s ease-in-out;
+}
+
+.editor-emoji-grid [data-action="insert-emoji"]:hover {
+  transform: scale(1.15);
+  z-index: 1;
+}
+
+.editor-emoji-grid [data-action="insert-emoji"]:active {
+  transform: scale(0.95);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .editor-emoji-grid [data-action="insert-emoji"] {
+    transition: none;
+    transform: none;
+  }
+}
+
+.editor-content-area {
+  min-height: 160px;
+  max-height: 480px;
+  overflow-y: auto;
+  font-family: inherit;
+  font-size: 0.95rem;
+  line-height: 1.65;
+  cursor: text;
+  user-select: text;
+  -webkit-user-select: text;
+  color: var(--tblr-body-color, #1e293b);
+  background-color: var(--tblr-card-bg, #ffffff);
+}
+
+.editor-content-area:focus {
+  outline: none;
+}
+
+.editor-content-area:focus-visible {
+  outline: 2px solid var(--tblr-primary, #0054a6);
+  outline-offset: 1px;
+}
+
+.editor-content-area[data-placeholder]:empty::before {
+  content: attr(data-placeholder);
+  color: var(--tblr-secondary, #94a3b8);
+  font-style: italic;
+  pointer-events: none;
+  display: block;
+}
+
+.editor-lead-mode {
+  min-height: calc(4 * 1.65em + 1.5rem);
+  max-height: 240px;
+}
+
+.editor-doc-mode {
+  min-height: calc(8 * 1.65em + 1.5rem);
+  max-height: 520px;
+}
+
+.editor-source-area {
+  min-height: calc(8 * 1.65em + 1.5rem);
+  max-height: 520px;
+  font-family: var(--tblr-font-monospace, monospace);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  border-radius: 0;
+  border: 0;
+  border-top: 1px solid var(--tblr-border-color, #cbd5e1);
+  resize: vertical;
+}
+
+.editor-content-area table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.75rem 0;
+}
+
+.editor-content-area th,
+.editor-content-area td {
+  border: 1px solid var(--tblr-border-color, #cbd5e1);
+  padding: 0.4rem 0.6rem;
+  min-width: 40px;
+}
+
+.editor-content-area blockquote {
+  border-left: 4px solid var(--tblr-primary, #206bc4);
+  padding-left: 1rem;
+  margin: 0.75rem 0;
+  color: var(--tblr-secondary, #64748b);
+  font-style: italic;
+}
+
+.editor-content-area pre {
+  background-color: var(--tblr-bg-surface-secondary, #f1f5f9);
+  padding: 0.75rem 1rem;
+  border-radius: 0.375rem;
+  font-family: var(--tblr-font-monospace, monospace);
+  font-size: 0.875rem;
+  overflow-x: auto;
+}
+
+.editor-zen-body-lock {
+  overflow: hidden;
+}
+
+/* Fullscreen Zen Mode Overlay */
+.editor-fullscreen-card.is-zen-active,
+.editor-fullscreen-wrapper.is-zen-active .editor-fullscreen-card {
+  position: fixed;
+  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  max-width: 100vw;
+  max-height: 100vh;
+  max-height: 100dvh;
+  margin: 0;
+  z-index: 99999;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--tblr-body-bg, #f8fafc);
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+}
+
+.editor-fullscreen-card.is-zen-active .editor-zen-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.editor-fullscreen-card.is-zen-active .editor-zen-title i {
+  margin-right: 0.5rem;
+  flex-shrink: 0;
+}
+
+.editor-fullscreen-card.is-zen-active .editor-zen-actions {
+  display: flex;
+}
+
+.editor-fullscreen-card.is-zen-active .js-btn-toggle-fullscreen {
+  display: none;
+}
+
+.editor-fullscreen-card.is-zen-active .card-header.editor-header {
+  position: sticky;
+  top: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
+  z-index: 100000;
+  background-color: var(--tblr-card-bg, #ffffff);
+  border-bottom: 1px solid var(--tblr-border-color, #e2e8f0);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  padding: 0.5rem 1rem;
+}
+
+[data-bs-theme="dark"] .editor-fullscreen-card.is-zen-active .card-header.editor-header {
+  background-color: #182234;
+  border-bottom-color: #334155;
+}
+
+.editor-fullscreen-card.is-zen-active .editor-content-area,
+.editor-fullscreen-wrapper.is-zen-active .editor-content-area,
+.editor-fullscreen-card.is-zen-active .editor-source-area,
+.editor-fullscreen-wrapper.is-zen-active .editor-source-area {
+  flex: 1 1 auto;
+  max-height: none;
+  min-height: 0;
+  width: 100%;
+  max-width: 900px;
+  margin: 1.5rem auto;
+  padding: 3rem 3.5rem;
+  background-color: var(--tblr-card-bg, #ffffff);
+  border: 1px solid var(--tblr-border-color, #e2e8f0);
+  border-radius: 0.5rem;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+  font-size: 1.05rem;
+  line-height: 1.75;
+}
+
+@media (max-width: 768px) {
+  .editor-fullscreen-card.is-zen-active .editor-content-area,
+  .editor-fullscreen-wrapper.is-zen-active .editor-content-area,
+  .editor-fullscreen-card.is-zen-active .editor-source-area,
+  .editor-fullscreen-wrapper.is-zen-active .editor-source-area {
+    margin: 0.5rem;
+    padding: 1.25rem;
+    border-radius: 0;
+  }
+}

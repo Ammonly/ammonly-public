@@ -1,0 +1,54 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/compose_attachments_shelf.twig
+  @description Attachment shelf and file upload input for webmail composer.
+#}
+
+{# Attachment Shelf with Chips #}
+{% set has_preloaded = preloaded_attachments is defined and preloaded_attachments is not empty %}
+<div id="compose-attachments-shelf"
+     class="{{ has_preloaded ? '' : 'd-none ' }}border rounded p-2 bg-body-tertiary">
+    <div class="d-flex align-items-center justify-content-between mb-1">
+        <small class="text-body-secondary fw-semibold">
+            <i class="bi bi-paperclip me-1"></i>{{ 'Attached files ('|trans }}<span id="compose-att-count">{{
+                has_preloaded ? preloaded_attachments|length : 0 }}</span>):
+        </small>
+        <button type="button"
+                class="btn btn-link btn-sm text-danger p-0 text-decoration-none extra-small"
+                id="btn-clear-attachments">
+            {{ 'Clear attachments'|trans }}
+        </button>
+    </div>
+    <div id="compose-attachments-list" class="d-flex flex-wrap gap-2">
+        {% if has_preloaded %}
+            {% for att in preloaded_attachments %}
+                <div class="badge bg-body-secondary text-body border d-inline-flex
+                            align-items-center gap-1 py-1 px-2 js-preloaded-att-chip">
+                    {% if att.filename ends with '.ics' %}
+                        <i class="bi bi-calendar-event text-primary fs-5" aria-hidden="true"></i>
+                    {% else %}
+                        <i class="bi bi-file-earmark-pdf text-danger fs-5" aria-hidden="true"></i>
+                    {% endif %}
+                    <span class="fw-normal">{{ att.filename|e('html') }}</span>
+                    <small class="text-body-secondary">({{ att.size_formatted|default('Attachment'|trans) }})</small>
+                    <input type="hidden"
+                           name="preloaded_attachment_tokens[]"
+                           value="{{ att.token|e('html_attr') }}">
+                    <button type="button"
+                            class="btn-close btn-close-xs ms-1"
+                            data-action="remove-preloaded-chip"
+                            aria-label="{{ 'Remove'|trans }}"></button>
+                </div>
+            {% endfor %}
+        {% endif %}
+    </div>
+</div>
+
+<label for="compose-file-input" class="visually-hidden">{{ 'Attach files to message'|trans }}</label>
+<input type="file"
+       name="attachments[]"
+       id="compose-file-input"
+       class="d-none"
+       multiple
+       aria-label="{{ 'Attach files to message'|trans }}">

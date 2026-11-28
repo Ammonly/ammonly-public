@@ -1,0 +1,258 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file engine-time-picker.css
+ * @description Enterprise visual time picker styles with iOS-style tumbler wheels and presets.
+ * @module EngineStyles/TimePicker
+ */
+
+/* Input Group Trigger Sizing */
+.engine-time-picker-group .btn {
+    min-width: 38px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+@media (pointer: coarse) {
+    .engine-time-picker-group .btn {
+        min-width: 44px;
+        min-height: 44px;
+    }
+}
+
+/* Floating Popover Container */
+.engine-time-picker-popover {
+    position: absolute;
+    z-index: 1070;
+    width: 290px;
+    background: var(--tblr-bg-surface, #ffffff);
+    border: 1px solid var(--tblr-border-color, #e6e8eb);
+    border-radius: 12px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
+    padding: 12px;
+    user-select: none;
+    font-family: inherit;
+    animation: engineTimePickerFadeIn 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes engineTimePickerFadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(-6px) scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+/* Mobile Modal / Bottom Sheet on Small Screens */
+@media (max-width: 575.98px) {
+    .engine-time-picker-popover {
+        position: fixed;
+        left: 50%;
+        top: auto;
+        bottom: 16px;
+        transform: translateX(-50%);
+        width: min(340px, calc(100vw - 32px));
+        box-shadow: 0 16px 48px rgba(0, 0, 0, 0.35);
+        z-index: 1090;
+    }
+}
+
+/* Digital Header Display */
+.engine-time-picker__header {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 6px 0 10px 0;
+    border-bottom: 1px solid var(--tblr-border-color, #e6e8eb);
+    margin-bottom: 10px;
+}
+
+.engine-time-picker__digit-btn {
+    font-size: 1.75rem;
+    font-weight: 700;
+    line-height: 1;
+    padding: 4px 12px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: var(--tblr-bg-surface-secondary, #f8fafc);
+    color: var(--tblr-body-color, #1e293b);
+    cursor: pointer;
+    font-family: var(--tblr-font-monospace, monospace);
+    transition: all 0.15s ease-in-out;
+}
+
+.engine-time-picker__digit-btn:hover {
+    background: var(--tblr-primary-subtle, rgba(32, 107, 196, 0.1));
+    color: var(--tblr-primary, #206bc4);
+}
+
+.engine-time-picker__digit-btn.is-active {
+    background: var(--tblr-primary, #206bc4);
+    color: #ffffff;
+    box-shadow: 0 2px 8px rgba(32, 107, 196, 0.35);
+}
+
+.engine-time-picker__colon {
+    font-size: 1.75rem;
+    font-weight: 700;
+    color: var(--tblr-secondary, #64748b);
+    animation: engineTimePickerBlink 1.5s infinite;
+}
+
+@keyframes engineTimePickerBlink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+}
+
+/* Tumbler Wheels Container */
+.engine-time-picker__wheels {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 160px;
+    overflow: hidden;
+    margin: 8px 0;
+    background: var(--tblr-bg-surface-secondary, #f8fafc);
+    border-radius: 8px;
+}
+
+/* 3D Optical Center Lens */
+.engine-time-picker__lens {
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    height: 40px;
+    border-top: 1.5px solid var(--tblr-primary, #206bc4);
+    border-bottom: 1.5px solid var(--tblr-primary, #206bc4);
+    background: var(--tblr-primary-subtle, rgba(32, 107, 196, 0.08));
+    border-radius: 6px;
+    pointer-events: none;
+    z-index: 2;
+}
+
+/* Top & Bottom Vignette / Optical Fades */
+.engine-time-picker__fade-top,
+.engine-time-picker__fade-bottom {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 48px;
+    pointer-events: none;
+    z-index: 3;
+}
+
+.engine-time-picker__fade-top {
+    top: 0;
+    background: linear-gradient(
+        to bottom,
+        var(--tblr-bg-surface-secondary, #f8fafc) 25%,
+        transparent
+    );
+}
+
+.engine-time-picker__fade-bottom {
+    bottom: 0;
+    background: linear-gradient(
+        to top,
+        var(--tblr-bg-surface-secondary, #f8fafc) 25%,
+        transparent
+    );
+}
+
+/* Individual Scroll Wheel */
+.engine-time-wheel {
+    flex: 1;
+    height: 160px;
+    overflow-y: scroll;
+    scroll-snap-type: y mandatory;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    padding: 60px 0;
+    z-index: 1;
+}
+
+.engine-time-wheel::-webkit-scrollbar {
+    display: none;
+}
+
+.engine-time-wheel__item {
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.15rem;
+    font-weight: 500;
+    color: var(--tblr-secondary, #64748b);
+    scroll-snap-align: center;
+    cursor: pointer;
+    font-family: var(--tblr-font-monospace, monospace);
+    transition: color 0.15s, transform 0.15s, font-weight 0.15s;
+}
+
+.engine-time-wheel__item:hover {
+    color: var(--tblr-primary, #206bc4);
+}
+
+.engine-time-wheel__item.is-selected {
+    color: var(--tblr-primary, #206bc4);
+    font-weight: 700;
+    font-size: 1.35rem;
+}
+
+/* Quick Workday Presets */
+.engine-time-picker__presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 8px 0;
+    justify-content: center;
+    border-top: 1px solid var(--tblr-border-color, #e6e8eb);
+    margin-top: 6px;
+}
+
+.engine-time-picker__chip {
+    font-size: 0.75rem;
+    padding: 3px 7px;
+    border-radius: 6px;
+    border: 1px solid var(--tblr-border-color, #e6e8eb);
+    background: var(--tblr-bg-surface-secondary, #f8fafc);
+    color: var(--tblr-body-color, #1e293b);
+    cursor: pointer;
+    font-family: var(--tblr-font-monospace, monospace);
+    transition: all 0.12s ease-in-out;
+}
+
+.engine-time-picker__chip:hover {
+    background: var(--tblr-primary, #206bc4);
+    border-color: var(--tblr-primary, #206bc4);
+    color: #ffffff;
+}
+
+/* Footer Action Buttons */
+.engine-time-picker__footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--tblr-border-color, #e6e8eb);
+}
+
+.engine-time-picker__footer .btn {
+    min-height: 32px;
+}
+
+@media (pointer: coarse) {
+    .engine-time-picker__footer .btn {
+        min-height: 44px;
+        min-width: 44px;
+    }
+}

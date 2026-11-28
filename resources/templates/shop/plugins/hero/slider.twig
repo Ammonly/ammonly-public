@@ -1,0 +1,120 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/plugins/hero/slider.twig
+  @description Accessible multi-slide Storefront Hero Slider wrapper (WCAG 2.2.2 pause/play, keyboard, dots).
+  @var string variant Resolved hero variant (`clean_commerce`|`editorial_lookbook`|`bento_mosaic`|`wcag_clean`).
+  @var string variant_attr Exposed `data-hero-variant` attribute value.
+  @var list<array<string, mixed>> slides Normalized scheduled hero slides.
+  @var list<object> categories Optional accessible categories for `bento_mosaic`.
+  @var int autoplay_ms Autoplay interval in ms (0 disables autoplay).
+  @var string slider_id Unique DOM ID for the hero section.
+  @var string shop_base Storefront base path (`/shop`).
+#}
+{% set slide_tpl_map = {
+    'editorial_lookbook': 'shop/plugins/hero/editorial_lookbook.twig',
+    'bento_mosaic': 'shop/plugins/hero/bento_mosaic.twig',
+    'wcag_clean': 'shop/plugins/hero/wcag_clean.twig',
+    'clean_commerce': 'shop/plugins/hero/clean_commerce.twig'
+} %}
+{% set slide_tpl = slide_tpl_map[variant]|default('shop/plugins/hero/clean_commerce.twig') %}
+{% set is_multi = slides|length > 1 %}
+{% set hero_id = slider_id|default('ammonlyHero') %}
+{% set autoplay = autoplay_ms|default(6000) %}
+
+{% if not is_multi and slides|length == 1 %}
+    {% include slide_tpl with {
+        'slide': slides[0],
+        'slide_index': 0,
+        'is_in_slider': false,
+        'hero_id': hero_id,
+        'variant_attr': variant_attr|default(variant),
+        'categories': categories|default([]),
+        'shop_base': shop_base|default('/shop')
+    } %}
+{% elseif is_multi %}
+<section class="shop-hero-slider"
+         id="{{ hero_id|e('html_attr') }}"
+         role="region"
+         aria-roledescription="carousel"
+         aria-label="{{ 'hero_slider_region_label'|trans('shop')|default('Featured promotions')|e('html_attr') }}"
+         data-hero-slider="1"
+         data-hero-variant="{{ variant_attr|default(variant)|e('html_attr') }}"
+         data-autoplay-ms="{{ autoplay|e('html_attr') }}">
+    <div class="shop-hero-slides" data-hero-track>
+        {% for slide in slides %}
+            {% set is_first = loop.first %}
+            <div class="shop-hero-slide{{ is_first ? ' is-active' : '' }}"
+                 role="group"
+                 aria-roledescription="slide"
+                 aria-label="{{ 'hero_slide_counter'|trans('shop', {
+                     'current': loop.index,
+                     'total': slides|length
+                 })|e('html_attr') }}"
+                 data-hero-slide="{{ loop.index0 }}"
+                 {%- if not is_first %} hidden aria-hidden="true"{% endif %}>
+                {% include slide_tpl with {
+                    'slide': slide,
+                    'slide_index': loop.index0,
+                    'is_in_slider': true,
+                    'hero_id': hero_id ~ '-slide-' ~ loop.index0,
+                    'variant_attr': variant_attr|default(variant),
+                    'categories': categories|default([]),
+                    'shop_base': shop_base|default('/shop')
+                } %}
+            </div>
+        {% endfor %}
+    </div>
+
+    <div class="shop-hero-controls">
+        <div class="container-xl shop-hero-controls__inner">
+            <div class="shop-hero-controls__nav">
+                {% set prev_lbl = 'hero_slide_prev'|trans('shop')|default('Previous slide') %}
+                {% set next_lbl = 'hero_slide_next'|trans('shop')|default('Next slide') %}
+                {% set pause_lbl = 'hero_slide_pause'|trans('shop')|default('Pause slideshow') %}
+                {% set play_lbl = 'hero_slide_play'|trans('shop')|default('Play slideshow') %}
+                <button type="button"
+                        class="shop-btn shop-btn--icon shop-btn--secondary shop-hero-ctrl-btn"
+                        data-hero-prev
+                        aria-label="{{ prev_lbl|e('html_attr') }}"
+                        title="{{ prev_lbl|e('html_attr') }}">
+                    <i class="bi bi-chevron-left" aria-hidden="true"></i>
+                </button>
+                <button type="button"
+                        class="shop-btn shop-btn--icon shop-btn--secondary shop-hero-ctrl-btn"
+                        data-hero-next
+                        aria-label="{{ next_lbl|e('html_attr') }}"
+                        title="{{ next_lbl|e('html_attr') }}">
+                    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                </button>
+                <button type="button"
+                        class="shop-btn shop-btn--icon shop-btn--secondary shop-hero-ctrl-btn shop-hero-pause"
+                        data-hero-pause
+                        aria-pressed="false"
+                        aria-label="{{ pause_lbl|e('html_attr') }}"
+                        title="{{ pause_lbl|e('html_attr') }}"
+                        data-label-pause="{{ pause_lbl|e('html_attr') }}"
+                        data-label-play="{{ play_lbl|e('html_attr') }}">
+                    <i class="bi bi-pause-fill" aria-hidden="true"></i>
+                </button>
+            </div>
+
+            {% set dots_lbl = 'hero_slider_region_label'|trans('shop')|default('Featured promotions') %}
+            <div class="shop-hero-dots" role="group" aria-label="{{ dots_lbl|e('html_attr') }}">
+                {% for slide in slides %}
+                    {% set dot_lbl = 'hero_slide_goto'|trans('shop', {'index': loop.index}) %}
+                    <button type="button"
+                            class="shop-hero-dot{{ loop.first ? ' is-active' : '' }}"
+                            data-hero-dot="{{ loop.index0 }}"
+                            aria-label="{{ dot_lbl|e('html_attr') }}"
+                            title="{{ dot_lbl|e('html_attr') }}"
+                            {%- if loop.first %} aria-current="true"{% endif %}>
+                        <span class="visually-hidden">{{ loop.index }}</span>
+                    </button>
+                {% endfor %}
+            </div>
+
+            <span class="visually-hidden" aria-live="polite" data-hero-status></span>
+        </div>
+    </div>
+</section>
+{% endif %}

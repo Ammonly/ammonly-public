@@ -1,0 +1,346 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/account/order_detail.twig
+  @description Customer account order detail view: 2 primary actions (Buy again + PDF Invoice),
+               secondary actions grouped in "More actions" dropdown, shared order timeline, and mobile item cards.
+  @var array order
+  @var array items
+  @var array shipping
+  @var array billing
+#}
+{% extends 'shop/layout.twig' %}
+{% import 'shop/macros/ui.twig' as ui %}
+
+{% block title %}
+    {{- 'order_col'|trans('shop')|default('Order') ~ ' ' ~ order.order_number|e('html')
+        ~ ' - ' ~ app_name|default('Ammonly Store')|e('html') -}}
+{% endblock %}
+
+{% block content %}
+{% set acc_base = shop_base|default('/shop') %}
+{% set normalized_status = order.status|default('placed')|lower|trim %}
+{% set is_cancelled = normalized_status in ['cancelled', 'refunded'] %}
+{% set is_verified_b2b = (order.order_type|default('b2c') == 'b2b' and billing.vat_id|default('')) %}
+{% set can_cancel_unpaid = normalized_status in ['new', 'pending', 'placed', 'confirmed']
+    and order.payment_status == 'pending' %}
+
+<div class="container-xl py-4 py-md-5">
+    <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-4">
+        <div>
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-2">
+                    <li class="breadcrumb-item">
+                        <a href="{{ acc_base|e('html_attr') }}">
+                            {{- 'breadcrumb_store'|trans('shop')|default('Store') -}}
+                        </a>
+                    </li>
+                    <li class="breadcrumb-item">
+                        <a href="{{ acc_base|e('html_attr') }}/account">
+                            {{- 'account_breadcrumb'|trans('shop')|default('Account') -}}
+                        </a>
+                    </li>
+                    <li class="breadcrumb-item">
+                        <a href="{{ acc_base|e('html_attr') }}/account/orders">
+                            {{- 'account_orders_kpi'|trans('shop')|default('Orders') -}}
+                        </a>
+                    </li>
+                    <li class="breadcrumb-item active" aria-current="page">{{ order.order_number|e('html') }}</li>
+                </ol>
+            </nav>
+            <h1 class="h2 fw-extrabold shop-text-heading mb-1">
+                {{ 'order_col'|trans('shop')|default('Order') }} {{ order.order_number|e('html') }}
+            </h1>
+            <div class="shop-text-muted small tabular-nums">
+                {{ 'order_detail_placed_on'|trans('shop')|default('Placed on') }}
+                {{ order.created_at|date('d.m.Y H:i') }}
+            </div>
+        </div>
+
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <form action="{{ acc_base|e('html_attr') }}/account/orders/{{ order.id }}/reorder"
+                  method="POST"
+                  class="m-0">
+                {{ csrf_field() }}
+                {{ ui.button('account_buy_again_btn'|trans('shop')|default('Buy again'), {
+                    'variant': 'primary',
+                    'size': 'sm',
+                    'type': 'submit',
+                    'icon': 'arrow-repeat'
+                }) }}
+            </form>
+            {{ ui.button('download_pdf_btn'|trans('shop')|default('PDF Invoice'), {
+                'variant': 'secondary',
+                'size': 'sm',
+                'href': acc_base ~ '/account/orders/' ~ order.id ~ '/pdf',
+                'icon': 'file-earmark-pdf'
+            }) }}
+
+            <div class="dropdown">
+                <button type="button"
+                        class="shop-btn shop-btn--ghost shop-btn--sm"
+                        data-bs-toggle="dropdown"
+                        aria-expanded="false">
+                    <i class="bi bi-three-dots" aria-hidden="true"></i>
+                    <span>{{ 'account_more_actions_btn'|trans('shop')|default('More actions') }}</span>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shop-actions-dropdown">
+                    {% if not is_verified_b2b %}
+                        {% set ret_url = acc_base ~ '/account/tickets/create?category=return&order_id=' ~ order.id %}
+                        <li>
+                            <a href="{{ ret_url|e('html_attr') }}"
+                               class="dropdown-item d-flex align-items-center gap-2">
+                                <i class="bi bi-arrow-return-left" aria-hidden="true"></i>
+                                <span>{{ 'ticket_cat_return'|trans('shop')|default('Product Return (14 days)') }}</span>
+                            </a>
+                        </li>
+                        <li>
+                            <a href="{{ acc_base|e('html_attr') }}/withdrawal?order={{ order.order_number|e('url') }}"
+                               class="dropdown-item d-flex align-items-center gap-2">
+                                <i class="bi bi-file-earmark-check" aria-hidden="true"></i>
+                                <span>
+                                    {{- 'footer_withdraw_contract'|trans('shop')|default('Withdraw from contract') -}}
+                                </span>
+                            </a>
+                        </li>
+                    {% endif %}
+                    {% set cmp_url = acc_base ~ '/account/tickets/create?category=complaint&order_id=' ~ order.id %}
+                    <li>
+                        <a href="{{ cmp_url|e('html_attr') }}"
+                           class="dropdown-item d-flex align-items-center gap-2">
+                            <i class="bi bi-shield-exclamation" aria-hidden="true"></i>
+                            <span>{{ 'ticket_cat_complaint'|trans('shop')|default('Warranty Complaint (RMA)') }}</span>
+                        </a>
+                    </li>
+                    {% if ksef_info is defined and ksef_info %}
+                        <li>
+                            <a href="{{ ksef_info.xml_url|e('html_attr') }}"
+                               class="dropdown-item d-flex align-items-center gap-2">
+                                <i class="bi bi-filetype-xml" aria-hidden="true"></i>
+                                <span>KSeF FA(3) XML</span>
+                            </a>
+                        </li>
+                    {% endif %}
+                    {% if can_cancel_unpaid %}
+                        <li><hr class="dropdown-divider"></li>
+                        <li>
+                            <form action="{{ acc_base|e('html_attr') }}/account/orders/{{ order.id }}/cancel"
+                                  method="POST"
+                                  class="m-0">
+                                {{ csrf_field() }}
+                                <button type="submit"
+                                        class="dropdown-item text-danger d-flex align-items-center gap-2">
+                                    <i class="bi bi-x-circle" aria-hidden="true"></i>
+                                    <span>{{ 'cancel_unpaid_order_btn'|trans('shop')|default('Cancel order') }}</span>
+                                </button>
+                            </form>
+                        </li>
+                    {% endif %}
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-12 col-lg-3">
+            {% include 'shop/account/_sidebar.twig' with {'active_nav': 'orders'} %}
+        </div>
+
+        <div class="col-12 col-lg-9">
+            <section class="shop-surface-card p-4 mb-4">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="shop-text-muted small text-uppercase fw-semibold">
+                            {{- 'fulfillment_status_col'|trans('shop')|default('Fulfillment Status') }}:
+                        </span>
+                        {% include 'shop/partials/_order_status_badge.twig' with {'status': order.status} only %}
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <span class="shop-text-muted small text-uppercase fw-semibold">
+                            {{- 'payment_status_label'|trans('shop')|default('Payment Status:') -}}
+                        </span>
+                        {% if order.payment_status == 'paid' %}
+                            {{ ui.badge('featured', 'payment_paid_badge'|trans('shop')|default('Paid')) }}
+                        {% else %}
+                            {{ ui.badge(
+                                'low-stock',
+                                'payment_awaiting_badge'|trans('shop')|default('Awaiting payment')
+                            ) }}
+                            {% if not is_cancelled %}
+                                {{ ui.button('pay_online_btn'|trans('shop')|default('Pay online'), {
+                                    'variant': 'primary',
+                                    'size': 'sm',
+                                    'href': acc_base ~ '/order-tracking?order_number=' ~ (order.order_number|e('url')),
+                                    'icon': 'credit-card'
+                                }) }}
+                            {% endif %}
+                        {% endif %}
+                    </div>
+                </div>
+
+                {% if order.tracking_number|default('') != '' %}
+                    <div class="d-flex flex-wrap align-items-center gap-2 small mb-3">
+                        <i class="bi bi-truck" aria-hidden="true"></i>
+                        <span class="shop-text-muted">
+                            {{- 'tracking_number_label'|trans('shop')|default('Tracking No:') -}}
+                        </span>
+                        <code class="font-monospace">{{ order.tracking_number|e('html') }}</code>
+                        {% if order.carrier_url|default('') starts with 'https://' %}
+                            <a href="{{ order.carrier_url|e('html_attr') }}"
+                               target="_blank"
+                               rel="noopener noreferrer"
+                               class="shop-btn shop-btn--secondary shop-btn--sm">
+                                {{- 'track_shipment_btn'|trans('shop')|default('Track shipment') -}}
+                            </a>
+                        {% endif %}
+                    </div>
+                {% endif %}
+
+                {% include 'shop/partials/_order_timeline.twig' with {'status': order.status} only %}
+            </section>
+
+            <div class="row g-4">
+                <div class="col-12 col-xl-8">
+                    <section class="shop-surface-card overflow-hidden">
+                        <div class="p-4 border-bottom shop-border-subtle">
+                            <h2 class="h5 fw-bold shop-text-heading mb-0">
+                                {{- 'order_items_title'|trans('shop')|default('Ordered Items & Services') -}}
+                            </h2>
+                        </div>
+
+                        <div class="d-md-none p-3 d-flex flex-column gap-2">
+                            {% for it in items %}
+                                {% set sku_sub = it.sku
+                                    ? (('sku_prefix'|trans('shop')|default('SKU')) ~ ': ' ~ it.sku) : '' %}
+                                {% include 'shop/account/_record_card.twig' with {
+                                    'title': it.name,
+                                    'subtitle': sku_sub,
+                                    'badge_label': '×' ~ it.quantity,
+                                    'badge_kind': 'neutral',
+                                    'pairs': [
+                                        {
+                                            'label': 'b2b_net_col'|trans('shop')|default('Net Price'),
+                                            'value': (it.unit_price_net|user_number(2)) ~ ' ' ~ order.currency
+                                        },
+                                        {
+                                            'label': 'VAT',
+                                            'value': (it.tax_rate|number_format(0)) ~ '%'
+                                        },
+                                        {
+                                            'label': 'th_total'|trans('shop')|default('Total'),
+                                            'value': (it.total_gross|user_number(2)) ~ ' ' ~ order.currency,
+                                            'strong': true
+                                        }
+                                    ]
+                                } %}
+                            {% endfor %}
+                        </div>
+
+                        <div class="d-none d-md-block table-responsive">
+                            <table class="table table-hover align-middle mb-0">
+                                <thead>
+                                    <tr class="shop-text-muted small text-uppercase">
+                                        <th class="ps-4">{{ 'th_product'|trans('shop')|default('Product') }}</th>
+                                        <th class="text-center">{{ 'th_quantity'|trans('shop')|default('Qty') }}</th>
+                                        <th class="text-end">{{ 'b2b_net_col'|trans('shop')|default('Net Price') }}</th>
+                                        <th class="text-center">VAT</th>
+                                        <th class="text-end pe-4">{{ 'th_total'|trans('shop')|default('Total') }}</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for it in items %}
+                                    <tr>
+                                        <td class="ps-4">
+                                            <strong class="shop-text-heading">{{ it.name|e('html') }}</strong>
+                                            {% if it.sku %}
+                                                <div class="extra-small shop-text-muted font-monospace">
+                                                    {{ 'sku_prefix'|trans('shop')|default('SKU') }}:
+                                                    {{ it.sku|e('html') }}
+                                                </div>
+                                            {% endif %}
+                                        </td>
+                                        <td class="text-center tabular-nums">{{ it.quantity }}</td>
+                                        <td class="text-end tabular-nums shop-text-muted">
+                                            {{- it.unit_price_net|user_number(2) }} {{ order.currency|e('html') -}}
+                                        </td>
+                                        <td class="text-center">
+                                            <span class="shop-badge shop-badge--neutral tabular-nums">
+                                                {{- it.tax_rate|number_format(0) }}%
+                                            </span>
+                                        </td>
+                                        <td class="text-end pe-4 tabular-nums">
+                                            <strong class="shop-text-heading">
+                                                {{- it.total_gross|user_number(2) }} {{ order.currency|e('html') -}}
+                                            </strong>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="p-4 border-top shop-border-subtle">
+                            <div class="row justify-content-end">
+                                <div class="col-md-7 col-lg-6">
+                                    <div class="shop-summary-row small tabular-nums">
+                                        <span class="shop-text-muted">
+                                            {{- 'total_net_label'|trans('shop')|default('Net total:') -}}
+                                        </span>
+                                        <span>{{ order.total_net|user_number(2) }} {{ order.currency|e('html') }}</span>
+                                    </div>
+                                    <div class="shop-summary-row small tabular-nums">
+                                        <span class="shop-text-muted">
+                                            {{- 'vat_label'|trans('shop')|default('Estimated VAT:') -}}
+                                        </span>
+                                        <span>{{ order.total_tax|user_number(2) }} {{ order.currency|e('html') }}</span>
+                                    </div>
+                                    {% if order.discount_gross|default(0) > 0 %}
+                                        <div class="shop-summary-row small text-success tabular-nums">
+                                            <span>
+                                                {{ 'discount_row_label'|trans('shop')|default('Discount') }}
+                                                {% if order.coupon_code|default('') != '' %}
+                                                    ({{ order.coupon_code|e('html') }})
+                                                {% endif %}:
+                                            </span>
+                                            <span>
+                                                -{{ order.discount_gross|user_number(2) }}
+                                                {{ order.currency|e('html') }}
+                                            </span>
+                                        </div>
+                                    {% endif %}
+                                    <div class="shop-summary-row small tabular-nums border-bottom pb-2 mb-2">
+                                        <span class="shop-text-muted">
+                                            {{ 'delivery_method_prefix'|trans('shop')|default('Delivery') }}
+                                            ({{ order.shipping_method|e('html') }}):
+                                        </span>
+                                        <span>
+                                            {{- order.shipping_cost_gross|user_number(2) }}
+                                            {{ order.currency|e('html') -}}
+                                        </span>
+                                    </div>
+                                    {% if order.ewallet_used_gross|default(0) > 0 %}
+                                        <div class="shop-summary-row small tabular-nums">
+                                            <span>eWallet:</span>
+                                            <span>
+                                                -{{ order.ewallet_used_gross|user_number(2) }}
+                                                {{ order.currency|e('html') }}
+                                            </span>
+                                        </div>
+                                    {% endif %}
+                                    <div class="d-flex justify-content-between fw-extrabold shop-text-heading fs-5">
+                                        <span>{{ 'total_to_pay'|trans('shop')|default('Total to pay:') }}</span>
+                                        <span class="tabular-nums">
+                                            {{- order.total_gross|user_number(2) }} {{ order.currency|e('html') -}}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+
+                {% include 'shop/account/_order_addresses.twig' %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

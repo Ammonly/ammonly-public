@@ -1,0 +1,130 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * TreeSelect Tabler UI Integration Stylesheet.
+ * Maps TreeselectJS design tokens to Tabler and Bootstrap 5 variables for light and dark themes.
+ *
+ * @package Ammonly
+ */
+
+:root {
+    --treeselectjs-border-color: var(--tblr-border-color, #dadcde);
+    --treeselectjs-bg: var(--tblr-bg-forms, #ffffff);
+    --treeselectjs-border-focus: var(--tblr-primary, #206bc4);
+    --treeselectjs-tag-bg: rgba(32, 107, 196, 0.12);
+    --treeselectjs-tag-bg-hover: rgba(32, 107, 196, 0.22);
+    --treeselectjs-tag-remove-hover: var(--tblr-danger, #d63939);
+    --treeselectjs-icon: var(--tblr-muted, #6c7a91);
+    --treeselectjs-icon-hover: var(--tblr-primary, #206bc4);
+    --treeselectjs-item-counter: var(--tblr-muted, #6c7a91);
+    --treeselectjs-item-focus-bg: rgba(32, 107, 196, 0.08);
+    --treeselectjs-item-selected-bg: rgba(32, 107, 196, 0.14);
+    --treeselectjs-item-disabled-text: var(--tblr-secondary-color, #a0a6b1);
+    --treeselectjs-checkbox-bg: var(--tblr-bg-surface, #ffffff);
+    --treeselectjs-checkbox-border-color: var(--tblr-border-color, #dadcde);
+    --treeselectjs-checkbox-checked-bg: var(--tblr-primary, #206bc4);
+    --treeselectjs-checkbox-checked-icon: #ffffff;
+}
+
+[data-bs-theme="dark"] {
+    --treeselectjs-border-color: var(--tblr-border-color, #2b3a4a);
+    --treeselectjs-bg: var(--tblr-bg-forms, #182433);
+    --treeselectjs-border-focus: var(--tblr-primary, #206bc4);
+    --treeselectjs-tag-bg: rgba(32, 107, 196, 0.25);
+    --treeselectjs-tag-bg-hover: rgba(32, 107, 196, 0.35);
+    --treeselectjs-tag-remove-hover: var(--tblr-danger, #e63946);
+    --treeselectjs-icon: var(--tblr-muted, #8493a5);
+    --treeselectjs-icon-hover: var(--tblr-primary, #206bc4);
+    --treeselectjs-item-counter: var(--tblr-muted, #8493a5);
+    --treeselectjs-item-focus-bg: rgba(32, 107, 196, 0.20);
+    --treeselectjs-item-selected-bg: rgba(32, 107, 196, 0.30);
+    --treeselectjs-item-disabled-text: #4e5e71;
+    --treeselectjs-checkbox-bg: #1f2d3d;
+    --treeselectjs-checkbox-border-color: #3b4c60;
+    --treeselectjs-checkbox-checked-bg: var(--tblr-primary, #206bc4);
+    --treeselectjs-checkbox-checked-icon: #ffffff;
+}
+
+.treeselect-input {
+    min-height: 36px;
+    padding: 3px 36px 3px 8px;
+    font-size: 0.875rem;
+    font-family: inherit;
+    border-radius: var(--tblr-border-radius, 4px);
+    transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+}
+
+.treeselect-input--focused {
+    border-color: var(--tblr-primary, #206bc4);
+    box-shadow: 0 0 0 0.2rem rgba(32, 107, 196, 0.25);
+}
+
+.treeselect-input__tags {
+    gap: 4px;
+}
+
+.treeselect-input__tags-element {
+    color: var(--tblr-primary-text, #206bc4);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    padding: 2px 6px;
+    border-radius: 3px;
+    border: 1px solid rgba(32, 107, 196, 0.2);
+}
+
+.treeselect-input__tags-name {
+    max-width: 220px;
+}
+
+.treeselect-input__tags-cross {
+    cursor: pointer;
+    margin-left: 4px;
+    opacity: 0.7;
+    transition: opacity 0.15s ease;
+}
+
+.treeselect-input__tags-cross:hover {
+    opacity: 1;
+}
+
+.treeselect-input__edit {
+    font-size: 0.875rem;
+    color: var(--tblr-body-color, #1e293b);
+}
+
+.treeselect-list {
+    z-index: 1050;
+    max-height: 280px;
+    font-size: 0.875rem;
+    color: var(--tblr-body-color, #1e293b);
+    border-radius: var(--tblr-border-radius, 4px);
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.12);
+}
+
+.treeselect-list__item {
+    height: 32px;
+    padding-right: 8px;
+    color: var(--tblr-body-color, #1e293b);
+}
+
+.treeselect-list__item-label {
+    font-size: 0.875rem;
+    color: inherit;
+}
+
+.treeselect-list__item-label-counter {
+    font-size: 0.75rem;
+    opacity: 0.8;
+}
+
+.treeselect-list__item-checkbox-container {
+    border-radius: 3px;
+    width: 18px;
+    min-width: 18px;
+    height: 18px;
+}
+
+.treeselect-list__empty-text {
+    font-size: 0.875rem;
+    color: var(--tblr-muted, #6c7a91);
+}

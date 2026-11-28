@@ -1,0 +1,72 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\Console\Command;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Cron\Domain\Contract\CronTaskInterface;
+use App\Modules\Automation\Queue\Application\Task\ProcessQueueTask;
+use App\Modules\Mail\Application\Task\ProcessMailQueueTask;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Output\OutputInterface;
+use Exception;
+
+/**
+ * Queue Worker Console Command.
+ *
+ * @package App\Core\Console\Command
+ */
+final class QueueRunCommand extends Command
+{
+    /**
+     * QueueRunCommand constructor.
+     *
+     * @param CronTaskInterface|null $queueWorker Optional queue task worker.
+     * @param CronTaskInterface|null $mailWorker  Optional mail queue task worker.
+     */
+    public function __construct(
+        private ?CronTaskInterface $queueWorker = null,
+        private ?CronTaskInterface $mailWorker = null
+    ) {
+        parent::__construct('queue:run');
+    }
+
+    /** {@inheritdoc} */
+    protected function configure(): void
+    {
+        $this->setDescription('Executes all pending task queue jobs and mail queue items.');
+    }
+
+    /** {@inheritdoc} */
+    protected function execute(InputInterface $input, OutputInterface $output): int
+    {
+        $hasFailure = false;
+
+        $output->writeln('<info>[1/2] Processing general background task queue...</info>');
+        try {
+            $queueWorker = $this->queueWorker ?? new ProcessQueueTask();
+            $resQueue = $queueWorker->run();
+            $output->writeln("Result: {$resQueue}");
+        } catch (Exception $e) {
+            $hasFailure = true;
+            $output->writeln(sprintf('<error>Queue worker failed: %s</error>', $e->getMessage()));
+        }
+
+        $output->writeln('<info>[2/2] Processing outgoing email queue...</info>');
+        try {
+            $mailWorker = $this->mailWorker ?? new ProcessMailQueueTask();
+            $resMail = $mailWorker->run();
+            $output->writeln("Result: {$resMail}");
+        } catch (Exception $e) {
+            $hasFailure = true;
+            $output->writeln(sprintf('<error>Mail queue worker failed: %s</error>', $e->getMessage()));
+        }
+
+        return $hasFailure ? Command::FAILURE : Command::SUCCESS;
+    }
+}

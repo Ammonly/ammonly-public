@@ -1,0 +1,211 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/checkout.twig
+  @description Distraction-free B2C/B2B Checkout v2 with email-first flow, consistent 1-2-3 section numbering,
+               split street/building/apartment inputs, proper autocomplete/inputmode, and per-field server errors.
+#}
+{% extends "shop/layout.twig" %}
+
+{% block title %}{{ 'checkout_page_title'|trans('shop')|default('Checkout & Order Details') }}{% endblock %}
+
+{% block content %}
+{% set chk_base = shop_base|default('/shop') %}
+{% set chk_cfg = style_config|default({}) %}
+{% set container_cls = chk_cfg.container_size|default('container-xl') %}
+{% set show_stepper = chk_cfg.show_stepper|default(true) %}
+{% set summary_side = sidebar_position|default(chk_cfg.sidebar_position|default('right')) %}
+{% set form_ord_cls = summary_side == 'left' ? 'order-lg-2' : 'order-lg-1' %}
+{% set errs = field_errors|default({}) %}
+{% set chk_curr = cart.currency|default(base_currency|default(storefront_config.currency|default(''))) %}
+{% set pos_ctx = {
+    'menu_item_id': 0,
+    'language_code': current_locale|default('pl'),
+    'cart_count': cart_count|default(0)
+} %}
+<div class="{{ container_cls|e('html_attr') }} py-4">
+    {% if show_stepper %}
+        {% include 'shop/partials/checkout_stepper.twig' with {'active_step': 2} %}
+    {% endif %}
+
+    {{ render_position('checkout-top', 'shop', pos_ctx) }}
+
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+        <div>
+            <span class="shop-section-eyebrow">
+                <i class="bi bi-shield-lock" aria-hidden="true"></i>
+                <span>{{ 'ssl_encrypted_checkout'|trans('shop')|default('256-Bit SSL Encrypted Checkout') }}</span>
+            </span>
+            <h1 class="h2 fw-extrabold shop-text-heading m-0">
+                {{- 'checkout_header'|trans('shop')|default('Finalize Order') -}}
+            </h1>
+            <p class="shop-text-muted small m-0">
+                {{- 'checkout_subtitle'|trans('shop')|default(
+                    'Fill in delivery details and choose a payment method (guest checkout).'
+                ) -}}
+            </p>
+        </div>
+        <a href="{{ chk_base|e('html_attr') }}/cart" class="shop-btn shop-btn--link">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i>
+            <span>{{ 'back_to_cart'|trans('shop')|default('Back to cart') }}</span>
+        </a>
+    </div>
+
+    {% if error_msg %}
+        <div class="alert alert-danger d-flex align-items-center gap-2 rounded-3 mb-4"
+             id="checkout-error-banner"
+             role="alert">
+            <i class="bi bi-exclamation-triangle-fill fs-5 flex-shrink-0" aria-hidden="true"></i>
+            <div>{{ error_msg|e('html') }}</div>
+        </div>
+    {% endif %}
+    <div class="alert alert-danger d-none align-items-center gap-2 rounded-3 mb-4"
+         id="checkout-client-error-banner"
+         role="alert">
+        <i class="bi bi-exclamation-triangle-fill fs-5 flex-shrink-0" aria-hidden="true"></i>
+        <div id="checkout-client-error-text"></div>
+    </div>
+
+    <details class="d-lg-none shop-surface-card p-3 mb-3">
+        <summary class="d-flex justify-content-between align-items-center fw-bold shop-text-heading cursor-pointer">
+            <span>
+                <i class="bi bi-bag-check me-1" aria-hidden="true"></i>
+                {{- 'your_order_title'|trans('shop')|default('Order Summary') }} ({{ cart.totalQuantity }})
+            </span>
+            <span class="shop-text-heading tabular-nums" id="mobile-total-gross-display">
+                {{- cart.totalGross|user_number(2) }} {{ chk_curr|e('html') -}}
+            </span>
+        </summary>
+        <div class="border-top mt-2 pt-2 extra-small d-flex flex-column gap-1.5">
+            {% for m_it in cart.items %}
+                <div class="d-flex justify-content-between gap-2">
+                    <span class="text-truncate">{{ m_it.itemName|e('html') }} (&times;{{ m_it.quantity }})</span>
+                    <strong class="tabular-nums text-nowrap">
+                        {{- m_it.totalGross|user_number(2) }} {{ chk_curr|e('html') -}}
+                    </strong>
+                </div>
+            {% endfor %}
+        </div>
+    </details>
+
+    <form action="{{ chk_base|e('html_attr') }}/checkout/place" method="POST" id="checkout-form">
+        {{ csrf_field() }}
+        <input type="hidden" name="order_type" id="order-type-input"
+               value="{{ form_data.order_type|default('b2c')|e('html_attr') }}">
+        {% if logistics is defined and logistics.cart_hash|default('') != '' %}
+            <input type="hidden" name="cart_hash" value="{{ logistics.cart_hash|e('html_attr') }}">
+        {% endif %}
+
+        <div class="row g-4">
+            <div class="col-12 col-lg-8 {{ form_ord_cls }}">
+                {# 1. Contact & Shipping #}
+                {% set sf_cfg = storefront_config|default({}) %}
+                {% set need_phys_ship = requires_physical_shipping is defined ? requires_physical_shipping : true %}
+                <section class="shop-surface-card p-4 mb-4" aria-labelledby="checkout-sec-1-heading">
+                    {% include "shop/partials/checkout_contact_shipping.twig" %}
+
+                    <div class="row g-3 mt-1">
+                        <div class="col-12 pt-1">
+                            <div class="form-check form-switch shop-switch-card shop-surface-inset">
+                                <input class="form-check-input cursor-pointer"
+                                       type="checkbox"
+                                       id="invoice-toggle"
+                                       {% if form_data.order_type|default('b2c') == 'b2b' %}checked{% endif %}>
+                                <label class="form-check-label fw-semibold shop-text-heading cursor-pointer"
+                                       for="invoice-toggle">
+                                    <i class="bi bi-building" aria-hidden="true"></i>
+                                    <span>
+                                        {{- 'checkout_want_invoice_label'|trans('shop')|default(
+                                            'I am buying as a business - issue a VAT invoice (NIP / EU VAT)'
+                                        ) -}}
+                                    </span>
+                                </label>
+                            </div>
+                        </div>
+
+                        {% include "shop/partials/checkout_b2b_fields.twig" %}
+
+                        {% if not customer %}
+                            {% set pwd_min = sf_cfg.password_min_length|default(12) %}
+                            {% set pwd_err = errs.account_password|default('') %}
+                            {% set create_acc_on = (form_data.create_account|default(false)) or (pwd_err != '') %}
+                            <div class="col-12 pt-1">
+                                <div class="form-check form-switch shop-switch-card shop-surface-inset">
+                                    <input class="form-check-input cursor-pointer"
+                                           type="checkbox"
+                                           id="create-account-toggle"
+                                           name="create_account"
+                                           value="1"
+                                           {% if create_acc_on %}checked{% endif %}>
+                                    <label class="form-check-label fw-semibold shop-text-heading cursor-pointer"
+                                           for="create-account-toggle">
+                                        <i class="bi bi-person-plus" aria-hidden="true"></i>
+                                        <span>
+                                            {{- 'checkout_create_account_offer'|trans('shop')|default(
+                                                'Save my details and create a customer account for live tracking'
+                                            ) -}}
+                                        </span>
+                                    </label>
+                                </div>
+                                {% include "shop/partials/checkout_account_offer.twig" %}
+                            </div>
+                        {% elseif need_phys_ship %}
+                            <div class="col-12 pt-1">
+                                <div class="form-check">
+                                    <input class="form-check-input cursor-pointer"
+                                           type="checkbox"
+                                           id="save-address-book-toggle"
+                                           name="save_address_to_book"
+                                           value="1"
+                                           checked>
+                                    <label class="form-check-label small shop-text-heading cursor-pointer"
+                                           for="save-address-book-toggle">
+                                        {{- 'checkout_save_address_book'|trans('shop')|default(
+                                            'Save this shipping address to my Address Book'
+                                        ) -}}
+                                    </label>
+                                </div>
+                            </div>
+                        {% endif %}
+
+                        <div class="col-12 pt-1">
+                            {% set note_aria = 'add_note_optional'|trans('shop')|default('Delivery note') %}
+                            {% set note_ph = 'customer_note_placeholder'|trans('shop')
+                                |default('Instructions for the courier...') %}
+                            <button type="button"
+                                    class="shop-btn shop-btn--link extra-small"
+                                    data-bs-toggle="collapse"
+                                    data-bs-target="#notesCollapse"
+                                    aria-expanded="false">
+                                <i class="bi bi-chat-text" aria-hidden="true"></i>
+                                <span>+ {{ note_aria|e('html') }}</span>
+                            </button>
+                            <div class="collapse mt-2{% if form_data.customer_note|default('') %} show{% endif %}"
+                                 id="notesCollapse">
+                                <textarea name="customer_note"
+                                          class="form-control form-control-sm shop-input"
+                                          rows="2"
+                                          aria-label="{{ note_aria|e('html_attr') }}"
+                                          placeholder="{{ note_ph|e('html_attr') }}">
+                                    {{- form_data.customer_note|default('')|e('html') -}}
+                                </textarea>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                {# 2. Delivery & Payment #}
+                {% include "shop/partials/checkout_shipping_payment.twig" %}
+            </div>
+
+            {# 3. Summary #}
+            {% include "shop/partials/checkout_summary.twig" %}
+        </div>
+    </form>
+    {% include "shop/partials/legal_modal_shell.twig" %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script {{ csp_script_attr() }} src="{{ asset('/assets/js/shop-checkout-helpers.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/js/shop-checkout.js') }}" defer></script>
+{% endblock %}

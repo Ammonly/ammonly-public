@@ -1,0 +1,137 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/mailbox_info_modal.twig
+  @description Modal displaying mailbox connection status, IMAP/SMTP protocols, and storage quota.
+#}
+<div class="modal modal-blur fade show d-block"
+     id="webmail-mailbox-info-modal"
+     tabindex="-1"
+     aria-modal="true"
+     aria-labelledby="mailbox-info-title">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content shadow-lg">
+            <div class="modal-header">
+                <h5 class="modal-title d-flex align-items-center gap-2" id="mailbox-info-title">
+                    <i class="bi bi-info-circle text-primary" aria-hidden="true"></i>
+                    <span>{{ 'Mailbox details and storage quota'|trans }}</span>
+                </h5>
+                <button type="button"
+                        class="btn-close"
+                        aria-label="{{ 'Close'|trans }}"
+                        data-action="close-mailbox-info"></button>
+            </div>
+
+            <div class="modal-body">
+                <div class="d-flex align-items-center justify-content-between p-3 bg-body-tertiary rounded mb-3">
+                    <div>
+                        <div class="fw-bold fs-3">{{ mailbox.email|e('html') }}</div>
+                        <div class="text-body-secondary small">{{ mailbox.name|e('html') }}</div>
+                    </div>
+                    <div class="text-end">
+                        {% set statusBadge = mailbox.syncStatus == 'ok'
+                            ? 'bg-success-subtle text-success-emphasis'
+                            : 'bg-danger-subtle text-danger-emphasis' %}
+                        <span class="badge {{ statusBadge }} d-inline-flex align-items-center gap-1">
+                            <span class="status-dot
+                                         status-dot-{{ mailbox.syncStatus == 'ok' ? 'green' : 'red' }}"></span>
+                            {{ mailbox.syncStatus == 'ok' ? ('Connected'|trans) : ('Connection error'|trans) }}
+                        </span>
+
+                        {% if mailbox.lastSyncAt %}
+                            <div class="text-body-secondary extra-small mt-1">
+                                {{ 'Last synchronization:'|trans }} {{ mailbox.lastSyncAt|date('Y-m-d H:i') }}
+                            </div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="card mb-3 border">
+                    <div class="card-header py-2 bg-body-tertiary">
+                        <h6 class="card-title mb-0 small fw-semibold">{{ 'Connection protocols'|trans }}</h6>
+                    </div>
+                    <div class="card-body p-3">
+                        <div class="row g-2 small">
+                            <div class="col-6">
+                                <div class="text-body-secondary extra-small">{{ 'Incoming mail:'|trans }}</div>
+                                <div class="fw-semibold">
+                                    IMAP ({{ server ? server.imapEncryption|upper : 'SSL' }})
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="text-body-secondary extra-small">{{ 'Incoming port:'|trans }}</div>
+                                <div class="fw-semibold">{{ server ? server.imapPort : 993 }}</div>
+                            </div>
+                            <div class="col-6">
+                                <div class="text-body-secondary extra-small">{{ 'Outgoing mail:'|trans }}</div>
+                                <div class="fw-semibold">
+                                    SMTP ({{ server ? server.smtpEncryption|upper : 'SSL' }})
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="text-body-secondary extra-small">{{ 'Outgoing port:'|trans }}</div>
+                                <div class="fw-semibold">{{ server ? server.smtpPort : 465 }}</div>
+                            </div>
+                            <div class="col-6">
+                                <div class="text-body-secondary extra-small">{{ 'IMAP server:'|trans }}</div>
+                                <div class="fw-semibold font-monospace text-break">
+                                    {{ server ? server.imapHost : '—' }}
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="text-body-secondary extra-small">{{ 'SMTP server:'|trans }}</div>
+                                <div class="fw-semibold font-monospace text-break">
+                                    {{ server ? server.smtpHost : '—' }}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card border">
+                    <div class="card-header py-2 bg-body-tertiary d-flex justify-content-between align-items-center">
+                        <h6 class="card-title mb-0 small fw-semibold">{{ 'Mailbox storage quota'|trans }}</h6>
+                        {% if quota.supported %}
+                            <span class="badge bg-primary text-white">
+                                {{ quota.percent }}% {{ 'used'|trans }}
+                            </span>
+                        {% endif %}
+                    </div>
+                    <div class="card-body p-3">
+                        {% if quota.supported and (quota.limit_kb|default(quota.total_kb|default(0))) > 0 %}
+                            {% set limitKb = quota.limit_kb|default(quota.total_kb|default(0)) %}
+                            {% set usedMb = (quota.used_kb / 1024)|round(2) %}
+                            {% set totalMb = (limitKb / 1024)|round(2) %}
+                            {% set barColor = quota.percent > 90
+                                ? 'bg-danger'
+                                : (quota.percent > 75 ? 'bg-warning' : 'bg-primary') %}
+                            <div class="d-flex justify-content-between small mb-1">
+                                <span>{{ usedMb }} MB {{ 'used'|trans }}</span>
+                                <span class="text-body-secondary">{{ 'of'|trans }} {{ totalMb }} MB</span>
+                            </div>
+                            <progress class="progress progress-sm w-100 {{ barColor }}"
+                                      value="{{ quota.percent }}"
+                                      max="100"
+                                      aria-label="{{ 'Mailbox storage usage'|trans }}"></progress>
+
+                        {% else %}
+                            <div class="text-body-secondary small d-flex align-items-center gap-2">
+                                <i class="bi bi-hdd" aria-hidden="true"></i>
+                                <span>{{ 'Mailbox storage quota is unlimited on the server.'|trans }}</span>
+                            </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button"
+                        class="btn btn-primary"
+                        data-action="close-mailbox-info">
+                    {{ 'Close'|trans }}
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="modal-backdrop fade show"></div>

@@ -1,0 +1,67 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/related_calendar_tab.twig
+  @description Related calendar events tab for 8 core business modules.
+#}
+{% set target_record_id = record_id|default(record.id|default('')) %}
+{% set active_module = module_name|default(module.name|default('')) %}
+
+<div class="card shadow-sm border-secondary-subtle h-100 d-flex flex-column related-calendar-tab-card"
+     id="related-calendar-card-{{ target_record_id|e('html_attr') }}"
+     data-module="{{ active_module|e('html_attr') }}"
+     data-record-id="{{ target_record_id|e('html_attr') }}">
+
+    {% set prefill_param = '' %}
+    {% if active_module in ['companies', 'partners', 'contacts'] %}
+        {% set prefill_param = 'related_party_ref=' ~ active_module ~ ':' ~ target_record_id %}
+    {% elseif active_module in ['projects', 'contracts'] %}
+        {% set prefill_param = 'process_ref=' ~ active_module ~ ':' ~ target_record_id %}
+    {% elseif active_module in ['project_tasks', 'tickets', 'project_stages'] %}
+        {% set prefill_param = 'subprocess_ref=' ~ active_module ~ ':' ~ target_record_id %}
+    {% endif %}
+
+    {% set cal_actions = allowed_actions|default(['create', 'refresh']) %}
+    {% include 'engine/partials/related_tab_header.twig' with {
+        'title': 'calendar_events'|trans('app')|default('Events w kalendarzu'),
+        'icon': 'bi bi-calendar-event',
+        'allowed_actions': cal_actions,
+        'badges': [
+            {
+                'text': '0',
+                'class': 'bg-primary-subtle text-primary-emphasis border border-primary-subtle fs-6',
+                'id': 'related-cal-count-' ~ target_record_id
+            }
+        ],
+        'actions_config': {
+            'refresh_class': 'btn-refresh-related-cal',
+            'refresh_id': 'btn-refresh-cal-' ~ target_record_id,
+            'create_class': 'btn-add-related-cal-event',
+            'create_id': 'btn-add-cal-event-' ~ target_record_id,
+            'create_title': 'add_event'|trans('action')|default('Add event'),
+            'create_data': {'prefill': prefill_param}
+        }
+    } %}
+
+    {# Card Body: Event List Container #}
+    <div class="card-body p-3 flex-grow-1 overflow-y-auto engine-related-tab-body"
+         id="related-cal-body-{{ target_record_id|e('html_attr') }}">
+        <div class="d-flex justify-content-center align-items-center py-5 text-secondary"
+             id="related-cal-loader-{{ target_record_id|e('html_attr') }}">
+            <output class="spinner-border spinner-border-sm text-primary me-2"></output>
+            <span>{{ 'loading'|trans('action')|default('Loading events...') }}</span>
+        </div>
+        <div class="related-cal-list d-none" id="related-cal-list-{{ target_record_id|e('html_attr') }}"></div>
+        <div class="related-cal-empty d-none text-center py-5"
+             id="related-cal-empty-{{ target_record_id|e('html_attr') }}">
+            <i class="bi bi-calendar-x fs-1 text-secondary opacity-50 mb-2 d-block" aria-hidden="true"></i>
+            <div class="fw-medium text-body mb-1">
+                {{ 'no_calendar_events'|trans('app')|default('None zaplanowanych events') }}
+            </div>
+            <p class="text-secondary small mb-3">
+                {{ 'no_events_linked_hint'|trans('app')
+                    |default('No found events linked z tym record.') }}
+            </p>
+        </div>
+    </div>
+</div>

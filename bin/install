@@ -1,0 +1,29 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+define('AMMONLY_APP', true);
+
+/**
+ * Modular CLI Database Installer Entrypoint for Ammonly Platform.
+ *
+ * Usage: php bin/install [--default --email=admin@example.com --pass=Secret123!] [--agent] [--check] [--force]
+ *
+ * @package Ammonly\AppAdmin\Bin
+ */
+
+if (PHP_SAPI !== 'cli') {
+    fwrite(STDERR, "This script can only be executed in CLI mode.\n");
+    exit(1);
+}
+
+umask(0027);
+$rootDir = dirname(__DIR__);
+require_once $rootDir . '/vendor/autoload.php';
+\App\Core\Bootstrap\Configurator\ModularAutoloadRepairer::repair($rootDir);
+
+$runner = new \App\Core\Installer\Service\CliInstallerRunner($rootDir);
+exit($runner->run());

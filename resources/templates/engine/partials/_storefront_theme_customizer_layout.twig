@@ -1,0 +1,164 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/engine/partials/_storefront_theme_customizer_layout.twig
+  @description Tab 2 ("Layout") controls for Storefront Theme Studio (`#1080`):
+               container width, header, hero stage (including WCAG Clean AAA),
+               product cards, footer layout, and default widget chrome.
+#}
+<div class="d-flex flex-column gap-3">
+    <div class="sf-studio-field">
+        <label class="form-label small fw-semibold mb-1 d-flex align-items-center gap-1.5"
+               for="sf-cust-container">
+            <i class="bi bi-arrows-expand-vertical text-primary" aria-hidden="true"></i>
+            <span>{{ 'sf_studio_container_label'|trans('shop')|default('Container Width') }}</span>
+        </label>
+        <select id="sf-cust-container" class="form-select form-select-sm">
+            <option value="standard">
+                {{ 'sf_studio_container_standard'|trans('shop')|default('Standard (1200 px)') }}
+            </option>
+            <option value="wide">
+                {{ 'sf_studio_container_wide'|trans('shop')|default('Wide (1360 px)') }}
+            </option>
+            <option value="full">
+                {{ 'sf_studio_container_full'|trans('shop')|default('Full Width (1520 px)') }}
+            </option>
+        </select>
+        <div class="form-text extra-small text-secondary mt-1">
+            {{ 'sf_studio_container_hint'|trans('shop')
+                |default('Maximum content width applied globally via --shop-container-max.') }}
+        </div>
+    </div>
+
+    <div class="sf-studio-field">
+        <label class="form-label small fw-semibold mb-1 d-flex align-items-center gap-1.5"
+               for="sf-cust-header">
+            <i class="bi bi-window-desktop text-primary" aria-hidden="true"></i>
+            <span>{{ 'Header Variant'|trans('field')|default('Header Variant') }}</span>
+        </label>
+        <select id="sf-cust-header" class="form-select form-select-sm">
+            <option value="sticky">
+                {{ 'sf_studio_header_sticky'|trans('shop')|default('Sticky Clean Bar') }}
+            </option>
+            <option value="editorial_split">
+                {{ 'sf_studio_header_editorial'|trans('shop')|default('Editorial Split') }}
+            </option>
+            <option value="floating_pill">
+                {{ 'sf_studio_header_floating'|trans('shop')|default('Floating Pill') }}
+            </option>
+            <option value="standard">
+                {{ 'sf_studio_header_standard'|trans('shop')|default('Standard Bar') }}
+            </option>
+        </select>
+        <div class="form-text extra-small text-secondary mt-1">
+            {{ 'sf_studio_header_hint'|trans('app')
+                |default('Top navigation bar geometry and stickiness.') }}
+        </div>
+    </div>
+
+    <div class="sf-studio-field">
+        <label class="form-label small fw-semibold mb-1 d-flex align-items-center gap-1.5"
+               for="sf-cust-hero">
+            <i class="bi bi-aspect-ratio text-primary" aria-hidden="true"></i>
+            <span>{{ 'Hero Stage'|trans('app')|default('Hero Stage') }}</span>
+        </label>
+        <select id="sf-cust-hero" class="form-select form-select-sm">
+            <option value="clean_commerce">
+                {{ 'sf_studio_hero_clean'|trans('shop')|default('Clean Commerce') }}
+            </option>
+            <option value="editorial_lookbook">
+                {{ 'sf_studio_hero_editorial'|trans('shop')|default('Editorial 50/50 Lookbook') }}
+            </option>
+            <option value="bento_mosaic">
+                {{ 'sf_studio_hero_bento'|trans('shop')|default('Bento Mosaic') }}
+            </option>
+            <option value="wcag_clean">
+                {{ 'sf_studio_hero_wcag'|trans('shop')|default('WCAG Clean (AAA)') }}
+            </option>
+        </select>
+        <div class="form-text extra-small text-secondary mt-1">
+            {{ 'sf_studio_hero_hint'|trans('app')
+                |default('Main homepage banner composition above the fold.') }}
+        </div>
+    </div>
+
+    <div class="sf-studio-field">
+        <label class="form-label small fw-semibold mb-1 d-flex align-items-center gap-1.5"
+               for="sf-cust-cards">
+            <i class="bi bi-grid-3x3-gap text-primary" aria-hidden="true"></i>
+            <span>{{ 'Product Cards'|trans('app')|default('Product Cards') }}</span>
+        </label>
+        <select id="sf-cust-cards" class="form-select form-select-sm">
+            <option value="clean_commerce">
+                {{ 'sf_studio_card_clean'|trans('shop')|default('Clean Commerce (1:1)') }}
+            </option>
+            <option value="minimal_gallery">
+                {{ 'sf_studio_card_gallery'|trans('shop')|default('Minimal Gallery (3:4)') }}
+            </option>
+            <option value="bento_tile">
+                {{ 'sf_studio_card_bento'|trans('shop')|default('Bento Tile (1:1)') }}
+            </option>
+            <option value="wcag_accessible">
+                {{ 'sf_studio_card_wcag'|trans('shop')|default('WCAG High-Contrast') }}
+            </option>
+        </select>
+        <div class="form-text extra-small text-secondary mt-1">
+            {{ 'sf_studio_cards_hint'|trans('app')
+                |default('Product card proportions and frame style in listings.') }}
+        </div>
+    </div>
+
+    <div class="sf-studio-field">
+        <label class="form-label small fw-semibold mb-1 d-flex align-items-center gap-1.5"
+               for="sf-cust-footer">
+            <i class="bi bi-layout-text-sidebar-reverse text-primary" aria-hidden="true"></i>
+            <span>{{ 'Footer Layout'|trans('app')|default('Footer Layout') }}</span>
+        </label>
+        <select id="sf-cust-footer" class="form-select form-select-sm">
+            <option value="columns_card">
+                {{ 'sf_studio_footer_columns'|trans('shop')|default('Columns + Card') }}
+            </option>
+            <option value="editorial_minimal">
+                {{ 'sf_studio_footer_editorial'|trans('shop')|default('Editorial Minimal') }}
+            </option>
+            <option value="bento_grid">
+                {{ 'sf_studio_footer_bento'|trans('shop')|default('Bento Grid') }}
+            </option>
+            <option value="wcag_structured">
+                {{ 'sf_studio_footer_wcag'|trans('shop')|default('WCAG Clean') }}
+            </option>
+        </select>
+        <div class="form-text extra-small text-secondary mt-1">
+            {{ 'sf_studio_footer_hint'|trans('app')
+                |default('Multi-column structure of the storefront footer.') }}
+        </div>
+    </div>
+
+    <div class="sf-studio-field">
+        <label class="form-label small fw-semibold mb-1 d-flex align-items-center gap-1.5"
+               for="sf-cust-chrome">
+            <i class="bi bi-window-stack text-primary" aria-hidden="true"></i>
+            <span>{{ 'sf_studio_chrome_label'|trans('shop')|default('Default Widget Chrome') }}</span>
+        </label>
+        <select id="sf-cust-chrome" class="form-select form-select-sm">
+            <option value="inherited">
+                {{ 'sf_studio_chrome_inherited'|trans('shop')|default('Inherited from Preset') }}
+            </option>
+            <option value="card">
+                {{ 'sf_studio_chrome_card'|trans('shop')|default('Card Surface') }}
+            </option>
+            <option value="editorial_box">
+                {{ 'sf_studio_chrome_editorial'|trans('shop')|default('Editorial Box') }}
+            </option>
+            <option value="bento_tile">
+                {{ 'sf_studio_chrome_bento'|trans('shop')|default('Bento Tile') }}
+            </option>
+            <option value="wcag_frame">
+                {{ 'sf_studio_chrome_wcag'|trans('shop')|default('WCAG AAA Frame') }}
+            </option>
+        </select>
+        <div class="form-text extra-small text-secondary mt-1">
+            {{ 'sf_studio_chrome_hint'|trans('shop')
+                |default('Default frame wrapper applied to layout position widgets.') }}
+        </div>
+    </div>
+</div>

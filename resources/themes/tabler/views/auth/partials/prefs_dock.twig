@@ -1,0 +1,41 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/auth/partials/prefs_dock.twig
+  @description Single-row glass pill topbar dock driven by `topbar` UI plugins (`Language`, `A11y`,
+               `TemplateSwitcher`, `DeviceMode`) with clean plugin fallback when unseeded.
+#}
+{% if has_configured_plugins() %}
+    {% if count_position('topbar', 'tabler') > 0 %}
+    <header class="auth-topbar" role="banner">
+        <div class="auth-topbar__plugins">
+            {{ render_position('topbar', 'tabler', {'chrome': 'dock_pill'}) }}
+        </div>
+    </header>
+    {% endif %}
+{% else %}
+<header class="auth-topbar" role="banner">
+    <div class="auth-topbar__plugins">
+        {{ render_plugin(
+            'ui_guest_language_switcher',
+            {'position_code': 'topbar'},
+            'App\\Core\\Translation\\Presentation\\Block\\LanguageSwitcherPluginBlock'
+        ) }}
+        {{ render_plugin(
+            'ui_guest_accessibility_controls',
+            {'position_code': 'topbar'},
+            'App\\Modules\\Admin\\ViewTemplates\\Presentation\\Block\\AccessibilityControlsPluginBlock'
+        ) }}
+        {{ render_plugin(
+            'ui_guest_template_switcher',
+            {'position_code': 'topbar'},
+            'App\\Modules\\Admin\\ViewTemplates\\Presentation\\Block\\GuestTemplateSwitcherPluginBlock'
+        ) }}
+        {{ render_plugin(
+            'ui_guest_device_mode',
+            {'position_code': 'topbar'},
+            'App\\Modules\\Admin\\ViewTemplates\\Presentation\\Block\\DeviceModeSwitcherPluginBlock'
+        ) }}
+    </div>
+</header>
+{% endif %}

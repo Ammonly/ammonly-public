@@ -1,0 +1,96 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/blocks/document_folders_modal.twig
+  @description Companion modal dialog for creating and editing hierarchical Document Folders.
+  @var list<string> allowed_colors Permitted Tabler accent color tokens.
+#}
+<div class="modal fade"
+     id="modal-document-folder-editor"
+     tabindex="-1"
+     aria-labelledby="modal-document-folder-title"
+     aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <form class="modal-content shadow js-doc-folder-form" novalidate>
+            {{ csrf_field()|raw }}
+            <div class="modal-header py-2.5 px-3 bg-body-tertiary">
+                <h5 class="modal-title fw-semibold d-flex align-items-center gap-2" id="modal-document-folder-title">
+                    <i class="bi bi-folder-plus text-primary" aria-hidden="true"></i>
+                    <span class="js-doc-folder-modal-heading">
+                        {{ 'doc_folders_add'|trans('app')|default('New folder') }}
+                    </span>
+                </h5>
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="{{ 'close'|trans('action')|default('Close')|e('html_attr') }}"></button>
+            </div>
+            <div class="modal-body p-3 d-flex flex-column gap-2.5">
+                <div class="alert alert-danger py-1.5 px-2.5 small mb-0 d-none js-doc-folder-form-error"
+                     role="alert"></div>
+
+                <input type="hidden" name="folder_id" class="js-doc-folder-input-id" value="">
+
+                <div>
+                    <label for="doc-folder-input-name" class="form-label small fw-semibold mb-1">
+                        {{ 'doc_folders_name'|trans('app')|default('Folder name') }}
+                    </label>
+                    <input type="text"
+                           id="doc-folder-input-name"
+                           name="folder_name"
+                           class="form-control form-control-sm js-doc-folder-input-name"
+                           maxlength="191"
+                           required
+                           placeholder="{{ 'doc_folders_name_placeholder'|trans('app')
+                                          |default('e.g. Contracts 2026')|e('html_attr') }}">
+                </div>
+
+                <div>
+                    <label for="doc-folder-input-parent" class="form-label small fw-semibold mb-1">
+                        {{ 'doc_folders_parent'|trans('app')|default('Parent folder') }}
+                    </label>
+                    <select id="doc-folder-input-parent"
+                            name="parent_id"
+                            class="form-select form-select-sm js-doc-folder-input-parent">
+                        <option value="">
+                            {{ 'doc_folders_root_option'|trans('app')|default('— Root level —') }}
+                        </option>
+                    </select>
+                </div>
+
+                <div>
+                    <span class="form-label small fw-semibold mb-1 d-block">
+                        {{ 'doc_folders_color'|trans('app')|default('Folder color') }}
+                    </span>
+                    <input type="hidden" name="color" class="js-doc-folder-input-color" value="blue">
+                    {% set fallback_colors = ['blue', 'azure', 'indigo', 'teal', 'green', 'orange', 'red'] %}
+                    <div class="d-flex flex-wrap gap-1.5 js-doc-folder-color-swatches"
+                         role="radiogroup"
+                         aria-label="{{ 'doc_folders_color'|trans('app')|default('Folder color')|e('html_attr') }}">
+                        {% for clr in allowed_colors|default(fallback_colors) %}
+                        <button type="button"
+                                class="btn btn-sm p-0 rounded-circle border ammonly-folder-color-dot
+                                       bg-{{ clr|e('html_attr') }} {{ loop.first ? 'is-selected' : '' }}
+                                       js-doc-folder-color-btn"
+                                data-color="{{ clr|e('html_attr') }}"
+                                role="radio"
+                                aria-checked="{{ loop.first ? 'true' : 'false' }}"
+                                title="{{ clr|e('html_attr') }}"
+                                aria-label="{{ clr|e('html_attr') }}">
+                        </button>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer py-2 px-3 bg-body-tertiary d-flex justify-content-between">
+                <button type="button" class="btn btn-sm btn-ghost-secondary" data-bs-dismiss="modal">
+                    {{ 'cancel'|trans('action')|default('Cancel') }}
+                </button>
+                <button type="submit" class="btn btn-sm btn-primary js-doc-folder-submit">
+                    <i class="bi bi-check2 me-1" aria-hidden="true"></i>
+                    <span>{{ 'save'|trans('action')|default('Save') }}</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>

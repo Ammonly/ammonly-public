@@ -1,0 +1,91 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file WCAG 2.2 AAA Accessible Account Lockout View Template
+  @description High-contrast lockout screen with live MM:SS countdown and HTMX self-unlock request.
+  @var string login Identifier of the locked account.
+  @var int remaining_seconds Remaining lockout duration in seconds.
+  @var string|null locked_until ISO-8601 formatted expiration datetime.
+  @var bool allow_self_unlock Whether self-service email unlocking is enabled.
+#}
+{% extends 'layouts/guest_auth.twig' %}
+
+{% block content %}
+<div class="text-center mb-3">
+    <h1 class="h3 fw-bold text-danger mb-1">
+        <i class="bi bi-shield-slash-fill me-2" aria-hidden="true"></i>
+        <span>{{ 'locked_heading'|trans('auth') }}</span>
+    </h1>
+    <p class="fw-medium small mb-0">{{ 'locked_subtitle'|trans('auth') }}</p>
+</div>
+
+<div class="alert alert-danger rounded-3 d-flex align-items-center p-3 mb-3"
+     role="alert"
+     aria-live="assertive">
+    <i class="bi bi-exclamation-triangle-fill fs-3 me-2 flex-shrink-0" aria-hidden="true"></i>
+    <div>
+        <div class="fw-bold">{{ 'locked_reason_title'|trans('auth') }}</div>
+        <div class="small">
+            {{ 'locked_account_prefix'|trans('auth') }}
+            <strong>{{ login|e('html') }}</strong>
+            {{ 'locked_account_suffix'|trans('auth') }}
+        </div>
+    </div>
+</div>
+
+{% set minutes = (remaining_seconds / 60)|round(0, 'ceil') %}
+<div class="p-3 mb-3 text-center border border-2 rounded-2"
+     role="region"
+     aria-label="{{ 'locked_expires_in'|trans('auth')|e('html_attr') }}"
+     data-lockout-seconds="{{ remaining_seconds|default(0)|e('html_attr') }}">
+    <span class="fw-bold d-block mb-1">{{ 'locked_expires_in'|trans('auth') }}</span>
+    <span class="h2 fw-bold mb-0 d-block auth-lockout-clock" data-lockout-clock>
+        {% if minutes > 1 %}
+            {{ 'locked_approx_minutes'|trans('auth') }} {{ minutes }} {{ 'locked_minutes_unit'|trans('auth') }}
+        {% else %}
+            {{ 'locked_less_than_minute'|trans('auth') }}
+        {% endif %}
+    </span>
+    {% if locked_until %}
+        <small class="fw-medium d-block mt-1">
+            {{ 'locked_expected_at'|trans('auth') }} {{ locked_until|e('html') }}
+        </small>
+    {% endif %}
+</div>
+
+<div class="mb-3">
+    <p class="fw-medium small mb-3">{{ 'locked_reset_hint'|trans('auth') }}</p>
+    <a href="{{ base_path|default('') }}/forgot-password"
+       class="btn btn-primary fw-bold w-100 py-2">
+        <i class="bi bi-arrow-counterclockwise me-2" aria-hidden="true"></i>
+        <span>{{ 'locked_reset_cta'|trans('auth') }}</span>
+    </a>
+</div>
+
+{% if allow_self_unlock %}
+    <div id="unlock-request-status" class="p-3 mb-3 border border-2 rounded-2">
+        <p class="fw-medium small mb-3">{{ 'locked_self_unlock_hint'|trans('auth') }}</p>
+        <form hx-post="{{ base_path|default('') }}/auth/request-unlock"
+              hx-target="#unlock-request-status"
+              hx-swap="innerHTML"
+              method="POST">
+            {{ csrf_field()|raw }}
+            <input type="hidden" name="login" value="{{ login|e('html_attr') }}">
+            <button type="submit"
+                    id="btn-self-unlock"
+                    class="btn btn-outline-primary fw-bold w-100 py-2">
+                <i class="bi bi-envelope-check-fill me-2" aria-hidden="true"></i>
+                <span>{{ 'locked_self_unlock_cta'|trans('auth') }}</span>
+            </button>
+        </form>
+    </div>
+{% endif %}
+
+<div class="text-center pt-2">
+    <a href="{{ base_path|default('') }}/login"
+       class="btn btn-secondary fw-bold w-100 py-2">
+        <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>
+        <span>{{ 'back_to_login'|trans('auth') }}</span>
+    </a>
+</div>
+{% endblock %}

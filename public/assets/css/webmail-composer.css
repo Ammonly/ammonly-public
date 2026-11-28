@@ -1,0 +1,316 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file Webmail Compose Drawer & Message Row Actions
+ */
+
+/* ==========================================================================
+   Slide-out Compose Offcanvas Drawer (Calendar Style)
+   ========================================================================== */
+
+.webmail-compose-drawer.offcanvas-end,
+.webmail-compose-offcanvas {
+    --tblr-offcanvas-width: min(860px, 94vw);
+    --bs-offcanvas-width: min(860px, 94vw);
+    width: min(860px, 94vw);
+    max-width: 94vw;
+    z-index: 1060;
+    border-inline-start: 3px solid var(--tblr-primary, #206bc4);
+    outline: none; /* a11y-exempt */
+    box-shadow: -4px 0 24px rgba(0, 0, 0, 0.2);
+    background-color: var(--tblr-card-bg);
+    transition: width 0.25s ease-in-out, max-width 0.25s ease-in-out, transform 0.25s ease-in-out;
+}
+
+.webmail-compose-drawer.offcanvas.is-maximized,
+.webmail-compose-drawer.is-maximized {
+    --tblr-offcanvas-width: 100vw;
+    --bs-offcanvas-width: 100vw;
+    width: 100vw;
+    max-width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100vh;
+    max-height: 100dvh;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    transform: none;
+    border-radius: 0;
+    border: none;
+    z-index: 1080;
+}
+
+.webmail-compose-drawer.offcanvas.is-popout,
+.webmail-compose-drawer.is-popout {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    bottom: auto;
+    right: auto;
+    transform: translate(-50%, -50%);
+    --tblr-offcanvas-width: min(920px, calc(100vw - 32px));
+    --bs-offcanvas-width: min(920px, calc(100vw - 32px));
+    width: min(920px, calc(100vw - 32px));
+    max-width: calc(100vw - 32px);
+    height: 740px;
+    max-height: calc(100vh - 40px);
+    max-height: calc(100dvh - 40px);
+    border: 1px solid var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.15));
+    border-inline-start: 4px solid var(--tblr-primary, #206bc4);
+    border-radius: 8px;
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.35);
+    z-index: 1080;
+}
+
+.webmail-compose-drawer.is-popout.is-moved {
+    transform: none;
+}
+
+.webmail-compose-drawer.is-popout .offcanvas-header {
+    border-top-left-radius: 7px;
+    border-top-right-radius: 7px;
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.webmail-compose-drawer.is-popout.is-dragging .offcanvas-header,
+body.is-dragging-compose {
+    cursor: grabbing;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.webmail-compose-drawer.is-popout .compose-drag-grip {
+    opacity: 0.5;
+    transition: opacity 0.15s ease-in-out;
+    cursor: grab;
+}
+
+.webmail-compose-drawer.is-popout .offcanvas-header:hover .compose-drag-grip {
+    opacity: 1;
+}
+
+.webmail-compose-drawer.is-dragging {
+    transition: none;
+}
+
+.webmail-editable-content:focus {
+    outline: 2px solid transparent;
+    border-color: var(--tblr-primary);
+    box-shadow: 0 0 0 0.2rem rgba(32, 107, 196, 0.15);
+}
+
+.webmail-editable-content:focus-visible {
+    outline: 2px solid var(--tblr-primary);
+    outline-offset: 1px;
+    border-color: var(--tblr-primary);
+}
+
+.webmail-editor-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+}
+
+.webmail-toolbar-select {
+    font-size: 0.785rem;
+    padding: 0.2rem 1.6rem 0.2rem 0.5rem;
+    height: 31px;
+    border-color: var(--tblr-border-color);
+    background-color: var(--tblr-card-bg);
+}
+
+.webmail-color-dot {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 1px solid rgba(0, 0, 0, 0.2);
+    cursor: pointer;
+    padding: 0;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.webmail-color-dot:hover {
+    transform: scale(1.2);
+    box-shadow: 0 0 4px rgba(0, 0, 0, 0.3);
+}
+
+.webmail-editable-content {
+    min-height: 220px;
+    line-height: 1.6;
+}
+
+.webmail-editable-content table {
+    width: 100%;
+    margin: 0.5rem 0;
+    border-collapse: collapse;
+}
+
+.webmail-editable-content th,
+.webmail-editable-content td {
+    border: 1px solid var(--tblr-border-color, #dee2e6);
+    padding: 0.5rem;
+}
+
+.webmail-editable-content blockquote {
+    border-inline-start: 3px solid var(--tblr-primary, #206bc4);
+    margin: 0.5rem 0;
+    padding-inline-start: 1rem;
+    color: var(--tblr-muted, #6c757d);
+    font-style: italic;
+}
+
+.webmail-editable-content pre {
+    background-color: var(--tblr-bg-surface-secondary, #f8f9fa);
+    border: 1px solid var(--tblr-border-color, #dee2e6);
+    border-radius: 4px;
+    padding: 0.75rem;
+    font-family: var(--tblr-font-monospace, monospace);
+}
+
+.webmail-editable-content hr {
+    margin: 1rem 0;
+    border-color: var(--tblr-border-color, #dee2e6);
+}
+
+/* ==========================================================================
+   Responsive Breakpoints & Interaction Enhancements
+   ========================================================================== */
+
+.webmail-message-main {
+    min-width: 0;
+}
+
+.webmail-message-subject {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    overflow-wrap: break-word;
+    line-height: 1.35;
+    color: var(--tblr-secondary-color);
+}
+
+.webmail-message-row.fw-semibold .webmail-message-subject {
+    color: var(--tblr-body-color);
+}
+
+.webmail-message-meta {
+    min-width: 72px;
+}
+
+.webmail-row-checkbox,
+.webmail-master-checkbox {
+    width: 0.85rem;
+    height: 0.85rem;
+    min-width: 0.85rem;
+    min-height: 0.85rem;
+    cursor: pointer;
+    flex-shrink: 0;
+    border: 1.25px solid var(--tblr-secondary, #6c7a91);
+    border-radius: 2.5px;
+    background-color: transparent;
+    opacity: 0.75;
+    pointer-events: auto;
+    visibility: visible;
+    margin: 0;
+    transition: opacity 0.15s ease-in-out, border-color 0.15s ease-in-out, background-color 0.15s ease-in-out;
+}
+
+#webmail-select-all-page {
+    width: 0.85rem;
+    height: 0.85rem;
+    min-width: 0.85rem;
+    min-height: 0.85rem;
+    cursor: pointer;
+    flex-shrink: 0;
+    border: 1.25px solid var(--tblr-secondary, #6c7a91);
+    border-radius: 2.5px;
+    background-color: transparent;
+    opacity: 0.75;
+    pointer-events: auto;
+    visibility: visible;
+    margin: 0 0 0 auto;
+    transition: opacity 0.15s ease-in-out, border-color 0.15s ease-in-out, background-color 0.15s ease-in-out;
+}
+
+.webmail-row-checkbox:hover,
+.webmail-master-checkbox:hover,
+#webmail-select-all-page:hover,
+.webmail-message-row:hover .webmail-row-checkbox {
+    opacity: 1;
+    border-color: var(--tblr-primary, #0054a6);
+}
+
+.webmail-row-checkbox:checked,
+.webmail-master-checkbox:checked,
+#webmail-select-all-page:checked {
+    opacity: 1;
+    background-color: var(--tblr-primary, #0054a6);
+    border-color: var(--tblr-primary, #0054a6);
+}
+
+.webmail-row-actions {
+    min-height: 22px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.webmail-row-actions .btn-icon {
+    width: 1.35rem;
+    height: 1.35rem;
+    padding: 0;
+    font-size: 0.8125rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* Default state for normal read unstarred messages: quick action buttons hidden */
+.webmail-row-actions .webmail-quick-seen-btn:not(.is-unread),
+.webmail-row-actions .webmail-quick-flag-btn:not(.is-flagged) {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s ease-in-out;
+}
+
+/* Starred messages: yellow star is always visible */
+.webmail-row-actions .webmail-quick-flag-btn.is-flagged {
+    opacity: 1;
+    pointer-events: auto;
+    visibility: visible;
+}
+
+/* Unread messages: unread envelope is always visible */
+.webmail-row-actions .webmail-quick-seen-btn.is-unread {
+    opacity: 1;
+    pointer-events: auto;
+    visibility: visible;
+}
+
+/* Selected messages: checked checkbox is always visible */
+.webmail-row-actions .webmail-row-checkbox:checked,
+.webmail-message-row.selected .webmail-row-actions .webmail-row-checkbox {
+    opacity: 1;
+    pointer-events: auto;
+    visibility: visible;
+}
+
+/* On hover or when row is active or selected, reveal all action controls */
+.webmail-message-row:hover .webmail-row-actions .webmail-quick-seen-btn,
+.webmail-message-row:hover .webmail-row-actions .webmail-quick-flag-btn,
+.webmail-message-row:hover .webmail-row-actions .webmail-row-checkbox,
+.webmail-message-row.active .webmail-row-actions .webmail-quick-seen-btn,
+.webmail-message-row.active .webmail-row-actions .webmail-quick-flag-btn,
+.webmail-message-row.active .webmail-row-actions .webmail-row-checkbox,
+.webmail-message-row.selected .webmail-row-actions .webmail-quick-seen-btn,
+.webmail-message-row.selected .webmail-row-actions .webmail-quick-flag-btn {
+    opacity: 1;
+    pointer-events: auto;
+}

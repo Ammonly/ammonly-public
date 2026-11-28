@@ -1,0 +1,109 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * Email Client Detail Preview Styling.
+ *
+ * Provides responsive, WCAG 2.2 compliant styling for the isolated email
+ * client preview component, sandboxed iframe container, toolbar, and modal.
+ *
+ * @package public/assets/css
+ */
+
+.email-client-preview-card {
+    border-radius: var(--tblr-border-radius, 6px);
+    transition: all 0.25s ease-in-out;
+    background-color: var(--tblr-card-bg, #ffffff);
+}
+
+.email-client-preview-card.is-expanded {
+    box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.15);
+}
+
+.email-client-preview-card__header {
+    background-color: var(--tblr-bg-surface-secondary, #f8fafc);
+}
+
+.email-client-preview-card__avatar {
+    width: 40px;
+    height: 40px;
+    font-size: 0.95rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #206bc4, #4299e1);
+    color: #ffffff;
+    box-shadow: 0 2px 4px rgba(32, 107, 196, 0.25);
+}
+
+.email-client-preview-card__title {
+    font-size: 1.05rem;
+    line-height: 1.4;
+    color: var(--tblr-body-color, #1e293b);
+}
+
+.email-client-preview-card__body {
+    background-color: #ffffff;
+    position: relative;
+    border-radius: 0 0 var(--tblr-border-radius, 6px) var(--tblr-border-radius, 6px);
+}
+
+.email-client-body-iframe {
+    width: 100%;
+    min-height: 460px;
+    height: 540px;
+    border: none;
+    display: block;
+    background-color: #ffffff;
+    transition: height 0.3s ease;
+}
+
+.email-client-preview-card.is-expanded .email-client-body-iframe {
+    height: calc(85vh - 120px);
+    min-height: 600px;
+}
+
+.email-client-preview-card.is-dark-paper .email-client-body-iframe {
+    background-color: #1a2234;
+}
+
+.email-client-code-preview {
+    max-height: 480px;
+    overflow-y: auto;
+    font-family: 'Roboto Mono', SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12.5px;
+    line-height: 1.5;
+    background-color: var(--tblr-bg-surface-secondary, #f8fafc);
+}
+
+/* Copy button tooltip / feedback animation */
+.btn-copy-raw-text.is-copied {
+    background-color: var(--tblr-success, #2fb344);
+    color: #ffffff;
+    border-color: var(--tblr-success, #2fb344);
+}
+
+/* WCAG 2.2 AA Contrast & Dark theme safety */
+[data-bs-theme="dark"] .email-client-preview-card {
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+[data-bs-theme="dark"] .email-client-preview-card__header {
+    background-color: var(--tblr-bg-surface-dark, #182234);
+    border-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-bs-theme="dark"] .email-client-preview-card__title {
+    color: #f1f5f9;
+}
+
+[data-bs-theme="dark"] .email-client-preview-card__avatar {
+    background: linear-gradient(135deg, #1d4ed8, #2563eb);
+    color: #ffffff;
+}
+
+[data-bs-theme="dark"] .email-client-code-preview {
+    background-color: #0f172a;
+    color: #e2e8f0;
+    border-color: rgba(255, 255, 255, 0.1);
+}

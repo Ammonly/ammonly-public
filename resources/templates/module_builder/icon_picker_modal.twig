@@ -1,0 +1,53 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/module_builder/icon_picker_modal.twig
+  @description Bootstrap Modal for selecting icons from Ammonly Icons Catalog.
+#}
+<div class="modal fade"
+     id="modal-module-icon-picker"
+     tabindex="-1"
+     aria-labelledby="modal-module-icon-picker-title"
+     aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <header class="modal-header">
+                <h5 class="modal-title d-flex align-items-center gap-2" id="modal-module-icon-picker-title">
+                    <i class="bi bi-palette text-primary" aria-hidden="true"></i>
+                    {{ 'Select module icon'|trans }}
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"
+                        aria-label="{{ 'Close'|trans }}"></button>
+            </header>
+
+            <div class="modal-body p-3">
+                <div class="mb-3">
+                    <div class="input-group">
+                        <span class="input-group-text">
+                            <i class="bi bi-search" aria-hidden="true"></i>
+                        </span>
+                        <input type="search"
+                               class="form-control"
+                               id="builder-icon-search-input"
+                               placeholder="{{ 'search_icon_placeholder'|trans('app')
+                                   |default('Search icon (e.g. folder, car, file, person, building)...') }}"
+                               autocomplete="off">
+                    </div>
+                </div>
+
+                <div class="row g-2 overflow-auto icon-picker-grid-scroll" id="builder-icon-picker-grid">
+                    {# Populated dynamically by JS based on icons-catalog.js #}
+                </div>
+            </div>
+
+            <footer class="modal-footer justify-content-between">
+                <span class="text-secondary small" id="builder-icon-picker-count">
+                    {{ 'loading_icons'|trans('app')|default('Loading icons...') }}
+                </span>
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">
+                    {{ 'cancel'|trans('action')|default('Cancel') }}
+                </button>
+            </footer>
+        </div>
+    </div>
+</div>

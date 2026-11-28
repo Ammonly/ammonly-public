@@ -1,0 +1,82 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+return [
+    '7 days' => '7 days',
+    '14 days' => '14 days',
+    '30 days' => '30 days',
+    '60 days' => '60 days',
+    'No data for the selected period' => 'No data for the selected period',
+    'bext_profile_card_title' => 'Browser extension',
+    'bext_profile_card_subtitle' => 'Offline contact capture for CRM',
+    'bext_open_setup_modal' => 'Manage browser extension pairing',
+    'bext_open_import_modal' => 'Review pending contacts from browser extension',
+    'bext_setup_title' => 'Browser Extension (CRM Contacts)',
+    'bext_setup_subtitle' => 'Zero-auth offline contact capture with session-gated CRM import',
+    'bext_security_notice_title' => 'OWASP ASVS 5.0 Zero-Auth Protection',
+    'bext_security_notice_desc' => 'The extension key never grants login or API access to CRM. '
+        . 'Contacts stay encrypted offline and load only when you are signed in to CRM on a paired browser.',
+    'bext_tab_paired_list' => 'Paired browsers',
+    'bext_tab_new_package' => 'Download preconfigured plugin',
+    'bext_active_pairings_label' => 'Paired browser instances (max 5):',
+    'bext_btn_add_browser' => 'Pair new browser',
+    'bext_loading_pairings' => 'Loading paired browsers...',
+    'bext_empty_pairings_title' => 'No paired browsers yet',
+    'bext_empty_pairings_desc' => 'Generate a preconfigured extension package to capture contacts '
+        . 'from web pages, QR codes, and voice notes.',
+    'bext_device_label' => 'Browser / workstation label',
+    'bext_device_placeholder' => 'e.g. Office Chrome PC, Laptop Edge',
+    'bext_btn_generate_zip' => 'Generate pairing key & prepare .zip package',
+    'bext_pkg_ready_title' => 'Preconfigured package ready (one-time link)',
+    'bext_pkg_ready_desc' => 'Download the .zip archive within 2 minutes. After download, the raw key '
+        . 'is erased from the server and remains viewable inside your extension settings.',
+    'bext_btn_download_zip' => 'Download preconfigured extension (.zip)',
+    'bext_install_steps_title' => 'Quick installation in Chrome / Edge / Brave:',
+    'bext_install_step_1' => 'Extract the downloaded ammonly-crm-contacts-extension.zip archive to a local folder.',
+    'bext_install_step_2' => 'Open chrome://extensions in your browser and enable Developer mode '
+        . 'in the top-right corner.',
+    'bext_install_step_3' => 'Click Load unpacked and select the extracted extension folder.',
+    'bext_install_step_4' => 'Open the Side Panel to capture contacts offline or inspect your secret pairing key.',
+    'bext_btn_pair_another' => 'Pair another browser',
+    'bext_disconnect_btn' => 'Disconnect',
+    'bext_disconnect_confirm' => 'Revoke pairing for browser',
+    'bext_last_handshake' => 'Last verified handshake:',
+    'bext_never_connected' => 'Waiting for first handshake',
+    'bext_imported_count' => 'Imported contacts:',
+    'bext_import_modal_title' => 'Import Contacts from Browser Extension',
+    'bext_import_modal_subtitle' => 'Mutual HMAC handshake verified — review mapped fields before saving to CRM',
+    'bext_purge_after_import_label' => 'Clear imported contacts from extension storage immediately after saving',
+    'bext_btn_purge_all' => 'Wipe all data from extension',
+    'bext_confirm_purge_all' => 'Permanently wipe all queued contacts from the browser extension storage?',
+    'bext_btn_remind_later' => 'Later',
+    'bext_btn_import_selected' => 'Import selected to CRM',
+    'bext_purge_ack_zero' => 'Extension storage wiped — 0 contacts remain in the browser.',
+    'bext_purge_ack_remaining' => 'Imported items cleared from extension. Remaining items in queue:',
+    'bext_duplicate_badge' => 'Potential duplicate in CRM:',
+    'bext_company_match_link' => 'Link existing CRM company:',
+    'bext_company_keep_text_only' => 'Keep as text in Organization field only',
+    'bext_import_success_msg' => 'Imported contacts into CRM:',
+    'bext_no_items_selected' => 'Select at least one contact card to import.',
+    'bext_firefox_xpi_desc' => 'Firefox natively recognizes the universal .xpi package and prompts to install '
+        . '(copy the pairing token below and click Pair in the extension Security tab).',
+    'bext_btn_install_xpi' => 'Install in Firefox (.xpi)',
+    'bext_btn_save_xpi' => 'Save .xpi file',
+    'bext_pairing_token_label' => 'One-time Firefox pairing token (AMMONLY-BEXT-v1):',
+    'bext_btn_copy_token' => 'Copy pairing token',
+    'bext_token_copied_toast' => 'Pairing token copied to clipboard.',
+    'bext_btn_ai_enrich' => 'Enrich & Map with AI Copilot',
+    'bext_ai_enriching' => 'AI Copilot is extracting fields, OCR snips, and NIP registry data...',
+    'bext_ai_enriched_msg' => 'AI Copilot mapped and enriched queued items.',
+    'bext_target_entity_label' => 'Target module:',
+    'bext_entity_contacts' => 'Contact (CRM)',
+    'bext_entity_companies' => 'Company (CRM)',
+    'bext_entity_opportunities' => 'Opportunity / Lead (CRM)',
+    'bext_entity_tickets' => 'Support Ticket (Helpdesk)',
+    'bext_create_company_label' => 'Auto-create & link missing CRM company',
+    'bext_raw_clip_badge' => 'Raw WebClip / Media ready for AI mapping',
+];

@@ -1,0 +1,110 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/blocks/document_folders_tree.twig
+  @description Right-sidebar hierarchical Document Folders Tree plugin card (`sidebar-right` position).
+  @var string variant Display variant (`default`|`compact`|`wcag`).
+  @var string module_name Target module slug (`documents`).
+  @var string title Localized panel title.
+  @var bool show_header Whether to render internal card header.
+  @var string base_path Optional tier URL base path.
+  @var bool is_wcag High-contrast WCAG 2.2 AAA flag.
+#}
+<section class="card shadow-sm border-secondary-subtle ammonly-doc-folders-sidebar
+                {{ variant == 'compact' ? 'ammonly-doc-folders-sidebar--compact' : '' }}"
+         id="document-folders-sidebar-{{ module_name|e('html_attr') }}"
+         data-document-folders-tree="{{ module_name|e('html_attr') }}"
+         data-sidebar-side="{{ (side|default('right') == 'left' ? 'left' : 'right')|e('html_attr') }}"
+         data-base-path="{{ base_path|e('html_attr') }}"
+         aria-label="{{ title|e('html_attr') }}">
+    {% if show_header %}
+    <header class="card-header bg-body-tertiary py-2.5 px-3 border-bottom d-flex align-items-center
+                   justify-content-between gap-2">
+        <div class="d-flex align-items-center gap-2 min-w-0">
+            <span class="badge bg-primary-lt text-primary p-1.5">
+                <i class="bi bi-folder2-open" aria-hidden="true"></i>
+            </span>
+            <span class="fw-semibold text-truncate">{{ title }}</span>
+        </div>
+        <div class="d-flex align-items-center gap-1">
+            <button type="button"
+                    class="btn btn-sm btn-ghost-secondary btn-icon js-doc-folder-expand-all"
+                    title="{{ 'doc_folders_expand_all'|trans('app')|default('Expand / collapse all')|e('html_attr') }}"
+                    aria-label="{{ 'doc_folders_expand_all'|trans('app')
+                                   |default('Expand / collapse all')|e('html_attr') }}">
+                <i class="bi bi-arrows-expand" aria-hidden="true"></i>
+            </button>
+            <button type="button"
+                    class="btn btn-sm btn-ghost-secondary btn-icon js-doc-folder-refresh"
+                    title="{{ 'refresh'|trans('action')|default('Refresh')|e('html_attr') }}"
+                    aria-label="{{ 'refresh'|trans('action')|default('Refresh')|e('html_attr') }}">
+                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+            </button>
+            <button type="button"
+                    class="btn btn-sm btn-primary btn-icon d-none js-doc-folder-add-root"
+                    title="{{ 'doc_folders_add'|trans('app')|default('New folder')|e('html_attr') }}"
+                    aria-label="{{ 'doc_folders_add'|trans('app')|default('New folder')|e('html_attr') }}">
+                <i class="bi bi-folder-plus" aria-hidden="true"></i>
+            </button>
+        </div>
+    </header>
+    {% endif %}
+
+    <div class="card-body p-2.5 d-flex flex-column gap-2">
+        <div class="input-icon">
+            <span class="input-icon-addon"><i class="bi bi-search text-secondary" aria-hidden="true"></i></span>
+            <input type="search"
+                   class="form-control form-control-sm js-doc-folder-search"
+                   placeholder="{{ 'doc_folders_search'|trans('app')|default('Search folders...')|e('html_attr') }}"
+                   aria-label="{{ 'doc_folders_search'|trans('app')|default('Search folders...')|e('html_attr') }}">
+        </div>
+
+        {# Bulk Move Selected Records Strip (shown when checkboxes selected in DataGrid) #}
+        <div class="alert alert-info py-1.5 px-2.5 mb-0 small d-none align-items-center justify-content-between gap-2
+                    js-doc-folder-selection-bar">
+            <span class="text-truncate">
+                <i class="bi bi-check2-square me-1" aria-hidden="true"></i>
+                <span class="js-doc-folder-selected-label">0</span>
+            </span>
+            <button type="button" class="btn btn-xs btn-primary js-doc-folder-move-selected">
+                {{ 'doc_folders_move_here'|trans('app')|default('Move to folder') }}
+            </button>
+        </div>
+
+        {# Built-in System Scope Nodes (All Documents & Unfiled) #}
+        <div class="d-flex flex-column gap-1 border-bottom pb-2">
+            <button type="button"
+                    class="ammonly-doc-tree-node is-active d-flex align-items-center gap-2 w-100 text-start
+                           py-1.5 px-2 rounded border-0 bg-transparent js-doc-folder-system-node"
+                    data-folder-scope="all"
+                    aria-current="true">
+                <i class="bi bi-collection text-primary" aria-hidden="true"></i>
+                <span class="small fw-medium text-truncate flex-grow-1">
+                    {{ 'doc_folders_all'|trans('app')|default('All Documents') }}
+                </span>
+                <span class="badge bg-primary-lt text-primary tabular-nums js-doc-count-all">0</span>
+            </button>
+
+            <button type="button"
+                    class="ammonly-doc-tree-node d-flex align-items-center gap-2 w-100 text-start
+                           py-1.5 px-2 rounded border-0 bg-transparent js-doc-folder-system-node"
+                    data-folder-scope="unfiled">
+                <i class="bi bi-folder-symlink text-secondary" aria-hidden="true"></i>
+                <span class="small fw-medium text-truncate flex-grow-1">
+                    {{ 'doc_folders_unfiled'|trans('app')|default('Unfiled') }}
+                </span>
+                <span class="badge bg-secondary-subtle text-secondary-emphasis tabular-nums
+                             js-doc-count-unfiled">0</span>
+            </button>
+        </div>
+
+        {# Hierarchical Folder Tree Mount #}
+        <div class="ammonly-doc-tree-scroll d-flex flex-column gap-0.5 js-doc-folder-tree-root"
+             role="tree"
+             aria-label="{{ title|e('html_attr') }}">
+            <div class="text-secondary small py-3 text-center">
+                {{ 'doc_folders_loading'|trans('app')|default('Loading folders...') }}
+            </div>
+        </div>
+    </div>
+</section>

@@ -1,0 +1,300 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/form_fields_system_fields.twig
+  @description Specialized, intuitive form layout for System Fields module (system_fields).
+               Dynamically shows relevant options based on selected UiType and allows inline picklist creation.
+  @var FieldMetadata[]   fields          List of module fields.
+  @var SectionMetadata[] sections        List of module sections.
+  @var string            view_mode       Current view mode ('create', 'edit', 'detail', 'modal_create').
+  @var array             record          Current record data.
+#}
+{% types {
+    fields: 'iterable',
+    sections?: 'iterable',
+    view_mode?: 'string',
+    record?: 'iterable'
+} %}
+{% set is_detail_mode = view_mode is defined and view_mode == 'detail' %}
+{% set field_by_key = fields|index_by('fieldKey') %}
+
+{% if is_detail_mode %}
+    {# Standard detail layout with tabs #}
+    {% include 'engine/partials/form_fields_tabs.twig' with {
+        'module': module,
+        'active_sections': sections|default([]),
+        'fields': fields,
+        'record': record|default([]),
+        'record_id': record_id|default(record.id|default('')),
+        'view_mode': 'detail',
+        'module_options': module_options|default([]),
+        'user_options': user_options|default([]),
+        'current_user_id': current_user_id|default(null)
+    } %}
+{% else %}
+    <div class="system-fields-custom-form d-flex flex-column gap-3 w-100">
+        {# Card 1: Field Identity and UiType #}
+        <div class="card shadow-sm border-secondary-subtle">
+            <div class="card-header bg-body-tertiary py-2 px-3 fw-semibold small d-flex align-items-center gap-2">
+                <i class="bi bi-info-circle text-primary" aria-hidden="true"></i>
+                <span>{{ 'field_identity_and_type'|trans('field')|default('Field Identity & Type') }}</span>
+            </div>
+            <div class="card-body p-3">
+                <div class="row g-3">
+                    {% if field_by_key.module_id is defined %}
+                        <div class="col-md-6" id="field-col-module_id">
+                            {% include 'engine/partials/form_field_row.twig' with {
+                                'field': field_by_key.module_id,
+                                'record': record,
+                                'view_mode': view_mode,
+                                'module': module,
+                                'module_options': module_options,
+                                'user_options': user_options,
+                                'current_user_id': current_user_id
+                            } %}
+                        </div>
+                    {% endif %}
+                    {% if field_by_key.section_id is defined %}
+                        <div class="col-md-6" id="field-col-section_id">
+                            {% include 'engine/partials/form_field_row.twig' with {
+                                'field': field_by_key.section_id,
+                                'record': record,
+                                'view_mode': view_mode,
+                                'module': module,
+                                'module_options': module_options,
+                                'user_options': user_options,
+                                'current_user_id': current_user_id
+                            } %}
+                        </div>
+                    {% endif %}
+                    {% if field_by_key.label is defined %}
+                        <div class="col-md-6" id="field-col-label">
+                            {% include 'engine/partials/form_field_row.twig' with {
+                                'field': field_by_key.label,
+                                'record': record,
+                                'view_mode': view_mode,
+                                'module': module,
+                                'module_options': module_options,
+                                'user_options': user_options,
+                                'current_user_id': current_user_id
+                            } %}
+                        </div>
+                    {% endif %}
+                    {% if field_by_key.field_key is defined %}
+                        <div class="col-md-6" id="field-col-field_key">
+                            {% include 'engine/partials/form_field_row.twig' with {
+                                'field': field_by_key.field_key,
+                                'record': record,
+                                'view_mode': view_mode,
+                                'module': module,
+                                'module_options': module_options,
+                                'user_options': user_options,
+                                'current_user_id': current_user_id
+                            } %}
+                        </div>
+                    {% endif %}
+                    {% if field_by_key.uitype_id is defined %}
+                        <div class="col-12" id="field-col-uitype_id">
+                            {% include 'engine/partials/form_field_row.twig' with {
+                                'field': field_by_key.uitype_id,
+                                'record': record,
+                                'view_mode': view_mode,
+                                'module': module,
+                                'module_options': module_options,
+                                'user_options': user_options,
+                                'current_user_id': current_user_id
+                            } %}
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        {# Card 2: Contextual UiType Configuration Panel #}
+        <div class="card shadow-sm border-secondary-subtle" id="card-uitype-contextual">
+            <div class="card-header bg-body-tertiary py-2 px-3 fw-semibold small d-flex align-items-center gap-2">
+                <i class="bi bi-gear text-primary" aria-hidden="true"></i>
+                <span>{{ 'uitype_configuration'|trans('field')|default('Type Specific Settings') }}</span>
+            </div>
+            <div class="card-body p-3">
+                {# Sub-Group: Picklists #}
+                <div id="uitype-group-picklist" class="d-none">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold d-block">
+                            {{ 'picklist_source_mode'|trans('field')|default('Picklist Configuration Mode') }}
+                            <span class="text-danger">*</span>
+                        </label>
+                        <div class="btn-group btn-group-sm w-100" role="group" aria-label="Picklist mode">
+                            <input type="radio" class="btn-check" name="picklist_source_mode"
+                                   id="picklist_mode_select" value="select" autocomplete="off" checked>
+                            <label class="btn btn-outline-primary" for="picklist_mode_select">
+                                <i class="bi bi-list-check me-1" aria-hidden="true"></i>
+                                {{ 'select_existing_picklist'|trans('field')|default('Select existing picklist') }}
+                            </label>
+
+                            <input type="radio" class="btn-check" name="picklist_source_mode"
+                                   id="picklist_mode_create" value="create" autocomplete="off">
+                            <label class="btn btn-outline-primary" for="picklist_mode_create">
+                                <i class="bi bi-plus-circle me-1" aria-hidden="true"></i>
+                                {{ 'create_new_picklist'|trans('field')|default('Create new picklist inline') }}
+                            </label>
+                        </div>
+                    </div>
+
+                    <div id="subpanel-picklist-existing">
+                        {% if field_by_key.picklist_id is defined %}
+                            {% include 'engine/partials/form_field_row.twig' with {
+                                'field': field_by_key.picklist_id,
+                                'record': record,
+                                'view_mode': view_mode,
+                                'module': module,
+                                'module_options': module_options,
+                                'user_options': user_options,
+                                'current_user_id': current_user_id
+                            } %}
+                        {% endif %}
+                    </div>
+
+                    <div id="subpanel-picklist-new" class="d-none border rounded p-3 bg-body-tertiary">
+                        <div class="mb-3">
+                            <label for="new_picklist_name" class="form-label small fw-semibold">
+                                {{ 'new_picklist_name'|trans('field')|default('New Picklist Name (optional)') }}
+                            </label>
+                            <input type="text"
+                                   class="form-control"
+                                   id="new_picklist_name"
+                                   name="new_picklist_name"
+                                   placeholder="e.g. Contract Statuses">
+                        </div>
+                        <div class="mb-2">
+                            <label for="new_picklist_values" class="form-label small fw-semibold">
+                                {{ 'new_picklist_values'|trans('field')|default('Picklist Values') }}
+                                <span class="text-danger">*</span>
+                            </label>
+                            <textarea class="form-control"
+                                      id="new_picklist_values"
+                                      name="new_picklist_values"
+                                      rows="4"
+                                      placeholder="Enter values (one per line or comma-separated)"></textarea>
+                            <div class="form-text small text-secondary">
+                                {{ 'values_auto_saved_hint'|trans('field')
+                                    |default('Values will be automatically generated and linked to this field.') }}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {# Sub-Group: Module Relations #}
+                <div id="uitype-group-relation" class="d-none">
+                    {% if field_by_key.relation_module is defined %}
+                        <div class="mb-2">
+                            {% include 'engine/partials/form_field_row.twig' with {
+                                'field': field_by_key.relation_module,
+                                'record': record,
+                                'view_mode': view_mode,
+                                'module': module,
+                                'module_options': module_options,
+                                'user_options': user_options,
+                                'current_user_id': current_user_id
+                            } %}
+                            <div class="form-text small text-secondary mt-1">
+                                {{ 'relation_auto_metadata_hint'|trans('field')
+                                    |default('Relation table and primary key are automatically configured.') }}
+                            </div>
+                        </div>
+                    {% endif %}
+                </div>
+
+                {# Sub-Group: Composite Fields #}
+                <div id="uitype-group-composite" class="d-none">
+                    {% if field_by_key.validation_rules is defined %}
+                        {% include 'engine/partials/form_field_row.twig' with {
+                            'field': field_by_key.validation_rules,
+                            'record': record,
+                            'view_mode': view_mode,
+                            'module': module,
+                            'module_options': module_options,
+                            'user_options': user_options,
+                            'current_user_id': current_user_id
+                        } %}
+                    {% endif %}
+                </div>
+
+                {# Sub-Group: Text Options #}
+                <div class="row g-3" id="uitype-group-text-options">
+                    {% if field_by_key.placeholder is defined %}
+                        <div class="col-md-6" id="field-col-placeholder">
+                            {% include 'engine/partials/form_field_row.twig' with {
+                                'field': field_by_key.placeholder,
+                                'record': record,
+                                'view_mode': view_mode,
+                                'module': module,
+                                'module_options': module_options,
+                                'user_options': user_options,
+                                'current_user_id': current_user_id
+                            } %}
+                        </div>
+                    {% endif %}
+                    {% if field_by_key.default_value is defined %}
+                        <div class="col-md-6" id="field-col-default_value">
+                            {% include 'engine/partials/form_field_row.twig' with {
+                                'field': field_by_key.default_value,
+                                'record': record,
+                                'view_mode': view_mode,
+                                'module': module,
+                                'module_options': module_options,
+                                'user_options': user_options,
+                                'current_user_id': current_user_id
+                            } %}
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        {# Card 3: Field Properties and Behavior Flags #}
+        <div class="accordion border rounded shadow-sm" id="accordion-field-props">
+            <div class="accordion-item border-0">
+                <h2 class="accordion-header" id="heading-field-props">
+                    <button class="accordion-button collapsed py-2 px-3 small fw-semibold"
+                            type="button"
+                            data-bs-toggle="collapse"
+                            data-bs-target="#collapse-field-props"
+                            aria-expanded="false"
+                            aria-controls="collapse-field-props">
+                        <i class="bi bi-toggles me-2 text-primary" aria-hidden="true"></i>
+                        <span>{{ 'field_properties'|trans('field')|default('Field Properties & Behavior') }}</span>
+                    </button>
+                </h2>
+                <div id="collapse-field-props"
+                     class="accordion-collapse collapse"
+                     aria-labelledby="heading-field-props">
+                    <div class="accordion-body p-3 bg-body-tertiary">
+                        <div class="row g-3">
+                            {% set prop_keys = [
+                                'is_mandatory', 'is_unique', 'is_quick_create',
+                                'is_global_search', 'is_sortable', 'is_filterable',
+                                'is_summary', 'sort_order'
+                            ] %}
+                            {% for pk in prop_keys %}
+                                {% if field_by_key[pk] is defined %}
+                                    <div class="col-md-6 col-lg-3">
+                                        {% include 'engine/partials/form_field_row.twig' with {
+                                            'field': field_by_key[pk],
+                                            'record': record,
+                                            'view_mode': view_mode,
+                                            'module': module,
+                                            'module_options': module_options,
+                                            'user_options': user_options,
+                                            'current_user_id': current_user_id
+                                        } %}
+                                    </div>
+                                {% endif %}
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endif %}

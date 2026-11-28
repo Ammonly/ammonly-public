@@ -1,0 +1,164 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/search/search_settings_modal.twig
+  @description Global Search Settings configuration modal dialog with multi-language support.
+#}
+<div class="modal fade"
+     id="search-settings-modal"
+     tabindex="-1"
+     aria-labelledby="search-settings-title"
+     aria-modal="true"
+     role="dialog">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content shadow-lg border-0">
+            {# Modal Header #}
+            <div class="modal-header py-3 px-4 border-bottom bg-body-tertiary d-flex align-items-center">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-sliders text-primary fs-3" aria-hidden="true"></i>
+                    <div>
+                        <h4 class="modal-title m-0 fs-4 fw-semibold text-body" id="search-settings-title">
+                            {{ 'search.settings_title'|trans('app')|default('Search settings') }}
+                        </h4>
+                        <div class="small text-secondary">
+                            {{ 'search.settings_subtitle'|trans('app')
+                                |default('Configure searchable modules and default search mode') }}
+                        </div>
+                    </div>
+                </div>
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="{{ 'search.close'|trans('app')|default('Close') }}"></button>
+            </div>
+
+            {# Modal Body #}
+            <div class="modal-body p-4">
+                {# Section 1: General Preferences #}
+                <fieldset class="mb-4 border-0 p-0 m-0">
+                    <legend class="fw-semibold fs-5 text-body mb-3">
+                        {{ 'search.preferences'|trans('app')|default('Search preferences') }}
+                    </legend>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label for="search-setting-default-mode" class="form-label small fw-medium">
+                                {{ 'search.default_mode'|trans('app')|default('Default search mode') }}
+                            </label>
+                            <select class="form-select form-select-sm" id="search-setting-default-mode">
+                                <option value="smart">
+                                    {{ 'search.mode_smart_desc'|trans('app')
+                                        |default('Smart (hybrid / advanced)') }}
+                                </option>
+                                <option value="words_and">
+                                    {{ 'search.mode_words_and_desc'|trans('app')|default('All words (AND)') }}
+                                </option>
+                                <option value="words_or">
+                                    {{ 'search.mode_words_or_desc'|trans('app')|default('Any word (OR)') }}
+                                </option>
+                                <option value="exact_phrase">
+                                    {{ 'search.mode_exact_phrase_desc'|trans('app')
+                                        |default('Exact phrase ("...")') }}
+                                </option>
+                                <option value="partial">
+                                    {{ 'search.mode_partial_desc'|trans('app')
+                                        |default('Partial (prefix / substring match)') }}
+                                </option>
+                            </select>
+                            <div class="form-text small">
+                                {{ 'search.default_mode_help'|trans('app')
+                                    |default(
+                                        'Choose the optimal mode tailored to your workflow and performance needs.'
+                                    ) }}
+                            </div>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label for="search-setting-limit" class="form-label small fw-medium">
+                                {{ 'search.limit_per_module'|trans('app')|default('Maximum results per module') }}
+                            </label>
+                            <select class="form-select form-select-sm" id="search-setting-limit">
+                                <option value="3">
+                                    3 {{ 'search.results_suffix'|trans('app')|default('results per module') }}
+                                </option>
+                                <option value="5" selected>
+                                    5 {{ 'search.results_recommended'|trans('app')
+                                        |default('results per module (recommended)') }}
+                                </option>
+                                <option value="10">
+                                    10 {{ 'search.results_suffix'|trans('app')|default('results per module') }}
+                                </option>
+                                <option value="15">
+                                    15 {{ 'search.results_suffix'|trans('app')|default('results per module') }}
+                                </option>
+                                <option value="20">
+                                    20 {{ 'search.results_suffix'|trans('app')|default('results per module') }}
+                                </option>
+                            </select>
+                            <div class="form-text small">
+                                {{ 'search.limit_help'|trans('app')
+                                    |default('Limiting the number of results ensures instant response times.') }}
+                            </div>
+                        </div>
+                    </div>
+                </fieldset>
+
+                <hr class="my-4 text-secondary-subtle">
+
+                {# Section 2: Modules Selector #}
+                <fieldset class="border-0 p-0 m-0">
+                    <legend class="visually-hidden">
+                        {{ 'search.available_modules'|trans('app')|default('Searchable modules') }}
+                    </legend>
+                    <div class="d-flex align-items-center justify-content-between mb-3">
+                        <div>
+                            <div class="fw-semibold fs-5 text-body m-0">
+                                {{ 'search.available_modules'|trans('app')|default('Searchable modules') }}
+                            </div>
+                            <div class="small text-secondary">
+                                {{ 'search.available_modules_help'|trans('app')
+                                    |default('Enable or disable modules included in global search') }}
+                            </div>
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-secondary"
+                                    id="btn-select-all-modules">
+                                {{ 'search.select_all'|trans('app')|default('Enable all') }}
+                            </button>
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-secondary"
+                                    id="btn-deselect-all-modules">
+                                {{ 'search.deselect_all'|trans('app')|default('Disable all') }}
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="row g-2" id="search-settings-modules-list">
+                        <div class="col-12 text-center py-4 text-secondary">
+                            <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
+                            <span>{{ 'search.loading_modules'|trans('app')|default('Loading modules...') }}</span>
+                        </div>
+                    </div>
+                </fieldset>
+            </div>
+
+            {# Modal Footer #}
+            <div class="modal-footer py-2.5 px-4 bg-body-tertiary border-top
+                        d-flex align-items-center justify-content-between">
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="btn-search-reset-defaults">
+                    <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>
+                    <span>{{ 'search.reset_defaults'|trans('app')|default('Restore defaults') }}</span>
+                </button>
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">
+                        {{ 'search.cancel'|trans('app')|default('Cancel') }}
+                    </button>
+                    <button type="button" class="btn btn-sm btn-primary shadow-sm" id="btn-search-save-settings">
+                        <i class="bi bi-floppy-fill me-1" aria-hidden="true"></i>
+                        <span>{{ 'search.save_settings'|trans('app')|default('Save settings') }}</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

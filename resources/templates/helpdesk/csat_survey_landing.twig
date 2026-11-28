@@ -1,0 +1,112 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+ # Customer Satisfaction (CSAT) 1-Click Survey Landing Template
+ #
+ # @var string      token
+ # @var bool        success
+ # @var bool        already_submitted
+ # @var string|null ticket_no
+ # @var int         rating
+ # @var string|null comment
+ # @var bool        submitted
+ #}
+<div class="container-tight py-5">
+    <div class="card card-md border">
+        <div class="card-body text-center py-4 p-sm-5">
+            {% if not success %}
+                <div class="avatar avatar-lg bg-danger-lt rounded-circle mb-3">
+                    <i class="bi bi-exclamation-octagon fs-2" aria-hidden="true"></i>
+                </div>
+                <h1 class="h3 mb-2">{{ __t('Invalid or expired survey link') }}</h1>
+                <p class="text-secondary mb-0">
+                    {{ __t('We could not find a matching support ticket for this satisfaction survey link.') }}
+                </p>
+            {% elseif already_submitted|default(false) %}
+                <div class="avatar avatar-lg bg-secondary-lt rounded-circle mb-3">
+                    <i class="bi bi-lock-fill fs-2" aria-hidden="true"></i>
+                </div>
+                <h1 class="h3 mb-1">{{ __t('Survey already submitted') }}</h1>
+                <p class="text-secondary mb-3">
+                    {{ __t('Ticket') }}: <span class="badge bg-azure-lt font-monospace">{{ ticket_no }}</span>
+                </p>
+                <div class="d-inline-flex align-items-center gap-1 mb-3" aria-label="{{ rating }} / 5">
+                    {% for star in 1..5 %}
+                        <span class="btn btn-icon btn-sm disabled
+                                     {{ star <= rating ? 'btn-warning' : 'btn-outline-secondary' }}"
+                              aria-hidden="true">
+                            <i class="bi {{ star <= rating ? 'bi-star-fill' : 'bi-star' }}"></i>
+                        </span>
+                    {% endfor %}
+                </div>
+                <p class="text-secondary mb-0">
+                    {{ __t('Feedback has already been recorded for this support ticket.') }}
+                </p>
+            {% elseif submitted %}
+                <div class="avatar avatar-lg bg-success-lt rounded-circle mb-3">
+                    <i class="bi bi-check2-circle fs-2" aria-hidden="true"></i>
+                </div>
+                <h1 class="h3 mb-1">{{ __t('Thank you for your feedback!') }}</h1>
+                <p class="text-secondary mb-3">
+                    {{ __t('Ticket') }}: <span class="badge bg-azure-lt font-monospace">{{ ticket_no }}</span>
+                </p>
+                <div class="d-inline-flex align-items-center gap-1 mb-4" aria-label="{{ rating }} / 5">
+                    {% for star in 1..5 %}
+                        <span class="btn btn-icon btn-sm disabled
+                                     {{ star <= rating ? 'btn-warning' : 'btn-outline-secondary' }}"
+                              aria-hidden="true">
+                            <i class="bi {{ star <= rating ? 'bi-star-fill' : 'bi-star' }}"></i>
+                        </span>
+                    {% endfor %}
+                </div>
+                {% if comment %}
+                    <div class="alert alert-success text-start mb-0" role="status">
+                        <div class="fw-semibold mb-1">{{ __t('Your comment has been saved:') }}</div>
+                        <div class="small">{{ comment }}</div>
+                    </div>
+                {% else %}
+                    <p class="text-secondary mb-0">{{ __t('Your rating has been saved.') }}</p>
+                {% endif %}
+            {% else %}
+                <div class="avatar avatar-lg bg-success-lt rounded-circle mb-3">
+                    <i class="bi bi-check2-circle fs-2" aria-hidden="true"></i>
+                </div>
+                <h1 class="h3 mb-1">{{ __t('Rate our support') }}</h1>
+                <p class="text-secondary mb-3">
+                    {{ __t('Ticket') }}: <span class="badge bg-azure-lt font-monospace">{{ ticket_no }}</span>
+                </p>
+
+                <div class="d-inline-flex align-items-center gap-1 mb-4" aria-label="{{ rating }} / 5">
+                    {% for star in 1..5 %}
+                        <a href="/helpdesk/csat/{{ token|url_encode }}?rating={{ star }}"
+                           class="btn btn-icon btn-sm {{ star <= rating ? 'btn-warning' : 'btn-outline-secondary' }}"
+                           title="{{ star }} / 5"
+                           aria-label="{{ star }} / 5">
+                            <i class="bi {{ star <= rating ? 'bi-star-fill' : 'bi-star' }}" aria-hidden="true"></i>
+                        </a>
+                    {% endfor %}
+                </div>
+
+                <form method="post" action="/helpdesk/csat/{{ token|url_encode }}" class="text-start">
+                    {{ csrf_field()|raw }}
+                    <input type="hidden" name="rating" value="{{ rating }}">
+                    <div class="mb-3">
+                        <label class="form-label" for="csat-comment-input">
+                            {{ __t('Additional comments (optional)') }}
+                        </label>
+                        {% set csat_ph = __t('Tell us what went well or how we can improve...') %}
+                        <textarea id="csat-comment-input"
+                                  name="csat_comment"
+                                  class="form-control"
+                                  rows="3"
+                                  maxlength="2000"
+                                  placeholder="{{ csat_ph }}"></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">
+                        <i class="bi bi-send me-1" aria-hidden="true"></i>
+                        {{ __t('Submit feedback') }}
+                    </button>
+                </form>
+            {% endif %}
+        </div>
+    </div>
+</div>

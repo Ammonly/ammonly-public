@@ -1,0 +1,199 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/messages_list_toolbar.twig
+  @description Search input, advanced filter toggle, thread/list switch, sort menu, .eml import, and filter tabs.
+#}
+{% set crit = criteria ?? null %}
+{% set sortField = crit ? crit.sortField : 'date' %}
+{% set sortDir = crit ? crit.sortDirection : 'desc' %}
+{% set listMode = crit ? crit.listMode : 'list' %}
+{% set hasAdv = crit ? crit.hasAdvancedFilters() : false %}
+{% set stateParams = '&sort_field=' ~ sortField|e('url')
+    ~ '&sort_dir=' ~ sortDir|e('url')
+    ~ '&list_mode=' ~ listMode|e('url') %}
+
+<div class="webmail-list-toolbar px-2 pt-2 pb-0 border-bottom bg-body-tertiary">
+    <div class="input-group input-group-sm mb-2">
+        <button type="button"
+                class="btn btn-icon btn-ghost-secondary border-end-0 webmail-btn-toggle-folders"
+                id="btn-webmail-toggle-sidebar"
+                data-action="toggle-folders"
+                data-bs-toggle="tooltip"
+                data-bs-placement="bottom"
+                title="{{ 'Collapse/expand folder list'|trans }}"
+                aria-label="{{ 'Collapse/expand folder list'|trans }}">
+            <i class="bi bi-layout-sidebar" aria-hidden="true"></i>
+        </button>
+        <label for="webmail-search-messages-input" class="visually-hidden">
+            {{ 'Search messages in this folder'|trans }}
+        </label>
+        <span class="input-group-text bg-transparent border-end-0 border-start-0">
+            <i class="bi bi-search text-body-secondary" aria-hidden="true"></i>
+        </span>
+        <input type="search"
+               id="webmail-search-messages-input"
+               class="form-control border-start-0 border-end-0"
+               placeholder="{{ 'Search in this folder...'|trans }}"
+               aria-label="{{ 'Search in this folder...'|trans }}"
+               name="q"
+               value="{{ search|e('html_attr') }}"
+               hx-get="{{ baseUrl }}&filter={{ filter|e('url') }}{{ stateParams }}"
+               hx-trigger="keyup changed delay:600ms, search"
+               hx-target="#webmail-messages-container">
+        <button type="button"
+                class="btn btn-icon {{ hasAdv ? 'btn-primary' : 'btn-ghost-secondary' }}"
+                id="btn-webmail-advanced-search"
+                data-bs-toggle="collapse"
+                data-bs-target="#webmail-advanced-search-panel"
+                aria-expanded="{{ hasAdv ? 'true' : 'false' }}"
+                aria-controls="webmail-advanced-search-panel"
+                title="{{ 'Advanced search filters'|trans }}"
+                aria-label="{{ 'Advanced search filters'|trans }}">
+            <i class="bi bi-sliders" aria-hidden="true"></i>
+        </button>
+    </div>
+
+    {% include 'mail/webmail/partials/messages_advanced_search.twig' %}
+
+    <div class="d-flex align-items-end justify-content-between">
+        <ul class="nav nav-tabs border-bottom-0 webmail-filter-nav-tabs m-0"
+            id="webmail-filter-tabs">
+            <li class="nav-item">
+                <button type="button"
+                        class="nav-link webmail-filter-tab {{ filter == 'all' ? 'active' : '' }}"
+                        id="webmail-tab-all"
+                        hx-get="{{ baseUrl }}&filter=all&q={{ search|e('url') }}{{ stateParams }}"
+                        hx-target="#webmail-messages-container"
+                        title="{{ 'All messages'|trans }}"
+                        aria-label="{{ 'All messages'|trans }}">
+                    <i class="bi bi-inbox fs-5" aria-hidden="true"></i>
+                </button>
+            </li>
+            <li class="nav-item">
+                <button type="button"
+                        class="nav-link webmail-filter-tab {{ filter == 'unread' ? 'active' : '' }}"
+                        id="webmail-tab-unread"
+                        hx-get="{{ baseUrl }}&filter=unread&q={{ search|e('url') }}{{ stateParams }}"
+                        hx-target="#webmail-messages-container"
+                        title="{{ 'Unread'|trans }}"
+                        aria-label="{{ 'Unread'|trans }}">
+                    <i class="bi bi-envelope-exclamation text-primary fs-5" aria-hidden="true"></i>
+                </button>
+            </li>
+            <li class="nav-item">
+                <button type="button"
+                        class="nav-link webmail-filter-tab {{ filter == 'flagged' ? 'active' : '' }}"
+                        id="webmail-tab-flagged"
+                        hx-get="{{ baseUrl }}&filter=flagged&q={{ search|e('url') }}{{ stateParams }}"
+                        hx-target="#webmail-messages-container"
+                        title="{{ 'Starred'|trans }}"
+                        aria-label="{{ 'Starred'|trans }}">
+                    <i class="bi bi-star-fill text-warning fs-5" aria-hidden="true"></i>
+                </button>
+            </li>
+            <li class="nav-item">
+                <button type="button"
+                        class="nav-link webmail-filter-tab {{ filter == 'attachments' ? 'active' : '' }}"
+                        id="webmail-tab-attachments"
+                        hx-get="{{ baseUrl }}&filter=attachments&q={{ search|e('url') }}{{ stateParams }}"
+                        hx-target="#webmail-messages-container"
+                        title="{{ 'With attachments'|trans }}"
+                        aria-label="{{ 'With attachments'|trans }}">
+                    <i class="bi bi-paperclip fs-5" aria-hidden="true"></i>
+                </button>
+            </li>
+        </ul>
+
+        <div class="d-flex align-items-center gap-0.5 pb-1">
+            {# Toggle List vs Conversation Threads #}
+            {% set nextMode = listMode == 'threads' ? 'list' : 'threads' %}
+            {% set modeTitle = listMode == 'threads'
+                ? ('Switch to flat list view'|trans)
+                : ('Group conversations into threads'|trans) %}
+            <button type="button"
+                    class="btn btn-sm btn-icon {{ listMode == 'threads' ? 'btn-primary' : 'btn-ghost-secondary' }}"
+                    id="btn-webmail-toggle-threads"
+                    hx-get="{{ baseUrl }}&filter={{ filter|e('url') }}&q={{ search|e('url') }}&sort_field={{
+                        sortField|e('url') }}&sort_dir={{ sortDir|e('url') }}&list_mode={{ nextMode }}"
+                    hx-target="#webmail-messages-container"
+                    title="{{ modeTitle }}"
+                    aria-label="{{ modeTitle }}">
+                <i class="bi {{ listMode == 'threads' ? 'bi-chat-left-text-fill' : 'bi-chat-left-text' }}"
+                   aria-hidden="true"></i>
+            </button>
+
+            {# Sort & List Options Dropdown #}
+            <div class="dropdown">
+                <button type="button"
+                        class="btn btn-sm btn-icon btn-ghost-secondary"
+                        id="btn-webmail-sort-options"
+                        data-bs-toggle="dropdown"
+                        aria-expanded="false"
+                        title="{{ 'Sort and list options'|trans }}"
+                        aria-label="{{ 'Sort and list options'|trans }}">
+                    <i class="bi bi-sort-down" aria-hidden="true"></i>
+                </button>
+                <div class="dropdown-menu dropdown-menu-end shadow-sm p-1 extra-small">
+                    <div class="dropdown-header py-1 px-2 text-uppercase text-body-secondary">
+                        {{ 'Sort messages'|trans }}
+                    </div>
+                    {% set sortBase = baseUrl ~ '&filter=' ~ filter|e('url')
+                        ~ '&q=' ~ search|e('url') ~ '&list_mode=' ~ listMode|e('url') %}
+                    {% set sortOptions = [
+                        {field: 'date', dir: 'desc', label: 'Date (newest first)'|trans, icon: 'bi-calendar-event'},
+                        {field: 'date', dir: 'asc', label: 'Date (oldest first)'|trans, icon: 'bi-calendar'},
+                        {field: 'from', dir: 'asc', label: 'Sender (A–Z)'|trans, icon: 'bi-sort-alpha-down'},
+                        {field: 'from', dir: 'desc', label: 'Sender (Z–A)'|trans, icon: 'bi-sort-alpha-up'},
+                        {field: 'subject', dir: 'asc', label: 'Subject (A–Z)'|trans, icon: 'bi-fonts'},
+                        {field: 'size', dir: 'desc', label: 'Size (largest first)'|trans, icon: 'bi-hdd'},
+                    ] %}
+                    {% for opt in sortOptions %}
+                        {% set isActiveSort = (sortField == opt.field and sortDir == opt.dir) %}
+                        <button type="button"
+                                class="dropdown-item rounded-1 py-1 px-2 d-flex align-items-center gap-2
+                                       {{ isActiveSort ? 'active' : '' }}"
+                                hx-get="{{ sortBase }}&sort_field={{ opt.field }}&sort_dir={{ opt.dir }}"
+                                hx-target="#webmail-messages-container">
+                            <i class="bi {{ opt.icon }}" aria-hidden="true"></i>
+                            <span>{{ opt.label }}</span>
+                        </button>
+                    {% endfor %}
+                    <div class="dropdown-divider my-1"></div>
+                    <form method="post" hx-post="{{ base_path|default('') }}/htmx/mail/messages/import"
+                          hx-encoding="multipart/form-data"
+                          hx-swap="none"
+                          hx-trigger="change from:find input[type='file']"
+                          class="m-0">
+                        {{ csrf_field() }}
+                        <input type="hidden" name="mailbox_id" value="{{ mailbox_id }}">
+                        <input type="hidden" name="folder" value="{{ currentFolder|e('html_attr') }}">
+                        <label class="dropdown-item rounded-1 py-1 px-2 d-flex align-items-center gap-2
+                                      cursor-pointer m-0">
+                            <i class="bi bi-file-earmark-arrow-up text-primary" aria-hidden="true"></i>
+                            <span>{{ 'Import message (.eml)'|trans }}</span>
+                            <input type="file"
+                                   name="eml_files[]"
+                                   accept=".eml,message/rfc822"
+                                   multiple
+                                   class="d-none"
+                                   aria-label="{{ 'Import message (.eml)'|trans }}">
+                        </label>
+                    </form>
+                </div>
+            </div>
+
+            {# Refresh Button #}
+            <button type="button"
+                    class="btn btn-sm btn-icon btn-ghost-secondary"
+                    id="btn-webmail-refresh-messages"
+                    hx-get="{{ baseUrl }}&filter={{ filter|e('url') }}&refresh=1&prev_total={{
+                        total }}&q={{ search|e('url') }}{{ stateParams }}"
+                    hx-target="#webmail-messages-container"
+                    title="{{ 'Refresh message list'|trans }}"
+                    aria-label="{{ 'Refresh message list'|trans }}">
+                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+</div>

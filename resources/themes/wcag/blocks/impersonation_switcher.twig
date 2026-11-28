@@ -1,0 +1,37 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/wcag/blocks/impersonation_switcher.twig
+  @description WCAG 2.2 AAA override for `ImpersonationSwitcherPluginBlock` (`status` position).
+#}
+{% if is_impersonating() %}
+<div class="d-inline-flex align-items-center border border-2 px-2 py-1 gap-2 ammonly-plugin-impersonation"
+     id="impersonation-active-pill"
+     role="status"
+     aria-live="polite">
+    <i class="bi bi-person-exclamation fs-5" aria-hidden="true"></i>
+    <span class="fw-bold small">{{ current_user_name() }}</span>
+    <form action="{{ base_path|default('')|e('html_attr') }}/auth/impersonate/revert"
+          method="POST" class="d-inline m-0 p-0">
+        <input type="hidden" name="_csrf" value="{{ csrf_token()|e('html_attr') }}">
+        <button type="submit"
+                class="btn wcag-a11y-btn btn-sm"
+                id="btn-revert-impersonation"
+                title="{{ revert_title|e('html_attr') }}"
+                aria-label="{{ revert_title|e('html_attr') }}">
+            {{ revert_short }}
+        </button>
+    </form>
+</div>
+{% elseif current_user() is not empty and can_impersonate() %}
+<button class="btn wcag-a11y-btn d-inline-flex align-items-center gap-1 ammonly-plugin-impersonation"
+        type="button"
+        id="btn-topbar-user-switcher"
+        data-bs-toggle="modal"
+        data-bs-target="#userSwitchModal"
+        title="{{ switch_title|e('html_attr') }}"
+        aria-label="{{ switch_title|e('html_attr') }}">
+    <i class="bi bi-arrow-left-right" aria-hidden="true"></i>
+    <span class="d-none d-xl-inline">{{ switch_title }}</span>
+</button>
+{% endif %}

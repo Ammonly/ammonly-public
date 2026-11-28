@@ -1,0 +1,45 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/layouts/_global_modals.twig
+  @description Core non-plugin global dialogs plus unseeded fallback includes for plugin companions.
+#}
+{% if not has_configured_plugins() %}
+{% include 'layouts/_user_profile_offcanvas.twig' %}
+{% include 'layouts/_change_password_modal.twig' %}
+{% include 'layouts/_mfa_management_modal.twig' %}
+{% include 'layouts/_user_switch_modal.twig' %}
+{% include 'search/global_search_modal.twig' %}
+{% include 'search/search_settings_modal.twig' %}
+{% include 'layouts/_keyboard_shortcuts_modal.twig' %}
+{% endif %}
+
+<!-- Centered Record Password Change Modal (OWASP ASVS 5 & NIST) -->
+{% include 'layouts/_record_password_modal.twig' %}
+
+{% if app_profile == 'crm' %}
+<!-- Mobile Phone Synchronization Modal -->
+{% include 'layouts/_phone_sync_modal.twig' %}
+{% endif %}
+{% set bext_allowed = (
+    app_profile == 'crm'
+    and can_action('browser_extension_capture', 'contacts')
+    and can_action('create', 'contacts')
+) or (
+    app_profile == 'helpdesk'
+    and can_action('browser_extension_capture', 'tickets')
+    and can_action('create', 'tickets')
+) %}
+{% if bext_allowed %}
+{% include 'layouts/_browser_extension_setup_modal.twig' %}
+{% include 'layouts/_browser_extension_import_modal.twig' %}
+{% endif %}
+
+<!-- Language Selection Modal -->
+{% include 'layouts/_language_modal.twig' %}
+
+<!-- Instance Context Selection Modal -->
+{% include 'layouts/_context_modal.twig' %}
+
+<!-- 1:M Entity Relation Record Picker Modal -->
+{% include 'engine/partials/modal_entity_relation_picker.twig' %}

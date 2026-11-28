@@ -1,0 +1,276 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/engine/partials/_storefront_theme_customizer_style.twig
+  @description Tab 1 ("Style & Colors") controls for Storefront Theme Studio (`#1080`):
+               primary/accent/dark-primary/canvas/surface colors, light/dark/auto mode,
+               separate local heading & body typography, corner radius, density, and button style.
+#}
+{% set primary_presets = ['#0284c7', '#206bc4', '#047857', '#9a5b32', '#4f46e5', '#003399'] %}
+{% set accent_presets = ['#38bdf8', '#10b981', '#c27d4f', '#f59e0b', '#a855f7', '#0055cc'] %}
+{% set dark_primary_presets = ['#38bdf8', '#60a5fa', '#34d399', '#e0a372', '#a78bfa', '#fbbf24'] %}
+{% set canvas_presets = ['#f7f8fa', '#ffffff', '#f6f2eb', '#f1f5f9', '#0b0f17', '#111827'] %}
+{% set surface_presets = ['#ffffff', '#fcfaf6', '#f8fafc', '#121826', '#1e293b'] %}
+{% set apply_color_label = 'Apply color'|trans('app')|default('Apply color') %}
+{% set presets_aria = 'Quick color presets'|trans('app')|default('Quick color presets') %}
+{% set reset_lbl = 'sf_studio_reset_default'|trans('shop')|default('Reset to default') %}
+<div class="d-flex flex-column gap-3">
+    <div class="sf-studio-field">
+        <label class="form-label small fw-semibold mb-1.5 d-flex align-items-center gap-1.5"
+               for="sf-cust-name">
+            <i class="bi bi-tag text-primary" aria-hidden="true"></i>
+            <span>{{ 'Name'|trans('field')|default('Style Name') }}</span>
+        </label>
+        <input type="text" id="sf-cust-name" class="form-control form-control-sm"
+               placeholder="{{ 'Enter theme style name...'|trans('app')
+                   |default('Enter theme style name...')|e('html_attr') }}"
+               required>
+    </div>
+
+    {% set pri_lbl = 'Primary Brand Color'|trans('field')|default('Primary Color') %}
+    <div class="sf-studio-field">
+        <label class="form-label small fw-semibold mb-1.5 d-flex align-items-center gap-1.5"
+               for="sf-cust-primary">
+            <i class="bi bi-droplet-fill text-primary" aria-hidden="true"></i>
+            <span>{{ pri_lbl|e('html') }}</span>
+        </label>
+        <div class="input-group input-group-sm">
+            <input type="color" id="sf-cust-primary-picker"
+                   class="form-control form-control-color sf-studio-color-input"
+                   value="#0284c7" aria-label="{{ pri_lbl|e('html_attr') }}">
+            <input type="text" id="sf-cust-primary"
+                   class="form-control font-monospace" maxlength="7" value="#0284c7">
+        </div>
+        <div class="sf-studio-presets mt-1.5" role="group" aria-label="{{ presets_aria|e('html_attr') }}">
+            {% for hex in primary_presets %}
+                {% set tip = apply_color_label ~ ' ' ~ hex %}
+                <button type="button" class="sf-studio-preset-btn sf-preset-{{ hex|slice(1) }}"
+                        data-color-target="sf-cust-primary" data-color-value="{{ hex }}"
+                        title="{{ tip|e('html_attr') }}" aria-label="{{ tip|e('html_attr') }}"></button>
+            {% endfor %}
+        </div>
+    </div>
+
+    {% set acc_lbl = 'Accent Highlight Color'|trans('field')|default('Accent Color') %}
+    <div class="sf-studio-field">
+        <label class="form-label small fw-semibold mb-1.5 d-flex align-items-center gap-1.5"
+               for="sf-cust-accent">
+            <i class="bi bi-brush-fill text-info" aria-hidden="true"></i>
+            <span>{{ acc_lbl|e('html') }}</span>
+        </label>
+        <div class="input-group input-group-sm">
+            <input type="color" id="sf-cust-accent-picker"
+                   class="form-control form-control-color sf-studio-color-input"
+                   value="#38bdf8" aria-label="{{ acc_lbl|e('html_attr') }}">
+            <input type="text" id="sf-cust-accent"
+                   class="form-control font-monospace" maxlength="7" value="#38bdf8">
+        </div>
+        <div class="sf-studio-presets mt-1.5" role="group" aria-label="{{ presets_aria|e('html_attr') }}">
+            {% for hex in accent_presets %}
+                {% set tip = apply_color_label ~ ' ' ~ hex %}
+                <button type="button" class="sf-studio-preset-btn sf-preset-{{ hex|slice(1) }}"
+                        data-color-target="sf-cust-accent" data-color-value="{{ hex }}"
+                        title="{{ tip|e('html_attr') }}" aria-label="{{ tip|e('html_attr') }}"></button>
+            {% endfor %}
+        </div>
+    </div>
+
+    {% set p_dark_lbl = 'sf_studio_primary_dark_label'|trans('shop')|default('Dark Mode Primary Override') %}
+    <div class="sf-studio-field">
+        <label class="form-label small fw-semibold mb-1.5 d-flex align-items-center gap-1.5"
+               for="sf-cust-primary-dark">
+            <i class="bi bi-moon-stars text-primary" aria-hidden="true"></i>
+            <span>{{ p_dark_lbl|e('html') }}</span>
+        </label>
+        <div class="input-group input-group-sm">
+            <input type="color" id="sf-cust-primary-dark-picker"
+                   class="form-control form-control-color sf-studio-color-input"
+                   value="#38bdf8" aria-label="{{ p_dark_lbl|e('html_attr') }}">
+            <input type="text" id="sf-cust-primary-dark" class="form-control font-monospace"
+                   maxlength="7" value="" placeholder="#38bdf8">
+            <button type="button" class="btn btn-outline-secondary sf-studio-reset-btn"
+                    data-color-reset="sf-cust-primary-dark"
+                    title="{{ reset_lbl|e('html_attr') }}" aria-label="{{ reset_lbl|e('html_attr') }}">
+                <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+            </button>
+        </div>
+        <div class="sf-studio-presets mt-1.5" role="group" aria-label="{{ presets_aria|e('html_attr') }}">
+            {% for hex in dark_primary_presets %}
+                {% set tip = apply_color_label ~ ' ' ~ hex %}
+                <button type="button" class="sf-studio-preset-btn sf-preset-{{ hex|slice(1) }}"
+                        data-color-target="sf-cust-primary-dark" data-color-value="{{ hex }}"
+                        title="{{ tip|e('html_attr') }}" aria-label="{{ tip|e('html_attr') }}"></button>
+            {% endfor %}
+        </div>
+        <div class="form-text extra-small text-secondary mt-1">
+            {{ 'sf_studio_primary_dark_hint'|trans('shop')
+                |default('Optional brand color for dark mode (leave empty for automatic mix).') }}
+        </div>
+    </div>
+
+    {% set canvas_lbl = 'sf_studio_canvas_label'|trans('shop')|default('Page Canvas Color') %}
+    <div class="sf-studio-field">
+        <label class="form-label small fw-semibold mb-1.5 d-flex align-items-center gap-1.5"
+               for="sf-cust-canvas">
+            <i class="bi bi-square text-primary" aria-hidden="true"></i>
+            <span>{{ canvas_lbl|e('html') }}</span>
+        </label>
+        <div class="input-group input-group-sm">
+            <input type="color" id="sf-cust-canvas-picker"
+                   class="form-control form-control-color sf-studio-color-input"
+                   value="#f7f8fa" aria-label="{{ canvas_lbl|e('html_attr') }}">
+            <input type="text" id="sf-cust-canvas" class="form-control font-monospace"
+                   maxlength="7" value="" placeholder="#f7f8fa">
+            <button type="button" class="btn btn-outline-secondary sf-studio-reset-btn"
+                    data-color-reset="sf-cust-canvas"
+                    title="{{ reset_lbl|e('html_attr') }}" aria-label="{{ reset_lbl|e('html_attr') }}">
+                <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+            </button>
+        </div>
+        <div class="sf-studio-presets mt-1.5" role="group" aria-label="{{ presets_aria|e('html_attr') }}">
+            {% for hex in canvas_presets %}
+                {% set tip = apply_color_label ~ ' ' ~ hex %}
+                <button type="button" class="sf-studio-preset-btn sf-preset-{{ hex|slice(1) }}"
+                        data-color-target="sf-cust-canvas" data-color-value="{{ hex }}"
+                        title="{{ tip|e('html_attr') }}" aria-label="{{ tip|e('html_attr') }}"></button>
+            {% endfor %}
+        </div>
+        <div class="form-text extra-small text-secondary mt-1">
+            {{ 'sf_studio_canvas_hint'|trans('shop')
+                |default('Background canvas behind storefront sections (optional override).') }}
+        </div>
+    </div>
+
+    {% set surface_lbl = 'sf_studio_surface_label'|trans('shop')|default('Surface & Card Color') %}
+    <div class="sf-studio-field">
+        <label class="form-label small fw-semibold mb-1.5 d-flex align-items-center gap-1.5"
+               for="sf-cust-surface">
+            <i class="bi bi-layers text-primary" aria-hidden="true"></i>
+            <span>{{ surface_lbl|e('html') }}</span>
+        </label>
+        <div class="input-group input-group-sm">
+            <input type="color" id="sf-cust-surface-picker"
+                   class="form-control form-control-color sf-studio-color-input"
+                   value="#ffffff" aria-label="{{ surface_lbl|e('html_attr') }}">
+            <input type="text" id="sf-cust-surface" class="form-control font-monospace"
+                   maxlength="7" value="" placeholder="#ffffff">
+            <button type="button" class="btn btn-outline-secondary sf-studio-reset-btn"
+                    data-color-reset="sf-cust-surface"
+                    title="{{ reset_lbl|e('html_attr') }}" aria-label="{{ reset_lbl|e('html_attr') }}">
+                <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+            </button>
+        </div>
+        <div class="sf-studio-presets mt-1.5" role="group" aria-label="{{ presets_aria|e('html_attr') }}">
+            {% for hex in surface_presets %}
+                {% set tip = apply_color_label ~ ' ' ~ hex %}
+                <button type="button" class="sf-studio-preset-btn sf-preset-{{ hex|slice(1) }}"
+                        data-color-target="sf-cust-surface" data-color-value="{{ hex }}"
+                        title="{{ tip|e('html_attr') }}" aria-label="{{ tip|e('html_attr') }}"></button>
+            {% endfor %}
+        </div>
+        <div class="form-text extra-small text-secondary mt-1">
+            {{ 'sf_studio_surface_hint'|trans('shop')
+                |default('Card, header and panel surface background (optional override).') }}
+        </div>
+    </div>
+
+    <div class="sf-studio-field">
+        <label class="form-label small fw-semibold mb-1.5 d-flex align-items-center gap-1.5"
+               for="sf-cust-mode">
+            <i class="bi bi-circle-half text-primary" aria-hidden="true"></i>
+            <span>{{ 'Default Mode'|trans('app')|default('Default Mode') }}</span>
+        </label>
+        <select id="sf-cust-mode" class="form-select form-select-sm">
+            <option value="light">{{ 'Light Mode'|trans('app')|default('Light Mode') }}</option>
+            <option value="dark">{{ 'Dark Mode'|trans('app')|default('Dark Mode') }}</option>
+            <option value="auto">
+                {{ 'sf_studio_mode_auto'|trans('shop')|default('Auto (System Preference)') }}
+            </option>
+        </select>
+    </div>
+
+    <div class="sf-studio-field">
+        <label class="form-label small fw-semibold mb-1.5 d-flex align-items-center gap-1.5"
+               for="sf-cust-font-heading">
+            <i class="bi bi-type-h1 text-primary" aria-hidden="true"></i>
+            <span>{{ 'sf_studio_font_heading_label'|trans('shop')|default('Heading Font (Local)') }}</span>
+        </label>
+        <select id="sf-cust-font-heading" class="form-select form-select-sm">
+            <option value="sans">{{ 'sf_studio_font_sans'|trans('shop')|default('Roboto (Local Sans)') }}</option>
+            <option value="display">
+                {{ 'sf_studio_font_display'|trans('shop')|default('Plus Jakarta Sans (Local Display)') }}
+            </option>
+            <option value="serif">
+                {{ 'sf_studio_font_serif'|trans('shop')|default('Cormorant Garamond (Local Serif)') }}
+            </option>
+            <option value="system">{{ 'sf_studio_font_system'|trans('shop')|default('System UI (Native)') }}</option>
+            <option value="mono">{{ 'sf_studio_font_mono'|trans('shop')|default('Monospace (Technical)') }}</option>
+        </select>
+    </div>
+
+    <div class="sf-studio-field">
+        <label class="form-label small fw-semibold mb-1.5 d-flex align-items-center gap-1.5"
+               for="sf-cust-font-body">
+            <i class="bi bi-fonts text-primary" aria-hidden="true"></i>
+            <span>{{ 'sf_studio_font_body_label'|trans('shop')|default('Body Font (Local)') }}</span>
+        </label>
+        <select id="sf-cust-font-body" class="form-select form-select-sm">
+            <option value="sans">{{ 'sf_studio_font_sans'|trans('shop')|default('Roboto (Local Sans)') }}</option>
+            <option value="display">
+                {{ 'sf_studio_font_display'|trans('shop')|default('Plus Jakarta Sans (Local Display)') }}
+            </option>
+            <option value="serif">
+                {{ 'sf_studio_font_serif'|trans('shop')|default('Cormorant Garamond (Local Serif)') }}
+            </option>
+            <option value="system">{{ 'sf_studio_font_system'|trans('shop')|default('System UI (Native)') }}</option>
+            <option value="mono">{{ 'sf_studio_font_mono'|trans('shop')|default('Monospace (Technical)') }}</option>
+        </select>
+    </div>
+
+    <div class="sf-studio-field">
+        <label class="form-label small fw-semibold mb-1.5 d-flex align-items-center gap-1.5"
+               for="sf-cust-radius">
+            <i class="bi bi-bounding-box-circles text-primary" aria-hidden="true"></i>
+            <span>{{ 'sf_studio_radius_label'|trans('shop')|default('Corner Radius') }}</span>
+        </label>
+        <select id="sf-cust-radius" class="form-select form-select-sm">
+            <option value="sharp">{{ 'sf_studio_radius_sharp'|trans('shop')|default('Sharp (2–4 px)') }}</option>
+            <option value="soft">{{ 'sf_studio_radius_soft'|trans('shop')|default('Soft (6–12 px)') }}</option>
+            <option value="rounded">{{ 'sf_studio_radius_rounded'|trans('shop')|default('Rounded (8–22 px)') }}</option>
+            <option value="pill">
+                {{ 'sf_studio_radius_pill'|trans('shop')|default('Pill (12–28 px / Full CTA)') }}
+            </option>
+        </select>
+    </div>
+
+    <div class="sf-studio-field">
+        <label class="form-label small fw-semibold mb-1.5 d-flex align-items-center gap-1.5"
+               for="sf-cust-density">
+            <i class="bi bi-distribute-vertical text-primary" aria-hidden="true"></i>
+            <span>{{ 'sf_studio_density_label'|trans('shop')|default('Layout Density') }}</span>
+        </label>
+        <select id="sf-cust-density" class="form-select form-select-sm">
+            <option value="compact">
+                {{ 'sf_studio_density_compact'|trans('shop')|default('Compact (B2B / High Density)') }}
+            </option>
+            <option value="comfortable">
+                {{ 'sf_studio_density_comfortable'|trans('shop')|default('Comfortable (Balanced)') }}
+            </option>
+            <option value="spacious">
+                {{ 'sf_studio_density_spacious'|trans('shop')|default('Spacious (Editorial)') }}
+            </option>
+        </select>
+    </div>
+
+    <div class="sf-studio-field">
+        <label class="form-label small fw-semibold mb-1.5 d-flex align-items-center gap-1.5"
+               for="sf-cust-btn-style">
+            <i class="bi bi-hand-index-thumb text-primary" aria-hidden="true"></i>
+            <span>{{ 'sf_studio_btn_style_label'|trans('shop')|default('Button Style') }}</span>
+        </label>
+        <select id="sf-cust-btn-style" class="form-select form-select-sm">
+            <option value="solid">{{ 'sf_studio_btn_solid'|trans('shop')|default('Solid Filled') }}</option>
+            <option value="outline">{{ 'sf_studio_btn_outline'|trans('shop')|default('Outline Bordered') }}</option>
+            <option value="pill">{{ 'sf_studio_btn_pill'|trans('shop')|default('Pill Rounded') }}</option>
+        </select>
+    </div>
+</div>

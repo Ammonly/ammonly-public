@@ -1,0 +1,375 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file engine-forms-filter-tabs.css
+ * @description Filter visual builder navigation tabs, toolbars, and mode toggles.
+ * @module EngineStyles/Forms
+ */
+
+.engine-filter-nav-tabs.is-icon-only-mode .nav-link.active,
+.engine-tabs-toolbar--icons-only .engine-filter-nav-tabs .nav-link.active {
+    width: auto;
+    min-width: 44px;
+    padding: 0 2rem 0 0.75rem;
+    gap: 0.4rem;
+    justify-content: flex-start;
+}
+
+/* Micro Action Buttons on Active Filter Tab (Clean, backgroundless & borderless superscript icons) */
+.engine-filter-tab-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 3.5px;
+    margin-left: 0.35rem;
+    transform: translateY(-5px);
+    vertical-align: top;
+}
+
+.engine-filter-tab-item {
+    position: relative;
+}
+
+.engine-filter-tab-actions--dots,
+.engine-filter-tab-actions:has(.engine-filter-action-btn--dots) {
+    position: absolute;
+    right: 0.3rem;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 27;
+    margin-left: 0;
+    vertical-align: middle;
+}
+
+.engine-filter-tab-item .engine-filter-tab-link.active,
+.engine-filter-tab-item:has(.engine-filter-tab-actions--dots) .engine-filter-tab-link.active,
+body.theme-bootstrap .engine-filter-tab-item:has(.engine-filter-tab-actions--dots) .engine-filter-tab-link.active,
+html body#wcag-app .engine-filter-tab-item:has(.engine-filter-tab-actions--dots) .engine-filter-tab-link.active,
+.engine-filter-nav-tabs.is-icon-only-mode
+    .engine-filter-tab-item:has(.engine-filter-tab-actions--dots)
+    .nav-link.active {
+    padding-right: 2rem;
+}
+
+.engine-filter-tab-link:not(.active) .engine-filter-tab-actions {
+    display: none;
+}
+
+.engine-filter-action-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: auto;
+    height: auto;
+    padding: 0;
+    margin: 0;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    outline: 2px solid transparent;
+    box-shadow: none;
+    line-height: 1;
+    opacity: 0.8;
+    transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.engine-filter-action-btn:focus-visible {
+    opacity: 1;
+    outline: 2px solid var(--tblr-primary, #206bc4);
+    outline-offset: 1px;
+}
+
+.engine-filter-action-btn i {
+    font-size: 0.65rem;
+    line-height: 1;
+    display: inline-block;
+}
+
+/* Specific Accent Colors (Icons only) */
+.engine-filter-action-btn--edit {
+    color: var(--tblr-primary, #206bc4);
+}
+
+.engine-filter-action-btn--duplicate {
+    color: #0d9488;
+}
+
+.engine-filter-action-btn--delete {
+    color: #d63939;
+}
+
+.engine-filter-action-btn--dots {
+    color: var(--tblr-secondary-color, #64748b);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    vertical-align: middle;
+    min-width: 24px;
+    min-height: 24px;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border-radius: 4px;
+    transition: background-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
+    background: transparent;
+}
+
+@media (pointer: coarse) {
+    .engine-filter-action-btn--dots {
+        min-width: 32px;
+        min-height: 32px;
+        width: 32px;
+        height: 32px;
+    }
+}
+
+.engine-filter-action-btn--dots i {
+    font-size: 0.95rem;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* Hover States (Scaling & Full Opacity) */
+.engine-filter-action-btn:hover {
+    opacity: 1;
+    transform: scale(1.3);
+}
+
+.engine-filter-action-btn--edit:hover {
+    color: var(--tblr-primary, #206bc4);
+}
+
+.engine-filter-action-btn--duplicate:hover {
+    color: #0f766e;
+}
+
+.engine-filter-action-btn--delete:hover {
+    color: #b91c1c;
+}
+
+.engine-filter-action-btn--dots:hover,
+.engine-filter-tab-item:has(.dropdown-menu.show) .engine-filter-action-btn--dots {
+    color: var(--tblr-primary, #206bc4);
+    background-color: rgba(32, 107, 196, 0.12);
+    transform: none;
+    opacity: 1;
+}
+
+/* Dark Mode Support */
+[data-bs-theme="dark"] .engine-filter-action-btn--edit {
+    color: #38bdf8;
+}
+
+[data-bs-theme="dark"] .engine-filter-action-btn--duplicate {
+    color: #2dd4bf;
+}
+
+[data-bs-theme="dark"] .engine-filter-action-btn--delete {
+    color: #f87171;
+}
+
+[data-bs-theme="dark"] .engine-filter-action-btn--dots {
+    color: var(--tblr-secondary-color, #94a3b8);
+}
+
+[data-bs-theme="dark"] .engine-filter-action-btn--edit:hover {
+    color: #7dd3fc;
+}
+
+[data-bs-theme="dark"] .engine-filter-action-btn--duplicate:hover {
+    color: #5eead4;
+}
+
+[data-bs-theme="dark"] .engine-filter-action-btn--delete:hover {
+    color: #fca5a5;
+}
+
+[data-bs-theme="dark"] .engine-filter-action-btn--dots:hover,
+[data-bs-theme="dark"] .engine-filter-tab-item:has(.dropdown-menu.show) .engine-filter-action-btn--dots {
+    color: #ffffff;
+    background-color: #1e3a8a;
+    transform: none;
+    opacity: 1;
+}
+
+/* Engine Filter Dropdown Menu Positioning & Styling */
+.engine-filter-tab-item .dropdown-menu,
+.engine-filter-dropdown-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: auto;
+    bottom: auto;
+    transform: none;
+    margin: 0;
+    padding: 5px;
+    z-index: 1070;
+    min-width: 190px;
+    font-size: 0.875rem;
+    border-radius: 8px;
+    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.18), 0 8px 10px -6px rgba(0, 0, 0, 0.12);
+    background-color: var(--tblr-card-bg, #ffffff);
+    border: 1px solid var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.12));
+}
+
+.engine-filter-tab-item .dropdown-menu.show,
+.engine-filter-dropdown-menu.show {
+    display: block;
+}
+
+.engine-filter-tab-item .dropdown-menu.dropdown-menu-end,
+.engine-filter-dropdown-menu.dropdown-menu-end {
+    left: auto;
+    right: 0;
+}
+
+.engine-filter-dropdown-menu .dropdown-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.45rem 0.75rem;
+    border-radius: 6px;
+    color: var(--tblr-body-color, #1e293b);
+    font-size: 0.84rem;
+    font-weight: 500;
+    transition: background-color 0.15s ease, color 0.15s ease;
+    cursor: pointer;
+}
+
+.engine-filter-dropdown-menu .dropdown-item i {
+    font-size: 0.95rem;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    transition: transform 0.15s ease;
+}
+
+.engine-filter-dropdown-menu .dropdown-item:hover {
+    background-color: rgba(32, 107, 196, 0.08);
+    color: var(--tblr-primary, #206bc4);
+}
+
+.engine-filter-dropdown-menu .dropdown-item:hover i {
+    transform: scale(1.15);
+}
+
+.engine-filter-dropdown-menu .dropdown-item.btn-delete-filter:hover,
+.engine-filter-dropdown-menu .dropdown-item.text-danger:hover {
+    background-color: #fee2e2;
+    color: #b91c1c;
+}
+
+/* Dark Mode Dropdown Menu Styling */
+[data-bs-theme="dark"] .engine-filter-tab-item .dropdown-menu,
+[data-bs-theme="dark"] .engine-filter-dropdown-menu {
+    background-color: #1a2234;
+    border-color: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.4);
+}
+
+[data-bs-theme="dark"] .engine-filter-dropdown-menu .dropdown-item {
+    color: #cbd5e1;
+}
+
+[data-bs-theme="dark"] .engine-filter-dropdown-menu .dropdown-item:hover {
+    background-color: #1e3a8a;
+    color: #ffffff;
+}
+
+[data-bs-theme="dark"] .engine-filter-dropdown-menu .dropdown-item.btn-delete-filter:hover,
+[data-bs-theme="dark"] .engine-filter-dropdown-menu .dropdown-item.text-danger:hover {
+    background-color: #7f1d1d;
+    color: #ffffff;
+}
+
+/* M:M Relation Unlink Action Button (Clean 'x' without background) */
+.btn-unlink-mm {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    margin: 0;
+    border: none;
+    background: transparent;
+    box-shadow: none;
+    color: var(--tblr-danger, #d63939);
+    opacity: 0.8;
+    cursor: pointer;
+    transition: opacity 0.15s ease, transform 0.15s ease, color 0.15s ease;
+}
+
+.btn-unlink-mm:hover,
+.btn-unlink-mm:focus,
+.btn-unlink-mm:active {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    opacity: 1;
+    color: #b91c1c;
+    transform: scale(1.25);
+}
+
+[data-bs-theme="dark"] .btn-unlink-mm {
+    color: #f87171;
+}
+
+[data-bs-theme="dark"] .btn-unlink-mm:hover,
+[data-bs-theme="dark"] .btn-unlink-mm:focus,
+[data-bs-theme="dark"] .btn-unlink-mm:active {
+    background: transparent;
+    color: #fca5a5;
+}
+
+.engine-filter-settings-btn {
+    width: 32px;
+    height: 34px;
+    padding: 0;
+    gap: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    touch-action: manipulation;
+    border: 1px solid transparent;
+    border-radius: var(--tblr-border-radius, 6px) var(--tblr-border-radius, 6px) 0 0;
+    background: transparent;
+    color: var(--tblr-secondary-color, #64748b);
+    opacity: 0.85;
+    transition: color 0.15s ease-in-out, opacity 0.15s ease-in-out, background-color 0.15s ease;
+}
+
+@media (pointer: coarse) {
+    .engine-filter-settings-btn {
+        min-width: 44px;
+        min-height: 44px;
+        width: 44px;
+        height: 44px;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .engine-filter-settings-btn {
+        min-width: 34px;
+        min-height: 34px;
+    }
+
+    .engine-filter-tab-item .dropdown-menu.show,
+    .engine-filter-dropdown-menu.show {
+        position: fixed;
+        top: auto;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        width: 100%;
+        max-width: 100%;
+        margin: 0;
+        border-radius: 16px 16px 0 0;
+        box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.35);
+        z-index: 1060;
+        max-height: 80vh;
+        overflow-y: auto;
+    }
+}

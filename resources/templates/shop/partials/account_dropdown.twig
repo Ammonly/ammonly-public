@@ -1,0 +1,108 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/account_dropdown.twig
+  @description Storefront header account dropdown menu with Customer vs Guest shortcuts using Design System v2
+               `.shop-btn` primitives and `shop_base` routing.
+#}
+{% if show_account|default(true) %}
+{% set base_url = shop_base|default(base_path|default('/shop')) %}
+{% set acct_lbl = 'account'|trans('shop')|default('Account') %}
+<div class="dropdown">
+    <button type="button"
+            class="shop-btn shop-btn--ghost shop-btn--sm shop-account-trigger"
+            data-bs-toggle="dropdown"
+            aria-expanded="false"
+            title="{{ acct_lbl|e('html_attr') }}"
+            aria-label="{{ acct_lbl|e('html_attr') }}">
+        <i class="bi {{ customer ? 'bi-person-check' : 'bi-person-circle' }}" aria-hidden="true"></i>
+        <span class="d-none d-xl-inline">
+            {{- customer ? (customer.firstName|default(customer.username)) : acct_lbl -}}
+        </span>
+    </button>
+    <ul class="dropdown-menu dropdown-menu-end">
+        {% if customer %}
+            <li><h6 class="dropdown-header text-truncate">{{ customer.email }}</h6></li>
+            <li>
+                <a class="dropdown-item" href="{{ base_url|e('html_attr') }}/account">
+                    {{ 'account'|trans('shop')|default('Account') }}
+                </a>
+            </li>
+            <li>
+                <a class="dropdown-item" href="{{ base_url|e('html_attr') }}/account/orders">
+                    {{ 'account_orders_kpi'|trans('shop')|default('Orders') }}
+                </a>
+            </li>
+            <li>
+                <a class="dropdown-item d-flex align-items-center justify-content-between"
+                   href="{{ base_url|e('html_attr') }}/account/tickets">
+                    <span>{{ 'account_tickets_nav'|trans('shop')|default('Tickets, Returns & Claims') }}</span>
+                    {% if customer_tickets_count|default(0) > 0 %}
+                        <span class="shop-badge shop-badge--featured ms-2 tabular-nums">
+                            {{ customer_tickets_count }}
+                        </span>
+                    {% endif %}
+                </a>
+            </li>
+            <li>
+                <a class="dropdown-item d-flex align-items-center justify-content-between"
+                   href="{{ base_url|e('html_attr') }}/account/inquiries">
+                    <span>{{ 'account_inquiries_nav'|trans('shop')|default('My inquiries') }}</span>
+                    {% if customer_inquiries_count|default(0) > 0 %}
+                        <span class="shop-badge shop-badge--featured ms-2 tabular-nums">
+                            {{ customer_inquiries_count }}
+                        </span>
+                    {% endif %}
+                </a>
+            </li>
+            <li>
+                <a class="dropdown-item d-flex align-items-center justify-content-between"
+                   href="{{ base_url|e('html_attr') }}/cart">
+                    <span>{{ 'nav_cart'|trans('shop')|default('Shopping cart') }}</span>
+                    {% set drop_cart_cnt = cart_count|default(cart_items_count|default(0)) %}
+                    {% if drop_cart_cnt > 0 %}
+                        <span class="shop-badge shop-badge--featured ms-2 tabular-nums">
+                            {{ drop_cart_cnt }}
+                        </span>
+                    {% endif %}
+                </a>
+            </li>
+            <li>
+                <a class="dropdown-item" href="{{ base_url|e('html_attr') }}/account/profile">
+                    {{ 'account_profile_breadcrumb'|trans('shop')|default('Profile') }}
+                </a>
+            </li>
+            <li>
+                <a class="dropdown-item" href="{{ base_url|e('html_attr') }}/account/privacy">
+                    {{ 'account_privacy_nav'|trans('shop')|default('Privacy & Cookies') }}
+                </a>
+            </li>
+            <li><hr class="dropdown-divider"></li>
+            <li>
+                <form action="{{ base_url|e('html_attr') }}/logout" method="POST" class="m-0 p-0">
+                    {{ csrf_field()|raw }}
+                    <button type="submit" class="dropdown-item text-danger w-100 text-start">
+                        {{ 'account_sign_out'|trans('shop')|default('Sign out') }}
+                    </button>
+                </form>
+            </li>
+        {% else %}
+            <li>
+                <a class="dropdown-item" href="{{ base_url|e('html_attr') }}/login">
+                    {{ 'login'|trans('shop')|default('Sign in') }}
+                </a>
+            </li>
+            <li>
+                <a class="dropdown-item" href="{{ base_url|e('html_attr') }}/register">
+                    {{ 'register'|trans('shop')|default('Register') }}
+                </a>
+            </li>
+            <li><hr class="dropdown-divider"></li>
+            <li>
+                <a class="dropdown-item" href="{{ base_url|e('html_attr') }}/guest/privacy">
+                    {{ 'footer_privacy_guest'|trans('shop')|default('Guest Privacy Data') }}
+                </a>
+            </li>
+        {% endif %}
+    </ul>
+</div>
+{% endif %}

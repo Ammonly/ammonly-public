@@ -1,0 +1,374 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/* ==========================================================================
+   Ammonly Precision Modern SaaS — 4-Tier Visual Identity & Plugin Surface
+   ========================================================================== */
+
+:root:not([data-theme="wcag"]) {
+    --am-shell-topbar-h: 56px;
+    --am-shell-radius: 10px;
+    --am-shell-border: rgba(15, 23, 42, 0.08);
+    --am-shell-surface: #ffffff;
+    --am-shell-surface-subtle: #f8fafc;
+    --am-shell-canvas: #f4f6fa;
+    --am-shell-glass-bg: rgba(255, 255, 255, 0.84);
+    --am-tier-accent: #4f46e5;
+    --am-tier-accent-hover: #4338ca;
+    --am-tier-accent-rgb: 79, 70, 229;
+    --am-tier-accent-soft: rgba(79, 70, 229, 0.11);
+    --am-tier-accent-border: rgba(79, 70, 229, 0.24);
+    --am-tier-strip: linear-gradient(90deg, #4f46e5 0%, #7c3aed 100%);
+    --tblr-primary: var(--am-tier-accent);
+    --tblr-primary-rgb: var(--am-tier-accent-rgb);
+    --bs-primary: var(--am-tier-accent);
+    --bs-primary-rgb: var(--am-tier-accent-rgb);
+}
+
+html[data-tier="panel"]:not([data-theme="wcag"]) {
+    --am-tier-accent: oklch(0.51 0.22 268);
+    --am-tier-accent-hover: oklch(0.45 0.22 268);
+    --am-tier-accent-rgb: 79, 70, 229;
+    --am-tier-accent-soft: rgba(79, 70, 229, 0.11);
+    --am-tier-accent-border: rgba(79, 70, 229, 0.25);
+    --am-tier-strip: linear-gradient(90deg, #4f46e5 0%, #7c3aed 100%);
+}
+html[data-tier="helpdesk"]:not([data-theme="wcag"]) {
+    --am-tier-accent: oklch(0.55 0.14 176);
+    --am-tier-accent-hover: oklch(0.48 0.14 176);
+    --am-tier-accent-rgb: 13, 148, 136;
+    --am-tier-accent-soft: rgba(13, 148, 136, 0.12);
+    --am-tier-accent-border: rgba(13, 148, 136, 0.26);
+    --am-tier-strip: linear-gradient(90deg, #0d9488 0%, #10b981 100%);
+}
+html[data-tier="crm"]:not([data-theme="wcag"]) {
+    --am-tier-accent: oklch(0.56 0.18 248);
+    --am-tier-accent-hover: oklch(0.49 0.18 248);
+    --am-tier-accent-rgb: 2, 132, 199;
+    --am-tier-accent-soft: rgba(2, 132, 199, 0.11);
+    --am-tier-accent-border: rgba(2, 132, 199, 0.25);
+    --am-tier-strip: linear-gradient(90deg, #0284c7 0%, #2563eb 100%);
+}
+
+html[data-bs-theme="dark"]:not([data-theme="wcag"]) {
+    --am-shell-border: rgba(148, 163, 184, 0.14);
+    --am-shell-surface: #111827;
+    --am-shell-surface-subtle: #161f32;
+    --am-shell-canvas: #0b1120;
+    --am-shell-glass-bg: rgba(17, 24, 39, 0.84);
+}
+:root[data-theme="wcag"] {
+    --am-shell-topbar-h: 56px;
+    --am-shell-radius: 4px;
+    --am-shell-border: var(--w-border, #000000);
+    --am-shell-surface: var(--w-surface, #ffffff);
+    --am-shell-surface-subtle: var(--w-bg, #ffffff);
+    --am-shell-canvas: var(--w-bg, #ffffff);
+    --am-shell-glass-bg: var(--w-surface, #ffffff);
+    --am-tier-accent: var(--w-accent, #0000ee);
+    --am-tier-accent-hover: var(--w-accent, #0000aa);
+    --am-tier-accent-rgb: 0, 0, 238;
+    --am-tier-accent-soft: #ffffff;
+    --am-tier-accent-border: var(--w-border, #000000);
+    --am-tier-strip: none;
+}
+
+html[data-bs-theme="dark"][data-tier="panel"]:not([data-theme="wcag"]) {
+    --am-tier-accent: #4338ca;
+    --am-tier-accent-hover: #3730a3;
+    --am-tier-accent-rgb: 67, 56, 202;
+}
+html[data-bs-theme="dark"][data-tier="helpdesk"]:not([data-theme="wcag"]) {
+    --am-tier-accent: #0f766e;
+    --am-tier-accent-hover: #115e59;
+    --am-tier-accent-rgb: 15, 118, 110;
+}
+html[data-bs-theme="dark"][data-tier="crm"]:not([data-theme="wcag"]) {
+    --am-tier-accent: #0369a1;
+    --am-tier-accent-hover: #075985;
+    --am-tier-accent-rgb: 3, 105, 161;
+}
+
+/* --- Shell Top Accent Strip & Surface Elevation --- */
+html:not([data-theme="wcag"]) body { background-color: var(--am-shell-canvas); }
+
+html:not([data-theme="wcag"]) .page-header-topbar {
+    min-height: var(--am-shell-topbar-h);
+    height: var(--am-shell-topbar-h);
+    padding: 0 1rem;
+    background: var(--am-shell-glass-bg);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--am-shell-border);
+    box-shadow: inset 0 2px 0 0 var(--am-tier-accent);
+    z-index: 1020;
+}
+html[data-shell-header="solid"]:not([data-theme="wcag"]) .page-header-topbar,
+html[data-shell-header="bordered"]:not([data-theme="wcag"]) .page-header-topbar {
+    background: var(--am-shell-surface);
+    backdrop-filter: none;
+}
+html[data-shell-header="bordered"]:not([data-theme="wcag"]) .page-header-topbar {
+    border-bottom: 2px solid var(--am-tier-accent-border);
+}
+
+html:not([data-theme="wcag"]) aside.navbar-vertical {
+    background: var(--am-shell-surface);
+    border-inline-end: 1px solid var(--am-shell-border);
+    box-shadow: inset 0 2px 0 0 var(--am-tier-accent);
+}
+html[data-shell-sidebar="tinted"]:not([data-theme="wcag"]) aside.navbar-vertical {
+    background: var(--am-shell-surface-subtle);
+}
+html[data-shell-sidebar="dark_rail"]:not([data-theme="wcag"]) aside.navbar-vertical {
+    background: #0f172a;
+    color: #e2e8f0;
+    border-inline-end-color: rgba(148, 163, 184, 0.16);
+}
+
+/* --- Brand Identity Lock (Fixes Oversized Logo & Clipped Title) --- */
+.sidebar-header-container {
+    min-height: var(--am-shell-topbar-h);
+    display: flex;
+    align-items: center;
+    padding: 0 0.875rem;
+    border-bottom: 1px solid var(--am-shell-border);
+}
+.sidebar-header-row {
+    width: 100%;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+.ammonly-brand-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.625rem;
+    min-width: 0;
+    flex: 1 1 auto;
+    text-decoration: none;
+    color: inherit;
+    padding: 0.25rem 0;
+}
+.ammonly-brand-logo-wrap {
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    border-radius: 9px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    flex-shrink: 0;
+    background: var(--am-tier-accent-soft);
+    border: 1px solid var(--am-tier-accent-border);
+    color: var(--am-tier-accent);
+}
+.ammonly-brand-logo-wrap.is-custom-logo {
+    width: auto;
+    max-width: 136px;
+    padding: 2px 4px;
+    background: transparent;
+    border-color: transparent;
+}
+.ammonly-brand-logo-img,
+.sidebar-brand-logo,
+.brand-sidebar-logo {
+    display: block;
+    height: 28px;
+    max-height: 28px;
+    width: auto;
+    max-width: 128px;
+    object-fit: contain;
+    flex-shrink: 0;
+}
+.ammonly-brand-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1 1 auto;
+    line-height: 1.2;
+}
+.ammonly-brand-title,
+.ammonly-brand-subtitle {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.ammonly-brand-title {
+    font-size: 0.9375rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: var(--tblr-body-color);
+}
+.ammonly-brand-subtitle {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--am-tier-accent);
+    letter-spacing: 0.02em;
+}
+body.sidebar-collapsed .ammonly-brand-text,
+body.sidebar-collapsed .sidebar-brand-text { display: none; }
+body.sidebar-collapsed .ammonly-brand-logo-wrap.is-custom-logo { max-width: 36px; padding: 0; }
+body.sidebar-collapsed .ammonly-brand-logo-img,
+body.sidebar-collapsed .sidebar-brand-logo { max-width: 32px; height: 26px; }
+
+/* --- Topbar Status Groups & Action Badges --- */
+.ammonly-topbar-status,
+.ammonly-status-group--account {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+.ammonly-status-group--account {
+    margin-inline-start: 0.25rem;
+    padding-inline-start: 0.5rem;
+    border-inline-start: 1px solid var(--am-shell-border);
+}
+.topbar-action-badge,
+#topbar-mail-badge,
+#topbar-notifications-badge,
+#topbar-mentions-badge {
+    position: absolute;
+    top: 2px;
+    inset-inline-end: 2px;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    font-size: 0.65rem;
+    line-height: 17px;
+    font-weight: 700;
+    text-align: center;
+    pointer-events: none;
+}
+.topbar-avatar-ring { box-shadow: 0 0 0 2px var(--am-tier-accent-border); }
+
+/* --- Guest Auth Single-Row Glass Pill Topbar --- */
+.auth-topbar__plugins {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: nowrap;
+    gap: 0.5rem;
+    width: 100%;
+    min-height: 38px;
+}
+.auth-topbar__plugins > .ammonly-plugin-lang { margin-inline-end: auto; }
+.ammonly-dock-group,
+.ammonly-dock-select-pill,
+.ammonly-dock-device-pill {
+    display: inline-flex;
+    align-items: center;
+    height: 38px;
+    border-radius: 999px;
+    background: var(--am-shell-glass-bg);
+    border: 1px solid var(--am-shell-border);
+    backdrop-filter: blur(10px);
+}
+.ammonly-dock-group { gap: 0.25rem; padding: 3px; }
+.ammonly-dock-device-pill { gap: 2px; padding: 3px; }
+.ammonly-dock-select-pill {
+    gap: 0.375rem;
+    padding: 0 0.75rem;
+    color: var(--tblr-body-color);
+    font-size: 0.8125rem;
+    font-weight: 600;
+}
+.ammonly-dock-select-pill .form-select {
+    border: 0;
+    background-color: transparent;
+    padding: 0 1.5rem 0 0;
+    min-height: 30px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    box-shadow: none;
+    cursor: pointer;
+}
+.ammonly-dock-device-pill .ammonly-device-opt {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 999px;
+    border: 0;
+    background: transparent;
+    color: var(--tblr-secondary);
+    cursor: pointer;
+    transition: background-color 0.16s ease, color 0.16s ease;
+}
+.ammonly-dock-device-pill .ammonly-device-opt.is-active,
+.ammonly-dock-device-pill .ammonly-device-opt:hover {
+    background: var(--am-tier-accent-soft);
+    color: var(--am-tier-accent);
+}
+.auth-split.auth-split--centered {
+    max-width: 460px;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+/* --- Adaptive Layout Chromes, Sidebar-Right, Footer & ?tp=1 --- */
+.ammonly-chrome-card,
+.ammonly-chrome-sidebar-panel {
+    border-radius: var(--am-shell-radius);
+    border: 1px solid var(--am-shell-border);
+    background: var(--am-shell-surface);
+}
+.ammonly-chrome-sidebar-panel { padding: 0.875rem 1rem; }
+.ammonly-chrome-sidebar-panel__title {
+    font-size: 0.8125rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--tblr-secondary);
+    padding-bottom: 0.5rem;
+    margin-bottom: 0.75rem;
+    border-bottom: 1px solid var(--am-shell-border);
+}
+.ammonly-chrome-alert-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.5rem 1rem;
+    background: var(--am-tier-accent-soft);
+    border-bottom: 1px solid var(--am-tier-accent-border);
+    font-size: 0.85rem;
+}
+.engine-footer-bar {
+    margin-top: auto;
+    padding: 0.625rem 0.25rem;
+    border-top: 1px solid var(--am-shell-border);
+    font-size: 0.78rem;
+    color: var(--tblr-secondary);
+}
+@media (max-width: 1199.98px) {
+    .auth-topbar__plugins { flex-wrap: wrap; justify-content: center; }
+    .auth-topbar__plugins > .ammonly-plugin-lang { margin-inline-end: 0; }
+}
+.ammonly-tp-preview {
+    outline: 2px dashed var(--am-tier-accent);
+    outline-offset: 2px;
+    background: var(--am-tier-accent-soft);
+    border-radius: 8px;
+}
+.ammonly-nav-horizontal {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.ammonly-nav-horizontal .nav-link {
+    border-radius: 8px;
+    padding: 0.375rem 0.75rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--tblr-body-color);
+}
+.ammonly-nav-horizontal .nav-link:hover,
+.ammonly-nav-horizontal .nav-link.active {
+    background: var(--am-tier-accent-soft);
+    color: var(--am-tier-accent);
+}

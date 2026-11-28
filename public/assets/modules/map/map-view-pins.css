@@ -1,0 +1,206 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * Ammonly Maps - Pins, Markers & Dark Mode Stylesheet
+ *
+ * Package: App\Modules\Map
+ */
+
+/* Entity pin custom styling */
+.ammonly-map-pin {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50% 50% 50% 0;
+    background: #206bc4;
+    transform: rotate(-45deg);
+    box-shadow: 0 3px 6px rgba(0, 0, 0, 0.25);
+    border: 2px solid #ffffff;
+    cursor: pointer;
+    transition: transform 0.2s ease;
+}
+
+.ammonly-map-pin:hover {
+    transform: rotate(-45deg) scale(1.15);
+}
+
+.ammonly-map-pin__icon {
+    transform: rotate(45deg);
+    color: #ffffff;
+    font-size: 14px;
+}
+
+.ammonly-map-pin--partner {
+    background: #4299e1;
+}
+
+.ammonly-map-pin--contact {
+    background: #2fb344;
+}
+
+.ammonly-map-pin--active {
+    background: #d63939;
+}
+
+.ammonly-map-pin--success {
+    background: #2fb344;
+}
+
+.ammonly-map-pin--danger {
+    background: #d63939;
+}
+
+
+/* Marker Cluster Pin */
+.ammonly-map-cluster-pin {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: #0369a1;
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 0.875rem;
+    box-shadow: 0 0 0 4px rgba(3, 105, 161, 0.25), 0 3px 6px rgba(0, 0, 0, 0.3);
+    border: 2px solid #ffffff;
+    cursor: pointer;
+    transition: transform 0.2s ease, background-color 0.2s ease;
+}
+
+.ammonly-map-cluster-pin:hover {
+    transform: scale(1.12);
+    background: #075985;
+}
+
+/* Numbered Trip Stop Pin */
+.ammonly-map-pin--trip {
+    background: #10b981;
+}
+
+.ammonly-map-pin__number {
+    transform: rotate(45deg);
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1;
+}
+
+/* Trip ordered list */
+.ammonly-trip-ordered-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.ammonly-trip-ordered-item {
+    padding: 0.35rem 0.5rem;
+    border-radius: 4px;
+    background-color: var(--tblr-bg-surface-secondary, #f8fafc);
+    border: 1px solid var(--tblr-border-color, #e6e7e9);
+}
+
+
+/* Dark Mode Overrides */
+[data-bs-theme="dark"] .ammonly-map-layout {
+    background-color: #1a2234;
+    border-color: #2c3b59;
+}
+
+[data-bs-theme="dark"] .ammonly-map-sidebar {
+    background-color: #141b2d;
+    border-color: #2c3b59;
+}
+
+[data-bs-theme="dark"] .ammonly-map-sidebar__header {
+    background-color: #0f172a;
+    border-color: #2c3b59;
+}
+
+[data-bs-theme="dark"] .ammonly-map-sidebar__nav {
+    background-color: #141b2d;
+    border-color: #2c3b59;
+}
+
+[data-bs-theme="dark"] .ammonly-map-sidebar__tab-btn {
+    color: #94a3b8;
+}
+
+[data-bs-theme="dark"] .ammonly-map-sidebar__tab-btn:hover {
+    color: #38bdf8;
+    background-color: #1e293b;
+}
+
+[data-bs-theme="dark"] .ammonly-map-sidebar__tab-btn--active {
+    color: #38bdf8;
+    border-bottom-color: #38bdf8;
+    background-color: #1e293b;
+}
+
+[data-bs-theme="dark"] .ammonly-map-controls__btn {
+    background-color: #1e293b;
+    border-color: #334155;
+    color: #f1f5f9;
+}
+
+[data-bs-theme="dark"] .ammonly-map-controls__btn:hover {
+    background-color: #334155;
+    color: #38bdf8;
+}
+
+[data-bs-theme="dark"] .ammonly-search-result-item,
+[data-bs-theme="dark"] .ammonly-route-step,
+[data-bs-theme="dark"] .ammonly-hierarchy-item,
+[data-bs-theme="dark"] .ammonly-trip-ordered-item {
+    background-color: #1e293b;
+    border-color: #334155;
+}
+
+[data-bs-theme="dark"] .ammonly-search-result-item__title {
+    color: #f8fafc;
+}
+
+[data-bs-theme="dark"] .ammonly-route-summary {
+    background-color: #0f172a;
+    border-color: #334155;
+}
+
+[data-bs-theme="dark"] .leaflet-popup-content-wrapper,
+[data-bs-theme="dark"] .leaflet-popup-tip {
+    background-color: #1e293b;
+    color: #f8fafc;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+
+[data-bs-theme="dark"] .leaflet-popup-content-wrapper a {
+    color: #38bdf8;
+}
+
+/* Dark Mode Canvas, Container & Tile Pane Background (Eliminates white/light flash) */
+[data-bs-theme="dark"] .ammonly-map-container,
+[data-bs-theme="dark"] .ammonly-modal-map-canvas,
+[data-bs-theme="dark"] .leaflet-container,
+[data-bs-theme="dark"] .leaflet-tile-pane,
+[data-bs-theme="dark"] .leaflet-pane,
+.ammonly-map-container--dark,
+.ammonly-map-theme--dark,
+.ammonly-map-theme--dark .leaflet-container,
+.ammonly-map-theme--dark .leaflet-tile-pane,
+.ammonly-map-theme--dark .leaflet-pane,
+.ammonly-map-canvas--dark,
+.ammonly-map-canvas--dark.leaflet-container,
+.ammonly-map-canvas--dark .leaflet-tile-pane,
+.ammonly-map-canvas--dark .leaflet-pane,
+.leaflet-container.ammonly-map--dark {
+    background-color: #0b0f19;
+}
+
+[data-bs-theme="dark"] .leaflet-tile,
+.ammonly-map-theme--dark .leaflet-tile,
+.ammonly-map-canvas--dark .leaflet-tile {
+    background-color: #0b0f19;
+}
+

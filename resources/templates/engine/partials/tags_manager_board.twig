@@ -1,0 +1,138 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/tags_manager_board.twig
+  @description Full-width 12/12 Configuration board for module `system_tags` (`#25`).
+               Provides tag catalog selector, search & access filters, inline tag blocking/unblocking,
+               record usage count inspection, and tag creation/deletion modals.
+  @var ModuleMetadata module Current module metadata.
+#}
+{% set current_base = base_path|default('') %}
+{% set contextual_route = module.routeUrl|default('/system/tags') %}
+{% if current_base and not (contextual_route starts with current_base) %}
+    {% set route_suffix = contextual_route starts with '/' ? contextual_route : ('/' ~ contextual_route) %}
+    {% set contextual_route = current_base ~ route_suffix %}
+{% endif %}
+<article id="view-tree-container-{{ module.name|e('html_attr') }}"
+         class="card shadow-sm border border-secondary-subtle engine-view-tree-card mb-3 {{
+             module.defaultView != 'tree' ? 'd-none' : '' }}"
+         data-route-url="{{ contextual_route|e('html_attr') }}"
+         aria-label="{{ 'tags_manager'|trans('app')|default('Tags Catalog Configuration') }}">
+
+    {# 1. Unified Configuration Header Toolbar #}
+    <header class="card-header bg-body-tertiary py-2 px-3 border-bottom d-flex align-items-center
+                   justify-content-between flex-wrap gap-2 engine-tree-toolbar">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <div class="d-flex align-items-center gap-2 me-1">
+                <label for="tags-manager-select"
+                       class="small fw-semibold text-secondary mb-0 text-nowrap">
+                    <i class="bi bi-tags-fill text-primary me-1" aria-hidden="true"></i>
+                    {{ 'tag_catalog'|trans('app')|default('Catalog:') }}
+                </label>
+                <select id="tags-manager-select"
+                        class="form-select form-select-sm w-auto fw-medium shadow-none config-board-select"
+                        aria-label="{{ 'select_tag_catalog'|trans('app')|default('Select tag catalog') }}">
+                    <option value="" disabled selected>
+                        {{ 'loading'|trans('app')|default('Loading catalogs...') }}
+                    </option>
+                </select>
+                <span id="tags-manager-badge"
+                      class="badge bg-azure-lt text-azure border d-none"></span>
+            </div>
+
+            <div class="vr mx-1 d-none d-lg-block"></div>
+
+            {# Search & Access Filters #}
+            <div class="input-icon engine-tree-search-box">
+                <span class="input-icon-addon">
+                    <i class="bi bi-search text-secondary" aria-hidden="true"></i>
+                </span>
+                <input type="text"
+                       id="tags-manager-search"
+                       class="form-control form-control-sm"
+                       placeholder="{{ 'Search tag or code...'|trans }}"
+                       autocomplete="off"
+                       aria-label="{{ 'Search tag or code'|trans }}">
+            </div>
+
+            <select id="tags-manager-access-filter"
+                    class="form-select form-select-sm w-auto shadow-none"
+                    aria-label="{{ 'Filter access'|trans }}">
+                <option value="">{{ 'All access states'|trans }}</option>
+                <option value="1">{{ 'Available'|trans }}</option>
+                <option value="0">{{ 'Hidden (Blocked)'|trans }}</option>
+            </select>
+        </div>
+
+        {# Header Actions #}
+        <div class="d-flex align-items-center gap-1">
+            <button type="button"
+                    id="btn-add-tag-val"
+                    class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1 shadow-none"
+                    title="{{ 'Add new tag'|trans }}">
+                <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                <span>{{ 'Add tag'|trans }}</span>
+            </button>
+            <a href="{{ contextual_route|e('html_attr') }}"
+               id="btn-tags-open-record"
+               class="btn btn-sm btn-outline-primary d-none align-items-center gap-1 shadow-none"
+               title="{{ 'details'|trans('action')|default('Details') }}"
+               aria-label="{{ 'details'|trans('action')|default('Details') }}">
+                <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                <span class="d-none d-xl-inline">{{ 'details'|trans('action')|default('Details') }}</span>
+            </a>
+            <button type="button"
+                    id="btn-tags-refresh"
+                    class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1 shadow-none"
+                    title="{{ 'refresh'|trans('action')|default('Refresh') }}"
+                    aria-label="{{ 'refresh'|trans('action')|default('Refresh') }}">
+                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+            </button>
+        </div>
+    </header>
+
+    {# 2. Full-Width 7-Column Tags Table #}
+    <div class="card-body p-0 position-relative">
+        <div class="table-responsive m-0">
+            <table class="table table-vcenter table-hover table-nowrap card-table mb-0"
+                   id="tag-values-table">
+                <thead>
+                    <tr class="text-secondary small text-uppercase border-bottom bg-body-tertiary">
+                        <th scope="col" class="py-2 ps-3">{{ 'label'|trans('field')|default('Tag / Label') }}</th>
+                        <th scope="col" class="py-2">{{ 'value_code'|trans('field')|default('Code') }}</th>
+                        <th scope="col" class="py-2">{{ 'created_by'|trans('field')|default('Created by') }}</th>
+                        <th scope="col" class="py-2">{{ 'created_at'|trans('field')|default('Created at') }}</th>
+                        <th scope="col" class="text-center py-2">{{ 'Linked records'|trans }}</th>
+                        <th scope="col" class="text-center py-2">
+                            {{ 'special_access'|trans('field')|default('Access') }}
+                        </th>
+                        <th scope="col" class="text-end py-2 pe-3 engine-col-w-120">
+                            {{ 'actions'|trans('field')|default('Actions') }}
+                        </th>
+                    </tr>
+                </thead>
+                <tbody id="tag-values-tbody">
+                    <tr>
+                        <td colspan="7" class="text-center py-4 text-secondary">
+                            {{ 'Loading tags...'|trans }}
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    {# 3. Footer #}
+    <footer class="card-footer bg-body-tertiary py-2 px-3 border-top text-secondary small
+                   d-flex align-items-center justify-content-between">
+        <div id="tag-val-count-info" class="fw-medium">
+            <span id="tag-val-count-text">0 {{ 'tags'|trans }}</span>
+        </div>
+        <div class="d-flex align-items-center gap-1 opacity-75">
+            <i class="bi bi-shield-check" aria-hidden="true"></i>
+            <span>{{ 'Blocked tags cannot be assigned to records'|trans }}</span>
+        </div>
+    </footer>
+
+    {% include 'engine/partials/tag_values_modals.twig' %}
+</article>

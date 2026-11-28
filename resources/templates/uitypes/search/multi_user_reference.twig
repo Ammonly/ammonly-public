@@ -1,0 +1,32 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/search/multi_user_reference.twig
+  @description Multi-User Reference Filter Header Component for DataGrid.
+  @var FieldMetadata field
+  @var array         user_options
+  @var array         faceted_filter_options
+#}
+<label for="filter-{{ module.name|default('item')|e('html_attr') }}-{{ field.fieldKey|e('html_attr') }}"
+       class="visually-hidden">
+    {{ field.label|trans('field')|e('html') }}
+</label>
+<select class="form-select form-select-sm engine-user-tomselect engine-filter-input"
+        id="filter-{{ module.name|default('item')|e('html_attr') }}-{{ field.fieldKey|e('html_attr') }}"
+        name="filter[{{ field.fieldKey|e('html_attr') }}]"
+        multiple
+        data-column="{{ field.fieldKey|e('html_attr') }}"
+        data-placeholder="{{ field.label|trans('field')|e('html_attr') }}...">
+    {% set options_to_show = faceted_filter_options[field.fieldKey] is defined
+        ? faceted_filter_options[field.fieldKey]
+        : (user_options|default([])) %}
+    {% if options_to_show is not empty %}
+        {% for opt in options_to_show %}
+            <option value="{{ opt.id|e('html_attr') }}"
+                    data-username="{{ opt.label|e('html_attr') }}"
+                    data-group="{{ opt.is_active is defined and opt.is_active == 0 ? 'inactive' : 'active' }}">
+                {{ opt.label|e('html') }}
+            </option>
+        {% endfor %}
+    {% endif %}
+</select>

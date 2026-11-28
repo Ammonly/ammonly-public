@@ -1,0 +1,287 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/relation_mm_tab_content.twig
+  @description Metadata-driven table of linked M:M records rendered from RelationMmMetadata::visibleFields.
+  @var string          source_module_name Source module machine name.
+  @var int             source_record_id   Source record primary key.
+  @var string          target_module_name Target module machine name.
+  @var ModuleMetadata  target_module      Target module metadata.
+  @var FieldMetadata[] fields             Visible field metadata definitions for target module.
+  @var array           records            List of linked record rows.
+  @var int             total              Total linked records count.
+#}
+{% set raw_actions = allowed_actions|default(relation.allowedActions|default(['create', 'select', 'refresh'])) %}
+{% set rel_actions = target_module.tableName|default('') == '' ? ['refresh'] : raw_actions %}
+{% set rel_title = target_module.label|default(
+    relation.targetModuleLabel|default(relation.label|default(target_module_name))
+) %}
+{% set rel_icon = target_module.iconClass|default(
+    target_module.icon|default(relation.targetModuleIcon|default('bi bi-link-45deg'))
+) %}
+{% set record_count = total|default(records|length|default(0)) %}
+{% set count_badge_text = record_count ~ ' ' ~ (record_count == 1 ? 'entry' : 'entries') %}
+{% set visible_cols = fields|default([]) %}
+
+{% set supports_rel_kanban = target_module.hasKanban|default(false) %}
+{% set supports_rel_calendar = target_module.hasCalendar|default(false) %}
+{% set current_base = base_path|default('') %}
+{% set raw_target_route = target_module.routeUrl|default('/' ~ target_module_name) %}
+{% set target_base_route = (current_base and not (raw_target_route starts with current_base))
+    ? (current_base ~ (raw_target_route starts with '/' ? raw_target_route : ('/' ~ raw_target_route)))
+    : raw_target_route %}
+
+<div class="d-flex flex-column h-100 js-relation-surface-root"
+     data-target-module="{{ target_module_name|e('html_attr') }}"
+     data-parent-module="{{ source_module_name|e('html_attr') }}"
+     data-parent-record-id="{{ source_record_id|e('html_attr') }}">
+{% include 'engine/partials/related_tab_header.twig' with {
+    'title': rel_title,
+    'icon': rel_icon,
+    'allowed_actions': rel_actions,
+    'relation_view_switcher': {
+        'enabled': supports_rel_kanban or supports_rel_calendar,
+        'target_module': target_module_name,
+        'parent_module': source_module_name,
+        'parent_record_id': source_record_id,
+        'supports_kanban': supports_rel_kanban,
+        'supports_calendar': supports_rel_calendar
+    },
+    'badges': [
+        {
+            'text': count_badge_text,
+            'class': 'bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle fs-7'
+        }
+    ],
+    'actions_config': {
+        'refresh_class': 'btn-refresh-mm-tab',
+        'refresh_data': {
+            'target-module': target_module_name
+        },
+        'select_class': 'btn-open-mm-picker',
+        'select_title': 'link'|trans('action')|default('Link') ~ ' ' ~ rel_title,
+        'select_data': {
+            'source-module': source_module_name,
+            'source-id': source_record_id,
+            'target-module': target_module_name,
+            'relation-title': rel_title
+        },
+        'create_class': 'btn-add-related-record',
+        'create_title': 'add'|trans('action')|default('Add') ~ ' ' ~ rel_title,
+        'create_data': {
+            'source-module': source_module_name,
+            'source-id': source_record_id,
+            'target-module': target_module_name,
+            'relation-title': rel_title
+        }
+    }
+} %}
+
+<div class="d-flex flex-column flex-grow-1 overflow-hidden" data-rel-view-outlet="table">
+{% if records is empty %}
+    <div class="card-body p-4 d-flex flex-column align-items-center justify-content-center text-center flex-grow-1">
+        <i class="bi bi-link-45deg fs-1 text-secondary opacity-50 mb-2" aria-hidden="true"></i>
+        <div class="fw-medium text-body mb-1">
+            {{ 'no_linked_records'|trans('app')|default('No linked records') }}
+        </div>
+        <div class="small text-secondary mb-3 engine-max-w-360">
+            {{ 'no_relations_for_record_desc'|trans('app')
+                |default('This record does not have any relations with module') }}
+            <strong>{{ rel_title|trans('module')|default(rel_title)|e('html') }}</strong>.
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            {% if 'create' in rel_actions %}
+                <button type="button"
+                        class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1 btn-add-related-record"
+                        data-source-module="{{ source_module_name|e('html_attr') }}"
+                        data-source-id="{{ source_record_id }}"
+                        data-target-module="{{ target_module_name|e('html_attr') }}"
+                        data-relation-title="{{ rel_title|e('html_attr') }}"
+                        title="{{ 'add'|trans('action')|default('Add') }} {{
+                            rel_title|trans('module')|default(rel_title)|e('html_attr') }}"
+                        aria-label="{{ 'add'|trans('action')|default('Add') }} {{
+                            rel_title|trans('module')|default(rel_title)|e('html_attr') }}">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                    <span>{{ 'add'|trans('action')|default('Add') }} {{
+                        rel_title|trans('module')|default(rel_title)|e('html') }}</span>
+                </button>
+            {% endif %}
+            {% if 'select' in rel_actions %}
+                <button type="button"
+                        class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1 btn-open-mm-picker"
+                        data-source-module="{{ source_module_name|e('html_attr') }}"
+                        data-source-id="{{ source_record_id }}"
+                        data-target-module="{{ target_module_name|e('html_attr') }}"
+                        data-relation-title="{{ rel_title|e('html_attr') }}"
+                        title="{{ 'link'|trans('action')|default('Link') }} {{
+                            rel_title|trans('module')|default(rel_title)|e('html_attr') }}"
+                        aria-label="{{ 'link'|trans('action')|default('Link') }} {{
+                            rel_title|trans('module')|default(rel_title)|e('html_attr') }}">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <span>{{ 'link'|trans('action')|default('Link') }} {{
+                        rel_title|trans('module')|default(rel_title)|e('html') }}</span>
+                </button>
+            {% endif %}
+        </div>
+    </div>
+{% else %}
+    <div class="card-body p-0 flex-grow-1 overflow-auto">
+        <div class="table-responsive">
+            <table class="table table-vcenter table-hover table-nowrap card-table mb-0 relation-mm-table">
+                <thead>
+                    <tr class="text-secondary small text-uppercase border-bottom">
+                        <th scope="col" class="text-center py-2 engine-col-w-48" aria-label="Actions">
+                            <i class="bi bi-gear fs-5" aria-hidden="true"></i>
+                        </th>
+                        {% if visible_cols is not empty %}
+                            {% for field in visible_cols %}
+                                <th scope="col" class="py-2">
+                                    {{ field.label|trans('field')|default(field.label)|e('html') }}
+                                </th>
+                            {% endfor %}
+                        {% else %}
+                            <th scope="col" class="py-2">{{ 'record'|trans('app')|default('Record') }}</th>
+                            <th scope="col" class="py-2">{{ 'status'|trans('app')|default('Status') }}</th>
+                        {% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% set can_view_target_module = target_module_name
+                        and tier_has_module(target_module_name)
+                        and can_view('module', target_module_name) %}
+                    {% for row in records %}
+                        {% set row_title = '#' ~ row.id %}
+                        {% for f in visible_cols %}
+                            {% set candidate_val = attribute(row, f.fieldKey)|default('') %}
+                            {% if row_title == ('#' ~ row.id) and candidate_val != ''
+                                and (f.isTitle or f.isTitleField() or loop.first) %}
+                                {% set row_title = candidate_val %}
+                            {% endif %}
+                        {% endfor %}
+                        {% if row_title == ('#' ~ row.id) %}
+                            {% set composed_name = ((row.first_name|default(''))
+                                ~ ' ' ~ (row.last_name|default('')))|trim %}
+                            {% set row_title = composed_name != ''
+                                ? composed_name
+                                : row.subject|default(row.name|default(row.title|default('#' ~ row.id))) %}
+                        {% endif %}
+                        {% set target_record_url = target_base_route|trim('/', 'right') ~ '/' ~ row.id %}
+                        <tr id="relation-mm-row-{{ target_module_name|e('html_attr') }}-{{ row.id }}">
+                            <td class="text-center py-1">
+                                <button type="button"
+                                        class="btn btn-icon btn-sm btn-unlink-mm"
+                                        data-source-module="{{ source_module_name|e('html_attr') }}"
+                                        data-source-id="{{ source_record_id }}"
+                                        data-target-module="{{ target_module_name|e('html_attr') }}"
+                                        data-target-id="{{ row.id }}"
+                                        data-record-title="{{ row_title|e('html_attr') }}"
+                                        title="{{ 'unlink_relation'|trans('action')|default('Unlink relation') }}"
+                                        aria-label="{{ 'unlink_relation'|trans('action')
+                                            |default('Unlink relation') }}">
+                                    <i class="bi bi-x-lg fs-5 text-danger" aria-hidden="true"></i>
+                                </button>
+                            </td>
+
+                            {% if visible_cols is not empty %}
+                                {% for field in visible_cols %}
+                                    {% set cell_val = attribute(row, field.fieldKey)|default('') %}
+                                    {% set is_link_col = loop.first or field.isTitle or field.isTitleField() %}
+                                    <td class="py-1">
+                                        {% if is_link_col %}
+                                            {% set link_label = cell_val != '' ? cell_val : row_title %}
+                                            {% if can_view_target_module %}
+                                                <a href="{{ target_record_url }}"
+                                                   class="fw-semibold text-primary text-decoration-none">
+                                                    {{ link_label|e('html') }}
+                                                </a>
+                                            {% else %}
+                                                <span class="fw-semibold text-body">{{ link_label|e('html') }}</span>
+                                            {% endif %}
+                                        {% elseif field.uitypeName == 'email_input' or field.fieldKey == 'email' %}
+                                            {% if cell_val != '' %}
+                                                <a href="mailto:{{ cell_val|e('html_attr') }}"
+                                                   class="text-primary small text-decoration-none
+                                                          js-trigger-email-compose"
+                                                   data-email="{{ cell_val|e('html_attr') }}"
+                                                   data-action="compose-email"
+                                                   title="{{ 'send_email_to'|trans('app')|default('Send email to')
+                                                       ~ ': ' ~ cell_val }}">
+                                                    {{ cell_val|e('html') }}
+                                                </a>
+                                            {% else %}
+                                                <span class="text-secondary small">-</span>
+                                            {% endif %}
+                                        {% elseif field.uitypeName in ['phone_input', 'phone']
+                                            or field.fieldKey == 'phone' %}
+                                            {% if cell_val != '' %}
+                                                <a href="tel:{{ cell_val|e('html_attr') }}"
+                                                   class="text-primary small text-decoration-none">
+                                                    {{ cell_val|e('html') }}
+                                                </a>
+                                            {% else %}
+                                                <span class="text-secondary small">-</span>
+                                            {% endif %}
+                                        {% else %}
+                                            <span class="text-secondary small">
+                                                {{ (cell_val != '' ? cell_val : '-')|e('html') }}
+                                            </span>
+                                        {% endif %}
+                                    </td>
+                                {% endfor %}
+                            {% else %}
+                                <td class="py-1">
+                                    {% if can_view_target_module %}
+                                        <a href="{{ target_record_url }}"
+                                           class="fw-semibold text-primary text-decoration-none">
+                                            {{ row_title|e('html') }}
+                                        </a>
+                                    {% else %}
+                                        <span class="fw-semibold text-body">{{ row_title|e('html') }}</span>
+                                    {% endif %}
+                                </td>
+                                <td class="py-1 text-secondary small">
+                                    {{ row.status|default('-')|e('html') }}
+                                </td>
+                            {% endif %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div class="card-footer py-2 px-3 bg-body-tertiary border-top d-flex align-items-center justify-content-between">
+        <span class="small text-secondary">
+            {{ 'total_linked'|trans('app')|default('Total linked') }}: <strong>{{ total }}</strong>
+        </span>
+        <div class="d-flex align-items-center gap-2">
+            {% if 'create' in rel_actions %}
+                <button type="button"
+                        class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1 btn-add-related-record"
+                        data-source-module="{{ source_module_name|e('html_attr') }}"
+                        data-source-id="{{ source_record_id }}"
+                        data-target-module="{{ target_module_name|e('html_attr') }}"
+                        data-relation-title="{{ target_module.label|default(target_module_name)|e('html_attr') }}"
+                        title="{{ 'add'|trans('action')|default('Add') }}"
+                        aria-label="{{ 'add'|trans('action')|default('Add') }}">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                    <span>{{ 'add'|trans('action')|default('Add') }}</span>
+                </button>
+            {% endif %}
+            {% if 'select' in rel_actions %}
+                <button type="button"
+                        class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1 btn-open-mm-picker"
+                        data-source-module="{{ source_module_name|e('html_attr') }}"
+                        data-source-id="{{ source_record_id }}"
+                        data-target-module="{{ target_module_name|e('html_attr') }}"
+                        data-relation-title="{{ target_module.label|default(target_module_name)|e('html_attr') }}">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <span>{{ 'link'|trans('action')|default('Link') }}</span>
+                </button>
+            {% endif %}
+        </div>
+    </div>
+{% endif %}
+</div>
+<div class="d-none flex-grow-1 overflow-auto p-2" data-rel-view-outlet="kanban"></div>
+<div class="d-none flex-grow-1 overflow-auto p-2" data-rel-view-outlet="calendar"></div>
+</div>

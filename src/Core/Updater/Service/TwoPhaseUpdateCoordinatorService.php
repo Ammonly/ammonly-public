@@ -1,0 +1,378 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\Updater\Service;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Updater\Contract\KeyRingInterface;
+use App\Core\Updater\Dto\UpdateManifestDto;
+use App\Core\Updater\Exception\UpdaterException;
+use App\Core\Updater\Infrastructure\Repository\SqlSystemVersionRepository;
+use App\Core\Updater\Security\ZipSecurityGuard;
+use App\Core\Updater\Validator\ManifestValidator;
+use App\Shared\Infrastructure\Config\InstanceConfigPaths;
+use Error;
+use Exception;
+use PDO;
+use Yiisoft\Files\FileHelper;
+
+/**
+ * Coordinates Joomla 6-style two-phase web updates (Phase A file swap + Phase B isolated schema finalization).
+ */
+final readonly class TwoPhaseUpdateCoordinatorService
+{
+    public const int FINALIZE_TTL_SECONDS = 600;
+    private const string FINALIZE_FILE_PREFIX = 'pending_finalize_';
+    private const string JSON_EXT = '.json';
+    private const string TOKEN_REGEX = '/\A[a-f0-9]{32}\z/';
+
+    public function __construct(
+        private string $projectRoot,
+        private ?KeyRingInterface $keyRing = null,
+        private bool $requireSignature = true,
+        private ?PDO $pdo = null,
+        private ?PostUpdateFinalizerService $postUpdateFinalizer = null,
+        private ?MaintenanceModeLockService $maintenanceLock = null,
+    ) {
+    }
+
+    /** @return array<string, mixed> */
+    public function prepareAndSwapFiles(string $stagingToken, int $actorId, string $appliedBy, AppTier $tier): array
+    {
+        @set_time_limit(300);
+        @ignore_user_abort(true);
+        $startedMs = (int) round(hrtime(true) / 1_000_000);
+        $executionLog = [];
+        $log = static function (string $step, string $msg) use (&$executionLog): void {
+            $executionLog[] = ['step' => $step, 'message' => $msg, 'timestamp' => date('c')];
+        };
+
+        $stateService = new UpdateStatePersistenceService($this->projectRoot, $this->pdo, null, $tier);
+        $staged = $stateService->resolveStagedToken($stagingToken, $actorId);
+        $security = new ZipSecurityGuard();
+        $fileOps = new FileOperationsService($this->projectRoot, $security);
+        $rollback = new RollbackService($this->projectRoot, $security);
+        $stagingDir = $this->projectRoot . '/storage/updates/staging_' . bin2hex(random_bytes(8));
+
+        try {
+            $log('inspect', 'Validating staged update archive and Ed25519 manifest...');
+            $security->validateArchive($staged['zip']);
+            $manifest = $stateService->readManifestFromZip($staged['zip']);
+            $currentVersion = $stateService->resolveCurrentVersion();
+            $this->assertValidManifest($manifest, $currentVersion, $stateService->resolveCurrentEpoch(), $tier->value);
+
+            $log('staging', 'Extracting verified archive to isolated staging directory...');
+            $fileOps->extractToStaging($staged['zip'], $stagingDir);
+
+            $lock = $this->maintenanceLock ?? new MaintenanceModeLockService($this->projectRoot);
+            $lock->acquire($manifest->version);
+
+            return $this->executeLockedFilePhase($manifest, $fileOps, $rollback, $stateService, $lock, $log, [
+                'staged' => $staged, 'staging_dir' => $stagingDir, 'current_version' => $currentVersion,
+                'started_ms' => $startedMs, 'actor_id' => $actorId, 'applied_by' => $appliedBy,
+                'tier' => $tier, 'log_entries' => &$executionLog,
+            ]);
+        } finally {
+            $fileOps->cleanStaging($stagingDir);
+            $stateService->cleanStagingForToken($staged['dir']);
+        }
+    }
+
+    /** @return array<string, mixed> */
+    public function finalizePendingUpdate(string $finalizeToken, int $actorId, AppTier $tier): array
+    {
+        @set_time_limit(300);
+        @ignore_user_abort(true);
+        $cleanToken = strtolower(trim($finalizeToken));
+        if ($actorId <= 0 || preg_match(self::TOKEN_REGEX, $cleanToken) !== 1) {
+            throw new UpdaterException('Invalid or malformed update finalization token.');
+        }
+
+        $tokenFile = $this->resolveFinalizeStateFile($cleanToken);
+        $state = $this->loadAndValidateFinalizeState($tokenFile, $actorId, $tier);
+        $lock = $this->maintenanceLock ?? new MaintenanceModeLockService($this->projectRoot);
+        $stateService = new UpdateStatePersistenceService($this->projectRoot, $this->pdo, null, $tier);
+        $rollback = new RollbackService($this->projectRoot, new ZipSecurityGuard());
+        $log = is_array($state['execution_log'] ?? null) ? $state['execution_log'] : [];
+
+        try {
+            $log[] = ['step' => 'db_schema_sync', 'message' => 'Synchronizing schema...', 'timestamp' => date('c')];
+            $schemaChanges = $this->postUpdateFinalizer !== null
+                ? $this->postUpdateFinalizer->finalize()['schema_applied']
+                : 0;
+            $toVer = (string) $state['to_version'];
+            $log[] = ['step' => 'completed', 'message' => "Updated to version {$toVer}.", 'timestamp' => date('c')];
+
+            $nowMs = (int) round(hrtime(true) / 1_000_000);
+            $durationMs = max(1, $nowMs - (int) ($state['started_ms'] ?? $nowMs));
+            $recordId = $this->recordFinalizedVersion($stateService, $tier, $state, $schemaChanges, $durationMs, $log);
+            $stateService->purgeCache();
+            @unlink($tokenFile);
+
+            return [
+                'success' => true, 'status' => 'installed', 'record_id' => $recordId, 'tier' => $tier->value,
+                'from_version' => $state['from_version'] ?? null, 'to_version' => $toVer,
+                'files_updated' => (int) ($state['files_updated'] ?? 0),
+                'files_deleted' => (int) ($state['files_deleted'] ?? 0),
+                'schema_changes' => $schemaChanges, 'duration_ms' => $durationMs,
+                'backup_path' => (string) ($state['backup_path'] ?? ''),
+            ];
+        } catch (Exception|Error $e) {
+            @unlink($tokenFile);
+            $log[] = ['step' => 'error', 'message' => $e->getMessage(), 'timestamp' => date('c')];
+            $rbErr = $this->restoreBackups($rollback, $stateService, $state);
+            $this->recordRolledBackState($stateService, $state, $log);
+            if ($rbErr !== null) {
+                throw new UpdaterException(
+                    sprintf('Finalization failed (%s) AND rollback failed (%s).', $e->getMessage(), $rbErr),
+                    0,
+                    $e
+                );
+            }
+            throw new UpdaterException('Update finalization failed and was rolled back: ' . $e->getMessage(), 0, $e);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $ctx
+     * @return array<string, mixed>
+     */
+    private function executeLockedFilePhase(
+        UpdateManifestDto $manifest,
+        FileOperationsService $fileOps,
+        RollbackService $rollback,
+        UpdateStatePersistenceService $stateService,
+        MaintenanceModeLockService $lock,
+        callable $log,
+        array $ctx,
+    ): array {
+        $backupDir = $this->projectRoot . '/storage/backups';
+        $prevManifest = $stateService->loadInstalledManifest();
+        $orphaned = $prevManifest !== null ? $fileOps->computeOrphanedFiles($manifest, $prevManifest) : [];
+        $backupPath = '';
+        $sqlBackupPath = null;
+
+        try {
+            $log('backup', 'Creating pre-update file backup archive...');
+            $backupPath = $rollback->createPreUpdateBackup($manifest, $backupDir, $orphaned, $prevManifest);
+            if ($this->pdo !== null) {
+                $log('db_backup', 'Creating consistent pre-update SQL database snapshot...');
+                $sqlBackupPath = (new DatabaseBackupService($this->pdo, $backupDir))
+                    ->createBackup('pre_update_' . $manifest->version);
+            }
+
+            $log('files_apply', 'Applying atomic file replacements and orphan cleanup...');
+            $filesReport = $fileOps->applyChanges($ctx['staging_dir'], $manifest, $prevManifest);
+            $this->persistStagedManifestCopy($ctx['staging_dir'], $ctx['tier'], $manifest->targetTier);
+            $stateService->purgeCache();
+
+            $finalizeToken = bin2hex(random_bytes(16));
+            $stateFile = $this->resolveFinalizeStateFile($finalizeToken);
+            FileHelper::ensureDirectory(dirname($stateFile), 0700);
+            file_put_contents($stateFile, (string) json_encode([
+                'finalize_token' => $finalizeToken, 'actor_id' => $ctx['actor_id'], 'applied_by' => $ctx['applied_by'],
+                'target_tier' => $ctx['tier']->value, 'manifest_tier' => $manifest->targetTier,
+                'from_version' => $ctx['current_version'], 'to_version' => $manifest->version,
+                'epoch' => $manifest->epoch, 'signing_key_id' => $manifest->signatures[0]->keyId ?? null,
+                'package_filename' => $ctx['staged']['filename'], 'package_size_bytes' => $ctx['staged']['size_bytes'],
+                'package_checksum' => hash_file('sha256', (string) $ctx['staged']['zip']) ?: null,
+                'files_updated' => $filesReport['added_or_updated'], 'files_deleted' => $filesReport['deleted'],
+                'backup_path' => $backupPath, 'sql_backup_path' => $sqlBackupPath, 'started_ms' => $ctx['started_ms'],
+                'expires_at' => time() + self::FINALIZE_TTL_SECONDS, 'execution_log' => $ctx['log_entries'],
+            ], JSON_PRETTY_PRINT));
+            @chmod($stateFile, 0600);
+
+            return [
+                'success' => true, 'status' => 'pending_finalize', 'finalize_token' => $finalizeToken,
+                'tier' => $ctx['tier']->value, 'from_version' => $ctx['current_version'],
+                'to_version' => $manifest->version, 'files_updated' => $filesReport['added_or_updated'],
+                'files_deleted' => $filesReport['deleted'], 'backup_path' => $backupPath,
+            ];
+        } catch (Exception|Error $e) {
+            if ($backupPath !== '' && is_file($backupPath)) {
+                $this->restoreBackups($rollback, $stateService, [
+                    'backup_path' => $backupPath, 'sql_backup_path' => $sqlBackupPath,
+                ]);
+            }
+            $lock->release();
+            throw $e instanceof UpdaterException
+                ? $e
+                : new UpdaterException('File update phase failed and was rolled back: ' . $e->getMessage(), 0, $e);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $state
+     * @param list<array<string, mixed>> $log
+     */
+    private function recordFinalizedVersion(
+        UpdateStatePersistenceService $stateService,
+        AppTier $tier,
+        array $state,
+        int $schemaChanges,
+        int $durationMs,
+        array $log,
+    ): int {
+        $entry = $this->buildHistoryRow($state, 'installed', $tier->value, $schemaChanges, $durationMs, $log);
+        if ($this->pdo === null) {
+            return $stateService->persistVersionState(
+                (string) $state['to_version'],
+                max(1, (int) ($state['epoch'] ?? 1)),
+                isset($state['package_checksum']) ? (string) $state['package_checksum'] : null,
+                null,
+                $entry
+            );
+        }
+        $mTier = strtolower(trim((string) ($state['manifest_tier'] ?? '')));
+        $mirrors = ($mTier === '' || $mTier === 'all') ? $this->resolveLocallyInstalledSiblingPrefixes($tier) : [];
+
+        return (new SqlSystemVersionRepository($this->pdo, $tier->prefix()))->recordEntry($entry, $mirrors);
+    }
+
+    /** @return list<string> */
+    private function resolveLocallyInstalledSiblingPrefixes(AppTier $activeTier): array
+    {
+        $file = InstanceConfigPaths::installedFile($this->projectRoot);
+        $loaded = (is_file($file) && is_readable($file)) ? (static fn(string $p): mixed => include $p)($file) : null;
+        $rawList = is_array($loaded)
+            ? ($loaded['installed_tiers'] ?? $loaded['installed_profiles'] ?? [])
+            : [];
+        $prefixes = [];
+        foreach (is_array($rawList) ? $rawList : [] as $prof) {
+            $peer = is_string($prof) ? AppTier::tryFromProfile(trim($prof)) : null;
+            if ($peer !== null && $peer !== $activeTier) {
+                $prefixes[] = $peer->prefix();
+            }
+        }
+
+        return array_values(array_unique($prefixes));
+    }
+
+    private function persistStagedManifestCopy(string $stagingDir, AppTier $tier, ?string $manifestTier): void
+    {
+        $cand = $stagingDir . '/manifest.json';
+        $src = is_file($cand) ? $cand : $stagingDir . '/ammonly/manifest.json';
+        if (!is_file($src)) {
+            return;
+        }
+        $updatesDir = $this->projectRoot . '/storage/updates';
+        FileHelper::ensureDirectory($updatesDir);
+        @copy($src, $updatesDir . '/installed_manifest_' . $tier->value . self::JSON_EXT);
+        @copy($src, $updatesDir . '/installed_manifest' . self::JSON_EXT);
+        if ($manifestTier === null || $manifestTier === '' || strtolower($manifestTier) === 'all') {
+            foreach (AppTier::cases() as $peer) {
+                @copy($src, $updatesDir . '/installed_manifest_' . $peer->value . self::JSON_EXT);
+            }
+        }
+    }
+
+    /** @return array<string, mixed> */
+    private function loadAndValidateFinalizeState(string $tokenFile, int $actorId, AppTier $tier): array
+    {
+        if (is_link($tokenFile) || !is_file($tokenFile) || !is_readable($tokenFile)) {
+            throw new UpdaterException('Pending update finalization token was not found or has already completed.');
+        }
+        $raw = (string) @file_get_contents($tokenFile);
+        $state = json_validate($raw) ? json_decode($raw, true) : null;
+        if (!is_array($state) || (int) ($state['actor_id'] ?? 0) !== $actorId) {
+            throw new UpdaterException('Access denied: finalization token belongs to another administrator.');
+        }
+        if ((string) ($state['target_tier'] ?? '') !== $tier->value) {
+            throw new UpdaterException('Finalization token tier mismatch.');
+        }
+        if ((int) ($state['expires_at'] ?? 0) < time()) {
+            throw new UpdaterException('Update finalization token has expired.');
+        }
+
+        return $state;
+    }
+
+    /** @param array<string, mixed> $state */
+    private function restoreBackups(RollbackService $rb, UpdateStatePersistenceService $svc, array $state): ?string
+    {
+        try {
+            $backupPath = (string) ($state['backup_path'] ?? '');
+            if ($backupPath !== '' && is_file($backupPath)) {
+                $rb->restoreFromBackup($backupPath);
+            }
+            $sqlPath = isset($state['sql_backup_path']) ? (string) $state['sql_backup_path'] : '';
+            if ($this->pdo !== null && $sqlPath !== '' && is_file($sqlPath)) {
+                (new DatabaseBackupService($this->pdo, dirname($sqlPath)))->restoreBackup($sqlPath);
+            }
+            $svc->purgeCache();
+
+            return null;
+        } catch (Exception|Error $rbEx) {
+            error_log('[TwoPhaseUpdateCoordinator] Rollback error: ' . $rbEx->getMessage());
+
+            return $rbEx->getMessage();
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $state
+     * @param list<array<string, mixed>> $log
+     */
+    private function recordRolledBackState(UpdateStatePersistenceService $svc, array $state, array $log): void
+    {
+        $row = $this->buildHistoryRow($state, 'rolled_back', (string) ($state['target_tier'] ?? 'panel'), 0, 0, $log);
+        $csum = isset($state['package_checksum']) ? (string) $state['package_checksum'] : null;
+        $ver = (string) ($state['to_version'] ?? '0.0.1');
+        $svc->persistVersionState($ver, max(1, (int) ($state['epoch'] ?? 1)), $csum, null, $row);
+    }
+
+    /**
+     * @param array<string, mixed> $state
+     * @param list<array<string, mixed>> $log
+     * @return array<string, mixed>
+     */
+    private function buildHistoryRow(
+        array $state,
+        string $status,
+        string $profile,
+        int $schemaChanges,
+        int $durationMs,
+        array $log,
+    ): array {
+        return [
+            'version' => (string) ($state['to_version'] ?? '0.0.1'), 'from_version' => $state['from_version'] ?? null,
+            'epoch' => max(1, (int) ($state['epoch'] ?? 1)), 'operation_type' => 'manual_zip', 'status' => $status,
+            'profile' => $profile, 'package_filename' => $state['package_filename'] ?? null,
+            'package_size_bytes' => $state['package_size_bytes'] ?? null,
+            'package_checksum' => $state['package_checksum'] ?? null,
+            'signing_key_id' => $state['signing_key_id'] ?? null,
+            'files_updated' => (int) ($state['files_updated'] ?? 0),
+            'files_deleted' => (int) ($state['files_deleted'] ?? 0),
+            'schema_changes' => $schemaChanges, 'duration_ms' => $durationMs,
+            'backup_reference' => isset($state['backup_path']) ? basename((string) $state['backup_path']) : null,
+            'actor_id' => $state['actor_id'] ?? null,
+            'applied_by' => (string) ($state['applied_by'] ?? 'panel:updater'),
+            'execution_log' => $log,
+        ];
+    }
+
+    private function assertValidManifest(
+        UpdateManifestDto $manifest,
+        ?string $currentVersion,
+        int $currentEpoch,
+        string $activeTier,
+    ): void {
+        $validator = new ManifestValidator(keyRing: $this->keyRing, requireSignature: $this->requireSignature);
+        $errors = $validator->validate($manifest, $currentVersion, $currentEpoch, $activeTier);
+        if ($errors !== []) {
+            throw new UpdaterException('Manifest validation failed: ' . implode('; ', $errors));
+        }
+    }
+
+    private function resolveFinalizeStateFile(string $token): string
+    {
+        return $this->projectRoot . '/storage/updates/' . self::FINALIZE_FILE_PREFIX . $token . self::JSON_EXT;
+    }
+}

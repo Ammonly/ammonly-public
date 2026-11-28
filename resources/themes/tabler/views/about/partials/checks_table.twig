@@ -1,0 +1,77 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/about/partials/checks_table.twig
+  @description Sub-template rendering a clean responsive table for a list of diagnostic checks.
+  @var array items List of requirement check results.
+#}
+<div class="table-responsive">
+    <table class="table table-vcenter table-hover card-table mb-0"
+           aria-label="{{ 'Diagnostic tests and system requirements table'|trans }}">
+        <thead class="bg-body-tertiary">
+            <tr class="text-secondary small text-uppercase">
+                <th scope="col" class="py-2 px-3">
+                    {{ 'Parameter & Description'|trans|default('Parameter & Description') }}
+                </th>
+                <th scope="col" class="py-2 px-3 text-nowrap">
+                    {{ 'Required / Recommended'|trans|default('Required / Recommended') }}
+                </th>
+                <th scope="col" class="py-2 px-3 text-nowrap">{{ 'Current value'|trans }}</th>
+                <th scope="col" class="py-2 px-3 text-center text-nowrap">{{ 'Status'|trans|default('Status') }}</th>
+                <th scope="col" class="py-2 px-3">{{ 'Recommendation / Hint'|trans }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for check in items %}
+                <tr>
+                    <td class="py-2 px-3">
+                        <div class="fw-semibold text-body">
+                            {{ check.label|default(check.key) }}
+                        </div>
+                        {% if check.key is defined and check.key != check.label %}
+                            <div class="text-secondary small font-monospace">
+                                {{ check.key }}
+                            </div>
+                        {% endif %}
+                    </td>
+                    <td class="py-2 px-3 font-monospace small text-nowrap text-secondary">
+                        {{ check.recommended_value|default('—') }}
+                    </td>
+                    <td class="py-2 px-3 font-monospace small text-nowrap">
+                        <span class="fw-medium text-body">
+                            {{ check.actual_value|default('—') }}
+                        </span>
+                    </td>
+                    <td class="py-2 px-3 text-center text-nowrap">
+                        {% if check.status == 'pass' %}
+                            <span class="badge bg-success-subtle text-success-emphasis py-1 px-2 font-tabular">
+                                <i class="bi bi-check-circle-fill me-1" aria-hidden="true"></i>
+                                {{ 'Compliant'|trans|default('Compliant') }}
+                            </span>
+                        {% elseif check.status == 'warning' %}
+                            <span class="badge bg-warning-subtle text-warning-emphasis py-1 px-2 font-tabular">
+                                <i class="bi bi-exclamation-triangle-fill me-1" aria-hidden="true"></i>
+                                {{ 'Warning'|trans }}
+                            </span>
+                        {% else %}
+                            <span class="badge bg-danger-subtle text-danger-emphasis py-1 px-2 font-tabular">
+                                <i class="bi bi-x-octagon-fill me-1" aria-hidden="true"></i>
+                                {{ 'Non-compliant'|trans|default('Non-compliant') }}
+                            </span>
+                        {% endif %}
+                    </td>
+                    <td class="py-2 px-3 small text-secondary">
+                        {{ check.description|default('—') }}
+                    </td>
+                </tr>
+            {% else %}
+                <tr>
+                    <td colspan="5" class="text-center py-4 text-secondary">
+                        <i class="bi bi-info-circle fs-3 d-block mb-1" aria-hidden="true"></i>
+                        {{ 'No tests in this section.'|trans }}
+                    </td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>

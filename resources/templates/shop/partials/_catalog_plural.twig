@@ -1,0 +1,17 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/_catalog_plural.twig
+  @description Localized pluralization macro for product, service, and search result counts (PL/EN/DE).
+#}
+{% macro plural_count(count, kind = 'products') %}
+    {%- set n = count|default(0) + 0 -%}
+    {%- set abs_n = n < 0 ? (n * -1) : n -%}
+    {%- set mod10 = abs_n % 10 -%}
+    {%- set mod100 = abs_n % 100 -%}
+    {%- set suffix = abs_n == 1
+        ? 'one'
+        : ((mod10 >= 2 and mod10 <= 4 and not (mod100 >= 12 and mod100 <= 14)) ? 'few' : 'many') -%}
+    {%- set safe_kind = kind in ['products', 'services', 'results'] ? kind : 'products' -%}
+    {%- set key = 'catalog_' ~ safe_kind ~ '_count_' ~ suffix -%}
+    {{- key|trans('shop', {'count': n}) -}}
+{% endmacro %}

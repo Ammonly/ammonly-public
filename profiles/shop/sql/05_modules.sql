@@ -1,0 +1,137 @@
+-- For full copyright and license information, please see the LICENSE.md file.
+
+-- ============================================================================
+-- Profile Shop: Modules Configuration
+-- ============================================================================
+
+INSERT INTO `s_core_module_records`
+(`id`, `type`, `name`, `label`, `route_url`, `api_endpoint`, `icon_class`,
+ `version`, `is_active`, `has_list`, `has_grid`, `default_view`, `tier_id`, `tier`,
+ `description`, `table_name`, `table_alias`, `primary_key`,
+ `allowed_hosts`, `created_by`, `owner`)
+VALUES
+(120, 'crud', 'shop_products', 'Store Products', '/shop/products',
+ '/htmx/engine/shop_products/list', 'bi bi-box-seam', '1.0.0', 1, 1, 1, 'list', 4, 'shop',
+ 'Catalog of products available for online sale', 's_mod_products_records',
+ 'sprod', 'id', '[]', 1, 1),
+(121, 'crud', 'shop_services', 'Store Services', '/shop/services',
+ '/htmx/engine/shop_services/list', 'bi bi-tools', '1.0.0', 1, 1, 1, 'list', 4, 'shop',
+ 'Catalog of services available for online sale', 's_mod_services_records',
+ 'sserv', 'id', '[]', 1, 1),
+(122, 'crud', 'shop_categories', 'Categories', '/shop/categories',
+ '/htmx/engine/shop_categories/list', 'bi bi-diagram-3', '1.0.0', 1, 1, 1, 'list', 4, 'shop',
+ 'Store taxonomy and category structure', 's_mod_categories_records',
+ 'scat', 'id', '[]', 1, 1),
+(123, 'crud', 'shop_orders', 'Orders', '/shop/orders',
+ '/htmx/engine/shop_orders/list', 'bi bi-bag-check', '1.0.0', 1, 1, 1, 'list', 4, 'shop',
+ 'Store order log and fulfillment management', 's_mod_orders_records',
+ 'sord', 'id', '[]', 1, 1),
+(124, 'crud', 'shop_cart', 'Cart', '/shop/cart',
+ '/htmx/engine/shop_cart/list', 'bi bi-cart3', '1.0.0', 1, 1, 1, 'list', 4, 'shop',
+ 'Active guest and customer shopping cart sessions', 's_mod_cart_records',
+ 'scrt', 'id', '[]', 1, 1),
+(125, 'crud', 'users', 'Users', '/users',
+ '/htmx/engine/users/list', 'bi bi-people', '1.0.0', 1, 1, 1, 'list', 4, 'shop',
+ 'Registered B2B and B2C customers in the online store', 's_mod_users_records',
+ 'susr', 'id', '[1,4]', 1, 1),
+(126, 'crud', 'shop_companies', 'Companies (B2B)', '/shop/companies',
+ '/htmx/engine/shop_companies/list', 'bi bi-building', '1.0.0', 1, 1, 1, 'list', 4, 'shop',
+ 'B2B purchasing companies synchronized with CRM', 's_mod_companies_records',
+ 'scmp', 'id', '[]', 1, 1),
+(127, 'crud', 'shop_contacts', 'Contacts (B2C)', '/shop/contacts',
+ '/htmx/engine/shop_contacts/list', 'bi bi-person-vcard', '1.0.0', 1, 1, 1, 'list', 4, 'shop',
+ 'B2C private customers synchronized with CRM', 's_mod_contacts_records',
+ 'scnt', 'id', '[]', 1, 1),
+(129, 'crud', 'shop_inquiries', 'Product Inquiries', '/shop/account/inquiries',
+ '/htmx/engine/shop_inquiries/list', 'bi bi-chat-square-text', '1.1.0', 1, 0, 0, 'list', 4, 'shop',
+ 'Storefront customer product inquiries and conversations', 's_mod_product_chats_records',
+ 'sinq', 'id', '[]', 1, 1),
+(130, 'dynamic', 'shop_newsletter', 'Storefront Newsletter', '/shop/newsletter/unsubscribe',
+ '/api/v1/shop/newsletter/subscribe', 'bi bi-envelope-paper', '1.0.0', 1, 0, 0, 'list', 4, 'shop',
+ 'Independent storefront newsletter plugin, DOI tokens, and GDPR consent logs',
+ 's_mod_newsletter_subscriptions', 'snwl', 'id', '[]', 1, 1),
+(131, 'dynamic', 'shop_reviews', 'Reviews', '/shop/reviews',
+ '/api/v1/shop/reviews', 'bi bi-star', '1.0.0', 1, 0, 0, 'list', 4, 'shop',
+ 'Storefront customer reviews and ratings management', 's_mod_reviews_records',
+ 'rev', 'id', '[]', 1, 1),
+(132, 'dynamic', 'dashboard', 'Dashboard', '/dashboard',
+ '/htmx/engine/dashboard/list', 'bi bi-speedometer2', '1.0.0', 1, 0, 1, 'grid', 4, 'shop',
+ 'Shop storefront operations and analytics dashboard', NULL, NULL, 'id', '[1,4]', 1, 1),
+(133, 'dynamic', 'shop_coupons', 'Coupons', '/shop/coupons',
+ '/api/v1/shop/cart/coupon', 'bi bi-ticket-perforated', '1.0.0', 1, 0, 0, 'list', 4, 'shop',
+ 'Storefront discount coupons and voucher code management', 's_mod_coupons_records',
+ 'cpn', 'id', '[]', 1, 1),
+(134, 'dynamic', 'shop_checkout', 'Shop Checkout', '/checkout',
+ '/api/v1/shop/checkout', 'bi bi-credit-card', '1.0.0', 1, 0, 0, 'list', 4, 'shop',
+ 'Storefront checkout, B2B/B2C order placement and confirmations', 's_mod_orders_records',
+ 'ord', 'id', '[]', 1, 1),
+(135, 'crud', 'shop_shipping_methods', 'Shipping Methods', '/settings/shipping-methods',
+ '/htmx/engine/shop_shipping_methods/list', 'bi bi-truck', '1.0.0', 1, 1, 1, 'list', 4, 'shop',
+ 'Storefront shipping methods, carrier rates, parcel lockers, and country rules',
+ 's_mod_shipping_methods_records', 'sshp', 'id', '[1,4]', 1, 1),
+(136, 'crud', 'shop_payment_methods', 'Payment Methods', '/settings/payment-methods',
+ '/htmx/engine/shop_payment_methods/list', 'bi bi-credit-card-2-front', '1.0.0', 1, 1, 1, 'list', 4, 'shop',
+ 'Storefront payment methods, gateways, fees, B2B credit rules, and IBAN accounts',
+ 's_mod_payment_methods_records', 'spay', 'id', '[1,4]', 1, 1),
+(137, 'dynamic', 'shop_returns', 'Consumer Returns', '/shop/account/returns',
+ '/api/v1/shop/returns', 'bi bi-arrow-return-left', '1.0.0', 1, 0, 0, 'list', 4, 'shop',
+ 'Storefront 14-day consumer contract withdrawals and return statements',
+ 's_mod_returns_records', 'sret', 'id', '[]', 1, 1),
+(138, 'dynamic', 'shop_complaints', 'RMA Complaints', '/shop/account/complaints',
+ '/api/v1/shop/complaints', 'bi bi-wrench-adjustable', '1.0.0', 1, 0, 0, 'list', 4, 'shop',
+ 'Storefront RMA product defect and warranty complaints',
+ 's_mod_complaints_records', 'srma', 'id', '[]', 1, 1),
+(139, 'dynamic', 'shop_quotes', 'B2B RFQ Quotes', '/shop/account/quotes',
+ '/api/v1/shop/b2b/rfq', 'bi bi-file-earmark-spreadsheet', '1.0.0', 1, 0, 0, 'list', 4, 'shop',
+ 'Storefront B2B Request-for-Quote commercial offers',
+ 's_mod_quotes_records', 'srfq', 'id', '[]', 1, 1),
+(140, 'dynamic', 'shop_digital_deliveries', 'Digital Deliveries', '/shop/account/downloads',
+ '/api/v1/shop/digitals', 'bi bi-cloud-arrow-down', '1.0.0', 1, 0, 0, 'list', 4, 'shop',
+ 'Storefront digital software licenses and downloadable entitlements',
+ 's_mod_digital_deliveries_records', 'sdig', 'id', '[]', 1, 1),
+(141, 'crud', 'shop_invoices', 'Invoices', '/shop/account/invoices',
+ '/htmx/engine/shop_invoices/list', 'bi bi-receipt-cutoff', '1.0.0', 0, 1, 1, 'list', 4, 'shop',
+ 'Storefront customer account invoices and visualizations (disabled by default)',
+ 's_mod_invoices_records', 'sinv', 'id', '[]', 1, 1),
+(142, 'crud', 'shop_tickets', 'Support Tickets', '/shop/account/tickets',
+ '/api/v1/shop/account/tickets', 'bi bi-life-preserver', '1.0.0', 1, 0, 0, 'list', 4, 'shop',
+ 'Unified storefront customer support tickets, returns, and RMA claims synchronized with CRM',
+ 's_mod_tickets_records', 'stck', 'id', '[]', 1, 1)
+ON DUPLICATE KEY UPDATE
+  `type` = VALUES(`type`),
+  `name` = VALUES(`name`),
+  `label` = VALUES(`label`),
+  `route_url` = VALUES(`route_url`),
+  `api_endpoint` = VALUES(`api_endpoint`),
+  `icon_class` = VALUES(`icon_class`),
+  `has_list` = VALUES(`has_list`),
+  `has_grid` = VALUES(`has_grid`),
+  `table_name` = VALUES(`table_name`),
+  `tier_id` = VALUES(`tier_id`),
+  `tier` = VALUES(`tier`);
+
+UPDATE `s_core_module_records`
+SET `has_list` = 0, `has_grid` = 0
+WHERE `id` IN (129, 142) OR `name` IN ('shop_inquiries', 'shop_tickets');
+
+UPDATE `s_core_module_records`
+SET `has_cards` = 1,
+    `cards_config_json` = CONCAT(
+        '{"avatar_field":"avatar_url","title_fields":["first_name","last_name"],',
+        '"subtitle_field":"job_title","badge_field":"status",',
+        '"body_fields":["email","phone","username","timezone"],',
+        '"density":"standard","show_labels":false,"hide_empty":true,"show_quick_actions":true}'
+    )
+WHERE `name` = 'users';
+
+UPDATE `s_core_module_records`
+SET `has_cards` = 1,
+    `cards_config_json` = CONCAT(
+        '{"avatar_field":null,"title_fields":["first_name","last_name"],',
+        '"subtitle_field":"job_title","badge_field":"status",',
+        '"body_fields":["email","phone","address_city"],',
+        '"density":"standard","show_labels":false,"hide_empty":true,"show_quick_actions":true}'
+    )
+WHERE `name` = 'shop_contacts';
+
+

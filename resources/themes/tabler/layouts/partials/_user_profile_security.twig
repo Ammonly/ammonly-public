@@ -1,0 +1,136 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/layouts/partials/_user_profile_security.twig
+  @description Security, 2FA/MFA, password, and account details cards for user profile drawer.
+  @var array profiles Current user profile details.
+#}
+{# Account Security & Authentication (2FA / MFA & Password) #}
+<div class="card border shadow-sm rounded-3 flex-shrink-0">
+    <div class="card-header border-bottom py-2 px-3">
+        <h4 class="card-title text-body mb-0">
+            <i class="bi bi-shield-lock-fill me-2 text-warning" aria-hidden="true"></i>
+            <span>{{ 'Security & Sign-in'|trans }}</span>
+        </h4>
+    </div>
+    <div class="card-body p-3 d-flex flex-column gap-3">
+        {# 2FA / MFA Row #}
+        <div class="d-flex align-items-center justify-content-between">
+            <div class="d-flex align-items-center gap-2">
+                {% if profiles.is_mfa_enabled|default(0) == 1 %}
+                    <span class="avatar avatar-xs bg-success-subtle text-success-emphasis rounded">
+                        <i class="bi bi-shield-check" aria-hidden="true"></i>
+                    </span>
+                {% else %}
+                    <span class="avatar avatar-xs bg-warning-subtle text-warning-emphasis rounded">
+                        <i class="bi bi-shield-exclamation" aria-hidden="true"></i>
+                    </span>
+                {% endif %}
+                <div>
+                    <small class="text-secondary d-block">{{ 'Two-factor authentication (2FA / MFA)'|trans }}</small>
+                    <span class="text-body fw-semibold d-flex align-items-center gap-2">
+                        {% if profiles.is_mfa_enabled|default(0) == 1 %}
+                            <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">
+                                <i class="bi bi-check-circle me-1" aria-hidden="true"></i>{{ 'Active'|trans }}
+                            </span>
+                        {% else %}
+                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
+                                {{ 'Inactive'|trans }}
+                            </span>
+                        {% endif %}
+                    </span>
+                </div>
+            </div>
+            {% if profiles.is_mfa_enabled|default(0) == 1 %}
+                <button type="button"
+                        class="btn btn-icon btn-sm btn-ghost-primary rounded-circle"
+                        data-bs-toggle="modal"
+                        data-bs-target="#modal-mfa-management"
+                        id="btn-open-mfa-management-modal"
+                        title="{{ 'Manage 2FA / MFA'|trans }}"
+                        aria-label="{{ 'Manage 2FA / MFA'|trans }}">
+                    <i class="bi bi-shield-check fs-4" aria-hidden="true"></i>
+                </button>
+            {% else %}
+                <button type="button"
+                        class="btn btn-icon btn-sm btn-ghost-primary rounded-circle"
+                        data-bs-toggle="modal"
+                        data-bs-target="#modal-mfa-management"
+                        id="btn-open-mfa-management-modal"
+                        title="{{ 'Configure 2FA / MFA'|trans }}"
+                        aria-label="{{ 'Configure 2FA / MFA'|trans }}">
+                    <i class="bi bi-shield-plus fs-4" aria-hidden="true"></i>
+                </button>
+            {% endif %}
+        </div>
+
+        {# Password Row #}
+        <div class="pt-2 border-top">
+            <div class="d-flex align-items-center justify-content-between">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="avatar avatar-xs bg-azure-subtle text-azure rounded">
+                        <i class="bi bi-key-fill" aria-hidden="true"></i>
+                    </span>
+                    <div>
+                        <small class="text-secondary d-block">{{ 'Sign-in password'|trans }}</small>
+                        <span class="text-body fw-semibold">••••••••</span>
+                    </div>
+                </div>
+                <button type="button"
+                        class="btn btn-icon btn-sm btn-ghost-primary rounded-circle"
+                        data-bs-toggle="modal"
+                        data-bs-target="#modal-change-password"
+                        id="btn-open-change-password-modal"
+                        title="{{ 'Change Password'|trans }}"
+                        aria-label="{{ 'Change Password'|trans }}">
+                    <i class="bi bi-pencil fs-4" aria-hidden="true"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# Contact & System Details #}
+<div class="card border shadow-sm rounded-3 flex-shrink-0">
+    <div class="card-header border-bottom py-2 px-3">
+        <h4 class="card-title text-body mb-0">
+            <i class="bi bi-person-lines-fill me-2 text-info" aria-hidden="true"></i>{{ 'Account details'|trans }}
+        </h4>
+    </div>
+    <div class="card-body p-3 d-flex flex-column gap-3">
+        <div>
+            <small class="text-secondary d-block">{{ 'Email address'|trans }}</small>
+            <div class="d-flex align-items-center justify-content-between">
+                <span class="text-body fw-semibold text-truncate me-2" id="user-profiles-email">
+                    {{ profiles.email|default(current_user_email()) }}
+                </span>
+                <button type="button"
+                        class="btn btn-sm btn-icon btn-ghost-secondary text-secondary-emphasis"
+                        data-copy-target="#user-profiles-email"
+                        title="{{ 'Copy email address'|trans }}"
+                        aria-label="{{ 'Copy email address'|trans }}">
+                    <i class="bi bi-copy" aria-hidden="true"></i>
+                </button>
+            </div>
+        </div>
+        <div>
+            <small class="text-secondary d-block">{{ 'Phone number'|trans }}</small>
+            <span class="text-body fw-semibold">
+                {{ profiles.phone|default('No phone number'|trans) }}
+            </span>
+        </div>
+        <div>
+            <small class="text-secondary d-block">{{ 'Username / User ID'|trans }}</small>
+            <span class="text-body fw-semibold">
+                {{ profiles.username|default(current_user()['username']|default('user')) }}
+            </span>
+        </div>
+        <div>
+            <small class="text-secondary d-block">Strefa czasowa</small>
+            <span class="text-body fw-semibold d-flex align-items-center gap-1.5" id="user-profiles-timezone">
+                <i class="bi bi-clock-history text-primary" aria-hidden="true"></i>
+                <span>{{ profiles.timezone|default(current_user_timezone()) }}</span>
+            </span>
+        </div>
+    </div>
+</div>

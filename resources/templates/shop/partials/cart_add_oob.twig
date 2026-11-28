@@ -1,0 +1,36 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/cart_add_oob.twig
+  @description HTMX Out-Of-Band response updating cart badges and mini-cart drawer.
+               Single-surface feedback: opening the mini-cart drawer IS the feedback;
+               fallback toast metadata is consumed by `shop-cart-drawer.js` ONLY if the drawer is absent/disabled.
+#}
+{% set oob_base = shop_base|default('/shop') %}
+{% set t_act = toast_action|default('added') %}
+{% set t_msg = t_act == 'removed'
+    ? ('removed_from_cart_toast'|trans('shop')|default('Item removed from cart.'))
+    : (t_act == 'updated'
+        ? ('updated_cart_toast'|trans('shop')|default('Cart quantity updated.'))
+        : ('added_to_cart_toast'|trans('shop')|default('Added to cart!'))) %}
+{% set t_sub = cart_count ~ ' ' ~ ('pcs'|trans('shop')|default('pcs')) ~ ' '
+    ~ ('in_cart'|trans('shop')|default('in your cart')) %}
+
+<span class="badge bg-danger text-white rounded-pill tabular-nums cart-pulse{{ cart_count <= 0 ? ' d-none' : '' }}"
+      id="cart-counter-badge"
+      hx-swap-oob="true">{{ cart_count }}</span>
+
+<span class="badge bg-danger text-white rounded-pill tabular-nums cart-pulse{{ cart_count <= 0 ? ' d-none' : '' }}"
+      id="cart-counter-badge-mobile"
+      hx-swap-oob="true">{{ cart_count }}</span>
+
+{% include 'shop/partials/mini_cart_body.twig' with {'is_oob': true} %}
+
+<div id="shop-cart-toast-meta"
+     hx-swap-oob="true"
+     hidden
+     data-action="{{ t_act|e('html_attr') }}"
+     data-message="{{ t_msg|e('html_attr') }}"
+     data-subtitle="{{ t_sub|e('html_attr') }}"
+     data-cart-url="{{ (oob_base ~ '/cart')|e('html_attr') }}"
+     data-cart-label="{{ 'cart'|trans('shop')|default('Cart')|e('html_attr') }}"
+     data-close-label="{{ 'Close'|trans|default('Close')|e('html_attr') }}"></div>

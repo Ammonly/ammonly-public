@@ -1,0 +1,60 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/edit_card_footer.twig
+  @description Record Edit Card Footer with save, cancel and builder actions.
+  @var ModuleMetadata module       Active module metadata.
+  @var int            record_id    Record primary key.
+  @var string|null    return_url   Return redirect URL.
+#}
+{% set contextual_route = module is defined and module is not null ? module.routeUrl|default('') : '' %}
+{% set current_base = base_path|default('') %}
+{% if current_base and not (contextual_route starts with current_base) %}
+    {% set route_suffix = contextual_route starts with '/' ? contextual_route : ('/' ~ contextual_route) %}
+    {% set contextual_route = current_base ~ route_suffix %}
+{% endif %}
+{% set tier_query = (current_level is defined and current_level != '')
+    ? '?tier=' ~ (current_level|e('url')) : '' %}
+<div class="card-footer bg-body-tertiary py-2 px-3 border-top
+            d-flex justify-content-between align-items-center gap-1 flex-wrap">
+    <div class="d-flex align-items-center gap-1 engine-footer-modes-wrapper">
+        <button type="button"
+                class="btn btn-icon btn-sm btn-ghost-secondary btn-toggle-create-mode"
+                id="btn-toggle-edit-mode"
+                data-mode="tabs"
+                title="{{ 'more_options'|trans('action')|default('More options') }}"
+                aria-label="{{ 'more_options'|trans('action')|default('More options') }}">
+            <i class="bi bi-sliders2 fs-4" aria-hidden="true"></i>
+        </button>
+    </div>
+
+    <div class="d-flex align-items-center gap-1 ms-auto record-footer-crud-actions">
+        {% set builder_prefix = module.getBuilderUrlPrefix() %}
+        {% if builder_prefix is not empty %}
+            <a href="{{ current_base }}{{ builder_prefix }}{{ record_id }}{{ tier_query }}"
+               class="btn btn-icon btn-sm btn-ghost-primary"
+               id="btn-footer-edit-builder-{{ record_id }}"
+               title="{{ 'block_builder'|trans('app')|default('Block Builder') }}"
+               aria-label="{{ 'block_builder'|trans('app')|default('Block Builder') }}">
+                <i class="bi bi-grid-1x2 fs-4" aria-hidden="true"></i>
+            </a>
+        {% endif %}
+        <a href="{{ return_url|default(contextual_route ~ '/' ~ record_id ~ tier_query)|e('html_attr') }}"
+           class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1.5"
+           id="btn-cancel-edit-record"
+           title="{{ 'cancel'|trans('action')|default('Cancel') }}"
+           aria-label="{{ 'cancel'|trans('action')|default('Cancel') }}">
+            <i class="bi bi-x-lg fs-5" aria-hidden="true"></i>
+            <span>{{ 'cancel'|trans('action')|default('Cancel') }}</span>
+        </a>
+        <button type="submit"
+                class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1.5"
+                id="btn-save-record"
+                title="{{ 'save'|trans('action')|default('Save') }}"
+                aria-label="{{ 'save'|trans('action')|default('Save') }}">
+            <i class="bi bi-check-lg fs-5" aria-hidden="true"></i>
+            <span>{{ 'save'|trans('action')|default('Save') }}</span>
+        </button>
+    </div>
+</div>
+

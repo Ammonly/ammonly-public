@@ -1,0 +1,292 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\Shop\Customer\Application\Service;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Time\Domain\Contract\NtpTimeSyncServiceInterface;
+use App\Modules\Mail\Application\Service\SystemMailSenderServiceInterface;
+use App\Modules\Shop\Application\Service\StorefrontConfigService;
+use App\Modules\Shop\Customer\Domain\Model\ShopCustomer;
+use App\Modules\User\Infrastructure\Repository\SqlPasswordResetRepository;
+use App\Shared\Infrastructure\Security\TrustedDomainService;
+use DateInterval;
+use Exception;
+use Yiisoft\Translator\TranslatorInterface;
+
+/**
+ * Dispatches localized Storefront registration welcome emails and anti-enumeration
+ * existing-account recovery notices containing a 15-minute password reset link.
+ *
+ * @package App\Modules\Shop\Customer\Application\Service
+ */
+final readonly class ShopCustomerRegistrationMailerService
+{
+    public const string TEMPLATE_WELCOME = 'SHOP_WELCOME_REGISTRATION';
+    public const string TEMPLATE_EXISTING_ACCOUNT = 'SHOP_REGISTRATION_EXISTING_ACCOUNT';
+    public const int RESET_TOKEN_TTL_MINUTES = 15;
+
+    private string $translationsDir;
+
+    public function __construct(
+        private SystemMailSenderServiceInterface $mailSender,
+        private SqlPasswordResetRepository $tokenRepository,
+        private NtpTimeSyncServiceInterface $timeService,
+        private StorefrontConfigService $configService = new StorefrontConfigService(),
+        private TrustedDomainService $trustedDomainService = new TrustedDomainService(),
+        private ?TranslatorInterface $translator = null,
+        ?string $translationsDir = null
+    ) {
+        $this->translationsDir = $translationsDir ?? dirname(__DIR__, 6) . '/resources/translations';
+    }
+
+    public function sendWelcomeEmail(
+        ShopCustomer $customer,
+        string $locale = 'pl',
+        ?string $requestHost = null
+    ): bool {
+        $normLocale = $this->normalizeLocale($locale);
+        $baseUrl = $this->resolveSafeBaseUrl($requestHost);
+        $appName = $this->configService->appName();
+        $displayName = $this->resolveDisplayName($customer);
+
+        $vars = [
+            'app_name'            => $appName,
+            'email_subject'       => $this->tr('reg_email_welcome_subject', $normLocale, ['{shop}' => $appName]),
+            'email_heading'       => $this->tr('reg_email_welcome_heading', $normLocale, ['{shop}' => $appName]),
+            'email_greeting'      => $this->tr('newsletter_email_greeting', $normLocale, ['{name}' => $displayName]),
+            'email_intro'         => $this->tr('reg_email_welcome_intro', $normLocale),
+            'email_cta_label'     => $this->tr('reg_email_welcome_cta', $normLocale),
+            'account_url'         => $baseUrl . '/shop/account',
+            'email_security_note' => $this->tr(
+                'reg_email_welcome_security_note',
+                $normLocale,
+                ['{shop}' => $appName]
+            ),
+        ];
+
+        return $this->dispatchSafely($customer->email, $displayName, self::TEMPLATE_WELCOME, $vars, $normLocale);
+    }
+
+    public function sendExistingAccountRecoveryEmail(
+        ShopCustomer $existing,
+        string $ipAddress,
+        string $userAgent,
+        string $locale = 'pl',
+        ?string $requestHost = null
+    ): bool {
+        if (!$existing->isActive || $existing->id <= 0) {
+            return false;
+        }
+
+        $normLocale = $this->normalizeLocale($locale);
+        $baseUrl = $this->resolveSafeBaseUrl($requestHost);
+        $appName = $this->configService->appName();
+        $displayName = $this->resolveDisplayName($existing);
+
+        try {
+            $rawToken = bin2hex(random_bytes(32));
+            $expiresAt = $this->timeService
+                ->getAdjustedDateTime()
+                ->add(new DateInterval('PT' . self::RESET_TOKEN_TTL_MINUTES . 'M'));
+
+            $this->tokenRepository->insertResetToken(
+                userId: $existing->id,
+                tokenHash: hash('sha256', $rawToken),
+                expiresAt: $expiresAt,
+                ipAddress: $ipAddress,
+                userAgent: substr(strip_tags($userAgent), 0, 512),
+                userType: 'shop_customer',
+                actorTierId: AppTier::Shop->tierId()
+            );
+        } catch (Exception $e) {
+            error_log('[ShopCustomerRegistrationMailerService] Token persistence failed: ' . $e->getMessage());
+            return false;
+        }
+
+        $vars = [
+            'app_name'            => $appName,
+            'email_subject'       => $this->tr('reg_email_existing_subject', $normLocale, ['{shop}' => $appName]),
+            'email_heading'       => $this->tr('reg_email_existing_heading', $normLocale),
+            'email_greeting'      => $this->tr('newsletter_email_greeting', $normLocale, ['{name}' => $displayName]),
+            'email_intro'         => $this->tr('reg_email_existing_intro', $normLocale, ['{shop}' => $appName]),
+            'email_cta_label'     => $this->tr('reg_email_existing_cta', $normLocale),
+            'reset_url'           => $baseUrl . '/shop/reset-password?token=' . rawurlencode($rawToken),
+            'email_ttl_notice'    => $this->tr(
+                'reg_email_existing_ttl_notice',
+                $normLocale,
+                ['{minutes}' => (string) self::RESET_TOKEN_TTL_MINUTES]
+            ),
+            'email_ignore_notice' => $this->tr('reg_email_existing_ignore_notice', $normLocale),
+        ];
+
+        return $this->dispatchSafely(
+            $existing->email,
+            $displayName,
+            self::TEMPLATE_EXISTING_ACCOUNT,
+            $vars,
+            $normLocale
+        );
+    }
+
+    /**
+     * Sends a single-use account activation & password setup link to a newly provisioned guest inquirer.
+     */
+    public function sendGuestInquiryActivationEmail(
+        ShopCustomer $guest,
+        string $inquiryNumber,
+        string $ipAddress = '',
+        string $userAgent = '',
+        string $locale = 'pl',
+        ?string $requestHost = null,
+        int $ttlMinutes = 1440
+    ): bool {
+        if (!$guest->isActive || $guest->id <= 0) {
+            return false;
+        }
+
+        $normLocale = $this->normalizeLocale($locale);
+        $baseUrl = $this->resolveSafeBaseUrl($requestHost);
+        $appName = $this->configService->appName();
+        $displayName = $this->resolveDisplayName($guest);
+
+        try {
+            $rawToken = bin2hex(random_bytes(32));
+            $expiresAt = $this->timeService
+                ->getAdjustedDateTime()
+                ->add(new DateInterval('PT' . max(15, $ttlMinutes) . 'M'));
+
+            $this->tokenRepository->insertResetToken(
+                userId: $guest->id,
+                tokenHash: hash('sha256', $rawToken),
+                expiresAt: $expiresAt,
+                ipAddress: $ipAddress,
+                userAgent: substr(strip_tags($userAgent), 0, 512),
+                userType: 'shop_customer',
+                actorTierId: AppTier::Shop->tierId()
+            );
+        } catch (Exception $e) {
+            error_log('[ShopCustomerRegistrationMailerService] Guest token error: ' . $e->getMessage());
+            return false;
+        }
+
+        $vars = [
+            'app_name'            => $appName,
+            'email_subject'       => $this->tr(
+                'inquiry_guest_activation_subject',
+                $normLocale,
+                ['{shop}' => $appName, '{ref}' => $inquiryNumber]
+            ),
+            'email_heading'       => $this->tr(
+                'inquiry_guest_activation_heading',
+                $normLocale,
+                ['{ref}' => $inquiryNumber]
+            ),
+            'email_greeting'      => $this->tr('newsletter_email_greeting', $normLocale, ['{name}' => $displayName]),
+            'email_intro'         => $this->tr(
+                'inquiry_guest_activation_intro',
+                $normLocale,
+                ['{shop}' => $appName, '{ref}' => $inquiryNumber]
+            ),
+            'email_cta_label'     => $this->tr('inquiry_guest_activation_cta', $normLocale),
+            'reset_url'           => $baseUrl . '/shop/reset-password?token=' . rawurlencode($rawToken),
+            'email_ttl_notice'    => $this->tr(
+                'inquiry_guest_activation_ttl_notice',
+                $normLocale,
+                ['{hours}' => (string) max(1, intdiv($ttlMinutes, 60))]
+            ),
+            'email_ignore_notice' => $this->tr('reg_email_existing_ignore_notice', $normLocale),
+        ];
+
+        return $this->dispatchSafely(
+            $guest->email,
+            $displayName,
+            self::TEMPLATE_EXISTING_ACCOUNT,
+            $vars,
+            $normLocale
+        );
+    }
+
+    public function resolveSafeBaseUrl(?string $requestHost = null): string
+    {
+        if ($requestHost !== null && $requestHost !== '' && $this->trustedDomainService->isHostTrusted($requestHost)) {
+            $cleanHost = strtolower(trim(explode(':', $requestHost)[0]));
+            return 'https://' . $cleanHost;
+        }
+
+        $allowed = $this->trustedDomainService->getAllowedDomains();
+        $primaryHost = $allowed[0] ?? 'localhost';
+
+        return 'https://' . strtolower(trim($primaryHost));
+    }
+
+    /** @param array<string, mixed> $variables */
+    private function dispatchSafely(
+        string $email,
+        string $displayName,
+        string $templateCode,
+        array $variables,
+        string $locale
+    ): bool {
+        try {
+            return $this->mailSender->sendTemplateEmail(
+                recipientEmail: $email,
+                recipientName: $displayName,
+                templateCode: $templateCode,
+                variables: $variables,
+                locale: $locale
+            );
+        } catch (Exception $e) {
+            error_log('[ShopCustomerRegistrationMailerService] Mail dispatch failed: ' . $e->getMessage());
+            return false;
+        }
+    }
+
+    private function resolveDisplayName(ShopCustomer $customer): string
+    {
+        $first = trim((string) ($customer->firstName ?? ''));
+
+        return $first !== '' ? $first : $customer->email;
+    }
+
+    /** @param array<string, string> $replacements */
+    private function tr(string $key, string $locale, array $replacements = []): string
+    {
+        $translated = $this->translator?->translate($key, [], 'shop', $locale) ?? $key;
+        if ($translated === $key) {
+            $catalog = $this->loadShopCatalog($locale);
+            $translated = $catalog[$key] ?? $this->loadShopCatalog('en')[$key] ?? $key;
+        }
+
+        return $replacements !== [] ? strtr($translated, $replacements) : $translated;
+    }
+
+    /** @return array<string, string> */
+    private function loadShopCatalog(string $locale): array
+    {
+        $file = rtrim($this->translationsDir, '/\\') . '/' . $locale . '/shop_part6.php';
+        /** @var mixed $raw */
+        $raw = is_file($file) ? require $file : [];
+        $data = is_array($raw) ? $raw : [];
+        $out = [];
+        foreach ($data as $k => $v) {
+            if (is_string($k) && is_string($v)) {
+                $out[$k] = $v;
+            }
+        }
+
+        return $out;
+    }
+
+    private function normalizeLocale(string $locale): string
+    {
+        $clean = strtolower(substr(trim($locale), 0, 2));
+
+        return in_array($clean, ['pl', 'en'], true) ? $clean : 'pl';
+    }
+}

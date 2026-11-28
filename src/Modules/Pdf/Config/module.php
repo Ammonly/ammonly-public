@@ -1,0 +1,47 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+return [
+    'name' => 'pdf_templates',
+    'label' => 'PDF Templates',
+    'type' => 'crud',
+    'version' => '1.0.0',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->moduleTable('pdf_template'),
+    'table_alias' => 'ptpl',
+    'route_url' => '/pdf-templates',
+    'api_endpoint' => '/htmx/engine/pdf_templates/list',
+    'icon_class' => 'bi bi-file-earmark-pdf',
+    'description' => 'Modern PDF template designer and document generation engine',
+    'tier' => 'panel',
+    'is_panel_managed' => true,
+    'default_view' => 'tree',
+    'has_list' => true,
+    'has_grid' => false,
+    'has_tree' => true,
+    'allowed_profiles' => ['panel', 'helpdesk', 'crm', 'shop'],
+    'menu' => [
+        'parent' => 'settings',
+        'parent_label' => 'Settings',
+        'parent_icon' => 'bi bi-sliders',
+        'sort_order' => 50,
+        'label' => 'PDF Templates',
+        'icon' => 'bi bi-file-earmark-pdf',
+    ],
+    'dependencies' => array (
+    ),
+    'permissions' => array (
+      'access' => 'Access PDF templates',
+      'create' => 'Create PDF template',
+      'edit' => 'Edit PDF template',
+      'delete' => 'Delete PDF template',
+    ),
+    'settings' => array (
+    ),
+    'cron' => array (
+    ),
+];

@@ -1,0 +1,166 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/structure_hierarchy_board.twig
+  @description Interactive Apache ECharts vertical/horizontal organizational hierarchy tree board.
+  @var ModuleMetadata module Current module metadata.
+#}
+{% set hierarchy_i18n = {
+    'type': 'type'|trans('field')|default('Type'),
+    'city': 'city'|trans('field')|default('City'),
+    'users': 'Assigned users'|trans('app')|default('Assigned users'),
+    'group': 'Ammonly Group'|trans('app')|default('Ammonly Group'),
+    'open_hint': 'Double-click node to open details'|trans('app')|default('Double-click node to open details'),
+    'types': {
+        'headquarters': 'Headquarters'|trans('picklist')|default('Headquarters'),
+        'branch': 'Branch'|trans('picklist')|default('Branch'),
+        'affiliate': 'Affiliate'|trans('picklist')|default('Affiliate'),
+        'department': 'Department'|trans('picklist')|default('Department'),
+        'division': 'Division / Section'|trans('picklist')|default('Division / Section'),
+        'team': 'Team'|trans('picklist')|default('Team')
+    }
+} %}
+{% set resolved_admin_tier = app_profile|default('') == 'panel' ? admin_active_tier().value|default('') : '' %}
+<article id="view-tree-container-{{ module.name|e('html_attr') }}"
+         class="card shadow-sm border border-secondary-subtle engine-view-tree-card mb-3 {{
+             module.defaultView != 'tree' ? 'd-none' : '' }}"
+         data-module-name="{{ module.name|e('html_attr') }}"
+         data-active-tier="{{ resolved_admin_tier|e('html_attr') }}"
+         data-tree-api="/api/v1/structure/tree"
+         data-i18n="{{ hierarchy_i18n|json_encode(15)|e('html_attr') }}"
+         aria-label="{{ 'organizational_structure_hierarchy'|trans('app')
+             |default('Organizational Structure Hierarchy') }}">
+
+    {# 1. Header Toolbar: Orientation Switcher, Expand/Collapse, Zoom Reset & Legend #}
+    <header class="card-header bg-body-tertiary py-2 px-3 border-bottom d-flex align-items-center
+                   justify-content-between flex-wrap gap-2 engine-tree-toolbar">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <div class="d-flex align-items-center gap-1 me-1">
+                <i class="bi bi-diagram-3-fill text-primary" aria-hidden="true"></i>
+                <span class="fw-semibold small text-body">
+                    {{ 'Hierarchy'|trans('app')|default('Hierarchy') }}
+                </span>
+                <span id="structure-hierarchy-count-badge"
+                      class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle ms-1">
+                    0
+                </span>
+            </div>
+
+            <div class="vr mx-1 d-none d-md-block"></div>
+
+            {# Orientation Switcher: Vertical (TB - tree-vertical) vs Horizontal (LR) #}
+            <div class="btn-group btn-group-sm"
+                 role="group"
+                 aria-label="{{ 'tree_orientation'|trans('app')|default('Tree orientation') }}">
+                <button type="button"
+                        class="btn btn-outline-primary active"
+                        id="btn-structure-orient-tb"
+                        data-orient="TB"
+                        aria-label="{{ 'vertical_tree'|trans('app')|default('Vertical tree') }}"
+                        title="{{ 'vertical_tree'|trans('app')|default('Vertical tree (Top-to-Bottom)') }}">
+                    <i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>
+                    <span>{{ 'Vertical'|trans('app')|default('Vertical') }}</span>
+                </button>
+                <button type="button"
+                        class="btn btn-outline-primary"
+                        id="btn-structure-orient-lr"
+                        data-orient="LR"
+                        aria-label="{{ 'horizontal_tree'|trans('app')|default('Horizontal tree') }}"
+                        title="{{ 'horizontal_tree'|trans('app')|default('Horizontal tree (Left-to-Right)') }}">
+                    <i class="bi bi-diagram-2 me-1" aria-hidden="true"></i>
+                    <span>{{ 'Horizontal'|trans('app')|default('Horizontal') }}</span>
+                </button>
+            </div>
+
+            {# Legend Pills #}
+            <div class="d-none d-xl-flex align-items-center gap-2 ms-2 structure-hierarchy-legend"
+                 aria-label="{{ 'unit_type_legend'|trans('app')|default('Unit type legend') }}">
+                <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle">
+                    <span class="structure-legend-dot structure-legend-dot--hq me-1"></span>
+                    {{ 'Headquarters'|trans('picklist')|default('Headquarters') }}
+                </span>
+                <span class="badge bg-azure-subtle text-azure border border-azure-subtle">
+                    <span class="structure-legend-dot structure-legend-dot--branch me-1"></span>
+                    {{ 'Branch'|trans('picklist')|default('Branch') }}
+                </span>
+                <span class="badge bg-teal-subtle text-teal border border-teal-subtle">
+                    <span class="structure-legend-dot structure-legend-dot--affiliate me-1"></span>
+                    {{ 'Affiliate / Sub-branch'|trans('picklist')|default('Affiliate / Sub-branch') }}
+                </span>
+                <span class="badge bg-indigo-subtle text-indigo border border-indigo-subtle">
+                    <span class="structure-legend-dot structure-legend-dot--department me-1"></span>
+                    {{ 'Department'|trans('picklist')|default('Department') }}
+                </span>
+            </div>
+        </div>
+
+        {# Right Actions: Search, Expand All, Collapse, Reset Zoom, Refresh #}
+        <div class="d-flex align-items-center gap-1 flex-wrap">
+            <div class="input-group input-group-sm structure-hierarchy-search-group me-1">
+                <span class="input-group-text bg-body border-secondary-subtle text-secondary px-2">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                </span>
+                <input type="search"
+                       id="structure-hierarchy-search-input"
+                       class="form-control form-control-sm border-secondary-subtle"
+                       placeholder="{{ 'Search unit or city...'|trans('app')|default('Search unit or city...') }}"
+                       aria-label="{{ 'Search unit or city...'|trans('app')|default('Search unit or city...') }}">
+            </div>
+            <button type="button"
+                    id="btn-structure-expand-all"
+                    class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1 shadow-none"
+                    aria-label="{{ 'expand_all'|trans('app')|default('Expand all') }}"
+                    title="{{ 'expand_all'|trans('app')|default('Expand all levels') }}">
+                <i class="bi bi-arrows-angle-expand" aria-hidden="true"></i>
+                <span class="d-none d-sm-inline">{{ 'Expand'|trans('app')|default('Expand') }}</span>
+            </button>
+            <button type="button"
+                    id="btn-structure-collapse-branches"
+                    class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1 shadow-none"
+                    aria-label="{{ 'collapse_subbranches'|trans('app')|default('Collapse sub-branches') }}"
+                    title="{{ 'collapse_subbranches'|trans('app')|default('Collapse sub-branches') }}">
+                <i class="bi bi-arrows-angle-contract" aria-hidden="true"></i>
+                <span class="d-none d-sm-inline">{{ 'Collapse'|trans('app')|default('Collapse') }}</span>
+            </button>
+            <button type="button"
+                    id="btn-structure-zoom-reset"
+                    class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1 shadow-none"
+                    aria-label="{{ 'reset_view'|trans('app')|default('Reset zoom') }}"
+                    title="{{ 'reset_view'|trans('app')|default('Reset zoom and center') }}">
+                <i class="bi bi-aspect-ratio" aria-hidden="true"></i>
+            </button>
+            <button type="button"
+                    id="btn-structure-tree-refresh"
+                    class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1 shadow-none"
+                    aria-label="{{ 'refresh'|trans('app')|default('Refresh') }}"
+                    title="{{ 'refresh'|trans('app')|default('Refresh hierarchy') }}">
+                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+            </button>
+        </div>
+    </header>
+
+    {# 2. Main Interactive ECharts Tree Canvas #}
+    <div class="card-body p-0 position-relative structure-hierarchy-body">
+        <div id="structure-tree-loading"
+             class="structure-hierarchy-overlay d-flex flex-column align-items-center justify-content-center">
+            <div class="spinner-border text-primary mb-2" role="status" aria-hidden="true"></div>
+            <span class="small text-secondary">
+                {{ 'loading'|trans('app')|default('Loading...') }}
+            </span>
+        </div>
+
+        <div id="structure-tree-empty"
+             class="structure-hierarchy-overlay d-none flex-column align-items-center justify-content-center p-4">
+            <i class="bi bi-diagram-3 fs-1 text-secondary mb-2" aria-hidden="true"></i>
+            <p class="fw-semibold mb-1">
+                {{ 'No records found'|trans('app')|default('No records found') }}
+            </p>
+        </div>
+
+        <div id="structure-echarts-canvas"
+             class="structure-hierarchy-canvas"
+             role="img"
+             aria-label="{{ 'organizational_structure_hierarchy'|trans('app')
+                 |default('Organizational Structure Hierarchy') }}"></div>
+    </div>
+</article>

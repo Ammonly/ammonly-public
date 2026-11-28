@@ -1,0 +1,16 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/chromes/sidebar_panel.twig
+  @description Lightweight panel chrome for Tabler `sidebar-right` and secondary sidebar regions.
+#}
+{% set tag = module_tag|default('section') %}
+{% set h_tag = heading_tag|default('h3') %}
+<{{ tag }} class="ammonly-chrome-sidebar-panel mb-3 {{ css_classes|default('')|e('html_attr') }}">
+    {% if show_title|default(false) and title|default('') != '' %}
+    <{{ h_tag }} class="ammonly-chrome-sidebar-panel__title {{ header_class|default('')|e('html_attr') }}">
+        {{ title }}
+    </{{ h_tag }}>
+    {% endif %}
+    <div class="ammonly-chrome-sidebar-panel__body">{{ content }}</div>
+</{{ tag }}>

@@ -1,0 +1,265 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/ticket_linked_email_modals.twig
+  @description Email preview and RFC 822 MIME raw source modals for ticket linked emails.
+  @var array emails_list List of linked email records.
+#}
+{% for email in emails_list %}
+    <div class="modal fade"
+         id="modal-email-preview-{{ email.id }}"
+         tabindex="-1"
+         aria-labelledby="modal-email-preview-title-{{ email.id }}"
+         aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content shadow-lg border border-secondary-subtle">
+                <div class="modal-header bg-body-tertiary border-bottom py-3 px-4">
+                    <div class="d-flex align-items-center justify-content-between w-100 me-2">
+                        <div class="d-flex align-items-center gap-3">
+                            <span class="avatar avatar-md rounded-circle
+                                         bg-primary-subtle text-primary-emphasis fw-bold">
+                                {{ email.from_name
+                                    ? email.from_name|slice(0, 2)|upper
+                                    : (email.from_email ? email.from_email|slice(0, 2)|upper : 'EM') }}
+                            </span>
+                            <div>
+                                <h4 class="modal-title m-0 fs-3 fw-bold text-body"
+                                    id="modal-email-preview-title-{{ email.id }}">
+                                    {{ email.subject|default('(No subject)'|trans)|e('html') }}
+                                </h4>
+                                <div class="text-secondary small mt-0.5">
+                                    {{ 'From:'|trans }} <strong>{{
+                                        email.from_name|default(email.from_email)|e('html')
+                                    }}</strong>
+                                    &lt;{{ email.from_email|e('html') }}&gt;
+                                </div>
+                            </div>
+                        </div>
+                        {% if email.direction == 'inbound' %}
+                            <span class="badge bg-success-lt border border-success-subtle py-1.5 px-2.5">
+                                <i class="bi bi-arrow-down-left me-1" aria-hidden="true"></i>
+                                {{ 'Incoming message'|trans }}
+                            </span>
+                        {% else %}
+                            <span class="badge bg-primary-lt border border-primary-subtle py-1.5 px-2.5">
+                                <i class="bi bi-arrow-up-right me-1" aria-hidden="true"></i>
+                                {{ 'Outgoing message'|trans }}
+                            </span>
+                        {% endif %}
+                        <button type="button"
+                                class="btn btn-sm btn-outline-secondary d-inline-flex
+                                       align-items-center gap-1 ms-1 shadow-sm"
+                                data-bs-toggle="modal"
+                                data-bs-target="#modal-email-raw-source-{{ email.id }}"
+                                title="{{ 'Show original message (RFC 822 / source code)'|trans }}"
+                                aria-label="{{ 'Show original message'|trans }}">
+                            <i class="bi bi-file-earmark-code fs-5 text-primary" aria-hidden="true"></i>
+                            <span class="d-none d-sm-inline">{{ 'Original'|trans }}</span>
+                        </button>
+                    </div>
+                    <button type="button"
+                            class="btn-close"
+                            data-bs-dismiss="modal"
+                            aria-label="{{ 'Close'|trans }}"></button>
+                </div>
+
+                <div class="modal-body p-4 bg-body">
+                    <div class="p-3 mb-3 rounded border border-secondary-subtle bg-body-tertiary small">
+                        <div class="row g-2">
+                            <div class="col-12 col-sm-6">
+                                <span class="text-secondary">{{ 'To:'|trans }}</span>
+                                <span class="text-body fw-medium ms-1">{{ email.to_email|e('html') }}</span>
+                            </div>
+                            <div class="col-12 col-sm-6 text-sm-end">
+                                <span class="text-secondary">{{ 'Received at:'|trans }}</span>
+                                <span class="text-body fw-medium ms-1">{{ email.received_at }}</span>
+                            </div>
+                            {% if email.reply_to %}
+                                <div class="col-12">
+                                    <span class="text-secondary">{{ 'Reply-To:'|trans }}</span>
+                                    <span class="text-body ms-1">{{ email.reply_to|e('html') }}</span>
+                                </div>
+                            {% endif %}
+                            {% if email.message_id %}
+                                <div class="col-12">
+                                    <span class="text-secondary">Message-ID:</span>
+                                    <code class="text-body-secondary ms-1 small">{{ email.message_id|e('html') }}</code>
+                                </div>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <div class="rounded border border-secondary-subtle bg-body overflow-hidden">
+                        {% if email.body_html %}
+                            {% set email_csp = "default-src 'none'; style-src 'unsafe-inline'; img-src data: cid:;" %}
+                            {% set email_srcdoc = '<!DOCTYPE html><html><head><meta charset="utf-8">'
+                                ~ '<meta http-equiv="Content-Security-Policy" content="' ~ email_csp ~ '">'
+                                ~ '<meta name="referrer" content="no-referrer">'
+                                ~ '<base target="_blank" rel="noopener noreferrer"></head><body>'
+                                ~ email.body_html ~ '</body></html>' %}
+                            <iframe class="w-100 border-0 email-body-modal-iframe engine-min-h-360 d-block"
+                                    sandbox="allow-popups"
+                                    referrerpolicy="no-referrer"
+                                    srcdoc="{{ email_srcdoc|e('html_attr') }}"
+                                    title="{{ 'Email Body Content'|trans }}">
+                            </iframe>
+                        {% else %}
+                            <div class="p-3">
+                                <pre class="m-0 text-wrap font-monospace">{{
+                                    email.body_text|default('No content'|trans)|e('html')
+                                }}</pre>
+                            </div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="modal-footer bg-body-tertiary border-top py-2.5 px-3
+                            d-flex justify-content-between align-items-center">
+                    <div class="d-flex align-items-center gap-2">
+                        <a href="{{ base_path|default('') }}/emails/{{ email.id }}"
+                           class="btn btn-sm btn-outline-secondary"
+                           id="btn-modal-open-emails-{{ email.id }}">
+                            <i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>
+                            {{ 'Open in Emails module'|trans }}
+                        </a>
+                        <button type="button"
+                                class="btn btn-sm btn-outline-primary d-inline-flex
+                                       align-items-center gap-1"
+                                data-bs-toggle="modal"
+                                data-bs-target="#modal-email-raw-source-{{ email.id }}"
+                                title="{{ 'Show original message (RFC 822 / source code)'|trans }}">
+                            <i class="bi bi-file-earmark-code fs-5" aria-hidden="true"></i>
+                            <span>{{ 'Original source'|trans }}</span>
+                        </button>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-primary" data-bs-dismiss="modal">
+                        {{ 'Close'|trans }}
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {# Centered Modal Dialog for Original Email Source #}
+    <div class="modal fade"
+         id="modal-email-raw-source-{{ email.id }}"
+         tabindex="-1"
+         aria-labelledby="modal-email-raw-source-title-{{ email.id }}"
+         aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content shadow-lg border border-secondary-subtle">
+                <div class="modal-header py-3 px-4 bg-body-tertiary border-bottom d-flex
+                            align-items-center justify-content-between">
+                    <div class="d-flex align-items-center gap-2.5">
+                        <i class="bi bi-file-earmark-code fs-2 text-primary" aria-hidden="true"></i>
+                        <div>
+                            <h4 class="modal-title fs-4 fw-bold mb-0 text-body"
+                                id="modal-email-raw-source-title-{{ email.id }}">
+                                {{ 'Original message source'|trans }} #{{ email.id }}
+                            </h4>
+                            <div class="text-secondary small mt-0.5">
+                                {{ 'Subject:'|trans }}
+                                <strong>{{ email.subject|default('(No subject)'|trans)|e('html') }}</strong>
+                            </div>
+                        </div>
+                    </div>
+                    <button type="button"
+                            class="btn-close"
+                            data-bs-dismiss="modal"
+                            aria-label="{{ 'Close'|trans }}"></button>
+                </div>
+                <div class="modal-body p-4 bg-body">
+                    <ul class="nav nav-tabs mb-3" role="tablist">
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link active fw-semibold d-inline-flex align-items-center gap-1"
+                                    data-bs-toggle="tab"
+                                    data-bs-target="#pane-linked-html-{{ email.id }}"
+                                    type="button"
+                                    role="tab">
+                                <i class="bi bi-code-slash text-primary" aria-hidden="true"></i>
+                                <span>{{ 'HTML Source Code'|trans }}</span>
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link fw-semibold d-inline-flex align-items-center gap-1"
+                                    data-bs-toggle="tab"
+                                    data-bs-target="#pane-linked-mime-{{ email.id }}"
+                                    type="button"
+                                    role="tab">
+                                <i class="bi bi-envelope-paper text-info" aria-hidden="true"></i>
+                                <span>{{ 'Headers and MIME (RFC 822)'|trans }}</span>
+                            </button>
+                        </li>
+                    </ul>
+                    <div class="tab-content">
+                        <div class="tab-pane fade show active"
+                             id="pane-linked-html-{{ email.id }}"
+                             role="tabpanel">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="text-secondary small">
+                                    {{ 'Complete message HTML source:'|trans }}
+                                </span>
+                                <button type="button"
+                                        class="btn btn-sm btn-ghost-secondary btn-copy-raw-text"
+                                        data-clipboard-target="#code-linked-html-{{ email.id }}">
+                                    <i class="bi bi-clipboard me-1" aria-hidden="true"></i>
+                                    <span>{{ 'Copy to clipboard'|trans }}</span>
+                                </button>
+                            </div>
+                            <pre class="p-3 bg-body-tertiary border rounded font-monospace small mb-0
+                                        overflow-auto ticket-email-code-preview"
+                            ><code id="code-linked-html-{{ email.id }}">{{
+                                (email.body_html|default(email.body_text|default('')))|e('html')
+                            }}</code></pre>
+                        </div>
+                        <div class="tab-pane fade" id="pane-linked-mime-{{ email.id }}" role="tabpanel">
+                            {% set linkedFrom = email.from_name
+                                ? ('"' ~ email.from_name ~ '" <' ~ email.from_email ~ '>')
+                                : email.from_email %}
+                            {% set linkedMsgId = email.message_id
+                                ? email.message_id
+                                : ('<msg-' ~ email.id ~ '@localhost.invalid>') %}
+                            {% set linked_mime_headers = 'From: ' ~ linkedFrom ~ "\n"
+                                ~ 'To: ' ~ email.to_email ~ "\n"
+                                ~ 'Subject: ' ~ email.subject ~ "\n"
+                                ~ 'Date: ' ~ email.received_at ~ "\n"
+                                ~ 'Message-ID: ' ~ linkedMsgId ~ "\n"
+                                ~ (email.reply_to ? ('Reply-To: ' ~ email.reply_to ~ "\n") : '')
+                                ~ "MIME-Version: 1.0\n"
+                                ~ "Content-Type: text/html; charset=UTF-8\n"
+                                ~ "Content-Transfer-Encoding: 8bit\n\n"
+                                ~ (email.body_html|default(email.body_text|default(''))) %}
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="text-secondary small">
+                                    {{ 'Message headers and structure (RFC 822):'|trans }}
+                                </span>
+                                <button type="button"
+                                        class="btn btn-sm btn-ghost-secondary btn-copy-raw-text"
+                                        data-clipboard-target="#code-linked-mime-{{ email.id }}">
+                                    <i class="bi bi-clipboard me-1" aria-hidden="true"></i>
+                                    <span>{{ 'Copy MIME'|trans }}</span>
+                                </button>
+                            </div>
+                            <pre class="p-3 bg-body-tertiary border rounded font-monospace small mb-0
+                                        overflow-auto ticket-email-code-preview"
+                            ><code id="code-linked-mime-{{ email.id }}">{{
+                                linked_mime_headers|trim|e('html')
+                            }}</code></pre>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-body-tertiary border-top py-2.5 px-4 d-flex
+                            justify-content-between align-items-center">
+                    <a href="{{ base_path|default('') }}/emails/{{ email.id }}"
+                       class="btn btn-sm btn-outline-secondary">
+                        <i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>
+                        {{ 'Open in Emails module'|trans }}
+                    </a>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                        {{ 'Close'|trans }}
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endfor %}

@@ -1,0 +1,10 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/themes/storefront_pro/partials/hero.twig
+  @description Storefront Pro hero override resolving active preset and clean_commerce hero stage.
+#}
+{% set hero_ctx = (pos_ctx|default({}))|merge({
+    'hero_variant': storefront_base_style.hero_variant|default(style_config.hero_variant|default('clean_commerce')),
+    'preset': active_preset|default(shop_preset|default('clean-retail'))
+}) %}
+{{ render_position('hero-banner', 'shop', hero_ctx) }}

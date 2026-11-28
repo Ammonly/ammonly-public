@@ -1,0 +1,209 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\Sync\Application\Service;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Api\Client\TierApiClientInterface;
+use App\Core\Api\Client\TierApiResponse;
+use App\Core\Api\Domain\Model\ApiPlane;
+use App\Core\Sync\Domain\DTO\SyncIdentityMapPayloadDto;
+use App\Core\Sync\Domain\Model\SyncProfile;
+use App\Core\Sync\Domain\Repository\SyncIdentityMapRepositoryInterface;
+use App\Core\Sync\Domain\Repository\SyncProfileRepositoryInterface;
+use App\Core\Tier\Domain\Model\AppTier;
+use DomainException;
+
+/**
+ * Strictly One-Way Panel Sync & Control-Plane Hub (`Always Panel -> Tier System API`).
+ *
+ * Orchestrates cross-tier data synchronization (`Shop <-> CRM`, `CRM <-> Helpdesk`) exclusively
+ * from `Panel` by pulling `{source}/system/sync/outbox`, mapping surrogate IDs & payloads,
+ * pushing to `{target}/system/sync/inbox` with `Idempotency-Key`, and acknowledging `{source}/system/sync/ack`.
+ * Also routes `Panel -> Panel` self-management strictly through `/api/v1/panel/system/*`.
+ *
+ * @package App\Core\Sync\Application\Service
+ */
+final readonly class OneWayPanelSyncHubService
+{
+    public function __construct(
+        private TierApiClientInterface $apiClient,
+        private SyncProfileRepositoryInterface $profileRepo,
+        private SyncIdentityMapRepositoryInterface $identityMap,
+        private SyncPayloadTransformer $transformer,
+        private AppTier $executingTier = AppTier::Panel,
+    ) {
+        if (!$this->executingTier->isPanel()) {
+            throw new DomainException('OneWayPanelSyncHubService may execute exclusively on the Panel tier.');
+        }
+    }
+
+    /**
+     * Executes a `Panel -> Panel` (or `Panel -> Tier`) System-plane command strictly through `TierApiClientInterface`.
+     *
+     * @param array<string, mixed> $payloadOrQuery
+     */
+    public function callSystemPlane(
+        AppTier $targetTier,
+        string $method,
+        string $systemEndpoint,
+        array $payloadOrQuery = [],
+        ?string $idempotencyKey = null,
+    ): TierApiResponse {
+        return match (strtoupper($method)) {
+            'GET'    => $this->apiClient->get($targetTier, $systemEndpoint, $payloadOrQuery, ApiPlane::System),
+            'POST'   => $this->apiClient->post(
+                $targetTier,
+                $systemEndpoint,
+                $payloadOrQuery,
+                ApiPlane::System,
+                $idempotencyKey
+            ),
+            'PUT'    => $this->apiClient->put(
+                $targetTier,
+                $systemEndpoint,
+                $payloadOrQuery,
+                ApiPlane::System,
+                $idempotencyKey
+            ),
+            'DELETE' => $this->apiClient->delete($targetTier, $systemEndpoint, ApiPlane::System, $idempotencyKey),
+            default  => throw new DomainException(sprintf('Unsupported HTTP verb [%s].', $method)),
+        };
+    }
+
+    /**
+     * Drains one outbox batch from `$sourceTier`, replicates to `$targetTier`, and acknowledges `$sourceTier`.
+     *
+     * @return array{pulled: int, acked: int, failed: int}
+     */
+    public function drainTierOutbox(
+        AppTier $sourceTier,
+        AppTier $targetTier,
+        ?int $profileId = null,
+        int $limit = 50,
+    ): array {
+        $profile = $profileId !== null
+            ? $this->profileRepo->findById($profileId)
+            : $this->profileRepo->findDefaultProfile();
+        if ($profile === null || !$profile->isActive) {
+            return ['pulled' => 0, 'acked' => 0, 'failed' => 0];
+        }
+
+        $outboxRes = $this->apiClient->get(
+            $sourceTier,
+            '/sync/outbox',
+            ['limit' => max(1, min(100, $limit))],
+            ApiPlane::System
+        );
+        $rawItems = is_array($outboxRes->data['items'] ?? null) ? $outboxRes->data['items'] : [];
+        if (!$outboxRes->isSuccessful() || $rawItems === []) {
+            return ['pulled' => 0, 'acked' => 0, 'failed' => 0];
+        }
+
+        $ackedUuids = [];
+        $failedMap = [];
+        foreach ($rawItems as $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            $uuid = trim((string) ($item['event_uuid'] ?? ''));
+            if ($uuid === '') {
+                continue;
+            }
+            $err = $this->replicateSingleOutboxItem($sourceTier, $targetTier, $profile, $item, $uuid);
+            if ($err === null) {
+                $ackedUuids[] = $uuid;
+            } else {
+                $failedMap[$uuid] = $err;
+            }
+        }
+
+        $this->apiClient->post(
+            $sourceTier,
+            '/sync/ack',
+            ['acked_uuids' => $ackedUuids, 'failed' => $failedMap],
+            ApiPlane::System
+        );
+
+        return [
+            'pulled' => count($rawItems),
+            'acked'  => count($ackedUuids),
+            'failed' => count($failedMap),
+        ];
+    }
+
+    /** @param array<string, mixed> $item */
+    private function replicateSingleOutboxItem(
+        AppTier $sourceTier,
+        AppTier $targetTier,
+        SyncProfile $profile,
+        array $item,
+        string $uuid,
+    ): ?string {
+        $sourceModule = (string) ($item['module_name'] ?? '');
+        $sourceRecordId = (int) ($item['record_id'] ?? 0);
+        $operation = (string) ($item['operation'] ?? 'upsert');
+        $rawPayload = is_array($item['payload'] ?? null) ? $item['payload'] : [];
+        $targetModule = $profile->resolveTargetModule($sourceModule);
+
+        $transformed = $operation === 'delete'
+            ? []
+            : $this->transformer->transform(
+                $sourceModule,
+                $targetModule,
+                $sourceTier->value,
+                $targetTier->value,
+                $rawPayload,
+                $profile
+            );
+
+        $existingTargetId = $this->identityMap->resolveTargetId(
+            $sourceTier->value,
+            $sourceModule,
+            $sourceRecordId,
+            $targetTier->value,
+            $targetModule
+        );
+
+        $inboxRes = $this->apiClient->post(
+            $targetTier,
+            '/sync/inbox',
+            [
+                'event_uuid'       => $uuid,
+                'source_tier_id'   => $sourceTier->tierId(),
+                'module_name'      => $targetModule,
+                'source_record_id' => $sourceRecordId,
+                'target_record_id' => $existingTargetId,
+                'operation'        => $operation,
+                'payload'          => $transformed,
+            ],
+            ApiPlane::System,
+            'sync-' . $uuid
+        );
+        if (!$inboxRes->isSuccessful()) {
+            return $inboxRes->error ?? ('HTTP ' . $inboxRes->statusCode);
+        }
+
+        $localId = (int) ($inboxRes->data['local_record_id'] ?? $existingTargetId ?? 0);
+        if ($operation !== 'delete' && $localId > 0) {
+            $hash = hash('sha256', (string) json_encode($transformed, JSON_UNESCAPED_SLASHES));
+            $this->identityMap->recordMapping(new SyncIdentityMapPayloadDto(
+                profileId: $profile->id,
+                sourceTier: $sourceTier->value,
+                sourceModule: $sourceModule,
+                sourceRecordId: $sourceRecordId,
+                targetTier: $targetTier->value,
+                targetModule: $targetModule,
+                targetRecordId: $localId,
+                sourceVersionHash: (string) ($item['payload_hash'] ?? $hash),
+                targetVersionHash: $hash,
+            ));
+        }
+
+        return null;
+    }
+}

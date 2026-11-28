@@ -1,0 +1,25 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/newsletter/_subscribe_result.twig
+  @description HTMX inline status fragment for newsletter subscription requests (anti-enumeration safe).
+  @var bool accepted Whether the request passed DTO/PoW validation.
+  @var string message_key Translation key in the `shop` catalog.
+#}
+{% set msg_default = accepted
+    ? 'If the address can receive updates, we have sent a confirmation link (valid for 24 hours).'
+    : 'Please enter a valid email address and try again.' %}
+<div role="status" aria-live="polite"
+     class="alert {{ accepted ? 'alert-info' : 'alert-warning' }} py-2 px-3 mb-0 small rounded-3">
+    <div class="d-flex align-items-start gap-2">
+        <i class="bi {{ accepted ? 'bi-envelope-check' : 'bi-exclamation-triangle' }} mt-0.5"
+           aria-hidden="true"></i>
+        <div>
+            <div>{{ message_key|trans('shop')|default(msg_default) }}</div>
+            {% if not accepted %}
+            <a href="/shop" class="extra-small text-decoration-underline mt-1 d-inline-block">
+                {{- 'newsletter_try_again_link'|trans('shop')|default('Reload form') -}}
+            </a>
+            {% endif %}
+        </div>
+    </div>
+</div>

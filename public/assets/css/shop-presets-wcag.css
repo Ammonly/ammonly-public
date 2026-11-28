@@ -1,0 +1,259 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/*
+ * Ammonly Tier 4 Storefront — Industry Presets, Mobile GPU Guard & WCAG 2.2 AAA Theme.
+ * Presets (`clean-retail`, `industrial-b2b`, `luxury-minimal`, `tech-dark`) override Design System v2 tokens only.
+ * Accessibility: `:root[data-theme="wcag"]` / `body.theme-wcag` / `[data-shop-preset="wcag-aaa"]`
+ * (>= 7:1 AAA contrast, 2px borders, 3px focus ring, zero shadows/blur, underlined links).
+ */
+
+.shop-tp-badge,
+.shop-kbd-hint {
+    font-family: var(--shop-font-mono);
+}
+
+/* Mobile 60fps Scroll Optimization: avoid multi-layer backdrop-filter compositing on handheld GPUs */
+@media (max-width: 991.98px) {
+    .shop-surface-card,
+    .shop-cookie-card,
+    .shop-checkout-steps,
+    .pdp-mobile-dock,
+    .shop-floating-capsule,
+    .glass-card,
+    .shop-search-dropdown,
+    .shop-navbar,
+    .shop-navbar-dark {
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        background-color: var(--shop-bg-surface);
+    }
+}
+
+/* ==========================================================================
+   1. Preset: clean-retail (Universal Retail & D2C)
+   ========================================================================== */
+:root[data-shop-preset="clean-retail"],
+body[data-shop-preset="clean-retail"] {
+    --shop-container-max: 1320px;
+    --shop-radius-sm: 6px;
+    --shop-radius-md: 10px;
+    --shop-radius-lg: 14px;
+    --shop-radius-xl: 20px;
+    --shop-btn-radius: 10px;
+    --shop-aspect-product: 4 / 5;
+}
+
+/* ==========================================================================
+   2. Preset: industrial-b2b (High-Density Technical MRO & Wholesale)
+   ========================================================================== */
+:root[data-shop-preset="industrial-b2b"],
+body[data-shop-preset="industrial-b2b"] {
+    --shop-container-max: 1520px;
+    --shop-radius-sm: 4px;
+    --shop-radius-md: 6px;
+    --shop-radius-lg: 6px;
+    --shop-radius-xl: 8px;
+    --shop-radius-pill: 6px;
+    --shop-btn-radius: 6px;
+    --shop-aspect-product: 1 / 1;
+}
+
+/* ==========================================================================
+   3. Preset: luxury-minimal (Editorial Architectural Minimalism)
+   ========================================================================== */
+:root[data-shop-preset="luxury-minimal"],
+body[data-shop-preset="luxury-minimal"] {
+    --shop-container-max: 1380px;
+    --shop-radius-sm: 0px;
+    --shop-radius-md: 0px;
+    --shop-radius-lg: 0px;
+    --shop-radius-xl: 0px;
+    --shop-radius-pill: 2px;
+    --shop-btn-radius: 0px;
+    --shop-aspect-product: 3 / 4;
+    --shop-font-heading: 'Cormorant Garamond', Georgia, "Times New Roman", serif;
+    --shop-shadow-1: none;
+    --shop-shadow-2: none;
+}
+
+/* ==========================================================================
+   4. Preset: tech-dark (Modern Precision Tech Storefront)
+   ========================================================================== */
+:root[data-shop-preset="tech-dark"],
+body[data-shop-preset="tech-dark"] {
+    --shop-container-max: 1360px;
+    --shop-radius-sm: 6px;
+    --shop-radius-md: 10px;
+    --shop-radius-lg: 14px;
+    --shop-radius-xl: 20px;
+    --shop-btn-radius: 10px;
+    --shop-aspect-product: 4 / 3;
+}
+
+/* ==========================================================================
+   5. WCAG 2.2 Level AAA High-Readability Mode (EAA 2025 Compliant, >= 7:1)
+   ========================================================================== */
+:root[data-theme="wcag"],
+:root[data-theme="wcag"][data-bs-theme="light"],
+:root[data-theme="wcag"] body.shop-body-light,
+body.theme-wcag.shop-body-light,
+:root[data-shop-preset="wcag-aaa"][data-bs-theme="light"],
+body.shop-body-light[data-shop-preset="wcag-aaa"] {
+    --shop-bg-canvas: #ffffff;
+    --shop-bg-surface: #ffffff;
+    --shop-bg-muted: #f5f5f5;
+    --shop-topbar-bg: #ffffff;
+    --shop-footer-bg: #f5f5f5;
+    --shop-border: #000000;
+    --shop-border-strong: #000000;
+    --shop-text-primary: #000000;
+    --shop-text-secondary: #1a1a1a;
+    --shop-text-muted: #262626;
+    --shop-text-inverse: #ffffff;
+    --shop-brand: #00387a;
+    --shop-brand-hover: #002654;
+    --shop-brand-fg: #ffffff;
+    --shop-color-primary: #00387a;
+    --shop-color-primary-hover: #002654;
+    --shop-color-primary-fg: #ffffff;
+    --shop-color-primary-soft: #e6effa;
+    --shop-color-primary-ring: #00387a;
+    --shop-color-success: #005528;
+    --shop-color-warning: #5c3900;
+    --shop-color-danger: #8f0019;
+    --shop-color-sale: #8f0019;
+    --shop-color-info: #00387a;
+    --shop-color-rating: #5c3900;
+    --shop-color-on-semantic: #ffffff;
+    --shop-shadow-1: none;
+    --shop-shadow-2: none;
+    --shop-shadow-3: none;
+    --shop-focus-ring: 0 0 0 3px #00387a;
+    --shop-select-chevron: url("/assets/images/shop/chevron-dark.svg");
+    --shop-accent-azure: #00387a;
+    --shop-accent-cyan: #004494;
+    --shop-accent-indigo: #1e1b8b;
+    --shop-accent-emerald: #005528;
+    --shop-accent-amber: #5c3900;
+    --shop-accent-rose: #8f0019;
+    --shop-border-hover: #00387a;
+    --shop-card-shadow: none;
+    --shop-card-shadow-hover: none;
+    --tblr-body-bg: #ffffff;
+    --tblr-body-color: #000000;
+    --tblr-bg-surface: #ffffff;
+    --tblr-border-color: #000000;
+}
+
+:root[data-theme="wcag"][data-bs-theme="dark"],
+:root[data-theme="wcag"] body.shop-body-dark,
+body.theme-wcag.shop-body-dark,
+:root[data-shop-preset="wcag-aaa"][data-bs-theme="dark"],
+body.shop-body-dark[data-shop-preset="wcag-aaa"] {
+    --shop-bg-canvas: #000000;
+    --shop-bg-surface: #000000;
+    --shop-bg-muted: #0d0d0d;
+    --shop-topbar-bg: #000000;
+    --shop-footer-bg: #050505;
+    --shop-border: #ffffff;
+    --shop-border-strong: #ffffff;
+    --shop-text-primary: #ffffff;
+    --shop-text-secondary: #f1f5f9;
+    --shop-text-muted: #e2e8f0;
+    --shop-text-inverse: #000000;
+    --shop-brand: #fde047;
+    --shop-brand-hover: #fef08a;
+    --shop-brand-fg: #000000;
+    --shop-color-primary: #fde047;
+    --shop-color-primary-hover: #fef08a;
+    --shop-color-primary-fg: #000000;
+    --shop-color-primary-soft: #262200;
+    --shop-color-primary-ring: #fde047;
+    --shop-color-success: #6ee7b7;
+    --shop-color-warning: #fde047;
+    --shop-color-danger: #fda4af;
+    --shop-color-sale: #fda4af;
+    --shop-color-info: #7cc4fa;
+    --shop-color-rating: #fde047;
+    --shop-color-on-semantic: #000000;
+    --shop-shadow-1: none;
+    --shop-shadow-2: none;
+    --shop-shadow-3: none;
+    --shop-focus-ring: 0 0 0 3px #fde047;
+    --shop-select-chevron: url("/assets/images/shop/chevron-light.svg");
+    --shop-accent-azure: #7cc4fa;
+    --shop-accent-cyan: #7dd3fc;
+    --shop-accent-indigo: #a5b4fc;
+    --shop-accent-emerald: #6ee7b7;
+    --shop-accent-amber: #fde047;
+    --shop-accent-rose: #fda4af;
+    --shop-border-hover: #fde047;
+    --shop-card-shadow: none;
+    --shop-card-shadow-hover: none;
+    --tblr-body-bg: #000000;
+    --tblr-body-color: #ffffff;
+    --tblr-bg-surface: #000000;
+    --tblr-border-color: #ffffff;
+}
+
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-surface-card,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-hud-frame,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .product-card,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"])
+    .shop-navbar:not(.shop-header-floating),
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"])
+    .shop-navbar-dark:not(.shop-header-floating),
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-floating-capsule,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-announcement-bar,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-search-dropdown,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-input,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .form-control,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .form-select,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-action-pill,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-cart-pill,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-pref-dock,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-commerce-dock,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-chrome-card,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-chrome-bento,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-services-banner,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .category-card,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-supplier-hero-crest,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .product-featured-badge,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-page-hero,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-auth-card,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-auth-showcase {
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border-width: 2px;
+    border-style: solid;
+    border-color: var(--shop-border-strong);
+}
+
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-services-banner,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-supplier-hero-crest,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .product-featured-badge {
+    background: var(--shop-bg-surface);
+    color: var(--shop-text-primary);
+}
+
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .category-card-overlay {
+    background: rgba(0, 0, 0, 0.86);
+}
+
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) a:focus-visible,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) button:focus-visible,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) input:focus-visible,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) select:focus-visible,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) textarea:focus-visible,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) [tabindex]:focus-visible {
+    outline: 3px solid var(--shop-color-primary);
+    outline-offset: 2px;
+}
+
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) main p a,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .cms-article-body a,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) footer a:not(.btn) {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}

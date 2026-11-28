@@ -1,0 +1,202 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/languages_manager_board.twig
+  @description Full-width 12/12 Configuration board for module `system_languages` (`#17`).
+               Provides language selector, completion statistics, category/status filters,
+               live inline translation editing, and new translation key creation.
+  @var ModuleMetadata module Current module metadata.
+#}
+{% set current_base = base_path|default('') %}
+{% set contextual_route = module.routeUrl|default('/system/languages') %}
+{% if current_base and not (contextual_route starts with current_base) %}
+    {% set route_suffix = contextual_route starts with '/' ? contextual_route : ('/' ~ contextual_route) %}
+    {% set contextual_route = current_base ~ route_suffix %}
+{% endif %}
+<article id="view-tree-container-{{ module.name|e('html_attr') }}"
+         class="card shadow-sm border border-secondary-subtle engine-view-tree-card mb-3 {{
+             module.defaultView != 'tree' ? 'd-none' : '' }}"
+         data-route-url="{{ contextual_route|e('html_attr') }}"
+         aria-label="{{ 'languages_manager'|trans('app')|default('Language Translations Configuration') }}">
+
+    {# 1. Unified Configuration Header Toolbar #}
+    <header class="card-header bg-body-tertiary py-2 px-3 border-bottom d-flex align-items-center
+                   justify-content-between flex-wrap gap-2 engine-tree-toolbar">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <div class="d-flex align-items-center gap-2 me-1">
+                <label for="languages-manager-select"
+                       class="small fw-semibold text-secondary mb-0 text-nowrap">
+                    <i class="bi bi-translate text-primary me-1" aria-hidden="true"></i>
+                    {{ 'language'|trans('field')|default('Language:') }}
+                </label>
+                <select id="languages-manager-select"
+                        class="form-select form-select-sm w-auto fw-medium shadow-none config-board-select"
+                        aria-label="{{ 'select_language'|trans('app')|default('Select language') }}">
+                    <option value="" disabled selected>
+                        {{ 'loading'|trans('app')|default('Loading languages...') }}
+                    </option>
+                </select>
+                <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle px-2 py-1
+                             d-inline-flex align-items-center gap-2"
+                      id="trans-stats-badge"
+                      title="{{ 'translation_progress'|trans('app')|default('Translation progress') }}">
+                    <i class="bi bi-check-circle-fill text-success" aria-hidden="true"></i>
+                    <span id="trans-stats-text">0% (0/0)</span>
+                </span>
+            </div>
+
+            <div class="vr mx-1 d-none d-lg-block"></div>
+
+            {# Search, Category & Status Filters #}
+            <div class="input-group input-group-sm w-auto">
+                <span class="input-group-text bg-body text-secondary">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                </span>
+                <input type="text"
+                       class="form-control form-control-sm"
+                       id="trans-search-input"
+                       placeholder="{{ 'search_translations'|trans('action')
+                           |default('Search key, EN, or translation...') }}"
+                       aria-label="{{ 'search_translations'|trans('action')
+                           |default('Search key, EN, or translation...') }}">
+                <button type="button"
+                        class="btn btn-sm btn-outline-secondary d-none"
+                        id="btn-clear-trans-search"
+                        title="{{ 'clear_search'|trans('action')|default('Clear search') }}"
+                        aria-label="{{ 'clear_search'|trans('action')|default('Clear search') }}">
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                </button>
+            </div>
+
+            <select class="form-select form-select-sm w-auto shadow-none"
+                    id="trans-category-select"
+                    aria-label="{{ 'filter_category'|trans('action')|default('Filter category') }}">
+                <option value="">{{ 'all_categories'|trans('app')|default('All categories') }}</option>
+            </select>
+
+            <select class="form-select form-select-sm w-auto shadow-none"
+                    id="trans-status-select"
+                    aria-label="{{ 'filter_status'|trans('action')|default('Filter status') }}">
+                <option value="">{{ 'all_statuses'|trans('app')|default('All statuses') }}</option>
+                <option value="missing">{{ 'missing_only'|trans('app')|default('Missing only') }}</option>
+                <option value="translated">{{ 'translated_only'|trans('app')|default('Translated only') }}</option>
+            </select>
+        </div>
+
+        {# Header Actions #}
+        <div class="d-flex align-items-center gap-1">
+            <button type="button"
+                    class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1 shadow-none"
+                    id="btn-open-add-translation-modal"
+                    data-bs-toggle="modal"
+                    data-bs-target="#modal-add-translation"
+                    title="{{ 'add_translation'|trans('action')|default('Add translation') }}">
+                <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                <span>{{ 'add_translation'|trans('action')|default('Add translation') }}</span>
+            </button>
+            <a href="{{ contextual_route|e('html_attr') }}"
+               id="btn-languages-open-record"
+               class="btn btn-sm btn-outline-primary d-none align-items-center gap-1 shadow-none"
+               title="{{ 'details'|trans('action')|default('Details') }}"
+               aria-label="{{ 'details'|trans('action')|default('Details') }}">
+                <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                <span class="d-none d-xl-inline">{{ 'details'|trans('action')|default('Details') }}</span>
+            </a>
+            <button type="button"
+                    class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1 shadow-none"
+                    id="btn-refresh-translations"
+                    title="{{ 'refresh'|trans('action')|default('Refresh') }}"
+                    aria-label="{{ 'refresh'|trans('action')|default('Refresh') }}">
+                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+            </button>
+        </div>
+    </header>
+
+    {# Thin Completion Progress Bar #}
+    <div class="progress rounded-0 progress-sm"
+         id="trans-progress-container"
+         role="progressbar"
+         aria-valuenow="0"
+         aria-valuemin="0"
+         aria-valuemax="100"
+         aria-label="{{ 'translation_progress'|trans('app')|default('Translation Progress') }}">
+        <div class="progress-bar bg-success trans-panel__progress-bar" id="trans-progress-bar"></div>
+    </div>
+
+    {# 2. Full-Width 3-Column Translations Table #}
+    <div class="card-body p-0 position-relative" id="trans-table-container">
+        <div class="position-absolute top-0 start-0 w-100 h-100 bg-body bg-opacity-75
+                    d-flex align-items-center justify-content-center d-none"
+             id="trans-loading-overlay">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">{{ 'loading'|trans('app')|default('Loading...') }}</span>
+            </div>
+        </div>
+
+        <div class="table-responsive m-0">
+            <table class="table table-vcenter table-hover table-striped card-table mb-0 trans-panel__table"
+                   id="trans-table">
+                <thead>
+                    <tr class="text-secondary small text-uppercase border-bottom bg-body-tertiary">
+                        <th scope="col"
+                            class="py-2 px-3 trans-panel__col-key cursor-pointer engine-sort-header user-select-none"
+                            data-field="name"
+                            aria-sort="none">
+                            <span>{{ 'key_label'|trans('field')|default('Key & Category') }}</span>
+                            <i class="bi bi-chevron-expand ms-1 text-secondary small" aria-hidden="true"></i>
+                        </th>
+                        <th scope="col"
+                            class="py-2 px-3 trans-panel__col-en cursor-pointer engine-sort-header user-select-none"
+                            data-field="default_message"
+                            aria-sort="none">
+                            <span class="badge bg-secondary-subtle text-secondary-emphasis border me-1">EN</span>
+                            <span>{{ 'reference_text'|trans('field')|default('Reference text (English)') }}</span>
+                            <i class="bi bi-chevron-expand ms-1 text-secondary small" aria-hidden="true"></i>
+                        </th>
+                        <th scope="col"
+                            class="py-2 px-3 trans-panel__col-target cursor-pointer engine-sort-header user-select-none"
+                            data-field="translation"
+                            aria-sort="none">
+                            <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle
+                                         me-1"
+                                  id="languages-active-code-badge">LANG</span>
+                            <span id="languages-active-name-label">{{ 'Translation'|trans }}</span>
+                            <i class="bi bi-chevron-expand ms-1 text-secondary small" aria-hidden="true"></i>
+                        </th>
+                    </tr>
+                </thead>
+                <tbody id="trans-tbody">
+                    <tr>
+                        <td colspan="3" class="text-center py-5 text-secondary">
+                            <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+                            {{ 'loading_translations'|trans('app')|default('Loading translations...') }}
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    {# 3. Pagination Footer #}
+    <footer class="card-footer d-flex flex-wrap align-items-center justify-content-between
+                   gap-2 py-2 px-3 border-top bg-body-tertiary">
+        <span class="text-secondary small font-monospace" id="trans-pagination-info">
+            {{ '0 records'|trans }}
+        </span>
+        <div class="d-flex align-items-center gap-2 ms-auto">
+            <select class="form-select form-select-sm engine-page-limit-select text-secondary w-auto"
+                    id="trans-per-page-select"
+                    aria-label="{{ 'records_per_page'|trans('app')|default('Records per page') }}">
+                <option value="15" selected>15 / {{ 'page'|trans('app')|default('page') }}</option>
+                <option value="25">25 / {{ 'page'|trans('app')|default('page') }}</option>
+                <option value="50">50 / {{ 'page'|trans('app')|default('page') }}</option>
+                <option value="100">100 / {{ 'page'|trans('app')|default('page') }}</option>
+            </select>
+            <nav aria-label="{{ 'Translation pages navigation'|trans }}">
+                <ul class="pagination pagination-sm m-0" id="trans-pagination-list"></ul>
+            </nav>
+        </div>
+    </footer>
+
+    {% include 'engine/partials/language_translations_modal.twig' with {'record': {}} %}
+</article>

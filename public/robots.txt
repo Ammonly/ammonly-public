@@ -1,0 +1,13 @@
+# Ammonly Ecosystem Global robots.txt
+User-agent: *
+Allow: /shop
+Allow: /shop/
+Allow: /assets/
+Disallow: /panel/
+Disallow: /crm/
+Disallow: /helpdesk/
+Disallow: /api/
+Disallow: /install
+
+Sitemap: /sitemap.xml
+Sitemap: /shop/sitemap.xml

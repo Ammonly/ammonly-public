@@ -1,0 +1,178 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/modal_field_builder_wizard.twig
+  @description Centered 4-step Field Builder Wizard modal for creating and editing module fields.
+#}
+<div class="modal fade"
+     id="modal-field-builder-wizard"
+     tabindex="-1"
+     aria-labelledby="field-wizard-modal-title"
+     aria-hidden="true"
+     data-bs-backdrop="static">
+    <div id="ammonly-uitypes-dataset"
+         class="d-none"
+         data-uitypes="{{ uitype_catalog_json|default(uitype_options|default([]))|json_encode(15)|e('html_attr') }}">
+    </div>
+    <div class="modal-dialog modal-dialog-centered modal-xxl modal-dialog-scrollable">
+        <div class="modal-content border-secondary-subtle shadow-lg">
+            {# Header #}
+            <div class="modal-header bg-body-tertiary py-2.5 px-4 border-bottom">
+                <div class="d-flex align-items-center gap-2.5">
+                    <span class="uitype-tile-icon-box rounded-circle">
+                        <i class="bi bi-magic fs-4" aria-hidden="true"></i>
+                    </span>
+                    <div>
+                        <h5 class="modal-title fs-4 fw-bold m-0 d-flex align-items-center gap-2"
+                            id="field-wizard-modal-title">
+                            <span id="field-wizard-title-text">
+                                {{ 'Field Builder Wizard'|trans('field')|default('Field Builder Wizard') }}
+                            </span>
+                            <span class="badge bg-primary-subtle text-primary-emphasis
+                                         border border-primary-subtle fs-7"
+                                  id="field-wizard-mode-badge">
+                                {{ 'New field'|trans('field')|default('New field') }}
+                            </span>
+                        </h5>
+                        <div class="text-body-secondary small" id="field-wizard-subtitle">
+                            {{ 'Configure field type, identity, data options, and behavior step by step'|trans('field')
+                                |default('Configure field type, identity, data options, and behavior step by step') }}
+                        </div>
+                    </div>
+                </div>
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        title="{{ 'Close'|trans('action')|default('Close') }}"
+                        aria-label="{{ 'Close'|trans('action')|default('Close') }}"></button>
+            </div>
+
+            {# 4-Step Progress Stepper Bar #}
+            <div class="bg-body border-bottom px-4 py-2">
+                <div class="builder-stepper" role="tablist" aria-label="Field Builder Steps">
+                    <div class="stepper-item active" data-wizard-step-item="1">
+                        <button type="button" class="stepper-btn" data-wizard-step-btn="1">
+                            <span class="stepper-badge">1</span>
+                            <span class="d-flex flex-column text-start">
+                                <span class="stepper-label small fw-semibold">
+                                    {{ '1. Type & Target'|trans('field')|default('1. Type & Target') }}
+                                </span>
+                                <span class="text-secondary fs-7" id="wizard-step1-summary-badge">
+                                    string_input (#1001)
+                                </span>
+                            </span>
+                        </button>
+                    </div>
+                    <div class="stepper-divider"></div>
+                    <div class="stepper-item" data-wizard-step-item="2">
+                        <button type="button" class="stepper-btn" data-wizard-step-btn="2">
+                            <span class="stepper-badge">2</span>
+                            <span class="d-flex flex-column text-start">
+                                <span class="stepper-label small fw-semibold">
+                                    {{ '2. Field Identity'|trans('field')|default('2. Field Identity') }}
+                                </span>
+                                <span class="text-secondary fs-7" id="wizard-step2-summary-badge">
+                                    {{ 'Label, key & defaults'|trans('field')|default('Label, key & defaults') }}
+                                </span>
+                            </span>
+                        </button>
+                    </div>
+                    <div class="stepper-divider"></div>
+                    <div class="stepper-item" data-wizard-step-item="3">
+                        <button type="button" class="stepper-btn" data-wizard-step-btn="3">
+                            <span class="stepper-badge">3</span>
+                            <span class="d-flex flex-column text-start">
+                                <span class="stepper-label small fw-semibold">
+                                    {{ '3. Data & Options'|trans('field')|default('3. Data & Options') }}
+                                </span>
+                                <span class="text-secondary fs-7" id="wizard-step3-summary-badge">
+                                    {{ 'Dictionary or relation'|trans('field')|default('Dictionary or relation') }}
+                                </span>
+                            </span>
+                        </button>
+                    </div>
+                    <div class="stepper-divider"></div>
+                    <div class="stepper-item" data-wizard-step-item="4">
+                        <button type="button" class="stepper-btn" data-wizard-step-btn="4">
+                            <span class="stepper-badge">4</span>
+                            <span class="d-flex flex-column text-start">
+                                <span class="stepper-label small fw-semibold">
+                                    {{ '4. Behavior & Preview'|trans('field')|default('4. Behavior & Preview') }}
+                                </span>
+                                <span class="text-secondary fs-7">
+                                    {{ 'Flags, visibility & summary'|trans('field')
+                                        |default('Flags, visibility & summary') }}
+                                </span>
+                            </span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            {# Modal Body with 4 Step Panels #}
+            <div class="modal-body p-4">
+                <form id="form-field-builder-wizard" novalidate>
+                    {{ csrf_field()|raw }}
+                    <input type="hidden" id="fw-mode" name="wizard_mode" value="create">
+                    <input type="hidden" id="fw-field-id" name="field_id" value="">
+                    <input type="hidden" id="fw-uitype-id" name="uitype_id" value="1001">
+
+                    <div class="alert alert-danger d-none py-2 px-3 small mb-3 d-flex align-items-center gap-2"
+                         id="fw-error-alert"
+                         role="alert">
+                        <i class="bi bi-exclamation-triangle-fill flex-shrink-0" aria-hidden="true"></i>
+                        <span id="fw-error-text"></span>
+                    </div>
+
+                    {# Step 1: Field Type & Target Module/Section #}
+                    {% include 'engine/partials/modal_field_wizard_step1.twig' %}
+
+                    {# Step 2: Required Field Identity & Defaults #}
+                    {% include 'engine/partials/modal_field_wizard_step2.twig' %}
+
+                    {# Step 3: UIType-Specific Data Options (Picklists, Relations, Composite) #}
+                    {% include 'engine/partials/modal_field_wizard_step3.twig' %}
+
+                    {# Step 4: Behavior Flags, Visibility & Live Preview #}
+                    {% include 'engine/partials/modal_field_wizard_step4.twig' %}
+                </form>
+            </div>
+
+            {# Modal Footer Navigation #}
+            <div class="modal-footer bg-body-tertiary py-2.5 px-4 border-top
+                        d-flex justify-content-between align-items-center">
+                <div>
+                    <button type="button"
+                            class="btn btn-sm btn-outline-secondary d-none"
+                            id="btn-fw-prev-step"
+                            title="{{ 'Previous step'|trans('action')|default('Previous step') }}"
+                            aria-label="{{ 'Previous step'|trans('action')|default('Previous step') }}">
+                        <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>
+                        <span>{{ 'Back'|trans('action')|default('Back') }}</span>
+                    </button>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button"
+                            class="btn btn-sm btn-ghost-secondary"
+                            data-bs-dismiss="modal">
+                        {{ 'Cancel'|trans('action')|default('Cancel') }}
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1.5 px-3"
+                            id="btn-fw-next-step">
+                        <span>{{ 'Next step'|trans('action')|default('Next step') }}</span>
+                        <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm btn-success d-none align-items-center gap-1.5 px-3"
+                            id="btn-fw-submit">
+                        <i class="bi bi-check-lg fs-5" aria-hidden="true"></i>
+                        <span id="btn-fw-submit-text">
+                            {{ 'Create field'|trans('field')|default('Create field') }}
+                        </span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

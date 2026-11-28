@@ -1,0 +1,96 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/engine/partials/_storefront_theme_customizer.twig
+  @description Single-column tabbed customizer form for Storefront Theme Studio (`#1080`).
+               Organizes style, layout, and element/branding controls strictly 1 full-width field per row.
+#}
+{% set sections_aria = 'Theme customizer sections'|trans('app')|default('Theme customizer sections') %}
+<form id="sf-studio-form" method="post" action="#"
+      class="card h-100 border-secondary-subtle sf-studio-inspector m-0 d-flex flex-column">
+    {{ csrf_field() }}
+
+    {# Inspector Header: Active Style Identity + Color Duo #}
+    <div class="card-header py-2.5 px-3 bg-body d-flex align-items-center justify-content-between gap-2">
+        <div class="d-flex align-items-center gap-2 min-w-0">
+            <span class="sf-studio-duo-badge flex-shrink-0" aria-hidden="true">
+                <span id="sf-studio-dot-primary" class="sf-studio-swatch"></span>
+                <span id="sf-studio-dot-accent" class="sf-studio-swatch"></span>
+            </span>
+            <strong class="small fw-bold text-body text-truncate" id="sf-studio-active-title">
+                {{ 'Theme Customizer'|trans('app')|default('Theme Customizer') }}
+            </strong>
+        </div>
+        <span class="badge bg-secondary-lt text-secondary font-monospace flex-shrink-0"
+              id="sf-studio-active-pkg">custom</span>
+    </div>
+
+    {# Inspector Navigation Tabs: Style & Colors | Layout | Elements #}
+    <ul class="nav nav-tabs nav-fill sf-studio-tabs bg-body-tertiary border-bottom px-2 pt-1"
+        id="sf-studio-tabs" role="tablist" aria-label="{{ sections_aria|e('html_attr') }}">
+        <li class="nav-item" role="presentation">
+            <button type="button"
+                    class="nav-link active py-2 px-2 small fw-semibold
+                           d-inline-flex align-items-center justify-content-center gap-1.5"
+                    id="sf-tab-style-btn" data-bs-toggle="tab" data-bs-target="#sf-tab-style-pane"
+                    role="tab" aria-controls="sf-tab-style-pane" aria-selected="true">
+                <i class="bi bi-palette" aria-hidden="true"></i>
+                <span>{{ 'Style & Colors'|trans('app')|default('Style & Colors') }}</span>
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button type="button"
+                    class="nav-link py-2 px-2 small fw-semibold
+                           d-inline-flex align-items-center justify-content-center gap-1.5"
+                    id="sf-tab-layout-btn" data-bs-toggle="tab" data-bs-target="#sf-tab-layout-pane"
+                    role="tab" aria-controls="sf-tab-layout-pane" aria-selected="false">
+                <i class="bi bi-layout-wtf" aria-hidden="true"></i>
+                <span>{{ 'Layout'|trans('app')|default('Layout') }}</span>
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button type="button"
+                    class="nav-link py-2 px-2 small fw-semibold
+                           d-inline-flex align-items-center justify-content-center gap-1.5"
+                    id="sf-tab-elements-btn" data-bs-toggle="tab" data-bs-target="#sf-tab-elements-pane"
+                    role="tab" aria-controls="sf-tab-elements-pane" aria-selected="false">
+                <i class="bi bi-toggles" aria-hidden="true"></i>
+                <span>{{ 'Elements'|trans('app')|default('Elements') }}</span>
+            </button>
+        </li>
+    </ul>
+
+    {# Inspector Tab Panes (Strictly 1 Full-Width Field Per Row) #}
+    <div class="card-body p-3 tab-content flex-grow-1 overflow-auto sf-studio-pane-scroll">
+        <div class="tab-pane fade show active"
+             id="sf-tab-style-pane" role="tabpanel" aria-labelledby="sf-tab-style-btn">
+            {% include 'engine/partials/_storefront_theme_customizer_style.twig' %}
+        </div>
+
+        <div class="tab-pane fade"
+             id="sf-tab-layout-pane" role="tabpanel" aria-labelledby="sf-tab-layout-btn">
+            {% include 'engine/partials/_storefront_theme_customizer_layout.twig' %}
+        </div>
+
+        <div class="tab-pane fade"
+             id="sf-tab-elements-pane" role="tabpanel" aria-labelledby="sf-tab-elements-btn">
+            {% include 'engine/partials/_storefront_theme_customizer_elements.twig' %}
+        </div>
+    </div>
+
+    {# Anchored Inspector Action Footer #}
+    <footer class="card-footer bg-body-tertiary py-2.5 px-3 border-top d-flex flex-column gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <button type="submit" id="sf-studio-save-btn" class="btn btn-sm btn-primary flex-grow-1">
+                <i class="bi bi-check2-circle me-1" aria-hidden="true"></i>
+                <span>{{ 'Save style'|trans('app')|default('Save style') }}</span>
+            </button>
+            <button type="button" id="sf-studio-dup-btn" class="btn btn-sm btn-outline-secondary"
+                    title="{{ 'Duplicate as new style'|trans('app')|default('Duplicate style') }}">
+                <i class="bi bi-copy me-1" aria-hidden="true"></i>
+                <span>{{ 'Duplicate'|trans('app')|default('Duplicate') }}</span>
+            </button>
+        </div>
+        <div id="sf-studio-status" class="extra-small text-secondary"
+             role="status" aria-live="polite"></div>
+    </footer>
+</form>

@@ -1,0 +1,69 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/head_seo.twig
+  @description Storefront & CMS SEO meta tags, robots directive, canonical URL, OpenGraph, Twitter Cards & JSON-LD.
+#}
+{% block head_seo %}
+{% set effective_desc = meta_description|default(
+    page_description|default(
+        'seo_default_desc'|trans('shop')|default(
+            'Modern B2B and B2C online store with live inventory, engineering services, and instant VAT invoices.'
+        )
+    )
+) %}
+{% set effective_robots = meta_robots|default('index, follow') %}
+{% set effective_canonical = canonical_url|default(app_base_url|default('') ~ current_path|default('/shop')) %}
+{% set effective_og_image = (page.imageUrl is defined and page.imageUrl)
+    ? page.imageUrl
+    : ((category.imageUrl is defined and category.imageUrl)
+        ? category.imageUrl
+        : og_image|default(app_base_url|default('') ~ '/assets/images/shop/og-default.webp')) %}
+{% set effective_og_image_alt = (page.imageAlt is defined and page.imageAlt)
+    ? page.imageAlt
+    : ((category.imageAlt is defined and category.imageAlt)
+        ? category.imageAlt
+        : page_title|default('Ammonly Store')) %}
+
+<meta name="description" content="{% block meta_description %}{{ effective_desc|e('html_attr') }}{% endblock %}">
+<meta name="keywords" content="{% block meta_keywords %}{{
+    page_keywords|default(
+        'seo_default_keywords'|trans('shop')|default(
+            'b2b store, online store, enterprise hardware, technical services, VAT invoice'
+        )
+    )|e('html_attr')
+}}{% endblock %}">
+<meta name="robots" content="{% block meta_robots %}{{ effective_robots|e('html_attr') }}{% endblock %}">
+<link rel="canonical" href="{% block canonical_url %}{{ effective_canonical|e('html_attr') }}{% endblock %}">
+<link rel="alternate" type="application/rss+xml"
+      title="Shopping Product Feed" href="{{ app_base_url|default('') }}/shop/feed.xml">
+
+{% for tag in hreflang_tags|default([]) %}
+    <link rel="alternate" hreflang="{{ tag.hreflang|e('html_attr') }}" href="{{ tag.href|e('html_attr') }}">
+{% endfor %}
+
+{# OpenGraph / Facebook #}
+<meta property="og:site_name" content="{{ app_name|default('Ammonly Store')|e('html_attr') }}">
+<meta property="og:type" content="{% block og_type %}{{ page is defined ? 'article' : 'website' }}{% endblock %}">
+<meta property="og:title" content="{% block og_title %}{{
+    page_title|default('Ammonly Store - B2B & CMS Platform')|e('html_attr')
+}}{% endblock %}">
+<meta property="og:description" content="{% block og_description %}{{ effective_desc|e('html_attr') }}{% endblock %}">
+<meta property="og:image" content="{% block og_image %}{{ effective_og_image|e('html_attr') }}{% endblock %}">
+<meta property="og:image:alt" content="{{ effective_og_image_alt|e('html_attr') }}">
+<meta property="og:url" content="{{ effective_canonical|e('html_attr') }}">
+<meta property="og:locale" content="{{ current_locale|default('pl_PL')|e('html_attr') }}">
+
+{# Twitter Cards #}
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{% block twitter_title %}{{
+    page_title|default('Ammonly Store - B2B & CMS Platform')|e('html_attr')
+}}{% endblock %}">
+<meta name="twitter:description" content="{% block twitter_description %}{{
+    effective_desc|e('html_attr')
+}}{% endblock %}">
+<meta name="twitter:image" content="{% block twitter_image %}{{ effective_og_image|e('html_attr') }}{% endblock %}">
+
+{% if schema_json_ld is defined and schema_json_ld %}
+    <script type="application/ld+json">{{ schema_json_ld|raw }}</script>
+{% endif %}
+{% endblock %}

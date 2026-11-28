@@ -1,0 +1,335 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/account/quotes.twig
+  @description Corporate B2B Self-Service Portal with responsive mobile cards (`_record_card.twig`)
+               for quotes and company-wide orders.
+#}
+{% extends 'shop/layout.twig' %}
+{% import 'shop/macros/ui.twig' as ui %}
+
+{% block title %}{{ 'b2b_quotes_nav'|trans('shop')|default('B2B Quotes & Approvals') }}{% endblock %}
+
+{% block content %}
+{% set acc_base = shop_base|default('/shop') %}
+{% set corp = corporate_status|default({}) %}
+{% set q_base_curr = base_currency|default(storefront_config.currency|default('')) %}
+
+<div class="container-xl py-4">
+    <div class="row g-4">
+        <div class="col-lg-3">
+            {% include 'shop/account/_sidebar.twig' with {'active_nav': 'quotes'} %}
+        </div>
+        <div class="col-lg-9">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                <h1 class="h3 fw-bold shop-text-heading mb-0 d-flex align-items-center gap-2">
+                    <i class="bi bi-briefcase" aria-hidden="true"></i>
+                    <span>{{ 'b2b_quotes_portal_heading'|trans('shop')
+                        |default('B2B Quotes, Approvals & Corporate Purchasing') }}</span>
+                </h1>
+                {{ ui.button('nav_cart'|trans('shop')|default('Shopping cart'), {
+                    'variant': 'secondary',
+                    'size': 'sm',
+                    'href': acc_base ~ '/cart',
+                    'icon': 'cart3'
+                }) }}
+            </div>
+
+            {% if rfq_created|default('') != '' %}
+                <div class="alert alert-success py-2.5 px-3 small rounded-3 mb-3" role="status">
+                    <i class="bi bi-check-circle-fill me-1" aria-hidden="true"></i>
+                    <span>{{ 'b2b_rfq_submitted_msg'|trans('shop')
+                        |default('Your B2B Request for Quote was sent to Sales:') }}</span>
+                    <strong class="font-monospace ms-1">{{ rfq_created|e('html') }}</strong>
+                </div>
+            {% endif %}
+
+            {% if shared_token|default('') != '' %}
+                {% set share_path = acc_base ~ '/cart/shared/' ~ shared_token %}
+                <div class="alert alert-info py-2.5 px-3 small rounded-3 mb-3 d-flex flex-wrap
+                            align-items-center justify-content-between gap-2">
+                    <div>
+                        <i class="bi bi-share-fill me-1" aria-hidden="true"></i>
+                        <strong>{{ 'b2b_shared_cart_ready'|trans('shop')|default('Shareable Cart Link:') }}</strong>
+                        <code class="ms-1">{{ share_path|e('html') }}</code>
+                    </div>
+                    <button type="button"
+                            class="shop-btn shop-btn--primary shop-btn--sm"
+                            data-copy-share-link="{{ share_path|e('html_attr') }}">
+                        <i class="bi bi-clipboard" aria-hidden="true"></i>
+                        <span>{{ 'b2b_copy_link_btn'|trans('shop')|default('Copy Link') }}</span>
+                    </button>
+                </div>
+            {% endif %}
+
+            <div class="row g-3 mb-4">
+                <div class="col-md-4">
+                    <div class="shop-kpi-tile">
+                        <div class="extra-small text-uppercase shop-text-muted fw-bold mb-1">
+                            {{- 'b2b_trade_credit_label'|trans('shop')|default('Available Trade Credit') -}}
+                        </div>
+                        <div class="shop-kpi-value tabular-nums">
+                            {{- corp.available_credit_gross|default(0)|user_number(2) }}
+                            {{ corp.currency|default(q_base_curr)|e('html') -}}
+                        </div>
+                        <div class="extra-small shop-text-muted mt-1">
+                            {{ 'b2b_payment_terms_label'|trans('shop')|default('Deferred payment terms:') }}
+                            <strong>{{ corp.payment_term_days|default(0) }} d</strong>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-4">
+                    <div class="shop-kpi-tile">
+                        <div class="extra-small text-uppercase shop-text-muted fw-bold mb-1">
+                            {{- 'b2b_active_quotes_kpi'|trans('shop')|default('Commercial Quotes') -}}
+                        </div>
+                        <div class="shop-kpi-value tabular-nums">{{ quotes|default([])|length }}</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-4">
+                    <div class="shop-kpi-tile">
+                        <div class="extra-small text-uppercase shop-text-muted fw-bold mb-1">
+                            {{- 'b2b_approvals_kpi'|trans('shop')|default('Cart Spend Approvals') -}}
+                        </div>
+                        <div class="shop-kpi-value tabular-nums">{{ approvals|default([])|length }}</div>
+                    </div>
+                </div>
+            </div>
+
+            <section class="shop-surface-card p-4 mb-4">
+                <h2 class="h5 fw-bold shop-text-heading mb-3 d-flex align-items-center gap-2">
+                    <i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i>
+                    <span>{{ 'b2b_quotes_table_heading'|trans('shop')|default('Commercial B2B Quotes (RFQ)') }}</span>
+                </h2>
+                {% if quotes|default([]) is empty %}
+                    <p class="small shop-text-muted mb-0">
+                        {{- 'b2b_no_quotes_empty'|trans('shop')
+                            |default('No B2B quotes yet. Add items to your cart and click Request B2B Quote.') -}}
+                    </p>
+                {% else %}
+                    <div class="d-md-none d-flex flex-column gap-3">
+                        {% for qt in quotes %}
+                            {% set qt_curr = qt.currency|default(q_base_curr) %}
+                            {% include 'shop/account/_record_card.twig' with {
+                                'title': qt.quote_number,
+                                'mono_title': true,
+                                'subtitle': qt.subject|default(''),
+                                'badge_label': qt.quote_stage|default('draft')|upper,
+                                'badge_kind': 'featured',
+                                'pairs': [
+                                    {
+                                        'label': 'b2b_quote_valid_col'|trans('shop')|default('Valid until'),
+                                        'value': qt.valid_until|default('--')
+                                    },
+                                    {
+                                        'label': 'total_gross_col'|trans('shop')|default('Gross'),
+                                        'value': (qt.grand_total|default(0)|user_number(2)) ~ ' ' ~ qt_curr,
+                                        'strong': true
+                                    }
+                                ],
+                                'actions': [
+                                    {
+                                        'label': 'b2b_accept_quote_btn'|trans('shop')|default('Accept & Checkout'),
+                                        'post_action': acc_base ~ '/account/quotes/accept',
+                                        'hidden': {'quote_id': qt.id},
+                                        'variant': 'primary'
+                                    }
+                                ]
+                            } %}
+                        {% endfor %}
+                    </div>
+
+                    <div class="d-none d-md-block table-responsive">
+                        <table class="table table-sm align-middle mb-0 small">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>{{ 'b2b_quote_stage_col'|trans('shop')|default('Stage') }}</th>
+                                    <th>{{ 'b2b_quote_valid_col'|trans('shop')|default('Valid until') }}</th>
+                                    <th class="text-end">{{ 'total_gross_col'|trans('shop')|default('Gross') }}</th>
+                                    <th class="text-end"></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for qt in quotes %}
+                                    <tr>
+                                        <td>
+                                            <strong class="font-monospace">{{ qt.quote_number|e('html') }}</strong>
+                                            <div class="extra-small shop-text-muted">{{ qt.subject|e('html') }}</div>
+                                        </td>
+                                        <td>
+                                            {{ ui.badge('featured', qt.quote_stage|default('draft')|upper) }}
+                                        </td>
+                                        <td class="tabular-nums">{{ qt.valid_until|default('--')|e('html') }}</td>
+                                        <td class="text-end fw-bold tabular-nums">
+                                            {{- qt.grand_total|default(0)|user_number(2) }}
+                                            {{ qt.currency|default(q_base_curr)|e('html') -}}
+                                        </td>
+                                        <td class="text-end">
+                                            <form action="{{ acc_base|e('html_attr') }}/account/quotes/accept"
+                                                  method="POST"
+                                                  class="d-inline m-0">
+                                                {{ csrf_field() }}
+                                                <input type="hidden" name="quote_id" value="{{ qt.id }}">
+                                                {{ ui.button(
+                                                    'b2b_accept_quote_btn'|trans('shop')|default('Accept & Checkout'),
+                                                    {'variant': 'primary', 'size': 'sm', 'type': 'submit'}
+                                                ) }}
+                                            </form>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% endif %}
+            </section>
+
+            {% if approvals|default([]) is not empty %}
+                <section class="shop-surface-card p-4 mb-4">
+                    <h2 class="h5 fw-bold shop-text-heading mb-3 d-flex align-items-center gap-2">
+                        <i class="bi bi-check2-circle" aria-hidden="true"></i>
+                        <span>{{ 'b2b_approvals_heading'|trans('shop')
+                            |default('Pending & Historical Cart Spend Approvals') }}</span>
+                    </h2>
+                    <div class="d-flex flex-column gap-2">
+                        {% for ap in approvals %}
+                            <div class="shop-record-card d-flex flex-wrap align-items-center
+                                        justify-content-between gap-2 small">
+                                <div>
+                                    {{ ui.badge('neutral', ap.status|upper) }}
+                                    <strong class="tabular-nums ms-1">
+                                        {{- ap.total_gross|user_number(2) }} {{ ap.currency|e('html') -}}
+                                    </strong>
+                                    {% if ap.note %}
+                                        <span class="shop-text-muted ms-2">{{ ap.note|e('html') }}</span>
+                                    {% endif %}
+                                </div>
+                                {% if ap.status == 'pending' and customer is defined and customer
+                                      and ap.requester_user_id|default(0) != customer.id %}
+                                    <div class="d-flex gap-1.5">
+                                        <form action="{{ acc_base|e('html_attr') }}/b2b/decide-approval"
+                                              method="POST"
+                                              class="m-0">
+                                            {{ csrf_field() }}
+                                            <input type="hidden" name="approval_id" value="{{ ap.id }}">
+                                            <input type="hidden" name="decision" value="approve">
+                                            {{ ui.button('b2b_approve_btn'|trans('shop')|default('Approve'), {
+                                                'variant': 'primary', 'size': 'sm', 'type': 'submit'
+                                            }) }}
+                                        </form>
+                                        <form action="{{ acc_base|e('html_attr') }}/b2b/decide-approval"
+                                              method="POST"
+                                              class="m-0">
+                                            {{ csrf_field() }}
+                                            <input type="hidden" name="approval_id" value="{{ ap.id }}">
+                                            <input type="hidden" name="decision" value="reject">
+                                            {{ ui.button('b2b_reject_btn'|trans('shop')|default('Reject'), {
+                                                'variant': 'danger', 'size': 'sm', 'type': 'submit'
+                                            }) }}
+                                        </form>
+                                    </div>
+                                {% elseif ap.status == 'approved' %}
+                                    <form action="{{ acc_base|e('html_attr') }}/b2b/load-approved"
+                                          method="POST"
+                                          class="m-0">
+                                        {{ csrf_field() }}
+                                        <input type="hidden" name="approval_id" value="{{ ap.id }}">
+                                        {{ ui.button(
+                                            'b2b_load_approved_cart_btn'|trans('shop')|default('Load Approved Cart'),
+                                            {'variant': 'primary', 'size': 'sm', 'type': 'submit', 'icon': 'cart-check'}
+                                        ) }}
+                                    </form>
+                                {% endif %}
+                            </div>
+                        {% endfor %}
+                    </div>
+                </section>
+            {% endif %}
+
+            {% if blanket_contracts|default([]) is not empty %}
+                <section class="shop-surface-card p-4 mb-4">
+                    <h2 class="h5 fw-bold shop-text-heading mb-3 d-flex align-items-center gap-2">
+                        <i class="bi bi-journal-check" aria-hidden="true"></i>
+                        <span>{{ 'b2b_blanket_contracts_heading'|trans('shop')
+                            |default('Active Frame Agreements & Blanket Orders') }}</span>
+                    </h2>
+                    <div class="d-flex flex-column gap-2 small">
+                        {% for ctr in blanket_contracts %}
+                            <div class="d-flex flex-wrap justify-content-between gap-2 border-bottom pb-2">
+                                <span>
+                                    <strong class="font-monospace">{{ ctr.contract_no|e('html') }}</strong>
+                                    &mdash; {{ ctr.contract_name|e('html') }}
+                                </span>
+                                <span class="tabular-nums fw-semibold">
+                                    {{- ctr.contract_value_net|default(0)|user_number(2) }}
+                                    {{ ctr.currency|default(q_base_curr)|e('html') -}}
+                                </span>
+                            </div>
+                        {% endfor %}
+                    </div>
+                </section>
+            {% endif %}
+
+            {% if company_orders|default([]) is not empty %}
+                <section class="shop-surface-card p-4">
+                    <h2 class="h5 fw-bold shop-text-heading mb-3 d-flex align-items-center gap-2">
+                        <i class="bi bi-building" aria-hidden="true"></i>
+                        <span>{{ 'b2b_company_orders_heading'|trans('shop')
+                            |default('Company-Wide & Branch Orders') }}</span>
+                    </h2>
+
+                    <div class="d-md-none d-flex flex-column gap-2">
+                        {% for co in company_orders %}
+                            {% include 'shop/account/_record_card.twig' with {
+                                'title': co.order_number,
+                                'title_href': acc_base ~ '/account/orders/' ~ co.id,
+                                'mono_title': true,
+                                'order_status': co.status,
+                                'pairs': [
+                                    {
+                                        'label': 'th_unit_gross'|trans('shop')|default('Gross'),
+                                        'value': (co.total_gross|user_number(2)) ~ ' ' ~ co.currency,
+                                        'strong': true
+                                    }
+                                ]
+                            } %}
+                        {% endfor %}
+                    </div>
+
+                    <div class="d-none d-md-block table-responsive">
+                        <table class="table table-sm align-middle mb-0 small">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>{{ 'th_status'|trans('shop')|default('Status') }}</th>
+                                    <th class="text-end">{{ 'th_unit_gross'|trans('shop')|default('Gross') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for co in company_orders %}
+                                    <tr>
+                                        <td>
+                                            <a href="{{ acc_base|e('html_attr') }}/account/orders/{{ co.id }}"
+                                               class="font-monospace fw-bold text-decoration-none shop-text-heading">
+                                                {{- co.order_number|e('html') -}}
+                                            </a>
+                                        </td>
+                                        <td>
+                                            {% include 'shop/partials/_order_status_badge.twig' with {
+                                                'status': co.status
+                                            } only %}
+                                        </td>
+                                        <td class="text-end tabular-nums">
+                                            {{- co.total_gross|user_number(2) }} {{ co.currency|e('html') -}}
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

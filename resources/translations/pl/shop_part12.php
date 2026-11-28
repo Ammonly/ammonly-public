@@ -1,0 +1,57 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+return [
+    'catalog_products_count_one'        => '{count} produkt',
+    'catalog_products_count_few'        => '{count} produkty',
+    'catalog_products_count_many'       => '{count} produktów',
+    'catalog_services_count_one'        => '{count} usługa',
+    'catalog_services_count_few'        => '{count} usługi',
+    'catalog_services_count_many'       => '{count} usług',
+    'catalog_results_count_one'         => '{count} wynik',
+    'catalog_results_count_few'         => '{count} wyniki',
+    'catalog_results_count_many'        => '{count} wyników',
+    'categories_sidebar_heading'        => 'Kategorie',
+    'card_badge_new'                    => 'Nowość',
+    'card_badge_low_stock'              => 'Ostatnie {count} szt.',
+    'card_price_from_unit'              => 'od {price} / {unit}',
+    'card_choose_options'               => 'Wybierz opcje',
+    'card_wishlist_add'                 => 'Dodaj do ulubionych',
+    'card_more_actions'                 => 'Więcej akcji',
+    'card_gallery_slide_aria'           => 'Pokaż zdjęcie {index} z {total}',
+    'card_variants_more'                => '+{count} więcej wariantów',
+    'card_compare_active'               => 'W porównaniu',
+    'catalog_filter_search_placeholder' => 'Szukaj opcji...',
+    'catalog_filter_no_matches'         => 'Brak pasujących opcji',
+    'catalog_clear_all_filters'         => 'Wyczyść wszystko',
+    'catalog_mobile_filter_sort'        => 'Filtruj i sortuj',
+    'catalog_mobile_filters_btn'        => 'Filtruj',
+    'catalog_show_results_btn'          => 'Pokaż wyniki',
+    'catalog_sort_label'                => 'Sortuj',
+    'catalog_price_min_slider'          => 'Cena minimalna',
+    'catalog_price_max_slider'          => 'Cena maksymalna',
+    'catalog_load_more'                 => 'Pokaż więcej produktów',
+    'catalog_pagination_prev'           => 'Poprzednia strona',
+    'catalog_pagination_next'           => 'Następna strona',
+    'catalog_loading_label'             => 'Aktualizowanie listy produktów...',
+    'catalog_active_filters_aria'       => 'Aktywne filtry',
+    'search_products_heading'           => 'Znalezione produkty',
+    'search_other_results_heading'      => 'Kategorie, usługi i artykuły',
+    'search_prompt_title'               => 'Wpisz frazę, aby przeszukać sklep',
+    'search_prompt_desc'                => 'Szukaj po nazwie produktu, SKU, marce, kategorii lub parametrach.',
+    'compare_tray_aria'                 => 'Pasek porównywarki produktów',
+    'compare_tray_title'                => 'Porównaj',
+    'compare_tray_cta'                  => 'Porównaj ({count})',
+    'compare_diff_only'                 => 'Pokaż tylko różnice',
+    'compare_diff_empty'                => 'Wszystkie porównywane parametry są identyczne.',
+    'compare_toggle_error'              => 'Nie udało się zaktualizować porównania. Spróbuj ponownie.',
+    'compare_price_row'                 => 'Cena',
+    'compare_rating_row'                => 'Ocena klientów',
+    'compare_remove_item'               => 'Usuń {name} z porównania',
+    'quick_view_loading'                => 'Ładowanie podglądu produktu...',
+];

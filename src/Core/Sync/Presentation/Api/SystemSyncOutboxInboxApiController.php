@@ -1,0 +1,223 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\Sync\Presentation\Api;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Api\Presentation\Controller\AbstractTierApiController;
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Sync\Application\DTO\SyncHubPayloadDto;
+use App\Core\Sync\Application\DTO\SyncOutboxAckDto;
+use App\Core\Sync\Application\Service\LocalTierSyncOutboxInboxService;
+use App\Core\Tier\Domain\Model\AppTier;
+use Psr\Http\Message\ResponseFactoryInterface;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+
+/**
+ * System-Plane REST API Controller for One-Way Panel Hub Synchronization:
+ * - `GET /api/v1/system/sync/outbox`
+ * - `POST /api/v1/system/sync/inbox`
+ * - `POST /api/v1/system/sync/ack`
+ *
+ * Enforces explicit Panel system-plane authentication, verified `app_tier` attribute binding,
+ * strict DTO validation, and `Idempotency-Key` alignment with `event_uuid`.
+ *
+ * @package App\Core\Sync\Presentation\Api
+ */
+final readonly class SystemSyncOutboxInboxApiController extends AbstractTierApiController
+{
+    private const string ERR_UNAUTHENTICATED = 'Authentication required for system synchronization API.';
+    private const string ERR_FORBIDDEN = 'Forbidden: Panel system-plane authorization required.';
+    private const string ERR_MISSING_TIER = 'Forbidden: Verified target app_tier request attribute is required.';
+
+    public function __construct(
+        ResponseFactoryInterface $responseFactory,
+        private LocalTierSyncOutboxInboxService $syncService,
+        ?PermissionGuard $permissionGuard = null,
+    ) {
+        parent::__construct($responseFactory, $permissionGuard);
+    }
+
+    public function pullOutbox(ServerRequestInterface $request): ResponseInterface
+    {
+        $denied = $this->authorizeAndResolveTier($request, $tier);
+        if ($denied !== null || $tier === null) {
+            return $denied ?? $this->jsonError($this->responseFactory, self::ERR_MISSING_TIER, 403);
+        }
+
+        $limit = max(1, min(100, (int) ($request->getQueryParams()['limit'] ?? 50)));
+
+        return $this->jsonSuccess($this->responseFactory, [
+            'tier'  => $tier->value,
+            'items' => $this->syncService->claimOutboxBatch($tier, $limit),
+        ]);
+    }
+
+    public function pushInbox(ServerRequestInterface $request): ResponseInterface
+    {
+        $denied = $this->authorizeAndResolveTier($request, $tier);
+        if ($denied !== null || $tier === null) {
+            return $denied ?? $this->jsonError($this->responseFactory, self::ERR_MISSING_TIER, 403);
+        }
+
+        [$dto, $errorResponse] = $this->resolveValidatedPushInboxDto($request);
+        if ($errorResponse !== null || $dto === null) {
+            return $errorResponse ?? $this->jsonError($this->responseFactory, 'Invalid sync payload.', 422);
+        }
+
+        $result = $this->syncService->applyInboxEvent(
+            $tier,
+            trim($dto->eventUuid),
+            trim($dto->moduleName),
+            $dto->toInboxArray()
+        );
+
+        return $this->jsonSuccess($this->responseFactory, $result);
+    }
+
+    public function acknowledgeOutbox(ServerRequestInterface $request): ResponseInterface
+    {
+        $denied = $this->authorizeAndResolveTier($request, $tier);
+        if ($denied !== null || $tier === null) {
+            return $denied ?? $this->jsonError($this->responseFactory, self::ERR_MISSING_TIER, 403);
+        }
+
+        [$acked, $failed, $errorResponse] = $this->resolveValidatedAckPayload($request);
+        if ($errorResponse !== null) {
+            return $errorResponse;
+        }
+
+        $updated = $this->syncService->acknowledgeOutbox($tier, $acked, $failed);
+
+        return $this->jsonSuccess($this->responseFactory, ['updated' => $updated]);
+    }
+
+    /** @return array{0: ?SyncHubPayloadDto, 1: ?ResponseInterface} */
+    private function resolveValidatedPushInboxDto(ServerRequestInterface $request): array
+    {
+        $idempotencyKey = trim($request->getHeaderLine('Idempotency-Key'));
+        if ($idempotencyKey === '') {
+            return [null, $this->jsonError($this->responseFactory, 'Idempotency-Key header is required.', 428)];
+        }
+
+        $val = $this->validateDto($request, SyncHubPayloadDto::class);
+        if (!$val->isValid || !$val->dto instanceof SyncHubPayloadDto) {
+            return [null, $this->jsonValidation($this->responseFactory, $val->errors)];
+        }
+
+        $uuid = trim($val->dto->eventUuid);
+        $mismatch = $idempotencyKey !== $uuid && $idempotencyKey !== 'sync-' . $uuid;
+
+        return $mismatch
+            ? [null, $this->jsonError($this->responseFactory, 'Idempotency-Key header must match event_uuid.', 422)]
+            : [$val->dto, null];
+    }
+
+    /** @return array{0: list<string>, 1: array<string, string>, 2: ?ResponseInterface} */
+    private function resolveValidatedAckPayload(ServerRequestInterface $request): array
+    {
+        $val = $this->validateDto($request, SyncOutboxAckDto::class);
+        if (!$val->isValid || !$val->dto instanceof SyncOutboxAckDto) {
+            return [[], [], $this->jsonValidation($this->responseFactory, $val->errors)];
+        }
+
+        $acked = $val->dto->validatedAckedUuids();
+        $failed = $val->dto->validatedFailedMap();
+
+        return ($acked === null || $failed === null)
+            ? [[], [], $this->jsonError(
+                $this->responseFactory,
+                'acked_uuids and failed keys must be valid RFC 4122 UUIDs.',
+                422
+            )]
+            : [$acked, $failed, null];
+    }
+
+    private function authorizeAndResolveTier(ServerRequestInterface $request, ?AppTier &$tier): ?ResponseInterface
+    {
+        $tier = null;
+        $authFailure = $this->authorizeSystemSyncPlane($request);
+        if ($authFailure !== null) {
+            return $authFailure;
+        }
+
+        $attr = $request->getAttribute('app_tier');
+        if (!$attr instanceof AppTier) {
+            return $this->jsonError($this->responseFactory, self::ERR_MISSING_TIER, 403);
+        }
+
+        $tier = $attr;
+
+        return null;
+    }
+
+    private function authorizeSystemSyncPlane(ServerRequestInterface $request): ?ResponseInterface
+    {
+        if ($this->isVerifiedPanelSubrequest($request)) {
+            return null;
+        }
+
+        $authType = $request->getAttribute('auth_type');
+        if (is_string($authType) && trim($authType) === 'token') {
+            return $this->authorizeTokenCaller($request);
+        }
+
+        $ctx = $request->getAttribute('permission_context');
+        $result = $this->buildUnauthenticatedOrForbiddenResponse($request->getAttribute('issuer_tier'), $authType);
+        if ($ctx instanceof PermissionContext && $ctx->isAuthenticated()) {
+            $result = $this->isAuthorizedPanelOperator($ctx)
+                ? null
+                : $this->jsonError($this->responseFactory, self::ERR_FORBIDDEN, 403);
+        }
+
+        return $result;
+    }
+
+    private function isVerifiedPanelSubrequest(ServerRequestInterface $request): bool
+    {
+        $issuer = $request->getAttribute('issuer_tier');
+        $isPanelIssuer = $issuer === AppTier::Panel || $issuer === AppTier::Panel->value;
+        $isVerified = $request->getAttribute('tier_signature_verified') === true
+            || $request->getAttribute('internal_subrequest') === true;
+
+        return $isPanelIssuer && $isVerified;
+    }
+
+    private function buildUnauthenticatedOrForbiddenResponse(mixed $issuer, mixed $authType): ResponseInterface
+    {
+        $hasCallerHint = $issuer !== null || (is_string($authType) && trim($authType) !== '');
+
+        return $this->jsonError(
+            $this->responseFactory,
+            $hasCallerHint ? self::ERR_FORBIDDEN : self::ERR_UNAUTHENTICATED,
+            $hasCallerHint ? 403 : 401
+        );
+    }
+
+    private function authorizeTokenCaller(ServerRequestInterface $request): ?ResponseInterface
+    {
+        $scopes = $request->getAttribute('scopes');
+        $scopeList = is_array($scopes) ? $scopes : [];
+        $hasSystemScope = in_array('system', $scopeList, true) || in_array('cluster:sync', $scopeList, true);
+        $actorTierId = (int) $request->getAttribute('actor_tier_id', 0);
+
+        if ($hasSystemScope && $actorTierId === AppTier::Panel->tierId()) {
+            return null;
+        }
+
+        return $this->jsonError($this->responseFactory, self::ERR_FORBIDDEN, 403);
+    }
+
+    private function isAuthorizedPanelOperator(PermissionContext $ctx): bool
+    {
+        return $ctx->actorTierId === AppTier::Panel->tierId()
+            && $this->permissionGuard !== null
+            && $this->permissionGuard->canAction($ctx, 'edit', 'sync_monitor');
+    }
+}

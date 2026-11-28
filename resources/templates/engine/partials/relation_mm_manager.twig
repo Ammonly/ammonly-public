@@ -1,0 +1,41 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/relation_mm_manager.twig
+  @description M:M Relation Manager container for record detail view (8/12 panel).
+               Loads and renders associated records dynamically via HTMX.
+  @var string module_name        Source module machine name.
+  @var int    record_id          Source record primary key.
+  @var string target_module_name Target module machine name.
+  @var string tab_label          Relation tab title.
+#}
+<section class="card shadow-sm h-100 border-secondary-subtle border-top-0 rounded-top-0 d-flex flex-column"
+         id="relation-mm-card-{{ target_module_name|e('html_attr') }}"
+         data-source-module="{{ module_name|e('html_attr') }}"
+         data-source-id="{{ record_id }}"
+         data-target-module="{{ target_module_name|e('html_attr') }}"
+         aria-label="{{ tab_label|default(target_module_name)|trans('module')|e('html_attr') }}">
+
+    {% if target_module_name is defined and target_module_name|trim != '' %}
+        {% set rel_endpoint = (base_path|default(''))
+            ~ '/htmx/engine/' ~ (module_name|e('html_attr')) ~ '/' ~ record_id %}
+        {% set is_active_tab = is_first_tab|default(false) %}
+        {% set current_tab_id = tab_id|default(target_module_name|e('html_attr')) %}
+        {% set tab_trigger = is_active_tab
+            ? 'load'
+            : ('shown.bs.tab from:#tab-btn-' ~ current_tab_id ~ ' once') %}
+        <div class="relation-mm-content-container flex-grow-1 d-flex flex-column"
+             id="relation-mm-content-{{ target_module_name|e('html_attr') }}"
+             hx-get="{{ rel_endpoint }}/relations/{{ target_module_name|e('html_attr') }}"
+             hx-trigger="{{ tab_trigger|e('html_attr') }}"
+             hx-swap="innerHTML">
+            <div class="p-4 text-center text-secondary d-flex flex-column
+                        align-items-center justify-content-center h-100">
+                <output class="spinner-border spinner-border-sm text-primary mb-2">
+                    <span class="visually-hidden">Loading...</span>
+                </output>
+                <div class="small">Loading linked records...</div>
+            </div>
+        </div>
+    {% endif %}
+</section>

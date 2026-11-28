@@ -1,0 +1,86 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/_mobile_bottom_nav.twig
+  @description Storefront mobile thumb-zone bottom navigation bar (< 992px): Home, Categories (drawer),
+               Search (focus input), Cart (mini-cart offcanvas with live badge), and Account.
+  @var string shop_base     Storefront base URI (default '/shop')
+  @var string current_path  Active request path
+  @var int    cart_count    Active cart item count
+  @var bool   show_cart     Whether cart link is enabled
+  @var bool   show_account  Whether account link is enabled
+  @var object|null customer Authenticated customer or null
+#}
+{% set base_url = shop_base|default(base_path|default('/shop')) %}
+{% set active_url = current_path|default('') %}
+{% set mob_cnt = cart_count|default(cart_items_count|default(0)) %}
+{% set is_home = active_url == base_url or active_url == (base_url ~ '/') or active_url == '' %}
+{% set is_account = active_url starts with (base_url ~ '/account')
+    or active_url starts with (base_url ~ '/login')
+    or active_url starts with (base_url ~ '/register') %}
+{% set nav_aria = 'hdr_mobile_nav_aria'|trans('shop')|default('Mobile storefront navigation') %}
+
+<nav class="shop-mobile-bottom-nav d-lg-none"
+     aria-label="{{ nav_aria|e('html_attr') }}"
+     data-shop-mobile-bottom-nav="1">
+    <a href="{{ base_url|e('html_attr') }}"
+       class="shop-mobile-bottom-nav__item{{ is_home ? ' is-active' : '' }}"
+       {% if is_home %}aria-current="page"{% endif %}>
+        <i class="bi {{ is_home ? 'bi-house-fill' : 'bi-house' }}" aria-hidden="true"></i>
+        <span class="shop-mobile-bottom-nav__label">
+            {{ 'hdr_mobile_nav_home'|trans('shop')|default('Home') }}
+        </span>
+    </a>
+
+    <button type="button"
+            class="shop-mobile-bottom-nav__item"
+            data-bs-toggle="offcanvas"
+            data-bs-target="#shopMobileNavDrawer"
+            aria-controls="shopMobileNavDrawer">
+        <i class="bi bi-grid" aria-hidden="true"></i>
+        <span class="shop-mobile-bottom-nav__label">
+            {{ 'hdr_mobile_nav_categories'|trans('shop')|default('Categories') }}
+        </span>
+    </button>
+
+    {% if show_search|default(true) %}
+    <button type="button"
+            class="shop-mobile-bottom-nav__item"
+            data-shop-mobile-search-focus="1">
+        <i class="bi bi-search" aria-hidden="true"></i>
+        <span class="shop-mobile-bottom-nav__label">
+            {{ 'hdr_mobile_nav_search'|trans('shop')|default('Search') }}
+        </span>
+    </button>
+    {% endif %}
+
+    {% if show_cart|default(true) %}
+    <a href="{{ base_url|e('html_attr') }}/cart"
+       class="shop-mobile-bottom-nav__item"
+       data-bs-toggle="offcanvas"
+       data-bs-target="#shopMiniCartOffcanvas"
+       aria-controls="shopMiniCartOffcanvas">
+        <span class="shop-mobile-bottom-nav__icon-wrap">
+            <i class="bi bi-cart3" aria-hidden="true"></i>
+            <span class="shop-mobile-bottom-nav__badge tabular-nums{{ mob_cnt == 0 ? ' is-empty' : '' }}"
+                  data-shop-cart-badge="1"
+                  {% if mob_cnt == 0 %}hidden{% endif %}>
+                {{- mob_cnt -}}
+            </span>
+        </span>
+        <span class="shop-mobile-bottom-nav__label">
+            {{ 'hdr_mobile_nav_cart'|trans('shop')|default('Cart') }}
+        </span>
+    </a>
+    {% endif %}
+
+    {% if show_account|default(true) %}
+    <a href="{{ base_url|e('html_attr') }}{{ customer ? '/account' : '/login' }}"
+       class="shop-mobile-bottom-nav__item{{ is_account ? ' is-active' : '' }}"
+       {% if is_account %}aria-current="page"{% endif %}>
+        <i class="bi {{ is_account ? 'bi-person-fill' : 'bi-person' }}" aria-hidden="true"></i>
+        <span class="shop-mobile-bottom-nav__label">
+            {{ 'hdr_mobile_nav_account'|trans('shop')|default('Account') }}
+        </span>
+    </a>
+    {% endif %}
+</nav>

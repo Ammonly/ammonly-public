@@ -1,0 +1,273 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\Module\Infrastructure\Repository;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Database\Security\SqlIdentifierValidator;
+use PDO;
+
+/**
+ * Persists declarative and imported ViewTemplate package records (`{prefix}core_view_template_records`),
+ * adapting cleanly across MariaDB and SQLite schemas while preserving runtime `is_default` / `is_active` state.
+ *
+ * @package App\Core\Module\Infrastructure\Repository
+ */
+final readonly class ViewTemplatePackageUpserter
+{
+    private const string SQL_INSERT_REPLACE = 'INSERT OR REPLACE INTO';
+    private const string SQL_INSERT = 'INSERT INTO';
+    private const string SQL_ID_COL = '`id`, ';
+    private const string SQL_ID_PARAM = ':id, ';
+
+    public function __construct(
+        private PDO $pdo,
+        private string $tablePrefix = 'p_',
+    ) {
+    }
+
+    /**
+     * @param list<array<string, mixed>> $templates
+     */
+    public function upsertMany(
+        string $packageCode,
+        array $templates,
+        int $userId = 1,
+        string $version = '1.0.0',
+    ): int {
+        $rawTable = $this->tablePrefix . 'core_view_template_records';
+        if ($templates === [] || !$this->tableExists($rawTable)) {
+            return 0;
+        }
+        $colFlags = [
+            'rich' => $this->columnExists($rawTable, 'wysiwyg_html'),
+            'style' => $this->columnExists($rawTable, 'header_variant'),
+            'shell' => $this->columnExists($rawTable, 'login_twig_template'),
+        ];
+        $count = 0;
+        foreach ($templates as $tpl) {
+            $code = trim((string) ($tpl['code'] ?? ''));
+            if ($code !== '') {
+                $this->executeUpsert($rawTable, $packageCode, $version, $tpl, $code, $userId, $colFlags);
+                ++$count;
+            }
+        }
+
+        return $count;
+    }
+
+    /**
+     * @param array<string, mixed> $tpl
+     * @param array{rich: bool, style: bool, shell: bool} $colFlags
+     */
+    private function executeUpsert(
+        string $rawTable,
+        string $packageCode,
+        string $version,
+        array $tpl,
+        string $code,
+        int $userId,
+        array $colFlags,
+    ): void {
+        $table = SqlIdentifierValidator::quote($rawTable);
+        $verb = $this->isSqlite() ? self::SQL_INSERT_REPLACE : self::SQL_INSERT;
+        $hasId = isset($tpl['id']) && (int) $tpl['id'] > 0;
+        [$idCol, $idVal] = $hasId ? [self::SQL_ID_COL, self::SQL_ID_PARAM] : ['', ''];
+        [$styleCols, $styleVals, $styleParams] = $this->resolveOptionalStyleSql(
+            $tpl,
+            $colFlags['style'],
+            $colFlags['shell']
+        );
+        [$richCols, $richVals, $richParams] = $this->resolveOptionalRichSql(
+            $tpl,
+            $colFlags['rich'],
+            $colFlags['shell']
+        );
+        $update = $this->buildUpdateClause($colFlags['rich'], $colFlags['style'], $colFlags['shell']);
+        $sql = "{$verb} {$table} ({$idCol}`code`, `name`, `view_type`, `target_scope`, `layout_mode`, "
+            . "`twig_template`, `style_config_json`, {$styleCols}{$richCols}`package_code`, `version`, `is_default`, "
+            . "`is_active`, `created_by`, `owner`) VALUES ({$idVal}:code, :name, :vtype, :scope, :lmode, :twig, "
+            . ":style, {$styleVals}{$richVals}:pkg, :ver, :def, :act, :uid1, :uid2){$update}";
+
+        $params = [
+            ':code' => $code,
+            ':name' => (string) ($tpl['name'] ?? $code),
+            ':vtype' => (string) ($tpl['view_type'] ?? 'single_article'),
+            ':scope' => (string) ($tpl['target_scope'] ?? 'shop'),
+            ':lmode' => (string) ($tpl['layout_mode'] ?? 'two_columns_8_4'),
+            ':twig' => isset($tpl['twig_template']) ? (string) $tpl['twig_template'] : null,
+            ':style' => $this->resolveStyleConfigJson($tpl),
+            ':pkg' => $packageCode,
+            ':ver' => (string) ($tpl['version'] ?? $version),
+            ':def' => !empty($tpl['is_default']) ? 1 : 0,
+            ':act' => !array_key_exists('is_active', $tpl) || !empty($tpl['is_active']) ? 1 : 0,
+            ':uid1' => $userId,
+            ':uid2' => $userId,
+        ] + $styleParams + $richParams + ($hasId ? [':id' => (int) $tpl['id']] : []);
+        $this->pdo->prepare($sql)->execute($params);
+    }
+
+    /**
+     * @param array<string, mixed> $tpl
+     * @return array{0: string, 1: string, 2: array<string, int|string|null>}
+     */
+    private function resolveOptionalStyleSql(array $tpl, bool $enabled, bool $hasShell): array
+    {
+        if (!$enabled) {
+            return ['', '', []];
+        }
+        $cols = '`header_variant`, `container_width`, `color_primary`, `color_accent`, `font_family`, ';
+        $vals = ':hvar, :cwid, :cpri, :cacc, :ffam, ';
+        $params = [
+            ':hvar' => $this->strOrDefault($tpl, 'header_variant', 'standard'),
+            ':cwid' => $this->strOrDefault($tpl, 'container_width', 'container-xl'),
+            ':cpri' => $this->strOrNull($tpl, 'color_primary'),
+            ':cacc' => $this->strOrNull($tpl, 'color_accent'),
+            ':ffam' => $this->strOrNull($tpl, 'font_family'),
+        ];
+        if ($hasShell) {
+            [$sCols, $sVals, $sParams] = $this->resolveShellStyleSql($tpl);
+            $cols .= $sCols;
+            $vals .= $sVals;
+            $params += $sParams;
+        }
+
+        return [$cols, $vals, $params];
+    }
+
+    /**
+     * @param array<string, mixed> $tpl
+     * @return array{0: string, 1: string, 2: array<string, int|string|null>}
+     */
+    private function resolveShellStyleSql(array $tpl): array
+    {
+        return [
+            '`sticky_header`, `fluid_container`, `color_header_bg`, `color_body_bg`, `logo_url`, ',
+            ':stkh, :flc, :chbg, :cbbg, :lurl, ',
+            [
+                ':stkh' => !array_key_exists('sticky_header', $tpl) || !empty($tpl['sticky_header']) ? 1 : 0,
+                ':flc' => !empty($tpl['fluid_container']) ? 1 : 0,
+                ':chbg' => $this->strOrNull($tpl, 'color_header_bg'),
+                ':cbbg' => $this->strOrNull($tpl, 'color_body_bg'),
+                ':lurl' => $this->strOrNull($tpl, 'logo_url'),
+            ],
+        ];
+    }
+
+    /** @param array<string, mixed> $tpl */
+    private function strOrNull(array $tpl, string $key): ?string
+    {
+        return isset($tpl[$key]) ? (string) $tpl[$key] : null;
+    }
+
+    /** @param array<string, mixed> $tpl */
+    private function strOrDefault(array $tpl, string $key, string $default): string
+    {
+        return isset($tpl[$key]) ? (string) $tpl[$key] : $default;
+    }
+
+    /**
+     * @param array<string, mixed> $tpl
+     * @return array{0: string, 1: string, 2: array<string, int|string|null>}
+     */
+    private function resolveOptionalRichSql(array $tpl, bool $enabled, bool $hasShell): array
+    {
+        if (!$enabled) {
+            return ['', '', []];
+        }
+        $cols = '`widgets_enabled`, `wysiwyg_html`, `layout_json`, `description`, ';
+        $vals = ':w_en, :html, :ljson, :descr, ';
+        $params = [
+            ':w_en' => !array_key_exists('widgets_enabled', $tpl) || !empty($tpl['widgets_enabled']) ? 1 : 0,
+            ':html' => isset($tpl['wysiwyg_html']) ? (string) $tpl['wysiwyg_html'] : null,
+            ':ljson' => isset($tpl['layout_json']) ? (string) $tpl['layout_json'] : null,
+            ':descr' => isset($tpl['description']) ? (string) $tpl['description'] : null,
+        ];
+        if ($hasShell) {
+            $cols .= '`login_twig_template`, `component_twig_template`, `error_twig_template`, `params_schema_json`, ';
+            $vals .= ':ltwig, :ctwig, :etwig, :psjson, ';
+            $params += [
+                ':ltwig' => isset($tpl['login_twig_template']) ? (string) $tpl['login_twig_template'] : null,
+                ':ctwig' => isset($tpl['component_twig_template']) ? (string) $tpl['component_twig_template'] : null,
+                ':etwig' => isset($tpl['error_twig_template']) ? (string) $tpl['error_twig_template'] : null,
+                ':psjson' => isset($tpl['params_schema_json']) ? (string) $tpl['params_schema_json'] : null,
+            ];
+        }
+
+        return [$cols, $vals, $params];
+    }
+
+    private function buildUpdateClause(bool $hasRichCols, bool $hasStyleCols, bool $hasShell): string
+    {
+        if ($this->isSqlite()) {
+            return '';
+        }
+        $style = $hasStyleCols ? ', `header_variant` = VALUES(`header_variant`), '
+            . '`container_width` = VALUES(`container_width`), `color_primary` = VALUES(`color_primary`), '
+            . '`color_accent` = VALUES(`color_accent`), `font_family` = VALUES(`font_family`)' : '';
+        $rich = $hasRichCols ? ', `widgets_enabled` = VALUES(`widgets_enabled`), '
+            . '`wysiwyg_html` = VALUES(`wysiwyg_html`), `layout_json` = VALUES(`layout_json`), '
+            . '`description` = VALUES(`description`)' : '';
+        $shell = $hasShell ? ', `sticky_header` = VALUES(`sticky_header`), '
+            . '`fluid_container` = VALUES(`fluid_container`), `color_header_bg` = VALUES(`color_header_bg`), '
+            . '`color_body_bg` = VALUES(`color_body_bg`), `logo_url` = VALUES(`logo_url`), '
+            . '`login_twig_template` = VALUES(`login_twig_template`), '
+            . '`component_twig_template` = VALUES(`component_twig_template`), '
+            . '`error_twig_template` = VALUES(`error_twig_template`), '
+            . '`params_schema_json` = VALUES(`params_schema_json`)' : '';
+
+        return ' ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `view_type` = VALUES(`view_type`), '
+            . '`target_scope` = VALUES(`target_scope`), `layout_mode` = VALUES(`layout_mode`), '
+            . '`twig_template` = VALUES(`twig_template`), `style_config_json` = VALUES(`style_config_json`), '
+            . '`package_code` = VALUES(`package_code`), `version` = VALUES(`version`)' . $style . $rich . $shell;
+    }
+
+    /** @param array<string, mixed> $tpl */
+    private function resolveStyleConfigJson(array $tpl): string
+    {
+        return isset($tpl['style_config']) && is_array($tpl['style_config'])
+            ? (string) json_encode($tpl['style_config'], JSON_UNESCAPED_SLASHES)
+            : (string) ($tpl['style_config_json'] ?? '{}');
+    }
+
+    private function tableExists(string $rawTable): bool
+    {
+        if (!SqlIdentifierValidator::isValid($rawTable)) {
+            return false;
+        }
+        $sql = $this->isSqlite()
+            ? "SELECT `name` FROM `sqlite_master` WHERE `type` = 'table' AND `name` = :t"
+            : 'SELECT `TABLE_NAME` FROM `information_schema`.`TABLES` '
+                . 'WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = :t LIMIT 1';
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([':t' => $rawTable]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
+    private function columnExists(string $rawTable, string $column): bool
+    {
+        if ($this->isSqlite()) {
+            $stmt = $this->pdo->query('PRAGMA table_info(' . SqlIdentifierValidator::quote($rawTable) . ')');
+            $rows = $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+
+            return array_any($rows, static fn(array $r): bool => ($r['name'] ?? '') === $column);
+        }
+        $stmt = $this->pdo->prepare(
+            'SELECT `COLUMN_NAME` FROM `information_schema`.`COLUMNS` '
+            . 'WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = :t AND `COLUMN_NAME` = :c LIMIT 1'
+        );
+        $stmt->execute([':t' => $rawTable, ':c' => $column]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
+    private function isSqlite(): bool
+    {
+        return $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
+    }
+}

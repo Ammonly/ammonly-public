@@ -1,0 +1,48 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/blocks/global_search.twig
+  @description Overrideable Global Search UI plugin template (`search` position across all 4 tiers).
+#}
+{% if is_shop or variant == 'storefront' %}
+<form class="d-flex my-2 my-lg-0 position-relative shop-search-box ammonly-plugin-search"
+      action="{{ shop_action|e('html_attr') }}"
+      method="GET"
+      role="search">
+    <div class="shop-search-wrap">
+        <input type="search"
+               name="q"
+               class="shop-search-input"
+               autocomplete="off"
+               hx-get="{{ shop_suggest|e('html_attr') }}"
+               hx-trigger="input changed delay:220ms, search"
+               hx-target="#shop-search-suggestions"
+               hx-swap="innerHTML"
+               placeholder="{{ placeholder|e('html_attr') }}"
+               value="{{ search_query|e('html_attr') }}"
+               aria-label="{{ placeholder|e('html_attr') }}">
+        <kbd class="shop-kbd-hint me-1" aria-hidden="true">/</kbd>
+        <button class="shop-search-btn"
+                type="submit"
+                title="{{ search_label|e('html_attr') }}"
+                aria-label="{{ search_label|e('html_attr') }}">
+            <i class="bi bi-search" aria-hidden="true"></i>
+        </button>
+    </div>
+    <div id="shop-search-suggestions"
+         class="shop-search-dropdown"
+         role="region"
+         aria-live="polite"></div>
+</form>
+{% else %}
+<button class="btn btn-icon btn-ghost-secondary rounded-circle d-sm-none ammonly-plugin-search-mobile"
+        type="button"
+        id="btn-topbar-mobile-search"
+        data-bs-toggle="modal"
+        data-bs-target="#global-search-modal"
+        title="{{ search_label|e('html_attr') }}"
+        aria-label="{{ search_label|e('html_attr') }}">
+    <i class="bi bi-search fs-3 text-body" aria-hidden="true"></i>
+</button>
+{% include 'layouts/partials/_header_search.twig' %}
+{% endif %}

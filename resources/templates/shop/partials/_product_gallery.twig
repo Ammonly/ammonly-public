@@ -1,0 +1,90 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/_product_gallery.twig
+  @description PDP v2 gallery stage with explicit LCP dimensions, hover zoom, mobile swipe dots,
+               video slide support, thumbnail strip, and serialized lightbox media payload.
+#}
+{% import 'shop/macros/ui.twig' as ui %}
+
+<div class="shop-card pdp-gallery-card"
+     id="pdp-gallery-root"
+     aria-label="{{ 'pdp_gallery_label'|trans('shop')|default('Product gallery')|e('html_attr') }}">
+    <div class="pdp-gallery-stage is-zoomable" id="pdp-gallery-stage">
+        {% if has_discount or product.isFeatured %}
+            <div class="pdp-gallery-badges">
+                {% if has_discount and eff_discount %}
+                    {{ ui.badge('sale', '-' ~ eff_discount ~ '%') }}
+                {% endif %}
+                {% if product.isFeatured %}
+                    {{ ui.badge('featured', 'featured_badge'|trans('shop')|default('Featured')) }}
+                {% endif %}
+            </div>
+        {% endif %}
+
+        <button type="button" class="pdp-gallery-stage__trigger"
+                id="pdp-open-lightbox-btn"
+                aria-label="{{ 'open_zoom_gallery'|trans('shop')|default('Zoom product image') }}"
+                title="{{ 'open_zoom_gallery'|trans('shop')|default('Zoom product image') }}">
+            <img id="main-product-image"
+                 src="{{ main_img|e('html_attr') }}"
+                 alt="{{ product.productName|e('html_attr') }}"
+                 width="800" height="800"
+                 fetchpriority="high" loading="eager" decoding="async"
+                 class="pdp-main-image">
+        </button>
+        <video id="main-product-video"
+               class="pdp-main-video d-none"
+               controls playsinline preload="metadata"></video>
+
+        {% if eff_media|length > 1 %}
+            {{ ui.icon_button('chevron-left', 'pdp_gallery_prev'|trans('shop')|default('Previous image'), {
+                'variant': 'secondary', 'size': 'sm', 'id': 'pdp-gallery-prev',
+                'class': 'pdp-gallery-nav pdp-gallery-nav--prev'
+            }) }}
+            {{ ui.icon_button('chevron-right', 'pdp_gallery_next'|trans('shop')|default('Next image'), {
+                'variant': 'secondary', 'size': 'sm', 'id': 'pdp-gallery-next',
+                'class': 'pdp-gallery-nav pdp-gallery-nav--next'
+            }) }}
+        {% endif %}
+        <span class="shop-badge shop-badge--neutral pdp-gallery-zoom-hint" aria-hidden="true">
+            <i class="bi bi-arrows-fullscreen"></i>
+        </span>
+    </div>
+
+    {% if eff_media|length > 1 %}
+        <div class="pdp-gallery-dots d-md-none" id="pdp-gallery-dots" role="tablist"
+             aria-label="{{ 'pdp_gallery_label'|trans('shop')|default('Product gallery')|e('html_attr') }}">
+            {% for item in eff_media %}
+                <button type="button"
+                        class="pdp-gallery-dot {% if loop.first %}is-active{% endif %}"
+                        data-gallery-dot="{{ loop.index0 }}"
+                        aria-label="{{ 'pdp_gallery_slide_label'|trans('shop', {'index': loop.index}) }}"
+                        aria-current="{{ loop.first ? 'true' : 'false' }}"></button>
+            {% endfor %}
+        </div>
+
+        <div class="pdp-thumb-strip" id="pdp-thumb-strip">
+            {% for item in eff_media %}
+                <button type="button"
+                        class="pdp-thumb-btn variant-swatch {% if loop.first %}is-active active{% endif %}"
+                        data-image-url="{{ item.url|e('html_attr') }}"
+                        data-slide-index="{{ loop.index0 }}"
+                        data-media-type="{{ item.type|default('image')|e('html_attr') }}"
+                        aria-label="{{ item.alt|default(product.productName)|e('html_attr') }}"
+                        title="{{ item.alt|default(product.productName)|e('html_attr') }}"
+                        aria-current="{{ loop.first ? 'true' : 'false' }}">
+                    <img src="{{ item.thumb_url|default(item.url)|e('html_attr') }}"
+                         alt="{{ item.alt|default(product.productName)|e('html_attr') }}"
+                         width="72" height="72" loading="lazy" decoding="async"
+                         class="pdp-thumb-img">
+                    {% if item.type|default('image') == 'video' %}
+                        <span class="pdp-thumb-video-icon" aria-hidden="true">
+                            <i class="bi bi-play-fill"></i>
+                        </span>
+                    {% endif %}
+                </button>
+            {% endfor %}
+        </div>
+    {% endif %}
+    <script type="application/json" id="pdp-gallery-data">{{ eff_media|json_encode(15)|raw }}</script>
+</div>

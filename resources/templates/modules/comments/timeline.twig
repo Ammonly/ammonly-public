@@ -1,0 +1,375 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/modules/comments/timeline.twig
+  @description Main conversational comments timeline stream and composer.
+  @var CommentStreamDto stream          Comment stream DTO.
+  @var array            comments        List of Comment domain models.
+  @var array            counts          Counts per filter scope.
+  @var string           active_scope    Currently selected scope.
+  @var string           target_module   Target module name (e.g. tickets).
+  @var int              target_id       Target record ID.
+  @var int              current_user_id Current user ID.
+#}
+{% set current_base = base_path|default('') %}
+<div class="comments-timeline-panel d-flex flex-column h-100 position-relative"
+     id="comments-timeline-{{ target_id }}"
+     data-module="{{ target_module|e('html_attr') }}"
+     data-record-id="{{ target_id|e('html_attr') }}">
+
+    {# Top Header & Filter Pills #}
+    <div class="comments-timeline-header px-3 py-2 border-bottom d-flex align-items-center
+                justify-content-between flex-wrap gap-2 flex-shrink-0 bg-body-tertiary">
+        <div class="d-flex align-items-center gap-2">
+            <i class="bi bi-chat-dots-fill text-primary fs-5" aria-hidden="true"></i>
+            <span class="fw-semibold small text-body">
+                {{ 'comments_timeline_title'|trans('app')|default('Konwersacja') }}
+            </span>
+        </div>
+
+        {# Filter Scope Tabs (Segmented control with unified color & active highlight) #}
+        {% set scope_label_all = 'comments.scope_all'|trans('app')|default('All') %}
+        {% set scope_label_mine = 'comments.scope_mine'|trans('app')|default('Moje') %}
+        {% set scope_label_pinned = 'comments.scope_pinned'|trans('app')|default('Pinned') %}
+        {% set scope_label_verified = 'comments.scope_verified'|trans('app')
+            |default('Zweryfikowane dla user') %}
+        <div class="comments-scope-tabs d-inline-flex align-items-center p-1 rounded-2
+                    bg-body-secondary border border-secondary-subtle"
+             role="tablist"
+             aria-label="{{ 'comments.filter_tabs'|trans('app')|default('Filter comments') }}">
+            {# All Comments #}
+            <button type="button"
+                    class="btn btn-icon btn-sm comments-scope-tab
+                           {% if active_scope == 'all' %}active{% endif %}"
+                    hx-get="{{ current_base }}/htmx/comments/{{ target_module }}/{{ target_id }}?scope=all"
+                    hx-target="#comments-timeline-{{ target_id }}"
+                    hx-swap="outerHTML"
+                    role="tab"
+                    aria-selected="{% if active_scope == 'all' %}true{% else %}false{% endif %}"
+                    data-bs-toggle="tooltip"
+                    data-bs-placement="bottom"
+                    data-bs-title="{{ scope_label_all }} ({{ counts.all|default(0) }})"
+                    title="{{ scope_label_all }} ({{ counts.all|default(0) }})"
+                    aria-label="{{ scope_label_all }}">
+                <i class="bi {% if active_scope == 'all' %}bi-chat-left-text-fill{% else %}bi-chat-left-text{% endif %}"
+                   aria-hidden="true"></i>
+            </button>
+
+            {# Mine Comments #}
+            <button type="button"
+                    class="btn btn-icon btn-sm comments-scope-tab
+                           {% if active_scope == 'mine' %}active{% endif %}"
+                    hx-get="{{ current_base }}/htmx/comments/{{ target_module }}/{{ target_id }}?scope=mine"
+                    hx-target="#comments-timeline-{{ target_id }}"
+                    hx-swap="outerHTML"
+                    role="tab"
+                    aria-selected="{% if active_scope == 'mine' %}true{% else %}false{% endif %}"
+                    data-bs-toggle="tooltip"
+                    data-bs-placement="bottom"
+                    data-bs-title="{{ scope_label_mine }} ({{ counts.mine|default(0) }})"
+                    title="{{ scope_label_mine }} ({{ counts.mine|default(0) }})"
+                    aria-label="{{ scope_label_mine }}">
+                <i class="bi {% if active_scope == 'mine' %}bi-person-fill{% else %}bi-person{% endif %}"
+                   aria-hidden="true"></i>
+            </button>
+
+            {# Pinned Comments #}
+            <button type="button"
+                    class="btn btn-icon btn-sm comments-scope-tab
+                           {% if active_scope == 'pinned' %}active{% endif %}"
+                    hx-get="{{ current_base }}/htmx/comments/{{ target_module }}/{{ target_id }}?scope=pinned"
+                    hx-target="#comments-timeline-{{ target_id }}"
+                    hx-swap="outerHTML"
+                    role="tab"
+                    aria-selected="{% if active_scope == 'pinned' %}true{% else %}false{% endif %}"
+                    data-bs-toggle="tooltip"
+                    data-bs-placement="bottom"
+                    data-bs-title="{{ scope_label_pinned }} ({{ counts.pinned|default(0) }})"
+                    title="{{ scope_label_pinned }} ({{ counts.pinned|default(0) }})"
+                    aria-label="{{ scope_label_pinned }}">
+                <i class="bi {% if active_scope == 'pinned' %}bi-pin-angle-fill{% else %}bi-pin-angle{% endif %}"
+                   aria-hidden="true"></i>
+            </button>
+
+            {# Verified Comments #}
+            <button type="button"
+                    class="btn btn-icon btn-sm comments-scope-tab
+                           {% if active_scope == 'verified' %}active{% endif %}"
+                    hx-get="{{ current_base }}/htmx/comments/{{ target_module }}/{{ target_id }}?scope=verified"
+                    hx-target="#comments-timeline-{{ target_id }}"
+                    hx-swap="outerHTML"
+                    role="tab"
+                    aria-selected="{% if active_scope == 'verified' %}true{% else %}false{% endif %}"
+                    data-bs-toggle="tooltip"
+                    data-bs-placement="bottom"
+                    data-bs-title="{{ scope_label_verified }} ({{ counts.verified|default(0) }})"
+                    title="{{ scope_label_verified }} ({{ counts.verified|default(0) }})"
+                    aria-label="{{ scope_label_verified }}">
+                <i class="bi {% if active_scope == 'verified' %}bi-patch-check-fill
+                             {% else %}bi-patch-check{% endif %}"
+                   aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+
+    {# Slack-style Chat Composer Area (Positioned on Top) #}
+    <div class="comments-composer-wrapper border-bottom p-3 bg-body-tertiary flex-shrink-0"
+         id="comments-composer-wrapper-{{ target_id }}">
+
+        {# Quoted Reply Banner (Hidden by Default) #}
+        <div class="composer-reply-banner alert alert-primary py-1 px-2 mb-2 d-none align-items-center
+                    justify-content-between small rounded"
+             id="composer-reply-banner-{{ target_id }}">
+            <div class="d-flex align-items-center gap-2 overflow-hidden">
+                <i class="bi bi-reply-fill fs-5 text-primary" aria-hidden="true"></i>
+                <span class="text-truncate">
+                    {{ 'replying_to'|trans('app')|default('Response do:') }}
+                    <strong class="reply-target-author" id="reply-author-{{ target_id }}"></strong>
+                    &mdash; <span class="reply-target-text text-secondary" id="reply-text-{{ target_id }}"></span>
+                </span>
+            </div>
+            <button type="button"
+                    class="btn btn-close btn-sm btn-cancel-reply"
+                    id="btn-cancel-reply-{{ target_id }}"
+                    aria-label="{{ 'cancel_reply'|trans('action')|default('Cancel response') }}">
+            </button>
+        </div>
+
+        {# Composer Form #}
+        <form method="post" class="comments-composer-form position-relative"
+              id="comments-composer-form-{{ target_id }}"
+              hx-post="{{ current_base }}/htmx/comments/{{ target_module }}/{{ target_id }}"
+              hx-target="#comments-timeline-{{ target_id }}"
+              hx-swap="outerHTML"
+              hx-encoding="multipart/form-data">
+            {{ csrf_field() }}
+
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <input type="hidden" name="parent_id" id="composer-parent-id-{{ target_id }}" value="">
+
+            {# Autocomplete Popover for @mentions and #records #}
+            <div class="comments-autocomplete-dropdown d-none shadow"
+                 id="comments-autocomplete-{{ target_id }}"
+                 role="listbox"
+                 aria-label="{{ 'autocomplete_suggestions'|trans('app')|default('Tooltips') }}">
+            </div>
+
+            {# Slack Integrated Composer Box #}
+            <div class="slack-composer rounded-3 border bg-body shadow-sm"
+                 id="composer-dropzone-{{ target_id }}">
+
+                {# Top Formatting Toolbar #}
+                <div class="composer-formatting-toolbar d-flex align-items-center flex-wrap px-2 py-1
+                            border-bottom gap-1 bg-body-tertiary rounded-top-3"
+                     id="composer-format-bar-{{ target_id }}">
+                    <button type="button" data-format="bold" title="Pogrubienie (Ctrl+B)" aria-label="Bold"
+                            class="btn btn-sm btn-ghost-secondary btn-icon btn-format-cmd fw-bold">B</button>
+                    <button type="button" data-format="italic" title="Kursywa (Ctrl+I)" aria-label="Italic"
+                            class="btn btn-sm btn-ghost-secondary btn-icon btn-format-cmd fst-italic">I</button>
+                    <button type="button" data-format="underline" title="Underline" aria-label="Underline"
+                            class="btn btn-sm btn-ghost-secondary btn-icon btn-format-cmd
+                                   text-decoration-underline">U</button>
+                    <button type="button" data-format="strike" title="Strikethrough" aria-label="Strikethrough"
+                            class="btn btn-sm btn-ghost-secondary btn-icon btn-format-cmd
+                                   text-decoration-line-through">S</button>
+                    <div class="vr my-1 mx-1 text-secondary opacity-25"></div>
+                    <button type="button" data-format="link" title="Insert link (Ctrl+K)" aria-label="Link"
+                            class="btn btn-sm btn-ghost-secondary btn-icon btn-format-cmd">
+                        <i class="bi bi-link-45deg" aria-hidden="true"></i>
+                    </button>
+                    <div class="vr my-1 mx-1 text-secondary opacity-25"></div>
+                    <button type="button" data-format="ol" title="Lista numerowana" aria-label="Ordered list"
+                            class="btn btn-sm btn-ghost-secondary btn-icon btn-format-cmd">
+                        <i class="bi bi-list-ol" aria-hidden="true"></i>
+                    </button>
+                    <button type="button" data-format="ul" title="Lista punktowana" aria-label="Unordered list"
+                            class="btn btn-sm btn-ghost-secondary btn-icon btn-format-cmd">
+                        <i class="bi bi-list-ul" aria-hidden="true"></i>
+                    </button>
+                    <div class="vr my-1 mx-1 text-secondary opacity-25"></div>
+                    <button type="button" data-format="quote" title="Cytat blokowy" aria-label="Quote"
+                            class="btn btn-sm btn-ghost-secondary btn-icon btn-format-cmd">
+                        <i class="bi bi-quote" aria-hidden="true"></i>
+                    </button>
+                    <div class="vr my-1 mx-1 text-secondary opacity-25"></div>
+                    <button type="button" data-format="code" title="Code w linii" aria-label="Inline code"
+                            class="btn btn-sm btn-ghost-secondary btn-icon btn-format-cmd">
+                        <i class="bi bi-code" aria-hidden="true"></i>
+                    </button>
+                    <button type="button" data-format="codeblock" title="Blok code" aria-label="Code block"
+                            class="btn btn-sm btn-ghost-secondary btn-icon btn-format-cmd">
+                        <i class="bi bi-code-square" aria-hidden="true"></i>
+                    </button>
+                </div>
+
+                {# Textarea Input Body #}
+                <div class="p-2">
+                    <textarea class="form-control border-0 shadow-none p-1 composer-textarea"
+                              name="content"
+                              id="composer-textarea-{{ target_id }}"
+                              rows="2"
+                              placeholder="{{ 'write_comment_ph'|trans('app')
+                                  |default('Napisz comment... Use @ do wzmianki, # do relations record') }}"
+                              required
+                              aria-label="{{ 'comment_content'|trans('app')|default('Content comment') }}"></textarea>
+
+                    {# Pre-Upload Staged Files Preview Container #}
+                    <div class="composer-staged-files d-flex flex-wrap gap-1 mt-1 d-none"
+                         id="composer-staged-files-{{ target_id }}">
+                    </div>
+                </div>
+
+                {# Hidden File Input for Drag&Drop & Attach #}
+                <input type="file"
+                       class="d-none composer-file-input"
+                       id="composer-file-input-{{ target_id }}"
+                       name="attachments[]"
+                       multiple
+                       accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.zip,.txt,.csv">
+
+                {# Bottom Actions Toolbar #}
+                <div class="composer-actions-bar d-flex align-items-center justify-content-between px-2 py-1
+                            border-top bg-body rounded-bottom-3">
+                    <div class="d-flex align-items-center gap-1">
+                        {# Attachment / Add files (+) Button #}
+                        <button type="button"
+                                class="btn btn-sm btn-ghost-secondary btn-icon btn-trigger-attach"
+                                id="btn-attach-{{ target_id }}"
+                                title="{{ 'add_attachment'|trans('action')|default('Add Attachment or plik') }}">
+                            <i class="bi bi-plus-lg fs-5" aria-hidden="true"></i>
+                        </button>
+
+                        {# Toggle Formatting Bar (Aa) #}
+                        <button type="button"
+                                class="btn btn-sm btn-ghost-secondary btn-icon btn-toggle-formatting active"
+                                id="btn-toggle-format-{{ target_id }}"
+                                title="Show/Hide formatowanie text">
+                            <span class="fw-bold small">Aa</span>
+                        </button>
+
+                        {# Emoji Picker Button #}
+                        <div class="dropdown">
+                            <button type="button"
+                                    class="btn btn-sm btn-ghost-secondary btn-icon"
+                                    data-bs-toggle="dropdown"
+                                    aria-expanded="false"
+                                    title="{{ 'add_emoji'|trans('action')|default('Insert emotikon') }}">
+                                <i class="bi bi-emoji-smile fs-5" aria-hidden="true"></i>
+                            </button>
+                            <div class="dropdown-menu p-2 shadow-sm comments-emoji-palette"
+                                 id="comments-emoji-palette-{{ target_id }}">
+                                <div class="comments-emoji-palette__grid">
+                                    {% for em in [
+                                        '😊', '👍', '❤️', '🎉', '🚀', '⚠️', '💡', '✅', '🔥', '👏', '👀', '🙌'
+                                    ] %}
+                                        <button type="button"
+                                                class="btn-insert-emoji"
+                                                data-emoji="{{ em }}"
+                                                title="{{ em }}"
+                                                aria-label="{{ em }}">
+                                            {{ em }}
+                                        </button>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                        </div>
+
+                        {# Mention Shortcut (@) #}
+                        <button type="button"
+                                class="btn btn-sm btn-ghost-secondary btn-icon btn-insert-mention"
+                                id="btn-mention-{{ target_id }}"
+                                title="Wspomnij someone (@)">
+                            <i class="bi bi-at fs-5" aria-hidden="true"></i>
+                        </button>
+
+                        {# Record Reference Shortcut (#) #}
+                        <button type="button"
+                                class="btn btn-sm btn-ghost-secondary btn-icon btn-insert-record-ref"
+                                id="btn-record-ref-{{ target_id }}"
+                                title="Link record (#)"
+                                aria-label="Link record">
+                            <i class="bi bi-hash fs-5" aria-hidden="true"></i>
+                        </button>
+
+                        {# Knowledge Base / Canned Response Quick Insert #}
+                        <button type="button"
+                                class="btn btn-sm btn-ghost-azure btn-icon"
+                                data-action="open-kb-search-modal"
+                                data-target-textarea="#composer-textarea-{{ target_id }}"
+                                title="{{ __t('Insert Knowledge Base Article or Canned Response') }}"
+                                aria-label="{{ __t('Insert Knowledge Base Article') }}">
+                            <i class="bi bi-journal-bookmark fs-5" aria-hidden="true"></i>
+                        </button>
+
+                        {# Verified Checkbox Toggle #}
+                        <div class="form-check form-switch m-0 ms-2"
+                             title="{{ 'mark_verified_hint'|trans('app')|default('Visible w portalu user') }}">
+                            <input class="form-check-input"
+                                   type="checkbox"
+                                   name="is_verified"
+                                   value="1"
+                                   id="composer-is-verified-{{ target_id }}">
+                            <label class="form-check-label small text-secondary"
+                                   for="composer-is-verified-{{ target_id }}">
+                                <i class="bi bi-patch-check text-info me-1" aria-hidden="true"></i>
+                                <span class="d-none d-md-inline">
+                                    {{ 'comments.verify'|trans('app')|default('Verify') }}
+                                </span>
+                            </label>
+                        </div>
+
+                        {# Synchronization Switch #}
+                        <div class="form-check form-switch m-0 ms-2"
+                             title="{{ __t('Synchronize this comment between CRM and Helpdesk') }}">
+                            <input class="form-check-input"
+                                   type="checkbox"
+                                   name="is_sync_enabled"
+                                   value="1"
+                                   id="composer-is-sync-{{ target_id }}">
+                            <label class="form-check-label small text-secondary"
+                                   for="composer-is-sync-{{ target_id }}">
+                                <i class="bi bi-arrow-left-right text-azure me-1" aria-hidden="true"></i>
+                                <span class="d-none d-md-inline">{{ __t('Sync') }}</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    {# Send Button (Small icon-only plane, no background, no text) #}
+                    <div class="d-flex align-items-center">
+                        <button type="submit"
+                                class="btn btn-icon btn-sm btn-submit-comment"
+                                id="btn-submit-comment-{{ target_id }}"
+                                title="{{ 'comments.send'|trans('action')|default('Send') }} (Ctrl+Enter)"
+                                aria-label="{{ 'comments.send'|trans('action')|default('Send') }}">
+                            <i class="bi bi-send-fill" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </form>
+    </div>
+
+    {# Stream Container (Scrollable, Sorted Newest to Oldest) #}
+    <div class="comments-stream-container p-3 flex-grow-1 overflow-y-auto"
+         id="comments-stream-{{ target_id }}">
+        {% if comments is empty %}
+            <div class="text-center py-5 text-secondary comments-empty-state">
+                <i class="bi bi-chat-square-quote fs-1 text-secondary opacity-50 mb-2 d-block" aria-hidden="true"></i>
+                <div class="fw-medium text-body mb-1">
+                    {{ 'no_comments_yet'|trans('app')|default('No comments w tym view') }}
+                </div>
+                <p class="small text-secondary mb-0">
+                    {{ 'be_first_to_comment'|trans('app')|default('Napisz first message w form above.') }}
+                </p>
+            </div>
+        {% else %}
+            {% for c in comments %}
+                {% include 'modules/comments/partials/comment_item.twig' with {
+                    'comment': c,
+                    'current_user_id': current_user_id,
+                    'base_path': current_base
+                } %}
+            {% endfor %}
+        {% endif %}
+    </div>
+</div>

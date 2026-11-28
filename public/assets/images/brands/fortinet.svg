@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 60" fill="none">
+  <rect width="200" height="60" rx="8" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.12)" stroke-width="1.5"/>
+  <rect x="24" y="20" width="8" height="8" fill="#EE3124"/>
+  <rect x="36" y="20" width="8" height="8" fill="#EE3124"/>
+  <rect x="24" y="32" width="8" height="8" fill="#EE3124"/>
+  <rect x="36" y="32" width="8" height="8" fill="#EE3124"/>
+  <text x="120" y="39" font-family="'Plus Jakarta Sans', Inter, sans-serif" font-size="22" font-weight="800" fill="#FFFFFF" text-anchor="middle" letter-spacing="1">FORTINET</text>
+</svg>

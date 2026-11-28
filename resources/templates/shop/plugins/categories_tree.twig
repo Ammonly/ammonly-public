@@ -1,0 +1,89 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/plugins/categories_tree.twig
+  @description Categories widget supporting `tiles` (image tiles) and `compact`/`default` collapsible category tree.
+  @var string title Section title.
+  @var string variant Display variant (`default`|`tiles`|`compact`).
+  @var string base_prefix Category URL prefix (`/shop/category/` or `/shop/blog/`).
+  @var list<array<string, mixed>> categories Normalized category tree items.
+  @var bool wrapped_by_chrome True if PositionManager wraps in chrome.
+#}
+{% import 'shop/macros/ui.twig' as ui %}
+{% set var_cls = variant|default('default') %}
+
+{% if var_cls == 'tiles' %}
+    <section class="shop-cat-tiles">
+        {% if not wrapped_by_chrome|default(false) and title|default('') != '' %}
+            {{ ui.section_head({'title': title, 'level': 3}) }}
+        {% endif %}
+        <div class="shop-cat-tiles__grid">
+            {% for cat in categories %}
+                <a href="{{ (base_prefix ~ (cat.slug|e('url')))|e('html_attr') }}"
+                   class="shop-card shop-cat-tile">
+                    {% set cat_img = cat.image_url|default('/assets/images/shop/category-fallback.webp') %}
+                    <div class="shop-cat-tile__media">
+                        <img src="{{ cat_img|e('html_attr') }}"
+                             alt="{{ cat.name|e('html_attr') }}"
+                             width="320" height="200"
+                             loading="lazy" decoding="async"
+                             class="shop-cat-tile__img">
+                    </div>
+                    <div class="shop-cat-tile__body">
+                        <strong class="shop-cat-tile__name">{{ cat.name }}</strong>
+                        <span class="shop-badge shop-badge--neutral tabular-nums">{{ cat.count }}</span>
+                    </div>
+                </a>
+            {% endfor %}
+        </div>
+    </section>
+{% else %}
+    {% set list_content %}
+        <ul class="shop-cat-tree shop-cat-tree--{{ var_cls|e('html_attr') }}">
+            {% for cat in categories %}
+                <li class="shop-cat-tree__item">
+                    {% if cat.children is defined and cat.children is not empty %}
+                        <details class="shop-cat-tree__details">
+                            <summary class="shop-cat-tree__summary">
+                                <a href="{{ (base_prefix ~ (cat.slug|e('url')))|e('html_attr') }}"
+                                   class="shop-cat-tree__link">
+                                    <span>{{ cat.name }}</span>
+                                    <span class="shop-badge shop-badge--neutral tabular-nums">{{ cat.count }}</span>
+                                </a>
+                            </summary>
+                            <ul class="shop-cat-tree__children">
+                                {% for child in cat.children %}
+                                    <li>
+                                        <a href="{{ (base_prefix ~ (child.slug|e('url')))|e('html_attr') }}"
+                                           class="shop-cat-tree__link shop-cat-tree__link--child">
+                                            <span>{{ child.name }}</span>
+                                            <span class="shop-badge shop-badge--neutral tabular-nums">
+                                                {{- child.count -}}
+                                            </span>
+                                        </a>
+                                    </li>
+                                {% endfor %}
+                            </ul>
+                        </details>
+                    {% else %}
+                        <a href="{{ (base_prefix ~ (cat.slug|e('url')))|e('html_attr') }}"
+                           class="shop-cat-tree__link">
+                            <span>{{ cat.name }}</span>
+                            <span class="shop-badge shop-badge--neutral tabular-nums">{{ cat.count }}</span>
+                        </a>
+                    {% endif %}
+                </li>
+            {% endfor %}
+        </ul>
+    {% endset %}
+
+    {% if wrapped_by_chrome|default(false) %}
+        {{ list_content }}
+    {% else %}
+        <section class="shop-card shop-cat-tree-card">
+            {% if title|default('') != '' %}
+                <h3 class="shop-widget-title">{{ title }}</h3>
+            {% endif %}
+            {{ list_content }}
+        </section>
+    {% endif %}
+{% endif %}

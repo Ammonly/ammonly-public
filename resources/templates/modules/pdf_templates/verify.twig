@@ -1,0 +1,104 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file modules/pdf_templates/verify.twig
+  @description Document Authenticity Verification Template with cryptographic signature check.
+#}
+<!DOCTYPE html>
+<html lang="{{ current_locale|default('en')|e('html_attr') }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
+    <meta name="description" content="Ammonly Document Authenticity Verification Portal">
+    <title>{{ 'Document Authenticity Verification'|trans }} - {{ app_name }}</title>
+    <link rel="stylesheet" href="/assets/vendor/tabler/tabler.min.css">
+    <link rel="stylesheet" href="/assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="/assets/css/tabler-custom.css">
+</head>
+<body class="d-flex flex-column bg-light py-5 min-vh-100 justify-content-center">
+    <main class="container container-tight">
+        <div class="card card-md shadow-sm border-0">
+            <div class="card-body text-center p-4 p-md-5">
+                {% if is_valid %}
+                    <div class="mb-3 text-success">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-lg" width="64" height="64"
+                             viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none"
+                             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 3a12 12 0 0 0 8.5 3a12 12 0 0 1 -8.5 15" />
+                            <path d="M3.5 18a12 12 0 0 1 -8.5 -15a12 12 0 0 0 8.5 -3" />
+                            <path d="M9 12l2 2l4 -4"/>
+                        </svg>
+                    </div>
+                    <h1 class="card-title text-success fs-2 mb-2">{{ 'Authentic Document'|trans }}</h1>
+                    <p class="text-secondary mb-4">
+                        {{ 'Cryptographic certificate has been successfully verified in the Ammonly registry.'|trans }}
+                    </p>
+
+                    <div class="table-responsive text-start mb-4">
+                        <table class="table table-vcenter card-table table-bordered">
+                            <tbody>
+                                <tr>
+                                    <th class="text-secondary w-25">{{ 'File'|trans }}</th>
+                                    <td class="fw-bold">{{ verification.filename|e }}</td>
+                                </tr>
+                                <tr>
+                                    <th class="text-secondary">{{ 'Module'|trans }}</th>
+                                    <td>{{ verification.module_name|e }} (ID: {{ verification.record_id }})</td>
+                                </tr>
+                                <tr>
+                                    <th class="text-secondary">{{ 'Template'|trans }}</th>
+                                    <td>{{ verification.template_name|default('Standard printout')|e }}</td>
+                                </tr>
+                                <tr>
+                                    <th class="text-secondary">{{ 'SHA-256 Checksum'|trans }}</th>
+                                    <td>
+                                        <code class="user-select-all text-break">
+                                            {{- verification.checksum_sha256 -}}
+                                        </code>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <th class="text-secondary">{{ 'Verification Count'|trans }}</th>
+                                    <td>
+                                        <span class="badge bg-green-lt">{{ verification.verified_count }} times</span>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <th class="text-secondary">{{ 'Issued At'|trans }}</th>
+                                    <td>{{ verification.created_at }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <div class="mb-3 text-danger">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-lg" width="64" height="64"
+                             viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none"
+                             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
+                            <circle cx="12" cy="12" r="9"/>
+                            <path d="M10 10l4 4m0 -4l-4 4"/>
+                        </svg>
+                    </div>
+                    <h1 class="card-title text-danger fs-2 mb-2">{{ 'Unverified Document'|trans }}</h1>
+                    <p class="text-secondary mb-4">
+                        {{ 'The provided verification ID was not found in the registry or was invalidated.'|trans }}
+                    </p>
+                    <div class="alert alert-warning text-start mb-4">
+                        ID: <code class="user-select-all">{{ hash }}</code>
+                    </div>
+                {% endif %}
+
+                <div class="mt-4">
+                    <a href="/" class="btn btn-outline-secondary">
+                        {{ 'Return to portal'|trans }}
+                    </a>
+                </div>
+            </div>
+            <div class="card-footer text-center text-secondary py-3">
+                <small>{{ app_name }} &bull; {{ 'SHA-256 Cryptographic Security'|trans }}</small>
+            </div>
+        </div>
+    </main>
+</body>
+</html>

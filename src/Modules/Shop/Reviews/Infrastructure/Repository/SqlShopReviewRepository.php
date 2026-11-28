@@ -1,0 +1,207 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\Shop\Reviews\Infrastructure\Repository;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Modules\Shop\Reviews\Application\DTO\ShopSubmitReviewDto;
+use DateTimeImmutable;
+use InvalidArgumentException;
+use PDO;
+use PDOException;
+
+/**
+ * SQL repository for Tier 4 product reviews (`s_mod_reviews_records`).
+ *
+ * Enforces single-review uniqueness inside a transaction, rejects refunded/cancelled/blocked orders,
+ * and clamps pagination limits safely.
+ */
+final readonly class SqlShopReviewRepository
+{
+    private const string TABLE_REVIEWS = '`s_mod_reviews_records`';
+
+    public function __construct(
+        private PDO $pdo
+    ) {
+    }
+
+    public function hasCustomerReviewed(int $productId, int $customerId): bool
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT `id` FROM ' . self::TABLE_REVIEWS . ' WHERE `product_id` = :pid AND `customer_id` = :cid LIMIT 1'
+        );
+        $stmt->execute([':pid' => $productId, ':cid' => $customerId]);
+
+        return $stmt->fetch() !== false;
+    }
+
+    public function findVerifiedOrderIdForReview(int $productId, int $customerId): ?int
+    {
+        $ordCols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_orders_records');
+        $ownerCol = isset($ordCols['customer_id']) && !isset($ordCols['user_id']) ? '`customer_id`' : '`user_id`';
+        $accessCond = isset($ordCols['special_access']) ? ' AND o.`special_access` = 1' : '';
+
+        $sql = 'SELECT o.`id` AS order_id '
+            . 'FROM `s_mod_orders_records` o '
+            . 'JOIN `s_mod_order_items_records` oi ON oi.`order_id` = o.`id` '
+            . "WHERE o.{$ownerCol} = :cid "
+            . 'AND oi.`product_id` = :pid '
+            . "AND COALESCE(o.`status`, '') NOT IN ('cancelled', 'refunded') "
+            . "AND (o.`payment_status` = 'paid' OR o.`status` IN ('completed', 'delivered', 'shipped'))"
+            . $accessCond . ' '
+            . 'ORDER BY o.`id` DESC LIMIT 1';
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([':cid' => $customerId, ':pid' => $productId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return is_array($row) ? (int) $row['order_id'] : null;
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    public function fetchRatingDistribution(int $productId): array
+    {
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_reviews_records');
+        $accessCond = isset($cols['special_access']) ? ' AND `special_access` = 1' : '';
+        $stmt = $this->pdo->prepare(
+            'SELECT `rating`, COUNT(*) AS cnt FROM ' . self::TABLE_REVIEWS
+            . " WHERE `product_id` = :pid AND `status` = 'approved'{$accessCond} GROUP BY `rating`"
+        );
+        $stmt->execute([':pid' => $productId]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $distribution = [5 => 0, 4 => 0, 3 => 0, 2 => 0, 1 => 0];
+        foreach ($rows as $row) {
+            $rating = (int) $row['rating'];
+            if (isset($distribution[$rating])) {
+                $distribution[$rating] = (int) $row['cnt'];
+            }
+        }
+
+        return $distribution;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function fetchApprovedReviews(int $productId, int $limit = 20, int $offset = 0): array
+    {
+        $safeLimit = max(1, min(100, $limit));
+        $safeOffset = max(0, $offset);
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_reviews_records');
+        $accessCond = isset($cols['special_access']) ? ' AND `special_access` = 1' : '';
+
+        $stmt = $this->pdo->prepare(
+            'SELECT `id`, `rating`, `author_name`, `title`, `content`, `pros`, `cons`, '
+            . '`seller_reply`, `seller_reply_at`, `verified_purchase`, `created_at` '
+            . 'FROM ' . self::TABLE_REVIEWS
+            . " WHERE `product_id` = :pid AND `status` = 'approved'{$accessCond} "
+            . 'ORDER BY `id` DESC LIMIT :lim OFFSET :off'
+        );
+        $stmt->bindValue(':pid', $productId, PDO::PARAM_INT);
+        $stmt->bindValue(':lim', $safeLimit, PDO::PARAM_INT);
+        $stmt->bindValue(':off', $safeOffset, PDO::PARAM_INT);
+        $stmt->execute();
+
+        /** @var list<array<string, mixed>> */
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * @return array{first_name?: mixed, last_name?: mixed, email?: mixed}|null
+     */
+    public function findCustomerProfile(int $customerId): ?array
+    {
+        $table = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_users_records') !== []
+            ? '`s_mod_users_records`'
+            : '`s_mod_customer_records`';
+        try {
+            $stmt = $this->pdo->prepare(
+                "SELECT `first_name`, `last_name`, `email` FROM {$table} WHERE `id` = :cid LIMIT 1"
+            );
+            $stmt->execute([':cid' => $customerId]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            return is_array($row) ? $row : null;
+        } catch (PDOException $e) {
+            error_log('SqlShopReviewRepository::findCustomerProfile failed: ' . $e->getMessage());
+            return null;
+        }
+    }
+
+    public function insertReviewTransactionally(ShopSubmitReviewDto $dto, int $orderId, string $author): int
+    {
+        $now = (new DateTimeImmutable())->format('Y-m-d H:i:s');
+        $cleanTitle = $this->sanitizeOptionalText($dto->title, 190);
+        $cleanPros = $this->sanitizeOptionalText($dto->pros, 255);
+        $cleanCons = $this->sanitizeOptionalText($dto->cons, 255);
+
+        $startedTx = !$this->pdo->inTransaction();
+        if ($startedTx) {
+            $this->pdo->beginTransaction();
+        }
+        try {
+            if ($this->hasCustomerReviewed($dto->productId, $dto->customerId)) {
+                throw new InvalidArgumentException('You have already submitted a review for this product.');
+            }
+            $stmt = $this->pdo->prepare(
+                'INSERT INTO ' . self::TABLE_REVIEWS . ' '
+                . '(`product_id`, `customer_id`, `order_id`, `rating`, `author_name`, `title`, '
+                . '`content`, `pros`, `cons`, `status`, `verified_purchase`, `created_at`, `updated_at`) '
+                . 'VALUES (:pid, :cid, :oid, :rating, :author, :title, :content, :pros, :cons, '
+                . '\'approved\', 1, :now, :now)'
+            );
+            $stmt->execute([
+                ':pid'     => $dto->productId,
+                ':cid'     => $dto->customerId,
+                ':oid'     => $orderId,
+                ':rating'  => $dto->rating,
+                ':author'  => $author,
+                ':title'   => $cleanTitle,
+                ':content' => trim($dto->content),
+                ':pros'    => $cleanPros,
+                ':cons'    => $cleanCons,
+                ':now'     => $now,
+            ]);
+            $id = (int) $this->pdo->lastInsertId();
+            if ($startedTx) {
+                $this->pdo->commit();
+            }
+
+            return $id;
+        } catch (PDOException $e) {
+            $this->rollbackIfStarted($startedTx);
+            if ((string) $e->getCode() === '23000') {
+                throw new InvalidArgumentException('You have already submitted a review for this product.', 0, $e);
+            }
+            throw $e;
+        } catch (\Exception $e) {
+            $this->rollbackIfStarted($startedTx);
+            throw $e;
+        }
+    }
+
+    private function sanitizeOptionalText(?string $value, int $maxLength): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+        $trimmed = trim($value);
+
+        return $trimmed !== '' ? mb_substr($trimmed, 0, $maxLength) : null;
+    }
+
+    private function rollbackIfStarted(bool $startedTx): void
+    {
+        if ($startedTx && $this->pdo->inTransaction()) {
+            $this->pdo->rollBack();
+        }
+    }
+}

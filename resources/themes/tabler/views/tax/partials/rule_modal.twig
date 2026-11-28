@@ -1,0 +1,149 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/tax/partials/rule_modal.twig
+  @description Modal dialog for creating or editing a tax determination rule.
+#}
+<div class="modal modal-blur fade show d-block" id="tax-rule-modal" tabindex="-1" role="dialog"
+     aria-modal="true" aria-labelledby="tax-rule-modal-title">
+    <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="tax-rule-modal-title">
+                    <i class="bi {{ rule ? 'bi-pencil-square' : 'bi-magic' }} me-2 text-primary"
+                       aria-hidden="true"></i>
+                    {% if rule %}
+                        {{ 'edit_rule'|trans('tax')|default('Edit Determination Rule') }}
+                    {% else %}
+                        {{ 'create_rule'|trans('tax')|default('Create Tax Determination Rule') }}
+                    {% endif %}
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"
+                        title="{{ 'Close'|trans('app')|default('Close')|e('html_attr') }}"
+                        aria-label="{{ 'Close'|trans('app')|default('Close')|e('html_attr') }}"></button>
+            </div>
+            <form method="POST"
+                  action="{{ base_path|default('') }}/htmx/tax/rule-save"
+                  hx-post="{{ base_path|default('') }}/htmx/tax/rule-save"
+                  hx-target="#tab-rules"
+                  hx-swap="innerHTML">
+                {{ csrf_field()|raw }}
+                <div class="modal-body">
+                    {% if rule %}
+                        <input type="hidden" name="id" value="{{ rule.id }}">
+                    {% endif %}
+
+                    <div class="row g-3">
+                        <div class="col-md-8">
+                            <label class="form-label required">
+                                {{ 'col_rule_name'|trans('tax')|default('Rule Name') }}
+                            </label>
+                            <input type="text" name="rule_name" class="form-control"
+                                   value="{{ rule.ruleName|default('') }}"
+                                   placeholder="e.g. EU B2B Services (Reverse Charge)" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label required">
+                                {{ 'eval_priority'|trans('tax')|default('Evaluation Priority') }}
+                            </label>
+                            <input type="number" name="priority" class="form-control font-monospace"
+                                   value="{{ rule.priority|default(10) }}" min="1" max="999" required>
+                            <small class="form-hint">
+                                {{ 'priority_hint'|trans('tax')|default('Lower number = evaluated first.') }}
+                            </small>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label required">
+                                {{ 'col_customer_type'|trans('tax')|default('Customer Type') }}
+                            </label>
+                            <select name="customer_type" class="form-select">
+                                {% set ctype = rule ? rule.customerType : 'all' %}
+                                <option value="all" {{ ctype == 'all' ? 'selected' : '' }}>
+                                    {{ 'cust_all'|trans('tax')|default('All Customers') }}
+                                </option>
+                                <option value="b2b" {{ ctype == 'b2b' ? 'selected' : '' }}>
+                                    {{ 'cust_b2b'|trans('tax')|default('B2B (Companies)') }}
+                                </option>
+                                <option value="b2c" {{ ctype == 'b2c' ? 'selected' : '' }}>
+                                    {{ 'cust_b2c'|trans('tax')|default('B2C (Consumers)') }}
+                                </option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label required">
+                                {{ 'col_geo_zone'|trans('tax')|default('Geo-Zone') }}
+                            </label>
+                            <select name="geo_zone" class="form-select">
+                                {% set gzone = rule ? rule.geoZone : 'domestic' %}
+                                <option value="domestic" {{ gzone == 'domestic' ? 'selected' : '' }}>
+                                    {{ 'geo_domestic'|trans('tax')|default('Domestic (PL)') }}
+                                </option>
+                                <option value="eu_vat" {{ gzone == 'eu_vat' ? 'selected' : '' }}>
+                                    {{ 'geo_eu_vat'|trans('tax')|default('Intra-EU (EU VAT)') }}
+                                </option>
+                                <option value="eu_consumer" {{ gzone == 'eu_consumer' ? 'selected' : '' }}>
+                                    {{ 'geo_eu_consumer'|trans('tax')|default('EU Consumer (OSS)') }}
+                                </option>
+                                <option value="export_world" {{ gzone == 'export_world' ? 'selected' : '' }}>
+                                    {{ 'geo_export'|trans('tax')|default('Export (World)') }}
+                                </option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label required">
+                                {{ 'col_item_type'|trans('tax')|default('Item Type') }}
+                            </label>
+                            <select name="item_type" class="form-select">
+                                {% set itype = rule ? rule.itemType : 'all' %}
+                                <option value="all" {{ itype == 'all' ? 'selected' : '' }}>
+                                    {{ 'item_all'|trans('tax')|default('All Items') }}
+                                </option>
+                                <option value="product" {{ itype == 'product' ? 'selected' : '' }}>
+                                    {{ 'item_product'|trans('tax')|default('Products') }}
+                                </option>
+                                <option value="service" {{ itype == 'service' ? 'selected' : '' }}>
+                                    {{ 'item_service'|trans('tax')|default('Services') }}
+                                </option>
+                                <option value="margin_goods" {{ itype == 'margin_goods' ? 'selected' : '' }}>
+                                    {{ 'item_margin'|trans('tax')|default('Margin Goods') }}
+                                </option>
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label required">
+                                {{ 'col_target_rate'|trans('tax')|default('Target Tax Rate') }}
+                            </label>
+                            <select name="target_tax_rate_id" class="form-select" required>
+                                {% for rate in rates %}
+                                    {% set selected = (rule and rule.targetTaxRateId == rate.id) ? 'selected' : '' %}
+                                    <option value="{{ rate.id }}" {{ selected }}>
+                                        {{ rate.taxCode }} - {{ rate.taxName }} ({{ rate.ratePercent }}%)
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-check form-switch mt-2">
+                                <input class="form-check-input" type="checkbox" name="is_active" value="1"
+                                       {{ (rule and not rule.isActive) ? '' : 'checked' }}>
+                                <span class="form-check-label fw-bold">
+                                    {{ 'active_available'|trans('tax')|default('Active Determination Rule') }}
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-link link-secondary" data-bs-dismiss="modal">
+                        {{ 'action.cancel'|trans('action')|default('Cancel') }}
+                    </button>
+                    <button type="submit" class="btn btn-primary ms-auto">
+                        <i class="bi bi-check-lg me-1"></i>
+                        {{ 'save_rule'|trans('tax')|default('Save Determination Rule') }}
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<div class="modal-backdrop fade show"></div>

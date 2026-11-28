@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 60" fill="none">
+  <rect width="200" height="60" rx="8" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.12)" stroke-width="1.5"/>
+  <circle cx="45" cy="30" r="14" stroke="#818CF8" stroke-width="2.5" fill="none"/>
+  <circle cx="45" cy="30" r="6" fill="#818CF8"/>
+  <line x1="31" y1="30" x2="59" y2="30" stroke="#818CF8" stroke-width="2"/>
+  <text x="125" y="38" font-family="'Plus Jakarta Sans', Inter, sans-serif" font-size="22" font-weight="800" fill="#A5B4FC" text-anchor="middle" letter-spacing="3">KUAT</text>
+</svg>

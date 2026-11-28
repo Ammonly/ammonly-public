@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 60" fill="none">
+  <rect width="200" height="60" rx="8" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.12)" stroke-width="1.5"/>
+  <path d="M30 22 L60 22 L55 30 L50 30 L50 38 L40 38 L40 30 L35 30 Z" stroke="#FB923C" stroke-width="2" fill="none"/>
+  <text x="125" y="38" font-family="'Plus Jakarta Sans', Inter, sans-serif" font-size="22" font-weight="800" fill="#FDBA74" text-anchor="middle" letter-spacing="3">ANVIL</text>
+</svg>

@@ -1,0 +1,227 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{# 
+  @file resources/themes/tabler/layouts/partials/_pinned_menu_modal.twig
+  @description Modal dialog for configuring pinned sidebar navigation items.
+  @var array<int, App\Modules\Menu\Domain\Model\MenuItem> menuTree
+  @var string base_path
+#}
+<div class="modal modal-blur fade"
+     id="sidebarPinnedMenuModal"
+     tabindex="-1"
+     role="dialog"
+     aria-labelledby="sidebarPinnedMenuModalLabel"
+     aria-hidden="true"
+     data-bs-backdrop="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg" role="document">
+        <div class="modal-content shadow-lg border-0">
+            <div class="modal-header border-bottom py-3 px-4">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="avatar avatar-sm bg-warning-lt text-warning rounded-2 shadow-xs">
+                        <i class="bi bi-pin-angle fs-3" aria-hidden="true"></i>
+                    </span>
+                    <div>
+                        <h5 class="modal-title fw-bold text-body mb-0" id="sidebarPinnedMenuModalLabel">
+                            {{ 'menu_configure_pinned'|trans('menu')|default('Configure pinned items') }}
+                        </h5>
+                        <p class="text-secondary small mb-0">
+                            {{ 'menu_configure_pinned_desc'|trans('menu')|default(
+                                'Select navigation items to display at the top of the sidebar.'
+                            ) }}
+                        </p>
+                    </div>
+                </div>
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="{{ 'close'|trans('app')|default('Close') }}">
+                </button>
+            </div>
+
+            <div class="modal-body p-4">
+                <!-- Search Filter Input -->
+                <div class="mb-3">
+                    <div class="input-icon">
+                        <span class="input-icon-addon text-secondary">
+                            <i class="bi bi-search" aria-hidden="true"></i>
+                        </span>
+                        <input type="search"
+                               id="pinned-menu-search-input"
+                               class="form-control form-control-md"
+                               placeholder="{{ 'menu_search_placeholder'|trans('menu')|default(
+                                   'Search menu items by title or group...'
+                               ) }}"
+                               aria-label="{{ 'menu_search_items'|trans('menu')|default('Search menu items') }}"
+                               autocomplete="off">
+                    </div>
+                </div>
+
+                <!-- Available Menu Items Container -->
+                <div class="pinned-menu-list-container pe-1" id="pinned-menu-available-items">
+                    {%- for root_item in menuTree -%}
+                        {%- set scan_groups = [] -%}
+                        {%- if root_item.type == 'header' or root_item.type == 'category' -%}
+                            {%- set scan_groups = root_item.children ?? [] -%}
+                        {%- else -%}
+                            {%- set scan_groups = [root_item] -%}
+                        {%- endif -%}
+
+                        {# First render standalone view items (without group) #}
+                        {%- set standalone_items = scan_groups|filter(
+                            c => (c.type == 'view' or c.type == 'module') and c.routeUrl and c.routeUrl != '#'
+                        )|values -%}
+
+                        {%- if standalone_items is not empty -%}
+                            {%- set general_group_title = 'menu_group_general'|trans('menu')|default('General') -%}
+                            <div class="pinned-menu-group mb-3" data-group-name="{{ general_group_title }}">
+                                <div class="text-uppercase text-secondary fw-bold fs-7 mb-2 pinned-menu-group-header">
+                                    <i class="bi bi-star me-1" aria-hidden="true"></i>
+                                    {{ general_group_title }}
+                                </div>
+                                <div class="list-group list-group-flush border rounded-2 overflow-hidden shadow-xs">
+                                    {%- for direct_item in standalone_items -%}
+                                        {%- set item_display = (direct_item.label|trans('menu'))|default(
+                                            direct_item.label
+                                        ) -%}
+                                        {%- set target_url = direct_item.routeUrl -%}
+                                        {%- if target_url != '#' and not (target_url starts with 'http')
+                                            and base_path and not (target_url starts with base_path) -%}
+                                            {%- set target_url = base_path ~ (target_url starts with '/'
+                                                ? target_url : ('/' ~ target_url)) -%}
+                                        {%- endif -%}
+                                        {%- set item_icon = direct_item.iconClass|default('bi bi-circle') -%}
+                                        <label class="list-group-item list-group-item-action d-flex align-items-center
+                                                      gap-3 py-2 px-3 pinned-menu-item cursor-pointer"
+                                               data-item-url="{{ target_url }}"
+                                               data-item-title="{{ item_display }}"
+                                               data-item-icon="{{ item_icon }}"
+                                               data-item-group="{{ general_group_title }}">
+                                            <input type="checkbox"
+                                                   class="form-check-input flex-shrink-0 m-0 pinned-menu-checkbox"
+                                                   value="{{ target_url }}"
+                                                   data-url="{{ target_url }}"
+                                                   data-title="{{ item_display }}"
+                                                   data-icon="{{ item_icon }}"
+                                                   data-group="{{ general_group_title }}">
+                                            <span class="nav-link-icon d-inline-flex align-items-center
+                                                         justify-content-center flex-shrink-0">
+                                                <i class="{{ item_icon }} fs-4 text-secondary" aria-hidden="true"></i>
+                                            </span>
+                                            <span class="flex-grow-1 text-truncate fw-medium pinned-menu-item-label">
+                                                {{ item_display }}
+                                            </span>
+                                            <span class="badge bg-secondary-lt text-secondary fs-8 flex-shrink-0">
+                                                {{ target_url }}
+                                            </span>
+                                        </label>
+                                    {%- endfor -%}
+                                </div>
+                            </div>
+                        {%- endif -%}
+
+                        {# Next render grouped items #}
+                        {%- for group in scan_groups -%}
+                            {%- if group.type == 'group' and group.children is defined
+                                and group.children is not empty -%}
+                                {%- set grp_title = (group.label|trans('menu'))|default(group.label) -%}
+                                <div class="pinned-menu-group mb-3" data-group-name="{{ grp_title }}">
+                                    <div class="text-uppercase text-secondary fw-bold fs-7 mb-2
+                                                pinned-menu-group-header">
+                                        <i class="{{ group.iconClass|default('bi bi-folder') }} me-1"
+                                           aria-hidden="true"></i>
+                                        {{ grp_title }}
+                                    </div>
+                                    <div class="list-group list-group-flush border rounded-2
+                                                overflow-hidden shadow-xs">
+                                        {%- for sub in group.children -%}
+                                            {%- if (sub.type == 'view' or sub.type == 'module')
+                                                and sub.routeUrl and sub.routeUrl != '#' -%}
+                                                {%- set sub_title = (sub.label|trans('menu'))|default(sub.label) -%}
+                                                {%- set sub_url = sub.routeUrl -%}
+                                                {%- if sub_url != '#' and not (sub_url starts with 'http')
+                                                    and base_path and not (sub_url starts with base_path) -%}
+                                                    {%- set sub_url = base_path ~ (sub_url starts with '/'
+                                                        ? sub_url : ('/' ~ sub_url)) -%}
+                                                {%- endif -%}
+                                                {%- set sub_icon = sub.iconClass|default('bi bi-circle') -%}
+                                                <label class="list-group-item list-group-item-action d-flex
+                                                              align-items-center gap-3 py-2 px-3 pinned-menu-item
+                                                              cursor-pointer"
+                                                       data-item-url="{{ sub_url }}"
+                                                       data-item-title="{{ sub_title }}"
+                                                       data-item-icon="{{ sub_icon }}"
+                                                       data-item-group="{{ grp_title }}">
+                                                    <input type="checkbox"
+                                                           class="form-check-input flex-shrink-0 m-0
+                                                                  pinned-menu-checkbox"
+                                                           value="{{ sub_url }}"
+                                                           data-url="{{ sub_url }}"
+                                                           data-title="{{ sub_title }}"
+                                                           data-icon="{{ sub_icon }}"
+                                                           data-group="{{ grp_title }}">
+                                                    <span class="nav-link-icon d-inline-flex align-items-center
+                                                                 justify-content-center flex-shrink-0">
+                                                        <i class="{{ sub_icon }} fs-4 text-secondary"
+                                                           aria-hidden="true"></i>
+                                                    </span>
+                                                    <span class="flex-grow-1 text-truncate fw-medium
+                                                                 pinned-menu-item-label">
+                                                        {{ sub_title }}
+                                                    </span>
+                                                    <span class="badge bg-secondary-lt text-secondary fs-8
+                                                                 flex-shrink-0">
+                                                        {{ sub_url }}
+                                                    </span>
+                                                </label>
+                                            {%- endif -%}
+                                        {%- endfor -%}
+                                    </div>
+                                </div>
+                            {%- endif -%}
+                        {%- endfor -%}
+                    {%- endfor -%}
+                </div>
+
+                <!-- Empty Search Filter State -->
+                <div id="pinned-menu-search-empty" class="text-center py-5 d-none text-body-secondary">
+                    <i class="bi bi-search fs-1 d-block mb-2 text-secondary opacity-50" aria-hidden="true"></i>
+                    <p class="mb-0 fw-medium">
+                        {{ 'menu_no_items_found'|trans('menu')|default('No menu items match your search.') }}
+                    </p>
+                </div>
+            </div>
+
+            <div class="modal-footer border-top py-3 px-4 d-flex justify-content-between align-items-center">
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button"
+                            class="btn btn-outline-secondary btn-sm"
+                            id="btn-pinned-menu-clear"
+                            title="{{ 'menu_unpin_all_items'|trans('menu')|default('Unpin all items') }}">
+                        <i class="bi bi-x-circle me-1" aria-hidden="true"></i>
+                        {{ 'menu_unpin_all'|trans('menu')|default('Unpin all') }}
+                    </button>
+                    <button type="button"
+                            class="btn btn-ghost-secondary btn-sm"
+                            id="btn-pinned-menu-default"
+                            title="{{ 'menu_default_pins_desc'|trans('menu')|default('Reset to default pins') }}">
+                        <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>
+                        {{ 'menu_default_pins'|trans('menu')|default('Default') }}
+                    </button>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button"
+                            class="btn btn-ghost-secondary"
+                            data-bs-dismiss="modal">
+                        {{ 'cancel'|trans('menu')|default('Cancel') }}
+                    </button>
+                    <button type="button"
+                            class="btn btn-primary"
+                            id="btn-pinned-menu-save">
+                        <i class="bi bi-check2 me-1" aria-hidden="true"></i>
+                        {{ 'save_changes'|trans('menu')|default('Save changes') }}
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

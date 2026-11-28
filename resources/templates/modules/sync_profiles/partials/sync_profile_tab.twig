@@ -1,0 +1,19 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/modules/sync_profiles/partials/sync_profile_tab.twig
+  @description Extension tab container for Sync Profile Configuration Manager.
+  @var int record_id Primary key ID of the sync profile.
+#}
+<div class="card shadow-sm h-100 border-secondary-subtle border-top-0 rounded-top-0 d-flex flex-column p-0">
+    <div id="sync-profile-monitor-root"
+         class="h-100 d-flex flex-column"
+         hx-get="{{ base_path|default('') }}/htmx/sync/profiles/{{ record_id|default(record.id|default(1)) }}/monitor"
+         hx-trigger="load"
+         hx-swap="innerHTML">
+        <div class="d-flex align-items-center justify-content-center p-5 text-secondary flex-grow-1">
+            <div class="spinner-border text-primary me-3" role="status" aria-hidden="true"></div>
+            <span class="fs-5 fw-medium">{{ 'sync_loading_monitor'|trans }}</span>
+        </div>
+    </div>
+</div>

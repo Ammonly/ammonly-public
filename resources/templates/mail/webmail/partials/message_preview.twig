@@ -1,0 +1,345 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/message_preview.twig
+  @description Isolated email reading viewer with full headers, HTML/Text & Dark Paper switches, and rich cards.
+  @var EmailDetail detail Isolated email data (detail.htmlBody is sanitized HTML).
+#}
+{% set activeFormat = view_format|default('html') %}
+{% set activePaper = paper_theme|default('auto') %}
+{% set activeDir = reader_dir|default('auto') %}
+{% set resolvedIframeTheme = 'light' %}
+{% if activePaper == 'dark' %}
+    {% set resolvedIframeTheme = 'dark' %}
+{% elseif activePaper == 'wcag' %}
+    {% set resolvedIframeTheme = 'wcag' %}
+{% endif %}
+{% set sourceModalUrl = (base_path|default('')) ~ '/htmx/mail/message/source?mailbox_id=' ~ mailbox_id
+    ~ '&folder=' ~ folder|e('url') ~ '&uid=' ~ uid|e('url') %}
+{% set previewBaseUrl = (base_path|default('')) ~ '/htmx/mail/preview?mailbox_id=' ~ mailbox_id
+    ~ '&folder=' ~ folder|e('url') ~ '&uid=' ~ uid|e('url')
+    ~ (charset_override is defined and charset_override ? '&charset_override=' ~ charset_override|e('url') : '')
+    ~ (activeDir != 'auto' ? '&reader_dir=' ~ activeDir|e('url') : '') %}
+
+<div class="webmail-preview-wrapper d-flex flex-column h-100 bg-body" id="webmail-preview-wrapper">
+    {% include 'mail/webmail/partials/message_preview_toolbar.twig' %}
+
+    {# Message Metadata Header #}
+    <div class="webmail-preview-meta p-3 border-bottom">
+        {# Row 1: Subject + Priority/Labels (Left) & Reader View Switches + Date (Right) #}
+        <div class="d-flex align-items-start justify-content-between gap-3 mb-2">
+            <div class="d-flex align-items-center flex-wrap gap-2 min-w-0">
+                <h3 class="h4 mb-0 text-break" dir="auto"><bdi>{{ detail.summary.subject|e('html') }}</bdi></h3>
+                {% if detail.summary.priority is defined and detail.summary.priority <= 2 %}
+                    <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle">
+                        <i class="bi bi-exclamation-circle-fill me-1" aria-hidden="true"></i>
+                        {{ 'High priority'|trans }}
+                    </span>
+                {% elseif detail.summary.priority is defined and detail.summary.priority >= 4 %}
+                    <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">
+                        <i class="bi bi-arrow-down-circle me-1" aria-hidden="true"></i>
+                        {{ 'Low priority'|trans }}
+                    </span>
+                {% endif %}
+                {% if detail.summary.isFlagged %}
+                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle"
+                          title="{{ 'Starred'|trans }}">
+                        <i class="bi bi-star-fill me-1" aria-hidden="true"></i>{{ 'Starred'|trans }}
+                    </span>
+                {% endif %}
+                {% if detail.summary.keywords is not empty %}
+                    {% for kw in detail.summary.keywords %}
+                        {% if kw == '$Important' or kw == 'Important' %}
+                            <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle">
+                                <span class="status-dot status-dot-red me-1"></span>{{ 'Important'|trans }}
+                            </span>
+                        {% elseif kw == '$Work' or kw == 'Work' %}
+                            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">
+                                <span class="status-dot status-dot-blue me-1"></span>{{ 'Work'|trans }}
+                            </span>
+                        {% elseif kw == '$Personal' or kw == 'Personal' %}
+                            <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">
+                                <span class="status-dot status-dot-green me-1"></span>{{ 'Personal'|trans }}
+                            </span>
+                        {% elseif kw == '$Todo' or kw == 'Todo' %}
+                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
+                                <span class="status-dot status-dot-yellow me-1"></span>{{ 'To do'|trans }}
+                            </span>
+                        {% elseif kw != '$MDNSent' and kw != 'MDNSent' %}
+                            <span class="badge bg-secondary-subtle text-secondary-emphasis border
+                                         border-secondary-subtle">
+                                {{ kw|e('html') }}
+                            </span>
+                        {% endif %}
+                    {% endfor %}
+                {% endif %}
+            </div>
+
+            <div class="d-flex align-items-center gap-1 flex-shrink-0 pt-0.5">
+                <div class="text-body-secondary small text-nowrap me-1"
+                     title="{{ detail.summary.dateFull|default(detail.summary.date)|e('html_attr') }}">
+                    {{ detail.summary.dateFull|default(detail.summary.date)|e('html') }}
+                    {% if detail.summary.dateRelative %}
+                        <span class="text-body-secondary extra-small">
+                            ({{ detail.summary.dateRelative|e('html') }})
+                        </span>
+                    {% endif %}
+                </div>
+
+                {# HTML <-> Plain Text Toggle #}
+                {% set nextFmt = activeFormat == 'text' ? 'html' : 'text' %}
+                {% set fmtLabel = activeFormat == 'text' ? ('Show HTML view'|trans) : ('Show plain text'|trans) %}
+                <button type="button"
+                        class="btn btn-icon btn-sm {{ activeFormat == 'text' ? 'btn-primary' : 'btn-ghost-secondary' }}"
+                        hx-get="{{ previewBaseUrl }}&view_format={{ nextFmt }}"
+                        hx-target="#webmail-preview-container"
+                        title="{{ fmtLabel }}"
+                        aria-label="{{ fmtLabel }}">
+                    <i class="bi {{ activeFormat == 'text' ? 'bi-filetype-html' : 'bi-file-text' }}"
+                       aria-hidden="true"></i>
+                </button>
+
+                {# Light / Dark Reader Paper Toggle #}
+                <button type="button"
+                        class="btn btn-icon btn-sm btn-ghost-secondary"
+                        data-action="toggle-reader-theme"
+                        title="{{ 'Toggle light/dark reading pane background'|trans }}"
+                        aria-label="{{ 'Toggle light/dark reading pane background'|trans }}">
+                    <i class="bi bi-circle-half" aria-hidden="true"></i>
+                </button>
+
+                {# BiDi Reading Direction Toggle (Auto / LTR / RTL) #}
+                <button type="button"
+                        class="btn btn-sm btn-ghost-secondary d-inline-flex align-items-center gap-1 px-1.5"
+                        data-action="toggle-reader-dir"
+                        title="{{ 'Cycle reading direction (Auto / LTR / RTL)'|trans }}"
+                        aria-label="{{ 'Cycle reading direction (Auto / LTR / RTL)'|trans }}">
+                    <i class="bi bi-arrow-left-right" aria-hidden="true"></i>
+                    <span id="webmail-reader-dir-badge" class="extra-small fw-semibold">{{ activeDir|upper }}</span>
+                </button>
+
+                {# Collapse/Expand Quoted Replies Toggle #}
+                <button type="button"
+                        class="btn btn-icon btn-sm btn-ghost-secondary"
+                        data-action="toggle-reader-quotes"
+                        title="{{ 'Collapse/expand quoted replies'|trans }}"
+                        aria-label="{{ 'Collapse/expand quoted replies'|trans }}">
+                    <i class="bi bi-chat-quote" aria-hidden="true"></i>
+                </button>
+
+                {# Collapsible Full Headers Toggle #}
+                <button type="button"
+                        class="btn btn-icon btn-sm btn-ghost-secondary"
+                        data-bs-toggle="collapse"
+                        data-bs-target="#message-full-headers-{{ uid }}"
+                        aria-expanded="false"
+                        aria-controls="message-full-headers-{{ uid }}"
+                        title="{{ 'Toggle full message headers'|trans }}"
+                        aria-label="{{ 'Toggle full message headers'|trans }}">
+                    <i class="bi bi-card-list" aria-hidden="true"></i>
+                </button>
+
+                {% if can_action('webmail_download_raw') %}
+                    <button type="button"
+                            class="btn btn-icon btn-sm btn-ghost-secondary p-0"
+                            hx-get="{{ sourceModalUrl }}"
+                            hx-target="#webmail-source-modal-container"
+                            hx-swap="innerHTML"
+                            title="{{ 'Show message source'|trans }}"
+                            aria-label="{{ 'Show message source'|trans }}">
+                        <i class="bi bi-file-earmark-code text-primary fs-5" aria-hidden="true"></i>
+                    </button>
+                {% endif %}
+            </div>
+        </div>
+
+        {# Row 2: Sender Avatar, To, Cc, Reply-To #}
+        <div class="d-flex align-items-start gap-2">
+            {% set avatarChar = detail.summary.fromName|default(detail.summary.fromEmail)|slice(0, 1)|upper %}
+            <div class="avatar bg-primary text-white rounded-circle fw-bold flex-shrink-0">
+                {{ avatarChar != '' ? avatarChar : '?' }}
+            </div>
+            <div class="min-w-0 flex-grow-1">
+                <div class="fw-semibold small">
+                    <bdi>{{ detail.summary.fromName|default(detail.summary.fromEmail)|e('html') }}</bdi>
+                    {% if detail.summary.fromEmail and detail.summary.fromName != detail.summary.fromEmail %}
+                        <span class="text-body-secondary fw-normal" dir="ltr">
+                            &lt;<bdi>{{ detail.summary.fromEmail|e('html') }}</bdi>&gt;
+                        </span>
+                    {% endif %}
+                </div>
+                {% if detail.summary.to is not empty %}
+                    <div class="text-body-secondary extra-small text-break">
+                        <strong>{{ 'To:'|trans }}</strong> <bdi>{{ detail.summary.to|join(', ')|e('html') }}</bdi>
+                    </div>
+                {% endif %}
+                {% if detail.summary.cc is not empty %}
+                    <div class="text-body-secondary extra-small text-break">
+                        <strong>{{ 'Cc:'|trans }}</strong> <bdi>{{ detail.summary.cc|join(', ')|e('html') }}</bdi>
+                    </div>
+                {% endif %}
+                {% if detail.replyTo is not empty %}
+                    <div class="text-body-secondary extra-small text-break">
+                        <strong>{{ 'Reply-To:'|trans }}</strong> <bdi>{{ detail.replyTo|join(', ')|e('html') }}</bdi>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+
+        {# Collapsible Full Technical Headers Panel #}
+        <div class="collapse mt-2" id="message-full-headers-{{ uid }}">
+            <div class="p-2 bg-body-tertiary border rounded extra-small font-monospace overflow-auto
+                        webmail-headers-inspector">
+                {% for hKey, hVal in detail.headers %}
+                    <div class="text-break mb-0.5">
+                        <strong class="text-secondary">{{ hKey|upper|e('html') }}:</strong>
+                        <span>{{ (hVal is iterable ? hVal|join('; ') : hVal)|e('html') }}</span>
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+
+        {# Inbound External Origin Narrow Warning Strip #}
+        {% if sender_classification and not sender_classification.is_internal %}
+            {% if sender_classification.is_known %}
+                <div class="alert alert-info-subtle border-0 border-start border-3 border-info py-1 px-2.5 my-1.5
+                            small d-flex align-items-center gap-2" role="alert">
+                    <i class="bi bi-shield-check text-info flex-shrink-0" aria-hidden="true"></i>
+                    <span class="small">
+                        {{ 'External message (from:'|trans }}
+                        <strong>{{ sender_classification.name|e('html') }}</strong>
+                        [{{ sender_classification.type_label|e('html') }}]{{
+                            '). Be cautious with links and attachments.'|trans }}
+                    </span>
+                </div>
+            {% else %}
+                <div class="alert alert-warning-subtle border-0 border-start border-3 border-warning py-1 px-2.5 my-1.5
+                            small d-flex align-items-center gap-2" role="alert">
+                    <i class="bi bi-exclamation-triangle-fill text-warning flex-shrink-0" aria-hidden="true"></i>
+                    <span class="small">
+                        <strong>{{ 'Warning:'|trans }}</strong>
+                        {{ 'External sender unknown in CRM. Exercise extra caution with links and attachments.'|trans }}
+                    </span>
+                </div>
+            {% endif %}
+        {% endif %}
+
+        {# Contextual CRM Association Strip #}
+        {% set relCheckUrl = '/htmx/mail/message/relations?mailbox_id=' ~ mailbox_id
+            ~ '&folder=' ~ folder|e('url') ~ '&uid=' ~ uid|e('url') %}
+        <div id="webmail-relations-container-{{ uid }}"
+             class="webmail-relations-container mt-1 mb-1"
+             hx-get="{{ relCheckUrl }}"
+             hx-trigger="load, relationsUpdated from:body"
+             hx-swap="innerHTML">
+            <div class="p-1 text-body-secondary extra-small d-flex align-items-center gap-1">
+                <output class="spinner-border spinner-border-sm text-secondary flex-shrink-0" aria-live="polite">
+                    <span class="visually-hidden">{{ 'Loading CRM integration...'|trans }}</span>
+                </output>
+                <span>{{ 'Loading CRM integration...'|trans }}</span>
+            </div>
+        </div>
+
+        {# Asynchronous Security Verification Banner #}
+        {% set secCheckUrl = '/htmx/mail/message/security-check?mailbox_id=' ~ mailbox_id
+            ~ '&folder=' ~ folder|e('url') ~ '&uid=' ~ uid|e('url') %}
+        <div id="webmail-security-container-{{ uid }}"
+             class="webmail-security-container mt-1 mb-1"
+             hx-get="{{ secCheckUrl }}"
+             hx-trigger="load"
+             hx-swap="innerHTML">
+            <div class="alert alert-secondary webmail-security-alert mb-0 d-flex align-items-center
+                        justify-content-between flex-nowrap gap-2 small">
+                <div class="webmail-security-alert__content d-flex align-items-center gap-1.5 flex-grow-1">
+                    <output class="spinner-border spinner-border-sm text-secondary flex-shrink-0" aria-live="polite">
+                        <span class="visually-hidden">{{ 'Verifying...'|trans }}</span>
+                    </output>
+                    <span class="text-truncate fw-medium">
+                        {{ 'Security verification (IP, SPF/DKIM, links)...'|trans }}
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        {# Remote Image Blocking Warning Banner #}
+        {% if detail.hasBlockedImages and activeFormat == 'html' %}
+            <div class="alert alert-warning-subtle border border-warning-subtle
+                        webmail-remote-images-alert py-1 px-2.5 mb-1
+                        d-flex align-items-center justify-content-between flex-nowrap gap-2 small">
+                <div class="webmail-remote-images-alert__content d-flex align-items-center gap-1.5 flex-grow-1">
+                    <i class="bi bi-shield-lock text-warning flex-shrink-0" aria-hidden="true"></i>
+                    <span class="text-truncate">
+                        {{ 'External images have been blocked for privacy protection.'|trans }}
+                    </span>
+                </div>
+                <div class="webmail-remote-images-alert__actions flex-shrink-0 d-flex align-items-center gap-1.5">
+                    <button type="button"
+                            class="webmail-banner-action webmail-banner-action--warning"
+                            hx-get="{{ previewBaseUrl }}&allow_images=1"
+                            hx-target="#webmail-preview-container"
+                            title="{{ 'Load images for this message'|trans }}"
+                            aria-label="{{ 'Load images for this message'|trans }}">
+                        <i class="bi bi-download small" aria-hidden="true"></i>
+                        <span>{{ 'Load images'|trans }}</span>
+                    </button>
+                    {% set trustVals = {mailbox_id: mailbox_id, folder: folder, uid: uid}|json_encode(15) %}
+                    <button type="button"
+                            class="webmail-banner-action webmail-banner-action--warning"
+                            hx-post="/htmx/mail/message/trust-sender"
+                            hx-vals="{{ trustVals|e('html_attr') }}"
+                            hx-target="#webmail-preview-container"
+                            title="{{ 'Always trust sender'|trans }}"
+                            aria-label="{{ 'Always trust sender'|trans }}">
+                        <i class="bi bi-check2-circle small" aria-hidden="true"></i>
+                        <span>{{ 'Always trust sender'|trans }}</span>
+                    </button>
+                </div>
+            </div>
+        {% endif %}
+
+        {% include 'mail/webmail/partials/message_preview_cards.twig' %}
+    </div>
+
+    {# Sandboxed Isolated Message Body (HTML or Plain Text) #}
+    <div class="webmail-preview-body-container flex-grow-1 p-0 overflow-hidden d-flex flex-column">
+        {% if activeFormat == 'text' %}
+            <div class="flex-grow-1 overflow-auto p-3 bg-body">
+                <pre class="font-monospace small text-body mb-0 webmail-plain-text-reader"
+                     dir="{{ activeDir|e('html_attr') }}">{{
+                    (detail.textBody != '' ? detail.textBody : detail.htmlBody|striptags)|e('html') }}</pre>
+            </div>
+        {% else %}
+            {% set allowRemoteImages = allow_images|default(false) %}
+            {% set imgAndMediaCsp = allowRemoteImages
+                ? "img-src https: http: data: cid:; media-src https: http: data:; "
+                : "img-src data: cid:; media-src 'none'; " %}
+            {% set iframeSrcdoc %}
+                <!DOCTYPE html>
+                <html lang="en" dir="{{ activeDir|e('html_attr') }}" data-theme="{{ resolvedIframeTheme }}">
+                <head>
+                    <meta charset="utf-8">
+                    <meta name="viewport" content="width=device-width, initial-scale=1">
+                    <title>Email Body</title>
+                    {% set webmailCsp = "default-src 'none'; style-src 'self' 'unsafe-inline'; "
+                        ~ "font-src 'self' data:; "
+                        ~ imgAndMediaCsp ~ "script-src 'none'; object-src 'none'; frame-src 'none'; "
+                        ~ "base-uri 'none'; form-action 'none';" %}
+                    <meta http-equiv="Content-Security-Policy" content="{{ webmailCsp|e('html_attr') }}">
+                    <base target="_blank" rel="noopener noreferrer">
+                    <meta name="referrer" content="no-referrer">
+                    <link rel="stylesheet" href="{{ base_path|default('') }}/assets/fonts/roboto/roboto.css">
+                    <link rel="stylesheet" href="{{ base_path|default('') }}/assets/css/webmail-iframe.css">
+                </head>
+                <body>{{ detail.htmlBody|raw }}</body>
+                </html>
+            {% endset %}
+
+            <iframe id="webmail-message-body-iframe"
+                    class="w-100 h-100 border-0 flex-grow-1 webmail-body-iframe"
+                    sandbox="allow-popups"
+                    srcdoc="{{ iframeSrcdoc|e('html_attr') }}"
+                    title="{{ 'Email message body'|trans }}">
+            </iframe>
+        {% endif %}
+    </div>
+</div>

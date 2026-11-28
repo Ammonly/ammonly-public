@@ -1,0 +1,10 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/themes/storefront_atelier/partials/hero.twig
+  @description Atelier Editorial physical package hero override (`editorial_lookbook` split magazine cover).
+#}
+{% set hero_ctx = (pos_ctx|default({}))|merge({
+    'hero_variant': storefront_base_style.hero_variant|default(style_config.hero_variant|default('editorial_lookbook')),
+    'preset': active_preset|default(shop_preset|default('atelier-editorial'))
+}) %}
+{{ render_position('hero-banner', 'shop', hero_ctx) }}

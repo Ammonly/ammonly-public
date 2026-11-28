@@ -1,0 +1,105 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/layouts/mobile/_mobile_drawer.twig
+  @description Mobile user drawer offcanvas with quick profile settings, theme toggle, and mode switch.
+  @package Ammonly\User\Layouts\Mobile
+#}
+<aside class="offcanvas offcanvas-end mobile-user-drawer"
+       tabindex="-1"
+       id="offcanvas-mobile-drawer"
+       aria-labelledby="offcanvas-mobile-drawer-title">
+    <div class="offcanvas-header border-bottom">
+        <h5 class="offcanvas-title fw-bold" id="offcanvas-mobile-drawer-title">
+            {{ 'app.profile_and_settings'|trans('app')|default('Profile & Settings') }}
+        </h5>
+        <button type="button"
+                class="btn-close text-reset"
+                data-bs-dismiss="offcanvas"
+                aria-label="{{ 'action.close'|trans('action')|default('Close') }}"></button>
+    </div>
+
+    <div class="offcanvas-body d-flex flex-column justify-content-between p-3">
+        <div class="d-flex flex-column gap-3">
+            {# User identity badge card #}
+            <div class="card bg-body-tertiary border-0 shadow-none p-3 rounded-3">
+                <div class="d-flex align-items-center gap-3">
+                    <span class="avatar avatar-md bg-primary text-white rounded-circle fs-4">
+                        {{ current_user.name|slice(0, 1)|upper|default('U') }}
+                    </span>
+                    <div class="overflow-hidden">
+                        <div class="fw-bold text-truncate">{{ current_user.name|default('User'|trans) }}</div>
+                        <div class="text-secondary small text-truncate">{{ current_user.email|default('') }}</div>
+                        <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle mt-1">
+                            {{ current_user.profile_name|default('Klient') }}
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            {# Quick Menu Items #}
+            <nav class="list-group list-group-flush rounded-3 border"
+                 aria-label="{{ 'app.profile_navigation'|trans('app')|default('Profile navigation') }}">
+                <button type="button"
+                        class="list-group-item list-group-item-action d-flex align-items-center
+                               justify-content-between py-3 border-top"
+                        data-bs-toggle="modal"
+                        data-bs-target="#languageModal"
+                        id="btn-mobile-language">
+                    <span class="d-flex align-items-center gap-2">
+                        <i class="bi bi-translate fs-4 text-info" aria-hidden="true"></i>
+                        <span class="fw-medium">{{ 'app.language'|trans('app')|default('Language') }}</span>
+                    </span>
+                    <span class="badge bg-secondary-subtle text-secondary-emphasis">
+                        {{ current_locale|upper|default('PL') }}
+                    </span>
+                </button>
+
+                <button type="button"
+                        class="list-group-item list-group-item-action d-flex align-items-center
+                               justify-content-between py-3 border-top"
+                        data-bs-toggle="modal"
+                        data-bs-target="#modal-change-password"
+                        id="btn-mobile-password">
+                    <span class="d-flex align-items-center gap-2">
+                        <i class="bi bi-shield-lock fs-4 text-success" aria-hidden="true"></i>
+                        <span class="fw-medium">{{ 'app.change_password'|trans|default('Change Password') }}</span>
+                    </span>
+                    <i class="bi bi-chevron-right text-secondary small" aria-hidden="true"></i>
+                </button>
+
+                <button type="button"
+                        class="list-group-item list-group-item-action d-flex align-items-center
+                               justify-content-between py-3 border-top"
+                        data-bs-toggle="modal"
+                        data-bs-target="#modal-mfa-management"
+                        id="btn-mobile-mfa">
+                    <span class="d-flex align-items-center gap-2">
+                        <i class="bi bi-phone fs-4 text-purple" aria-hidden="true"></i>
+                        <span class="fw-medium">
+                            {{ 'app.mfa'|trans('app')|default('Two-factor authentication 2FA') }}
+                        </span>
+                    </span>
+                    <i class="bi bi-chevron-right text-secondary small" aria-hidden="true"></i>
+                </button>
+            </nav>
+        </div>
+
+        {# Footer with Sign Out button #}
+        <div class="pt-3 border-top">
+            <form action="{{ base_path|default('') }}/logout" method="POST" class="m-0 p-0">
+                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                <button type="submit"
+                        class="btn btn-outline-danger w-100 py-2.5 d-flex align-items-center
+                               justify-content-center gap-2"
+                        id="btn-mobile-logout">
+                    <i class="bi bi-box-arrow-right fs-4" aria-hidden="true"></i>
+                    <span class="fw-semibold">{{ 'action.sign_out'|trans('action')|default('Sign out') }}</span>
+                </button>
+            </form>
+            <div class="text-center text-body-secondary small mt-2">
+                Ammonly Mobile v1.0 &copy; {{ 'now'|date('Y') }}
+            </div>
+        </div>
+    </div>
+</aside>

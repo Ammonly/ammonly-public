@@ -1,0 +1,244 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/_product_card.twig
+  @description Clean Commerce 2026 Product Card v2 unified across all 4 storefront themes
+               (`storefront_pro`, `storefront_atelier`, `storefront_bento`, `storefront_wcag`).
+               Features contain-framed multi-image gallery (touch dots + swipe + desktop hover),
+               smart priority badges, batch ratings, variant swatches, Omnibus/volume pricing,
+               accessible secondary actions, optional wishlist hook, and clear primary CTA.
+#}
+{% import 'shop/macros/ui.twig' as ui %}
+{% set shop_base = base_path|default('/shop') %}
+{% set eff_card_variant = force_variant|default(
+    style_config.card_variant|default(storefront_base_style.card_variant|default('glass_tech'))
+) %}
+{% set resolved_theme = card_theme|default(
+    (ui_theme|default('tabler') == 'wcag' or eff_card_variant == 'wcag_accessible')
+        ? 'wcag'
+        : (eff_card_variant == 'minimal_gallery'
+            ? 'atelier'
+            : (eff_card_variant == 'bento_tile' ? 'bento' : 'pro'))
+) %}
+{% set p_url = shop_base ~ '/p/' ~ (prod.slug|e('url')) %}
+{% set placeholder_img = '/assets/images/shop/placeholder-product.webp' %}
+{% set primary_img = prod.thumbnailUrl|default(prod.primaryImageUrl|default(placeholder_img)) ?: placeholder_img %}
+{% set extra_gallery_urls = (prod.images is defined and prod.images is iterable)
+    ? ((prod.images|slice(0, 5))
+        |map(img_item => img_item is iterable ? (img_item.url|default(img_item.path|default(''))) : img_item)
+        |filter(u => u != ''))
+    : [] %}
+{% set gallery_urls = ([primary_img]|merge(extra_gallery_urls)|unique)|slice(0, 5) %}
+
+{% set card_curr = prod.currency|default(base_currency|default('')) %}
+{% set card_omni = omnibus_map[prod.id]|default(null) %}
+{% set card_meta = listing_meta_map[prod.id]|default({}) %}
+{% set card_rating = ratings_map[prod.id]|default(null) %}
+{% set reg_gross = card_meta.regular_price_gross|default(null) %}
+{% if reg_gross is null and card_omni and card_omni.isDiscounted
+    and card_omni.lowestPrice30DaysGross > prod.salesPriceGross %}
+    {% set reg_gross = card_omni.lowestPrice30DaysGross %}
+{% endif %}
+{% set has_discount = reg_gross is not null and (reg_gross + 0) > (prod.salesPriceGross + 0) %}
+{% set disc_pct = card_meta.discount_percent|default(
+    has_discount and (reg_gross + 0) > 0
+        ? (((reg_gross - prod.salesPriceGross) / reg_gross) * 100)|round(0, 'common')
+        : null
+) %}
+{% set is_new = card_meta.is_new|default(false) %}
+{% set is_avail = prod.isAvailableForSale() %}
+{% set stock_qty = prod.stockQuantity|default(0) %}
+{% set is_low_stock = is_avail and stock_qty > 0 and stock_qty <= 5 %}
+{% set is_in_compare = prod.id in (compare_ids|default([])) %}
+{% set img_w = resolved_theme == 'atelier' ? 360 : 400 %}
+{% set img_h = resolved_theme == 'atelier' ? 450 : 400 %}
+{% set img_sizes = '(max-width: 575.98px) 50vw, (max-width: 991.98px) 33vw, 25vw' %}
+
+<article class="shop-pcard shop-pcard--{{ resolved_theme }} product-card h-100"
+         data-product-card="{{ prod.id|e('html_attr') }}">
+    <div class="shop-pcard__media-stage">
+        <div class="shop-pcard__badges">
+            {% if has_discount and disc_pct %}
+                {{ ui.badge('sale', '-' ~ disc_pct ~ '%') }}
+            {% endif %}
+            {% if is_new %}
+                {{ ui.badge('new', 'card_badge_new'|trans('shop')|default('New')) }}
+            {% elseif is_low_stock %}
+                {{ ui.badge('low-stock', 'card_badge_low_stock'|trans('shop', {'count': stock_qty})) }}
+            {% elseif prod.isFeatured|default(false) and not has_discount %}
+                {{ ui.badge('featured', 'badge_featured'|trans('shop')|default('Featured')) }}
+            {% endif %}
+        </div>
+
+        <div class="shop-pcard__actions" role="group"
+             aria-label="{{ 'quick_actions'|trans('shop')|default('Product quick actions')|e('html_attr') }}">
+            {% set is_in_wishlist = prod.id in (wishlist_product_ids|default([])) %}
+            {% set wl_add_lbl = 'wishlist_add_btn'|trans('shop')|default('Add to wishlist') %}
+            {% set wl_rem_lbl = 'wishlist_remove_btn'|trans('shop')|default('Remove from wishlist') %}
+            {% set wl_err_lbl = 'wishlist_toast_error'|trans('shop')|default('Could not update wishlist.') %}
+            <span class="shop-pcard__wishlist-slot"
+                  data-wishlist-slot="{{ prod.id|e('html_attr') }}"
+                  data-shop-wishlist-slot="{{ prod.id|e('html_attr') }}">
+                {% if wishlist_enabled|default(true) %}
+                    {% set wl_icon = is_in_wishlist ? 'heart-fill' : 'heart' %}
+                    {% set wl_lbl = is_in_wishlist ? wl_rem_lbl : wl_add_lbl %}
+                    {{ ui.icon_button(wl_icon, wl_lbl, {
+                        'variant': 'ghost',
+                        'size': 'sm',
+                        'pressed': is_in_wishlist,
+                        'class': 'shop-pcard__act-btn shop-wishlist-btn' ~ (is_in_wishlist ? ' is-active' : ''),
+                        'attrs': {
+                            'data-shop-wishlist-toggle': prod.id,
+                            'data-label-add': wl_add_lbl,
+                            'data-label-remove': wl_rem_lbl,
+                            'data-toast-error': wl_err_lbl
+                        }
+                    }) }}
+                {% endif %}
+            </span>
+            {{ ui.icon_button('eye', 'quick_view'|trans('shop')|default('Quick view'), {
+                'variant': 'ghost', 'size': 'sm', 'class': 'shop-pcard__act-btn',
+                'attrs': {
+                    'hx-get': p_url ~ '/quick-view',
+                    'hx-target': '#shopQuickViewBody',
+                    'hx-swap': 'innerHTML',
+                    'data-shop-quick-view': '1'
+                }
+            }) }}
+            <form action="{{ shop_base|e('html_attr') }}/compare/toggle" method="post" class="m-0"
+                  data-shop-compare-form="1"
+                  data-product-id="{{ prod.id|e('html_attr') }}"
+                  data-product-name="{{ prod.productName|e('html_attr') }}"
+                  data-product-slug="{{ prod.slug|e('html_attr') }}"
+                  data-product-img="{{ primary_img|e('html_attr') }}">
+                {{ csrf_field() }}
+                <input type="hidden" name="product_id" value="{{ prod.id }}">
+                {% set cmp_lbl = is_in_compare
+                    ? ('card_compare_active'|trans('shop')|default('In comparison'))
+                    : ('compare_add_btn'|trans('shop')|default('Compare')) %}
+                {{ ui.icon_button('arrow-left-right', cmp_lbl, {
+                    'type': 'submit', 'variant': 'ghost', 'size': 'sm',
+                    'pressed': is_in_compare,
+                    'class': 'shop-pcard__act-btn' ~ (is_in_compare ? ' is-active' : ''),
+                    'attrs': {'data-compare-btn': prod.id}
+                }) }}
+            </form>
+        </div>
+
+        <div class="shop-pcard__gallery" data-card-gallery="{{ gallery_urls|length }}">
+            <a href="{{ p_url|e('html_attr') }}"
+               class="shop-pcard__media product-card-img-wrap"
+               data-gallery-stage="1">
+                {% for g_url in gallery_urls %}
+                    <img src="{{ g_url|safe_storefront_url(placeholder_img)|e('html_attr') }}"
+                         alt="{{ loop.first ? prod.productName|e('html_attr') : '' }}"
+                         width="{{ img_w }}" height="{{ img_h }}"
+                         sizes="{{ img_sizes }}"
+                         class="shop-pcard__img product-card-img{{ loop.first ? ' is-active' : ' d-none' }}"
+                         data-gallery-slide="{{ loop.index0 }}"
+                         {%- if loop.index0 == 1 %} data-card-secondary-img="1"{% endif %}
+                         loading="lazy" decoding="async">
+                {% endfor %}
+            </a>
+            {% if gallery_urls|length > 1 %}
+                <div class="shop-pcard__dots" role="group"
+                     aria-label="{{ prod.productName|e('html_attr') }}">
+                    {% for g_url in gallery_urls %}
+                        {% set dot_aria = 'card_gallery_slide_aria'|trans('shop', {
+                            'index': loop.index, 'total': gallery_urls|length
+                        }) %}
+                        <button type="button"
+                                class="shop-pcard__dot{{ loop.first ? ' is-active' : '' }}"
+                                data-gallery-dot="{{ loop.index0 }}"
+                                aria-label="{{ dot_aria|e('html_attr') }}"
+                                {% if loop.first %}aria-current="true"{% endif %}>
+                        </button>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="shop-pcard__body">
+        {% if prod.supplierName %}
+            <a href="{{ prod.supplierSlug
+                   ? (shop_base ~ '/supplier/' ~ (prod.supplierSlug|e('url')))
+                   : (shop_base ~ '/suppliers') }}"
+               class="shop-pcard__brand">
+                {{- prod.supplierName|e('html') -}}
+            </a>
+        {% endif %}
+
+        <h3 class="shop-pcard__title">
+            <a href="{{ p_url|e('html_attr') }}" class="shop-pcard__title-link">
+                {{- prod.productName|e('html') -}}
+            </a>
+        </h3>
+
+        {% if card_rating is not null and card_rating.count|default(0) > 0 %}
+            <div class="shop-pcard__rating">
+                {{ ui.stars(card_rating.avg, card_rating.count, {'show_value': true}) }}
+            </div>
+        {% endif %}
+
+        {% include 'shop/partials/_product_card_variants.twig' %}
+
+        <div class="shop-pcard__footer">
+            <div class="shop-pcard__pricing">
+                {{ ui.price({
+                    'gross': prod.salesPriceGross,
+                    'regular': reg_gross,
+                    'regular_net': card_meta.regular_price_net|default(null),
+                    'net': prod.salesPriceNet,
+                    'currency': card_curr,
+                    'discount_pct': has_discount ? null : 0,
+                    'omnibus': null,
+                    'size': 'sm'
+                }) }}
+                {% if card_omni and card_omni.isDiscounted %}
+                    {% set omni_val = card_omni.lowestPrice30DaysGross %}
+                    {% set omni_fmt = card_curr != '' ? omni_val|user_currency(card_curr) : omni_val|user_number(2) %}
+                    <div class="shop-price__omnibus tabular-nums">
+                        {{- 'omnibus_lowest_30d_label'|trans('shop')|default('Lowest 30d price:') }}
+                        {{ omni_fmt -}}
+                    </div>
+                {% endif %}
+                {% set vol_min = card_meta.volume_min_price|default(null) %}
+                {% if vol_min is not null and (vol_min + 0) > 0 %}
+                    {% set vol_fmt = card_curr != ''
+                        ? (vol_min|user_number(2) ~ ' ' ~ card_curr)
+                        : vol_min|user_number(2) %}
+                    <div class="shop-pcard__volume-hint tabular-nums">
+                        {{- 'card_price_from_unit'|trans('shop', {
+                            'price': vol_fmt, 'unit': prod.unit|default('pcs')
+                        }) -}}
+                    </div>
+                {% endif %}
+            </div>
+
+            <div class="shop-pcard__cta">
+                {% if not is_avail %}
+                    {{ ui.button('notify_when_available'|trans('shop')|default('Notify me'), {
+                        'variant': 'secondary', 'size': 'sm', 'block': true, 'icon': 'bell',
+                        'href': p_url ~ '#notify-available'
+                    }) }}
+                {% elseif prod.hasVariants|default(false) %}
+                    {{ ui.button('card_choose_options'|trans('shop')|default('Choose options'), {
+                        'variant': 'primary', 'size': 'sm', 'block': true, 'icon': 'sliders',
+                        'href': p_url
+                    }) }}
+                {% else %}
+                    <form action="{{ shop_base|e('html_attr') }}/cart/add" method="POST"
+                          hx-post="{{ shop_base|e('html_attr') }}/cart/add" hx-swap="none" class="m-0">
+                        {{ csrf_field() }}
+                        <input type="hidden" name="product_id" value="{{ prod.id }}">
+                        <input type="hidden" name="quantity" value="1">
+                        {{ ui.button('add_to_cart'|trans('shop')|default('Add to cart'), {
+                            'type': 'submit', 'variant': 'primary', 'size': 'sm', 'block': true,
+                            'icon': 'cart-plus'
+                        }) }}
+                    </form>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</article>

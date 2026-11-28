@@ -1,0 +1,305 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/system_api_manager_board.twig
+  @description Panel Control-Plane Studio & Compiled Endpoint Inspector for 3-Plane API Accounts (#295 system_api).
+  @var ModuleMetadata module Current module metadata.
+#}
+{% set current_base = base_path|default('') %}
+{% set contextual_route = module.routeUrl|default('/system/api') %}
+{% if current_base and not (contextual_route starts with current_base) %}
+    {% set route_suffix = contextual_route starts with '/' ? contextual_route : ('/' ~ contextual_route) %}
+    {% set contextual_route = current_base ~ route_suffix %}
+{% endif %}
+<article id="view-tree-container-{{ module.name|e('html_attr') }}"
+         class="card shadow-sm border border-secondary-subtle engine-view-tree-card mb-3 {{
+             module.defaultView != 'tree' ? 'd-none' : '' }}"
+         data-route-url="{{ contextual_route|e('html_attr') }}"
+         data-base-path="{{ current_base|e('html_attr') }}"
+         data-tier="{{ current_level|default('panel')|e('html_attr') }}"
+         aria-label="{{ 'API Accounts Studio & Inspector'|trans('module') }}">
+
+    <header class="card-header bg-body-tertiary py-2 px-3 border-bottom d-flex align-items-center
+                   justify-content-between flex-wrap gap-2 engine-tree-toolbar">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <select id="system-api-plane-filter"
+                    class="form-select form-select-sm w-auto shadow-none"
+                    aria-label="{{ 'Filter by API plane'|trans('app') }}">
+                <option value="all">{{ 'All Planes (System / User / Guest)'|trans('app') }}</option>
+                <option value="system">System Plane</option>
+                <option value="user">User Plane</option>
+                <option value="guest">Guest Plane</option>
+            </select>
+
+            <div class="input-icon engine-tree-search-box">
+                <span class="input-icon-addon">
+                    <i class="bi bi-search text-secondary" aria-hidden="true"></i>
+                </span>
+                <input type="text"
+                       id="system-api-search"
+                       class="form-control form-control-sm"
+                       placeholder="{{ 'Search API account or prefix...'|trans('app') }}"
+                       autocomplete="off"
+                       aria-label="{{ 'Search API account'|trans('app') }}">
+            </div>
+        </div>
+
+        <div class="d-flex align-items-center gap-1">
+            <button type="button"
+                    id="btn-system-api-provision"
+                    class="btn btn-sm btn-primary d-flex align-items-center gap-1"
+                    data-bs-toggle="modal"
+                    data-bs-target="#modal-system-api-provision"
+                    aria-label="{{ 'Provision API Account'|trans('app') }}"
+                    title="{{ 'Provision API Account'|trans('app') }}">
+                <i class="bi bi-key-fill" aria-hidden="true"></i>
+                <span>{{ 'Provision API Account'|trans('app') }}</span>
+            </button>
+            <button type="button"
+                    id="btn-system-api-rebuild"
+                    class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1 shadow-none"
+                    aria-label="{{ 'Rebuild Tier API Manifest'|trans('app') }}"
+                    title="{{ 'Rebuild Tier API Manifest'|trans('app') }}">
+                <i class="bi bi-cpu" aria-hidden="true"></i>
+                <span class="d-none d-lg-inline">{{ 'Rebuild Tier API'|trans('app') }}</span>
+            </button>
+            <button type="button"
+                    id="btn-system-api-refresh"
+                    class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1 shadow-none"
+                    aria-label="{{ 'Refresh'|trans('app') }}"
+                    title="{{ 'Refresh'|trans('app') }}">
+                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+            </button>
+        </div>
+    </header>
+
+    <div class="card-body p-0">
+        <div id="system-api-feedback" class="alert m-3 d-none" role="status" aria-live="polite"></div>
+        <div class="table-responsive">
+            <table class="table table-vcenter table-hover card-table mb-0"
+                   aria-label="{{ 'API accounts table'|trans('app') }}">
+                <thead>
+                    <tr>
+                        <th>{{ 'Account'|trans('app') }}</th>
+                        <th>{{ 'Plane'|trans('app') }}</th>
+                        <th>{{ 'Key Prefix'|trans('app') }}</th>
+                        <th>{{ 'Identity Binding (User / Profile / Access)'|trans('app') }}</th>
+                        <th>{{ 'Quotas'|trans('app') }}</th>
+                        <th>{{ 'Last Used'|trans('app') }}</th>
+                        <th class="text-end">{{ 'Actions'|trans('app') }}</th>
+                    </tr>
+                </thead>
+                <tbody id="system-api-accounts-tbody">
+                    <tr>
+                        <td colspan="7" class="text-center text-secondary py-4">
+                            {{ 'Loading tier API accounts...'|trans('app') }}
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</article>
+
+{# Provision New External API Account Modal #}
+<div class="modal modal-blur fade" id="modal-system-api-provision" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <form id="form-system-api-provision" class="modal-content">
+            {{ csrf_field() }}
+            <div class="modal-header">
+                <h5 class="modal-title">{{ 'Provision Scoped API Account'|trans('app') }}</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"
+                        aria-label="{{ 'Close'|trans('app') }}" title="{{ 'Close'|trans('app') }}"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3">
+                    <div class="col-md-7">
+                        <label class="form-label required" for="prov-api-name">{{ 'Account Name'|trans('app') }}</label>
+                        <input type="text" id="prov-api-name" name="name" class="form-control" required maxlength="100">
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label required" for="prov-api-plane">{{ 'API Plane'|trans('app') }}</label>
+                        <select id="prov-api-plane" name="api_plane" class="form-select">
+                            <option value="user">User (Authenticated Integration)</option>
+                            <option value="guest">Guest (Restricted Public)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="prov-bound-user">{{ 'Bound Tier User'|trans('app') }}</label>
+                        <select id="prov-bound-user" name="bound_user_id" class="form-select"></select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label required" for="prov-profile">
+                            {{ 'Permission Profile'|trans('app') }}
+                        </label>
+                        <select id="prov-profile" name="profile_id" class="form-select" required></select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label required" for="prov-access">{{ 'Access Rule'|trans('app') }}</label>
+                        <select id="prov-access" name="access_id" class="form-select" required></select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="prov-ownership">{{ 'Ownership Mode'|trans('app') }}</label>
+                        <select id="prov-ownership" name="ownership_mode" class="form-select">
+                            <option value="user">Bound User Ownership</option>
+                            <option value="ephemeral_token">Ephemeral Resource Token</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="prov-rate">{{ 'Rate Limit (req/min)'|trans('app') }}</label>
+                        <input type="number" id="prov-rate" name="rate_limit" class="form-control"
+                               value="120" min="1" max="60000">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="prov-max-rec">{{ 'Max Records / Hour'|trans('app') }}</label>
+                        <input type="number" id="prov-max-rec" name="max_records_per_hour" class="form-control"
+                               value="5000" min="1" max="1000000">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-check">
+                            <input type="checkbox" id="prov-gen-secret" name="generate_client_secret"
+                                   class="form-check-input" value="1">
+                            <span class="form-check-label">
+                                {{ 'Generate secondary Argon2id client secret (HMAC signing)'|trans('app') }}
+                            </span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-link link-secondary" data-bs-dismiss="modal">
+                    {{ 'Cancel'|trans('app') }}
+                </button>
+                <button type="submit" class="btn btn-primary">{{ 'Create & Issue Key'|trans('app') }}</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{# One-Time Secret Display Modal #}
+<div class="modal modal-blur fade" id="modal-system-api-secret" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-warning-lt">
+                <h5 class="modal-title">{{ 'Copy Credentials Now (Shown Only Once)'|trans('app') }}</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"
+                        aria-label="{{ 'Close'|trans('app') }}" title="{{ 'Close'|trans('app') }}"></button>
+            </div>
+            <div class="modal-body">
+                <p class="small text-secondary mb-2">
+                    {{ 'Store this key securely. Only its cryptographic hash is persisted.'|trans('app') }}
+                </p>
+                <label class="form-label" for="issued-raw-api-key">{{ 'API Bearer Key'|trans('app') }}</label>
+                <div class="input-group mb-3">
+                    <input type="text" id="issued-raw-api-key" class="form-control font-monospace" readonly>
+                    <button type="button" class="btn btn-outline-primary" id="btn-copy-issued-key"
+                            aria-label="{{ 'Copy API key'|trans('app') }}" title="{{ 'Copy API key'|trans('app') }}">
+                        <i class="bi bi-clipboard" aria-hidden="true"></i>
+                    </button>
+                </div>
+                <div id="issued-secret-wrap" class="d-none">
+                    <label class="form-label" for="issued-raw-secret">{{ 'Client Secret'|trans('app') }}</label>
+                    <div class="input-group">
+                        <input type="text" id="issued-raw-secret" class="form-control font-monospace" readonly>
+                        <button type="button" class="btn btn-outline-primary" id="btn-copy-issued-secret"
+                                aria-label="{{ 'Copy client secret'|trans('app') }}"
+                                title="{{ 'Copy client secret'|trans('app') }}">
+                            <i class="bi bi-clipboard" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# Compiled Endpoint Inspector, Call Logs & Version Rollback Modal #}
+<div class="modal modal-blur fade" id="modal-system-api-inspector" tabindex="-1"
+     role="dialog" aria-modal="true" aria-labelledby="inspector-modal-title" aria-hidden="true">
+    <div class="modal-dialog modal-xxl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="inspector-modal-title">{{ 'Compiled API Inspector'|trans('app') }}</h5>
+                <div class="ms-auto me-2">
+                    <a href="{{ (current_base ~ '/api/v1/panel/openapi.json')|e('html_attr') }}"
+                       id="btn-inspector-download-openapi" target="_blank" rel="noopener noreferrer"
+                       class="btn btn-sm btn-outline-primary">
+                        <i class="bi bi-file-earmark-code me-1" aria-hidden="true"></i>
+                        {{ 'Download Personalized OpenAPI 3.1'|trans('app') }}
+                    </a>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"
+                        aria-label="{{ 'Close'|trans('app') }}" title="{{ 'Close'|trans('app') }}"></button>
+            </div>
+            <div class="modal-body">
+                <div id="inspector-summary-badges" class="d-flex flex-wrap gap-2 mb-3"></div>
+                <ul class="nav nav-tabs mb-3" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-api-endpoints"
+                                type="button" role="tab">{{ 'Compiled Endpoints & Fields'|trans('app') }}</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-api-logs"
+                                type="button" role="tab">{{ 'Recent API Calls'|trans('app') }}</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-api-versions"
+                                type="button" role="tab">{{ 'Version History & Rollback'|trans('app') }}</button>
+                    </li>
+                </ul>
+                <div class="tab-content">
+                    <div class="tab-pane fade show active" id="tab-api-endpoints" role="tabpanel">
+                        <div id="inspector-fields-box" class="mb-3"></div>
+                        <div class="table-responsive">
+                            <table class="table table-sm table-vcenter">
+                                <thead>
+                                    <tr>
+                                        <th>Verb</th>
+                                        <th>Canonical Route</th>
+                                        <th>Module</th>
+                                        <th>Capability</th>
+                                        <th>Guards</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="inspector-endpoints-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="tab-pane fade" id="tab-api-logs" role="tabpanel">
+                        <div class="table-responsive">
+                            <table class="table table-sm table-vcenter">
+                                <thead>
+                                    <tr>
+                                        <th>Method</th>
+                                        <th>URI</th>
+                                        <th>Status</th>
+                                        <th>Duration</th>
+                                        <th>IP</th>
+                                        <th>Time</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="inspector-logs-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="tab-pane fade" id="tab-api-versions" role="tabpanel">
+                        <div class="table-responsive">
+                            <table class="table table-sm table-vcenter">
+                                <thead>
+                                    <tr>
+                                        <th>Version</th>
+                                        <th>Reason</th>
+                                        <th>Diff Summary</th>
+                                        <th>Timestamp</th>
+                                        <th class="text-end">Rollback</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="inspector-versions-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

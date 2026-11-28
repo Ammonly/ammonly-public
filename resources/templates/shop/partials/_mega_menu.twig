@@ -1,0 +1,213 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/_mega_menu.twig
+  @description Clean Commerce desktop category navigation bar with multi-column accessible Mega-Menu panels
+               and optional `menu-promo` layout position slot.
+  @var array  storefront_header_menu Hierarchical storefront menu tree
+  @var string current_path           Active request path for aria-current highlighting
+  @var string shop_base              Storefront base URI (default '/shop')
+  @var array  pos_ctx                Layout position context passed to `menu-promo`
+#}
+{% set base_url = shop_base|default(base_path|default('/shop')) %}
+{% set active_url = current_path|default('') %}
+{% set ctx = pos_ctx|default({}) %}
+{% set nav_items = [] %}
+{% for root_item in storefront_header_menu|default([]) %}
+    {% if root_item.type|default('') in ['header', 'category']
+        and root_item.children is defined and root_item.children is not empty %}
+        {% for sub_item in root_item.children %}
+            {% set nav_items = nav_items|merge([sub_item]) %}
+        {% endfor %}
+    {% else %}
+        {% set nav_items = nav_items|merge([root_item]) %}
+    {% endif %}
+{% endfor %}
+{% set has_promo = count_position('menu-promo', 'shop', ctx) > 0 %}
+{% set promo_html = has_promo ? render_position('menu-promo', 'shop', ctx) : '' %}
+{% set nav_aria = 'hdr_mega_menu_aria'|trans('shop')|default('Category navigation') %}
+
+{% if nav_items is not empty %}
+<nav class="shop-mega" aria-label="{{ nav_aria|e('html_attr') }}" data-shop-mega-menu="1">
+    <ul class="shop-mega__list" role="list">
+        {% for item in nav_items %}
+            {% if item.type|default('link') not in ['separator', 'divider'] %}
+                {% set raw_lbl = item.label|default('') %}
+                {% set item_label = (raw_lbl|trans('menu'))|default(raw_lbl) %}
+                {% set raw_url = item.route_url|default(item.routeUrl|default(''))|trim %}
+                {% set item_url = '' %}
+                {% if raw_url != '' and raw_url != '#' %}
+                    {% set pref_url = (raw_url starts with 'http' or raw_url starts with base_url)
+                        ? raw_url
+                        : (base_url ~ (raw_url starts with '/' ? raw_url : ('/' ~ raw_url))) %}
+                    {% set item_url = pref_url|safe_storefront_url(base_url) %}
+                {% endif %}
+                {% set children = item.children|default([]) %}
+                {% set has_children = children is not empty %}
+                {% set is_active = item_url != '' and (active_url == item_url
+                    or (item_url != base_url and active_url starts with (item_url ~ '/'))) %}
+                {% set item_icon = item.icon_class|default(item.iconClass|default('')) %}
+
+                <li class="shop-mega__item{{ has_children ? ' has-mega' : '' }}" data-mega-item="1">
+                    {% if has_children %}
+                        {% set panel_id = 'shop-mega-panel-' ~ loop.index %}
+                        <button type="button"
+                                class="shop-mega__trigger{{ is_active ? ' is-active' : '' }}"
+                                aria-expanded="false"
+                                aria-controls="{{ panel_id }}"
+                                data-mega-trigger="1">
+                            {% if item_icon != '' %}
+                                <i class="{{ item_icon|e('html_attr') }} shop-nav-icon" aria-hidden="true"></i>
+                            {% endif %}
+                            <span>{{ item_label }}</span>
+                            <i class="bi bi-chevron-down shop-mega__chevron" aria-hidden="true"></i>
+                        </button>
+                        <div id="{{ panel_id }}"
+                             class="shop-mega__panel{{ has_promo ? ' has-promo' : '' }}"
+                             role="region"
+                             aria-label="{{ item_label|e('html_attr') }}"
+                             data-mega-panel="1"
+                             hidden>
+                            <div class="shop-mega__inner">
+                                {% set has_nested_cols = false %}
+                                {% for child in children %}
+                                    {% if child.children|default([]) is not empty %}
+                                        {% set has_nested_cols = true %}
+                                    {% endif %}
+                                {% endfor %}
+
+                                {% if has_nested_cols %}
+                                    <div class="shop-mega__columns">
+                                        {% for child in children %}
+                                            {% if child.type|default('link') not in ['separator', 'divider'] %}
+                                                {% set c_raw = child.label|default('') %}
+                                                {% set c_lbl = (c_raw|trans('menu'))|default(c_raw) %}
+                                                {% set c_u_raw = child.route_url
+                                                    |default(child.routeUrl|default(''))|trim %}
+                                                {% set c_url = '' %}
+                                                {% if c_u_raw != '' and c_u_raw != '#' %}
+                                                    {% set c_pref = (c_u_raw starts with 'http'
+                                                        or c_u_raw starts with base_url)
+                                                        ? c_u_raw
+                                                        : (base_url ~ (c_u_raw starts with '/'
+                                                            ? c_u_raw : ('/' ~ c_u_raw))) %}
+                                                    {% set c_url = c_pref|safe_storefront_url(base_url) %}
+                                                {% endif %}
+                                                <div class="shop-mega__col">
+                                                    {% if c_url != '' %}
+                                                        <a href="{{ c_url|e('html_attr') }}"
+                                                           class="shop-mega__col-title"
+                                                           data-mega-link="1">{{ c_lbl }}</a>
+                                                    {% else %}
+                                                        <span class="shop-mega__col-title">{{ c_lbl }}</span>
+                                                    {% endif %}
+                                                    {% if child.children|default([]) is not empty %}
+                                                        <ul class="shop-mega__sublist" role="list">
+                                                            {% for gc in child.children %}
+                                                                {% if gc.type|default('link') not in [
+                                                                    'separator', 'divider'
+                                                                ] %}
+                                                                    {% set g_raw = gc.label|default('') %}
+                                                                    {% set g_lbl = (g_raw|trans('menu'))
+                                                                        |default(g_raw) %}
+                                                                    {% set g_u_raw = gc.route_url|default(
+                                                                        gc.routeUrl|default('')
+                                                                    )|trim %}
+                                                                    {% if g_u_raw != '' and g_u_raw != '#' %}
+                                                                        {% set g_pref = (g_u_raw starts with 'http'
+                                                                            or g_u_raw starts with base_url)
+                                                                            ? g_u_raw
+                                                                            : (base_url ~ (g_u_raw starts with '/'
+                                                                                ? g_u_raw : ('/' ~ g_u_raw))) %}
+                                                                        {% set g_url = g_pref
+                                                                            |safe_storefront_url(base_url) %}
+                                                                        <li>
+                                                                            <a href="{{ g_url|e('html_attr') }}"
+                                                                               class="shop-mega__sublink"
+                                                                               data-mega-link="1">
+                                                                                {{- g_lbl -}}
+                                                                            </a>
+                                                                        </li>
+                                                                    {% endif %}
+                                                                {% endif %}
+                                                            {% endfor %}
+                                                        </ul>
+                                                    {% endif %}
+                                                </div>
+                                            {% endif %}
+                                        {% endfor %}
+                                    </div>
+                                {% else %}
+                                    <ul class="shop-mega__flat-grid" role="list">
+                                        {% for child in children %}
+                                            {% if child.type|default('link') not in ['separator', 'divider'] %}
+                                                {% set c_raw = child.label|default('') %}
+                                                {% set c_lbl = (c_raw|trans('menu'))|default(c_raw) %}
+                                                {% set c_u_raw = child.route_url
+                                                    |default(child.routeUrl|default(''))|trim %}
+                                                {% set c_icon = child.icon_class
+                                                    |default(child.iconClass|default('')) %}
+                                                {% if c_u_raw != '' and c_u_raw != '#' %}
+                                                    {% set c_pref = (c_u_raw starts with 'http'
+                                                        or c_u_raw starts with base_url)
+                                                        ? c_u_raw
+                                                        : (base_url ~ (c_u_raw starts with '/'
+                                                            ? c_u_raw : ('/' ~ c_u_raw))) %}
+                                                    {% set c_url = c_pref|safe_storefront_url(base_url) %}
+                                                    {% set c_act = active_url == c_url %}
+                                                    <li>
+                                                        <a href="{{ c_url|e('html_attr') }}"
+                                                           class="shop-mega__flat-link{{ c_act ? ' is-active' : '' }}"
+                                                           data-mega-link="1"
+                                                           {% if c_act %}aria-current="page"{% endif %}>
+                                                            {% if c_icon != '' %}
+                                                                <i class="{{ c_icon|e('html_attr') }}"
+                                                                   aria-hidden="true"></i>
+                                                            {% endif %}
+                                                            <span>{{ c_lbl }}</span>
+                                                        </a>
+                                                    </li>
+                                                {% endif %}
+                                            {% endif %}
+                                        {% endfor %}
+                                    </ul>
+                                {% endif %}
+
+                                {% if has_promo and promo_html|trim != '' %}
+                                    <div class="shop-mega__promo">
+                                        {{ promo_html }}
+                                    </div>
+                                {% endif %}
+                            </div>
+
+                            {% if item_url != '' %}
+                                <div class="shop-mega__footer">
+                                    <a href="{{ item_url|e('html_attr') }}"
+                                       class="shop-mega__view-all"
+                                       data-mega-link="1">
+                                        <span>
+                                            {{- 'hdr_view_all_category'|trans('shop', {'name': item_label})|default(
+                                                'View all in ' ~ item_label
+                                            ) -}}
+                                        </span>
+                                        <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                                    </a>
+                                </div>
+                            {% endif %}
+                        </div>
+                    {% elseif item_url != '' %}
+                        <a href="{{ item_url|e('html_attr') }}"
+                           class="shop-mega__link{{ is_active ? ' is-active' : '' }}"
+                           data-mega-top-link="1"
+                           {% if is_active %}aria-current="page"{% endif %}>
+                            {% if item_icon != '' %}
+                                <i class="{{ item_icon|e('html_attr') }} shop-nav-icon" aria-hidden="true"></i>
+                            {% endif %}
+                            <span>{{ item_label }}</span>
+                        </a>
+                    {% endif %}
+                </li>
+            {% endif %}
+        {% endfor %}
+    </ul>
+</nav>
+{% endif %}

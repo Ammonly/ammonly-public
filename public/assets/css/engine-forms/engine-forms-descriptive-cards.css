@@ -1,0 +1,339 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file engine-forms-descriptive-cards.css
+ * @description Descriptive field cards, textareas, and shake micro-animations.
+ * @module EngineStyles/Forms
+ */
+
+[data-bs-theme="dark"] .engine-descriptive-field-body textarea.form-control {
+    background-color: #111827;
+    color: #f8fafc;
+    -webkit-text-fill-color: #f8fafc;
+}
+
+[data-bs-theme="dark"] .engine-descriptive-field-body textarea.form-control:focus {
+    background-color: #0b1120;
+    color: #ffffff;
+    -webkit-text-fill-color: #ffffff;
+    border-color: var(--tblr-primary);
+    box-shadow: 0 0 0 2px rgba(var(--tblr-primary-rgb), 0.35);
+}
+
+[data-bs-theme="dark"] .engine-descriptive-field-body textarea.form-control:disabled,
+[data-bs-theme="dark"] .engine-descriptive-field-body textarea.form-control[readonly] {
+    background-color: #161f30;
+    color: #94a3b8;
+    -webkit-text-fill-color: #94a3b8;
+}
+
+/* Delicate border for descriptive field textareas in detail preview */
+.engine-descriptive-field--detail .engine-descriptive-field-body textarea.form-control,
+.engine-widget-scrollable .engine-descriptive-field-body textarea.form-control:disabled,
+.engine-widget-scrollable .engine-descriptive-field-body textarea.form-control[readonly] {
+    border: 1px solid var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.08));
+    border-radius: var(--tblr-border-radius-sm, 4px);
+}
+
+[data-bs-theme="dark"] .engine-descriptive-field--detail .engine-descriptive-field-body textarea.form-control,
+[data-bs-theme="dark"] .engine-widget-scrollable .engine-descriptive-field-body textarea.form-control:disabled,
+[data-bs-theme="dark"] .engine-widget-scrollable .engine-descriptive-field-body textarea.form-control[readonly] {
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+/* Inline Field Validation Error Messages & Red Border Highlighting */
+.engine-form-field-group.has-validation {
+    flex-wrap: wrap;
+}
+
+.engine-form-field-group .invalid-feedback,
+.engine-descriptive-field-card .invalid-feedback {
+    display: none;
+    width: 100%;
+    margin-top: 0.25rem;
+    padding-left: 0.35rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--tblr-danger, #d63939);
+}
+
+.engine-form-field-group .form-control.is-invalid ~ .invalid-feedback,
+.engine-form-field-group .form-select.is-invalid ~ .invalid-feedback,
+.engine-form-field-group .is-invalid ~ .invalid-feedback,
+.engine-descriptive-field-body .is-invalid ~ .invalid-feedback {
+    display: block;
+}
+
+/* Red Border and Subtle Glow on Invalid Field Groups & Elements */
+.engine-form-field-group:has(.is-invalid),
+.engine-form-field-group.is-invalid {
+    border-radius: var(--tblr-border-radius, 6px);
+}
+
+.engine-form-field-group:has(.is-invalid) .engine-field-icon-addon,
+.engine-form-field-group:has(.is-invalid) .engine-field-label-addon,
+.engine-form-field-group:has(.is-invalid) .form-control,
+.engine-form-field-group:has(.is-invalid) .form-select,
+.engine-form-field-group:has(.is-invalid) .ts-control,
+.engine-form-field-group.is-invalid .engine-field-icon-addon,
+.engine-form-field-group.is-invalid .engine-field-label-addon,
+.engine-form-field-group.is-invalid .form-control,
+.engine-form-field-group.is-invalid .form-select,
+.engine-form-field-group.is-invalid .ts-control {
+    border-color: var(--tblr-danger, #d63939);
+}
+
+.engine-form-field-group:has(.is-invalid) .engine-field-icon-addon,
+.engine-form-field-group.is-invalid .engine-field-icon-addon {
+    color: var(--tblr-danger, #d63939);
+    background-color: rgba(214, 57, 57, 0.06);
+}
+
+.engine-form-field-group:has(.is-invalid) .form-control:focus,
+.engine-form-field-group:has(.is-invalid) .form-select:focus,
+.engine-form-field-group:has(.is-invalid) .ts-wrapper.focus .ts-control,
+.engine-form-field-group.is-invalid .form-control:focus,
+.engine-form-field-group.is-invalid .form-select:focus,
+.engine-form-field-group.is-invalid .ts-wrapper.focus .ts-control {
+    box-shadow: 0 0 0 3px rgba(214, 57, 57, 0.18);
+}
+
+.engine-descriptive-field-card:has(.is-invalid),
+.engine-descriptive-field-card.is-invalid {
+    border-color: var(--tblr-danger, #d63939);
+    box-shadow: 0 0 0 3px rgba(214, 57, 57, 0.12);
+}
+
+.engine-form-field-group .ts-wrapper.is-invalid .ts-control {
+    border-color: var(--tblr-danger, #d63939);
+    box-shadow: 0 0 0 3px rgba(214, 57, 57, 0.15);
+}
+
+/* Shake Micro-Animation for Form Validation Failure (Snappy 60fps) */
+@keyframes ammonly-shake {
+    0%, 100% {
+        transform: translate3d(0, 0, 0);
+    }
+    15%, 45%, 75% {
+        transform: translate3d(-6px, 0, 0);
+    }
+    30%, 60%, 90% {
+        transform: translate3d(6px, 0, 0);
+    }
+}
+
+.shake-invalid {
+    animation: ammonly-shake 0.38s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .shake-invalid {
+        animation: none;
+        transform: none;
+    }
+}
+
+/* Color Picker Swatches (UiType: color_picker) - Single-line Full Size Thumbnail */
+.engine-color-picker-wrapper {
+    flex: 1 1 auto;
+    width: 1%;
+    min-width: 0;
+    display: flex;
+}
+
+.engine-color-thumbnail-btn {
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+    background-color: var(--tblr-bg-forms, #ffffff);
+    color: var(--tblr-body-color, #1e293b);
+    flex: 1 1 auto;
+    width: 1%;
+    min-width: 0;
+    height: 34px;
+    transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+}
+
+[data-bs-theme="dark"] .engine-color-thumbnail-btn {
+    background-color: #182433;
+    color: #f1f5f9;
+    border-color: #2b3a4a;
+}
+
+.engine-color-thumbnail-btn:hover:not(:disabled) {
+    background-color: var(--tblr-secondary-bg, #f8fafc);
+}
+
+[data-bs-theme="dark"] .engine-color-thumbnail-btn:hover:not(:disabled) {
+    background-color: #1e2d42;
+}
+
+.engine-color-label-display {
+    color: var(--tblr-body-color, #1e293b);
+}
+
+[data-bs-theme="dark"] .engine-color-label-display {
+    color: #f1f5f9;
+}
+
+.engine-color-bar-thumb {
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+.engine-color-popover-menu {
+    border-radius: 8px;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
+    background-color: var(--tblr-bg-surface, #ffffff);
+    border: 1px solid var(--tblr-border-color, #e2e8f0);
+    min-width: 250px;
+    position: fixed;
+    z-index: 99999;
+}
+
+[data-bs-theme="dark"] .engine-color-popover-menu {
+    background-color: #1f2937;
+    border-color: #374151;
+}
+
+.engine-color-swatch-thumb {
+    cursor: pointer;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+    position: relative;
+}
+
+.engine-color-swatch-thumb:hover {
+    transform: scale(1.15);
+    z-index: 2;
+    box-shadow: 0 3px 6px rgba(0, 0, 0, 0.3);
+}
+
+.engine-color-swatch-thumb.active {
+    outline: 2px solid #ffffff;
+    outline-offset: 1px;
+    box-shadow: 0 0 0 3px var(--tblr-primary, #206bc4);
+    transform: scale(1.08);
+}
+
+/* Reminder Builder Widget (UiType: reminder_builder) */
+.engine-reminder-row {
+    background-color: var(--tblr-card-bg, #ffffff);
+    padding: 4px 6px;
+    border-radius: 6px;
+    border: 1px solid var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.1));
+}
+
+/* Event Attendees Widget (UiType: event_attendees) */
+.engine-attendee-item {
+    transition: background-color 0.15s ease;
+}
+
+.engine-attendee-item:hover {
+    background-color: var(--tblr-secondary-bg, #f8fafc);
+}
+
+/* Attendee Autocomplete Dropdown Menu */
+.engine-attendee-autocomplete-menu {
+    background-color: var(--tblr-bg-surface, #ffffff);
+    border: 1px solid var(--tblr-border-color, #dce1e7);
+    color: var(--tblr-body-color, #1e293b);
+}
+
+[data-bs-theme="dark"] .engine-attendee-autocomplete-menu {
+    background-color: #182433;
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #f1f5f9;
+}
+
+.engine-attendee-autocomplete-menu .engine-attendee-suggest-item:hover,
+.engine-attendee-autocomplete-menu .engine-attendee-suggest-item:focus {
+    background-color: var(--tblr-primary, #206bc4);
+    color: #ffffff;
+}
+
+.engine-attendee-autocomplete-menu .engine-attendee-suggest-item:hover .text-secondary,
+.engine-attendee-autocomplete-menu .engine-attendee-suggest-item:focus .text-secondary {
+    color: rgba(255, 255, 255, 0.9);
+}
+
+.engine-attendee-autocomplete-menu .engine-attendee-suggest-item:hover .avatar,
+.engine-attendee-autocomplete-menu .engine-attendee-suggest-item:focus .avatar {
+    background-color: #174b88;
+    color: #ffffff;
+}
+
+[data-bs-theme="dark"] .engine-attendee-autocomplete-menu .text-secondary {
+    color: #94a3b8;
+}
+
+[data-bs-theme="dark"] .engine-attendee-item {
+    background-color: #182433;
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+[data-bs-theme="dark"] .engine-attendee-item:hover {
+    background-color: #1e2d42;
+}
+
+[data-bs-theme="dark"] .engine-reminder-row {
+    background-color: #182433;
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+/* Recurrence Widget Day Pill Labels */
+.engine-recurrence-day-label {
+    cursor: pointer;
+    user-select: none;
+}
+
+.engine-recurrence-day-label.active {
+    background-color: var(--tblr-primary, #206bc4);
+    color: #ffffff;
+}
+
+/* Reminder Builder Select / Input Sizing */
+.engine-reminder-type {
+    width: 140px;
+    max-width: 140px;
+}
+
+.engine-reminder-value,
+.engine-reminder-val {
+    width: 70px;
+    max-width: 70px;
+}
+
+.engine-reminder-unit {
+    width: 100px;
+    max-width: 100px;
+}
+
+/* Recurrence Widget Sizing */
+.engine-recurrence-control-height {
+    height: 34px;
+}
+
+.engine-recurrence-count-group {
+    width: 140px;
+    max-width: 140px;
+}
+
+.engine-recurrence-until-input {
+    width: 150px;
+    max-width: 150px;
+}
+
+/* Color Picker Sizing */
+.engine-color-control-height {
+    height: 34px;
+}
+
+.engine-color-preview-circle {
+    width: 20px;
+    height: 20px;
+}
+
+.engine-color-preview-btn-circle {
+    width: 22px;
+    height: 20px;
+}

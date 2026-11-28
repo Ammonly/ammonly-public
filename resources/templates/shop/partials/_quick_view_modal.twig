@@ -1,0 +1,119 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/_quick_view_modal.twig
+  @description HTMX Quick-View modal body partial (`GET /shop/p/{slug}/quick-view`) using Design System v2
+               primitives (`ui.price`, `ui.badge`, `ui.button`, `.shop-qty`) and skeleton-ready container.
+#}
+{% import 'shop/macros/ui.twig' as ui %}
+{% set shop_base = base_path|default('/shop') %}
+{% set qv_img = product.primaryImageUrl|default(product.thumbnailUrl|default('')) %}
+{% set qv_curr = product.currency|default(base_currency|default('')) %}
+{% set qv_url = current_url|default(shop_base ~ '/p/' ~ (product.slug|e('url'))) %}
+{% set qv_avail = product.isAvailableForSale() %}
+{% set qv_meta = listing_meta_map[product.id]|default({}) %}
+{% set qv_placeholder = '/assets/images/shop/placeholder-product.webp' %}
+{% set qv_safe_img = (qv_img ?: qv_placeholder)|safe_storefront_url(qv_placeholder) %}
+{% set qv_reg = qv_meta.regular_price_gross|default(
+    (omnibus is defined and omnibus and omnibus.isDiscounted
+        and omnibus.lowestPrice30DaysGross > product.salesPriceGross)
+        ? omnibus.lowestPrice30DaysGross : null
+) %}
+
+<div class="row g-4 align-items-start p-1 shop-qv-body" data-quick-view-product="{{ product.id|e('html_attr') }}">
+    <div class="col-12 col-md-5">
+        <div class="shop-qv-media position-relative">
+            {% if product.isFeatured|default(false) %}
+                <div class="shop-pcard__badges">
+                    {{ ui.badge('featured', 'badge_featured'|trans('shop')|default('Featured')) }}
+                </div>
+            {% endif %}
+            <img src="{{ qv_safe_img|e('html_attr') }}"
+                 alt="{{ product.productName|e('html_attr') }}"
+                 width="420" height="420"
+                 class="shop-qv-image"
+                 loading="eager" decoding="async">
+        </div>
+    </div>
+    <div class="col-12 col-md-7 d-flex flex-column gap-3">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            {% if product.supplierName %}
+                <span class="shop-pcard__brand">{{ product.supplierName|e('html') }}</span>
+            {% endif %}
+            {% if qv_avail %}
+                {{ ui.badge('neutral', 'available_label'|trans('shop')|default('Available'), {
+                    'icon': 'check-circle'
+                }) }}
+            {% else %}
+                {{ ui.badge('low-stock', 'unavailable_label'|trans('shop')|default('Unavailable')) }}
+            {% endif %}
+        </div>
+
+        <div>
+            <h3 class="h4 fw-bold shop-text-heading mb-1" id="shopQuickViewTitle" tabindex="-1">
+                {{ product.productName|e('html') }}
+            </h3>
+            {% if product.sku %}
+                <div class="shop-text-muted extra-small">
+                    {{ 'sku_prefix'|trans('shop')|default('SKU') }}: {{ product.sku|e('html') }}
+                </div>
+            {% endif %}
+        </div>
+
+        {% if product.shortDescription is defined and product.shortDescription %}
+            <p class="shop-text-secondary small lh-base mb-0">
+                {{ product.shortDescription|e('html') }}
+            </p>
+        {% endif %}
+
+        <div class="shop-card shop-card--flat p-3">
+            {{ ui.price({
+                'gross': product.salesPriceGross,
+                'regular': qv_reg,
+                'net': product.salesPriceNet,
+                'currency': qv_curr,
+                'omnibus': (omnibus is defined and omnibus and omnibus.isDiscounted)
+                    ? omnibus.lowestPrice30DaysGross : null,
+                'size': 'lg'
+            }) }}
+        </div>
+
+        <div class="d-flex flex-wrap align-items-center gap-2 mt-auto">
+            {% if not qv_avail %}
+                {{ ui.button('notify_when_available'|trans('shop')|default('Notify me'), {
+                    'variant': 'secondary', 'icon': 'bell', 'href': qv_url ~ '#notify-available'
+                }) }}
+            {% elseif product.hasVariants|default(false) %}
+                {{ ui.button('card_choose_options'|trans('shop')|default('Choose options'), {
+                    'variant': 'primary', 'icon': 'sliders', 'href': qv_url
+                }) }}
+            {% else %}
+                <form action="{{ shop_base }}/cart/add" method="POST"
+                      hx-post="{{ shop_base }}/cart/add" hx-swap="none"
+                      class="d-flex flex-wrap align-items-center gap-2 m-0 flex-grow-1">
+                    {{ csrf_field() }}
+                    <input type="hidden" name="product_id" value="{{ product.id|e('html_attr') }}">
+                    {% set dec_lbl = 'decrease_quantity'|trans('shop')|default('Decrease quantity') %}
+                    {% set inc_lbl = 'increase_quantity'|trans('shop')|default('Increase quantity') %}
+                    <div class="shop-qty shop-qty--sm">
+                        <button type="button" class="shop-qty__btn" data-cart-qty-step="-1"
+                                aria-label="{{ dec_lbl|e('html_attr') }}"
+                                title="{{ dec_lbl|e('html_attr') }}">&minus;</button>
+                        <input type="number" name="quantity" value="1" min="1" max="99"
+                               class="shop-qty__input"
+                               aria-label="{{ 'quantity'|trans('shop')|default('Quantity') }}">
+                        <button type="button" class="shop-qty__btn" data-cart-qty-step="1"
+                                aria-label="{{ inc_lbl|e('html_attr') }}"
+                                title="{{ inc_lbl|e('html_attr') }}">+</button>
+                    </div>
+                    {{ ui.button('add_to_cart'|trans('shop')|default('Add to cart'), {
+                        'type': 'submit', 'variant': 'primary', 'icon': 'cart-plus', 'class': 'flex-grow-1'
+                    }) }}
+                </form>
+            {% endif %}
+
+            {{ ui.button('view_full_details'|trans('shop')|default('Full details'), {
+                'variant': 'ghost', 'size': 'sm', 'icon_after': 'arrow-right', 'href': qv_url
+            }) }}
+        </div>
+    </div>
+</div>

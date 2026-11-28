@@ -1,0 +1,60 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/checkout_stepper.twig
+  @description Accessible 3-step checkout progress stepper with `aria-current="step"` and 1-line mobile layout.
+  @var int active_step
+#}
+{% set step_num = active_step|default(1) %}
+{% set st_base = shop_base|default('/shop') %}
+<nav class="shop-checkout-steps mb-4"
+     aria-label="{{ 'checkout_stepper_aria'|trans('shop')|default('Checkout progress')|e('html_attr') }}">
+    <ol class="shop-checkout-steps__list">
+        <li class="shop-checkout-steps__node">
+            {% if step_num > 1 %}
+                <a href="{{ st_base|e('html_attr') }}/cart" class="shop-step-item is-done">
+                    <span class="shop-step-circle" aria-hidden="true">
+                        <i class="bi bi-check-lg"></i>
+                    </span>
+                    <span class="shop-step-label">
+                        {{- 'checkout_step_1_short'|trans('shop')|default('Cart') -}}
+                    </span>
+                </a>
+            {% else %}
+                <span class="shop-step-item is-active" aria-current="step">
+                    <span class="shop-step-circle" aria-hidden="true">1</span>
+                    <span class="shop-step-label">
+                        {{- 'checkout_step_1_short'|trans('shop')|default('Cart') -}}
+                    </span>
+                </span>
+            {% endif %}
+        </li>
+
+        <li class="shop-step-divider{{ step_num > 1 ? ' is-done' : '' }}" aria-hidden="true"></li>
+
+        <li class="shop-checkout-steps__node">
+            {% set step2_cls = step_num == 2 ? 'is-active' : (step_num > 2 ? 'is-done' : '') %}
+            <span class="shop-step-item {{ step2_cls }}"{% if step_num == 2 %} aria-current="step"{% endif %}>
+                <span class="shop-step-circle" aria-hidden="true">
+                    {% if step_num > 2 %}<i class="bi bi-check-lg"></i>{% else %}2{% endif %}
+                </span>
+                <span class="shop-step-label">
+                    {{- 'checkout_step_2_short'|trans('shop')|default('Details & Payment') -}}
+                </span>
+            </span>
+        </li>
+
+        <li class="shop-step-divider{{ step_num > 2 ? ' is-done' : '' }}" aria-hidden="true"></li>
+
+        <li class="shop-checkout-steps__node">
+            <span class="shop-step-item{{ step_num == 3 ? ' is-active' : '' }}"
+                  {%- if step_num == 3 %} aria-current="step"{% endif %}>
+                <span class="shop-step-circle" aria-hidden="true">
+                    {% if step_num == 3 %}<i class="bi bi-check2-all"></i>{% else %}3{% endif %}
+                </span>
+                <span class="shop-step-label">
+                    {{- 'checkout_step_3_short'|trans('shop')|default('Confirmation') -}}
+                </span>
+            </span>
+        </li>
+    </ol>
+</nav>

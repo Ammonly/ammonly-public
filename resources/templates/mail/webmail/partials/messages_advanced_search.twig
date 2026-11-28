@@ -1,0 +1,133 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/messages_advanced_search.twig
+  @description Expandable multi-criteria IMAP search panel (From, To, Cc, Subject, Body, Dates, Size).
+#}
+{% set crit = criteria ?? null %}
+{% set hasAdv = crit ? crit.hasAdvancedFilters() : false %}
+
+<div class="collapse {{ hasAdv ? 'show' : '' }} border-top pt-2 pb-2 mt-1"
+     id="webmail-advanced-search-panel">
+    <form hx-get="/htmx/mail/messages"
+          hx-target="#webmail-messages-container"
+          hx-swap="innerHTML"
+          class="row g-1.5 extra-small">
+        <input type="hidden" name="mailbox_id" value="{{ mailbox_id }}">
+        <input type="hidden" name="folder" value="{{ currentFolder|e('html_attr') }}">
+        <input type="hidden" name="filter" value="{{ filter|e('html_attr') }}">
+        <input type="hidden" name="sort_field" value="{{ crit ? crit.sortField|e('html_attr') : 'date' }}">
+        <input type="hidden" name="sort_dir" value="{{ crit ? crit.sortDirection|e('html_attr') : 'desc' }}">
+        <input type="hidden" name="list_mode" value="{{ crit ? crit.listMode|e('html_attr') : 'list' }}">
+
+        <div class="col-6">
+            <label class="form-label mb-0 text-body-secondary" for="adv-search-from">{{ 'From'|trans }}</label>
+            <input type="text"
+                   id="adv-search-from"
+                   name="from"
+                   value="{{ crit and crit.from ? crit.from|e('html_attr') : '' }}"
+                   class="form-control form-control-sm"
+                   placeholder="sender@example.com">
+        </div>
+        <div class="col-6">
+            <label class="form-label mb-0 text-body-secondary" for="adv-search-to">{{ 'To'|trans }}</label>
+            <input type="text"
+                   id="adv-search-to"
+                   name="to"
+                   value="{{ crit and crit.to ? crit.to|e('html_attr') : '' }}"
+                   class="form-control form-control-sm"
+                   placeholder="recipient@example.com">
+        </div>
+        <div class="col-6">
+            <label class="form-label mb-0 text-body-secondary" for="adv-search-cc">{{ 'Cc'|trans }}</label>
+            <input type="text"
+                   id="adv-search-cc"
+                   name="cc"
+                   value="{{ crit and crit.cc ? crit.cc|e('html_attr') : '' }}"
+                   class="form-control form-control-sm"
+                   placeholder="cc@example.com">
+        </div>
+        <div class="col-6">
+            <label class="form-label mb-0 text-body-secondary" for="adv-search-subject">{{ 'Subject'|trans }}</label>
+            <input type="text"
+                   id="adv-search-subject"
+                   name="subject"
+                   value="{{ crit and crit.subject ? crit.subject|e('html_attr') : '' }}"
+                   class="form-control form-control-sm"
+                   placeholder="{{ 'Subject keywords'|trans }}">
+        </div>
+        <div class="col-12">
+            <label class="form-label mb-0 text-body-secondary" for="adv-search-body">{{ 'Message body'|trans }}</label>
+            <input type="text"
+                   id="adv-search-body"
+                   name="body"
+                   value="{{ crit and crit.body ? crit.body|e('html_attr') : '' }}"
+                   class="form-control form-control-sm"
+                   placeholder="{{ 'Text inside message body'|trans }}">
+        </div>
+        <div class="col-6">
+            <label class="form-label mb-0 text-body-secondary" for="adv-search-date-from">
+                {{ 'Date from'|trans }}
+            </label>
+            <input type="date"
+                   id="adv-search-date-from"
+                   name="date_from"
+                   value="{{ crit and crit.sinceDate ? crit.sinceDate|e('html_attr') : '' }}"
+                   class="form-control form-control-sm">
+        </div>
+        <div class="col-6">
+            <label class="form-label mb-0 text-body-secondary" for="adv-search-date-to">{{ 'Date to'|trans }}</label>
+            <input type="date"
+                   id="adv-search-date-to"
+                   name="date_to"
+                   value="{{ crit and crit.beforeDate ? crit.beforeDate|e('html_attr') : '' }}"
+                   class="form-control form-control-sm">
+        </div>
+        <div class="col-6">
+            <label class="form-label mb-0 text-body-secondary" for="adv-search-min-size">
+                {{ 'Min size (KB)'|trans }}
+            </label>
+            <input type="number"
+                   min="0"
+                   id="adv-search-min-size"
+                   name="min_size"
+                   value="{{ crit and crit.minSizeKb ? crit.minSizeKb : '' }}"
+                   class="form-control form-control-sm">
+        </div>
+        <div class="col-6">
+            <label class="form-label mb-0 text-body-secondary" for="adv-search-max-size">
+                {{ 'Max size (KB)'|trans }}
+            </label>
+            <input type="number"
+                   min="0"
+                   id="adv-search-max-size"
+                   name="max_size"
+                   value="{{ crit and crit.maxSizeKb ? crit.maxSizeKb : '' }}"
+                   class="form-control form-control-sm">
+        </div>
+        <div class="col-12 d-flex align-items-center justify-content-between pt-1">
+            <label class="form-check form-check-inline m-0 d-inline-flex align-items-center gap-1">
+                <input type="checkbox"
+                       class="form-check-input m-0"
+                       name="answered"
+                       value="1"
+                       {{ crit and crit.isAnsweredOnly ? 'checked' : '' }}>
+                <span>{{ 'Replied only'|trans }}</span>
+            </label>
+            <div class="d-flex align-items-center gap-1">
+                <button type="button"
+                        class="btn btn-sm btn-ghost-secondary py-0.5 px-2"
+                        hx-get="{{ baseUrl }}&filter=all&sort_field={{
+                            crit ? crit.sortField|e('url') : 'date' }}&sort_dir={{
+                            crit ? crit.sortDirection|e('url') : 'desc' }}&list_mode={{
+                            crit ? crit.listMode|e('url') : 'list' }}"
+                        hx-target="#webmail-messages-container">
+                    {{ 'Reset'|trans }}
+                </button>
+                <button type="submit" class="btn btn-sm btn-primary py-0.5 px-2">
+                    <i class="bi bi-search me-1" aria-hidden="true"></i>{{ 'Search'|trans }}
+                </button>
+            </div>
+        </div>
+    </form>
+</div>

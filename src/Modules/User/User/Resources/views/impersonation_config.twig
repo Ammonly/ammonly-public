@@ -1,0 +1,74 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/users/impersonation_config.twig
+  @description User impersonation permissions management panel.
+#}
+{% extends 'layouts/admin_main.twig' %}
+
+{% set pageTitle = 'impersonation_title'|trans('menu')|default('User Impersonation') %}
+
+{% block stylesheets %}
+    {{ parent() }}
+    <link rel="stylesheet" href="{{ asset('/assets/shared/css/impersonation-config.css') }}">
+{% endblock %}
+
+{% block workspace_breadcrumbs %}{% endblock %}
+
+{% block content %}
+<!-- Breadcrumbs Bar -->
+<nav aria-label="breadcrumb"
+     class="engine-breadcrumbs-bar card border-secondary-subtle shadow-sm py-2 px-3 mb-3
+            d-flex flex-row align-items-center justify-content-between w-100 flex-wrap gap-2">
+    <ol class="breadcrumb m-0 p-0 d-flex align-items-center small gap-1">
+        <li class="breadcrumb-item d-inline-flex align-items-center">
+            <a href="{{ base_path|default('') }}/dashboard" class="text-decoration-none text-secondary">
+                <i class="bi bi-house-door me-1" aria-hidden="true"></i>
+                <span>Dashboard</span>
+            </a>
+        </li>
+        <li class="breadcrumb-item d-inline-flex align-items-center text-secondary">
+            <span>{{ 'users_and_permissions'|trans('menu')|default('Users & Permissions') }}</span>
+        </li>
+        <li class="breadcrumb-item active d-inline-flex align-items-center fw-semibold text-body"
+            aria-current="page">
+            <i class="bi bi-arrow-left-right me-1" aria-hidden="true"></i>
+            <span>{{ pageTitle }}</span>
+        </li>
+    </ol>
+</nav>
+
+{% if active_tier|default('panel') != 'panel' %}
+<div class="alert alert-info border-secondary-subtle d-flex align-items-center mb-3">
+    <i class="bi bi-info-circle-fill me-2 fs-4 text-primary"></i>
+    <div>
+        <strong>{{ 'impersonation_user_mode_title'|trans('app')
+            |default('User impersonation configuration for tier') }}
+            {{ active_tier_label|default('CRM') }}:</strong>
+        {{ 'impersonation_user_mode_hint'|trans('app')
+            |default('You are configuring user switching permissions within the selected tier.') }}
+    </div>
+</div>
+{% endif %}
+
+<!-- Impersonation Grants Management Grid -->
+<div class="row g-3"
+     id="impersonationContainer"
+     data-active-context="{{ active_context|e('html_attr') }}"
+     data-active-tier="{{ active_tier|default('panel')|e('html_attr') }}"
+     data-current-operator-id="{{ active_user ? active_user.id : 0 }}">
+    <!-- Left Column: Source User Selection -->
+    {% include '@User/partials/impersonation_step1_operator.twig' %}
+
+    <!-- Right Column: Target Users Grants Form -->
+    {% include '@User/partials/impersonation_step2_targets.twig' %}
+</div>
+
+<!-- Configured Impersonation Rules List -->
+{% include '@User/partials/impersonation_configured_list.twig' %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ asset('/assets/shared/js/impersonation-target-autocomplete.js') }}" defer></script>
+<script src="{{ asset('/assets/shared/js/impersonation-config.js') }}" defer></script>
+{% endblock %}

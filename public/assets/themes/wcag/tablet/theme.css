@@ -1,0 +1,27 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/* WCAG 2.2 AAA — Tablet Modality Overrides (Coarse Pointer, >= 44px touch targets) */
+
+body#wcag-app.ui-mode-tablet .wcag-sidebar {
+    width: 280px;
+    min-width: 280px;
+}
+
+body#wcag-app.ui-mode-tablet .btn,
+body#wcag-app.ui-mode-tablet .wcag-a11y-btn,
+body#wcag-app.ui-mode-tablet .form-control,
+body#wcag-app.ui-mode-tablet .form-select,
+body#wcag-app.ui-mode-tablet .nav-link,
+body#wcag-app.ui-mode-tablet .sidebar-subitem-link,
+body#wcag-app.ui-mode-tablet .dropdown-item {
+    min-height: 44px;
+    padding: 0.5rem 0.875rem;
+}
+
+body#wcag-app.ui-mode-tablet .ammonly-brand-logo-img {
+    height: 30px;
+    max-height: 30px;
+    width: auto;
+    max-width: 132px;
+    object-fit: contain;
+}

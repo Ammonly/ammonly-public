@@ -1,0 +1,186 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file engine-grid-alphabet.css
+ * @description Modern Bootstrap 5 / Tabler first-letter filter bar, column header toggle icon, and modal A-Z pills.
+ * @module EngineStyles/GridAlphabet
+ */
+
+.engine-alphabet-bar {
+    background-color: var(--tblr-card-bg, #ffffff);
+    border-bottom: 1px solid var(--tblr-border-color-translucent, rgba(4, 32, 69, 0.1));
+}
+
+[data-bs-theme="dark"] .engine-alphabet-bar,
+.theme-dark .engine-alphabet-bar {
+    background-color: var(--tblr-card-bg, #111827);
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+.engine-alphabet-btn-group {
+    display: flex;
+    align-items: center;
+    overflow-x: auto;
+    overflow-y: visible;
+    flex-wrap: nowrap;
+    gap: 3px;
+    padding: 2px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+}
+
+.engine-alphabet-btn-group::-webkit-scrollbar {
+    display: none;
+}
+
+.engine-alphabet-btn-group > .btn.btn-grid-alphabet-letter,
+.engine-alphabet-btn-group > .btn.btn-grid-alphabet-reset {
+    flex: 1 1 0;
+    min-width: 24px;
+    height: 26px;
+    margin: 0;
+    padding: 0 0.25rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    background-color: transparent;
+    color: var(--tblr-body-color, #1e293b);
+    box-shadow: none;
+    cursor: pointer;
+    user-select: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, opacity 0.12s ease;
+}
+
+.engine-alphabet-btn-group > .btn.btn-grid-alphabet-reset {
+    font-size: 0.875rem;
+}
+
+.engine-alphabet-btn-group > .btn.btn-grid-alphabet-letter:disabled,
+.engine-alphabet-btn-group > .btn.btn-grid-alphabet-letter.disabled {
+    opacity: 0.3;
+    color: var(--tblr-secondary-color, #94a3b8);
+    background-color: transparent;
+    border-color: transparent;
+    cursor: not-allowed;
+    pointer-events: none;
+}
+
+.engine-alphabet-btn-group > .btn.btn-grid-alphabet-letter:not(:disabled):not(.disabled):hover,
+.engine-alphabet-btn-group > .btn.btn-grid-alphabet-reset:hover {
+    background-color: var(--tblr-bg-surface-secondary, #f1f5f9);
+    border-color: var(--tblr-border-color-translucent, rgba(4, 32, 69, 0.18));
+    color: var(--tblr-primary, #206bc4);
+}
+
+.engine-alphabet-btn-group > .btn.btn-grid-alphabet-letter:focus-visible,
+.engine-alphabet-btn-group > .btn.btn-grid-alphabet-reset:focus-visible {
+    outline: none;
+    border-color: var(--tblr-primary, #206bc4);
+    box-shadow: inset 0 0 0 1px var(--tblr-primary, #206bc4);
+    z-index: 2;
+}
+
+.engine-alphabet-btn-group > .btn.btn-grid-alphabet-letter.active,
+.engine-alphabet-btn-group > .btn.btn-grid-alphabet-reset.active {
+    background-color: rgba(32, 107, 196, 0.14);
+    border-color: rgba(32, 107, 196, 0.5);
+    color: var(--tblr-primary, #206bc4);
+    font-weight: 700;
+}
+
+[data-bs-theme="dark"] .engine-alphabet-btn-group > .btn.btn-grid-alphabet-letter,
+.theme-dark .engine-alphabet-btn-group > .btn.btn-grid-alphabet-letter,
+[data-bs-theme="dark"] .engine-alphabet-btn-group > .btn.btn-grid-alphabet-reset,
+.theme-dark .engine-alphabet-btn-group > .btn.btn-grid-alphabet-reset {
+    color: #e2e8f0;
+}
+
+[data-bs-theme="dark"] .engine-alphabet-btn-group > .btn.btn-grid-alphabet-letter:disabled,
+.theme-dark .engine-alphabet-btn-group > .btn.btn-grid-alphabet-letter:disabled,
+[data-bs-theme="dark"] .engine-alphabet-btn-group > .btn.btn-grid-alphabet-letter.disabled,
+.theme-dark .engine-alphabet-btn-group > .btn.btn-grid-alphabet-letter.disabled {
+    opacity: 0.28;
+    color: #64748b;
+}
+
+[data-bs-theme="dark"] .engine-alphabet-btn-group > .btn.btn-grid-alphabet-letter:not(:disabled):not(.disabled):hover,
+.theme-dark .engine-alphabet-btn-group > .btn.btn-grid-alphabet-letter:not(:disabled):not(.disabled):hover,
+[data-bs-theme="dark"] .engine-alphabet-btn-group > .btn.btn-grid-alphabet-reset:hover,
+.theme-dark .engine-alphabet-btn-group > .btn.btn-grid-alphabet-reset:hover {
+    background-color: #1e293b;
+    border-color: rgba(255, 255, 255, 0.14);
+    color: #70a6ff;
+}
+
+[data-bs-theme="dark"] .engine-alphabet-btn-group > .btn.btn-grid-alphabet-letter.active,
+.theme-dark .engine-alphabet-btn-group > .btn.btn-grid-alphabet-letter.active,
+[data-bs-theme="dark"] .engine-alphabet-btn-group > .btn.btn-grid-alphabet-reset.active,
+.theme-dark .engine-alphabet-btn-group > .btn.btn-grid-alphabet-reset.active {
+    background-color: #233751;
+    border-color: rgba(96, 165, 250, 0.45);
+    color: #70a6ff;
+}
+
+/* Modal Customize Columns Letter-Filter Toggle Icon Button */
+.btn.btn-toggle-letter-field {
+    width: 28px;
+    height: 26px;
+    min-width: 28px;
+    padding: 0;
+    border-radius: 5px;
+    border: 1px solid var(--tblr-border-color, #cbd5e1);
+    background-color: transparent;
+    color: var(--tblr-secondary-color, #64748b);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.btn.btn-toggle-letter-field:hover {
+    background-color: rgba(32, 107, 196, 0.08);
+    border-color: var(--tblr-primary, #206bc4);
+    color: var(--tblr-primary, #206bc4);
+}
+
+.btn.btn-toggle-letter-field.active {
+    background-color: var(--tblr-primary, #206bc4);
+    border-color: var(--tblr-primary, #206bc4);
+    color: #ffffff;
+    box-shadow: 0 0 0 2px rgba(32, 107, 196, 0.22);
+}
+
+[data-bs-theme="dark"] .btn.btn-toggle-letter-field,
+.theme-dark .btn.btn-toggle-letter-field {
+    border-color: rgba(255, 255, 255, 0.18);
+    color: #94a3b8;
+}
+
+[data-bs-theme="dark"] .btn.btn-toggle-letter-field:hover,
+.theme-dark .btn.btn-toggle-letter-field:hover {
+    background-color: #1e293b;
+    border-color: #70a6ff;
+    color: #70a6ff;
+}
+
+[data-bs-theme="dark"] .btn.btn-toggle-letter-field.active,
+.theme-dark .btn.btn-toggle-letter-field.active {
+    background-color: #2563eb;
+    border-color: #3b82f6;
+    color: #ffffff;
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.35);
+}
+
+@media (pointer: coarse) {
+    .engine-alphabet-btn-group > .btn.btn-grid-alphabet-letter {
+        min-width: 32px;
+        height: 32px;
+        font-size: 0.8125rem;
+    }
+}

@@ -1,0 +1,121 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/product_chat_faq.twig
+  @description Product detail FAQ accordion and technical advisor inquiry trigger.
+  @var array faq
+#}
+{% import 'shop/macros/ui.twig' as ui %}
+
+<div class="row g-4 pt-2" id="product-faq">
+    <div class="col-12 col-lg-8">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+            <div>
+                <h4 class="fw-bold mb-1">
+                    {{ 'qa_tab_title'|trans('shop')|default('Questions & Answers') }}
+                </h4>
+                <p class="shop-text-muted small mb-0">
+                    {{ 'chat_advisor_subtitle'|trans('shop')|default(
+                        'Ask a question - our technical advisors will respond as soon as possible.'
+                    ) }}
+                </p>
+            </div>
+            {{ ui.button('ask_advisor'|trans('shop')|default('Contact Advisor'), {
+                'variant': 'secondary', 'size': 'sm', 'icon': 'chat-dots',
+                'attrs': {
+                    'data-bs-toggle': 'offcanvas',
+                    'data-bs-target': '#pdp-chat-offcanvas',
+                    'aria-controls': 'pdp-chat-offcanvas'
+                }
+            }) }}
+        </div>
+
+        {% if faq|default([]) is empty %}
+            <div class="pdp-review-card text-center p-4">
+                {{ ui.empty_state({
+                    'icon': 'question-circle',
+                    'level': 4,
+                    'text': 'no_faq_questions'|trans('shop')|default(
+                        'No questions yet for this product. Need advice? Chat with an advisor!'
+                    )
+                }) }}
+                {{ ui.button('ask_question_btn'|trans('shop')|default('Ask a question about this product'), {
+                    'variant': 'primary', 'size': 'sm', 'icon': 'chat-text',
+                    'attrs': {
+                        'data-bs-toggle': 'offcanvas',
+                        'data-bs-target': '#pdp-chat-offcanvas',
+                        'aria-controls': 'pdp-chat-offcanvas'
+                    }
+                }) }}
+            </div>
+        {% else %}
+            <div class="accordion shop-faq-accordion" id="faqAccordion">
+                {% for item in faq %}
+                    <div class="accordion-item mb-3 overflow-hidden">
+                        <h3 class="accordion-header" id="faq-heading-{{ loop.index }}">
+                            <button class="accordion-button fw-semibold {% if not loop.first %}collapsed{% endif %}"
+                                    type="button" data-bs-toggle="collapse"
+                                    data-bs-target="#faq-collapse-{{ loop.index }}"
+                                    aria-expanded="{{ loop.first ? 'true' : 'false' }}"
+                                    aria-controls="faq-collapse-{{ loop.index }}">
+                                <i class="bi bi-question-circle me-2" aria-hidden="true"></i>
+                                <span>{{ item.question|e('html') }}</span>
+                            </button>
+                        </h3>
+                        <div id="faq-collapse-{{ loop.index }}"
+                             class="accordion-collapse collapse {% if loop.first %}show{% endif %}"
+                             aria-labelledby="faq-heading-{{ loop.index }}" data-bs-parent="#faqAccordion">
+                            <div class="accordion-body border-top pt-3">
+                                <div class="d-flex align-items-start gap-2">
+                                    <i class="bi bi-check-circle-fill text-success flex-shrink-0 mt-1"
+                                       aria-hidden="true"></i>
+                                    <div class="flex-grow-1">
+                                        <div class="small lh-base mb-2">{{ item.answer|e('html') }}</div>
+                                        <div class="shop-text-muted extra-small">
+                                            {{ 'faq_answered_badge'|trans('shop')|default('Expert Answer') }}
+                                            {% if item.answered_at %}
+                                                &middot; {{ item.answered_at|date('d.m.Y') }}
+                                            {% endif %}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
+    </div>
+
+    <div class="col-12 col-lg-4">
+        <div class="pdp-review-card h-100 d-flex flex-column justify-content-between gap-3">
+            <div>
+                <h5 class="fw-bold mb-2 d-flex align-items-center gap-2">
+                    <i class="bi bi-headset" aria-hidden="true"></i>
+                    <span>{{ 'chat_advisor_title'|trans('shop')|default('Product Specialist Chat') }}</span>
+                </h5>
+                <p class="shop-text-muted small mb-3">
+                    {{ 'chat_advisor_subtitle'|trans('shop')|default(
+                        'Ask a question - our technical advisors will respond as soon as possible.'
+                    ) }}
+                </p>
+                <div class="shop-card shop-card--flat p-3">
+                    <div class="d-flex align-items-center gap-2 small mb-1">
+                        <i class="bi bi-clock" aria-hidden="true"></i>
+                        <strong>{{ 'support_hotline_label'|trans('shop')|default('Customer Care:') }}</strong>
+                    </div>
+                    <div class="shop-text-muted extra-small">
+                        {{ 'support_hours_desc'|trans('shop')|default('Mon - Fri: 8:00 AM - 4:00 PM') }}
+                    </div>
+                </div>
+            </div>
+            {{ ui.button('ask_advisor'|trans('shop')|default('Contact Advisor'), {
+                'variant': 'primary', 'block': true, 'icon': 'chat-dots',
+                'attrs': {
+                    'data-bs-toggle': 'offcanvas',
+                    'data-bs-target': '#pdp-chat-offcanvas',
+                    'aria-controls': 'pdp-chat-offcanvas'
+                }
+            }) }}
+        </div>
+    </div>
+</div>

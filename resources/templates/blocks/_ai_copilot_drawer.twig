@@ -1,0 +1,216 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/blocks/_ai_copilot_drawer.twig
+  @description Accessible Multi-Model AI Copilot Offcanvas Drawer with Voice (STT/TTS) and Live Action Workspace
+               shared across all tiers (`panel`, `helpdesk`, `crm`, `shop`) and themes (`tabler`, `wcag`, `shop`).
+#}
+{% types {
+    assistants: 'array',
+    active_tier: 'string',
+    base_path?: 'string',
+    max_prompt_chars?: 'int',
+    is_wcag?: 'bool',
+    is_shop?: 'bool'
+} %}
+{% set max_chars = max_prompt_chars|default(4000) %}
+{% set api_base = (base_path|default('')) ~ '/api/v1' %}
+{% set title_lbl = 'drawer_title'|trans('ai_copilot')|default('AI Copilot') %}
+{% set model_lbl = 'assistant_select_label'|trans('ai_copilot')|default('AI Assistant') %}
+{% set thread_lbl = 'thread_select_label'|trans('ai_copilot')|default('Conversation') %}
+{% set new_thread_lbl = 'new_thread'|trans('ai_copilot')|default('New conversation') %}
+{% set archive_lbl = 'archive_thread'|trans('ai_copilot')|default('Archive conversation') %}
+{% set tts_auto_lbl = 'auto_read_replies'|trans('ai_copilot')|default('Read replies aloud automatically') %}
+{% set voice_btn_lbl = 'voice_input_toggle'|trans('ai_copilot')|default('Dictate by voice') %}
+{% set prompt_lbl = 'prompt_label'|trans('ai_copilot')|default('Ask a question or describe a change') %}
+{% set prompt_ph = 'prompt_placeholder'|trans('ai_copilot')
+    |default('Ask about records, dictate by voice, or open a prefilled form...') %}
+{% set send_lbl = 'send_button'|trans('ai_copilot')|default('Send') %}
+{% set close_lbl = 'close_drawer'|trans('ai_copilot')|default('Close AI Copilot') %}
+{% set ctx_lbl = 'page_context_prefix'|trans('ai_copilot')|default('Context:') %}
+{% set form_ctx_lbl = 'open_form_prefix'|trans('ai_copilot')|default('Open form:') %}
+{% set clip_ctx_lbl = 'webclip_prefix'|trans('ai_copilot')|default('Web clip:') %}
+{% set clear_ctx_lbl = 'detach_context'|trans('ai_copilot')|default('Detach page context') %}
+{% set clear_clip_lbl = 'detach_webclip'|trans('ai_copilot')|default('Detach web clip') %}
+{% set empty_hint = 'empty_state_hint'|trans('ai_copilot')
+    |default('Read queries run immediately. Forms and dictionary changes open for your review before saving.') %}
+
+<div class="offcanvas offcanvas-end ai-copilot-drawer"
+     tabindex="-1"
+     id="aiCopilotDrawer"
+     aria-labelledby="aiCopilotDrawerTitle"
+     data-ai-api-base="{{ api_base|e('html_attr') }}"
+     data-ai-tier="{{ active_tier|e('html_attr') }}"
+     data-ai-max-chars="{{ max_chars|e('html_attr') }}">
+    <script type="application/json" id="ai-copilot-assistants-data">
+        {{ assistants|json_encode(15)|raw }}
+    </script>
+
+    <div class="offcanvas-header border-bottom py-2 px-3">
+        <div class="d-flex align-items-center gap-2 min-w-0">
+            <span class="avatar avatar-xs bg-primary-lt text-primary rounded-circle flex-shrink-0" aria-hidden="true">
+                <i class="bi bi-stars"></i>
+            </span>
+            <h2 class="offcanvas-title h4 mb-0 text-truncate" id="aiCopilotDrawerTitle">
+                {{ title_lbl }}
+            </h2>
+        </div>
+        <div class="d-flex align-items-center gap-1">
+            <button type="button"
+                    id="btn-ai-copilot-tts-auto"
+                    class="btn btn-sm btn-ghost-secondary ai-copilot-icon-btn"
+                    aria-pressed="false"
+                    title="{{ tts_auto_lbl|e('html_attr') }}"
+                    aria-label="{{ tts_auto_lbl|e('html_attr') }}">
+                <i class="bi bi-volume-mute" aria-hidden="true"></i>
+            </button>
+            <button type="button"
+                    class="btn-close"
+                    data-bs-dismiss="offcanvas"
+                    title="{{ close_lbl|e('html_attr') }}"
+                    aria-label="{{ close_lbl|e('html_attr') }}"></button>
+        </div>
+    </div>
+
+    <div class="ai-copilot-toolbar border-bottom px-3 py-2 bg-body-tertiary">
+        <div class="row g-2 align-items-center">
+            <div class="col-12">
+                <label class="form-label visually-hidden" for="ai-copilot-assistant-select">
+                    {{ model_lbl }}
+                </label>
+                <select id="ai-copilot-assistant-select"
+                        class="form-select form-select-sm"
+                        aria-label="{{ model_lbl|e('html_attr') }}">
+                    {% for item in assistants %}
+                        {% set item_mode = item.confirmation_mode|default('single_confirm') %}
+                        {% set item_model = item.model_identifier|default('') %}
+                        <option value="{{ item.ai_user_id|default(0)|e('html_attr') }}"
+                                data-integration-id="{{ item.integration_id|default(0)|e('html_attr') }}"
+                                data-confirm-mode="{{ item_mode|e('html_attr') }}">
+                            {{ item.display_name|default('AI Assistant') }}
+                            {% if item_model != '' %}({{ item_model }}){% endif %}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-12 d-flex align-items-center gap-1">
+                <label class="form-label visually-hidden" for="ai-copilot-thread-select">
+                    {{ thread_lbl }}
+                </label>
+                <select id="ai-copilot-thread-select"
+                        class="form-select form-select-sm flex-grow-1"
+                        aria-label="{{ thread_lbl|e('html_attr') }}">
+                    <option value="">{{ new_thread_lbl }}</option>
+                </select>
+                <button type="button"
+                        id="btn-ai-copilot-new-thread"
+                        class="btn btn-sm btn-outline-secondary ai-copilot-icon-btn flex-shrink-0"
+                        title="{{ new_thread_lbl|e('html_attr') }}"
+                        aria-label="{{ new_thread_lbl|e('html_attr') }}">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                </button>
+                <button type="button"
+                        id="btn-ai-copilot-archive-thread"
+                        class="btn btn-sm btn-outline-danger ai-copilot-icon-btn flex-shrink-0"
+                        hidden
+                        title="{{ archive_lbl|e('html_attr') }}"
+                        aria-label="{{ archive_lbl|e('html_attr') }}">
+                    <i class="bi bi-archive" aria-hidden="true"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="offcanvas-body d-flex flex-column p-0 overflow-hidden">
+        <div id="ai-copilot-messages"
+             class="ai-copilot-messages flex-grow-1 overflow-auto p-3 vstack gap-2"
+             role="log"
+             aria-live="polite"
+             aria-relevant="additions">
+            <div id="ai-copilot-empty-state" class="text-body-secondary small p-3 rounded border bg-body-tertiary">
+                <div class="fw-semibold text-body mb-1">
+                    <i class="bi bi-shield-check text-success me-1" aria-hidden="true"></i>
+                    {{ title_lbl }}
+                </div>
+                <div>{{ empty_hint }}</div>
+            </div>
+        </div>
+
+        <div id="ai-copilot-loading" class="px-3 py-2 border-top placeholder-glow" hidden aria-hidden="true">
+            <span class="placeholder col-8 rounded me-2"></span>
+            <span class="placeholder col-5 rounded"></span>
+        </div>
+
+        <form id="ai-copilot-form" class="ai-copilot-composer border-top p-3 bg-body" method="post" novalidate>
+            {{ csrf_field()|raw }}
+            <div class="d-flex flex-wrap align-items-center gap-1 mb-2">
+                {% set pill_cls = 'ai-copilot-context-pill badge bg-azure-lt '
+                    ~ 'text-azure-emphasis d-inline-flex align-items-center gap-1' %}
+                <div id="ai-copilot-context-pill" class="{{ pill_cls }}" hidden>
+                    <i class="bi bi-link-45deg" aria-hidden="true"></i>
+                    <span>{{ ctx_lbl }}</span>
+                    <span id="ai-copilot-context-text" class="fw-semibold"></span>
+                    <button type="button"
+                            id="btn-ai-copilot-detach-context"
+                            class="btn-close btn-close-sm ms-1"
+                            title="{{ clear_ctx_lbl|e('html_attr') }}"
+                            aria-label="{{ clear_ctx_lbl|e('html_attr') }}"></button>
+                </div>
+                {% set form_pill_cls = 'ai-copilot-context-pill badge bg-teal-lt '
+                    ~ 'text-teal-emphasis d-inline-flex align-items-center gap-1' %}
+                <div id="ai-copilot-open-form-pill" class="{{ form_pill_cls }}" hidden>
+                    <i class="bi bi-window-sidebar" aria-hidden="true"></i>
+                    <span>{{ form_ctx_lbl }}</span>
+                    <span id="ai-copilot-open-form-text" class="fw-semibold"></span>
+                </div>
+                {% set clip_pill_cls = 'ai-copilot-context-pill badge bg-purple-lt '
+                    ~ 'text-purple-emphasis d-inline-flex align-items-center gap-1' %}
+                <div id="ai-copilot-webclip-pill" class="{{ clip_pill_cls }}" hidden>
+                    <i class="bi bi-scissors" aria-hidden="true"></i>
+                    <span>{{ clip_ctx_lbl }}</span>
+                    <span id="ai-copilot-webclip-text" class="fw-semibold text-truncate"></span>
+                    <button type="button"
+                            id="btn-ai-copilot-detach-webclip"
+                            class="btn-close btn-close-sm ms-1"
+                            title="{{ clear_clip_lbl|e('html_attr') }}"
+                            aria-label="{{ clear_clip_lbl|e('html_attr') }}"></button>
+                </div>
+            </div>
+
+            <label class="form-label visually-hidden" for="ai-copilot-prompt">{{ prompt_lbl }}</label>
+            <textarea id="ai-copilot-prompt"
+                      class="form-control form-control-sm mb-2"
+                      rows="3"
+                      maxlength="{{ max_chars|e('html_attr') }}"
+                      placeholder="{{ prompt_ph|e('html_attr') }}"
+                      required></textarea>
+            <div class="d-flex align-items-center justify-content-between gap-2">
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                    <small id="ai-copilot-char-counter" class="text-body-secondary tabular-nums flex-shrink-0">
+                        0 / {{ max_chars }}
+                    </small>
+                    <small id="ai-copilot-voice-status"
+                           class="ai-copilot-voice-status text-danger-emphasis fw-medium text-truncate"
+                           role="status"
+                           aria-live="polite"
+                           hidden></small>
+                </div>
+                <div class="hstack gap-1 flex-shrink-0">
+                    <button type="button"
+                            id="btn-ai-copilot-mic"
+                            class="btn btn-sm btn-outline-secondary ai-copilot-mic-btn ai-copilot-icon-btn"
+                            aria-pressed="false"
+                            title="{{ voice_btn_lbl|e('html_attr') }}"
+                            aria-label="{{ voice_btn_lbl|e('html_attr') }}">
+                        <i class="bi bi-mic" aria-hidden="true"></i>
+                    </button>
+                    <button type="submit"
+                            id="btn-ai-copilot-send"
+                            class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1">
+                        <i class="bi bi-send-fill" aria-hidden="true"></i>
+                        <span>{{ send_lbl }}</span>
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>

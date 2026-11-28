@@ -1,0 +1,305 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\Tax\Application\Service;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Modules\Tax\Application\DTO\CalculateDocumentRequest;
+use App\Modules\Tax\Application\DTO\TaxGroupDto;
+use App\Modules\Tax\Application\DTO\TaxRateDto;
+use App\Modules\Tax\Application\DTO\TaxRuleDto;
+use App\Modules\Tax\Domain\Model\TaxGroup;
+use App\Modules\Tax\Domain\Model\TaxGroupItem;
+use App\Modules\Tax\Domain\Model\TaxRate;
+use App\Modules\Tax\Domain\Model\TaxRule;
+use App\Modules\Tax\Domain\Repository\TaxGroupRepositoryInterface;
+use App\Modules\Tax\Domain\Repository\TaxRateRepositoryInterface;
+use App\Modules\Tax\Domain\Repository\TaxRuleRepositoryInterface;
+use App\Modules\Tax\Domain\Service\TaxDeterminationMatrix;
+use App\Modules\Tax\Domain\Service\TaxEngine;
+use App\Modules\Tax\Domain\ValueObject\DocumentTaxSummary;
+use App\Modules\Tax\Domain\ValueObject\RoundingMethod;
+use App\Modules\Tax\Domain\ValueObject\RoundingStrategy;
+use App\Modules\Tax\Domain\ValueObject\TaxCalculationMode;
+use App\Modules\Tax\Domain\ValueObject\TaxStatus;
+use InvalidArgumentException;
+
+/**
+ * Application Service for managing tax domain operations and calculations.
+ */
+final readonly class TaxApplicationService
+{
+    /**
+     * TaxApplicationService constructor.
+     */
+    public function __construct(
+        private TaxRateRepositoryInterface $taxRateRepo,
+        private TaxGroupRepositoryInterface $taxGroupRepo,
+        private TaxRuleRepositoryInterface $taxRuleRepo,
+        private TaxEngine $taxEngine,
+        private TaxDeterminationMatrix $determinationMatrix,
+    ) {
+    }
+
+    /**
+     * List all tax rates.
+     *
+     * @param array<string, mixed> $filters
+     * @return TaxRate[]
+     */
+    public function getTaxRates(array $filters = []): array
+    {
+        return $this->taxRateRepo->findAll($filters);
+    }
+
+    /**
+     * Find single tax rate by ID.
+     */
+    public function getTaxRate(int $id): ?TaxRate
+    {
+        return $this->taxRateRepo->findById($id);
+    }
+
+    /**
+     * Save tax rate from DTO.
+     */
+    public function saveTaxRate(TaxRateDto $dto, int $owner = 1): TaxRate
+    {
+        if ($dto->taxCode === '' || $dto->taxName === '') {
+            throw new InvalidArgumentException('Tax code and name are required.');
+        }
+
+        $taxRate = new TaxRate(
+            id: $dto->id,
+            taxCode: $dto->taxCode,
+            taxName: $dto->taxName,
+            ratePercent: $dto->ratePercent,
+            calculationMode: TaxCalculationMode::from($dto->calculationMode),
+            taxStatus: TaxStatus::from($dto->taxStatus),
+            legalExemptionNote: $dto->legalExemptionNote,
+            fiscalCode: $dto->fiscalCode,
+            isDefault: $dto->isDefault,
+            isActive: $dto->isActive,
+            owner: $owner,
+        );
+
+        return $this->taxRateRepo->save($taxRate);
+    }
+
+    /**
+     * Delete tax rate by ID.
+     */
+    public function deleteTaxRate(int $id): bool
+    {
+        return $this->taxRateRepo->delete($id);
+    }
+
+    /**
+     * List all tax groups.
+     *
+     * @param array<string, mixed> $filters
+     * @return TaxGroup[]
+     */
+    public function getTaxGroups(array $filters = []): array
+    {
+        return $this->taxGroupRepo->findAll($filters);
+    }
+
+    /**
+     * Find tax group by ID.
+     */
+    public function getTaxGroup(int $id): ?TaxGroup
+    {
+        return $this->taxGroupRepo->findById($id);
+    }
+
+    /**
+     * Save tax group from DTO.
+     */
+    public function saveTaxGroup(TaxGroupDto $dto, int $owner = 1): TaxGroup
+    {
+        if ($dto->groupCode === '' || $dto->groupName === '') {
+            throw new InvalidArgumentException('Group code and name are required.');
+        }
+
+        $group = new TaxGroup(
+            id: $dto->id,
+            groupCode: $dto->groupCode,
+            groupName: $dto->groupName,
+            description: $dto->description,
+            isActive: $dto->isActive,
+            items: [],
+            owner: $owner,
+        );
+
+        $savedGroup = $this->taxGroupRepo->save($group);
+        $groupId = $savedGroup->id ?? 0;
+
+        $items = [];
+        foreach ($dto->items as $itemData) {
+            $items[] = new TaxGroupItem(
+                id: null,
+                taxGroupId: $groupId,
+                taxRateId: $itemData['tax_rate_id'],
+                sequenceOrder: $itemData['sequence_order'] ?? 1,
+                isCompound: $itemData['is_compound'] ?? false
+            );
+        }
+
+        $savedGroup->items = $items;
+
+        return $this->taxGroupRepo->save($savedGroup);
+    }
+
+    /**
+     * Delete tax group by ID.
+     */
+    public function deleteTaxGroup(int $id): bool
+    {
+        return $this->taxGroupRepo->delete($id);
+    }
+
+    /**
+     * List all tax determination rules.
+     *
+     * @param array<string, mixed> $filters
+     * @return TaxRule[]
+     */
+    public function getTaxRules(array $filters = []): array
+    {
+        return $this->taxRuleRepo->findAll($filters);
+    }
+
+    /**
+     * Find single tax rule by ID.
+     */
+    public function getTaxRule(int $id): ?TaxRule
+    {
+        return $this->taxRuleRepo->findById($id);
+    }
+
+    /**
+     * Save tax rule from DTO.
+     */
+    public function saveTaxRule(TaxRuleDto $dto, int $owner = 1): TaxRule
+    {
+        if ($dto->ruleName === '' || $dto->targetTaxRateId <= 0) {
+            throw new InvalidArgumentException('Rule name and target tax rate are required.');
+        }
+
+        $rule = new TaxRule(
+            id: $dto->id,
+            ruleName: $dto->ruleName,
+            priority: $dto->priority,
+            customerType: $dto->customerType,
+            geoZone: $dto->geoZone,
+            itemType: $dto->itemType,
+            targetTaxRateId: $dto->targetTaxRateId,
+            isActive: $dto->isActive,
+            owner: $owner,
+        );
+
+        return $this->taxRuleRepo->save($rule);
+    }
+
+    /**
+     * Delete tax rule by ID.
+     */
+    public function deleteTaxRule(int $id): bool
+    {
+        return $this->taxRuleRepo->delete($id);
+    }
+
+    /**
+     * Calculate and simulate document taxes based on requested parameters and determination rules.
+     */
+    public function calculateDocument(CalculateDocumentRequest $request): DocumentTaxSummary
+    {
+        $defaultRate = $this->taxRateRepo->findDefault();
+        $activeRules = $this->taxRuleRepo->findAllActive();
+
+        $items = [];
+        foreach ($request->items as $rawItem) {
+            $taxRate = $this->resolveItemTaxRate($rawItem, $request, $activeRules, $defaultRate);
+            $items[] = [
+                'unit_price' => $rawItem['unit_price'],
+                'quantity' => $rawItem['quantity'],
+                'discount' => $rawItem['discount'] ?? 0.0,
+                'tax_rate' => $taxRate,
+                'cost_price' => $rawItem['cost_price'] ?? null,
+            ];
+        }
+
+        $shippingTaxRate = ($request->shippingTaxRateId !== null && $request->shippingTaxRateId > 0)
+            ? $this->taxRateRepo->findById($request->shippingTaxRateId)
+            : $defaultRate;
+
+        $strategy = RoundingStrategy::tryFrom($request->roundingStrategy) ?? RoundingStrategy::LINE_LEVEL;
+        $method = RoundingMethod::tryFrom($request->roundingMethod) ?? RoundingMethod::HALF_UP;
+
+        return $this->taxEngine->calculateDocument(
+            items: $items,
+            globalDiscount: $request->globalDiscount,
+            shippingNet: $request->shippingNet,
+            shippingTaxRate: $shippingTaxRate,
+            returnableDeposits: $request->returnableDeposits,
+            strategy: $strategy,
+            method: $method
+        );
+    }
+
+    /**
+     * Resolve appropriate TaxRate for a specific line item.
+     *
+     * @param array<string, mixed> $rawItem
+     */
+    private function findExplicitItemTaxRate(array $rawItem): ?TaxRate
+    {
+        if (!empty($rawItem['tax_rate_id'])) {
+            $found = $this->taxRateRepo->findById((int) $rawItem['tax_rate_id']);
+            if ($found !== null) {
+                return $found;
+            }
+        }
+
+        if (!empty($rawItem['tax_code'])) {
+            return $this->taxRateRepo->findByCode((string) $rawItem['tax_code']);
+        }
+
+        return null;
+    }
+
+    private function resolveItemTaxRate(
+        array $rawItem,
+        CalculateDocumentRequest $request,
+        array $activeRules,
+        ?TaxRate $defaultRate
+    ): TaxRate {
+        $explicit = $this->findExplicitItemTaxRate($rawItem);
+        if ($explicit !== null) {
+            return $explicit;
+        }
+
+        $itemType = (string) ($rawItem['item_type'] ?? 'product');
+        $determined = $this->determinationMatrix->determine(
+            rules: $activeRules,
+            customerType: $request->customerType,
+            geoZone: $request->geoZone,
+            itemType: $itemType,
+            fallbackRate: $defaultRate
+        );
+
+        return $determined ?? $defaultRate ?? new TaxRate(
+            id: null,
+            taxCode: 'EXEMPT',
+            taxName: 'Tax Exempt / Unconfigured (0%)',
+            ratePercent: 0.0,
+            calculationMode: TaxCalculationMode::EXCLUSIVE,
+            taxStatus: TaxStatus::EXEMPT
+        );
+    }
+}

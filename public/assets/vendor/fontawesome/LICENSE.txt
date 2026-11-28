@@ -1,0 +1,6 @@
+Font Awesome Free 6.7.2 Compatibility Package for Ammonly
+License: CC-BY-4.0 AND MIT
+
+Stylesheets and CSS class mappings in this directory are licensed under the MIT License.
+Vector glyph mappings delegate locally to bundled Bootstrap Icons (MIT License).
+Zero external network requests or third-party CDNs are permitted.

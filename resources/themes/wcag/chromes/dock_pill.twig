@@ -1,0 +1,12 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/wcag/chromes/dock_pill.twig
+  @description Frameless WCAG 2.2 AAA dock wrapper preserving native high-contrast controls.
+#}
+{% set tag = module_tag|default('div') %}
+{% if css_classes|default('') != '' %}
+<{{ tag }} class="wcag-chrome-dock-pill {{ css_classes|e('html_attr') }}">{{ content }}</{{ tag }}>
+{% else %}
+{{ content }}
+{% endif %}

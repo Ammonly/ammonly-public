@@ -1,0 +1,315 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file access/partials/rules_drawer.twig
+  @description Enterprise modal content for module permissions, rules listing, search, and pagination.
+#}
+
+<!-- Top Module Summary & Quick Actions Toolbar -->
+<div class="py-3 px-4 border-bottom border-secondary-subtle bg-body-tertiary
+     d-flex flex-wrap align-items-center justify-content-between gap-3">
+    <div class="d-flex align-items-center flex-wrap gap-2">
+        <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle fs-6 px-2.5 py-1">
+            <i class="bi bi-box-seam me-1"></i>{{ module_name|trans('module')|default(module_name) }}
+            <small class="font-monospace opacity-75 ms-1">({{ module_name }})</small>
+        </span>
+        <span class="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle">
+            {{ 'total'|trans('access')|default('Total') }}: <strong id="kpiModalTotal">{{ rules|length }}</strong>
+        </span>
+        <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">
+            <i class="bi bi-shield-check me-1"></i>{{ 'grant'|trans('access')|default('GRANT') }}:
+            <strong id="kpiModalGrant">{{ rules|filter(r => not r.is_deny)|length }}</strong>
+        </span>
+        <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle">
+            <i class="bi bi-shield-x me-1"></i>{{ 'deny'|trans('access')|default('DENY') }}:
+            <strong id="kpiModalDeny">{{ rules|filter(r => r.is_deny)|length }}</strong>
+        </span>
+    </div>
+    <button class="btn btn-primary btn-sm d-inline-flex align-items-center gap-1 shadow-sm"
+            type="button" data-bs-toggle="collapse" data-bs-target="#collapseNewRule"
+            id="btnToggleNewRule">
+        <i class="bi bi-plus-lg"></i>
+        <span>{{ 'add_new_rule'|trans('access')|default('Add New Rule') }}</span>
+    </button>
+</div>
+
+{% include '@Security/partials/rules_create_form.twig' %}
+
+{% include '@Security/partials/rules_filter_bar.twig' %}
+
+<!-- Rules Date Table -->
+<div class="table-responsive">
+    <table class="table table-vcenter table-hover table-striped mb-0 text-nowrap" id="rulesTable">
+        <thead class="bg-body-tertiary border-bottom border-secondary-subtle">
+            <tr class="small text-secondary fw-semibold">
+                <th class="rules-col-type text-center">
+                    {{ 'character'|trans('access')|default('Character') }}
+                </th>
+                <th class="rules-col-target">
+                    {{ 'target_subject'|trans('access')|default('Target Subject') }}
+                </th>
+                <th class="rules-col-scope">
+                    {{ 'target_scope'|trans('access')|default('Scope (Whose records)') }}
+                </th>
+                <th class="rules-col-perms">
+                    {{ 'permissions'|trans('access')|default('Permissions') }}
+                </th>
+                <th>
+                    {{ 'description_or_note'|trans('access')|default('Description / Note') }}
+                </th>
+                <th class="rules-col-actions text-end pe-3">
+                    {{ 'actions'|trans('access')|default('Actions') }}
+                </th>
+            </tr>
+        </thead>
+        <tbody id="rulesTableBody">
+            {% if rules|length == 0 %}
+            <tr id="rowEmptyInitial">
+                <td colspan="6" class="p-5 text-center">
+                    <div class="text-secondary">
+                        <i class="bi bi-shield-slash fs-1 d-block mb-2 text-secondary opacity-50"></i>
+                        <div class="fw-semibold fs-5 text-body">
+                            {{ 'no_defined_rules_detailed'|trans('access')|default('No defined detailed rules') }}
+                        </div>
+                        <div class="small text-secondary mt-1 max-w-md mx-auto">
+                            {{ 'access_rules_private_mode_notice'|trans('access')
+                                |default('In private mode users see exclusively their own records and units'
+                                    ~ ' they belong to. Click "Add New Rule" to share records.') }}
+                        </div>
+                    </div>
+                </td>
+            </tr>
+            {% else %}
+            {% for r in rules %}
+            {% set sUser = r.subject_type == 'user'
+                ? (users|filter(u => u.id == r.subject_id)|first)
+                : null %}
+            {% set sStruct = r.subject_type == 'structure'
+                ? (structures|filter(s => s.id == r.subject_id)|first)
+                : null %}
+            {% set tUser = r.target_user_id
+                ? (users|filter(u => u.id == r.target_user_id)|first)
+                : (r.target_type == 'user' ? (users|filter(u => u.id == r.target_id)|first) : null) %}
+            {% set tStruct = r.target_structure_id
+                ? (structures|filter(s => s.id == r.target_structure_id)|first)
+                : (r.target_type == 'structure' ? (structures|filter(s => s.id == r.target_id)|first) : null) %}
+
+            {% set subjectName = sUser
+                ? (sUser.label ?? sUser.username)
+                : (sStruct ? sStruct.name : ('logged_in_user'|trans('access')|default('Logged in user'))) %}
+            {% set targetName = r.scope_type == 'subordinates'
+                ? ('subordinates'|trans('access')|default('Subordinates'))
+                : (r.scope_type == 'my_structure'
+                    ? ('my_structure'|trans('access')|default('My Organizational Unit'))
+                    : (tUser ? (tUser.label ?? tUser.username)
+                        : (tStruct ? tStruct.name : ('all_in_module'|trans('access')|default('All in module'))))) %}
+            {% set searchKeywords = (subjectName ~ ' ' ~ targetName ~ ' ' ~ (r.description ?? ''))|lower %}
+
+            <tr class="rule-table-row" data-id="{{ r.id }}"
+                data-is-deny="{{ r.is_deny ? '1' : '0' }}"
+                data-subject-type="{{ r.subject_type }}"
+                data-search="{{ searchKeywords|e('html_attr') }}">
+                <!-- Character: Grant vs Deny -->
+                <td class="text-center align-middle">
+                    {% if r.is_deny %}
+                        <span class="badge bg-danger text-white">
+                            <i class="bi bi-x-circle me-1"></i>{{ 'deny'|trans('access')|default('Deny') }}
+                        </span>
+                    {% else %}
+                        <span class="badge bg-success text-white">
+                            <i class="bi bi-check-circle me-1"></i>{{ 'allow'|trans('access')|default('Allow') }}
+                        </span>
+                    {% endif %}
+                </td>
+
+                <!-- Subject (Who) -->
+                <td class="align-middle">
+                    <div class="d-flex align-items-center gap-2">
+                        {% if r.subject_type == 'user' and sUser %}
+                            <span class="avatar avatar-xs bg-azure-lt text-azure rounded-circle"
+                                  title="{{ 'user'|trans('access')|default('User') }}">
+                                <i class="bi bi-person-fill"></i>
+                            </span>
+                            <div>
+                                <div class="fw-semibold text-body">{{ subjectName }}</div>
+                                <div class="text-secondary fs-7">
+                                    {{ 'user'|trans('access')|default('User') }} (ID #{{ r.subject_id }})
+                                </div>
+                            </div>
+                        {% else %}
+                            <span class="avatar avatar-xs bg-primary-subtle text-primary-emphasis rounded-circle"
+                                  title="{{ 'logged_in_user'|trans('access')|default('Logged in user') }}">
+                                <i class="bi bi-person-check-fill"></i>
+                            </span>
+                            <div>
+                                <div class="fw-semibold text-body">
+                                    {{ 'logged_in_user'|trans('access')|default('Logged in user') }}
+                                </div>
+                                <div class="text-secondary fs-7">
+                                    {{ 'access_definition_assigned'|trans('access')|default('Assigned access') }}
+                                </div>
+                            </div>
+                        {% endif %}
+                    </div>
+                </td>
+
+                <!-- Target (Whose records) -->
+                <td class="align-middle">
+                    <div class="d-flex align-items-center gap-2">
+                        {% if r.scope_type == 'subordinates' %}
+                            <span class="avatar avatar-xs bg-cyan-lt text-cyan rounded-circle">
+                                <i class="bi bi-diagram-2"></i>
+                            </span>
+                            <div>
+                                <div class="fw-medium text-body">
+                                    {{ 'scope_subordinates'|trans('access')
+                                        |default('Subordinates (Hierarchy)') }}
+                                </div>
+                                <div class="text-secondary fs-7">
+                                    {{ 'scope_subordinates_hint'|trans('access')
+                                        |default('Direct and indirect reportees') }}
+                                </div>
+                            </div>
+                        {% elseif r.scope_type == 'my_structure' %}
+                            <span class="avatar avatar-xs bg-teal-lt text-teal rounded-circle">
+                                <i class="bi bi-people-fill"></i>
+                            </span>
+                            <div>
+                                <div class="fw-medium text-body">
+                                    {{ 'scope_my_structure'|trans('access')
+                                        |default('My Organizational Unit') }}
+                                </div>
+                                <div class="text-secondary fs-7">
+                                    {{ 'scope_my_structure_hint'|trans('access')
+                                        |default('Employees in same unit') }}
+                                </div>
+                            </div>
+                        {% elseif r.scope_type == 'structure' or r.target_type == 'structure' %}
+                            <span class="avatar avatar-xs bg-info-lt text-info rounded-circle">
+                                <i class="bi bi-building"></i>
+                            </span>
+                            <div>
+                                <div class="fw-medium text-body">{{ targetName }}</div>
+                                <div class="text-secondary fs-7">
+                                    {{ 'unit_employees'|trans('access')|default('Unit employees') }}
+                                </div>
+                            </div>
+                        {% elseif r.scope_type == 'user' or r.target_type == 'user' %}
+                            <span class="avatar avatar-xs bg-secondary-subtle text-secondary-emphasis rounded-circle">
+                                <i class="bi bi-person"></i>
+                            </span>
+                            <div>
+                                <div class="fw-medium text-body">{{ targetName }}</div>
+                                <div class="text-secondary fs-7">
+                                    {{ 'user_records'|trans('access')|default('User records') }}
+                                </div>
+                            </div>
+                        {% else %}
+                            <span class="avatar avatar-xs bg-yellow-lt text-warning rounded-circle">
+                                <i class="bi bi-globe"></i>
+                            </span>
+                            <div class="fw-medium text-body">
+                                {{ 'all_module_records'|trans('access')|default('All module records') }}
+                            </div>
+                        {% endif %}
+                    </div>
+                </td>
+
+                <!-- Permissions Badges -->
+                <td class="align-middle">
+                    <div class="d-flex flex-wrap align-items-center gap-1">
+                        {% if r.can_read %}
+                            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">
+                                <i class="bi bi-eye me-1"></i>{{ 'preview'|trans('access')|default('View') }}
+                            </span>
+                        {% endif %}
+                        {% if r.can_edit %}
+                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
+                                <i class="bi bi-pencil me-1"></i>{{ 'edit'|trans('access')|default('Edit') }}
+                            </span>
+                        {% endif %}
+                        {% if r.can_delete %}
+                            <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle">
+                                <i class="bi bi-trash me-1"></i>{{ 'deletion'|trans('access')|default('Delete') }}
+                            </span>
+                        {% endif %}
+                        {% if r.can_create %}
+                            <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle">
+                                <i class="bi bi-plus-circle me-1"></i>{{ 'creation'|trans('access')|default('Create') }}
+                            </span>
+                        {% endif %}
+                    </div>
+                </td>
+
+                <!-- Description / Note -->
+                <td class="align-middle text-truncate rules-desc-truncate">
+                    {% if r.description %}
+                        <span class="text-body small" title="{{ r.description|e('html_attr') }}">
+                            {{ r.description }}
+                        </span>
+                    {% else %}
+                        <span class="text-body-secondary small fst-italic">–</span>
+                    {% endif %}
+                </td>
+
+                <!-- Action: Delete Button -->
+                <td class="align-middle text-end pe-3">
+                    <button type="button" class="btn btn-icon btn-sm btn-outline-danger btn-delete-rule"
+                            data-id="{{ r.id }}"
+                            title="{{ 'delete_access_rule'|trans('access')|default('Delete this access rule') }}"
+                            aria-label="{{ 'delete_rule'|trans('access')|default('Delete Rule') }}">
+                        <i class="bi bi-trash"></i>
+                    </button>
+                </td>
+            </tr>
+            {% endfor %}
+            {% endif %}
+            <tr id="rowNoFilterResults" class="d-none">
+                <td colspan="6" class="p-4 text-center text-secondary">
+                    <i class="bi bi-search fs-2 d-block mb-2 text-secondary opacity-50"></i>
+                    <div class="fw-semibold">
+                        {{ 'no_rules_matching_criteria'|trans('access')
+                            |default('No rules found matching filter criteria') }}
+                    </div>
+                    <div class="small text-secondary mt-1">
+                        {{ 'change_search_phrase_hint'|trans('access')
+                            |default('Change searched phrase or reset filters.') }}
+                    </div>
+                </td>
+            </tr>
+        </tbody>
+    </table>
+</div>
+
+<!-- Modal Footer: Statistics, Quick Recompile & Pagination Navigation -->
+<div class="modal-footer py-2.5 px-4 bg-body-tertiary border-top border-secondary-subtle
+     d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div class="d-flex align-items-center gap-3">
+        <span class="small text-secondary">
+            {{ 'displayed'|trans('access')|default('Displayed') }}
+            <strong id="rulesShowingStart">0</strong>-<strong id="rulesShowingEnd">0</strong>
+            {{ 'of'|trans('access')|default('of') }}
+            <strong id="rulesTotalCount">{{ rules|length }}</strong>
+            {{ 'rules'|trans('access')|default('rules') }}
+        </span>
+        <button type="button" id="btnRecompileModuleRules"
+                class="btn btn-sm btn-outline-secondary d-none d-sm-inline-flex align-items-center gap-1"
+                data-module="{{ module_name }}"
+                title="{{ 'recompile_module_rules_hint'|trans('access')
+                    |default('Forces recalculation of fast connection table for this module') }}">
+            <i class="bi bi-arrow-repeat"></i>
+            <span>{{ 'recompile_module'|trans('access')|default('Recalculate module') }}</span>
+        </button>
+    </div>
+
+    <div class="d-flex align-items-center gap-2">
+        <nav aria-label="{{ 'rules_pagination'|trans('access')|default('Rules pagination') }}">
+            <ul class="pagination pagination-sm m-0 gap-1" id="rulesPaginationNav">
+                <!-- Dynamic pagination items injected by JS -->
+            </ul>
+        </nav>
+        <button type="button" class="btn btn-secondary btn-sm ms-2" data-bs-dismiss="modal">
+            {{ 'close'|trans('access')|default('Close') }}
+        </button>
+    </div>
+</div>

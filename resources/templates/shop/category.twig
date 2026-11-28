@@ -1,0 +1,185 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/category.twig
+  @description Nested-Set category page with compact hero (zero mobile H1 overflow), subcategory tiles,
+               atomic HTMX facets, 2-col mobile grid, skeleton loaders, pagination, and Compare Tray.
+#}
+{% extends "shop/layout.twig" %}
+{% import 'shop/macros/ui.twig' as ui %}
+{% import 'shop/partials/_catalog_plural.twig' as plural %}
+
+{% block title %}{{ page_title|default(current_category.name)|e('html') }}{% endblock %}
+
+{% block meta_description %}{{
+    meta_description|default(current_category.description|default(current_category.name))|striptags
+}}{% endblock %}
+
+{% block content %}
+{% set shop_base = base_path|default('/shop') %}
+<div class="container-xl py-3 py-md-4">
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb mb-0">
+            <li class="breadcrumb-item">
+                <a href="{{ shop_base|e('html_attr') }}">{{ 'breadcrumb_store'|trans('shop')|default('Store') }}</a>
+            </li>
+            <li class="breadcrumb-item">
+                <a href="{{ shop_base|e('html_attr') }}/categories">
+                    {{ 'breadcrumb_categories'|trans('shop')|default('Categories') }}
+                </a>
+            </li>
+            {% for anc in category_ancestors|default([]) %}
+                <li class="breadcrumb-item">
+                    <a href="{{ shop_base|e('html_attr') }}/category/{{ anc.slug|e('url') }}">
+                        {{ anc.name|e('html') }}
+                    </a>
+                </li>
+            {% endfor %}
+            <li class="breadcrumb-item active" aria-current="page">
+                {{ current_category.name|e('html') }}
+            </li>
+        </ol>
+    </nav>
+
+    <header class="shop-catalog-hero mb-4">
+        <div class="shop-catalog-hero__main">
+            <h1 class="shop-catalog-hero__title">{{ current_category.name|e('html') }}</h1>
+            {% set top_desc = seo_top_description is defined
+                ? seo_top_description
+                : current_category.description %}
+            {% if top_desc %}
+                <p class="shop-catalog-hero__desc">{{ top_desc|e('html') }}</p>
+            {% endif %}
+        </div>
+        <div class="shop-catalog-hero__meta">
+            <span class="shop-badge shop-badge--neutral tabular-nums">
+                <i class="bi bi-box-seam" aria-hidden="true"></i>
+                <span>{{ plural.plural_count(total_count|default(products|length), 'products') }}</span>
+            </span>
+            {% if services|default([])|length > 0 %}
+                <span class="shop-badge shop-badge--neutral tabular-nums">
+                    <i class="bi bi-tools" aria-hidden="true"></i>
+                    <span>{{ plural.plural_count(services|length, 'services') }}</span>
+                </span>
+            {% endif %}
+        </div>
+    </header>
+
+    {% if subcategories|default([]) is not empty %}
+        {% set subcat_aria = 'subcategories_heading'|trans('shop')|default('Subcategories') %}
+        <section class="mb-4" aria-label="{{ subcat_aria|e('html_attr') }}">
+            <div class="row g-2 g-md-3">
+                {% for sub in subcategories %}
+                    <div class="col-6 col-md-4 col-lg-3">
+                        <a href="{{ shop_base|e('html_attr') }}/category/{{ sub.slug|e('url') }}"
+                           class="shop-card shop-subcat-tile h-100">
+                            <span class="shop-subcat-tile__name">{{ sub.name|e('html') }}</span>
+                            <span class="shop-badge shop-badge--neutral tabular-nums">{{ sub.productsCount }}</span>
+                        </a>
+                    </div>
+                {% endfor %}
+            </div>
+        </section>
+    {% endif %}
+
+    {% if category_display_mode|default('leaf_plp') != 'department_hub' or products is not empty %}
+        <div id="catalog-workspace" class="row g-4">
+            <aside class="col-12 col-lg-3">
+                {% include 'shop/partials/_catalog_filters.twig' %}
+            </aside>
+
+            <section class="col-12 col-lg-9 position-relative" id="catalog-products-container">
+                {% include 'shop/partials/_catalog_toolbar.twig' %}
+                {% include 'shop/partials/_catalog_skeleton.twig' %}
+
+                {% if active_tab|default('all') != 'services' %}
+                    <div class="row g-3 g-md-4 mb-4 shop-products-grid" id="catalog-grid-items">
+                        {% for prod in products %}
+                            <div class="col-6 col-md-4 col-xl-3 product-card-slot">
+                                {% include shop_theme_template('partials/_product_card.twig') with { 'prod': prod } %}
+                            </div>
+                        {% else %}
+                            <div class="col-12">
+                                <div class="shop-card">
+                                        {% set cat_reset_url = clear_all_url|default(
+                                            shop_base ~ '/category/' ~ (current_category.slug|e('url'))
+                                        ) %}
+                                        {{ ui.empty_state({
+                                            'icon': 'inbox',
+                                            'title': 'no_products_in_category'|trans('shop')|default(
+                                                'No products in this category.'
+                                            ),
+                                            'cta_label': 'catalog_clear_all_filters'|trans('shop')|default('Clear all'),
+                                            'cta_href': cat_reset_url
+                                        }) }}
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                    {% include 'shop/partials/_catalog_pagination.twig' %}
+                {% endif %}
+
+                {% if active_tab|default('all') != 'products' and services|default([]) is not empty %}
+                    <div class="mt-4 pt-3 border-top">
+                        <h2 class="h5 fw-bold shop-text-heading mb-3">
+                            {{ 'available_services'|trans('shop')|default('Dedicated Services & Packages') }}
+                        </h2>
+                        <div class="row g-3">
+                            {% for srv in services %}
+                                <div class="col-12 col-md-6">
+                                    <div class="shop-card p-3 h-100 d-flex flex-column gap-2">
+                                        <h3 class="h6 fw-bold mb-0">
+                                            <a href="{{ shop_base|e('html_attr') }}/service/{{ srv.slug|e('url') }}"
+                                               class="shop-pcard__title-link">
+                                                {{ srv.serviceName|e('html') }}
+                                            </a>
+                                        </h3>
+                                        <div class="mt-auto pt-2 d-flex justify-content-between
+                                                    align-items-center gap-2">
+                                            {{ ui.price({
+                                                'gross': srv.salesPriceGross,
+                                                'net': srv.salesPriceNet,
+                                                'currency': srv.currency|default(base_currency|default('')),
+                                                'show_net': false,
+                                                'size': 'sm'
+                                            }) }}
+                                            <form action="{{ shop_base|e('html_attr') }}/cart/add" method="POST"
+                                                  hx-post="{{ shop_base|e('html_attr') }}/cart/add"
+                                                  hx-swap="none" class="m-0">
+                                                {{ csrf_field() }}
+                                                <input type="hidden" name="item_type" value="service">
+                                                <input type="hidden" name="service_id" value="{{ srv.id }}">
+                                                <input type="hidden" name="quantity" value="1">
+                                                {% set ord_lbl = 'order_service'|trans('shop')|default('Order') %}
+                                                {{ ui.button(ord_lbl, {
+                                                    'type': 'submit', 'variant': 'primary',
+                                                    'size': 'sm', 'icon': 'cart-plus'
+                                                }) }}
+                                            </form>
+                                        </div>
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                {% endif %}
+            </section>
+        </div>
+    {% endif %}
+
+    {% if seo_bottom_description is defined and seo_bottom_description and current_page|default(1) == 1 %}
+        <section class="shop-card p-4 mt-4 small shop-text-secondary lh-lg">
+            {{ seo_bottom_description|e('html') }}
+        </section>
+    {% endif %}
+
+    {% set pos_ctx = (pos_ctx|default({}))|merge({
+        'menu_item_id': menu_route.menuItemId|default(0), 'language_code': current_locale|default('pl')
+    }) %}
+    {{ render_position('category-bottom', 'shop', pos_ctx) }}
+</div>
+{% include 'shop/partials/_compare_tray.twig' %}
+{% endblock %}
+
+{% block scripts %}
+<script {{ csp_script_attr() }} src="{{ asset('/assets/js/shop-catalog-v2.js') }}" defer></script>
+{% endblock %}

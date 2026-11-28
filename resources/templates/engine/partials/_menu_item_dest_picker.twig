@@ -1,0 +1,80 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/engine/partials/_menu_item_dest_picker.twig
+  @description 1-Step Destination Quick-Picker (CMS Page, Category, Shop View, System Module, Custom Link)
+               for Menu Item Editor modal (`menu_manager_modals.twig`).
+#}
+<div class="cms-menu-dest-box p-2.5 mb-3 rounded border bg-body-tertiary">
+    <div class="small fw-semibold mb-2">
+        <i class="bi bi-signpost-split text-primary me-1" aria-hidden="true"></i>
+        <span>{{ 'Where should this menu item link to?'|trans('app')
+            |default('Where should this menu item link to?') }}</span>
+    </div>
+    <div class="d-flex flex-wrap gap-1.5 mb-2" id="menu-dest-mode-group" role="group"
+         aria-label="{{ 'Menu destination type'|trans('app')|default('Menu destination type') }}">
+        <button type="button" class="btn btn-xs btn-outline-primary js-menu-dest-btn" data-dest="page">
+            <i class="bi bi-file-earmark-richtext me-1" aria-hidden="true"></i>
+            {{ 'CMS Page'|trans('app')|default('CMS Page') }}
+        </button>
+        <button type="button" class="btn btn-xs btn-outline-primary js-menu-dest-btn" data-dest="category">
+            <i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>
+            {{ 'Category'|trans('app')|default('Category') }}
+        </button>
+        <button type="button" class="btn btn-xs btn-outline-primary js-menu-dest-btn" data-dest="shop_view">
+            <i class="bi bi-shop me-1" aria-hidden="true"></i>
+            {{ 'Shop View'|trans('app')|default('Shop View') }}
+        </button>
+        <button type="button" class="btn btn-xs btn-outline-primary js-menu-dest-btn active" data-dest="module">
+            <i class="bi bi-grid me-1" aria-hidden="true"></i>
+            {{ 'System Module'|trans('app')|default('System Module') }}
+        </button>
+        <button type="button" class="btn btn-xs btn-outline-primary js-menu-dest-btn" data-dest="custom">
+            <i class="bi bi-link-45deg me-1" aria-hidden="true"></i>
+            {{ 'Custom Link / Group'|trans('app')|default('Custom Link / Group') }}
+        </button>
+    </div>
+
+    <div class="d-none" id="menu-dest-entity-panel">
+        <div class="d-flex align-items-center gap-1.5">
+            <select class="form-select form-select-sm flex-grow-1" id="item-editor-entity-picker"
+                    aria-label="{{ 'Choose target record'|trans('app')|default('Choose target record') }}">
+                <option value="">{{ 'Loading items...'|trans('app')|default('Loading items...') }}</option>
+            </select>
+            <a href="#" target="_blank" rel="noopener noreferrer"
+               class="btn btn-sm btn-outline-primary d-none flex-shrink-0" id="btn-menu-open-target">
+                <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>
+                <span>{{ 'Edit'|trans('action')|default('Edit') }}</span>
+            </a>
+            <a href="/panel/shop-pages/create?tier=shop" target="_blank" rel="noopener noreferrer"
+               class="btn btn-sm btn-outline-success flex-shrink-0" id="btn-menu-create-target"
+               title="{{ 'Create new page'|trans('app')|default('Create new page') }}"
+               aria-label="{{ 'Create new page'|trans('app')|default('Create new page') }}">
+                <i class="bi bi-plus-lg" aria-hidden="true"></i>
+            </a>
+        </div>
+    </div>
+
+    <div class="d-none flex-wrap gap-1" id="menu-dest-shop-presets">
+        {% for preset in [
+            ['shop_catalog', '/shop/products', 'Products Catalog', 'bi bi-box-seam'],
+            ['shop_category', '/shop/categories', 'Categories', 'bi bi-diagram-3'],
+            ['category_blog', '/shop/pages', 'Blog & Articles', 'bi bi-journal-richtext'],
+            ['shop_cart', '/shop/cart', 'Shopping Cart', 'bi bi-cart3'],
+            ['single_article', '/shop/kontakt', 'Contact', 'bi bi-envelope']
+        ] %}
+            <button type="button" class="btn btn-xs btn-outline-secondary js-menu-shop-preset"
+                    data-target-type="{{ preset[0] }}" data-route-url="{{ preset[1] }}"
+                    data-label="{{ preset[2] }}" data-icon="{{ preset[3] }}">
+                <i class="{{ preset[3] }} me-1" aria-hidden="true"></i>
+                {{ preset[2]|trans('app')|default(preset[2]) }}
+            </button>
+        {% endfor %}
+    </div>
+
+    <div id="item-editor-module-wrap" class="mt-1">
+        <select class="form-select form-select-sm" id="item-editor-module-name" name="module_name"
+                aria-label="{{ 'module_name'|trans('menu')|default('System Module') }}">
+            <option value="">{{ '(Select Module)'|trans }}</option>
+        </select>
+    </div>
+</div>

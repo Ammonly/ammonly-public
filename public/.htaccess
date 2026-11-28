@@ -1,0 +1,28 @@
+# ==============================================================================
+# Ammonly Enterprise Public Directory Apache Configuration
+# For full copyright and license information, please see the LICENSE.md file.
+# ==============================================================================
+
+Options -Indexes
+
+<IfModule mod_negotiation.c>
+    Options -MultiViews
+</IfModule>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Block access to hidden files and directories (except .well-known)
+    RewriteRule "(^|/)\.(?!well-known)" - [F]
+
+    # Block script execution inside public/storage/
+    RewriteRule "^storage/.*\.(?:php[0-9]?|phtml|phar|cgi|pl|py|sh)$" - [F,NC,L]
+
+    # Handle Authorization Header
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # Send Non-File Requests Directly To Canonical Front Controller (`public/index.php`)
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^ index.php [L]
+</IfModule>

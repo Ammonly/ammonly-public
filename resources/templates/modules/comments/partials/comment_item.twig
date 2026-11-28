@@ -1,0 +1,240 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/modules/comments/partials/comment_item.twig
+  @description Single conversational comment bubble for timeline stream.
+  @var Comment comment         The comment domain model (contentHtml is pre-sanitized HTML).
+  @var int     current_user_id Current authenticated user ID.
+#}
+{% set current_base = base_path|default('') %}
+{% set is_mine = (comment.authorId == current_user_id) %}
+<div class="comment-row position-relative d-flex gap-2 p-2 rounded-2 {% if is_mine %}comment-row--mine{% endif %}
+            {% if comment.isPinned %}comment-row--pinned{% endif %}"
+     id="comment-item-{{ comment.id }}">
+
+    {# Author Avatar with Initials #}
+    <div class="comment-avatar flex-shrink-0 pt-1">
+        <span class="avatar avatar-sm rounded-2 text-white fw-bold shadow-sm"
+              title="{{ comment.authorName|e('html') }}">
+            {{ comment.authorInitials|e('html') }}
+        </span>
+    </div>
+
+    {# Comment Body Wrapper #}
+    <div class="comment-body-wrapper d-flex flex-column flex-grow-1 min-w-0">
+        {# Author Name & Timestamp Header #}
+        <div class="comment-header d-flex align-items-center gap-2 flex-wrap">
+            <span class="comment-author fw-bold text-body">
+                {{ comment.authorName|e('html') }}
+            </span>
+
+            {# Timestamp #}
+            <span class="comment-time text-secondary small"
+                  title="{{ comment.formattedCreatedAt()|e('html') }}">
+                {{ comment.relativeTime()|e('html') }}
+            </span>
+
+            {# Rollup Context Chip #}
+            {% if comment.hasContextBadge() %}
+                <span class="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle
+                             comment-context-badge py-0 px-1"
+                      title="{{ comment.contextBadge|e('html') }}">
+                    <i class="bi bi-geo-alt me-1" aria-hidden="true"></i>
+                    {{ comment.contextBadge|e('html') }}
+                </span>
+            {% endif %}
+
+            {# Pin Badge #}
+            {% if comment.isPinned %}
+                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle py-0 px-1"
+                      title="{{ 'comments.pinned'|trans('app')|default('Pinned') }}">
+                    <i class="bi bi-pin-fill" aria-hidden="true"></i>
+                </span>
+            {% endif %}
+
+            {# Verified Badge #}
+            {% if comment.isVerified %}
+                <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle py-0 px-1"
+                      title="{{ 'comments.verified_for_portal'|trans('app')|default('Verified') }}">
+                    <i class="bi bi-patch-check-fill" aria-hidden="true"></i>
+                </span>
+            {% endif %}
+        </div>
+
+        {# Quoted Parent Snippet #}
+        {% if comment.parentId is not null and comment.parentSnippet is not null %}
+            <div class="comment-parent-quote border-start border-3 border-primary ps-2 my-1 py-1 bg-body-tertiary">
+                <div class="small fw-semibold text-primary d-flex align-items-center gap-1">
+                    <i class="bi bi-reply-fill" aria-hidden="true"></i>
+                    {{ comment.parentAuthorName|default('User')|e('html') }}
+                </div>
+                <div class="small text-secondary text-truncate">
+                    {{ comment.parentSnippet|e('html') }}
+                </div>
+            </div>
+        {% endif %}
+
+        {# Safe HTML / Markdown Content #}
+        <div class="comment-content text-body py-1 lh-base">
+            {{ comment.contentHtml|raw }}
+        </div>
+
+        {# Attachments Grid #}
+        {% if comment.hasAttachments() %}
+            <div class="comment-attachments-grid d-flex flex-wrap gap-2 mt-1 pt-1">
+                {% for att in comment.attachments %}
+                    <a href="{{ current_base }}/comments/attachments/{{ att.downloadToken|e('html_attr') }}/download"
+                       class="comment-attachment-chip d-inline-flex align-items-center gap-1 text-decoration-none
+                              bg-body-tertiary border rounded px-2 py-1 small text-body"
+                       target="_blank"
+                       rel="noopener noreferrer"
+                       title="{{ att.fileName|e('html') }} ({{ att.formattedSize()|e('html') }})">
+                        <i class="{{ att.fileIconClass()|e('html_attr') }} text-primary" aria-hidden="true"></i>
+                        <span class="comment-attachment-name text-truncate">
+                            {{ att.fileName|e('html') }}
+                        </span>
+                        <span class="comment-attachment-size text-secondary">
+                            {{ att.formattedSize()|e('html') }}
+                        </span>
+                        <i class="bi bi-download ms-1 text-secondary opacity-50" aria-hidden="true"></i>
+                    </a>
+                {% endfor %}
+            </div>
+        {% endif %}
+    </div>
+
+    {# Slack-style Floating Actions Toolbar (Appears on Hover) #}
+    <div class="comment-floating-actions shadow-sm border rounded-2 bg-body"
+         role="toolbar"
+         aria-label="{{ 'comment_actions'|trans('app')|default('Actions comment') }}">
+        {# Quick Emoji Reaction 1 #}
+        <button type="button"
+                class="btn btn-sm btn-ghost-secondary btn-icon btn-quick-react"
+                data-emoji="👍"
+                data-comment-id="{{ comment.id }}"
+                title="{{ 'comments.react_thumbs_up'|trans('action')|default('React with thumbs up') }}"
+                aria-label="{{ 'comments.react_thumbs_up'|trans('action')|default('React with thumbs up') }}">
+            👍
+        </button>
+
+        {# Quick Emoji Reaction 2 #}
+        <button type="button"
+                class="btn btn-sm btn-ghost-secondary btn-icon btn-quick-react"
+                data-emoji="✅"
+                data-comment-id="{{ comment.id }}"
+                title="{{ 'comments.react_check'|trans('action')|default('React with check mark') }}"
+                aria-label="{{ 'comments.react_check'|trans('action')|default('React with check mark') }}">
+            ✅
+        </button>
+
+        {# Reply in Thread #}
+        <button type="button"
+                class="btn btn-sm btn-ghost-secondary btn-icon btn-comment-reply"
+                data-comment-id="{{ comment.id|e('html_attr') }}"
+                data-author="{{ comment.authorName|e('html_attr') }}"
+                data-snippet="{{ comment.contentSnippet(60)|e('html_attr') }}"
+                title="{{ 'comments.reply'|trans('action')|default('Reply') }}"
+                aria-label="{{ 'comments.reply'|trans('action')|default('Reply') }}">
+            <i class="bi bi-reply-fill text-secondary" aria-hidden="true"></i>
+        </button>
+
+        {# Copy Text #}
+        <button type="button"
+                class="btn btn-sm btn-ghost-secondary btn-icon btn-copy-comment"
+                data-comment-id="{{ comment.id }}"
+                title="{{ 'comments.copy_text'|trans('action')|default('Copy content') }}"
+                aria-label="{{ 'comments.copy_text'|trans('action')|default('Copy content') }}">
+            <i class="bi bi-clipboard text-secondary" aria-hidden="true"></i>
+        </button>
+
+        {# More Options Dropdown #}
+        <div class="dropdown d-inline-block">
+            <button type="button"
+                    class="btn btn-sm btn-ghost-secondary btn-icon"
+                    data-bs-toggle="dropdown"
+                    aria-expanded="false"
+                    title="{{ 'comments.more_actions'|trans('action')|default('More options') }}"
+                    aria-label="{{ 'comments.more_actions'|trans('action')|default('More options') }}">
+                <i class="bi bi-three-dots-vertical text-secondary" aria-hidden="true"></i>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end shadow-sm small py-1">
+                {% if can_record(comment, 'edit') %}
+                <li>
+                    <button type="button"
+                            class="dropdown-item d-flex align-items-center gap-2"
+                            hx-post="{{ current_base }}/htmx/comments/{{ comment.id }}/toggle-pin"
+                            hx-target="#comment-item-{{ comment.id }}"
+                            hx-swap="outerHTML">
+                        <i class="bi {% if comment.isPinned %}bi-pin-fill text-warning{% else %}bi-pin{% endif %}"
+                           aria-hidden="true"></i>
+                        <span>
+                        {% if comment.isPinned %}
+                        {{ 'Unpin from top'|trans }}{% else %}{{ 'Pin to top'|trans }}{% endif %}</span>
+                    </button>
+                </li>
+                <li>
+                    <button type="button"
+                            class="dropdown-item d-flex align-items-center gap-2"
+                            hx-post="{{ current_base }}/htmx/comments/{{ comment.id }}/toggle-verify"
+                            hx-target="#comment-item-{{ comment.id }}"
+                            hx-swap="outerHTML">
+                        <i class="bi {% if comment.isVerified %}bi-patch-check-fill text-info
+                                   {% else %}bi-patch-check{% endif %}"
+                           aria-hidden="true"></i>
+                        <span>
+                            {% if comment.isVerified %}
+                                {{ 'Revoke portal verification'|trans }}
+                            {% else %}
+                                {{ 'Mark as verified (Portal)'|trans }}
+                            {% endif %}
+                        </span>
+                    </button>
+                </li>
+                {% set splitTicketId = comment.ticketId|default(
+                    comment.targetModule == 'tickets' ? comment.targetRecordId : 0
+                ) %}
+                {% if splitTicketId > 0 %}
+                    <li>
+                        <button type="button"
+                                class="dropdown-item d-flex align-items-center gap-2"
+                                data-action="open-ticket-split-modal"
+                                data-module="tickets"
+                                data-ticket-id="{{ splitTicketId }}"
+                                data-comment-id="{{ comment.id }}">
+                            <i class="bi bi-arrows-angle-expand text-primary" aria-hidden="true"></i>
+                            <span>{{ __t('Split into New Child Ticket') }}</span>
+                        </button>
+                    </li>
+                    <li>
+                        <button type="button"
+                                class="dropdown-item d-flex align-items-center gap-2"
+                                data-action="toggle-item-sync"
+                                data-module="tickets"
+                                data-record-id="{{ splitTicketId }}"
+                                data-target-module="comments"
+                                data-target-record-id="{{ comment.id }}">
+                            <i class="bi bi-arrow-left-right text-azure" aria-hidden="true"></i>
+                            <span>{{ __t('Toggle Synchronization (CRM <-> Helpdesk)') }}</span>
+                        </button>
+                    </li>
+                {% endif %}
+                {% endif %}
+                {% if can_record(comment, 'delete') %}
+                    <li><hr class="dropdown-divider my-1"></li>
+                    <li>
+                        <button type="button"
+                                class="dropdown-item text-danger d-flex align-items-center gap-2"
+                                hx-post="{{ current_base }}/htmx/comments/{{ comment.id }}/delete"
+                                hx-target="#comment-item-{{ comment.id }}"
+                                hx-swap="outerHTML"
+                                hx-confirm="{{ 'confirm_delete_comment'|trans('action')
+                                    |default('Delete this comment?') }}">
+                            <i class="bi bi-trash text-danger" aria-hidden="true"></i>
+                            <span>{{ 'delete'|trans('action')|default('Delete comment') }}</span>
+                        </button>
+                    </li>
+                {% endif %}
+            </ul>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,113 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/form_fields_tabs.twig
+  @description Unified 3-Mode Record Form Fields Layout (Tabs, Collapsible Accordion, Summary Only).
+  @var SectionMetadata[] active_sections     List of active sections with visible fields.
+  @var FieldMetadata[]   fields              List of module fields.
+  @var string            view_mode           Current view mode.
+  @var string            initial_fields_mode Initial field visibility mode ('tabs', 'accordion', 'summary').
+#}
+{% set sec_scope_id = (module.name|default('mod')) ~ '-' ~ (record_id|default('new')) %}
+{% set default_is_icons_only = (record_sections_display_mode|default('icons_only') == 'icons_only') %}
+{% set cur_fields_mode = initial_fields_mode|default('tabs') %}
+{% set tabs_hide_cls = (cur_fields_mode != 'tabs' or active_sections|length <= 1) ? ' d-none' : '' %}
+
+<div class="engine-fields-mode-container" data-fields-mode="{{ cur_fields_mode|e('html_attr') }}">
+    {# 1. Section Nav-Tabs Header (visible in Mode A 'tabs' when at least 2 sections exist) #}
+    {% if active_sections|length > 1 %}
+    <div class="engine-section-tabs-wrapper js-section-tabs-header {{
+                default_is_icons_only ? 'engine-section-tabs--icons-only' : ''
+                }} mx-n3 mt-n3 mb-2 px-3 pt-2 d-flex align-items-end{{ tabs_hide_cls }}">
+        <ul class="nav nav-tabs engine-section-nav-tabs m-0 flex-grow-1"
+            id="record-section-tabs-{{ sec_scope_id|e('html_attr') }}"
+            role="tablist">
+            {% for section in active_sections %}
+                <li class="nav-item" role="presentation">
+                    {% set activeTabClass = loop.first ? 'active' : '' %}
+                    {% set sec_label = section.label|trans('section')|default(section.label) %}
+                    <button type="button"
+                            class="nav-link d-inline-flex align-items-center small fw-semibold
+                                   engine-section-tab-btn {{ activeTabClass }}"
+                            id="tab-btn-sec-{{ section.id }}-{{ sec_scope_id|e('html_attr') }}"
+                            data-bs-toggle="tab"
+                            data-bs-target="#tab-pane-sec-{{ section.id }}-{{ sec_scope_id|e('html_attr') }}"
+                            data-section-target="#tab-pane-sec-{{ section.id }}-{{ sec_scope_id|e('html_attr') }}"
+                            role="tab"
+                            aria-controls="tab-pane-sec-{{ section.id }}-{{ sec_scope_id|e('html_attr') }}"
+                            aria-selected="{% if loop.first %}true{% else %}false{% endif %}"
+                            title="{{ sec_label|e('html_attr') }}"
+                            aria-label="{{ sec_label|e('html_attr') }}">
+                        <i class="{{ section.getIconClass()|default('bi bi-folder2-open')|e('html_attr') }}
+                                  text-primary fs-5"
+                           aria-hidden="true"></i>
+                        <span class="engine-section-tab-label">{{ sec_label|e('html') }}</span>
+                    </button>
+                </li>
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+
+    {# 2. Section Panes (support Mode A 'tabs', Mode B 'accordion' with right chevron, Mode C 'summary') #}
+    <div class="tab-content js-section-panes-wrapper {{
+                cur_fields_mode == 'accordion' ? 'd-flex flex-column gap-2 w-100' : '' }}"
+         id="record-section-content-{{ sec_scope_id|e('html_attr') }}">
+        {% set vm = view_mode|default('create') %}
+        {% for section in active_sections %}
+            {% set is_first_active_sec = loop.first %}
+            {% set sec_label = section.label|trans('section')|default(section.label) %}
+            {% set collapse_id = 'sec-collapse-' ~ section.id ~ '-' ~ sec_scope_id %}
+            {% set pane_mode_cls = (cur_fields_mode == 'accordion')
+                ? 'show active d-block opacity-100 engine-section-accordion__item'
+                : ((cur_fields_mode == 'summary')
+                    ? 'show active d-block opacity-100 mb-1'
+                    : (is_first_active_sec ? 'show active' : '')) %}
+            {% set acc_hdr_cls = (cur_fields_mode == 'accordion') ? '' : ' d-none' %}
+            {% set acc_body_cls = (cur_fields_mode == 'accordion') ? ' engine-section-accordion__body' : '' %}
+            <div class="tab-pane fade js-section-pane {{ pane_mode_cls }}"
+                 id="tab-pane-sec-{{ section.id }}-{{ sec_scope_id|e('html_attr') }}"
+                 data-section-id="{{ section.id }}"
+                 role="tabpanel"
+                 aria-labelledby="tab-btn-sec-{{ section.id }}-{{ sec_scope_id|e('html_attr') }}">
+                <button class="engine-section-accordion__header js-section-collapse-header w-100
+                               d-flex align-items-center justify-content-between text-start{{ acc_hdr_cls }}"
+                        type="button"
+                        data-bs-toggle="collapse"
+                        data-bs-target="#{{ collapse_id|e('html_attr') }}"
+                        aria-expanded="true"
+                        aria-controls="{{ collapse_id|e('html_attr') }}"
+                        title="{{ sec_label|e('html_attr') }}"
+                        aria-label="{{ sec_label|e('html_attr') }}">
+                    <span class="d-flex align-items-center gap-2 text-truncate">
+                        <i class="{{ section.getIconClass()|default('bi bi-folder2-open')|e('html_attr') }}
+                                  text-primary fs-5"
+                           aria-hidden="true"></i>
+                        <span class="fw-semibold text-truncate">{{ sec_label|e('html') }}</span>
+                    </span>
+                    <i class="bi bi-chevron-down engine-section-accordion__chevron ms-2" aria-hidden="true"></i>
+                </button>
+                <div id="{{ collapse_id|e('html_attr') }}" class="collapse show js-section-collapse-body">
+                    <div class="d-flex flex-column engine-form-fields-stack js-section-collapse-inner{{
+                                acc_body_cls }}">
+                        {% set sec_fields = section.getVisibleFields(fields, vm, is_first_active_sec,
+                                                                     known_section_ids|default([])) %}
+                        {% for field in sec_fields %}
+                            {% include 'engine/partials/form_field_row.twig' with {
+                                'field': field,
+                                'record': record,
+                                'record_id': record_id|default(record.id|default('')),
+                                'module': module|default(null),
+                                'view_mode': view_mode,
+                                'initial_fields_mode': cur_fields_mode,
+                                'module_options': module_options,
+                                'user_options': user_options,
+                                'current_user_id': current_user_id
+                            } %}
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+</div>

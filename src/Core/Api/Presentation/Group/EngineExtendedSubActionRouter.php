@@ -1,0 +1,257 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\Api\Presentation\Group;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Api\Factory\ApiControlPlaneServiceFactory;
+use App\Core\Api\Factory\EngineSubControllerFactory;
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Exception\ModuleNotFoundException;
+use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Presentation\Api\CentralEngineActionApiController;
+use App\Core\Engine\Presentation\Api\CentralEngineApiController;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Modules\Integrations\Application\Service\EntityRegistryLookupService;
+use App\Modules\Shop\Pages\Application\Service\ContentVersionManagerService;
+use App\Modules\Shop\Pages\Infrastructure\Repository\SqlContentVersionRepository;
+use App\Modules\Shop\Pages\Presentation\Api\ContentVersionsApiController;
+use Psr\Http\Message\ResponseFactoryInterface;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+
+/**
+ * Routes extended Central Engine module & record sub-actions:
+ * Live Activity Stream, `@mention` Quick Notes, GTD Follow-up Cadence,
+ * Zero-Hardcoding Company Registry Lookup, and Single-Record Duplicate Detection & Merge.
+ *
+ * Delegates all PDO-backed controller assembly to Infrastructure factories with fail-closed CBAC.
+ *
+ * @package App\Core\Api\Presentation\Group
+ */
+final readonly class EngineExtendedSubActionRouter
+{
+    public function __construct(
+        private ?CentralEngineApiController $engineApi,
+        private ResponseFactoryInterface $factory,
+        private ?CentralEngineActionApiController $domainActionApi = null,
+        private ?PermissionGuard $permissionGuard = null,
+    ) {
+    }
+
+    public function routeDomainActionEndpoint(
+        string $path,
+        ServerRequestInterface $req,
+        PermissionContext $ctx,
+    ): ?ResponseInterface {
+        $isPost = $req->getMethod() === 'POST';
+        if (preg_match('#^/api/v1/engine/(\w+)/(\d+)/actions/([\w-]+)$#', $path, $m) === 1) {
+            return $isPost
+                ? $this->dispatchSingleDomainAction($req, $m[1], (int) $m[2], $m[3], $ctx)
+                : $this->factory->createResponse(405);
+        }
+
+        if (preg_match('#^/api/v1/engine/(\w+)/bulk-actions/([\w-]+)$#', $path, $m) === 1) {
+            return $isPost
+                ? $this->dispatchBulkDomainAction($req, $m[1], $m[2], $ctx)
+                : $this->factory->createResponse(405);
+        }
+
+        return null;
+    }
+
+    public function routeModuleSubAction(
+        ServerRequestInterface $req,
+        string $mod,
+        string $action,
+        PermissionContext $ctx,
+    ): ?ResponseInterface {
+        $prefix = $this->resolveRequestPrefix($req);
+        $guard = $this->resolveGuard();
+        if ($action === 'registry-lookup' && $req->getMethod() === 'GET') {
+            return EngineSubControllerFactory::createRegistryDuplicateApi(
+                $this->engineApi,
+                $prefix,
+                $this->factory,
+                $guard
+            )->actionRegistryLookup($req, $mod, $ctx);
+        }
+        if ($action === 'process-analytics' && $req->getMethod() === 'GET') {
+            return EngineSubControllerFactory::createProcessAnalyticsApi(
+                $this->engineApi,
+                $prefix,
+                $this->factory,
+                $guard
+            )->actionAnalytics($mod, $ctx, $prefix);
+        }
+
+        return null;
+    }
+
+    public function routeRecordSubAction(
+        ServerRequestInterface $req,
+        string $mod,
+        int $id,
+        string $action,
+        PermissionContext $ctx,
+    ): ?ResponseInterface {
+        $method = $req->getMethod();
+        $prefix = $this->resolveRequestPrefix($req);
+        $guard = $this->resolveGuard();
+
+        return match (true) {
+            $action === 'activity-stream' && $method === 'GET'
+                => EngineSubControllerFactory::createRecordActivityApi(
+                    $this->engineApi, $prefix, $this->factory, $guard
+                )->actionActivityStream($req, $mod, $id, $ctx, $prefix),
+            $action === 'quick-note' && $method === 'POST'
+                => EngineSubControllerFactory::createRecordActivityApi(
+                    $this->engineApi, $prefix, $this->factory, $guard
+                )->actionPostQuickNote($req, $mod, $id, $ctx, $prefix),
+            $mod === 'calendar' && $action === 'complete-and-followup' && $method === 'POST'
+                => EngineSubControllerFactory::createRecordActivityApi(
+                    $this->engineApi, $prefix, $this->factory, $guard
+                )->actionCompleteAndFollowup($req, $id, $ctx, $prefix),
+            $action === 'duplicates' && $method === 'GET'
+                => EngineSubControllerFactory::createRegistryDuplicateApi(
+                    $this->engineApi, $prefix, $this->factory, $guard
+                )->actionDetectDuplicates($mod, $id, $ctx, $prefix),
+            $action === 'merge' && $method === 'POST'
+                => $this->dispatchRecordMerge($req, $mod, $id, $ctx, $prefix),
+            $action === 'content-versions' && $method === 'GET'
+                => $this->dispatchContentVersions($req, $mod, $id, $ctx, $prefix, false),
+            $action === 'content-versions-restore' && $method === 'POST'
+                => $this->dispatchContentVersions($req, $mod, $id, $ctx, $prefix, true),
+            default => null,
+        };
+    }
+
+    private function dispatchContentVersions(
+        ServerRequestInterface $req,
+        string $mod,
+        int $id,
+        PermissionContext $ctx,
+        string $prefix,
+        bool $isRestore,
+    ): ResponseInterface {
+        $pdo = $this->engineApi?->getPdo();
+        if ($pdo === null || $this->engineApi === null) {
+            return $this->factory->createResponse(404);
+        }
+        $rawTier = (string) ($req->getQueryParams()['tier'] ?? $req->getQueryParams()['level'] ?? '');
+        $tierParam = $ctx->actorTierId === 1 ? strtolower(trim($rawTier)) : '';
+        $effectivePrefix = match ($tierParam) {
+            'shop', 's'     => 's_',
+            'crm', 'c'      => 'c_',
+            'helpdesk', 'h' => 'h_',
+            'panel', 'p'    => 'p_',
+            default         => $prefix,
+        };
+        $crud = $this->engineApi->getCrudService();
+        $controller = new ContentVersionsApiController(
+            new ContentVersionManagerService(new SqlContentVersionRepository($pdo, $effectivePrefix), $crud),
+            $crud,
+            $this->factory,
+            $this->resolveGuard()
+        );
+
+        return $isRestore
+            ? $controller->actionRestore($req, $mod, $id, $ctx)
+            : $controller->actionList($req, $mod, $id, $ctx);
+    }
+
+    private function dispatchRecordMerge(
+        ServerRequestInterface $req,
+        string $mod,
+        int $id,
+        PermissionContext $ctx,
+        string $prefix,
+    ): ResponseInterface {
+        $tableName = '';
+        try {
+            $meta = $this->engineApi?->getCrudService()->getMetadataRepository()->findModule($mod);
+            $tableName = $meta !== null ? $meta->tableName : '';
+        } catch (ModuleNotFoundException) {
+            $tableName = '';
+        }
+        if ($tableName === '') {
+            return $this->factory->createResponse(404);
+        }
+
+        return EngineSubControllerFactory::createRegistryDuplicateApi(
+            $this->engineApi,
+            $prefix,
+            $this->factory,
+            $this->resolveGuard()
+        )->actionMergeIntoRecord($req, $mod, $id, $tableName, $ctx);
+    }
+
+    private function dispatchSingleDomainAction(
+        ServerRequestInterface $req,
+        string $mod,
+        int $id,
+        string $action,
+        PermissionContext $ctx,
+    ): ResponseInterface {
+        $controller = $this->resolveDomainActionController();
+
+        return $controller !== null
+            ? $controller->executeSingleAction($req, $mod, $id, $action, $ctx)
+            : $this->jsonForbidden();
+    }
+
+    private function dispatchBulkDomainAction(
+        ServerRequestInterface $req,
+        string $mod,
+        string $action,
+        PermissionContext $ctx,
+    ): ResponseInterface {
+        $controller = $this->resolveDomainActionController();
+
+        return $controller !== null
+            ? $controller->executeBulkAction($req, $mod, $action, $ctx)
+            : $this->jsonForbidden();
+    }
+
+    private function resolveDomainActionController(): ?CentralEngineActionApiController
+    {
+        if ($this->domainActionApi !== null) {
+            return $this->domainActionApi;
+        }
+        $guard = $this->resolveGuard();
+        if ($guard === null) {
+            return null;
+        }
+
+        return ApiControlPlaneServiceFactory::createDomainActionApi($this->engineApi, $this->factory, $guard)
+            ?? new CentralEngineActionApiController($this->factory, $guard, []);
+    }
+
+    private function resolveGuard(): ?PermissionGuard
+    {
+        return $this->permissionGuard ?? ApiControlPlaneServiceFactory::resolvePermissionGuard($this->engineApi);
+    }
+
+    private function resolveRequestPrefix(ServerRequestInterface $req): string
+    {
+        $path = $req->getUri()->getPath();
+        $resolver = new TierPrefixResolver();
+
+        return $resolver->resolvePrefix($path !== '' ? $path : null);
+    }
+
+    private function jsonForbidden(): ResponseInterface
+    {
+        $res = $this->factory->createResponse(403)->withHeader('Content-Type', 'application/json');
+        $res->getBody()->write((string) json_encode([
+            'success' => false,
+            'error'   => 'Forbidden: PermissionGuard is required for domain actions.',
+        ], JSON_THROW_ON_ERROR));
+
+        return $res;
+    }
+}

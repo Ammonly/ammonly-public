@@ -1,0 +1,157 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/tax/partials/rates_tab.twig
+  @description Tax Rates DataGrid table partial with status badges and action triggers.
+#}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h3 class="card-title m-0">{{ 'rates_heading'|trans('tax')|default('Standard & Special Tax Rates') }}</h3>
+        <span class="text-body-secondary small">
+            {{ 'rates_subheading'|trans('tax')|default('Available tax rates for products, services, and invoicing.') }}
+        </span>
+    </div>
+    <button type="button" class="btn btn-sm btn-primary"
+            hx-get="{{ base_path|default('') }}/htmx/tax/rate-modal"
+            hx-target="#tax-modal-container"
+            hx-swap="innerHTML">
+        <i class="bi bi-plus-lg me-1"></i> {{ 'add_rate'|trans('tax')|default('New Rate') }}
+    </button>
+</div>
+
+<div class="table-responsive">
+    <table class="table table-vcenter table-hover table-striped">
+        <thead>
+            <tr>
+                <th>{{ 'col_code'|trans('tax')|default('Code') }}</th>
+                <th>{{ 'col_name'|trans('tax')|default('Name') }}</th>
+                <th class="text-end">{{ 'col_rate'|trans('tax')|default('Rate (%)') }}</th>
+                <th>{{ 'col_mode'|trans('tax')|default('Mode') }}</th>
+                <th>{{ 'col_legal_status'|trans('tax')|default('Legal Status') }}</th>
+                <th>{{ 'col_fiscal_code'|trans('tax')|default('Fiscal Code') }}</th>
+                <th class="text-center">{{ 'col_default'|trans('tax')|default('Default') }}</th>
+                <th class="text-center">{{ 'col_active'|trans('tax')|default('Active') }}</th>
+                <th class="w-1 text-end">{{ 'col_actions'|trans('tax')|default('Actions') }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for rate in rates %}
+                <tr>
+                    <td class="fw-bold font-monospace text-primary">
+                        {{ rate.taxCode|e('html') }}
+                    </td>
+                    <td>
+                        {{ rate.taxName|e('html') }}
+                        {% if rate.legalExemptionNote %}
+                            <div class="text-body-secondary small text-truncate"
+                                 title="{{ rate.legalExemptionNote|e('html_attr') }}">
+                                <i class="bi bi-info-circle me-1"></i>{{ rate.legalExemptionNote|e('html') }}
+                            </div>
+                        {% endif %}
+                    </td>
+                    <td class="text-end fw-bold">
+                        {{ rate.ratePercent|number_format(2) }}%
+                    </td>
+                    <td>
+                        {% if rate.calculationMode.value == 'exclusive' %}
+                            {% set mode_class = 'bg-blue-lt' %}
+                            {% set mode_label = 'mode_exclusive'|trans('tax')|default('Exclusive (Net + Tax)') %}
+                        {% elseif rate.calculationMode.value == 'inclusive' %}
+                            {% set mode_class = 'bg-green-lt' %}
+                            {% set mode_label = 'mode_inclusive'|trans('tax')|default('Inclusive (Gross)') %}
+                        {% elseif rate.calculationMode.value == 'margin' %}
+                            {% set mode_class = 'bg-purple-lt' %}
+                            {% set mode_label = 'mode_margin'|trans('tax')|default('Margin Scheme') %}
+                        {% else %}
+                            {% set mode_class = 'bg-orange-lt' %}
+                            {% set mode_label = 'mode_wht'|trans('tax')|default('Withholding Tax (WHT)') %}
+                        {% endif %}
+                        <span class="badge {{ mode_class }}">{{ mode_label }}</span>
+                    </td>
+                    <td>
+                        {% if rate.taxStatus.value == 'standard' %}
+                            {% set status_class = 'bg-success-lt' %}
+                            {% set status_label = 'status_standard'|trans('tax')|default('Standard') %}
+                        {% elseif rate.taxStatus.value == 'zero_rated' %}
+                            {% set status_class = 'bg-cyan-lt' %}
+                            {% set status_label = 'status_zero_rated'|trans('tax')|default('0% Zero-Rated') %}
+                        {% elseif rate.taxStatus.value == 'exempt' %}
+                            {% set status_class = 'bg-warning-lt' %}
+                            {% set status_label = 'status_exempt'|trans('tax')|default('Exempt (ZW)') %}
+                        {% elseif rate.taxStatus.value == 'reverse_charge' %}
+                            {% set status_class = 'bg-indigo-lt' %}
+                            {% set status_label = 'status_reverse_charge'|trans('tax')
+                                |default('Reverse Charge (NP)') %}
+                        {% else %}
+                            {% set status_class = 'bg-secondary-lt' %}
+                            {% set status_label = 'status_out_of_scope'|trans('tax')|default('Out of Scope') %}
+                        {% endif %}
+                        <span class="badge {{ status_class }}">{{ status_label }}</span>
+                    </td>
+                    <td>
+                        {% if rate.fiscalCode %}
+                            <span class="badge bg-muted-lt text-secondary font-monospace">
+                                {{ rate.fiscalCode|e('html') }}
+                            </span>
+                        {% else %}
+                            <span class="text-body-secondary small">—</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-center">
+                        {% if rate.isDefault %}
+                            <i class="bi bi-check-circle-fill text-success"
+                               title="{{ 'col_default'|trans('tax')|default('Default rate') }}"></i>
+                        {% else %}
+                            <span class="text-body-secondary">—</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-center">
+                        {% set btnClass = rate.isActive ? 'btn-outline-success' : 'btn-outline-secondary' %}
+                        <button type="button"
+                                class="btn btn-sm btn-icon {{ btnClass }}"
+                                aria-label="{{ 'active_available'|trans('tax')
+                                    |default('Toggle Active Status')|e('html_attr') }}"
+                                title="{{ 'active_available'|trans('tax')
+                                    |default('Toggle Active Status')|e('html_attr') }}"
+                                hx-post="{{ base_path|default('') }}/htmx/tax/rate-toggle/{{ rate.id }}"
+                                hx-target="#tab-rates"
+                                hx-swap="innerHTML">
+                            <i class="bi {{ rate.isActive ? 'bi-toggle-on' : 'bi-toggle-off' }} fs-5"
+                               aria-hidden="true"></i>
+                        </button>
+                    </td>
+                    <td class="text-end">
+                        <div class="btn-group">
+                            <button type="button" class="btn btn-sm btn-outline-primary btn-icon"
+                                    aria-label="{{ 'edit_rate'|trans('tax')|default('Edit Rate')|e('html_attr') }}"
+                                    title="{{ 'edit_rate'|trans('tax')|default('Edit Rate')|e('html_attr') }}"
+                                    hx-get="{{ base_path|default('') }}/htmx/tax/rate-modal/{{ rate.id }}"
+                                    hx-target="#tax-modal-container"
+                                    hx-swap="innerHTML">
+                                <i class="bi bi-pencil" aria-hidden="true"></i>
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-danger btn-icon"
+                                    aria-label="{{ 'action.delete'|trans('action')
+                                        |default('Archive Rate')|e('html_attr') }}"
+                                    title="{{ 'action.delete'|trans('action')
+                                        |default('Archive Rate')|e('html_attr') }}"
+                                    hx-delete="{{ base_path|default('') }}/htmx/tax/rate-delete/{{ rate.id }}"
+                                    hx-confirm="Archive {{ rate.taxCode|e('html_attr') }}?"
+                                    hx-target="#tab-rates"
+                                    hx-swap="innerHTML">
+                                <i class="bi bi-trash" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            {% else %}
+                <tr>
+                    <td colspan="9" class="text-center py-4 text-body-secondary">
+                        <i class="bi bi-inbox fs-2 d-block mb-2"></i>
+                        {{ 'no_rates'|trans('tax')|default('No tax rates configured yet. Click New Rate to add.') }}
+                    </td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>

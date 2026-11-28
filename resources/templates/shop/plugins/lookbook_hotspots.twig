@@ -1,0 +1,63 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/plugins/lookbook_hotspots.twig
+  @description Interactive "Shop the Look" Lookbook Hotspots widget (`default`|`card`) with zero inline `style=`.
+  @var string variant Display variant (`default`|`card`).
+  @var string widget_id Unique widget DOM prefix.
+  @var string eyebrow Optional eyebrow label.
+  @var string title Section title.
+  @var string image_url Safe local lookbook image URL.
+  @var string image_alt Lookbook image alt text.
+  @var list<array{id: string, x_step: int, y_step: int, title: string, price: string, url: string}> hotspots Pins.
+#}
+{% import 'shop/macros/ui.twig' as ui %}
+{% set var_cls = variant|default('default') %}
+
+<section class="shop-lookbook shop-lookbook--{{ var_cls|e('html_attr') }}" data-lookbook-widget>
+    {% if title|default('') != '' %}
+        {{ ui.section_head({
+            'eyebrow': eyebrow|default(''),
+            'title': title,
+            'level': 3
+        }) }}
+    {% endif %}
+
+    <div class="shop-lookbook__stage">
+        <img src="{{ image_url|e('html_attr') }}"
+             alt="{{ image_alt|default(title)|e('html_attr') }}"
+             width="1200" height="720"
+             loading="lazy" decoding="async"
+             class="shop-lookbook__img">
+
+        {% for spot in hotspots %}
+            {% set pop_id = widget_id ~ '-spot-' ~ loop.index0 %}
+            {% set aria_lbl = 'lookbook_hotspot_aria'|trans('shop', {'product': spot.title}) %}
+            <div class="shop-lookbook-pin shop-hs-x-{{ spot.x_step }} shop-hs-y-{{ spot.y_step }}"
+                 data-lookbook-pin>
+                <button type="button"
+                        class="shop-lookbook-pin__btn"
+                        data-hotspot-btn
+                        aria-expanded="false"
+                        aria-controls="{{ pop_id|e('html_attr') }}"
+                        aria-label="{{ aria_lbl|e('html_attr') }}"
+                        title="{{ spot.title|e('html_attr') }}">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                </button>
+                <div id="{{ pop_id|e('html_attr') }}"
+                     class="shop-card shop-lookbook-popover"
+                     data-hotspot-popover
+                     hidden>
+                    <strong class="shop-lookbook-popover__title">{{ spot.title }}</strong>
+                    {% if spot.price != '' %}
+                        <span class="shop-lookbook-popover__price tabular-nums">{{ spot.price }}</span>
+                    {% endif %}
+                    <a href="{{ spot.url|safe_storefront_url('#')|e('html_attr') }}"
+                       class="shop-btn shop-btn--primary shop-btn--sm shop-btn--block">
+                        <span>{{ 'lookbook_hotspot_view'|trans('shop')|default('View item') }}</span>
+                        <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                    </a>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+</section>

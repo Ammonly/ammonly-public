@@ -1,0 +1,67 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/form/multi_image.twig
+  @description Multi-image upload gallery component with thumbnail previews, drag&drop, and lightbox.
+#}
+{% set raw_val = record[field.fieldKey]|default('[]') %}
+<div class="multi-image-container w-100 js-multi-image-component"
+     id="multi-image-container-{{ field.fieldKey|e('html_attr') }}"
+     data-field-key="{{ field.fieldKey|e('html_attr') }}"
+     data-upload-url="{{ base_path|default('') }}/htmx/engine/media/upload"
+     data-readonly="{{ is_readonly_mode ? '1' : '0' }}">
+
+    <input type="hidden"
+           id="field-{{ field.fieldKey|e('html_attr') }}"
+           name="{{ field.fieldKey|e('html_attr') }}"
+           value="{{ raw_val|e('html_attr') }}"
+           class="js-multi-image-input"
+           {% if field.isMandatory and not is_readonly_mode %}required{% endif %}>
+
+    {% if not is_readonly_mode %}
+        {# Drag and Drop Upload Zone (sibling input + button for valid HTML5) #}
+        <input type="file"
+               class="visually-hidden js-file-input"
+               id="file-input-{{ field.fieldKey|e('html_attr') }}"
+               multiple
+               accept="image/jpeg,image/png,image/webp,image/gif"
+               aria-label="{{ 'browse_files'|trans('app')|default('Browse image files') }}">
+        <button type="button"
+                class="multi-image-dropzone w-100 border border-dashed rounded-3 p-3 text-center
+                       bg-body-tertiary mb-2 js-dropzone cursor-pointer text-start"
+                id="dropzone-{{ field.fieldKey|e('html_attr') }}">
+            <div class="dz-message d-flex flex-column align-items-center justify-content-center py-2">
+                <i class="bi bi-cloud-arrow-up fs-1 text-primary mb-1" aria-hidden="true"></i>
+                <div class="fw-semibold text-body">
+                    {{ 'drag_images_here'|trans('app')|default('Drag photos here or') }}
+                    <span class="text-primary text-decoration-underline">
+                        {{ 'browse_files'|trans('app')|default('browse from disk') }}
+                    </span>
+                </div>
+                <div class="small text-body-secondary mt-1">
+                    {{ 'supported_formats'|trans('app')|default('Formats: JPG, PNG, WebP, GIF (max 10 MB)') }}
+                </div>
+            </div>
+            {# Uploading Progress State #}
+            <div class="js-upload-progress d-none mt-2">
+                <div class="progress progress-xs">
+                    <div class="progress-bar progress-bar-striped progress-bar-animated bg-primary w-100"></div>
+                </div>
+                <div class="small text-body-secondary mt-1 js-upload-status text-center">
+                    {{ 'uploading_images'|trans('app')|default('Uploading and generating thumbnails...') }}
+                </div>
+            </div>
+        </button>
+    {% endif %}
+
+    {# Gallery Thumbnails Grid #}
+    <div class="multi-image-gallery row row-cols-2 row-cols-sm-3 row-cols-md-4 row-cols-lg-6 g-2 js-gallery-grid"
+         id="gallery-{{ field.fieldKey|e('html_attr') }}">
+        {# Thumbnails rendered dynamically via JS or empty message #}
+    </div>
+
+    <div class="js-gallery-empty text-body-secondary small py-2 d-none">
+        <i class="bi bi-images me-1" aria-hidden="true"></i>
+        {{ 'no_images_attached'|trans('app')|default('No attached photos.') }}
+    </div>
+</div>

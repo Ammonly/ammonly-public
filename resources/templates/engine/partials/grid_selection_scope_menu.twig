@@ -1,0 +1,78 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/grid_selection_scope_menu.twig
+  @description Selection scope dropdown menu: Current page, All records, and first N records (100, 500, 1000).
+#}
+
+<div class="dropup engine-select-scope-dropdown position-relative">
+    <button type="button"
+            class="engine-actions-btn"
+            id="btn-select-scope-{{ suffix|default('def') }}-{{ module.name|e('html_attr') }}"
+            data-bs-toggle="dropdown"
+            data-bs-auto-close="true"
+            aria-expanded="false"
+            data-module="{{ module.name|e('html_attr') }}"
+            title="{{ 'select_records'|trans('app')|default('Zaznacz') }}"
+            aria-label="{{ 'select_records'|trans('app')|default('Zaznacz') }}">
+        <i class="bi bi-check2-square text-primary fs-6" aria-hidden="true"></i>
+        <span>{{ 'select'|trans('app')|default('Zaznacz') }}</span>
+        <i class="bi bi-chevron-up opacity-50 ms-0.5" aria-hidden="true"></i>
+    </button>
+    <ul class="dropdown-menu shadow-lg py-1 engine-actions-menu engine-select-scope-menu"
+        data-module="{{ module.name|e('html_attr') }}"
+        aria-labelledby="btn-select-scope-{{ suffix|default('def') }}-{{ module.name|e('html_attr') }}">
+        <li class="dropdown-header">
+            {{ 'select_scope'|trans('app')|default('Zaznacz rekordy') }}
+        </li>
+        <li>
+            <button type="button"
+                    class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-3 btn-select-scope-item"
+                    data-scope="page"
+                    data-module="{{ module.name|e('html_attr') }}">
+                <i class="bi bi-file-earmark-check text-primary fs-5" aria-hidden="true"></i>
+                <span>{{ 'current_page'|trans('app')|default('Obecna strona') }}</span>
+            </button>
+        </li>
+        <li>
+            <button type="button"
+                    class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-3 btn-select-scope-item"
+                    data-scope="all"
+                    data-module="{{ module.name|e('html_attr') }}">
+                <i class="bi bi-check-all text-success fs-5" aria-hidden="true"></i>
+                <span class="label-select-scope-all"
+                      data-module="{{ module.name|e('html_attr') }}">
+                    {{ 'all_records'|trans('app')|default('All') }}
+                </span>
+            </button>
+        </li>
+        <li><hr class="dropdown-divider my-1 border-secondary opacity-25"></li>
+        <li>
+            <button type="button"
+                    class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-3 btn-select-scope-item"
+                    data-scope="100"
+                    data-module="{{ module.name|e('html_attr') }}">
+                <i class="bi bi-list-ol text-secondary fs-5" aria-hidden="true"></i>
+                <span>100</span>
+            </button>
+        </li>
+        <li>
+            <button type="button"
+                    class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-3 btn-select-scope-item"
+                    data-scope="500"
+                    data-module="{{ module.name|e('html_attr') }}">
+                <i class="bi bi-list-ol text-secondary fs-5" aria-hidden="true"></i>
+                <span>500</span>
+            </button>
+        </li>
+        <li>
+            <button type="button"
+                    class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-3 btn-select-scope-item"
+                    data-scope="1000"
+                    data-module="{{ module.name|e('html_attr') }}">
+                <i class="bi bi-list-ol text-secondary fs-5" aria-hidden="true"></i>
+                <span>1000</span>
+            </button>
+        </li>
+    </ul>
+</div>

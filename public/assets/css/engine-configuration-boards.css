@@ -1,0 +1,95 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file public/assets/css/engine-configuration-boards.css
+ * @description Shared layout and viewport styles for full-width 12/12 Configuration (`tree`) boards
+ *              (CRON telemetry ECharts stage, PDF/Mail sandboxed iframe preview viewports, KPI cards).
+ */
+
+.config-board-select {
+    min-width: 14rem;
+    max-width: 24rem;
+}
+
+.config-board-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+@media (max-width: 991.98px) {
+    .config-board-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 575.98px) {
+    .config-board-kpi-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.cron-manager-chart-stage {
+    width: 100%;
+    height: 19rem;
+    min-height: 17rem;
+}
+
+.templates-manager-stage {
+    min-height: 36rem;
+    background-color: var(--tblr-bg-surface-secondary, #f6f8fb);
+    padding: 1.5rem;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    overflow-x: auto;
+}
+
+.templates-preview-sheet {
+    background-color: #ffffff;
+    border: 1px solid var(--tblr-border-color, #dce1e7);
+    border-radius: 0.375rem;
+    box-shadow: 0 0.25rem 0.75rem rgba(15, 23, 42, 0.06);
+    transition: width 180ms ease, max-width 180ms ease;
+    width: 100%;
+    overflow: hidden;
+}
+
+:root[data-theme="wcag"] .templates-preview-sheet,
+body.theme-wcag .templates-preview-sheet {
+    box-shadow: none;
+    border-width: 2px;
+}
+
+.templates-preview-sheet--a4-portrait {
+    width: 49.625rem;
+    max-width: 100%;
+}
+
+.templates-preview-sheet--a4-landscape {
+    width: 70.1875rem;
+    max-width: 100%;
+}
+
+.templates-preview-sheet--email-desktop {
+    width: 42.5rem;
+    max-width: 100%;
+}
+
+.templates-preview-sheet--email-mobile {
+    width: 24.5rem;
+    max-width: 100%;
+}
+
+.templates-preview-sheet--full {
+    width: 100%;
+    max-width: 100%;
+}
+
+.templates-preview-iframe {
+    display: block;
+    width: 100%;
+    min-height: 40rem;
+    border: 0;
+    background-color: #ffffff;
+}

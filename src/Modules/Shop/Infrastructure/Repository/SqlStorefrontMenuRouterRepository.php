@@ -1,0 +1,221 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\Shop\Infrastructure\Repository;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use InvalidArgumentException;
+use PDO;
+use PDOException;
+
+/**
+ * SQL repository for storefront menu routing and navigation tree queries (`s_core_menu_records`).
+ *
+ * @package App\Modules\Shop\Infrastructure\Repository
+ */
+final class SqlStorefrontMenuRouterRepository
+{
+    private const string SELECT_COLS = '`id`, `parent_id`, `level`, `lft`, `rgt`, `path`, `target_tier_id`, '
+        . '`menu_location`, `language_code`, `association_key`, `is_home`, `view_access`, `sort_mode`, '
+        . '`module_name`, `type`, `target_type`, `target_entity_id`, `template_id`, `storefront_theme_id`, '
+        . '`sidebar_position`, `page_heading`, `show_page_heading`, `page_heading_tag`, `show_in_menu`, '
+        . '`open_in_new_tab`, `meta_title`, `meta_description`, `meta_robots`, `label`, `route_url`, '
+        . '`icon_class`, `params_json`, `sort_order`, `is_active`, `owner`, `co_owners`';
+
+    /** @var array<string, list<array<string, mixed>>> */
+    private array $activeRowsByTableAndLang = [];
+
+    public function __construct(
+        private readonly PDO $pdo,
+        private readonly string $menuTable = 's_core_menu_records'
+    ) {
+    }
+
+    public function getPdo(): PDO
+    {
+        return $this->pdo;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function findHomeMenuRow(string $languageCode, ?string $menuTable = null): ?array
+    {
+        $normLang = strtolower(trim($languageCode));
+        $rows = $this->loadActiveMenuRows($normLang, $menuTable);
+        $fallback = null;
+        foreach ($rows as $row) {
+            if ((int) ($row['is_home'] ?? 0) !== 1) {
+                continue;
+            }
+            if (strtolower(trim((string) ($row['language_code'] ?? '*'))) === $normLang) {
+                return $row;
+            }
+            $fallback ??= $row;
+        }
+
+        return $fallback;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function findByPathOrUrl(
+        string $cleanUrl,
+        string $shopUrl,
+        string $cleanPath,
+        string $languageCode,
+        ?string $menuTable = null
+    ): ?array {
+        $normLang = strtolower(trim($languageCode));
+        $rows = $this->loadActiveMenuRows($normLang, $menuTable);
+        $fallback = null;
+        foreach ($rows as $row) {
+            $routeUrl = (string) ($row['route_url'] ?? '');
+            $rowPath = (string) ($row['path'] ?? '');
+            if ($routeUrl !== $cleanUrl && $routeUrl !== $shopUrl && $rowPath !== $cleanPath) {
+                continue;
+            }
+            if (strtolower(trim((string) ($row['language_code'] ?? '*'))) === $normLang) {
+                return $row;
+            }
+            $fallback ??= $row;
+        }
+
+        return $fallback;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function findActiveRowsByLocation(
+        string $menuLocation,
+        string $languageCode,
+        ?string $menuTable = null
+    ): array {
+        $normLang = strtolower(trim($languageCode));
+        $targetLoc = trim($menuLocation);
+
+        return array_values(array_filter(
+            $this->loadActiveMenuRows($normLang, $menuTable),
+            static fn(array $row): bool => (string) ($row['menu_location'] ?? '') === $targetLoc
+        ));
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function loadActiveMenuRows(string $normLang, ?string $menuTable = null): array
+    {
+        $resolvedTable = $this->resolveTableName($menuTable);
+        $safeTable = $this->quoteTable($resolvedTable);
+        if ($safeTable === null) {
+            return [];
+        }
+
+        $cacheKey = $resolvedTable . ':' . $normLang . ':' . $this->pdo->lastInsertId();
+        if (!isset($this->activeRowsByTableAndLang[$cacheKey])) {
+            $colSql = $this->resolveMenuColumnsSql($resolvedTable);
+            $saClause = $this->resolveSpecialAccessClause($resolvedTable);
+            $sql = "SELECT {$colSql} FROM {$safeTable} "
+                . "WHERE `is_active` = 1{$saClause} AND `language_code` IN (:lang, '*') "
+                . 'ORDER BY `sort_order` ASC, `id` ASC';
+            try {
+                $stmt = $this->pdo->prepare($sql);
+                $stmt->execute([':lang' => $normLang]);
+                /** @var list<array<string, mixed>> $rows */
+                $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+                $this->activeRowsByTableAndLang[$cacheKey] = $rows;
+            } catch (PDOException $e) {
+                error_log('[SqlStorefrontMenuRouterRepository] loadActiveMenuRows error: ' . $e->getMessage());
+                return [];
+            }
+        }
+
+        return $this->activeRowsByTableAndLang[$cacheKey];
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function findCachedActiveRowById(int $id, string $languageCode, ?string $menuTable = null): ?array
+    {
+        if ($id <= 0) {
+            return null;
+        }
+        $normLang = strtolower(trim($languageCode));
+        foreach ($this->loadActiveMenuRows($normLang, $menuTable) as $row) {
+            if ((int) ($row['id'] ?? 0) === $id) {
+                return $row;
+            }
+        }
+
+        return $this->findRowById($id, $menuTable);
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function findRowById(int $id, ?string $menuTable = null): ?array
+    {
+        $resolvedTable = $this->resolveTableName($menuTable);
+        $safeTable = $this->quoteTable($resolvedTable);
+        if ($safeTable === null || $id <= 0) {
+            return null;
+        }
+
+        $colSql = $this->resolveMenuColumnsSql($resolvedTable);
+        $saClause = $this->resolveSpecialAccessClause($resolvedTable);
+        try {
+            $stmt = $this->pdo->prepare(
+                "SELECT {$colSql} FROM {$safeTable} WHERE `id` = :id AND `is_active` = 1{$saClause} LIMIT 1"
+            );
+            $stmt->execute([':id' => $id]);
+            /** @var array<string, mixed>|false $row */
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            return is_array($row) ? $row : null;
+        } catch (PDOException $e) {
+            error_log('[SqlStorefrontMenuRouterRepository] findRowById error: ' . $e->getMessage());
+            return null;
+        }
+    }
+
+    private function resolveSpecialAccessClause(string $menuTable): string
+    {
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $menuTable);
+
+        return ($cols === [] || isset($cols['special_access'])) ? ' AND `special_access` = 1' : '';
+    }
+
+    private function resolveTableName(?string $overrideTable): string
+    {
+        return $overrideTable !== null && trim($overrideTable) !== '' ? trim($overrideTable) : $this->menuTable;
+    }
+
+    private function quoteTable(string $table): ?string
+    {
+        try {
+            return SqlIdentifierValidator::quote($table);
+        } catch (InvalidArgumentException) {
+            return null;
+        }
+    }
+
+    private function resolveMenuColumnsSql(string $menuTable): string
+    {
+        $cols = array_keys(SqlTableSchemaHelper::getTableColumns($this->pdo, $menuTable));
+        $safeCols = array_values(array_filter(
+            $cols,
+            static fn(string $col): bool => SqlIdentifierValidator::isValid($col)
+        ));
+
+        return $safeCols !== [] ? '`' . implode('`, `', $safeCols) . '`' : self::SELECT_COLS;
+    }
+}

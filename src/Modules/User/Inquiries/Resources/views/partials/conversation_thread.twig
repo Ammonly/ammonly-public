@@ -1,0 +1,25 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file src/Modules/User/Inquiries/Resources/views/partials/conversation_thread.twig
+  @description HTMX container loading the live CRM Inquiry conversation thread inside detail tabs.
+  @var int   record_id Primary key ID of the Inquiry record.
+  @var array record    Inquiry record array.
+#}
+{% set current_base = base_path|default('') %}
+{% set inq_id = record_id|default(record.id|default(0)) %}
+{% set thread_label = 'Loading inquiry conversation thread...'|trans('inquiries') %}
+<div class="card border-secondary-subtle border-top-0 rounded-top-0 shadow-sm h-100 d-flex flex-column p-0">
+    <div id="inquiry-conversation-root-{{ inq_id|e('html_attr') }}"
+         class="h-100 d-flex flex-column"
+         hx-get="{{ current_base|e('html_attr') }}/htmx/inquiries/{{ inq_id|e('html_attr') }}/thread"
+         hx-trigger="load, inquiryThreadRefresh from:body"
+         hx-swap="innerHTML"
+         aria-label="{{ thread_label|e('html_attr') }}">
+        <div class="d-flex align-items-center justify-content-center p-5 text-secondary flex-grow-1">
+            <div class="spinner-border text-primary me-3" role="status" aria-hidden="true"></div>
+            <span class="fs-5 fw-medium">
+                {{ thread_label }}
+            </span>
+        </div>
+    </div>
+</div>

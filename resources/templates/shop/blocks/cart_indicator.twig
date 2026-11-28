@@ -1,0 +1,28 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/blocks/cart_indicator.twig
+  @description Overrideable Storefront Mini-Cart Indicator UI plugin template (`status` position) using Design System v2
+               `.shop-btn` primitives and zero-hiding live cart badge.
+#}
+{% set base_url = shop_base|default(base_path|default('/shop')) %}
+{% set safe_cart_url = (cart_url|default(base_url ~ '/cart'))|safe_storefront_url(base_url ~ '/cart') %}
+{% set qty = cart_count|default(0) %}
+<a href="{{ safe_cart_url|e('html_attr') }}"
+   id="cart-indicator-btn"
+   data-bs-toggle="offcanvas"
+   data-bs-target="#shopMiniCartOffcanvas"
+   aria-controls="shopMiniCartOffcanvas"
+   class="shop-btn shop-btn--secondary shop-btn--sm shop-cart-pill position-relative ammonly-plugin-shop-cart"
+   title="{{ aria_label|e('html_attr') }}"
+   aria-label="{{ aria_label|e('html_attr') }}">
+    <i class="bi bi-cart3 shop-cart-icon" aria-hidden="true"></i>
+    {% if variant|default('pill') == 'pill' %}
+    <span class="d-none d-xl-inline fw-semibold">{{ label }}</span>
+    {% endif %}
+    <span class="shop-cart-badge tabular-nums{{ qty == 0 ? ' is-empty' : '' }}"
+          id="cart-counter-badge"
+          data-shop-cart-badge="1"
+          {% if qty == 0 %}hidden{% endif %}>
+        {{- qty -}}
+    </span>
+</a>

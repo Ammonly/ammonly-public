@@ -1,0 +1,173 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/compose_editor_inserts.twig
+  @description WYSIWYG editor inserts: links, tables, emoji, #22 mail_templates, canned responses, and source/text.
+#}
+                {# Group 9: Inserts (Link, Table, Line, Emoji, Attachments, Templates, Canned Responses) #}
+                <div class="btn-group btn-group-sm">
+                    <button type="button"
+                            class="btn btn-ghost-secondary btn-sm"
+                            id="btn-compose-add-link"
+                            title="{{ 'Insert link (Ctrl+K)'|trans }}"
+                            aria-label="{{ 'Insert link'|trans }}">
+                        <i class="bi bi-link-45deg" aria-hidden="true"></i>
+                    </button>
+                    <button type="button"
+                            class="btn btn-ghost-secondary btn-sm"
+                            data-command="unlink"
+                            title="{{ 'Remove link'|trans }}"
+                            aria-label="{{ 'Remove link'|trans }}">
+                        <i class="bi bi-link text-danger" aria-hidden="true"></i>
+                    </button>
+                    <button type="button"
+                            class="btn btn-ghost-secondary btn-sm d-none d-sm-inline-block"
+                            data-command="insertHorizontalRule"
+                            title="{{ 'Insert horizontal rule'|trans }}"
+                            aria-label="{{ 'Insert horizontal rule'|trans }}">
+                        <i class="bi bi-hr" aria-hidden="true"></i>
+                    </button>
+
+                    {# Table Dropdown #}
+                    <div class="dropdown d-inline-block">
+                        <button type="button"
+                                class="btn btn-ghost-secondary btn-sm dropdown-toggle dropdown-toggle-no-caret"
+                                data-bs-toggle="dropdown"
+                                title="{{ 'Insert table'|trans }}"
+                                aria-label="{{ 'Insert table'|trans }}">
+                            <i class="bi bi-table" aria-hidden="true"></i>
+                        </button>
+                        <div class="dropdown-menu p-2 shadow-sm">
+                            <div class="small fw-semibold text-body-secondary mb-1">{{ 'Insert table'|trans }}</div>
+                            <button type="button" class="dropdown-item py-1"
+                                    data-action="insert-table" data-rows="2" data-cols="2">
+                                <i class="bi bi-grid-fill me-2" aria-hidden="true"></i>{{ 'Table 2 x 2'|trans }}
+                            </button>
+                            <button type="button" class="dropdown-item py-1"
+                                    data-action="insert-table" data-rows="3" data-cols="3">
+                                <i class="bi bi-grid-3x3-gap-fill me-2" aria-hidden="true"></i>{{ 'Table 3 x 3'|trans }}
+                            </button>
+                            <button type="button" class="dropdown-item py-1"
+                                    data-action="insert-table" data-rows="4" data-cols="3">
+                                <i class="bi bi-table me-2" aria-hidden="true"></i>{{ 'Table 4 x 3'|trans }}
+                            </button>
+                        </div>
+                    </div>
+
+                    {# Emoji Dropdown #}
+                    <div class="dropdown d-inline-block">
+                        <button type="button"
+                                class="btn btn-ghost-secondary btn-sm dropdown-toggle dropdown-toggle-no-caret"
+                                data-bs-toggle="dropdown"
+                                title="{{ 'Insert emoji'|trans }}"
+                                aria-label="{{ 'Insert emoji'|trans }}">
+                            <i class="bi bi-emoji-smile" aria-hidden="true"></i>
+                        </button>
+                        <div class="dropdown-menu p-2 shadow-sm webmail-emoji-grid engine-w-210">
+                            <div class="d-flex flex-wrap gap-1">
+                                {% for em in [
+                                    '👍', '🤝', '👌', '✉️', '📎', '⚠️', '❗', '✅',
+                                    '❌', '📅', '⏰', '💡', '💼', '🚀', '⭐', '🎉'
+                                ] %}
+                                    <button type="button"
+                                            class="btn btn-sm btn-ghost-secondary p-1 fs-5"
+                                            data-action="insert-emoji"
+                                            data-emoji="{{ em }}"
+                                            title="{{ em }}"
+                                            aria-label="{{ em }}">{{ em }}</button>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+
+                    <button type="button"
+                            class="btn btn-ghost-secondary btn-sm"
+                            data-action="trigger-file-upload"
+                            title="{{ 'Attach files (or drag & drop)'|trans }}"
+                            aria-label="{{ 'Attach files'|trans }}">
+                        <i class="bi bi-paperclip text-primary" aria-hidden="true"></i>
+                    </button>
+
+                    {# Email Templates (#22) & Canned Responses Dropdown #}
+                    <div class="dropdown d-inline-block">
+                        <button type="button"
+                                class="btn btn-ghost-secondary btn-sm dropdown-toggle dropdown-toggle-no-caret"
+                                id="btn-compose-mail-templates"
+                                data-bs-toggle="dropdown"
+                                title="{{ 'Templates & canned responses'|trans }}"
+                                aria-label="{{ 'Templates & canned responses'|trans }}">
+                            <i class="bi bi-file-earmark-richtext text-primary" aria-hidden="true"></i>
+                        </button>
+                        <div class="dropdown-menu p-2 shadow-sm dropdown-menu-end engine-min-w-280"
+                             aria-labelledby="btn-compose-mail-templates">
+                            <div class="d-flex align-items-center justify-content-between mb-1 px-2">
+                                <span class="small fw-semibold text-body-secondary">
+                                    <i class="bi bi-bookmark-check me-1" aria-hidden="true"></i>
+                                    {{ 'Templates & responses'|trans }}
+                                </span>
+                                <button type="button"
+                                        class="btn btn-link btn-sm p-0 extra-small text-decoration-none"
+                                        data-action="save-canned-response"
+                                        title="{{ 'Save current text as quick response'|trans }}">
+                                    + {{ 'Save current'|trans }}
+                                </button>
+                            </div>
+                            <div class="d-flex flex-column gap-1" id="webmail-canned-responses-list"></div>
+                            <div class="d-flex flex-column gap-1" id="webmail-compose-templates-list">
+                                {% if available_templates is defined and available_templates is not empty %}
+                                    {% for tpl in available_templates|slice(0, 12) %}
+                                        <button type="button"
+                                                class="dropdown-item py-1 px-2 rounded btn-insert-email-template"
+                                                data-template-code="{{ tpl.code|default('')|e('html_attr') }}"
+                                                data-template-subject="{{ tpl.subject|default('')|e('html_attr') }}"
+                                                data-template-html="{{ tpl.body_html|default('')|e('html_attr') }}">
+                                            <div class="fw-semibold extra-small text-truncate">
+                                                {{ tpl.name|default(tpl.code)|e('html') }}
+                                            </div>
+                                        </button>
+                                    {% endfor %}
+                                {% else %}
+                                    <button type="button"
+                                            class="dropdown-item py-1.5 px-2 rounded btn-insert-email-template"
+                                            data-template-code="TICKET_REPLY_CANNER">
+                                        <div class="fw-semibold fs-7">{{ 'Customer reply (Ticket)'|trans }}</div>
+                                    </button>
+                                    <button type="button"
+                                            class="dropdown-item py-1.5 px-2 rounded btn-insert-email-template"
+                                            data-template-code="ONBOARDING_WELCOME">
+                                        <div class="fw-semibold fs-7">{{ 'New customer welcome'|trans }}</div>
+                                    </button>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="vr my-1"></div>
+
+                {# Group 10: Clear formatting, Plain-Text Switch & Source HTML Code Toggle #}
+                <div class="btn-group btn-group-sm ms-auto">
+                    <button type="button"
+                            class="btn btn-ghost-secondary btn-sm"
+                            data-command="removeFormat"
+                            title="{{ 'Clear formatting'|trans }}"
+                            aria-label="{{ 'Clear formatting'|trans }}">
+                        <i class="bi bi-eraser" aria-hidden="true"></i>
+                    </button>
+                    <button type="button"
+                            class="btn btn-ghost-secondary btn-sm"
+                            id="btn-compose-toggle-format"
+                            data-action="toggle-compose-format"
+                            title="{{ 'Switch HTML / Plain text mode'|trans }}"
+                            aria-label="{{ 'Switch HTML / Plain text mode'|trans }}">
+                        <i class="bi bi-file-text" aria-hidden="true"></i>
+                    </button>
+                    <button type="button"
+                            class="btn btn-ghost-secondary btn-sm"
+                            id="btn-compose-toggle-source"
+                            data-action="toggle-source-mode"
+                            title="{{ 'Toggle HTML source code'|trans }}"
+                            aria-label="{{ 'Toggle HTML source code'|trans }}">
+                        <i class="bi bi-code-slash" aria-hidden="true"></i>
+                    </button>
+                </div>

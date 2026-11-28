@@ -1,0 +1,183 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/modal_customize_columns.twig
+  @description Modal dialog for customizing visible DataGrid columns and their order per user.
+#}
+
+<div class="modal fade"
+     id="modal-customize-columns"
+     tabindex="-1"
+     aria-labelledby="modal-customize-columns-title"
+     aria-modal="true"
+     role="dialog">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header border-bottom py-3 px-4 bg-body-tertiary">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-layout-three-columns text-primary fs-3" aria-hidden="true"></i>
+                    <div>
+                        <h5 class="modal-title fw-semibold m-0" id="modal-customize-columns-title">
+                            {{ 'customize_columns'|trans('action')|default('Dopasuj kolumny') }}
+                        </h5>
+                        <small class="text-secondary">
+                            {{ filter.label|trans('filter')|default(filter.label) }}
+                            {% if has_custom %}
+                                <span class="badge bg-warning-subtle text-warning-emphasis ms-1">
+                                    {{ 'customized'|trans('app')|default('Zmodyfikowany') }}
+                                </span>
+                            {% endif %}
+                        </small>
+                    </div>
+                </div>
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="{{ 'close'|trans('action')|default('Close') }}">
+                </button>
+            </div>
+
+            <div class="modal-body p-4">
+                {# Search / Quick Filter Field #}
+                <div class="mb-3">
+                    <label for="filter-columns-search-input" class="visually-hidden">
+                        {{ 'search_fields'|trans('action')|default('Search field...') }}
+                    </label>
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text bg-body border-end-0">
+                            <i class="bi bi-search text-secondary" aria-hidden="true"></i>
+                        </span>
+                        <input type="search"
+                               class="form-control form-control-sm border-start-0 ps-1"
+                               id="filter-columns-search-input"
+                               placeholder="{{ 'search_fields_placeholder'|trans('action')
+                                   |default('Search fields...') }}"
+                               autocomplete="off">
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-between align-items-center mb-2 px-1">
+                    <span class="text-secondary small fw-medium text-uppercase">
+                        {{ 'column_order_visibility'|trans('app')|default('Column order and visibility') }}
+                    </span>
+                    <span class="badge bg-body-secondary text-secondary small" id="selected-columns-counter">
+                        0 / {{ modal_fields|length }}
+                    </span>
+                </div>
+
+                <input type="hidden"
+                       id="customize-columns-letter-field"
+                       value="{{ active_letter_field|default('none')|e('html_attr') }}">
+
+                {# Draggable / Sortable Fields List #}
+                <ul class="list-group list-group-flush border rounded-2 engine-columns-sortable-list"
+                    id="filter-columns-sortable-list"
+                    data-module="{{ module.name|e('html_attr') }}"
+                    data-filter-id="{{ filter.id|e('html_attr') }}"
+                    role="listbox"
+                    aria-label="{{ 'available_columns'|trans('app')|default('Available columns') }}">
+                    {% for item in modal_fields %}
+                        {% set field = item.field %}
+                        {% set is_checked = item.is_checked %}
+                        <li class="list-group-item d-flex align-items-center justify-content-between py-2 px-3
+                                   filter-column-item {{
+                                       is_checked ? 'bg-body' : 'bg-body-tertiary text-body-secondary'
+                                   }}"
+                            data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                            data-field-label="{{ field.label|trans('field')|lower|e('html_attr') }}"
+                            role="option"
+                            aria-selected="{{ is_checked ? 'true' : 'false' }}">
+                            <div class="d-flex align-items-center gap-2 flex-grow-1 overflow-hidden me-2">
+                                <span class="filter-col-drag-handle cursor-grab text-secondary p-1"
+                                      title="{{ 'drag_to_reorder'|trans('action')
+                                          |default('Drag to reorder') }}"
+                                      aria-hidden="true">
+                                    <i class="bi bi-grip-vertical fs-5"></i>
+                                </span>
+                                <div class="form-check m-0 d-flex align-items-center">
+                                    <input class="form-check-input filter-col-checkbox m-0 cursor-pointer"
+                                           type="checkbox"
+                                           id="col-chk-{{ field.fieldKey|e('html_attr') }}"
+                                           value="{{ field.fieldKey|e('html_attr') }}"
+                                           {% if is_checked %}checked{% endif %}>
+                                    <label class="form-check-label ms-2 cursor-pointer text-truncate fw-medium"
+                                           for="col-chk-{{ field.fieldKey|e('html_attr') }}">
+                                        <i class="{{ field.getIconClass()|e('html_attr') }} text-secondary me-2"
+                                           aria-hidden="true"></i>
+                                        {{ field.label|trans('field')|e('html') }}
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                                {% if item.is_letter_eligible|default(false) %}
+                                    {% set is_active_letter = (active_letter_field|default('none') == field.fieldKey) %}
+                                    {% set az_label = 'letter_filter'|trans('app')
+                                        |default('Filter by first letter (A-Z)') %}
+                                    {% set az_aria = az_label ~ ': ' ~ (field.label|trans('field')) %}
+                                    {% set az_btn_cls = is_active_letter
+                                        ? 'btn-primary active'
+                                        : 'btn-ghost-secondary' %}
+                                    <button type="button"
+                                            class="btn btn-sm btn-icon btn-toggle-letter-field me-1 {{ az_btn_cls }}"
+                                            data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                                            aria-pressed="{{ is_active_letter ? 'true' : 'false' }}"
+                                            title="{{ az_label|e('html_attr') }}"
+                                            aria-label="{{ az_aria|e('html_attr') }}">
+                                        <i class="bi bi-alphabet-uppercase fs-4" aria-hidden="true"></i>
+                                    </button>
+                                {% endif %}
+                                <span class="badge bg-secondary-subtle text-secondary-emphasis small me-1">
+                                    {{ field.uitypeName|e('html') }}
+                                </span>
+                                {# Accessible single-pointer / keyboard buttons (WCAG 2.2 SC 2.5.7) #}
+                                <div class="btn-group btn-group-sm" role="group">
+                                    <button type="button"
+                                            class="btn btn-sm btn-ghost-secondary px-1 py-0 btn-move-col-up"
+                                            title="{{ 'move_up'|trans('action')|default('Move up') }}"
+                                            aria-label="{{ 'move_up'|trans('action')|default('Move up') }}">
+                                        <i class="bi bi-arrow-up-short fs-5" aria-hidden="true"></i>
+                                    </button>
+                                    <button type="button"
+                                            class="btn btn-sm btn-ghost-secondary px-1 py-0 btn-move-col-down"
+                                            title="{{ 'move_down'|trans('action')|default('Move down') }}"
+                                            aria-label="{{ 'move_down'|trans('action')|default('Move down') }}">
+                                        <i class="bi bi-arrow-down-short fs-5" aria-hidden="true"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </li>
+                    {% endfor %}
+                </ul>
+            </div>
+
+            <div class="modal-footer border-top py-2.5 px-4 bg-body-tertiary
+                        d-flex justify-content-between align-items-center">
+                <div>
+                    {% if has_custom %}
+                        <button type="button"
+                                class="btn btn-sm btn-outline-warning btn-modal-reset-columns"
+                                data-module="{{ module.name|e('html_attr') }}"
+                                data-filter-id="{{ filter.id|e('html_attr') }}">
+                            <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>
+                            {{ 'reset_to_default'|trans('action')|default('Restore defaults') }}
+                        </button>
+                    {% endif %}
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button"
+                            class="btn btn-sm btn-outline-secondary"
+                            data-bs-dismiss="modal">
+                        {{ 'cancel'|trans('action')|default('Cancel') }}
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm btn-primary btn-modal-save-columns"
+                            data-module="{{ module.name|e('html_attr') }}"
+                            data-filter-id="{{ filter.id|e('html_attr') }}">
+                        <i class="bi bi-check-lg me-1" aria-hidden="true"></i>
+                        {{ 'save'|trans('action')|default('Save') }}
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

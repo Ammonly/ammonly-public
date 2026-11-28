@@ -1,0 +1,16 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/wcag/chromes/sidebar_panel.twig
+  @description Architectural WCAG 2.2 AAA sidebar panel chrome with crisp 2px border and bold header.
+#}
+{% set tag = module_tag|default('section') %}
+{% set h_tag = heading_tag|default('h3') %}
+<{{ tag }} class="wcag-chrome-sidebar-panel {{ css_classes|default('')|e('html_attr') }}">
+    {% if show_title|default(false) and title|default('') != '' %}
+    <{{ h_tag }} class="wcag-chrome-sidebar-panel__title {{ header_class|default('')|e('html_attr') }}">
+        {{ title }}
+    </{{ h_tag }}>
+    {% endif %}
+    <div class="wcag-chrome-sidebar-panel__body">{{ content }}</div>
+</{{ tag }}>

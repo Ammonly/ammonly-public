@@ -1,0 +1,378 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\Shop\Presentation\Service;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Security\Http\SafeRedirectPathNormalizer;
+use App\Core\Security\Sso\Domain\Model\SsoProviderConfig;
+use App\Core\Security\Sso\Domain\Repository\SsoProviderRepositoryInterface;
+use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
+use App\Core\Template\Application\Service\ViewTemplateResolverService;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Translation\Presentation\Twig\TwigTranslationExtension;
+use App\Modules\Shop\Cart\Application\Service\ShopCartService;
+use App\Modules\Shop\Cart\Domain\Model\Cart;
+use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
+use App\Modules\Shop\Catalog\Domain\Model\Category;
+use App\Modules\Shop\Catalog\Domain\Model\Product;
+use App\Modules\Shop\Customer\Application\Service\ShopCustomerAccountService;
+use App\Modules\Shop\Customer\Application\Service\ShopCustomerSessionManager;
+use App\Modules\Shop\Pages\Application\Service\UrlRedirectService;
+use Psr\Http\Message\ResponseFactoryInterface;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Twig\Environment as TwigEnvironment;
+use Yiisoft\Session\SessionInterface;
+use Yiisoft\Translator\TranslatorInterface;
+
+/**
+ * Shared request/view-model helper for Tier 4 Shop storefront Web controllers.
+ */
+final class StorefrontWebContextHelper
+{
+    private const string CONTENT_TYPE_HTML = 'text/html; charset=utf-8';
+    private const string COOKIE_CART = 'ammonly_cart_id';
+    private const string FLASH_REVIEW_ERROR = 'shop_review_error';
+    private const string FLASH_REVIEW_SUCCESS = 'shop_review_success';
+
+    /** @return array{is_authenticated: bool, user_id: ?int} */
+    public static function buildVisitorContext(
+        ServerRequestInterface $request,
+        ?ShopCustomerSessionManager $sessionManager,
+        ?SessionInterface $session
+    ): array {
+        $customerId = $sessionManager?->getAuthenticatedCustomerId($request, $session);
+
+        return ['is_authenticated' => $customerId !== null, 'user_id' => $customerId];
+    }
+
+    public static function resolveCustomer(
+        ServerRequestInterface $request,
+        ?ShopCustomerSessionManager $sessionManager,
+        ?SessionInterface $session,
+        ?ShopCustomerAccountService $customerService
+    ): mixed {
+        $customerId = $sessionManager?->getAuthenticatedCustomerId($request, $session);
+        if ($customerId === null) {
+            return null;
+        }
+
+        return $customerService !== null
+            ? $customerService->getCustomer($customerId)
+            : $sessionManager?->getCustomerSessionData($request, $session);
+    }
+
+    public static function resolveActiveCart(
+        ServerRequestInterface $request,
+        ?ShopCartService $cartService,
+        ?ShopCustomerSessionManager $sessionManager,
+        ?SessionInterface $session
+    ): ?Cart {
+        if ($cartService === null) {
+            return null;
+        }
+
+        return $cartService->findExistingCart(
+            (string) ($request->getCookieParams()[self::COOKIE_CART] ?? ''),
+            $sessionManager?->getAuthenticatedCustomerId($request, $session)
+        );
+    }
+
+    public static function resolveCatalogPerPage(TwigEnvironment $twig): int
+    {
+        $cfg = $twig->getGlobals()['storefront_config'] ?? null;
+        $val = is_array($cfg) ? (int) ($cfg['catalog_per_page'] ?? 12) : 12;
+        return ($val >= 1 && $val <= 100) ? $val : 12;
+    }
+
+    public static function translateLabel(TwigEnvironment $twig, string $key, string $fallback): string
+    {
+        if (!$twig->hasExtension(TwigTranslationExtension::class)) {
+            return $fallback;
+        }
+        $ext = $twig->getExtension(TwigTranslationExtension::class);
+        $translated = $ext->translateMessage($key, 'shop');
+
+        return $translated !== null && $translated !== '' && $translated !== $key ? $translated : $fallback;
+    }
+
+    /** @param list<Category> $categories */
+    public static function findCategoryInTree(
+        array $categories,
+        string $slug = '',
+        ?int $categoryId = null
+    ): ?Category {
+        foreach ($categories as $cat) {
+            if (($categoryId !== null && $cat->id === $categoryId) || ($slug !== '' && $cat->slug === $slug)) {
+                return $cat;
+            }
+            if ($cat->children !== []) {
+                $found = self::findCategoryInTree($cat->children, $slug, $categoryId);
+                if ($found !== null) {
+                    return $found;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /** @return list<int> */
+    public static function collectCategorySubtreeIds(Category $category): array
+    {
+        $ids = [$category->id];
+        foreach ($category->children as $child) {
+            $ids = array_merge($ids, self::collectCategorySubtreeIds($child));
+        }
+
+        return array_values(array_unique($ids));
+    }
+
+    /** @return list<Product> */
+    public static function resolveRelatedProducts(ShopCatalogService $catalogService, Product $product): array
+    {
+        $pool = $product->categoryId !== null
+            ? $catalogService->getActiveProducts(categoryId: $product->categoryId, limit: 5)
+            : [];
+        if (count($pool) < 5) {
+            $pool = array_merge($pool, $catalogService->getActiveProducts(limit: 8));
+        }
+        $selected = [];
+        $seen = [$product->id => true];
+        foreach ($pool as $item) {
+            if (!isset($seen[$item->id]) && count($selected) < 4) {
+                $selected[] = $item;
+                $seen[$item->id] = true;
+            }
+        }
+
+        return $selected;
+    }
+
+    /** @return array{0: bool, 1: ?string} */
+    public static function consumeReviewFlash(ServerRequestInterface $request, ?SessionInterface $session): array
+    {
+        $success = !empty($request->getQueryParams()['review_success']);
+        $error = null;
+        if ($session !== null && $session->has(self::FLASH_REVIEW_SUCCESS)) {
+            $success = (bool) $session->get(self::FLASH_REVIEW_SUCCESS);
+            $session->remove(self::FLASH_REVIEW_SUCCESS);
+        }
+        if ($session !== null && $session->has(self::FLASH_REVIEW_ERROR)) {
+            $error = (string) $session->get(self::FLASH_REVIEW_ERROR);
+            $session->remove(self::FLASH_REVIEW_ERROR);
+        }
+
+        return [$success, $error];
+    }
+
+    public static function resolveSafeShopReturnUrl(
+        ServerRequestInterface $request,
+        string $fallback = '/shop/account'
+    ): string {
+        $body = (array) $request->getParsedBody();
+        $query = $request->getQueryParams();
+        $candidate = (string) ($body['return_url'] ?? $query['return_url'] ?? '');
+
+        return (SafeRedirectPathNormalizer::isSafe($candidate) && str_starts_with($candidate, '/shop'))
+            ? $candidate
+            : $fallback;
+    }
+
+    public static function buildExpiredCartCookieHeader(
+        ?ServerRequestInterface $request,
+        string $cookieName = self::COOKIE_CART
+    ): string {
+        $isSecure = $request !== null && \App\Core\Security\Http\ClientIpResolver::isHttps($request);
+
+        return $cookieName
+            . '=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Lax'
+            . ($isSecure ? '; Secure' : '');
+    }
+
+    public static function createHtmlResponse(
+        ResponseFactoryInterface $responseFactory,
+        string $html,
+        int $status = 200
+    ): ResponseInterface {
+        $response = $responseFactory->createResponse($status)
+            ->withHeader('Content-Type', self::CONTENT_TYPE_HTML);
+        $response->getBody()->write($html);
+
+        return $response;
+    }
+
+    /**
+     * @param array<string, mixed> $state
+     * @param array{is_authenticated: bool, user_id: ?int} $visitorCtx
+     * @return array<string, mixed>
+     */
+    public static function filterCatalogStateForVisitor(
+        ShopCatalogService $catalogService,
+        StorefrontViewAccessPolicy $policy,
+        array $state,
+        array $visitorCtx
+    ): array {
+        $allCategories = is_array($state['categories'] ?? null) ? $state['categories'] : [];
+        $currCat = $state['current_category'] ?? null;
+        if ($currCat instanceof Category && !$policy->canAccess($currCat->viewAccess, $visitorCtx)) {
+            $state['current_category'] = null;
+            $state['products'] = [];
+            $state['total_count'] = 0;
+            $state['total_pages'] = 1;
+        } else {
+            $rawProducts = is_array($state['products'] ?? null) ? $state['products'] : [];
+            $filteredProducts = $catalogService->filterProductsByCategoryAccess(
+                $rawProducts,
+                $allCategories,
+                $policy,
+                $visitorCtx
+            );
+            $removedDelta = max(0, count($rawProducts) - count($filteredProducts));
+            if ($removedDelta > 0) {
+                $perPage = max(1, (int) ($state['per_page'] ?? 12));
+                $adjTotal = max(count($filteredProducts), ((int) ($state['total_count'] ?? 0)) - $removedDelta);
+                $state['total_count'] = $adjTotal;
+                $state['total_pages'] = max(1, (int) ceil($adjTotal / $perPage));
+            }
+            $state['products'] = $filteredProducts;
+        }
+        $state['categories'] = $catalogService->filterAccessibleCategories($allCategories, $policy, $visitorCtx);
+
+        return $state;
+    }
+
+    public static function resolveTwigTemplate(
+        TwigEnvironment $twig,
+        ?ViewTemplateResolverService $resolver,
+        string $targetType,
+        ?int $templateId,
+        string $fallback
+    ): string {
+        if ($resolver !== null) {
+            $resolved = $resolver->resolveViewTemplate($targetType, $templateId);
+            if ($twig->getLoader()->exists($resolved['twig_template'])) {
+                return $resolved['twig_template'];
+            }
+        }
+
+        return $fallback;
+    }
+
+    public static function resolveCatalogModeTwig(TwigEnvironment $twig, string $viewMode): string
+    {
+        if ($viewMode === 'matrix' && $twig->getLoader()->exists('shop/catalog_b2b_table.twig')) {
+            return 'shop/catalog_b2b_table.twig';
+        }
+        if ($viewMode === 'list' && $twig->getLoader()->exists('shop/catalog_list.twig')) {
+            return 'shop/catalog_list.twig';
+        }
+
+        return 'shop/catalog.twig';
+    }
+
+    /** @return array<string, mixed> */
+    public static function buildAuthViewData(
+        ServerRequestInterface $request,
+        ShopCatalogService $catalogService,
+        ShopCartService $cartService,
+        ShopCustomerSessionManager $sessionManager,
+        ?SessionInterface $session = null,
+        ?SsoProviderRepositoryInterface $ssoProviderRepository = null,
+        string $fallbackReturnUrl = '/shop/account'
+    ): array {
+        $rawCookie = $request->getCookieParams()[self::COOKIE_CART] ?? '';
+        $tok = is_string($rawCookie) && $rawCookie !== '' && $rawCookie !== 'guest'
+            ? $rawCookie
+            : bin2hex(random_bytes(16));
+        $cartCount = $cartService->getCartItemCount(
+            $tok,
+            $sessionManager->getAuthenticatedCustomerId($request, $session)
+        );
+        $theme = StorefrontThemeModeResolver::resolveThemeMode($request, 'dark');
+        $providers = $ssoProviderRepository !== null ? array_values(array_map(
+            static fn(SsoProviderConfig $p): array => $p->toPublicSummary(),
+            $ssoProviderRepository->forTierId(AppTier::Shop->tierId())->findActiveProviders()
+        )) : [];
+
+        $baseStyle = is_array($request->getAttribute('storefront_base_style'))
+            ? $request->getAttribute('storefront_base_style') : [];
+        return [
+            'active_tier' => 'shop', 'is_shop_auth' => true, 'shop_theme_mode' => $theme,
+            'current_path' => $request->getUri()->getPath(), 'cart_items_count' => $cartCount,
+            'cart_count' => $cartCount, 'categories' => $catalogService->getAllCategories(),
+            'return_url' => self::resolveSafeShopReturnUrl($request, $fallbackReturnUrl),
+            'sso_providers' => $providers,
+            'style_config' => array_merge($baseStyle, [
+                'header_variant' => 'minimal_checkout', 'theme_mode' => $theme,
+                'show_topbar' => false, 'show_footer' => true,
+            ]),
+        ];
+    }
+
+    public static function resolveShopLocale(ServerRequestInterface $request): string
+    {
+        $loc = strtolower(substr(trim((string) ($request->getAttribute('storefront_locale') ?? 'pl')), 0, 2));
+
+        return in_array($loc, ['pl', 'en'], true) ? $loc : 'pl';
+    }
+
+    public static function translateShopKey(
+        ?TranslatorInterface $translator,
+        string $key,
+        string $locale,
+        string $fallback
+    ): string {
+        $translated = $translator?->translate($key, [], 'shop', $locale) ?? $key;
+
+        return $translated !== $key ? $translated : $fallback;
+    }
+
+    /**
+     * Resolves configured 301/302 redirect rule or renders HTTP 404 (`shop/404.twig`) for missing catalog entities.
+     *
+     * @param array<string, mixed> $baseContext
+     */
+    public static function resolveMissingCatalogEntityResponse(
+        ServerRequestInterface $request,
+        ResponseFactoryInterface $responseFactory,
+        TwigEnvironment $twig,
+        ?UrlRedirectService $redirectService,
+        array $baseContext,
+        string $legacyFallbackUrl = '/shop/products'
+    ): ResponseInterface {
+        if ($redirectService === null) {
+            return $responseFactory->createResponse(302)->withHeader('Location', $legacyFallbackUrl);
+        }
+
+        $path = $request->getUri()->getPath();
+        $shopPrefix = '/shop/';
+        $hasPrefix = str_starts_with($path, $shopPrefix);
+        $candidates = array_values(array_unique([
+            $path,
+            $hasPrefix ? $path : $shopPrefix . ltrim($path, '/'),
+            $hasPrefix ? substr($path, 5) : $path,
+        ]));
+        foreach ($candidates as $candidate) {
+            $rule = $redirectService->resolveRedirect($candidate);
+            if ($rule !== null && SafeRedirectPathNormalizer::isSafe($rule['new_url'])) {
+                return $responseFactory->createResponse($rule['status_code'])
+                    ->withHeader('Location', $rule['new_url']);
+            }
+        }
+        $redirectService->recordNotFoundHit($path);
+
+        return $twig->getLoader()->exists('shop/404.twig')
+            ? self::createHtmlResponse(
+                $responseFactory,
+                $twig->render('shop/404.twig', array_merge($baseContext, ['page_title' => '404 Not Found'])),
+                404
+            )
+            : $responseFactory->createResponse(404);
+    }
+}

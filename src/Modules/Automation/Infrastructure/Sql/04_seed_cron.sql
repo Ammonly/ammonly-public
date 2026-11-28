@@ -1,0 +1,49 @@
+-- For full copyright and license information, please see the LICENSE.md file.
+
+-- ============================================================================
+-- System Core Baseline Data: Universal CRON Tasks (p_mod_cron_records)
+-- Profile-agnostic, central definition of system maintenance background jobs.
+-- ============================================================================
+
+INSERT INTO `p_mod_cron_records`
+(`id`, `name`, `label`, `command_class`, `expression`, `timeout_seconds`,
+ `is_active`, `created_by`, `owner`)
+VALUES
+(1, 'session_cleanup', 'Database Session Cleanup',
+ 'App\\Core\\Session\\Application\\Task\\CleanupExpiredSessionsTask', '*/15 * * * *', 300, 1, 1, 1),
+(2, 'cron_log_cleanup', 'Cron Execution Logs Retention Purge',
+ 'App\\Core\\Cron\\Application\\Task\\CleanupCronLogsTask', '0 3 * * *', 300, 1, 1, 1),
+(5, 'audit_log_cleanup', 'Audit & Security Logs Retention Purge',
+ 'App\\Core\\Audit\\Infrastructure\\Cron\\AuditRetentionCronJob', '0 4 * * *', 300, 1, 1, 1),
+(6, 'api_log_cleanup', 'API Access & Error Logs Retention Purge',
+ 'App\\Core\\Cron\\Application\\Task\\CleanupApiLogsTask', '0 3 * * *', 300, 1, 1, 1),
+(7, 'ticket_pending_sla_monitor', 'Ticket Pending Timers & SLA Compliance Monitor',
+ 'App\\Modules\\User\\Tickets\\Application\\Task\\TicketPendingAndSlaMonitorTask', '*/5 * * * *', 180, 1, 1, 1),
+(8, 'shop_order_sync_reconcile', 'Shop <-> CRM Order & Status Reconciliation',
+ 'App\\Core\\Sync\\Application\\Task\\ReconcileShopOrdersTask', '* * * * *', 120, 1, 1, 1),
+(9, 'shop_retention_cleanup', 'Shop Privacy & Retention Purge',
+ 'App\\Modules\\Shop\\Privacy\\Infrastructure\\Cron\\ShopRetentionCleanupCronJob', '0 2 * * *', 300, 1, 1, 1),
+(10, 'shop_newsletter_sync_reconcile', 'Shop <-> CRM Newsletter & Category Reconciliation',
+ 'App\\Core\\Sync\\Application\\Task\\ReconcileShopNewsletterTask', '*/5 * * * *', 120, 1, 1, 1),
+(11, 'shop_carts_inquiries_sync_reconcile', 'Shop <-> CRM Outbox, Carts & Inquiries Reconciliation',
+ 'App\\Core\\Sync\\Application\\Task\\ReconcileShopCartsAndInquiriesTask', '* * * * *', 120, 1, 1, 1),
+(12, 'shop_abandoned_cart_recovery', 'Shop Abandoned Cart Recovery & Marketing Re-engagement',
+ 'App\\Modules\\Shop\\Cart\\Infrastructure\\Cron\\ShopAbandonedCartRecoveryCronJob', '*/30 * * * *', 180, 1, 1, 1),
+(13, 'shop_post_delivery_review_invite', 'Shop Post-Delivery Verified Purchase Review Invitation',
+ 'App\\Modules\\Shop\\Reviews\\Infrastructure\\Cron\\ShopPostDeliveryReviewInviteCronJob', '0 10 * * *', 180, 1, 1, 1),
+(14, 'shop_ewallet_escrow_release', 'Shop eWallet Loyalty & Return Escrow Release',
+ 'App\\Modules\\Shop\\Cart\\Infrastructure\\Cron\\ShopEwalletEscrowReleaseCronJob', '0 * * * *', 180, 1, 1, 1),
+(15, 'shop_stock_alert_notifications', 'Shop Back-in-Stock Product Alert Notifications',
+ 'App\\Modules\\Shop\\Catalog\\Application\\Cron\\ShopStockAlertNotificationCronJob', '*/15 * * * *', 180, 1, 1, 1),
+(17, 'cert_pl_warning_sync', 'CERT Polska Warning List v2 Domain Feed Sync',
+ 'App\\Core\\Cron\\Application\\Task\\SyncCertPlWarningListTask', '*/5 * * * *', 120, 0, 1, 1),
+(18, 'telemetry_geoip_backfill', 'Telemetry IP Geolocation Retroactive Backfill',
+ 'App\\Core\\Cron\\Application\\Task\\BackfillTelemetryGeoIpTask', '*/30 * * * *', 180, 1, 1, 1),
+(19, 'ai_chat_log_cleanup', 'AI Copilot Logs & Expired Proposals Retention Purge',
+ 'App\\Core\\Assistant\\Application\\Task\\PruneAiChatLogsTask', '15 3 * * *', 300, 1, 1, 1)
+ON DUPLICATE KEY UPDATE
+  `name` = VALUES(`name`),
+  `label` = VALUES(`label`),
+  `command_class` = VALUES(`command_class`),
+  `expression` = VALUES(`expression`),
+  `timeout_seconds` = VALUES(`timeout_seconds`);

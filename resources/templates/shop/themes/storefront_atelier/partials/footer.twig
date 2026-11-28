@@ -1,0 +1,96 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/themes/storefront_atelier/partials/footer.twig
+  @description Atelier Editorial physical package footer (`editorial_minimal` centered masthead,
+               architectural newsletter band, 2-level navigation columns & statutory legal bar).
+#}
+{% set eff_foot_v = force_footer_variant|default(
+    style_config.footer_variant|default(storefront_base_style.footer_variant|default('editorial_minimal'))
+) %}
+{% if ui_theme|default('tabler') == 'wcag' or eff_foot_v == 'wcag_structured' %}
+    {% include 'shop/themes/storefront_wcag/partials/footer.twig' %}
+{% elseif force_footer_variant|default('') == '' and eff_foot_v == 'columns_card' %}
+    {% include 'shop/partials/footer.twig' with { force_footer_variant: 'columns_card' } %}
+{% elseif force_footer_variant|default('') == '' and eff_foot_v == 'bento_grid' %}
+    {% include 'shop/themes/storefront_bento/partials/footer.twig' with { force_footer_variant: 'bento_grid' } %}
+{% else %}
+{% set sf_cfg = storefront_config|default({}) %}
+{% set brand_label = sf_cfg.display_company_name|default(app_name|default('Ammonly Store')) %}
+{% set privacy_href = (sf_cfg.privacy_url|default('/shop/privacy-policy'))
+    |safe_storefront_url('/shop/privacy-policy') %}
+{% set visible_footer_menu = (storefront_footer_menu is defined and storefront_footer_menu is iterable)
+    ? (storefront_footer_menu|filter(item => item.show_in_menu|default(1) != 0))
+    : [] %}
+{% set footer_groups = visible_footer_menu|filter(
+    item => item.type|default('') == 'group' or (item.children is defined and item.children is not empty)
+) %}
+{% set footer_flat_links = visible_footer_menu|filter(
+    item => not (item.type|default('') == 'group' or (item.children is defined and item.children is not empty))
+) %}
+<footer class="shop-footer shop-footer-dark shop-footer--atelier shop-text-muted mt-5 py-5">
+    <div class="container-xl">
+        <div class="shop-atelier-footer-masthead pb-4 mb-4 border-bottom">
+            <div class="row g-4 align-items-center">
+                <div class="col-12 col-lg-6">
+                    <div class="extra-small text-uppercase tracking-wider shop-text-muted mb-1">
+                        {{ 'newsletter_title'|trans('shop')|default('Atelier Dispatch') }}
+                    </div>
+                    <h2 class="h2 mb-1 shop-text-heading">
+                        {{ 'newsletter_subtitle'|trans('shop')|default(
+                            'Private previews, seasonal editions, and B2B lookbooks.'
+                        ) }}
+                    </h2>
+                </div>
+                <div class="col-12 col-lg-6">
+                    {% include 'shop/plugins/_newsletter_form.twig' with {
+                        'container_id': 'newsletter-form-container',
+                        'form_source': 'shop_footer',
+                        'category_code': sf_cfg.newsletter_default_category|default('shop_news'),
+                        'privacy_href': privacy_href
+                    } %}
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-4 pb-2">
+            <div class="col-12 col-lg-4">
+                <a href="{{ shop_base|default('/shop')|safe_storefront_url('/shop')|e('html_attr') }}"
+                   class="d-inline-block mb-3"
+                   aria-label="{{ brand_label|e('html_attr') }}">
+                    {% include 'shop/partials/_brand_logo.twig' with {
+                        'sf_cfg': sf_cfg,
+                        'brand_label': brand_label,
+                        'logo_class': 'shop-footer-logo',
+                        'logo_width': 173,
+                        'logo_height': 32
+                    } %}
+                </a>
+                {% set foot_pos_ctx = pos_ctx|default({
+                    'menu_item_id': 0, 'language_code': current_locale|default('pl')
+                }) %}
+                {% set foot_about_html = render_position('footer-about', 'shop', foot_pos_ctx) %}
+                {% if foot_about_html|trim != '' %}
+                    {{ foot_about_html }}
+                {% else %}
+                    <p class="small shop-text-muted lh-base mb-3">
+                        {{ 'footer_about_text'|trans('shop')|default(
+                            'Modern e-commerce store & CMS integrated with the CRM ecosystem.'
+                        ) }}
+                    </p>
+                    {% include 'shop/partials/_footer_seller_identity.twig' with { 'sf_cfg': sf_cfg } %}
+                {% endif %}
+                {{ render_position('footer-col-1', 'shop', pos_ctx) }}
+            </div>
+
+            <div class="col-12 col-lg-8">
+                {% include 'shop/partials/_footer_nav_groups.twig' %}
+                {{ render_position('footer-col-2', 'shop', pos_ctx) }}
+                {{ render_position('footer-col-3', 'shop', pos_ctx) }}
+                {{ render_position('footer-col-4', 'shop', pos_ctx) }}
+            </div>
+        </div>
+
+        {% include 'shop/partials/_footer_legal_bar.twig' %}
+    </div>
+</footer>
+{% endif %}

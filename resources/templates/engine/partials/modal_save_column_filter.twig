@@ -1,0 +1,78 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/modal_save_column_filter.twig
+  @description 4-tier modal dialog saving active DataGrid column filters as a reusable filter view.
+#}
+<div class="modal fade"
+     id="modal-save-column-filter"
+     tabindex="-1"
+     aria-labelledby="modal-save-column-filter-title"
+     aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content shadow-lg border-0">
+            <form id="form-save-column-filter" method="post" novalidate>
+                {{ csrf_field()|raw }}
+                <div class="modal-header py-2.5 px-3 bg-body-tertiary border-bottom">
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="bi bi-funnel-fill text-primary fs-4" aria-hidden="true"></i>
+                        <h5 class="modal-title fw-semibold m-0" id="modal-save-column-filter-title">
+                            {{ 'save_column_filter_title'|trans('app')
+                                |default('Save Active Column Filters as View') }}
+                        </h5>
+                    </div>
+                    <button type="button"
+                            class="btn-close"
+                            data-bs-dismiss="modal"
+                            aria-label="{{ 'close'|trans('action')|default('Close') }}"></button>
+                </div>
+                <div class="modal-body p-3">
+                    <input type="hidden" id="save-column-filter-module" value="{{ module.name|default('') }}">
+                    <div class="mb-3">
+                        <label for="save-column-filter-label" class="form-label fw-semibold small required">
+                            {{ 'save_column_filter_name_label'|trans('app')|default('Filter view name') }}
+                        </label>
+                        <input type="text"
+                               class="form-control form-control-sm"
+                               id="save-column-filter-label"
+                               name="label"
+                               maxlength="120"
+                               required
+                               autocomplete="off"
+                               placeholder="{{ 'save_column_filter_name_placeholder'|trans('app')
+                                   |default('e.g. Failed logins (last 7 days)') }}">
+                    </div>
+                    <div class="p-2 rounded bg-body-tertiary border small text-body-secondary mb-3"
+                         id="save-column-filter-preview-summary">
+                    </div>
+                    <label class="form-check m-0">
+                        <input type="checkbox"
+                               class="form-check-input"
+                               id="save-column-filter-shared"
+                               name="is_shared"
+                               value="1">
+                        <span class="form-check-label small">
+                            {{ 'share_filter_with_tier_users'|trans('app')
+                                |default('Make this filter visible to all users in this tier') }}
+                        </span>
+                    </label>
+                </div>
+                <div class="modal-footer py-2 px-3 bg-body-tertiary border-top d-flex justify-content-end gap-2">
+                    <button type="button"
+                            class="btn btn-sm btn-ghost-secondary"
+                            data-bs-dismiss="modal"
+                            data-action="cancel-save-column-filter">
+                        {{ 'cancel'|trans('action')|default('Cancel') }}
+                    </button>
+                    <button type="submit"
+                            class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1.5"
+                            id="btn-submit-save-column-filter"
+                            data-action="submit-save-column-filter">
+                        <i class="bi bi-check2-circle" aria-hidden="true"></i>
+                        <span>{{ 'save'|trans('action')|default('Save') }}</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

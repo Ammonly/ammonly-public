@@ -1,0 +1,35 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/blocks/brand_identity.twig
+  @description Overrideable Brand Identity & Logo UI plugin template (`brand` position).
+#}
+{% set is_compact = variant == 'compact_icon' %}
+{% set is_logo_only = variant == 'logo_only' %}
+{% set is_horizontal = variant == 'horizontal_bar' %}
+<a href="{{ target_href|e('html_attr') }}"
+   class="ammonly-brand-link{{ is_horizontal ? ' ammonly-brand-link--horizontal' : '' }}"
+   id="sidebar-brand-link"
+   title="{{ home_title|e('html_attr') }}"
+   aria-label="{{ app_name|e('html_attr') }}">
+    {% if logo_url %}
+    <span class="ammonly-brand-logo-wrap is-custom-logo">
+        <img src="{{ logo_url|e('html_attr') }}"
+             alt="{{ app_name|e('html_attr') }}"
+             height="28"
+             class="ammonly-brand-logo-img sidebar-brand-logo">
+    </span>
+    {% else %}
+    <span class="ammonly-brand-logo-wrap sidebar-brand-icon {{ badge_cls|e('html_attr') }}">
+        <i class="bi {{ icon_cls|e('html_attr') }} fs-4" aria-hidden="true"></i>
+    </span>
+    {% endif %}
+    {% if not is_compact and not is_logo_only %}
+    <span class="ammonly-brand-text sidebar-brand-text">
+        <span class="ammonly-brand-title">{{ app_name }}</span>
+        {% if sub_label and not is_horizontal %}
+        <span class="ammonly-brand-subtitle">{{ sub_label }}</span>
+        {% endif %}
+    </span>
+    {% endif %}
+</a>

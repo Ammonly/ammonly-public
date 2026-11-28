@@ -1,0 +1,283 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/grid_toolbar_tabs.twig
+  @description Toolbar left side: system level selector, view modes and filter tabs for list and grid.
+#}
+
+        <div class="d-flex align-items-end gap-1 flex-wrap min-w-0 engine-tabs-toolbar-left">
+
+            {# Left: Bootstrap Nav Tabs for Module Filters (List View; view switcher lives in breadcrumbs) #}
+            {% set default_tab_mode = 'icon_only' %}
+            {% set current_tab_mode = user_pref('filter.tabs_mode', module.name, default_tab_mode) %}
+            <ul class="nav nav-tabs border-bottom-0 engine-filter-nav-tabs m-0
+                       {{ current_tab_mode == 'icon_only' ? 'is-icon-only-mode' : '' }}
+                       {{ ((not module.hasList and not module.supportsCards())
+                           or not (module.defaultView in ['list', 'cards'])) ? 'd-none' : '' }}"
+                id="filter-tabs-{{ module.name|e('html_attr') }}">
+                {% if module_filters is defined and module_filters is not empty %}
+                    {% for flt in module_filters %}
+                        {% set is_active_tab = (filter is defined and filter.id == flt.id)
+                            or (filter is not defined and loop.first) %}
+                        <li class="nav-item dropdown engine-filter-tab-item position-relative">
+                            <a href="?filter={{ flt.id|e('html_attr') }}"
+                               class="nav-link engine-filter-tab-link {% if is_active_tab %}active{% endif %}"
+                               id="tab-filter-{{ flt.id|e('html_attr') }}"
+                               data-filter-id="{{ flt.id|e('html_attr') }}"
+                               data-is-active="{{ is_active_tab ? '1' : '0' }}"
+                               {% if current_tab_mode == 'icon_only' and not is_active_tab %}
+                               data-bs-toggle="tooltip"
+                               data-bs-placement="top"
+                               title="{{ flt.label|trans('filter')|e('html_attr') }}"
+                               {% endif %}>
+                                <i class="{{ flt.iconClass|default('bi bi-funnel')|e('html_attr') }}
+                                          engine-filter-tab-icon"></i>
+                                <span class="engine-filter-tab-label">{{ flt.label|trans('filter')|e('html') }}</span>
+                            </a>
+                            {% if is_active_tab %}
+                                <span class="engine-filter-tab-actions engine-filter-tab-actions--dots">
+                                    <button type="button"
+                                            class="engine-filter-action-btn
+                                                   engine-filter-action-btn--dots btn-filter-dots"
+                                            id="filter-dots-{{ flt.id|e('html_attr') }}"
+                                            title="{{ 'filter_settings'|trans('app')|default('Filter options') }}"
+                                            aria-label="{{ 'filter_settings'|trans('app')|default('Filter options') }}">
+                                        <i class="bi bi-three-dots-vertical"></i>
+                                    </button>
+                                </span>
+                            {% endif %}
+                            {% if is_active_tab %}
+                                {% set can_manage_sys = can_action('manage_system_filters', 'engine') %}
+                                {% set can_edit_flt = flt.canEdit(current_user_id|default(null), can_manage_sys) %}
+                                {% set can_delete_flt = flt.canDelete(current_user_id|default(null), can_manage_sys) %}
+                                <ul class="dropdown-menu dropdown-menu-start shadow border-secondary-subtle
+                                           engine-filter-dropdown-menu">
+                                    <li>
+                                        <button class="dropdown-item d-flex align-items-center gap-2
+                                                       py-1.5 btn-customize-filter-columns"
+                                                type="button"
+                                                data-filter-id="{{ flt.id|e('html_attr') }}"
+                                                data-module-name="{{ module.name|e('html_attr') }}">
+                                            <i class="bi bi-layout-three-columns text-primary"></i>
+                                            <span>{{ 'customize_columns'|trans('action')|default('Customize') }}</span>
+                                        </button>
+                                    </li>
+                                    {% if flt.isCustomized %}
+                                        <li>
+                                            <button class="dropdown-item d-flex align-items-center gap-2
+                                                           py-1.5 btn-reset-filter-columns text-warning"
+                                                    type="button"
+                                                    data-filter-id="{{ flt.id|e('html_attr') }}"
+                                                    data-module-name="{{ module.name|e('html_attr') }}">
+                                                <i class="bi bi-arrow-counterclockwise"></i>
+                                                <span>{{ 'reset_columns'|trans('action')|default('Reset') }}</span>
+                                            </button>
+                                        </li>
+                                    {% endif %}
+                                    <li><hr class="dropdown-divider my-1"></li>
+                                    {% if can_edit_flt %}
+                                        <li>
+                                            <button class="dropdown-item d-flex align-items-center gap-2
+                                                           py-1.5 btn-edit-filter"
+                                                    type="button"
+                                                    data-filter-id="{{ flt.id|e('html_attr') }}"
+                                                    data-module-id="{{ module.id|e('html_attr') }}">
+                                                <i class="bi bi-pencil text-primary"></i>
+                                                <span>{{ 'edit'|trans('action')|default('Edit') }}</span>
+                                            </button>
+                                        </li>
+                                    {% endif %}
+                                    <li>
+                                        <button class="dropdown-item d-flex align-items-center gap-2
+                                                       py-1.5 btn-duplicate-filter"
+                                                type="button"
+                                                data-filter-id="{{ flt.id|e('html_attr') }}"
+                                                data-module-id="{{ module.id|e('html_attr') }}">
+                                            <i class="bi bi-copy text-secondary"></i>
+                                            <span>{{ 'duplicate'|trans('action')|default('Duplicate') }}</span>
+                                        </button>
+                                    </li>
+                                    {% if can_delete_flt %}
+                                        <li><hr class="dropdown-divider my-1"></li>
+                                        <li>
+                                            <button class="dropdown-item d-flex align-items-center gap-2
+                                                           py-1.5 btn-delete-filter text-danger"
+                                                    type="button"
+                                                    data-filter-id="{{ flt.id|e('html_attr') }}"
+                                                    data-module-id="{{ module.id|e('html_attr') }}">
+                                                <i class="bi bi-trash"></i>
+                                                <span>{{ 'delete'|trans('action')|default('Delete') }}</span>
+                                            </button>
+                                        </li>
+                                    {% endif %}
+                                </ul>
+                            {% endif %}
+                        </li>
+                    {% endfor %}
+                {% endif %}
+
+
+                {# Filter Tabs Settings Dropdown (Three Dots Icon) #}
+                <li class="nav-item dropdown engine-filter-tab-item position-relative">
+                    <button type="button"
+                            class="nav-link engine-filter-settings-btn"
+                            id="filter-settings-btn-{{ module.name|e('html_attr') }}"
+                            aria-expanded="false"
+                            title="{{ 'filter_settings'|trans('app')|default('Settings filters') }}"
+                            aria-label="{{ 'filter_settings'|trans('app')|default('Settings filters') }}">
+                        <i class="bi bi-three-dots-vertical engine-filter-tab-icon"></i>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow border-secondary-subtle
+                               engine-filter-dropdown-menu"
+                        aria-labelledby="filter-settings-btn-{{ module.name|e('html_attr') }}">
+                        <li>
+                            <button class="dropdown-item d-flex align-items-center gap-2 py-1.5
+                                           btn-add-filter-modal engine-add-filter-btn"
+                                    type="button"
+                                    data-module-id="{{ module.id|e('html_attr') }}"
+                                    data-module-name="{{ module.name|e('html_attr') }}">
+                                <i class="bi bi-plus-lg text-primary"></i>
+                                <span>{{ 'add_filter'|trans('action')|default('Add new filter') }}</span>
+                            </button>
+                        </li>
+                        <li><hr class="dropdown-divider my-1"></li>
+                        <li>
+                            <button class="dropdown-item d-flex align-items-center gap-2 py-1.5
+                                           btn-filter-tabs-mode-toggle"
+                                    type="button"
+                                    id="btn-filter-tabs-mode-toggle-{{ module.name|e('html_attr') }}"
+                                    data-module="{{ module.name|e('html_attr') }}">
+                                <i class="bi bi-layout-text-sidebar-reverse text-secondary"></i>
+                                <span class="filter-mode-toggle-text">
+                                    {{ current_tab_mode == 'icon_only' ? 'Show icons and labels' : 'Show icons only' }}
+                                </span>
+                            </button>
+                        </li>
+                    </ul>
+                </li>
+            </ul>
+
+            {# Left: Bootstrap Nav Tabs for Module GRID Custom Tabs #}
+            <ul class="nav nav-tabs border-bottom-0 engine-filter-nav-tabs m-0
+                       {{ current_tab_mode == 'icon_only' ? 'is-icon-only-mode' : '' }}
+                       {{ (module.hasGrid and (not module.hasList or module.defaultView == 'grid')) ? '' : 'd-none' }}"
+                id="unified-grid-tabs-{{ module.name|e('html_attr') }}">
+                {% if grid_tabs is defined and grid_tabs is not empty %}
+                    {% for gtab in grid_tabs %}
+                        {% set tab_url = gtab.url %}
+                        {% if base_path is defined and base_path
+                            and not (tab_url starts with base_path)
+                            and not (tab_url starts with 'http') %}
+                            {% set tab_url = base_path ~ (tab_url starts with '/' ? tab_url : ('/' ~ tab_url)) %}
+                        {% endif %}
+                        {% set tab_label = gtab.label|trans('app')|default(gtab.label) %}
+                        {% set is_custom_tab = gtab.isCustom is defined and gtab.isCustom and gtab.tabId %}
+                        <li class="nav-item dropdown engine-filter-tab-item position-relative">
+                            <a href="{{ tab_url|e('html_attr') }}"
+                               class="nav-link engine-filter-tab-link {% if gtab.isActive %}active{% endif %}"
+                               id="tab-grid-{{ gtab.moduleName|e('html_attr') }}"
+                               data-tab-module="{{ gtab.moduleName|e('html_attr') }}"
+                               data-tab-id="{{ gtab.tabId|default('')|e('html_attr') }}"
+                               data-tab-label="{{ tab_label|e('html_attr') }}"
+                               data-tab-icon="{{ gtab.iconClass|e('html_attr') }}"
+                               data-is-active="{{ gtab.isActive ? '1' : '0' }}"
+                               {% if current_tab_mode == 'icon_only' and not gtab.isActive %}
+                               data-bs-toggle="tooltip"
+                               data-bs-placement="top"
+                               title="{{ tab_label|e('html_attr') }}"
+                               {% endif %}>
+                                <i class="{{ gtab.iconClass|e('html_attr') }} engine-filter-tab-icon"></i>
+                                <span class="engine-filter-tab-label">{{ tab_label|e('html') }}</span>
+                            </a>
+                            {% if gtab.isActive and is_custom_tab %}
+                                <span class="engine-filter-tab-actions engine-filter-tab-actions--dots">
+                                    <button type="button"
+                                            class="engine-filter-action-btn engine-filter-action-btn--dots"
+                                            data-bs-toggle="dropdown"
+                                            aria-expanded="false"
+                                            title="{{ 'tab_options'|trans('app')|default('Tab options') }}"
+                                            aria-label="{{ 'tab_options'|trans('app')|default('Tab options') }}">
+                                        <i class="bi bi-three-dots-vertical"></i>
+                                    </button>
+                                    <ul class="dropdown-menu dropdown-menu-start shadow border-secondary-subtle">
+                                        <li>
+                                            <button type="button"
+                                                    class="dropdown-item d-flex align-items-center gap-2 py-1.5
+                                                           btn-rename-grid-tab"
+                                                    data-module="{{ module.name|e('html_attr') }}"
+                                                    data-tab-id="{{ gtab.tabId|e('html_attr') }}"
+                                                    data-tab-label="{{ gtab.label|e('html_attr') }}"
+                                                    data-tab-icon="{{ gtab.iconClass|e('html_attr') }}">
+                                                <i class="bi bi-pencil text-primary" aria-hidden="true"></i>
+                                                <span>{{ 'rename_tab'|trans('action')|default('Rename tab') }}</span>
+                                            </button>
+                                        </li>
+                                        <li><hr class="dropdown-divider my-1"></li>
+                                        <li>
+                                            <button type="button"
+                                                    class="dropdown-item d-flex align-items-center gap-2 py-1.5
+                                                           text-danger btn-delete-grid-tab"
+                                                    data-module="{{ module.name|e('html_attr') }}"
+                                                    data-tab-id="{{ gtab.tabId|e('html_attr') }}">
+                                                <i class="bi bi-trash" aria-hidden="true"></i>
+                                                <span>{{ 'delete_tab'|trans('action')|default('Delete tab') }}</span>
+                                            </button>
+                                        </li>
+                                    </ul>
+                                </span>
+                            {% endif %}
+                        </li>
+                    {% endfor %}
+                {% endif %}
+
+                {# GRID Tabs Mode Toggle Dropdown (Three Dots Icon) #}
+                <li class="nav-item dropdown engine-filter-tab-item position-relative">
+                    <button type="button"
+                            class="nav-link engine-filter-settings-btn"
+                            id="grid-tabs-settings-btn-{{ module.name|e('html_attr') }}"
+                            data-bs-toggle="dropdown"
+                            aria-expanded="false"
+                            title="{{ 'view_settings'|trans('app')|default('View settings') }}"
+                            aria-label="{{ 'view_settings'|trans('app')|default('View settings') }}">
+                        <i class="bi bi-three-dots-vertical engine-filter-tab-icon"></i>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow border-secondary-subtle
+                               engine-filter-dropdown-menu"
+                        aria-labelledby="grid-tabs-settings-btn-{{ module.name|e('html_attr') }}">
+                        <li>
+                            <button class="dropdown-item d-flex align-items-center gap-2 py-1.5
+                                           btn-open-widget-builder engine-add-widget-btn"
+                                    type="button"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#modal-add-widget"
+                                    data-module="{{ module.name|e('html_attr') }}">
+                                <i class="bi bi-plus-lg text-primary"></i>
+                                <span>{{ 'add_widget'|trans('action')|default('Add widget') }}</span>
+                            </button>
+                        </li>
+                        <li>
+                            <button class="dropdown-item d-flex align-items-center gap-2 py-1.5
+                                           btn-add-grid-tab"
+                                    type="button"
+                                    data-module="{{ module.name|e('html_attr') }}">
+                                <i class="bi bi-folder-plus text-primary"></i>
+                                <span>{{ 'add_grid_tab'|trans('action')|default('Add Grid Tab') }}</span>
+                            </button>
+                        </li>
+                        <li><hr class="dropdown-divider my-1"></li>
+                        <li>
+                            <button class="dropdown-item d-flex align-items-center gap-2 py-1.5
+                                           btn-filter-tabs-mode-toggle"
+                                    type="button"
+                                    id="btn-grid-tabs-mode-toggle-{{ module.name|e('html_attr') }}"
+                                    data-module="{{ module.name|e('html_attr') }}">
+                                <i class="bi bi-layout-text-sidebar-reverse text-secondary"></i>
+                                <span class="filter-mode-toggle-text">
+                                     {{ current_tab_mode == 'icon_only' ? 'Show icons and labels' : 'Show icons only' }}
+                                </span>
+                            </button>
+                        </li>
+                    </ul>
+                </li>
+            </ul>
+        </div>

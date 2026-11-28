@@ -1,0 +1,32 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/form/qrcode.twig
+  @description Enterprise QR Code field presentation control (UiType 1020 / qrcode).
+  @package Ammonly\Core\Engine\UiTypes
+#}
+{% set current_val = value|default(record[field.fieldKey]|default('')) %}
+
+<div class="hstack gap-3 p-2 border rounded bg-body-tertiary">
+    {% if current_val %}
+        <div class="flex-shrink-0 am-qr-pad p-1 rounded border shadow-xs engine-qrcode-preview">
+            <img src="{{ current_val|e('html_attr') }}"
+                 alt="QR Code"
+                 class="w-100 h-100 object-fit-contain d-block"
+                 loading="lazy">
+        </div>
+        <div class="flex-grow-1 overflow-hidden">
+            <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle mb-1">
+                <i class="bi bi-qr-code me-1" aria-hidden="true"></i>{{ 'QR Code'|trans('app')|default('QR Code') }}
+            </span>
+            <div class="small text-body-secondary text-truncate font-monospace">
+                {{ field.label|default(field.fieldKey)|trans('field') }}
+            </div>
+        </div>
+    {% else %}
+        <div class="text-secondary small fst-italic">
+            <i class="bi bi-qr-code-scan me-1" aria-hidden="true"></i>
+            {{ 'QR code will be generated on record save'|trans('app')|default('QR code generated on save') }}
+        </div>
+    {% endif %}
+</div>

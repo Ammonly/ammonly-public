@@ -1,0 +1,62 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/_compare_tray.twig
+  @description Sticky floating Compare Tray rendered whenever >= 1 product is selected for comparison.
+               Initialized from server-resolved `compare_ids` / `compare_tray_items` and synced live by JS.
+#}
+{% set shop_base = base_path|default('/shop') %}
+{% set cmp_ids = compare_ids|default([]) %}
+{% set cmp_items = compare_tray_items|default([]) %}
+{% set cmp_count = cmp_ids|length %}
+
+<aside id="shopCompareTray"
+       class="shop-compare-tray{{ cmp_count == 0 ? ' is-hidden' : '' }}"
+       aria-label="{{ 'compare_tray_aria'|trans('shop')|default('Product comparison bar')|e('html_attr') }}"
+       data-compare-tray="1"
+       data-shop-base="{{ shop_base|e('html_attr') }}"
+       data-compare-max="4"
+       data-compare-ids="{{ cmp_ids|join(',')|e('html_attr') }}"
+       data-compare-items="{{ cmp_items|json_encode(15)|e('html_attr') }}"
+       data-compare-cta-tpl="{{ 'compare_tray_cta'|trans('shop', {'count': '__COUNT__'})|e('html_attr') }}"
+       data-compare-remove-tpl="{{ 'compare_remove_item'|trans('shop', {'name': '__NAME__'})|e('html_attr') }}"
+       {% if cmp_count == 0 %}hidden{% endif %}>
+    <div class="shop-compare-tray__inner">
+        {% set cmp_ph = '/assets/images/shop/placeholder-product.webp' %}
+        <div class="shop-compare-tray__items" data-compare-tray-list="1">
+            {% for item in cmp_items %}
+                {% set item_img = item.image|safe_storefront_url(cmp_ph) %}
+                <div class="shop-compare-tray__chip" data-compare-tray-item="{{ item.id|e('html_attr') }}">
+                    <img src="{{ item_img|e('html_attr') }}"
+                         alt="{{ item.name|e('html_attr') }}"
+                         width="36" height="36" class="shop-compare-tray__thumb" loading="lazy">
+                    <span class="shop-compare-tray__name">{{ item.name|e('html') }}</span>
+                    <button type="button" class="shop-compare-tray__remove"
+                            data-compare-tray-remove="{{ item.id|e('html_attr') }}"
+                            aria-label="{{ 'compare_remove_item'|trans('shop', {'name': item.name})|e('html_attr') }}"
+                            title="{{ 'remove'|trans('shop')|default('Remove')|e('html_attr') }}">
+                        &times;
+                    </button>
+                </div>
+            {% endfor %}
+        </div>
+        {% set cmp_href = shop_base ~ '/compare' ~ (cmp_ids is not empty ? ('?ids=' ~ (cmp_ids|join(','))) : '') %}
+        <div class="shop-compare-tray__actions">
+            <a href="{{ cmp_href|e('html_attr') }}"
+               class="shop-btn shop-btn--primary shop-btn--sm"
+               data-compare-tray-link="1">
+                <i class="bi bi-arrow-left-right" aria-hidden="true"></i>
+                <span data-compare-tray-cta="1">
+                    {{- 'compare_tray_cta'|trans('shop', {'count': cmp_count}) -}}
+                </span>
+            </a>
+            <form action="{{ shop_base|e('html_attr') }}/compare/toggle" method="post" class="m-0"
+                  data-shop-compare-clear="1">
+                {{ csrf_field() }}
+                <input type="hidden" name="clear" value="1">
+                <button type="submit" class="shop-btn shop-btn--ghost shop-btn--sm">
+                    {{ 'clear_filters'|trans('shop')|default('Clear') }}
+                </button>
+            </form>
+        </div>
+    </div>
+</aside>

@@ -1,0 +1,61 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/plugins/feature_pillars.twig
+  @description Storefront Feature & Trust Pillars block (`card`|`default`|`compact`|`usp_bar`).
+  @var string variant Display variant (`card`|`default`|`compact`|`usp_bar`).
+  @var string col_class Responsive column class for grid layout.
+  @var list<array<string, string>> pillars Normalized pillar items (`title`, `description`, `badge`, `icon`).
+  @var string title Optional section heading.
+#}
+{% import 'shop/macros/ui.twig' as ui %}
+{% set var_cls = variant|default('card') %}
+
+<section class="shop-pillars shop-pillars--{{ var_cls|e('html_attr') }}">
+    {% if title|default('') != '' %}
+        {{ ui.section_head({'title': title, 'level': 3}) }}
+    {% endif %}
+
+    {% if var_cls == 'usp_bar' %}
+        {% set usp_aria = 'usp_bar_aria'|trans('shop')|default('Store benefits') %}
+        <ul class="shop-usp-strip" aria-label="{{ usp_aria|e('html_attr') }}">
+            {% for p in pillars %}
+                <li class="shop-usp-strip__item">
+                    <span class="shop-pillar__icon" aria-hidden="true">
+                        <i class="{{ p.icon|e('html_attr') }}"></i>
+                    </span>
+                    <div class="shop-usp-strip__copy">
+                        <strong class="shop-pillar__title">{{ p.title }}</strong>
+                        {% if p.description != '' %}
+                            <span class="shop-pillar__desc">{{ p.description }}</span>
+                        {% endif %}
+                    </div>
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <div class="row g-3 shop-pillars__grid">
+            {% for p in pillars %}
+                <div class="{{ col_class|default('col-12 col-sm-6 col-lg-3')|e('html_attr') }}">
+                    <article class="shop-card shop-pillar-card">
+                        <div class="shop-pillar__icon" aria-hidden="true">
+                            <i class="{{ p.icon|e('html_attr') }}"></i>
+                        </div>
+                        <div class="shop-pillar__body">
+                            {% if p.badge != '' %}
+                                <div class="shop-pillar__badge-wrap">
+                                    {{ ui.badge('neutral', p.badge) }}
+                                </div>
+                            {% endif %}
+                            {% if p.title != '' %}
+                                <h4 class="shop-pillar__title">{{ p.title }}</h4>
+                            {% endif %}
+                            {% if p.description != '' %}
+                                <p class="shop-pillar__desc">{{ p.description }}</p>
+                            {% endif %}
+                        </div>
+                    </article>
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+</section>

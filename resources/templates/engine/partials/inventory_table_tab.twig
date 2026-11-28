@@ -1,0 +1,33 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/inventory_table_tab.twig
+  @description Extension tab partial embedding interactive dynamic line items table.
+  @var ModuleMetadata module             The active module metadata.
+  @var array|null     record             Current record data.
+  @var int|null       record_id          Record primary key ID.
+  @var string         module_name        Active module name (e.g. quotes, orders).
+#}
+{% set target_record_id = record_id|default(record.id|default('0')) %}
+{% set active_module = module_name|default(module.name|default('')) %}
+{% set is_active_tab = is_first_tab|default(false) %}
+{% set tab_btn_id = tab_id|default('inventory_items') %}
+{% set tab_trigger = is_active_tab ? 'load' : ('shown.bs.tab from:#tab-btn-' ~ tab_btn_id ~ ' once') %}
+
+<div class="card shadow-sm border-secondary-subtle h-100 d-flex flex-column inventory-table-tab-card"
+     id="inventory-items-card-{{ target_record_id|e('html_attr') }}"
+     data-module="{{ active_module|e('html_attr') }}"
+     data-record-id="{{ target_record_id|e('html_attr') }}">
+
+    <div class="h-100 d-flex flex-column"
+         id="inventory-items-container-{{ target_record_id|e('html_attr') }}"
+         hx-get="{{ base_path|default('') }}/htmx/inventory/{{ active_module }}/{{ target_record_id }}/items"
+         hx-trigger="{{ tab_trigger|e('html_attr') }}"
+         hx-swap="innerHTML">
+
+        <div class="d-flex flex-column justify-content-center align-items-center h-100 py-5 text-secondary">
+            <output class="spinner-border spinner-border-sm text-primary mb-2"></output>
+            <span class="small">{{ 'Loading line items...'|trans('inventory') }}</span>
+        </div>
+    </div>
+</div>

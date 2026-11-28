@@ -1,0 +1,393 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\Engine\Application\Service;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Engine\Application\Navigation\RecordNavigationServiceInterface;
+use App\Core\Engine\Application\Persistence\UniversalPersistenceManager;
+use App\Core\Engine\Application\Query\UniversalQueryBuilder;
+use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Transformer\UiTypeTransformerPipeline;
+use App\Core\Engine\Application\Validator\UniversalValidationEngine;
+use App\Core\Engine\Domain\DataSource\DynamicDataProviderRegistry;
+use App\Core\Engine\Domain\Event\RecordCreatedEvent;
+use App\Core\Engine\Domain\Event\RecordDeletedEvent;
+use App\Core\Engine\Domain\Event\RecordUpdatedEvent;
+use App\Core\Engine\Domain\Model\FieldMetadata;
+use App\Core\Engine\Domain\Model\ModuleMetadata;
+use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Model\RecordNavigationResult;
+use App\Core\Engine\Domain\Repository\AuditRepositoryInterface;
+use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
+use App\Core\Engine\Domain\Service\WorkflowEngineInterface;
+use App\Core\Grid\GridRequest;
+use App\Core\Grid\GridResult;
+use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
+use App\Modules\Profiles\Application\Service\ProfilePermissionService;
+use App\Modules\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
+use App\Shared\Utils\JsonArrayHelper;
+use Psr\EventDispatcher\EventDispatcherInterface;
+use UnexpectedValueException;
+
+/** Central application service orchestrating all data operations for any module. */
+final readonly class UniversalCrudService implements UniversalCrudServiceInterface, ResettableCacheInterface
+{
+    private EventDispatcherInterface $eventDispatcher;
+    private ?RecordNavigationServiceInterface $navigationService;
+    private ?AuditRepositoryInterface $auditRepository;
+    private ?DynamicDataProviderRegistry $dataProviderRegistry;
+    private ?WorkflowEngineInterface $workflowEngine;
+    private ?ProfilePermissionRepositoryInterface $profileRepo;
+    private UniversalCrudSubcomponents $components;
+
+    public function __construct(
+        private MetadataRepositoryInterface $metadata, private PermissionGuard $guard,
+        private UniversalQueryBuilder $queryBuilder, private UniversalPersistenceManager $persistence,
+        private UiTypeTransformerPipeline $transformers, private UniversalValidationEngine $validator,
+        EventDispatcherInterface|UniversalCrudCollaborators $collaborators
+    ) {
+        $collabs = $collaborators instanceof UniversalCrudCollaborators
+            ? $collaborators : new UniversalCrudCollaborators($collaborators);
+        $this->eventDispatcher = $collabs->eventDispatcher;
+        $this->navigationService = $collabs->navigationService;
+        $this->auditRepository = $collabs->auditRepository;
+        $this->dataProviderRegistry = $collabs->dataProviderRegistry;
+        $this->workflowEngine = $collabs->workflowEngine;
+        $this->profileRepo = $collabs->profileRepo;
+        $this->components = $collabs->components ?? UniversalCrudSubcomponents::createDefault(
+            $this->metadata, $this->guard, $this->persistence, $this->transformers, $this->eventDispatcher, $collabs
+        );
+    }
+    public static function resetMemoryState(): void { ProfilePermissionService::clearCompiledMatrixCache(); }
+    public function getMetadataRepository(): MetadataRepositoryInterface {
+        if (!array_key_exists('metadata', get_object_vars($this))) {
+            throw new UnexpectedValueException('Metadata repository is not initialized.');
+        }
+        return $this->metadata;
+    }
+    public function getSystemLevelResolver(): SystemLevelResolverInterface {
+        return array_key_exists('components', get_object_vars($this))
+            ? $this->components->systemLevelResolver : new SystemLevelResolver();
+    }
+    public function getGuard(): PermissionGuard {
+        if (!array_key_exists('guard', get_object_vars($this))) {
+            throw new UnexpectedValueException('Permission guard is not initialized.');
+        }
+        return $this->guard;
+    }
+    public function getPermissionGuard(): PermissionGuard { return $this->getGuard(); }
+    public function getProfileRepository(): ?ProfilePermissionRepositoryInterface { return $this->profileRepo; }
+    public function getDataProviderRegistry(): ?DynamicDataProviderRegistry { return $this->dataProviderRegistry; }
+    public function getTransformers(): UiTypeTransformerPipeline { return $this->transformers; }
+    public function getValidator(): UniversalValidationEngine { return $this->validator; }
+    public function getPersistenceManager(): UniversalPersistenceManager {
+        if (!array_key_exists('persistence', get_object_vars($this))) {
+            throw new UnexpectedValueException('Persistence manager is not initialized.');
+        }
+        return $this->persistence;
+    }
+    public function list(
+        string $moduleName, GridRequest $request, PermissionContext $context, ?int $filterId = null
+    ): GridResult {
+        CrossTierBoundaryGuard::assertModuleTierBoundary($moduleName, $context);
+        $safeLevel = CrossTierBoundaryGuard::assertAndResolveLevel($request->level, $context);
+        $module = $this->metadata->findModule(
+            SystemLevelResolver::resolveModuleLookupName($moduleName, $safeLevel, $this->metadata)
+        );
+        $this->guard->assertReadAccess($module, $context);
+        if ($module->type === 'dynamic' || $module->tableName === '') {
+            return $this->components->dynamicListFetcher->fetchDynamicList($module, $request, $context, $filterId);
+        }
+        $allFields = $this->metadata->findFields($module->id);
+        $fields = $this->components->securityPolicy->filterVisibleFieldsByProfile($moduleName, $allFields, $context);
+        $baseFilter = $this->metadata->findFilter($module->id, $filterId, $context->actorUserId);
+        $filter = !empty($request->filters['_export_columns'])
+            ? $baseFilter->withVisibleFields(explode(',', (string) $request->filters['_export_columns'])) : $baseFilter;
+        $hasOwner = array_filter($allFields, static fn(FieldMetadata $f): bool => $f->fieldKey === 'owner') !== [];
+        $applyOwner = $hasOwner && $this->guard->shouldApplyOwnerScope($module, $context);
+        if ($module->isPanelManaged() || $this->components->systemLevelResolver->isLevelScopedModule($moduleName)) {
+            $resolvedTable = $this->components->systemLevelResolver->resolveTableName($module, $safeLevel ?? '');
+            $module = $module->withTableName($resolvedTable);
+            $allFields = $this->components->systemLevelResolver->adaptFieldsForLevel($allFields, $safeLevel ?? '');
+            $fields = $this->components->systemLevelResolver->adaptFieldsForLevel($fields, $safeLevel ?? '');
+            if ($module->isModuleCatalog() && $resolvedTable === 'p_core_module_records'
+                && !isset($request->filters['tier'])
+            ) {
+                $request = $request->withFilter('tier', 'panel');
+            }
+        }
+        $result = $this->queryBuilder->buildAndExecute(
+            $module, $fields, $filter, $request, $context, $applyOwner, $allFields
+        );
+        return $this->components->enricher->transformRecords($result, $fields, $this->persistence->getPdo(), $context);
+    }
+    public function read(string $moduleName, int $id, PermissionContext $context, ?string $level = null): array {
+        return $this->components->recordReader->read($moduleName, $id, $context, $level);
+    }
+    public function getNavigation(
+        string $moduleName, int $id, GridRequest $request, PermissionContext $context, ?int $filterId = null
+    ): RecordNavigationResult {
+        return $this->navigationService?->resolveNavigation($moduleName, $id, $request, $context, $filterId)
+            ?? new RecordNavigationResult(null, null, 1, 0, 1, 1);
+    }
+    public function schema(string $moduleName, PermissionContext $context): array {
+        CrossTierBoundaryGuard::assertModuleTierBoundary($moduleName, $context);
+        return $this->components->schemaBuilder->buildSchema($moduleName, $context);
+    }
+    public function create(string $moduleName, array $input, PermissionContext $context): int
+    {
+        [$module, $fields] = $this->resolveScopedModuleAndFields($moduleName, $input, $context);
+        $this->guard->assertWriteAccess($module, $context, null, [], 'user', 'create');
+        $this->guard->assertIdentityPrivilegeCeiling($module, $context, $input);
+        $safeInput = $this->components->securityPolicy->sanitizeSideEffectInput($moduleName, $module, $input, $context);
+        $transformed = $this->components->inputTransformer->transformInput($fields, $input);
+        $this->components->polymorphicService->synchronizePolymorphicColumns($moduleName, $transformed);
+        $policy = $this->components->securityPolicy;
+        $policy->enforceHelpdeskWriteCompanyScope($moduleName, $fields, $transformed, $context, true);
+        $data = $policy->sanitizeWriteFields($moduleName, $transformed, $context);
+        $policy->enforceHelpdeskWriteCompanyScope($moduleName, $fields, $data, $context, true);
+        $data = $this->components->lifecycleEnricher->prepareCreatePayload(
+            $moduleName, $module, $fields, $data, $safeInput, $context
+        );
+        $this->validator->validate($fields, $data, $module->tableName, null, [], $context);
+        $newId = $this->persistence->insert($module, $data, $context);
+        $this->components->lifecycleEnricher->handlePostCreateSideEffects($module, $newId, $data, $safeInput, $context);
+        $this->components->polymorphicService->persistPolymorphicRelations(
+            $this->persistence->getPdo(), $module->id, $newId, $data, $this->metadata
+        );
+        $this->runPostPersistHooks($module, $newId, $data, null, $context->actorUserId);
+        $this->navigationService?->invalidateModule($moduleName, $module->tableName);
+        $this->eventDispatcher->dispatch(new RecordCreatedEvent($moduleName, $newId, $data, $context));
+        return $newId;
+    }
+    public function update(string $moduleName, int $id, array $input, PermissionContext $context): void
+    {
+        [$module, $fields] = $this->resolveScopedModuleAndFields($moduleName, $input, $context);
+        $snapshot = $this->persistence->fetchSnapshot($module, $id, $fields);
+        $this->components->securityPolicy->assertNotSystemRecord($moduleName, $snapshot, 'modified');
+        $this->assertRecordWritePermission($module, $snapshot, $context, 'update');
+        $this->guard->assertIdentityPrivilegeCeiling($module, $context, $input, $snapshot);
+        $safeInput = $this->components->securityPolicy->sanitizeSideEffectInput($moduleName, $module, $input, $context);
+        $transformed = $this->components->inputTransformer->transformInput($fields, $input);
+        $this->components->polymorphicService->synchronizePolymorphicColumns($moduleName, $transformed, $snapshot);
+        $this->components->securityPolicy->enforceHelpdeskWriteCompanyScope(
+            $moduleName, $fields, $transformed, $context, false
+        );
+        $data = $this->components->securityPolicy->sanitizeWriteFields($moduleName, $transformed, $context);
+        $this->components->lifecycleEnricher->enrichUpdatePayload($module, $data, $safeInput, $snapshot, $context);
+        $data = $this->workflowEngine?->executeBeforeHook($moduleName, 'before_update', $data, $snapshot, $context)
+            ?? $data;
+        $this->validator->validate($fields, $data, $module->tableName, $id, $snapshot, $context);
+        $diff = $this->persistence->update($module, $id, $data, $fields);
+        $this->handlePostUpdateSideEffects($module, $id, $data, $safeInput, $context);
+        $this->components->polymorphicService->persistPolymorphicRelations(
+            $this->persistence->getPdo(), $module->id, $id, $data, $this->metadata
+        );
+        $this->runPostPersistHooks($module, $id, $data, $snapshot, $context->actorUserId);
+        if ($diff !== []) {
+            $this->navigationService?->invalidateModule($moduleName, $module->tableName);
+            $this->eventDispatcher->dispatch(new RecordUpdatedEvent($moduleName, $id, $diff, $context));
+        }
+    }
+    public function delete(string $moduleName, int $id, PermissionContext $context, ?string $level = null): void
+    {
+        [$module, $fields] = $this->resolveScopedModuleAndFields($moduleName, $level ?? '', $context);
+        $snapshot = $this->persistence->fetchSnapshot($module, $id, $fields);
+        $this->components->securityPolicy->assertNotSystemRecord($moduleName, $snapshot, 'deleted');
+        $this->assertRecordWritePermission($module, $snapshot, $context, 'delete');
+        $tblPrefix = preg_match('/^([phcs]_)/', $module->tableName, $m) ? $m[1] : null;
+        if ($module->isStructureModule()) {
+            $this->components->structureService->assertStructureCanBeDeleted($id, $tblPrefix);
+        } elseif ($module->isIdentityModule()) {
+            $this->components->structureService->assertUserCanBeDeleted($id, $tblPrefix);
+        }
+        $this->workflowEngine?->executeBeforeHook($moduleName, 'before_delete', $snapshot, $snapshot, $context);
+        $this->persistence->delete($module, $id, $fields);
+        $this->components->polymorphicService->removePolymorphicRelations(
+            $this->persistence->getPdo(), $module->id, $id
+        );
+        if ($module->isFieldDefinitionModule() && (string) ($snapshot['field_key'] ?? '') !== ''
+            && (int) ($snapshot['module_id'] ?? 0) > 0
+        ) {
+            $this->components->fieldCleanupService->cleanupFieldReferences(
+                (string) $snapshot['field_key'], (int) $snapshot['module_id']
+            );
+        } elseif ($module->hasNestedSet) {
+            $this->rebuildNestedSetForModule($module, [], $snapshot);
+        }
+        $this->invalidateProfileCacheIfNeeded($moduleName, $id, $module);
+        $this->components->postPersistDispatcher->dispatchDelete($module, $id, $snapshot, $context);
+        $this->navigationService?->invalidateModule($moduleName, $module->tableName);
+        $this->eventDispatcher->dispatch(new RecordDeletedEvent($moduleName, $id, $snapshot, $context));
+    }
+    public function updateRecordStatus(
+        string $moduleName, int $id, int $status, PermissionContext $context, ?string $level = null
+    ): void {
+        $this->components->statusManager->updateRecordStatus($moduleName, $id, $status, $context, $level);
+        $this->invalidateProfileCacheIfNeeded($moduleName, $id);
+        $this->navigationService?->invalidateModule($moduleName);
+    }
+    public function invalidateNavigation(string $moduleName, string $tableName = ''): void {
+        $this->navigationService?->invalidateModule($moduleName, $tableName);
+    }
+    public function updateSpecialAccess(string $moduleName, int $id, int $status, PermissionContext $context): void {
+        $this->updateRecordStatus($moduleName, $id, $status, $context);
+    }
+    public function getTimeline(string $moduleName, int $id, PermissionContext $context, ?string $level = null): array {
+        $safeLevel = CrossTierBoundaryGuard::assertAndResolveLevel($level, $context);
+        $this->components->recordReader->assertRecordAccess($moduleName, $id, $context, 'read', $safeLevel);
+        $auditModule = ($safeLevel !== null && $safeLevel !== '') ? "{$safeLevel}.{$moduleName}" : $moduleName;
+        return $this->auditRepository === null ? [] : $this->auditRepository->getTimeline($auditModule, $id);
+    }
+    /** @return array{events: list<array<string, mixed>>, total_count: int} */
+    public function getTimelinePage(
+        string $moduleName, int $id, PermissionContext $context, int $page = 1, int $limit = 0, ?string $level = null
+    ): array {
+        $safeLevel = CrossTierBoundaryGuard::assertAndResolveLevel($level, $context);
+        $this->components->recordReader->assertRecordAccess($moduleName, $id, $context, 'read', $safeLevel);
+        if ($this->auditRepository === null) { return ['events' => [], 'total_count' => 0]; }
+        $effLimit = $limit > 0
+            ? $limit : RuntimeSettingResolver::getInt('timeline_page_limit', $this->persistence->getPdo());
+        $auditModule = ($safeLevel !== null && $safeLevel !== '') ? "{$safeLevel}.{$moduleName}" : $moduleName;
+        if (method_exists($this->auditRepository, 'getTimelinePage')) {
+            /** @var array{events: list<array<string, mixed>>, total_count: int} */
+            return $this->auditRepository->getTimelinePage($auditModule, $id, $page, $effLimit);
+        }
+        $all = $this->auditRepository->getTimeline($auditModule, $id);
+        $events = array_slice($all, max(0, ($page - 1) * $effLimit), $effLimit);
+        return ['events' => $events, 'total_count' => count($all)];
+    }
+    public function canAccessRecord(
+        string $moduleName, int $id, PermissionContext $context, string $operation = 'read'
+    ): bool { return $this->components->recordReader->canAccessRecord($moduleName, $id, $context, $operation); }
+    public function listCalendarEvents(
+        string $moduleName, string $start, string $end, PermissionContext $context,
+        ?int $filterId = null, ?string $userId = null,
+        ?\App\Core\Engine\Application\Dto\CalendarEventsFilterDto $advancedFilter = null
+    ): array {
+        return $this->components->calendarService->listCalendarEvents(
+            $moduleName, $start, $end, $context, $filterId, $userId, $advancedFilter
+        );
+    }
+    public function listCalendarUsers(
+        string $moduleName, PermissionContext $context, ?int $filterId = null,
+        ?\App\Core\Engine\Application\Dto\CalendarUsersQueryDto $query = null
+    ): array {
+        return $this->components->calendarService->listCalendarUsers($moduleName, $context, $filterId, $query);
+    }
+    public function listRelatedCalendarEvents(string $moduleName, int $id, ?PermissionContext $context = null): array {
+        return $this->components->calendarService->listRelatedCalendarEvents($moduleName, $id, $context);
+    }
+    public function listRelatedWorkTimeRecords(string $moduleName, int $id, ?PermissionContext $context = null): array {
+        return $this->components->calendarService->listRelatedWorkTimeRecords($moduleName, $id, $context);
+    }
+    /** @param array<string, mixed>|string $in @return array{0: ModuleMetadata, 1: array<int, FieldMetadata>} */
+    private function resolveScopedModuleAndFields(
+        string $moduleName, array|string $in, PermissionContext $context
+    ): array {
+        CrossTierBoundaryGuard::assertModuleTierBoundary($moduleName, $context);
+        $raw = $in;
+        if (is_array($in)) {
+            $isCatalog = ModuleMetadata::matchesBootstrapCapability($moduleName, 'module_catalog');
+            $fallbackTier = $isCatalog ? '' : ($in['tier'] ?? '');
+            $raw = $in['_level'] ?? $in['level'] ?? $fallbackTier;
+        }
+        $levelStr = CrossTierBoundaryGuard::assertAndResolveLevel(is_string($raw) ? $raw : null, $context) ?? '';
+        $module = $this->metadata->findModule(
+            SystemLevelResolver::resolveModuleLookupName($moduleName, $levelStr, $this->metadata)
+        );
+        $fields = $this->metadata->findFields($module->id);
+        if ($module->isPanelManaged() || $this->components->systemLevelResolver->isLevelScopedModule($moduleName)) {
+            $tbl = $this->components->systemLevelResolver->resolveTableName($module, $levelStr);
+            $module = $module->withTableName($tbl);
+            $fields = $this->components->systemLevelResolver->adaptFieldsForLevel($fields, $levelStr);
+        }
+        return [$module, $fields];
+    }
+
+    /** @param array<string, mixed> $snapshot */
+    private function assertRecordWritePermission(
+        ModuleMetadata $module, array $snapshot, PermissionContext $context, string $action
+    ): void {
+        $this->guard->assertTargetRecordNotSuperuser($module, $context, $snapshot);
+        $this->components->securityPolicy->assertHelpdeskCompanyIsolation($module, $snapshot, $context);
+        $ownerId   = (int) ($snapshot['owner'] ?? 0);
+        $ownerType = (string) ($snapshot['owner_type'] ?? 'user');
+        $coOwners  = JsonArrayHelper::toIntList($snapshot['co_owners'] ?? null);
+        $recStatus = $this->components->securityPolicy->resolveRecordStatus($snapshot);
+        $this->guard->assertWriteAccess($module, $context, $ownerId, $coOwners, $ownerType, $action, $recStatus);
+    }
+    /** @param array<string, mixed> $data @param array<string, mixed> $safeInput */
+    private function handlePostUpdateSideEffects(
+        ModuleMetadata $module, int $id, array $data, array $safeInput, PermissionContext $context
+    ): void {
+        $this->syncIdentityStructuresOnUpdate($module, $id, $data, $safeInput, $context);
+        $this->persistProfileMatrixOnUpdate($module, $id, $safeInput, $context);
+        if (isset($safeInput['items']) && is_array($safeInput['items'])
+            && $this->guard->canField($context, $module->name, 'items', 'write')
+        ) {
+            $this->components->lifecycleEnricher->saveInventoryItemsIfApplicable(
+                $module, $id, $safeInput['items'], $context->actorUserId
+            );
+        }
+        if ($module->isContactModule() && array_key_exists('organizations', $data)) {
+            $this->components->lifecycleEnricher->syncContactOrganizationRelations($id, $data['organizations']);
+        }
+    }
+    /** @param array<string, mixed> $data @param array<string, mixed> $safeInput */
+    private function syncIdentityStructuresOnUpdate(
+        ModuleMetadata $module, int $id, array $data, array $safeInput, PermissionContext $context
+    ): void {
+        if (!$module->isIdentityModule() || (!isset($safeInput['structures']) && !isset($data['structures']))
+            || !$this->guard->canField($context, $module->name, 'structures', 'write')
+        ) { return; }
+        $tblPrefix = preg_match('/^([ptcshau]_)/', $module->tableName, $m) ? $m[1] : null;
+        $this->components->structureService->syncUserStructures(
+            $id, $safeInput['structures'] ?? $data['structures'], $tblPrefix
+        );
+    }
+    /** @param array<string, mixed> $safeInput */
+    private function persistProfileMatrixOnUpdate(
+        ModuleMetadata $module, int $id, array $safeInput, PermissionContext $context
+    ): void {
+        if (!$module->isProfileModule()) { return; }
+        $mods = $this->components->lifecycleEnricher->resolveMatrixPayload($safeInput, 'matrix_modules');
+        $flds = $this->components->lifecycleEnricher->resolveMatrixPayload($safeInput, 'matrix_fields');
+        if (is_array($mods) && is_array($flds) && $this->profileRepo !== null
+            && $this->guard->canAction($context, 'manage_permissions', 'profiles')
+        ) { $this->profileRepo->saveMatrix($id, $mods, $flds); }
+        $this->invalidateProfileCacheIfNeeded($module->name, $id, $module);
+    }
+    private function invalidateProfileCacheIfNeeded(string $moduleName, int $id, ?ModuleMetadata $module = null): void {
+        $isProfile = ($module?->isProfileModule() ?? false)
+            || ModuleMetadata::matchesBootstrapCapability($moduleName, 'profile_matrix');
+        if ($isProfile) {
+            $this->profileRepo?->invalidateCache($id);
+            ProfilePermissionService::clearCompiledMatrixCache();
+        }
+    }
+    /** @param array<string, mixed> $data @param array<string, mixed>|null $snapshot */
+    private function runPostPersistHooks(
+        ModuleMetadata $module, int $id, array $data, ?array $snapshot = null, ?int $actorUserId = null
+    ): void {
+        $this->components->postPersistDispatcher->dispatch($module, $id, $data, $snapshot, $actorUserId);
+        if ($module->hasNestedSet) { $this->rebuildNestedSetForModule($module, $data, $snapshot); }
+    }
+    /** @param array<string, mixed> $data @param array<string, mixed>|null $snapshot */
+    private function rebuildNestedSetForModule(ModuleMetadata $module, array $data, ?array $snapshot = null): void {
+        $tree = new NestedSetTreeService($this->persistence->getPdo());
+        if (!$module->isMenuModule()) { $tree->rebuildTree($module->tableName, [], 'slug'); return; }
+        $tiers = array_values(array_unique(array_filter([
+            (int) ($snapshot['target_tier_id'] ?? 0), (int) ($data['target_tier_id'] ?? 0),
+        ], static fn(int $tid): bool => $tid > 0)));
+        if ($tiers === []) { $tree->rebuildMenuTree($module->tableName); return; }
+        array_walk($tiers, static fn(int $tid) => $tree->rebuildMenuTree($module->tableName, $tid));
+    }
+}

@@ -1,0 +1,147 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/record_360/_timeline_360.twig
+  @description Zone 3 of 360° Record Workspace: Unified chronological activity stream merging
+               direct record events with BOLA-filtered child relation roll-up badges and quick note composer.
+#}
+{% set tl = ws.timeline|default({'entries': [], 'counts': {'all': 0}}) %}
+{% set counts = tl.counts|default({'all': 0}) %}
+{% set entries = tl.entries|default([]) %}
+
+<article class="card shadow-sm border-secondary-subtle engine-r360-timeline-card"
+         data-r360-timeline="1"
+         data-module="{{ module.name|e('html_attr') }}"
+         data-record-id="{{ record_id|e('html_attr') }}">
+    <div class="card-header py-2.5 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <span class="avatar avatar-xs bg-azure-lt text-azure rounded" aria-hidden="true">
+                <i class="bi bi-clock-history"></i>
+            </span>
+            <h2 class="h4 m-0 fw-semibold text-body">
+                {{ 'r360_timeline_title'|trans('app')|default('Unified 360° Timeline') }}
+            </h2>
+            <span class="badge bg-secondary-subtle text-secondary-emphasis rounded-pill font-monospace"
+                  data-r360-role="timeline-count">
+                {{ counts.all|default(entries|length) }}
+            </span>
+        </div>
+
+        {# Source Filter Pills #}
+        <div class="engine-r360-tab-pills" role="group"
+             aria-label="{{ 'r360_timeline_title'|trans('app')|default('Unified 360° Timeline') }}">
+            <button type="button"
+                    class="engine-r360-tab-btn active"
+                    data-r360-timeline-filter="all"
+                    aria-pressed="true">
+                <span>{{ 'r360_filter_all'|trans('app')|default('All') }}</span>
+            </button>
+            <button type="button"
+                    class="engine-r360-tab-btn"
+                    data-r360-timeline-filter="comment"
+                    aria-pressed="false">
+                <i class="bi bi-chat-left-text" aria-hidden="true"></i>
+                <span>{{ 'r360_filter_notes'|trans('app')|default('Notes') }}</span>
+            </button>
+            <button type="button"
+                    class="engine-r360-tab-btn"
+                    data-r360-timeline-filter="calendar"
+                    aria-pressed="false">
+                <i class="bi bi-calendar3" aria-hidden="true"></i>
+                <span>{{ 'r360_filter_calendar'|trans('app')|default('Activities') }}</span>
+            </button>
+            <button type="button"
+                    class="engine-r360-tab-btn"
+                    data-r360-timeline-filter="email"
+                    aria-pressed="false">
+                <i class="bi bi-envelope" aria-hidden="true"></i>
+                <span>{{ 'r360_filter_emails'|trans('app')|default('Emails') }}</span>
+            </button>
+            <button type="button"
+                    class="engine-r360-tab-btn"
+                    data-r360-timeline-filter="audit"
+                    aria-pressed="false">
+                <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                <span>{{ 'r360_filter_audit'|trans('app')|default('Changes') }}</span>
+            </button>
+        </div>
+    </div>
+
+    <div class="card-body p-3">
+        {# Quick Note Composer #}
+        {% if ws.can_post_comment|default(false) %}
+            <div class="d-flex align-items-center gap-2 mb-3 pb-3 border-bottom">
+                <input type="text"
+                       class="form-control form-control-sm"
+                       data-r360-role="quick-note-input"
+                       maxlength="2000"
+                       placeholder="{{ 'r360_quick_note_placeholder'|trans('app')
+                           |default('Add a quick note (press Enter to save)...')|e('html_attr') }}"
+                       aria-label="{{ 'r360_quick_note_placeholder'|trans('app')
+                           |default('Add a quick note (press Enter to save)...')|e('html_attr') }}">
+                <button type="button"
+                        class="btn btn-sm btn-primary flex-shrink-0 d-inline-flex align-items-center gap-1"
+                        data-r360-role="quick-note-submit">
+                    <i class="bi bi-send" aria-hidden="true"></i>
+                    <span>{{ 'r360_save_note'|trans('app')|default('Add Note') }}</span>
+                </button>
+            </div>
+        {% endif %}
+
+        {# Chronological Stream #}
+        <div class="engine-r360-timeline-feed" data-r360-role="timeline-feed">
+            {% if entries|length == 0 %}
+                <div class="text-secondary small text-center py-4" data-r360-role="timeline-empty">
+                    <i class="bi bi-chat-square-dots fs-2 d-block mb-1 opacity-50" aria-hidden="true"></i>
+                    {{ 'r360_no_timeline_entries'|trans('app')
+                        |default('No activity recorded yet for this record or its relations.') }}
+                </div>
+            {% else %}
+                {% for item in entries %}
+                    {% set b_color = item.badge_color|default('secondary')|e('html_attr') %}
+                    {% set i_cls = item.icon|default('bi-dot')|e('html_attr') %}
+                    <div class="engine-r360-timeline-item d-flex align-items-start gap-2.5"
+                         data-r360-timeline-type="{{ item.type|default('note')|e('html_attr') }}">
+                        <span class="avatar avatar-xs bg-{{ b_color }}-lt text-{{ b_color }}
+                                     rounded-circle flex-shrink-0 mt-0.5"
+                              aria-hidden="true">
+                            <i class="bi {{ i_cls }}"></i>
+                        </span>
+                        <div class="flex-grow-1 min-w-0">
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-1 small">
+                                <div class="d-flex flex-wrap align-items-center gap-1.5 min-w-0">
+                                    <span class="fw-semibold text-body">
+                                        {{ item.title|default('Activity')|e('html') }}
+                                    </span>
+                                    <span class="text-secondary">
+                                        · {{ item.author_name|default('System')|e('html') }}
+                                    </span>
+                                    {% if item.is_rollup|default(false) %}
+                                        {% set raw_orig = item.origin_url|default('') %}
+                                        {% set orig_url = (current_base and not (raw_orig starts with current_base))
+                                            ? (current_base ~ raw_orig) : raw_orig %}
+                                        <a href="{{ orig_url|e('html_attr') }}"
+                                           class="badge bg-azure-lt text-azure text-decoration-none">
+                                            <i class="bi bi-arrow-return-right me-0.5" aria-hidden="true"></i>
+                                            {{ item.origin_module_label|default('')|trans('module')
+                                                |default(item.origin_module_label|default(''))|e('html') }}:
+                                            {{ item.origin_title|default('')|e('html') }}
+                                        </a>
+                                    {% endif %}
+                                </div>
+                                <span class="text-secondary font-monospace small">
+                                    {{ item.occurred_at|default('')|slice(0, 16)|e('html') }}
+                                </span>
+                            </div>
+                            {% if item.summary|default('') != '' %}
+                                <div class="small text-body mt-1 text-break">
+                                    {{ item.summary|e('html') }}
+                                </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                {% endfor %}
+            {% endif %}
+        </div>
+    </div>
+</article>

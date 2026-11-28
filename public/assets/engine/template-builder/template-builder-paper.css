@@ -1,0 +1,322 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * Modular Template 2D Grid & A4 Sheet Paper Styling.
+ * Implements styling for A4 sheet canvas (Portrait / Landscape / Email),
+ * table containment, and direct WYSIWYG block rendering.
+ *
+ * @package public/assets/engine/template-builder
+ */
+
+.template-builder__sheet-wrapper {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+}
+
+.template-builder__a4-sheet {
+    width: 100%;
+    max-width: 794px;
+    min-height: 1123px;
+    background-color: #ffffff;
+    color: #1e293b;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.28);
+    padding: 24px;
+    position: relative;
+    box-sizing: border-box;
+    overflow-x: hidden;
+    transition: max-width 0.2s ease, min-height 0.2s ease;
+    background-image: radial-gradient(#e2e8f0 1px, transparent 1px);
+    background-size: 20px 20px;
+    color-scheme: light;
+}
+
+/* Force light paper palette & full legibility inside A4 sheet */
+.template-builder__a4-sheet,
+.template-builder__a4-sheet * {
+    color-scheme: light;
+}
+
+.template-builder__a4-sheet .bg-white {
+    background-color: #ffffff;
+    color: #1e293b;
+}
+
+.template-builder__a4-sheet .bg-body-tertiary,
+.template-builder__a4-sheet .bg-light {
+    background-color: #f8fafc;
+    color: #1e293b;
+    border-color: #e2e8f0;
+}
+
+.template-builder__a4-sheet .card {
+    background-color: #f8fafc;
+    color: #1e293b;
+    border-color: #e2e8f0;
+}
+
+.template-builder__a4-sheet .text-dark {
+    color: #0f172a;
+}
+
+.template-builder__a4-sheet .text-muted {
+    color: #64748b;
+}
+
+.template-builder__a4-sheet .border {
+    border-color: #e2e8f0;
+}
+
+.template-builder__a4-sheet .border-top,
+.template-builder__a4-sheet .border-bottom,
+.template-builder__a4-sheet .border-start,
+.template-builder__a4-sheet .border-end {
+    border-color: #e2e8f0;
+}
+
+.template-builder__a4-sheet .border-secondary {
+    border-color: #cbd5e1;
+}
+
+.template-builder__a4-sheet .border-dark {
+    border-color: #0f172a;
+}
+
+/* Paper Tables & Layout Containment */
+.template-builder__a4-sheet table,
+.template-builder__wysiwyg-body table,
+.template-builder__a4-sheet .table,
+.template-table-standard table,
+.template-table-summary table,
+.template-table-simple,
+.template-records-table,
+.template-data-table {
+    width: 100%;
+    max-width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    box-sizing: border-box;
+    margin-left: 0;
+    margin-right: 0;
+}
+
+.template-builder__a4-sheet th,
+.template-builder__a4-sheet td,
+.template-builder__wysiwyg-body th,
+.template-builder__wysiwyg-body td,
+.template-table-standard th,
+.template-table-standard td,
+.template-table-summary th,
+.template-table-summary td,
+.template-records-table th,
+.template-records-table td,
+.template-data-table th,
+.template-data-table td {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
+    box-sizing: border-box;
+    white-space: normal;
+}
+
+.template-builder__a4-sheet .table {
+    --tblr-table-color: #1e293b;
+    --tblr-table-bg: #ffffff;
+    --tblr-table-border-color: #e2e8f0;
+    --tblr-table-striped-bg: #f8fafc;
+    color: #1e293b;
+    border-color: #e2e8f0;
+    background-color: #ffffff;
+}
+
+.template-builder__a4-sheet .table thead,
+.template-builder__a4-sheet .table thead tr,
+.template-builder__a4-sheet .table-light,
+.template-builder__a4-sheet .table thead th {
+    background-color: #f1f5f9;
+    color: #334155;
+    border-color: #cbd5e1;
+    font-weight: 700;
+}
+
+.template-builder__a4-sheet .table tbody tr,
+.template-builder__a4-sheet .table tbody td {
+    background-color: #ffffff;
+    color: #1e293b;
+    border-color: #e2e8f0;
+}
+
+.template-builder__a4-sheet .table-striped > tbody > tr:nth-of-type(odd) > * {
+    background-color: #f8fafc;
+    color: #1e293b;
+}
+
+.template-builder__a4-sheet .table tfoot,
+.template-builder__a4-sheet .table tfoot tr,
+.template-builder__a4-sheet .table tfoot td {
+    background-color: #f8fafc;
+    color: #0f172a;
+    border-color: #cbd5e1;
+}
+
+/* Badges on Paper */
+.template-builder__a4-sheet .badge.bg-success-subtle {
+    background-color: #dcfce7;
+    color: #15803d;
+    border: 1px solid #bbf7d0;
+}
+
+.template-builder__a4-sheet .badge.bg-warning-subtle {
+    background-color: #fef3c7;
+    color: #b45309;
+    border: 1px solid #fde68a;
+}
+
+.template-builder__a4-sheet .badge.bg-primary-subtle {
+    background-color: #dbeafe;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+}
+
+.template-builder__a4-sheet.is-landscape {
+    max-width: 1123px;
+    min-height: 794px;
+}
+
+.template-builder__a4-sheet.is-email {
+    max-width: 640px;
+    min-height: 720px;
+}
+
+.template-builder__page-header-mark {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.7rem;
+    color: #94a3b8;
+    border-bottom: 1px dashed #cbd5e1;
+    padding-bottom: 6px;
+    margin-bottom: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+/* Direct WYSIWYG GridStack Customizations */
+.grid-stack {
+    background-color: transparent;
+    min-height: 500px;
+}
+
+.grid-stack-item {
+    cursor: default;
+}
+
+/* Direct WYSIWYG: Clean transparent card with subtle dashed hover outline */
+.grid-stack-item-content {
+    background-color: transparent;
+    border: 1px dashed transparent;
+    border-radius: 4px;
+    box-shadow: none;
+    overflow: visible;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    cursor: grab;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.grid-stack-item-content:active {
+    cursor: grabbing;
+}
+
+.grid-stack-item-content:hover {
+    border-color: #3b82f6;
+    background-color: rgba(59, 130, 246, 0.03);
+    box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.25);
+}
+
+/* Floating Action Toolbar on Hover */
+.template-builder__item-toolbar {
+    position: absolute;
+    top: -12px;
+    right: 6px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    background-color: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 2px 6px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s ease;
+    z-index: 30;
+}
+
+.grid-stack-item-content:hover .template-builder__item-toolbar {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.template-builder__item-move-handle {
+    cursor: grab;
+    color: #64748b;
+    font-size: 0.75rem;
+    display: flex;
+    align-items: center;
+    padding: 2px;
+}
+
+.template-builder__item-move-handle:active {
+    cursor: grabbing;
+}
+
+.template-builder__item-label {
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: #334155;
+    background-color: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    padding: 1px 6px;
+    border-radius: 4px;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+
+.template-builder__toolbar-btn {
+    background: transparent;
+    border: 0;
+    padding: 3px 5px;
+    font-size: 0.78rem;
+    color: #64748b;
+    border-radius: 4px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    transition: all 0.15s ease;
+}
+
+.template-builder__toolbar-btn:hover {
+    background-color: #e0f2fe;
+    color: #0369a1;
+}
+
+.template-builder__toolbar-btn.is-danger:hover {
+    background-color: #fee2e2;
+    color: #b91c1c;
+}
+
+.template-builder__wysiwyg-body {
+    flex: 1;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    overflow: hidden;
+    pointer-events: auto;
+}

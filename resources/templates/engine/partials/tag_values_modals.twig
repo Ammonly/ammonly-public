@@ -1,0 +1,164 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/tag_values_modals.twig
+  @description Shared Bootstrap modals for Tag catalog value creation/editing and permanent deletion.
+#}
+{# Modal: Add / Edit Tag Value #}
+<div class="modal fade"
+     id="modal-tag-val-edit"
+     tabindex="-1"
+     aria-labelledby="modal-tag-val-title"
+     aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-secondary-subtle shadow-lg">
+            <div class="modal-header bg-body-tertiary">
+                <h3 class="modal-title fs-4 fw-semibold" id="modal-tag-val-title">
+                    {{ 'Add tag'|trans }}
+                </h3>
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="{{ 'Close'|trans }}"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div id="modal-tag-error-alert" class="alert alert-danger d-none mb-3" role="alert"></div>
+
+                <div class="p-3 bg-body-tertiary rounded-3 text-center mb-4 border border-secondary-subtle">
+                    <div class="small text-secondary text-uppercase fw-semibold mb-2">
+                        {{ 'Badge preview'|trans }}
+                    </div>
+                    <span id="tag-modal-preview-badge"
+                          class="badge bg-azure-lt text-azure border fs-5 px-3 py-2
+                                 d-inline-flex align-items-center gap-2">
+                        <i class="bi bi-tag-fill" aria-hidden="true"></i>
+                        <span id="tag-modal-preview-text">VIP</span>
+                    </span>
+                </div>
+
+                <form id="form-tag-val-edit" data-prevent-submit="true">
+                    {{ csrf_field()|raw }}
+                    <div class="row g-3">
+                        <div class="col-12 col-md-7">
+                            <label for="tag-modal-label" class="form-label required fw-medium">
+                                {{ 'Tag name (Label)'|trans }}
+                            </label>
+                            <input type="text"
+                                   class="form-control"
+                                   id="tag-modal-label"
+                                   placeholder="{{ 'e.g. VIP, Urgent, Strategic Client...'|trans }}"
+                                   required>
+                        </div>
+
+                        <div class="col-12 col-md-5">
+                            <label for="tag-modal-value" class="form-label fw-medium">
+                                {{ 'Technical code'|trans }}
+                            </label>
+                            <input type="text"
+                                   class="form-control font-monospace"
+                                   id="tag-modal-value"
+                                   placeholder="{{ 'e.g. vip, urgent...'|trans }}">
+                        </div>
+
+                        <div class="col-12">
+                            <label for="tag-modal-color" class="form-label fw-medium">
+                                {{ 'Badge color'|trans }}
+                            </label>
+                            <select class="form-select" id="tag-modal-color">
+                                <option value="azure">Azure (Default)</option>
+                                <option value="primary">Primary (Blue)</option>
+                                <option value="success">Success (Green)</option>
+                                <option value="warning">Warning (Orange)</option>
+                                <option value="danger">Danger (Red)</option>
+                                <option value="info">Info (Cyan)</option>
+                                <option value="purple">Purple</option>
+                                <option value="indigo">Indigo</option>
+                                <option value="pink">Pink</option>
+                                <option value="teal">Teal</option>
+                                <option value="secondary">Secondary (Gray)</option>
+                            </select>
+                        </div>
+
+                        <div class="col-12 pt-1">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="tag-modal-access" checked>
+                                <label class="form-check-label fw-medium" for="tag-modal-access">
+                                    {{ 'Available tag (allowed for users to assign)'|trans }}
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer bg-body-tertiary py-2 px-3 border-top
+                        d-flex justify-content-end align-items-center gap-2">
+                <button type="button"
+                        class="btn btn-sm btn-ghost-secondary"
+                        data-bs-dismiss="modal"
+                        title="{{ 'Cancel'|trans }}"
+                        aria-label="{{ 'Cancel'|trans }}">
+                    {{ 'Cancel'|trans }}
+                </button>
+                <button type="button"
+                        class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1"
+                        id="btn-save-tag-val"
+                        title="{{ 'Save tag'|trans }}"
+                        aria-label="{{ 'Save tag'|trans }}">
+                    <i class="bi bi-check-lg" aria-hidden="true"></i>
+                    <span>{{ 'Save'|trans }}</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# Modal: Confirm Tag Deletion #}
+<div class="modal fade"
+     id="modal-tag-val-delete"
+     tabindex="-1"
+     aria-labelledby="modal-tag-del-title"
+     aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-danger-subtle shadow-lg">
+            <div class="modal-header bg-danger-lt text-danger">
+                <h3 class="modal-title fs-4 fw-semibold" id="modal-tag-del-title">
+                    <i class="bi bi-exclamation-triangle-fill me-1" aria-hidden="true"></i>
+                    {{ 'Delete tag from catalog'|trans }}
+                </h3>
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="{{ 'Close'|trans }}"></button>
+            </div>
+            <div class="modal-body p-4">
+                <p class="mb-2">
+                    {{ 'Are you sure you want to permanently delete tag:'|trans }}
+                    <strong class="text-body" id="delete-tag-val-name">—</strong>?
+                </p>
+                <div class="small text-secondary bg-body-tertiary border rounded p-3">
+                    <i class="bi bi-info-circle me-1 text-primary" aria-hidden="true"></i>
+                    {{ 'Deleting a tag will unlink it from all linked records in the module'|trans }}
+                    (<strong id="delete-tag-usage-count">0</strong> {{ 'records'|trans }}).
+                </div>
+            </div>
+            <div class="modal-footer bg-body-tertiary py-2 px-3 border-top
+                        d-flex justify-content-end align-items-center gap-2">
+                <button type="button"
+                        class="btn btn-sm btn-ghost-secondary"
+                        data-bs-dismiss="modal"
+                        title="{{ 'Cancel'|trans }}"
+                        aria-label="{{ 'Cancel'|trans }}">
+                    {{ 'Cancel'|trans }}
+                </button>
+                <button type="button"
+                        class="btn btn-sm btn-danger d-inline-flex align-items-center gap-1"
+                        id="btn-confirm-delete-tag-val"
+                        title="{{ 'Delete tag'|trans }}"
+                        aria-label="{{ 'Delete tag'|trans }}">
+                    <i class="bi bi-trash" aria-hidden="true"></i>
+                    <span>{{ 'Delete permanently'|trans }}</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

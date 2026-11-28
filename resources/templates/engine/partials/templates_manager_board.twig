@@ -1,0 +1,165 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/templates_manager_board.twig
+  @description Full-width 12/12 Configuration & Sandboxed Preview board for `pdf_templates` (`#60`)
+               and `mail_templates` (`#22`). Provides template selector, viewport toggle, metadata
+               summary bar, XSS-immune `<iframe sandbox="">` live preview, and 1-click Visual Builder launch.
+  @var ModuleMetadata module Current module metadata.
+#}
+{% set is_pdf = module.isPdfTemplateModule() %}
+{% set current_base = base_path|default('') %}
+{% set default_route = is_pdf ? '/pdf-templates' : '/mail-templates' %}
+{% set contextual_route = module.routeUrl|default(default_route) %}
+{% if current_base and not (contextual_route starts with current_base) %}
+    {% set route_suffix = contextual_route starts with '/' ? contextual_route : ('/' ~ contextual_route) %}
+    {% set contextual_route = current_base ~ route_suffix %}
+{% endif %}
+<article id="view-tree-container-{{ module.name|e('html_attr') }}"
+         class="card shadow-sm border border-secondary-subtle engine-view-tree-card mb-3 {{
+             module.defaultView != 'tree' ? 'd-none' : '' }}"
+         data-module-name="{{ module.name|e('html_attr') }}"
+         data-base-path="{{ current_base|e('html_attr') }}"
+         data-route-url="{{ contextual_route|e('html_attr') }}"
+         aria-label="{{ 'templates_manager'|trans('app')|default('Template Configuration & Preview') }}">
+
+    {# 1. Unified Configuration Header Toolbar #}
+    <header class="card-header bg-body-tertiary py-2 px-3 border-bottom d-flex align-items-center
+                   justify-content-between flex-wrap gap-2 engine-tree-toolbar">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <div class="d-flex align-items-center gap-2 me-1">
+                {% set tpl_icon = is_pdf
+                    ? 'bi-file-earmark-pdf-fill text-danger'
+                    : 'bi-envelope-paper-fill text-primary' %}
+                <label for="templates-manager-select"
+                       class="small fw-semibold text-secondary mb-0 text-nowrap">
+                    <i class="bi {{ tpl_icon }} me-1" aria-hidden="true"></i>
+                    {{ 'template'|trans('app')|default('Template:') }}
+                </label>
+                <select id="templates-manager-select"
+                        class="form-select form-select-sm w-auto fw-medium shadow-none config-board-select"
+                        aria-label="{{ 'select_template'|trans('app')|default('Select template') }}">
+                    <option value="" disabled selected>
+                        {{ 'loading'|trans('app')|default('Loading templates...') }}
+                    </option>
+                </select>
+                <span id="templates-manager-status-badge"
+                      class="badge bg-success-lt text-success d-none"></span>
+            </div>
+
+            <div class="vr mx-1 d-none d-lg-block"></div>
+
+            {# Viewport Switcher #}
+            <div class="btn-group btn-group-sm" role="group"
+                 aria-label="{{ 'preview_viewport'|trans('app')|default('Preview viewport') }}">
+                <button type="button"
+                        class="btn btn-outline-secondary active js-tpl-viewport-btn"
+                        data-viewport="{{ is_pdf ? 'a4-portrait' : 'email-desktop' }}"
+                        title="{{ is_pdf ? ('A4 Portrait'|trans) : ('Desktop (680px)'|trans) }}">
+                    <i class="bi {{ is_pdf ? 'bi-file-earmark-richtext' : 'bi-laptop' }} me-1"
+                       aria-hidden="true"></i>
+                    <span>{{ is_pdf ? ('A4 Portrait'|trans) : ('Desktop'|trans) }}</span>
+                </button>
+                <button type="button"
+                        class="btn btn-outline-secondary js-tpl-viewport-btn"
+                        data-viewport="{{ is_pdf ? 'a4-landscape' : 'email-mobile' }}"
+                        title="{{ is_pdf ? ('A4 Landscape'|trans) : ('Mobile (392px)'|trans) }}">
+                    <i class="bi {{ is_pdf ? 'bi-aspect-ratio' : 'bi-phone' }} me-1"
+                       aria-hidden="true"></i>
+                    <span>{{ is_pdf ? ('Landscape'|trans) : ('Mobile'|trans) }}</span>
+                </button>
+                <button type="button"
+                        class="btn btn-outline-secondary js-tpl-viewport-btn"
+                        data-viewport="full"
+                        title="{{ 'Full width'|trans }}">
+                    <i class="bi bi-arrows-fullscreen me-1" aria-hidden="true"></i>
+                    <span>{{ 'Full'|trans }}</span>
+                </button>
+            </div>
+        </div>
+
+        {# Header Actions: Open Visual Builder, Edit Metadata, Details, Refresh #}
+        <div class="d-flex align-items-center gap-1">
+            <a href="{{ contextual_route|e('html_attr') }}"
+               id="btn-templates-open-builder"
+               class="btn btn-sm btn-primary d-none align-items-center gap-1 shadow-none"
+               title="{{ 'Open Visual Builder'|trans }}">
+                <i class="bi bi-magic" aria-hidden="true"></i>
+                <span>{{ 'Open Visual Builder'|trans }}</span>
+            </a>
+            <a href="{{ contextual_route|e('html_attr') }}"
+               id="btn-templates-edit-record"
+               class="btn btn-sm btn-outline-secondary d-none align-items-center gap-1 shadow-none"
+               title="{{ 'Edit metadata'|trans }}"
+               aria-label="{{ 'Edit metadata'|trans }}">
+                <i class="bi bi-pencil" aria-hidden="true"></i>
+                <span class="d-none d-xxl-inline">{{ 'Edit'|trans }}</span>
+            </a>
+            <a href="{{ contextual_route|e('html_attr') }}"
+               id="btn-templates-open-record"
+               class="btn btn-sm btn-outline-primary d-none align-items-center gap-1 shadow-none"
+               title="{{ 'details'|trans('action')|default('Details') }}"
+               aria-label="{{ 'details'|trans('action')|default('Details') }}">
+                <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                <span class="d-none d-xl-inline">{{ 'details'|trans('action')|default('Details') }}</span>
+            </a>
+            <button type="button"
+                    id="btn-templates-refresh"
+                    class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1 shadow-none"
+                    title="{{ 'refresh'|trans('action')|default('Refresh') }}"
+                    aria-label="{{ 'refresh'|trans('action')|default('Refresh') }}">
+                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+            </button>
+        </div>
+    </header>
+
+    {# Metadata Summary Strip #}
+    <div class="px-3 py-2 border-bottom bg-body d-flex align-items-center flex-wrap gap-3 small"
+         id="templates-manager-meta-strip">
+        <span class="text-secondary">
+            {{ 'Code:'|trans }}
+            <code class="text-body fw-semibold" id="tpl-meta-code">—</code>
+        </span>
+        <span class="text-secondary">
+            {{ is_pdf ? ('Target Module:'|trans) : ('Subject:'|trans) }}
+            <strong class="text-body" id="tpl-meta-primary">—</strong>
+        </span>
+        <span class="text-secondary">
+            {{ is_pdf ? ('Format:'|trans) : ('Category:'|trans) }}
+            <span class="text-body fw-medium" id="tpl-meta-secondary">—</span>
+        </span>
+        <span class="text-secondary">
+            {{ 'Language:'|trans }}
+            <span class="badge bg-secondary-subtle text-secondary-emphasis border" id="tpl-meta-lang">—</span>
+        </span>
+    </div>
+
+    {# 2. Full-Width 12/12 Sandboxed Preview Stage #}
+    <div class="card-body p-0 position-relative">
+        <div id="templates-loading-spinner" class="text-center py-5 d-none" role="status" aria-live="polite">
+            <div class="spinner-border text-primary mb-2" role="status">
+                <span class="visually-hidden">{{ 'loading'|trans('app')|default('Loading...') }}</span>
+            </div>
+        </div>
+
+        <div id="templates-empty-state" class="text-center py-5 d-none">
+            <i class="bi bi-file-earmark-code text-secondary fs-1 mb-2 d-inline-block" aria-hidden="true"></i>
+            <h4 class="h5 mb-1 text-body">{{ 'No templates available'|trans }}</h4>
+            <p class="text-secondary small mb-0">
+                {{ 'Create a template record first to preview and open the Visual Builder.'|trans }}
+            </p>
+        </div>
+
+        <div class="templates-manager-stage" id="templates-manager-stage">
+            <div class="templates-preview-sheet {{
+                     is_pdf ? 'templates-preview-sheet--a4-portrait' : 'templates-preview-sheet--email-desktop'
+                 }}"
+                 id="templates-preview-sheet">
+                <iframe id="templates-manager-preview-frame"
+                        class="templates-preview-iframe"
+                        sandbox=""
+                        title="{{ 'Sandboxed Template Preview'|trans }}"></iframe>
+            </div>
+        </div>
+    </div>
+</article>

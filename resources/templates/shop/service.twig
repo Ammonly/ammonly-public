@@ -1,0 +1,186 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/service.twig
+  @description Clean Commerce v2 Service Package detail view sharing PDP typography, buttons, and buy-box hierarchy.
+  @var \App\Modules\Shop\Catalog\Domain\Model\ShopService $service
+  @var ?\App\Modules\Shop\Catalog\Domain\Model\Category $category
+  @var list<\App\Modules\Shop\Catalog\Domain\Model\ShopService> $related_services
+#}
+{% extends 'shop/layout.twig' %}
+{% import 'shop/macros/ui.twig' as ui %}
+
+{% block title %}{{ service.serviceName|e('html') }}{% endblock %}
+
+{% block meta_description %}{{
+    service.shortDescription|default(service.serviceName)|striptags
+}}{% endblock %}
+
+{% block content %}
+{% set shop_base = base_path|default('/shop') %}
+{% set svc_curr = service.currency|default(base_currency|default(storefront_config.currency|default('PLN'))) %}
+<div class="container-xl py-4">
+    <nav aria-label="breadcrumb" class="mb-4">
+        <ol class="breadcrumb mb-0">
+            <li class="breadcrumb-item">
+                <a href="{{ shop_base|e('html_attr') }}">{{ 'breadcrumb_store'|trans('shop')|default('Store') }}</a>
+            </li>
+            <li class="breadcrumb-item">
+                <a href="{{ (shop_base ~ '/services')|e('html_attr') }}">
+                    {{ 'breadcrumb_services'|trans('shop')|default('Services & Support') }}
+                </a>
+            </li>
+            {% if category is defined and category %}
+                <li class="breadcrumb-item">
+                    <a href="{{ (shop_base ~ '/category/' ~ category.slug|e('url'))|e('html_attr') }}">
+                        {{ category.categoryName|default(category.name)|e('html') }}
+                    </a>
+                </li>
+            {% endif %}
+            <li class="breadcrumb-item active" aria-current="page">{{ service.serviceName|e('html') }}</li>
+        </ol>
+    </nav>
+
+    <div class="row g-4 g-lg-5 align-items-start">
+        <div class="col-12 col-lg-7">
+            <div class="shop-card pdp-buybox">
+                {% if service.thumbnailUrl %}
+                    <div class="ratio ratio-16x9 rounded overflow-hidden mb-4">
+                        <img src="{{ service.thumbnailUrl|e('html_attr') }}"
+                             alt="{{ service.serviceName|e('html_attr') }}"
+                             width="960" height="540"
+                             fetchpriority="high" loading="eager" decoding="async"
+                             class="object-fit-cover w-100 h-100">
+                    </div>
+                {% endif %}
+
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                    {{ ui.badge('featured', 'service_badge_label'|trans('shop')|default('Service Package'), {
+                        'icon': 'tools'
+                    }) }}
+                    {{ ui.badge('neutral', ('unit_prefix'|trans('shop')|default('Unit:')) ~ ' '
+                        ~ service.unit|default('service')) }}
+                </div>
+
+                <h2 class="h4 fw-bold mb-3">
+                    {{ 'service_scope_heading'|trans('shop')|default('Service Scope & Specification') }}
+                </h2>
+
+                {% if service.fullDescription %}
+                    <div class="shop-prose">{{ service.fullDescription|raw }}</div>
+                {% elseif service.shortDescription %}
+                    <p class="mb-0">{{ service.shortDescription|e('html') }}</p>
+                {% else %}
+                    <p class="shop-text-muted mb-0">
+                        {{ 'services_subtitle'|trans('shop')|default(
+                            'All services are performed by our certified engineering team.'
+                        ) }}
+                    </p>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="col-12 col-lg-5">
+            <div class="shop-card pdp-buybox pdp-details-sticky">
+                <div class="pdp-meta-row">
+                    {% if service.isAvailableForSale() %}
+                        {{ ui.badge('featured', 'available_label'|trans('shop')|default('Available'), {
+                            'icon': 'check2-circle'
+                        }) }}
+                    {% else %}
+                        {{ ui.badge('neutral', 'unavailable_label'|trans('shop')|default('Unavailable'), {
+                            'icon': 'x-circle'
+                        }) }}
+                    {% endif %}
+                    {% if service.sku %}
+                        <span class="pdp-sku-meta">
+                            {{ 'sku_prefix'|trans('shop')|default('SKU') }}:
+                            <strong class="font-monospace">{{ service.sku|e('html') }}</strong>
+                        </span>
+                    {% endif %}
+                </div>
+
+                <h1 class="pdp-title">{{ service.serviceName|e('html') }}</h1>
+
+                {% if service.shortDescription %}
+                    <p class="pdp-short-desc">{{ service.shortDescription|e('html') }}</p>
+                {% endif %}
+
+                <div class="pdp-price-panel">
+                    <div class="shop-price shop-price--lg">
+                        <span class="shop-price__current"
+                              data-price-gross="{{ service.salesPriceGross }}"
+                              data-price-net="{{ service.salesPriceNet }}">
+                            {{- service.salesPriceGross|user_currency(svc_curr) -}}
+                        </span>
+                        <span class="pdp-vat-tag">
+                            {{- 'pdp_gross_incl_vat_notice'|trans('shop', {'taxRate': service.taxRate}) -}}
+                        </span>
+                        <span class="shop-price__net">
+                            {{ 'price_net_prefix'|trans('shop')|default('Net price:') }}
+                            <strong data-price-net-sub="{{ service.salesPriceNet }}"
+                                    data-price-gross-sub="{{ service.salesPriceGross }}">
+                                {{- service.salesPriceNet|user_currency(svc_curr) -}}
+                            </strong>
+                            ({{ 'pdp_net_plus_vat_notice'|trans('shop', {'taxRate': service.taxRate}) }})
+                        </span>
+                    </div>
+                </div>
+
+                {% if service.isAvailableForSale() %}
+                    <form action="{{ (shop_base ~ '/cart/add')|e('html_attr') }}" method="POST"
+                          hx-post="{{ (shop_base ~ '/cart/add')|e('html_attr') }}" hx-swap="none">
+                        {{ csrf_field() }}
+                        <input type="hidden" name="item_type" value="service">
+                        <input type="hidden" name="service_id" value="{{ service.id }}">
+                        <div class="pdp-cta-row">
+                            <div class="shop-qty" aria-label="{{ 'th_quantity'|trans('shop')|default('Quantity') }}">
+                                <button type="button" class="shop-qty__btn" data-cart-qty-step="-1"
+                                        aria-label="{{ 'pdp_decrease_qty'|trans('shop')|default('Decrease') }}"
+                                        title="{{ 'pdp_decrease_qty'|trans('shop')|default('Decrease') }}">
+                                    &minus;
+                                </button>
+                                <input type="number" name="quantity" value="1" min="1" max="99"
+                                       class="shop-qty__input"
+                                       aria-label="{{ 'th_quantity'|trans('shop')|default('Quantity') }}">
+                                <button type="button" class="shop-qty__btn" data-cart-qty-step="1"
+                                        aria-label="{{ 'pdp_increase_qty'|trans('shop')|default('Increase') }}"
+                                        title="{{ 'pdp_increase_qty'|trans('shop')|default('Increase') }}">
+                                    +
+                                </button>
+                            </div>
+                            {{ ui.button('order_service'|trans('shop')|default('Order'), {
+                                'variant': 'primary', 'size': 'lg', 'type': 'submit',
+                                'icon': 'cart-plus', 'class': 'flex-grow-1'
+                            }) }}
+                        </div>
+                    </form>
+                {% endif %}
+
+                <div class="pdp-cta-secondary">
+                    {{ ui.button('ask_about_service'|trans('shop')|default('Ask a consultant about this service'), {
+                        'variant': 'secondary', 'block': true, 'icon': 'chat-dots',
+                        'href': shop_base ~ '/contact'
+                    }) }}
+                </div>
+
+                <ul class="pdp-trust-list">
+                    <li>
+                        <i class="bi bi-cloud-check" aria-hidden="true"></i>
+                        <span>{{ 'pdp_service_fulfillment_note'|trans('shop') }}</span>
+                    </li>
+                    <li>
+                        <i class="bi bi-patch-check" aria-hidden="true"></i>
+                        <span>{{ 'pdp_service_trust_sla'|trans('shop') }}</span>
+                    </li>
+                    <li>
+                        <i class="bi bi-receipt-cutoff" aria-hidden="true"></i>
+                        <span>
+                            {{ 'company_purchase_vat'|trans('shop')|default('Business purchase with VAT invoice') }}
+                        </span>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

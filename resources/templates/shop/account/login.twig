@@ -1,0 +1,241 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/account/login.twig
+  @description Clean Commerce storefront customer login with high-contrast saved-cart badge,
+               proper pluralization (1 / 2-4 / 5+), unclipped email input, WebAuthn autocomplete, and SSO.
+  @var string|null error_msg Validation or authentication error message.
+  @var int cart_count Active shopping cart item count.
+  @var string return_url Validated post-login destination URL.
+#}
+{% extends 'shop/layout.twig' %}
+
+{% block title %}{{ 'auth_login_page_title'|trans('shop') }}{% endblock %}
+
+{% block content %}
+{% set auth_base = shop_base|default('/shop') %}
+{% set safe_return_url = return_url|default(auth_base ~ '/account') %}
+{% set register_href = safe_return_url != (auth_base ~ '/account')
+    ? (auth_base ~ '/register?return_url=' ~ (safe_return_url|url_encode))
+    : (auth_base ~ '/register') %}
+{% set items_in_cart = cart_count|default(cart_items_count|default(0)) %}
+{% set rem10 = items_in_cart % 10 %}
+{% set rem100 = items_in_cart % 100 %}
+{% set cart_unit = items_in_cart == 1
+    ? ('auth_cart_item_one'|trans('shop')|default('item'))
+    : (rem10 in [2, 3, 4] and rem100 not in [12, 13, 14]
+        ? ('auth_cart_item_few'|trans('shop')|default('items'))
+        : ('auth_cart_item_many'|trans('shop')|default('items'))) %}
+{% set cart_count_label = items_in_cart ~ ' ' ~ cart_unit %}
+
+<section class="shop-auth-section" aria-labelledby="shop-login-heading">
+    <div class="container-xl">
+        <div class="shop-auth-grid">
+            {% if count_position('login-showcase', 'shop', pos_ctx|default({})) > 0 %}
+                {{ render_position('login-showcase', 'shop', pos_ctx|default({})) }}
+            {% else %}
+            <aside class="shop-auth-showcase"
+                   aria-label="{{ 'auth_login_showcase_title'|trans('shop')|e('html_attr') }}">
+                <div>
+                    <span class="shop-auth-eyebrow mb-3">
+                        <i class="bi bi-bag-check-fill" aria-hidden="true"></i>
+                        <span>{{ 'auth_login_eyebrow'|trans('shop') }}</span>
+                    </span>
+                    <h2 class="h2 shop-auth-heading mb-2">{{ 'auth_login_showcase_title'|trans('shop') }}</h2>
+                    <p class="shop-auth-subtitle mb-0">{{ 'auth_login_showcase_subtitle'|trans('shop') }}</p>
+
+                    {% if items_in_cart > 0 %}
+                        <div class="shop-auth-cart-banner mt-4" role="status">
+                            <span class="d-inline-flex align-items-center gap-2 min-w-0">
+                                <i class="bi bi-cart-check-fill fs-5 flex-shrink-0" aria-hidden="true"></i>
+                                <span>{{ 'auth_cart_preserved_badge'|trans('shop') }}</span>
+                            </span>
+                            <span class="shop-auth-cart-count tabular-nums">
+                                {{- cart_count_label -}}
+                            </span>
+                        </div>
+                    {% endif %}
+
+                    <ul class="shop-auth-benefits">
+                        <li class="shop-auth-benefit">
+                            <span class="shop-auth-benefit__icon" aria-hidden="true">
+                                <i class="bi bi-truck"></i>
+                            </span>
+                            <div>
+                                <div class="fw-bold small">{{ 'auth_benefit_1_title'|trans('shop') }}</div>
+                                <div class="shop-auth-subtitle extra-small">
+                                    {{ 'auth_benefit_1_desc'|trans('shop') }}
+                                </div>
+                            </div>
+                        </li>
+                        <li class="shop-auth-benefit">
+                            <span class="shop-auth-benefit__icon" aria-hidden="true">
+                                <i class="bi bi-receipt-cutoff"></i>
+                            </span>
+                            <div>
+                                <div class="fw-bold small">{{ 'auth_benefit_2_title'|trans('shop') }}</div>
+                                <div class="shop-auth-subtitle extra-small">
+                                    {{ 'auth_benefit_2_desc'|trans('shop') }}
+                                </div>
+                            </div>
+                        </li>
+                        <li class="shop-auth-benefit">
+                            <span class="shop-auth-benefit__icon" aria-hidden="true">
+                                <i class="bi bi-arrow-repeat"></i>
+                            </span>
+                            <div>
+                                <div class="fw-bold small">{{ 'auth_benefit_3_title'|trans('shop') }}</div>
+                                <div class="shop-auth-subtitle extra-small">
+                                    {{ 'auth_benefit_3_desc'|trans('shop') }}
+                                </div>
+                            </div>
+                        </li>
+                    </ul>
+                </div>
+
+                <div class="small shop-auth-subtitle d-flex align-items-center gap-2">
+                    <i class="bi bi-shield-lock-fill" aria-hidden="true"></i>
+                    <span>{{ 'security_notice'|trans('auth') }}</span>
+                </div>
+            </aside>
+            {% endif %}
+
+            <div class="shop-auth-card">
+                {% if count_position('login', 'shop', pos_ctx|default({})) > 0 %}
+                    {{ render_position('login', 'shop', pos_ctx|default({})) }}
+                {% else %}
+                <div class="mb-4">
+                    <span class="shop-auth-eyebrow mb-2">
+                        <i class="bi bi-shield-lock" aria-hidden="true"></i>
+                        <span>{{ 'auth_login_eyebrow'|trans('shop') }}</span>
+                    </span>
+                    <h1 id="shop-login-heading" class="h3 shop-auth-heading mt-2 mb-1">
+                        {{ 'auth_login_title'|trans('shop') }}
+                    </h1>
+                    <p class="shop-auth-subtitle small mb-0">{{ 'auth_login_subtitle'|trans('shop') }}</p>
+                </div>
+
+                {% if items_in_cart > 0 %}
+                    <div class="shop-auth-cart-banner d-lg-none mb-4" role="status">
+                        <span class="d-inline-flex align-items-center gap-2 min-w-0">
+                            <i class="bi bi-cart-check-fill flex-shrink-0" aria-hidden="true"></i>
+                            <span>{{ 'auth_cart_preserved_badge'|trans('shop') }}</span>
+                        </span>
+                        <span class="shop-auth-cart-count tabular-nums">
+                            {{- cart_count_label -}}
+                        </span>
+                    </div>
+                {% endif %}
+
+                <form action="{{ auth_base|e('html_attr') }}/login"
+                      method="POST"
+                      id="shop-login-form"
+                      novalidate
+                      data-msg-required="{{ 'auth_val_required'|trans('shop')|e('html_attr') }}"
+                      data-msg-email="{{ 'auth_val_email'|trans('shop')|e('html_attr') }}">
+                    {{ csrf_field()|raw }}
+                    <input type="hidden" name="return_url" value="{{ safe_return_url|e('html_attr') }}">
+
+                    <div class="mb-3">
+                        <label for="input-email" class="form-label small fw-bold">
+                            {{ 'auth_email_label'|trans('shop') }}
+                            <span class="text-danger" aria-hidden="true">*</span>
+                        </label>
+                        <input type="email"
+                               id="input-email"
+                               name="email"
+                               class="form-control shop-auth-email-input"
+                               placeholder="{{ 'auth_email_placeholder'|trans('shop')|e('html_attr') }}"
+                               inputmode="email"
+                               required
+                               autofocus
+                               spellcheck="false"
+                               autocapitalize="none"
+                               autocomplete="username webauthn">
+                    </div>
+
+                    <div class="mb-4">
+                        <div class="d-flex justify-content-between align-items-baseline mb-1">
+                            <label for="input-password" class="form-label small fw-bold mb-0">
+                                {{ 'auth_password_label'|trans('shop') }}
+                                <span class="text-danger" aria-hidden="true">*</span>
+                            </label>
+                            <a href="{{ auth_base|e('html_attr') }}/forgot-password"
+                               class="shop-btn shop-btn--link extra-small">
+                                {{ 'auth_forgot_password_link'|trans('shop') }}
+                            </a>
+                        </div>
+                        <div class="input-group">
+                            <input type="password"
+                                   id="input-password"
+                                   name="password"
+                                   class="form-control"
+                                   placeholder="{{ 'password_placeholder'|trans('auth')|e('html_attr') }}"
+                                   data-capslock-badge="shop-login-capslock"
+                                   required
+                                   autocomplete="current-password">
+                            <button type="button"
+                                    class="btn auth-password-toggle"
+                                    data-target="input-password"
+                                    title="{{ 'toggle_password'|trans('auth')|e('html_attr') }}"
+                                    aria-label="{{ 'toggle_password'|trans('auth')|e('html_attr') }}">
+                                <i class="bi bi-eye" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                        <div id="shop-login-capslock"
+                             class="auth-capslock-badge"
+                             role="status"
+                             aria-live="polite"
+                             hidden>
+                            <i class="bi bi-capslock-fill" aria-hidden="true"></i>
+                            <span>{{ 'caps_lock_on'|trans('auth') }}</span>
+                        </div>
+                    </div>
+
+                    <button type="submit"
+                            id="btn-login-submit"
+                            class="shop-btn shop-btn--primary shop-btn--lg shop-btn--block"
+                            data-loading-text="{{ 'authenticating'|trans('auth')|e('html_attr') }}">
+                        <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>
+                        <span data-submit-label>{{ 'auth_login_cta'|trans('shop') }}</span>
+                    </button>
+                </form>
+
+                {% if sso_providers is defined and sso_providers is not empty %}
+                <div class="mt-4 pt-3 border-top" data-sso-providers>
+                    <p class="shop-auth-subtitle small text-center fw-semibold mb-3">
+                        {{ 'or_continue_with_sso'|trans('auth') }}
+                    </p>
+                    <div class="d-grid gap-2">
+                        {% for provider in sso_providers %}
+                            {% set p_name = provider.display_name|default(provider.slug) %}
+                            {% set p_label = ('sign_in_with_provider'|trans('auth'))|replace({'{provider}': p_name}) %}
+                            {% set sso_ret_qs = safe_return_url != (auth_base ~ '/account')
+                                ? ('?return_url=' ~ (safe_return_url|url_encode))
+                                : '' %}
+                            <a href="{{ auth_base }}/auth/sso/{{ provider.slug|url_encode }}/redirect{{ sso_ret_qs }}"
+                               class="shop-btn shop-btn--secondary shop-btn--block">
+                                <i class="{{ provider.icon_class|default('bi bi-shield-lock')|e('html_attr') }}"
+                                   aria-hidden="true"></i>
+                                <span>{{ p_label }}</span>
+                            </a>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+
+                <div class="mt-4 pt-3 border-top text-center small shop-auth-subtitle">
+                    <span>{{ 'auth_no_account_yet'|trans('shop') }}</span>
+                    <a href="{{ register_href|e('html_attr') }}" class="shop-btn shop-btn--link ms-1">
+                        {{ 'auth_register_free_link'|trans('shop') }}
+                    </a>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/auth-ux.js') }}" defer></script>
+{% endblock %}

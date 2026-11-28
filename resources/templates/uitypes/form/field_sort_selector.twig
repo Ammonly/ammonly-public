@@ -1,0 +1,14 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/form/field_sort_selector.twig
+  @description Dynamic field sort selector dropdown populated based on module schema.
+#}
+<select class="form-select form-select-sm field-sort-selector-widget"
+        id="field-{{ field.fieldKey|e('html_attr') }}"
+        name="{{ field.fieldKey|e('html_attr') }}"
+        data-initial-val="{{ record[field.fieldKey]|default('id')|e('html_attr') }}"
+        {% if is_readonly_mode %}disabled{% endif %}
+        {% if field.isMandatory and not is_readonly_mode %}required{% endif %}>
+    <option value="id">ID (id)</option>
+</select>

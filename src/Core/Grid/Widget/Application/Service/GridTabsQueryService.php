@@ -1,0 +1,328 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\Grid\Widget\Application\Service;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Api\Application\Service\EngineModuleTierGuard;
+use App\Core\Database\FallbackPdoResolver;
+use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Model\ModuleMetadata;
+use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
+use App\Core\Engine\Infrastructure\Repository\SqlMetadataRepository;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Grid\Widget\Domain\Model\GridTabDto;
+use App\Core\Grid\Widget\Domain\Model\WidgetTierScope;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
+use Exception;
+use PDO;
+
+/**
+ * Queries module-isolated Grid and Dashboard tabs (`Primary` + user/shared `{prefix}core_grid_tab_records`).
+ *
+ * Guarantees zero cross-module tab leaking onto `/dashboard` or module `/grid` views while allowing
+ * users to organize widgets into multiple named tabs per module/tier.
+ *
+ * @package App\Core\Grid\Widget\Application\Service
+ */
+final readonly class GridTabsQueryService implements GridTabsQueryServiceInterface
+{
+    private string $tablePrefix;
+
+    public function __construct(
+        private MetadataRepositoryInterface $metadataRepository,
+        private PDO $pdo,
+        ?string $tablePrefix = null,
+        private ?PermissionGuard $guard = null,
+        private ?string $tierQuerySlug = null,
+    ) {
+        $resolvedPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
+        if ($resolvedPrefix !== '') {
+            SqlIdentifierValidator::assertIdentifier($resolvedPrefix);
+        }
+        $this->tablePrefix = $resolvedPrefix;
+    }
+
+    /** Returns a clone scoped to the validated tier's physical metadata tables and query parameter. */
+    public function forScope(WidgetTierScope $scope): self
+    {
+        $tierPdo = $scope->isCrossTier
+            ? FallbackPdoResolver::resolveTierConnection($scope->tier, $this->pdo)
+            : $this->pdo;
+        $repo = $scope->isCrossTier
+            ? new SqlMetadataRepository($tierPdo, null, null, null, $scope->tablePrefix)
+            : $this->metadataRepository;
+
+        return new self($repo, $tierPdo, $scope->tablePrefix, $this->guard, $scope->tierQueryValue());
+    }
+
+    /** {@inheritDoc} */
+    public function getGridTabs(
+        string $activeModuleName,
+        PermissionContext $context,
+        string $contextView = 'grid',
+        ?int $activeTabId = null,
+    ): array {
+        if ($this->guard === null || !$context->isAuthenticated()) {
+            return [];
+        }
+        $effectiveView = $activeModuleName === 'dashboard' ? 'dashboard' : $contextView;
+        [$targetModuleName, $resolvedTabId] = $this->resolveTargetModuleAndTabId(
+            $activeModuleName,
+            $effectiveView,
+            $activeTabId
+        );
+        [$allowed, $targetModule] = $this->resolveAuthorizedModule($targetModuleName, $context);
+        if (!$allowed) {
+            return [];
+        }
+
+        return $this->assembleTabs($targetModuleName, $targetModule, $effectiveView, $resolvedTabId, $context);
+    }
+
+    /** @return array{0: bool, 1: ModuleMetadata|null} */
+    private function resolveAuthorizedModule(string $targetModuleName, PermissionContext $context): array
+    {
+        if ($targetModuleName === '' || $this->guard === null) {
+            return [false, null];
+        }
+        $activeTier = AppTier::tryFromPrefix($this->tablePrefix) ?? AppTier::Panel;
+        $tierAllowed = $targetModuleName === 'dashboard'
+            || (new EngineModuleTierGuard($this->pdo))->isModuleAllowedForTier($activeTier, $targetModuleName);
+        if (!$tierAllowed || !$this->guard->canView($context, $targetModuleName, $targetModuleName)) {
+            return [false, null];
+        }
+        $targetModule = $this->findModuleSafely($targetModuleName);
+
+        return [$targetModule !== null || $targetModuleName === 'dashboard', $targetModule];
+    }
+
+    /** @return list<GridTabDto> */
+    private function assembleTabs(
+        string $targetModuleName,
+        ?ModuleMetadata $targetModule,
+        string $contextView,
+        ?int $resolvedTabId,
+        PermissionContext $context,
+    ): array {
+        $moduleId = $targetModule !== null ? $targetModule->id : 0;
+        $customRows = $moduleId > 0 ? $this->fetchAccessibleCustomTabs($moduleId, $context->actorUserId) : [];
+        $activeTabId = ($resolvedTabId !== null && $this->containsTabId($customRows, $resolvedTabId))
+            ? $resolvedTabId
+            : null;
+
+        $tabs = [$this->buildPrimaryTab($targetModuleName, $targetModule, $contextView, $activeTabId === null)];
+        $canManageSystem = $this->guard !== null
+            && $this->guard->canAction($context, 'manage_system_filters', 'engine');
+
+        foreach ($customRows as $row) {
+            $tid = (int) $row['id'];
+            $count = (int) ($row['widget_count'] ?? 0);
+            $ownerId = (int) ($row['owner'] ?? 0);
+            $icon = trim((string) ($row['icon_class'] ?? ''));
+            $tabs[] = new GridTabDto(
+                moduleName: 'tab_' . $tid,
+                label: (string) $row['label'],
+                iconClass: $icon !== '' ? $icon : 'bi bi-grid-1x2',
+                url: $this->resolveCustomTabUrl($targetModuleName, $targetModule, $contextView, $tid),
+                isActive: $activeTabId === $tid,
+                hasWidgets: $count > 0,
+                widgetCount: $count,
+                tabId: $tid,
+                isCustom: ($ownerId > 0 && $ownerId === $context->actorUserId) || $canManageSystem
+            );
+        }
+
+        return $tabs;
+    }
+
+    /** @return array{0: string, 1: int|null} */
+    private function resolveTargetModuleAndTabId(
+        string $activeModuleName,
+        string $contextView,
+        ?int $explicitTabId,
+    ): array {
+        $resolvedTabId = ($explicitTabId !== null && $explicitTabId > 0) ? $explicitTabId : null;
+        if ($contextView === 'dashboard') {
+            if ($resolvedTabId === null && preg_match('/^tab_(\d+)$/', $activeModuleName, $m) === 1) {
+                $resolvedTabId = (int) $m[1];
+            }
+
+            return ['dashboard', $resolvedTabId];
+        }
+
+        if (str_contains($activeModuleName, ':tab_')) {
+            [$modPart, $tabPart] = explode(':tab_', $activeModuleName, 2);
+            if ($resolvedTabId === null && ctype_digit($tabPart) && (int) $tabPart > 0) {
+                $resolvedTabId = (int) $tabPart;
+            }
+
+            return [trim($modPart), $resolvedTabId];
+        }
+
+        return [trim($activeModuleName), $resolvedTabId];
+    }
+
+    private function buildPrimaryTab(
+        string $moduleName,
+        ?ModuleMetadata $module,
+        string $contextView,
+        bool $isActive,
+    ): GridTabDto {
+        $moduleId = $module !== null ? $module->id : 0;
+        $count = $this->countPrimaryActiveWidgets($moduleId);
+        $defaultIcon = $contextView === 'dashboard' ? 'bi bi-speedometer2' : 'bi bi-grid-1x2';
+        $icon = ($module !== null && $module->iconClass !== '') ? $module->iconClass : $defaultIcon;
+
+        if ($contextView === 'dashboard') {
+            return new GridTabDto(
+                moduleName: 'dashboard',
+                label: 'Primary',
+                iconClass: $icon,
+                url: $this->appendTierQuery('/dashboard'),
+                isActive: $isActive,
+                hasWidgets: $count > 0,
+                widgetCount: $count,
+                tabId: null,
+                isCustom: false
+            );
+        }
+
+        return new GridTabDto(
+            moduleName: $moduleName,
+            label: 'Primary',
+            iconClass: $icon,
+            url: $this->resolveModuleGridUrl($moduleName, $module !== null ? $module->routeUrl : ''),
+            isActive: $isActive,
+            hasWidgets: $count > 0,
+            widgetCount: $count,
+            tabId: null,
+            isCustom: false
+        );
+    }
+
+    private function resolveCustomTabUrl(
+        string $moduleName,
+        ?ModuleMetadata $module,
+        string $contextView,
+        int $tabId,
+    ): string {
+        if ($contextView === 'dashboard') {
+            return $this->appendTierQuery('/dashboard?tab=tab_' . $tabId);
+        }
+
+        $baseUrl = $this->resolveModuleGridUrl($moduleName, $module !== null ? $module->routeUrl : '');
+        $sep = str_contains($baseUrl, '?') ? '&' : '?';
+
+        return $baseUrl . $sep . 'tab_id=' . $tabId;
+    }
+
+    private function resolveModuleGridUrl(string $moduleName, string $routeUrl): string
+    {
+        $baseRoute = rtrim($routeUrl, '/');
+
+        return $this->appendTierQuery(($baseRoute !== '' ? $baseRoute : '/' . $moduleName) . '/grid');
+    }
+
+    private function appendTierQuery(string $url): string
+    {
+        if ($this->tierQuerySlug === null || $this->tierQuerySlug === '') {
+            return $url;
+        }
+        $sep = str_contains($url, '?') ? '&' : '?';
+
+        return $url . $sep . 'tier=' . rawurlencode($this->tierQuerySlug);
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function fetchAccessibleCustomTabs(int $moduleId, int $actorUserId): array
+    {
+        $tabsTable = $this->tablePrefix . 'core_grid_tab_records';
+        if (!SqlTableSchemaHelper::hasColumn($this->pdo, $tabsTable, 'module_id')) {
+            return [];
+        }
+
+        try {
+            $relTable = $this->tablePrefix . 'core_relation_grid_records';
+            $hasRelTabId = SqlTableSchemaHelper::hasColumn($this->pdo, $relTable, 'tab_id');
+            $qtTabs = SqlIdentifierValidator::quote($tabsTable);
+            $qtRel = SqlIdentifierValidator::quote($relTable);
+            $sql = $hasRelTabId
+                ? "SELECT t.`id`, t.`name`, t.`label`, t.`icon_class`, t.`owner`, t.`is_shared`, t.`is_default`,
+                          COUNT(rg.`id`) AS `widget_count`
+                   FROM {$qtTabs} t
+                   LEFT JOIN {$qtRel} rg
+                          ON rg.`tab_id` = t.`id` AND rg.`module_id` = t.`module_id` AND rg.`is_active` = 1
+                   WHERE t.`module_id` = :mid AND t.`special_access` = 1
+                     AND (t.`owner` = :uid OR t.`is_shared` = 1 OR t.`is_default` = 1)
+                   GROUP BY t.`id`, t.`name`, t.`label`, t.`icon_class`, t.`owner`,
+                            t.`is_shared`, t.`is_default`, t.`sort_order`
+                   ORDER BY t.`sort_order` ASC, t.`id` ASC"
+                : "SELECT t.`id`, t.`name`, t.`label`, t.`icon_class`, t.`owner`, t.`is_shared`, t.`is_default`,
+                          0 AS `widget_count`
+                   FROM {$qtTabs} t
+                   WHERE t.`module_id` = :mid AND t.`special_access` = 1
+                     AND (t.`owner` = :uid OR t.`is_shared` = 1 OR t.`is_default` = 1)
+                   ORDER BY t.`sort_order` ASC, t.`id` ASC";
+            $stmt = $this->pdo->prepare($sql);
+            $rows = [];
+            if ($stmt !== false && $stmt->execute([':mid' => $moduleId, ':uid' => $actorUserId])) {
+                /** @var list<array<string, mixed>> $fetched */
+                $fetched = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+                $rows = $fetched;
+            }
+
+            return $rows;
+        } catch (Exception $e) {
+            error_log('[GridTabsQueryService] Error fetching custom tabs: ' . $e->getMessage());
+            return [];
+        }
+    }
+
+    /** @param list<array<string, mixed>> $rows */
+    private function containsTabId(array $rows, int $tabId): bool
+    {
+        return array_any($rows, static fn(array $r): bool => (int) ($r['id'] ?? 0) === $tabId);
+    }
+
+    private function countPrimaryActiveWidgets(int $moduleId): int
+    {
+        if ($moduleId <= 0) {
+            return 0;
+        }
+        try {
+            $relTable = $this->tablePrefix . 'core_relation_grid_records';
+            $qtRel = SqlIdentifierValidator::quote($relTable);
+            $tabClause = SqlTableSchemaHelper::hasColumn($this->pdo, $relTable, 'tab_id')
+                ? ' AND (`tab_id` IS NULL OR `tab_id` = 0)'
+                : '';
+            $stmt = $this->pdo->prepare(
+                "SELECT COUNT(*) FROM {$qtRel} WHERE `module_id` = :mod_id AND `is_active` = 1{$tabClause}"
+            );
+
+            return ($stmt !== false && $stmt->execute([':mod_id' => $moduleId]))
+                ? (int) $stmt->fetchColumn()
+                : 0;
+        } catch (Exception $e) {
+            error_log('[GridTabsQueryService] Error counting widgets: ' . $e->getMessage());
+            return 0;
+        }
+    }
+
+    private function findModuleSafely(string $moduleName): ?ModuleMetadata
+    {
+        try {
+            return $this->metadataRepository->findModule($moduleName);
+        } catch (Exception $e) {
+            error_log('[GridTabsQueryService] Module lookup fallback: ' . $e->getMessage());
+            return null;
+        }
+    }
+}

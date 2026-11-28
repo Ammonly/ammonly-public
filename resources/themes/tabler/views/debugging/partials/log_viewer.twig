@@ -1,0 +1,295 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file CRUD-Style Log Viewer Partial
+  @description Renders CRUD file tabs, DataGrid table with inline column filters, and pagination footer.
+#}
+{% set file_options = allowed_files|default([
+    'php_errors.log',
+    'client_errors.log',
+    'js_errors.log',
+    'queries.log',
+    'installer.log'
+]) %}
+{% set file_icons = {
+    'php_errors.log': 'bi-filetype-php text-danger',
+    'client_errors.log': 'bi-globe text-warning',
+    'js_errors.log': 'bi-filetype-js text-warning',
+    'queries.log': 'bi-database text-purple',
+    'installer.log': 'bi-box-seam text-info'
+} %}
+
+{% if flash_message is defined and flash_message %}
+    <div class="d-none"
+         data-auto-toast="success"
+         data-toast-msg="{{ flash_message|trans|e('html_attr') }}"></div>
+{% endif %}
+
+{# 1. CRUD Filter Tabs Toolbar (Log Files as Tabs) #}
+{% set active_tab_id = filter.file == 'all'
+    ? 'debugging-tab-all'
+    : ('debugging-tab-' ~ (filter.file|replace({'.': '-'}))) %}
+<div class="d-flex align-items-end justify-content-between flex-wrap gap-2 mb-3 p-0 position-relative
+            engine-tabs-toolbar">
+    <div class="d-flex align-items-end gap-1 flex-wrap">
+        <ul class="nav nav-tabs border-bottom-0 engine-filter-nav-tabs m-0"
+            id="filter-tabs-system_debugging"
+            role="tablist"
+            aria-label="{{ 'Log files'|trans|e('html_attr') }}">
+            <li class="nav-item engine-filter-tab-item position-relative" role="presentation">
+                <button type="button"
+                        id="debugging-tab-all"
+                        role="tab"
+                        aria-selected="{{ filter.file == 'all' ? 'true' : 'false' }}"
+                        aria-controls="view-list-container-system_debugging"
+                        tabindex="{{ filter.file == 'all' ? '0' : '-1' }}"
+                        class="nav-link engine-filter-tab-link {{ filter.file == 'all' ? 'active' : '' }}"
+                        data-correlate-field="file"
+                        data-correlate-value="all"
+                        data-is-active="{{ filter.file == 'all' ? '1' : '0' }}"
+                        title="{{ 'Unified stream across all log files'|trans|e('html_attr') }}">
+                    <i class="bi bi-layers text-primary engine-filter-tab-icon" aria-hidden="true"></i>
+                    <span class="engine-filter-tab-label">{{ 'All files'|trans }}</span>
+                </button>
+            </li>
+
+            {% for file_option in file_options %}
+                {% set is_active_file = (filter.file == file_option) %}
+                {% set file_meta = active_diagnostic.log_files[file_option]|default(null) %}
+                {% set icon_cls = file_icons[file_option]|default('bi-file-earmark-text text-secondary') %}
+                {% set tab_slug = file_option|replace({'.': '-'}) %}
+                <li class="nav-item engine-filter-tab-item position-relative" role="presentation">
+                    <button type="button"
+                            id="debugging-tab-{{ tab_slug|e('html_attr') }}"
+                            role="tab"
+                            aria-selected="{{ is_active_file ? 'true' : 'false' }}"
+                            aria-controls="view-list-container-system_debugging"
+                            tabindex="{{ is_active_file ? '0' : '-1' }}"
+                            class="nav-link engine-filter-tab-link font-monospace {{
+                                is_active_file ? 'active' : '' }}"
+                            data-correlate-field="file"
+                            data-correlate-value="{{ file_option|e('html_attr') }}"
+                            data-is-active="{{ is_active_file ? '1' : '0' }}"
+                            title="{{ 'Inspect log file'|trans|e('html_attr') }}: {{ file_option|e('html_attr') }}">
+                        <i class="bi {{ icon_cls }} engine-filter-tab-icon" aria-hidden="true"></i>
+                        <span class="engine-filter-tab-label">{{ file_option|e('html') }}</span>
+                        {% if file_meta and file_meta.size_bytes|default(0) > 0 %}
+                            <span class="badge bg-secondary-subtle text-secondary-emphasis ms-1 font-tabular">
+                                {{ file_meta.formatted_size|e('html') }}
+                            </span>
+                        {% endif %}
+                    </button>
+                </li>
+            {% endfor %}
+        </ul>
+    </div>
+
+    <div class="d-flex align-items-end gap-1.5 pb-0 pe-1">
+        {% if entries|length > 0 %}
+            <button type="button"
+                    class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
+                    data-log-toggle-all="true"
+                    data-expanded="false"
+                    aria-expanded="false"
+                    title="{{ 'Expand / Collapse all'|trans|e('html_attr') }}"
+                    aria-label="{{ 'Expand / Collapse all'|trans|e('html_attr') }}">
+                <i class="bi bi-arrows-expand" aria-hidden="true"></i>
+                <span class="d-none d-md-inline">{{ 'Expand / Collapse all'|trans }}</span>
+            </button>
+        {% endif %}
+
+        {% if can_download_logs and filter.file != 'all' %}
+            <a href="{{ base_path|default('') }}/api/v1/debugging/tier/{{
+                   active_tier|e('html_attr') }}/logs/download?file={{ filter.file|e('html_attr') }}"
+               class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
+               title="{{ 'Download file'|trans|e('html_attr') }}"
+               aria-label="{{ 'Download file'|trans|e('html_attr') }}"
+               download>
+                <i class="bi bi-download" aria-hidden="true"></i>
+                <span class="d-none d-md-inline">{{ 'Download file'|trans }}</span>
+            </a>
+        {% endif %}
+
+        {% if can_clear_logs and filter.file != 'all' %}
+            <button type="button"
+                    class="btn btn-sm btn-outline-danger d-inline-flex align-items-center gap-1"
+                    hx-post="{{ base_path|default('') }}/htmx/debugging/tier/{{
+                        active_tier|e('html_attr') }}/logs/clear"
+                    hx-target="#log-viewer-container"
+                    hx-confirm="{{ 'Are you sure you want to permanently clear this log file?'|trans }}"
+                    hx-vals='{{ {"file": filter.file}|json_encode(15)|e('html_attr') }}'
+                    title="{{ 'Clear log'|trans|e('html_attr') }}"
+                    aria-label="{{ 'Clear log'|trans|e('html_attr') }}">
+                <i class="bi bi-trash" aria-hidden="true"></i>
+                <span class="d-none d-md-inline">{{ 'Clear log'|trans }}</span>
+            </button>
+        {% endif %}
+    </div>
+</div>
+
+{# 2. Integrated CRUD List Card Container #}
+<div class="card shadow-sm border-secondary-subtle engine-grid-card"
+     id="view-list-container-system_debugging"
+     role="tabpanel"
+     aria-labelledby="{{ active_tab_id|e('html_attr') }}">
+
+    <div class="card-body p-0 position-relative">
+        <form id="debugging-log-filter-form"
+              hx-get="{{ base_path|default('') }}/htmx/debugging/tier/{{ active_tier|e('html_attr') }}/logs"
+              hx-target="#log-viewer-container"
+              hx-indicator="#tier-loading-indicator"
+              method="get"
+              class="m-0">
+            <input type="hidden" name="file" value="{{ filter.file|e('html_attr') }}">
+            <input type="hidden" name="limit" value="{{ filter.limit|default(25)|e('html_attr') }}">
+            <input type="hidden" name="offset" value="0">
+
+            <div class="table-responsive">
+                <table class="table table-vcenter table-hover card-table m-0 font-monospace small debugging-log-table"
+                       id="grid-table-system_debugging"
+                       aria-label="{{ 'Tier Log Viewer (Recent Entries)'|trans|e('html_attr') }}">
+                    <thead>
+                        {# Row 1: Column Titles (CRUD style) #}
+                        <tr>
+                            <th scope="col" class="text-center py-2 px-1 debugging-col-toggle">
+                                <i class="bi bi-gear text-secondary fs-5"
+                                   title="{{ 'Details'|trans|e('html_attr') }}"
+                                   aria-hidden="true"></i>
+                                <span class="visually-hidden">{{ 'Details'|trans }}</span>
+                            </th>
+                            <th scope="col" class="debugging-col-time">{{ 'Timestamp'|trans }}</th>
+                            <th scope="col" class="debugging-col-type">{{ 'Severity'|trans }}</th>
+                            <th scope="col" class="debugging-col-uri">{{ 'Request / Context'|trans }}</th>
+                            <th scope="col" class="debugging-col-msg">
+                                {{ 'Message (1 row — click to expand)'|trans }}
+                            </th>
+                            <th scope="col" class="debugging-col-loc text-end">{{ 'Location'|trans }}</th>
+                        </tr>
+
+                        {# Row 2: Inline Column Search Filters UNDER column titles (CRUD style) #}
+                        <tr class="bg-body-tertiary">
+                            <th scope="col" class="py-1 px-1 border-bottom-0 text-center align-middle">
+                                <button type="button"
+                                        class="btn btn-sm btn-ghost-secondary p-1 border-0 rounded"
+                                        data-clear-log-filters="true"
+                                        title="{{ 'Clear filters'|trans|e('html_attr') }}"
+                                        aria-label="{{ 'Clear filters'|trans|e('html_attr') }}">
+                                    <i class="bi bi-x-circle fs-5" aria-hidden="true"></i>
+                                    <span class="visually-hidden">{{ 'Clear filters'|trans }}</span>
+                                </button>
+                            </th>
+                            <th scope="col" class="py-1.5 px-2 border-bottom-0">
+                                <input type="search"
+                                       class="form-control form-control-sm engine-filter-input font-monospace"
+                                       name="ip"
+                                       placeholder="IP..."
+                                       aria-label="IP"
+                                       value="{{ filter.ip|default('')|e('html_attr') }}">
+                            </th>
+                            <th scope="col" class="py-1.5 px-2 border-bottom-0">
+                                <select class="form-select form-select-sm engine-filter-select"
+                                        name="level"
+                                        data-log-auto-submit="true"
+                                        aria-label="{{ 'Severity:'|trans|e('html_attr') }}">
+                                    <option value="" {{ filter.level|default('') == '' ? 'selected' : '' }}>
+                                        -- {{ 'All types'|trans }} --
+                                    </option>
+                                    <option value="ERROR" {{ filter.level|default('') == 'ERROR' ? 'selected' : '' }}>
+                                        ERROR
+                                    </option>
+                                    <option value="EXCEPTION" {{
+                                        filter.level|default('') == 'EXCEPTION' ? 'selected' : '' }}>
+                                        EXCEPTION
+                                    </option>
+                                    <option value="WARNING" {{
+                                        filter.level|default('') == 'WARNING' ? 'selected' : '' }}>
+                                        WARNING
+                                    </option>
+                                    <option value="JS_ERROR" {{
+                                        filter.level|default('') == 'JS_ERROR' ? 'selected' : '' }}>
+                                        JS_ERROR
+                                    </option>
+                                    <option value="SQL" {{ filter.level|default('') == 'SQL' ? 'selected' : '' }}>
+                                        SQL
+                                    </option>
+                                    <option value="INFO" {{ filter.level|default('') == 'INFO' ? 'selected' : '' }}>
+                                        INFO
+                                    </option>
+                                    <option value="DEBUG" {{ filter.level|default('') == 'DEBUG' ? 'selected' : '' }}>
+                                        DEBUG
+                                    </option>
+                                </select>
+                            </th>
+                            <th scope="col" class="py-1.5 px-2 border-bottom-0">
+                                <input type="search"
+                                       class="form-control form-control-sm engine-filter-input font-monospace"
+                                       name="session"
+                                       placeholder="{{ 'Session ID...'|trans|e('html_attr') }}"
+                                       aria-label="{{ 'Session:'|trans|e('html_attr') }}"
+                                       value="{{ filter.session|default('')|e('html_attr') }}">
+                            </th>
+                            <th scope="col" class="py-1.5 px-2 border-bottom-0">
+                                <input type="search"
+                                       class="form-control form-control-sm engine-filter-input"
+                                       name="search"
+                                       placeholder="{{ 'Phrase in message, file, or trace...'|trans|e('html_attr') }}"
+                                       aria-label="{{ 'Search phrase / Content:'|trans|e('html_attr') }}"
+                                       value="{{ filter.search|default('')|e('html_attr') }}">
+                            </th>
+                            <th scope="col" class="py-1.5 px-2 border-bottom-0">
+                                <div class="d-flex align-items-center gap-1">
+                                    <input type="search"
+                                           class="form-control form-control-sm engine-filter-input font-monospace"
+                                           name="error_id"
+                                           placeholder="Error ID..."
+                                           aria-label="{{ 'Error ID lookup:'|trans|e('html_attr') }}"
+                                           value="{{ filter.error_id|default('')|e('html_attr') }}">
+                                    <button type="submit"
+                                            class="btn btn-sm btn-primary px-2"
+                                            title="{{ 'Refresh or filter logs'|trans|e('html_attr') }}"
+                                            aria-label="{{ 'Refresh or filter logs'|trans|e('html_attr') }}">
+                                        <i class="bi bi-search" aria-hidden="true"></i>
+                                    </button>
+                                </div>
+                            </th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        {% if entries|length == 0 %}
+                            <tr>
+                                <td colspan="6" class="text-center py-5 text-secondary">
+                                    <i class="bi bi-journal-x fs-2 d-block mb-2 text-body-secondary"
+                                              aria-hidden="true"></i>
+                                    <span class="fw-semibold">
+                                        {{ 'No entries matching criteria in file'|trans }}
+                                        <code>{{
+                                            (filter.file == 'all' ? ('All files'|trans) : filter.file)|e('html')
+                                        }}</code>.
+                                    </span>
+                                </td>
+                            </tr>
+                        {% else %}
+                            {% for entry in entries %}
+                                {% include 'debugging/partials/log_entry_row.twig' with {
+                                    'entry': entry,
+                                    'row_idx': loop.index,
+                                    'show_source_file': (filter.file == 'all')
+                                } %}
+                            {% endfor %}
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </form>
+    </div>
+
+    {% include 'debugging/partials/log_pagination.twig' with {
+        'active_tier': active_tier,
+        'entries': entries,
+        'total_entries': total_entries|default(entries|length),
+        'filter': filter,
+        'can_clear_logs': can_clear_logs,
+        'can_download_logs': can_download_logs
+    } %}
+</div>

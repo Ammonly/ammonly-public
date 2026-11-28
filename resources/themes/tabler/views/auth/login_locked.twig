@@ -1,0 +1,92 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file Tabler Account Lockout View
+  @description Renders live SVG countdown ring, MM:SS tabular clock, and HTMX self-service email unlock.
+  @var string login Identifier of the locked account.
+  @var int remaining_seconds Remaining lockout duration in seconds.
+  @var string|null locked_until ISO-8601 formatted expiration datetime.
+  @var bool allow_self_unlock Whether self-service email unlocking is enabled.
+#}
+{% extends 'layouts/guest_auth.twig' %}
+
+{% block content %}
+<div class="text-center mb-4">
+    <div class="mb-3">
+        <span class="avatar avatar-lg bg-danger-lt text-danger rounded-circle">
+            <i class="bi bi-shield-slash-fill fs-2" aria-hidden="true"></i>
+        </span>
+    </div>
+    <h1 class="h2 text-danger fw-bold mb-1">{{ 'locked_heading'|trans('auth') }}</h1>
+    <p class="text-secondary small mb-0">{{ 'locked_subtitle'|trans('auth') }}</p>
+</div>
+
+<div class="alert alert-warning rounded-3 d-flex align-items-start gap-2 small mb-3" role="alert">
+    <i class="bi bi-exclamation-triangle-fill fs-5 flex-shrink-0" aria-hidden="true"></i>
+    <div>
+        <div class="fw-bold">{{ 'locked_reason_title'|trans('auth') }}</div>
+        <div>
+            {{ 'locked_account_prefix'|trans('auth') }}
+            <strong>{{ login|e('html') }}</strong>
+            {{ 'locked_account_suffix'|trans('auth') }}
+        </div>
+    </div>
+</div>
+
+{% set minutes = (remaining_seconds / 60)|round(0, 'ceil') %}
+<div class="auth-lockout-timer mb-3" data-lockout-seconds="{{ remaining_seconds|default(0)|e('html_attr') }}">
+    <svg class="auth-lockout-ring" viewBox="0 0 52 52" aria-hidden="true">
+        <circle class="auth-lockout-ring__track" cx="26" cy="26" r="22"></circle>
+        <circle class="auth-lockout-ring__progress" cx="26" cy="26" r="22" data-lockout-ring></circle>
+    </svg>
+    <div>
+        <span class="text-secondary extra-small d-block">{{ 'locked_expires_in'|trans('auth') }}</span>
+        <span class="auth-lockout-clock d-block" data-lockout-clock>
+            {% if minutes > 1 %}
+                {{ 'locked_approx_minutes'|trans('auth') }} {{ minutes }} {{ 'locked_minutes_unit'|trans('auth') }}
+            {% else %}
+                {{ 'locked_less_than_minute'|trans('auth') }}
+            {% endif %}
+        </span>
+        {% if locked_until %}
+            <span class="text-secondary extra-small d-block mt-1">
+                {{ 'locked_expected_at'|trans('auth') }} {{ locked_until|e('html') }}
+            </span>
+        {% endif %}
+    </div>
+</div>
+
+<p class="text-secondary small mb-3">{{ 'locked_reset_hint'|trans('auth') }}</p>
+
+<a href="{{ base_path|default('') }}/forgot-password"
+   class="btn auth-submit-btn w-100 mb-3 text-decoration-none">
+    <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+    <span>{{ 'locked_reset_cta'|trans('auth') }}</span>
+</a>
+
+{% if allow_self_unlock %}
+    <div id="unlock-request-status" class="mb-3">
+        <p class="text-secondary extra-small mb-2">{{ 'locked_self_unlock_hint'|trans('auth') }}</p>
+        <form hx-post="{{ base_path|default('') }}/auth/request-unlock"
+              hx-target="#unlock-request-status"
+              hx-swap="innerHTML"
+              method="POST">
+            {{ csrf_field()|raw }}
+            <input type="hidden" name="login" value="{{ login|e('html_attr') }}">
+            <button type="submit"
+                    id="btn-request-unlock"
+                    class="btn btn-outline-primary w-100 rounded-3 py-2 fw-semibold">
+                <i class="bi bi-envelope-check me-1" aria-hidden="true"></i>
+                <span>{{ 'locked_self_unlock_cta'|trans('auth') }}</span>
+            </button>
+        </form>
+    </div>
+{% endif %}
+
+<div class="text-center mt-2">
+    <a href="{{ base_path|default('') }}/login" class="small text-secondary text-decoration-none fw-medium">
+        <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>
+        <span>{{ 'back_to_login'|trans('auth') }}</span>
+    </a>
+</div>
+{% endblock %}

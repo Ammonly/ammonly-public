@@ -1,0 +1,54 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/blocks/accessibility_controls.twig
+  @description Overrideable Accessibility (A-/A/A+) & Light/Dark Theme Toggle UI plugin template.
+#}
+{% if is_shop or variant == 'shop_pills' %}
+<div class="d-inline-flex align-items-center gap-1 ammonly-plugin-a11y-controls ammonly-plugin-a11y-shop">
+    <button type="button"
+            class="shop-action-pill shop-theme-toggle"
+            id="btn-shop-theme-toggle"
+            data-shop-theme-toggle="1"
+            aria-pressed="{{ is_dark ? 'true' : 'false' }}"
+            title="{{ mode_label|e('html_attr') }}"
+            aria-label="{{ mode_label|e('html_attr') }}">
+        <i class="bi {{ is_dark ? 'bi-sun-fill' : 'bi-moon-stars-fill' }}" aria-hidden="true"></i>
+    </button>
+</div>
+{% else %}
+<div class="d-inline-flex align-items-center gap-2 ammonly-plugin-a11y-controls">
+    <div class="btn-group auth-font-group" role="group" aria-label="{{ scale_label|e('html_attr') }}">
+        {% set dec_cls = 'auth-dock-btn rounded-end-0 px-2' ~ (cur_font == 'small' ? ' is-active' : '') %}
+        {% set rst_cls = 'auth-dock-btn rounded-0 border-start-0 border-end-0 px-2'
+            ~ (cur_font == 'normal' ? ' is-active' : '') %}
+        {% set inc_cls = 'auth-dock-btn rounded-start-0 px-2' ~ (cur_font == 'large' ? ' is-active' : '') %}
+        <button type="button"
+                class="{{ dec_cls }}"
+                id="wcag-font-dec"
+                aria-pressed="{{ cur_font == 'small' ? 'true' : 'false' }}"
+                title="{{ dec_label|e('html_attr') }}"
+                aria-label="{{ dec_label|e('html_attr') }}">A-</button>
+        <button type="button"
+                class="{{ rst_cls }}"
+                id="wcag-font-reset"
+                title="{{ reset_label|e('html_attr') }}"
+                aria-pressed="{{ cur_font == 'normal' ? 'true' : 'false' }}"
+                aria-label="{{ reset_label|e('html_attr') }}">A</button>
+        <button type="button"
+                class="{{ inc_cls }}"
+                id="wcag-font-inc"
+                aria-pressed="{{ cur_font == 'large' ? 'true' : 'false' }}"
+                title="{{ inc_label|e('html_attr') }}"
+                aria-label="{{ inc_label|e('html_attr') }}">A+</button>
+    </div>
+    <button type="button"
+            class="auth-dock-btn"
+            id="btn-auth-theme-toggle"
+            aria-pressed="{{ is_dark ? 'true' : 'false' }}"
+            title="{{ mode_label|e('html_attr') }}"
+            aria-label="{{ mode_label|e('html_attr') }}">
+        <i class="bi {{ is_dark ? 'bi-sun-fill' : 'bi-moon-stars-fill' }}" aria-hidden="true"></i>
+    </button>
+</div>
+{% endif %}

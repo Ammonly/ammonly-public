@@ -1,0 +1,268 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/*
+ * Ammonly Tier 4 Storefront — Design System v2 button system.
+ *
+ * API: `.shop-btn` (default = secondary look) + `.shop-btn--{primary,secondary,ghost,link,danger,icon}`
+ *      + `.shop-btn--{sm,lg,block}` + `.is-loading` / `[aria-busy="true"]` (spinner, pointer-events none).
+ * Variants only set `--shop-btn-*` custom properties; the base rule consumes them and mirrors them into
+ * Tabler's `--tblr-btn-*` variables so `.btn` hover/active/disabled states stay consistent.
+ *
+ * Legacy aliases (temporary; Stage B replaces usages in templates, then the selectors are deleted):
+ *   .btn-shop-primary, .btn-primary-glow, .btn-quick-add  -> primary   (.btn-primary-glow also -> lg)
+ *   .btn-quick-add-compact                                -> primary + icon
+ *   .btn-shop-ghost, .btn-shop-contrast, .btn-glass       -> secondary
+ */
+
+/* 1. Base */
+:is(
+    .shop-btn, .shop-btn--secondary, .btn-shop-primary, .btn-shop-ghost, .btn-shop-contrast,
+    .btn-primary-glow, .btn-glass, .btn-quick-add, .btn-quick-add-compact
+) {
+    --shop-btn-bg: var(--shop-bg-surface);
+    --shop-btn-fg: var(--shop-text-primary);
+    --shop-btn-border: var(--shop-border-strong);
+    --shop-btn-bg-hover: var(--shop-bg-muted);
+    --shop-btn-fg-hover: var(--shop-text-primary);
+    --shop-btn-border-hover: var(--shop-text-muted);
+    --shop-btn-bw: 1px;
+    --shop-btn-h: 2.5rem;
+    --shop-btn-px: var(--shop-space-5);
+    --shop-btn-fs: var(--shop-fs-sm);
+    --tblr-btn-bg: var(--shop-btn-bg);
+    --tblr-btn-color: var(--shop-btn-fg);
+    --tblr-btn-border-color: var(--shop-btn-border);
+    --tblr-btn-hover-bg: var(--shop-btn-bg-hover);
+    --tblr-btn-hover-color: var(--shop-btn-fg-hover);
+    --tblr-btn-hover-border-color: var(--shop-btn-border-hover);
+    --tblr-btn-active-bg: var(--shop-btn-bg-hover);
+    --tblr-btn-active-color: var(--shop-btn-fg-hover);
+    --tblr-btn-active-border-color: var(--shop-btn-border-hover);
+    --tblr-btn-box-shadow: none;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--shop-space-2);
+    min-height: var(--shop-btn-h);
+    padding: 0 var(--shop-btn-px);
+    font-family: var(--shop-font-body);
+    font-size: var(--shop-btn-fs);
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: var(--shop-btn-tracking);
+    color: var(--shop-btn-fg);
+    text-align: center;
+    text-decoration: none;
+    white-space: nowrap;
+    vertical-align: middle;
+    cursor: pointer;
+    user-select: none;
+    background: var(--shop-btn-bg);
+    border: var(--shop-btn-bw) solid var(--shop-btn-border);
+    border-radius: var(--shop-btn-radius);
+    box-shadow: none;
+    backdrop-filter: none;
+    transition:
+        background-color var(--shop-dur-fast) var(--shop-ease-out),
+        border-color var(--shop-dur-fast) var(--shop-ease-out),
+        color var(--shop-dur-fast) var(--shop-ease-out),
+        transform var(--shop-dur-fast) var(--shop-ease-out);
+}
+
+:is(
+    .shop-btn, .btn-shop-primary, .btn-shop-ghost, .btn-shop-contrast,
+    .btn-primary-glow, .btn-glass, .btn-quick-add, .btn-quick-add-compact
+):is(:hover, :focus-visible) {
+    color: var(--shop-btn-fg-hover);
+    background: var(--shop-btn-bg-hover);
+    border-color: var(--shop-btn-border-hover);
+    box-shadow: none;
+    transform: none;
+}
+
+:is(
+    .shop-btn, .btn-shop-primary, .btn-shop-ghost, .btn-shop-contrast,
+    .btn-primary-glow, .btn-glass, .btn-quick-add, .btn-quick-add-compact
+):focus-visible {
+    outline: 2px solid var(--shop-color-primary);
+    outline-offset: 2px;
+}
+
+:is(
+    .shop-btn, .btn-shop-primary, .btn-shop-ghost, .btn-shop-contrast,
+    .btn-primary-glow, .btn-glass, .btn-quick-add, .btn-quick-add-compact
+):active:not(:disabled) {
+    transform: scale(0.98);
+}
+
+:is(
+    .shop-btn, .btn-shop-primary, .btn-shop-ghost, .btn-shop-contrast,
+    .btn-primary-glow, .btn-glass, .btn-quick-add, .btn-quick-add-compact
+):is(:disabled, .disabled, [aria-disabled="true"]) {
+    opacity: 0.5;
+    cursor: not-allowed;
+    pointer-events: none;
+}
+
+.shop-btn i,
+.shop-btn svg {
+    flex-shrink: 0;
+    font-size: 1.1em;
+    line-height: 1;
+}
+
+/* 2. Variants */
+:is(.shop-btn--primary, .btn-shop-primary, .btn-primary-glow, .btn-quick-add, .btn-quick-add-compact) {
+    --shop-btn-bg: var(--shop-color-primary);
+    --shop-btn-fg: var(--shop-color-primary-fg);
+    --shop-btn-border: var(--shop-color-primary);
+    --shop-btn-bg-hover: var(--shop-color-primary-hover);
+    --shop-btn-fg-hover: var(--shop-color-primary-fg);
+    --shop-btn-border-hover: var(--shop-color-primary-hover);
+}
+
+.shop-btn--ghost {
+    --shop-btn-bg: transparent;
+    --shop-btn-border: transparent;
+    --shop-btn-bg-hover: var(--shop-bg-muted);
+    --shop-btn-border-hover: transparent;
+}
+
+.shop-btn--link {
+    --shop-btn-bg: transparent;
+    --shop-btn-fg: var(--shop-color-primary);
+    --shop-btn-border: transparent;
+    --shop-btn-bg-hover: transparent;
+    --shop-btn-fg-hover: var(--shop-color-primary-hover);
+    --shop-btn-border-hover: transparent;
+    --shop-btn-h: 0px;
+    --shop-btn-px: 0px;
+    text-underline-offset: 3px;
+}
+
+.shop-btn--link:is(:hover, :focus-visible) {
+    text-decoration: underline;
+}
+
+.shop-btn--danger {
+    --shop-btn-bg: var(--shop-color-danger);
+    --shop-btn-fg: var(--shop-color-on-semantic);
+    --shop-btn-border: var(--shop-color-danger);
+    --shop-btn-bg-hover: color-mix(in oklch, var(--shop-color-danger) 86%, var(--shop-text-primary));
+    --shop-btn-fg-hover: var(--shop-color-on-semantic);
+    --shop-btn-border-hover: var(--shop-btn-bg-hover);
+}
+
+/* 3. Sizes & shapes */
+:is(.shop-btn--sm, .btn-sm:is(.btn-shop-primary, .btn-shop-ghost, .btn-shop-contrast, .btn-quick-add)) {
+    --shop-btn-h: 2rem;
+    --shop-btn-px: var(--shop-space-3);
+    --shop-btn-fs: var(--shop-fs-xs);
+}
+
+:is(.shop-btn--lg, .btn-primary-glow, .btn-glass, .btn-lg:is(.btn-shop-primary, .btn-shop-ghost, .btn-shop-contrast)) {
+    --shop-btn-h: 3rem;
+    --shop-btn-px: var(--shop-space-7);
+    --shop-btn-fs: var(--shop-fs-base);
+}
+
+:is(.shop-btn--icon, .btn-quick-add-compact) {
+    width: var(--shop-btn-h);
+    min-width: var(--shop-btn-h);
+    padding: 0;
+}
+
+.shop-btn--block {
+    display: flex;
+    width: 100%;
+}
+
+@media (pointer: coarse) {
+    :is(
+        .shop-btn, .btn-shop-primary, .btn-shop-ghost, .btn-shop-contrast,
+        .btn-primary-glow, .btn-glass, .btn-quick-add, .btn-quick-add-compact
+    ):not(.shop-btn--link) {
+        min-height: max(var(--shop-btn-h), var(--shop-tap-min));
+    }
+
+    :is(.shop-btn--icon, .btn-quick-add-compact) {
+        width: max(var(--shop-btn-h), var(--shop-tap-min));
+        min-width: max(var(--shop-btn-h), var(--shop-tap-min));
+    }
+}
+
+/* 4. Loading state */
+:is(
+    .shop-btn, .btn-shop-primary, .btn-shop-ghost, .btn-shop-contrast,
+    .btn-primary-glow, .btn-glass, .btn-quick-add, .btn-quick-add-compact
+):is(.is-loading, [aria-busy="true"]) {
+    color: transparent;
+    pointer-events: none;
+}
+
+:is(
+    .shop-btn, .btn-shop-primary, .btn-shop-ghost, .btn-shop-contrast,
+    .btn-primary-glow, .btn-glass, .btn-quick-add, .btn-quick-add-compact
+):is(.is-loading, [aria-busy="true"])::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    width: 1.1em;
+    height: 1.1em;
+    margin: auto;
+    border: 2px solid var(--shop-btn-fg);
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: shop-btn-spin 700ms linear infinite;
+}
+
+@keyframes shop-btn-spin {
+    to { transform: rotate(360deg); }
+}
+
+/* 5. WCAG 2.2 AAA overrides (2px borders, 3px focus, underlined hover affordance) */
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-btn:not(.shop-btn--link),
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .btn-shop-primary,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .btn-shop-ghost,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .btn-shop-contrast,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .btn-primary-glow,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .btn-glass,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .btn-quick-add,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .btn-quick-add-compact {
+    --shop-btn-bw: 2px;
+    --shop-btn-border: var(--shop-border-strong);
+    --shop-btn-border-hover: var(--shop-border-strong);
+}
+
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"])
+    .shop-btn:is(:hover, :focus-visible),
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"])
+    .btn-shop-primary:is(:hover, :focus-visible),
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"])
+    .btn-shop-ghost:is(:hover, :focus-visible),
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"])
+    .btn-shop-contrast:is(:hover, :focus-visible),
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"])
+    .btn-primary-glow:is(:hover, :focus-visible),
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"])
+    .btn-glass:is(:hover, :focus-visible),
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"])
+    .btn-quick-add:is(:hover, :focus-visible),
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"])
+    .btn-quick-add-compact:is(:hover, :focus-visible) {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-btn:focus-visible,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .btn-shop-primary:focus-visible,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .btn-shop-ghost:focus-visible,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .btn-shop-contrast:focus-visible,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .btn-primary-glow:focus-visible,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .btn-glass:focus-visible,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .btn-quick-add:focus-visible,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"])
+    .btn-quick-add-compact:focus-visible {
+    outline-width: 3px;
+}

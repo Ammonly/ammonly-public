@@ -1,0 +1,208 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/modules/mail_templates/builder.twig
+  @description Standalone responsive email template visual builder (completely decoupled from PDF).
+#}
+{% extends 'layouts/admin_main.twig' %}
+
+{% block styles %}
+    <link rel="stylesheet" href="{{ asset('/assets/engine/email-builder/email-builder.css') }}">
+{% endblock %}
+
+{% block content %}
+<section class="container-fluid px-3 py-2" id="email-builder-app" aria-label="{{ 'Email template editor'|trans }}">
+    <form id="email-builder-form" method="POST" action="{{ save_url|default('/mail/templates/save-blocks') }}">
+        {{ csrf_field()|raw }}
+        <input type="hidden" name="return_url" value="{{ return_url|default('/mail/templates')|e('html_attr') }}">
+        <input type="hidden"
+               name="blocks_json"
+               id="email-blocks-json-input"
+               value="{{ template.blocksJson ? template.blocksJson|json_encode(15) : '' }}">
+        <input type="hidden"
+               name="css_styles"
+               id="email-css-styles-input"
+               value="{{ template.cssStyles|default('') }}">
+        <input type="hidden"
+               name="body_html"
+               id="email-body-html-input"
+               value="{{ template.bodyHtml|default('') }}">
+
+        <div class="email-builder shadow-sm border">
+            {# 1. Top Toolbar #}
+            <div class="email-builder__toolbar">
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                    <a href="{{ return_url|default('/mail/templates') }}"
+                       class="btn btn-sm btn-ghost-secondary text-nowrap px-2">
+                        <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>
+                        {{ 'Back to templates'|trans }}
+                    </a>
+                    <div class="vr mx-1 opacity-25 d-none d-md-block"></div>
+                    <div class="d-flex align-items-center gap-2 min-w-0">
+                        <h1 class="fs-4 fw-semibold m-0 text-truncate"
+                            title="{{ template.name|default('Email template'|trans) }}">
+                            {{ template.name|default('Email template'|trans) }}
+                        </h1>
+                        <span class="badge bg-purple-lt text-purple d-none d-lg-inline-flex">
+                            <i class="bi bi-envelope me-1" aria-hidden="true"></i>E-mail (HTML)
+                        </span>
+                        <span class="badge bg-secondary-lt text-secondary">
+                            {{ template.languageCode|default('en')|upper }}
+                        </span>
+                    </div>
+                </div>
+
+                <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                    {# Device Viewport Switcher #}
+                    <div class="btn-group btn-group-sm" role="group" aria-label="{{ 'Device view'|trans }}">
+                        <button type="button"
+                                class="btn btn-outline-secondary active px-3"
+                                id="btn-view-desktop"
+                                title="{{ 'Desktop preview (600px)'|trans }}">
+                            <i class="bi bi-display me-1" aria-hidden="true"></i>
+                            Desktop
+                        </button>
+                        <button type="button"
+                                class="btn btn-outline-secondary px-3"
+                                id="btn-view-mobile"
+                                title="{{ 'Mobile preview (375px)'|trans }}">
+                            <i class="bi bi-phone me-1" aria-hidden="true"></i>
+                            Mobile
+                        </button>
+                    </div>
+
+                    <button type="button"
+                            class="btn btn-sm btn-outline-danger px-2"
+                            id="btn-clear-canvas"
+                            title="{{ 'Clear all blocks from template'|trans }}">
+                        <i class="bi bi-trash" aria-hidden="true"></i>
+                        <span class="d-none d-xl-inline ms-1">{{ 'Clear'|trans }}</span>
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm btn-outline-secondary px-2"
+                            id="btn-export-json"
+                            title="{{ 'Download block structure as JSON file'|trans }}">
+                        <i class="bi bi-download" aria-hidden="true"></i>
+                        <span class="d-none d-xl-inline ms-1">{{ 'Export'|trans }}</span>
+                    </button>
+                    <label class="btn btn-sm btn-outline-secondary mb-0 cursor-pointer px-2"
+                           title="{{ 'Upload block structure from JSON file'|trans }}">
+                        <i class="bi bi-upload" aria-hidden="true"></i>
+                        <span class="d-none d-xl-inline ms-1">{{ 'Import'|trans }}</span>
+                        <input type="file" id="input-import-json" accept=".json" class="visually-hidden">
+                    </label>
+                    <button type="submit"
+                            class="btn btn-sm btn-primary px-3 fw-medium"
+                            id="btn-save-email-template">
+                        <i class="bi bi-check-lg me-1" aria-hidden="true"></i>
+                        {{ 'Save template'|trans }}
+                    </button>
+                </div>
+            </div>
+
+            {# 2. Main Workspace (Sidebar + Canvas + Inspector) #}
+            <div class="email-builder__workspace">
+                {# Left Sidebar: Email Blocks Palette #}
+                <aside class="email-builder__sidebar" aria-label="{{ 'Email blocks catalog'|trans }}">
+                    <div class="email-builder__palette-category">{{ 'Header & Branding'|trans }}</div>
+                    <button type="button" class="email-block-item" data-block-type="email_header_logo"
+                            title="{{ 'Logo & Header — Visual identity'|trans }}">
+                        <i class="bi bi-image" aria-hidden="true"></i>
+                        <span class="email-block-item__label">{{ 'Logo & Header'|trans }}</span>
+                    </button>
+                    <button type="button" class="email-block-item" data-block-type="email_preheader"
+                            title="{{ 'Preheader — Inbox preview text'|trans }}">
+                        <i class="bi bi-eye" aria-hidden="true"></i>
+                        <span class="email-block-item__label">Preheader</span>
+                    </button>
+
+                    <div class="email-builder__palette-category mt-2">{{ 'Content & Message'|trans }}</div>
+                    <button type="button" class="email-block-item" data-block-type="email_heading"
+                            title="{{ 'Title (Heading) — Main content heading'|trans }}">
+                        <i class="bi bi-type-h1" aria-hidden="true"></i>
+                        <span class="email-block-item__label">{{ 'Title (Heading)'|trans }}</span>
+                    </button>
+                    <button type="button" class="email-block-item" data-block-type="email_paragraph"
+                            title="{{ 'Text content — Paragraph with placeholders'|trans }}">
+                        <i class="bi bi-text-paragraph" aria-hidden="true"></i>
+                        <span class="email-block-item__label">{{ 'Plain Text Content'|trans }}</span>
+                    </button>
+                    <button type="button" class="email-block-item" data-block-type="email_key_value_list"
+                            title="{{ 'Parameter list — Key-value data table'|trans }}">
+                        <i class="bi bi-list-ul" aria-hidden="true"></i>
+                        <span class="email-block-item__label">{{ 'Parameter list'|trans }}</span>
+                    </button>
+
+                    <div class="email-builder__palette-category mt-2">{{ 'Actions & Callouts'|trans }}</div>
+                    <button type="button" class="email-block-item" data-block-type="email_cta_button"
+                            title="{{ 'CTA Button — Primary action link'|trans }}">
+                        <i class="bi bi-cursor" aria-hidden="true"></i>
+                        <span class="email-block-item__label">{{ 'CTA Button'|trans }}</span>
+                    </button>
+                    <button type="button" class="email-block-item" data-block-type="email_callout_box"
+                            title="{{ 'Callout box — Notice / Warning'|trans }}">
+                        <i class="bi bi-info-circle" aria-hidden="true"></i>
+                        <span class="email-block-item__label">{{ 'Callout box'|trans }}</span>
+                    </button>
+
+                    <div class="email-builder__palette-category mt-2">{{ 'Layout & Footer'|trans }}</div>
+                    <button type="button" class="email-block-item" data-block-type="email_divider"
+                            title="{{ 'Divider line — Horizontal section rule'|trans }}">
+                        <i class="bi bi-hr" aria-hidden="true"></i>
+                        <span class="email-block-item__label">{{ 'Divider line'|trans }}</span>
+                    </button>
+                    <button type="button" class="email-block-item" data-block-type="email_spacer"
+                            title="{{ 'Vertical spacer — Blank space'|trans }}">
+                        <i class="bi bi-distribute-vertical" aria-hidden="true"></i>
+                        <span class="email-block-item__label">{{ 'Vertical spacer'|trans }}</span>
+                    </button>
+                    <button type="button" class="email-block-item" data-block-type="email_footer_unsubscribe"
+                            title="{{ 'Message footer — Legal notice and footer'|trans }}">
+                        <i class="bi bi-file-text" aria-hidden="true"></i>
+                        <span class="email-block-item__label">{{ 'Message footer'|trans }}</span>
+                    </button>
+                </aside>
+
+                {# Center Stage: Email Canvas Container #}
+                <section class="email-builder__stage" id="email-builder-stage"
+                         aria-label="{{ 'Email canvas'|trans|default('Email canvas') }}">
+                    <div class="email-builder__frame" id="email-canvas-frame">
+                        <div class="email-canvas-blocks" id="email-blocks-canvas">
+                            {# Rendered dynamically via email-builder.js #}
+                        </div>
+                    </div>
+                </section>
+
+                {# Right Sidebar: Block Inspector #}
+                <aside class="email-builder__inspector" aria-label="{{ 'Selected block properties'|trans }}">
+                    <div class="email-builder__inspector-header">
+                        <span id="email-inspector-title">{{ 'Block properties'|trans }}</span>
+                        <i class="bi bi-sliders text-secondary" aria-hidden="true"></i>
+                    </div>
+                    <div class="email-builder__inspector-body" id="email-inspector-body">
+                        {# Injected dynamically by email-builder.js #}
+                    </div>
+                </aside>
+            </div>
+        </div>
+    </form>
+</section>
+
+{# Safe JSON Data Islands (OWASP Compliant) #}
+<script type="application/json" id="email-initial-blocks-data">
+{{ template.blocksJson ? template.blocksJson|json_encode(15)|raw : '[]' }}
+</script>
+
+<script type="application/json" id="email-block-definitions">
+{{ block_definitions ? block_definitions|json_encode(15)|raw : '{}' }}
+</script>
+{% endblock %}
+
+{% block scripts %}
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/engine/email-builder/email-builder-renderers.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/engine/email-builder/email-builder-inspector.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/email-builder/email-builder.js') }}" defer></script>
+{% endblock %}
+

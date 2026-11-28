@@ -1,0 +1,276 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\Shop\Wishlist\Infrastructure\Repository;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Modules\Shop\Catalog\Infrastructure\Hydrator\ShopCatalogHydrator;
+use App\Modules\Shop\Wishlist\Domain\Model\ShopWishlistItem;
+use App\Modules\Shop\Wishlist\Domain\Repository\ShopWishlistRepositoryInterface;
+use PDO;
+
+/**
+ * MariaDB / PDO repository for Tier 4 storefront wishlists (`s_mod_shop_wishlist_records`).
+ *
+ * Enforces strict BOLA isolation (`customer_id = :cid`), `special_access = 1`,
+ * explicit column projections (zero `SELECT *`), and O(1) batch product hydration.
+ *
+ * @package App\Modules\Shop\Wishlist\Infrastructure\Repository
+ */
+final readonly class SqlShopWishlistRepository implements ShopWishlistRepositoryInterface
+{
+    private const string ACTIVE_FROM_JOIN =
+        'FROM `s_mod_shop_wishlist_records` w '
+        . 'INNER JOIN `s_mod_products_records` p ON p.`id` = w.`product_id` ';
+
+    private const string ACTIVE_WHERE_CLAUSE =
+        'WHERE w.`customer_id` = :cid AND w.`special_access` = 1 '
+        . 'AND p.`is_for_sale` = 1 AND p.`special_access` = 1 ';
+
+    private const string PRODUCT_COLS =
+        'p.`id`, p.`crm_product_id`, p.`supplier_id`, p.`product_name`, p.`slug`, p.`category_id`, '
+        . 'p.`sales_price_gross`, p.`sales_price_net`, p.`tax_rate`, p.`currency`, p.`unit`, '
+        . 'p.`is_for_sale`, p.`sale_start_date`, p.`sale_end_date`, p.`sku`, p.`barcode`, '
+        . 'p.`thumbnail_url`, p.`images`, p.`short_description`, p.`full_description`, '
+        . 'p.`has_variants`, p.`stock_quantity`, p.`is_featured`, p.`special_access`, '
+        . 'sup.`name` AS `supplier_name`, sup.`logo_url` AS `supplier_logo_url`, '
+        . 'sup.`slug` AS `supplier_slug`';
+
+    private ShopCatalogHydrator $hydrator;
+
+    public function __construct(
+        private PDO $pdo,
+        ?ShopCatalogHydrator $hydrator = null,
+    ) {
+        $this->hydrator = $hydrator ?? new ShopCatalogHydrator();
+    }
+
+    /** {@inheritdoc} */
+    public function findActiveItemsForCustomer(int $customerId, int $limit = 100, int $offset = 0): array
+    {
+        if ($customerId <= 0) {
+            return [];
+        }
+        $safeLimit = min(100, max(1, $limit));
+        $safeOffset = max(0, $offset);
+
+        $sql = 'SELECT w.`id` AS `wishlist_id`, w.`customer_id`, w.`product_id`, w.`variant_id`, '
+            . 'w.`created_at` AS `wishlist_created_at`, ' . self::PRODUCT_COLS . ' '
+            . self::ACTIVE_FROM_JOIN
+            . 'LEFT JOIN `s_mod_suppliers_records` sup ON sup.`id` = p.`supplier_id` '
+            . self::ACTIVE_WHERE_CLAUSE
+            . 'ORDER BY w.`created_at` DESC, w.`id` DESC '
+            . 'LIMIT ' . $safeLimit . ' OFFSET ' . $safeOffset;
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([':cid' => $customerId]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        if ($rows === []) {
+            return [];
+        }
+
+        $products = $this->hydrator->hydrateProductsBatch($rows, $this->pdo);
+        $productMap = [];
+        foreach ($products as $prod) {
+            $productMap[$prod->id] = $prod;
+        }
+
+        $items = [];
+        foreach ($rows as $row) {
+            $prodId = (int) $row['product_id'];
+            $items[] = new ShopWishlistItem(
+                id: (int) $row['wishlist_id'],
+                customerId: (int) $row['customer_id'],
+                productId: $prodId,
+                variantId: (int) $row['variant_id'],
+                createdAt: (string) $row['wishlist_created_at'],
+                product: $productMap[$prodId] ?? null,
+            );
+        }
+
+        return $items;
+    }
+
+    /** {@inheritdoc} */
+    public function findActiveProductIdsForCustomer(int $customerId): array
+    {
+        if ($customerId <= 0) {
+            return [];
+        }
+
+        $sql = 'SELECT DISTINCT w.`product_id` '
+            . self::ACTIVE_FROM_JOIN
+            . self::ACTIVE_WHERE_CLAUSE
+            . 'ORDER BY w.`created_at` DESC, w.`id` DESC';
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([':cid' => $customerId]);
+
+        $ids = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $rawId) {
+            $pid = (int) $rawId;
+            if ($pid > 0 && !in_array($pid, $ids, true)) {
+                $ids[] = $pid;
+            }
+        }
+
+        return $ids;
+    }
+
+    /** {@inheritdoc} */
+    public function countActiveForCustomer(int $customerId): int
+    {
+        if ($customerId <= 0) {
+            return 0;
+        }
+
+        $sql = 'SELECT COUNT(DISTINCT w.`id`) ' . self::ACTIVE_FROM_JOIN . self::ACTIVE_WHERE_CLAUSE;
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([':cid' => $customerId]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    /** {@inheritdoc} */
+    public function hasActiveItem(int $customerId, int $productId, int $variantId = 0): bool
+    {
+        if ($customerId <= 0 || $productId <= 0 || $variantId < 0) {
+            return false;
+        }
+
+        $sql = 'SELECT `id` FROM `s_mod_shop_wishlist_records` '
+            . 'WHERE `customer_id` = :cid AND `product_id` = :pid '
+            . 'AND `variant_id` = :vid AND `special_access` = 1 LIMIT 1';
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([
+            ':cid' => $customerId,
+            ':pid' => $productId,
+            ':vid' => $variantId,
+        ]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
+    /** {@inheritdoc} */
+    public function upsertActiveItem(int $customerId, int $productId, int $variantId = 0): bool
+    {
+        if ($customerId <= 0 || $productId <= 0 || $variantId < 0) {
+            return false;
+        }
+
+        $driver = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        if ($driver === 'sqlite') {
+            $sql = 'INSERT INTO `s_mod_shop_wishlist_records` '
+                . '(`customer_id`, `product_id`, `variant_id`, `special_access`) '
+                . 'VALUES (:cid, :pid, :vid, 1) '
+                . 'ON CONFLICT(`customer_id`, `product_id`, `variant_id`) '
+                . 'DO UPDATE SET `special_access` = 1, `created_at` = CURRENT_TIMESTAMP';
+        } else {
+            $sql = 'INSERT INTO `s_mod_shop_wishlist_records` '
+                . '(`customer_id`, `product_id`, `variant_id`, `special_access`) '
+                . 'VALUES (:cid, :pid, :vid, 1) '
+                . 'ON DUPLICATE KEY UPDATE `special_access` = 1, `created_at` = CURRENT_TIMESTAMP(6)';
+        }
+
+        $stmt = $this->pdo->prepare($sql);
+
+        return $stmt->execute([
+            ':cid' => $customerId,
+            ':pid' => $productId,
+            ':vid' => $variantId,
+        ]);
+    }
+
+    /** {@inheritdoc} */
+    public function softRemoveItem(int $customerId, int $productId, ?int $variantId = null): int
+    {
+        if ($customerId <= 0 || $productId <= 0) {
+            return 0;
+        }
+
+        if ($variantId !== null && $variantId >= 0) {
+            $sql = 'UPDATE `s_mod_shop_wishlist_records` SET `special_access` = 3 '
+                . 'WHERE `customer_id` = :cid AND `product_id` = :pid '
+                . 'AND `variant_id` = :vid AND `special_access` = 1';
+            $stmt = $this->pdo->prepare($sql);
+            $stmt->execute([
+                ':cid' => $customerId,
+                ':pid' => $productId,
+                ':vid' => $variantId,
+            ]);
+
+            return $stmt->rowCount();
+        }
+
+        $sql = 'UPDATE `s_mod_shop_wishlist_records` SET `special_access` = 3 '
+            . 'WHERE `customer_id` = :cid AND `product_id` = :pid AND `special_access` = 1';
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([
+            ':cid' => $customerId,
+            ':pid' => $productId,
+        ]);
+
+        return $stmt->rowCount();
+    }
+
+    /** {@inheritdoc} */
+    public function isProductEligibleForWishlist(int $productId, int $variantId = 0): bool
+    {
+        if ($productId <= 0 || $variantId < 0) {
+            return false;
+        }
+
+        $sql = 'SELECT `id` FROM `s_mod_products_records` '
+            . 'WHERE `id` = :pid AND `is_for_sale` = 1 AND `special_access` = 1 LIMIT 1';
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([':pid' => $productId]);
+        $eligible = $stmt->fetchColumn() !== false;
+
+        if ($eligible && $variantId > 0) {
+            $vSql = 'SELECT `id` FROM `s_mod_product_variants_records` '
+                . 'WHERE `id` = :vid AND `product_id` = :pid AND `is_active` = 1 LIMIT 1';
+            $vStmt = $this->pdo->prepare($vSql);
+            $vStmt->execute([':vid' => $variantId, ':pid' => $productId]);
+            $eligible = $vStmt->fetchColumn() !== false;
+        }
+
+        return $eligible;
+    }
+
+    /** {@inheritdoc} */
+    public function filterEligibleProductIds(array $productIds): array
+    {
+        $cleanIds = [];
+        foreach ($productIds as $id) {
+            if ($id > 0 && !in_array($id, $cleanIds, true)) {
+                $cleanIds[] = $id;
+            }
+        }
+        if ($cleanIds === []) {
+            return [];
+        }
+
+        $placeholders = [];
+        $params = [];
+        foreach ($cleanIds as $idx => $pid) {
+            $key = ':pid_' . $idx;
+            $placeholders[] = $key;
+            $params[$key] = $pid;
+        }
+
+        $sql = 'SELECT `id` FROM `s_mod_products_records` '
+            . 'WHERE `id` IN (' . implode(', ', $placeholders) . ') '
+            . 'AND `is_for_sale` = 1 AND `special_access` = 1';
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+
+        return array_values(array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN)));
+    }
+}

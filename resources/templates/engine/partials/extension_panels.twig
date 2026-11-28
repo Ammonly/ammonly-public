@@ -1,0 +1,162 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/extension_panels.twig
+  @description Shared extension panels container for engine record views (create, edit, detail).
+  @var ModuleMetadata module    The active module metadata.
+  @var array|null     record    Current record data.
+  @var int|null       record_id Primary key ID.
+  @var string         view_mode Mode: 'create' | 'edit' | 'detail'.
+#}
+{% set active_tabs = module.getExtensionTabs(view_mode|default('detail')) %}
+{% if visible_relation_keys|default([]) is not empty %}
+    {% set filtered_tabs = active_tabs|filter(
+        t => (t.id|lower in visible_relation_keys) or (t.target_module_name|default('')|lower in visible_relation_keys)
+    ) %}
+    {% if filtered_tabs is not empty %}{% set active_tabs = filtered_tabs %}{% endif %}
+{% endif %}
+{% if active_tabs is not empty %}
+    <div class="tab-content flex-grow-1 h-100" id="extension-tab-content-{{ module.name|e('html_attr') }}">
+        {% for tab in active_tabs %}
+            <div class="tab-pane fade {% if loop.first %}show active{% endif %} h-100"
+                 id="tab-content-{{ tab.id|e('html_attr') }}"
+                 role="tabpanel"
+                 aria-labelledby="tab-btn-{{ tab.id|e('html_attr') }}">
+                {% if view_mode == 'create'
+                   and tab.id not in [
+                       'calendar_view',
+                       'template_builder',
+                       'inventory_items',
+                       'document_files',
+                       'profile_permissions',
+                       'values',
+                       'plugin_visual_studio',
+                       'plugin_menu_assignment',
+                       'page_visual_studio',
+                       'category_visual_studio'
+                   ] %}
+                    <aside class="card shadow-sm h-100 border-secondary-subtle border-top-0 rounded-top-0
+                                  border-dashed bg-body-tertiary d-flex flex-column"
+                           aria-label="Module Extension Block">
+                        <div class="card-body p-4 d-flex flex-column align-items-center
+                                    justify-content-center text-center text-secondary">
+                            <i class="bi bi-list-check fs-1 text-primary opacity-50 mb-2" aria-hidden="true"></i>
+                            <div class="fw-medium text-body mb-1">
+                                {{ tab.label|trans(tab.category|default('app'))|default(tab.label) }}
+                            </div>
+                            <div class="small text-secondary engine-max-w-420">
+                                {{ 'extension_tabs_after_create'|trans('app')|default(
+                                    'Extension tabs can be configured right after creating and saving the new record.'
+                                ) }}
+                            </div>
+                        </div>
+                    </aside>
+                {% else %}
+                    {% set is_1m_switchable = (view_mode|default('detail') == 'detail')
+                        and not (tab.is_mm_relation|default(false))
+                        and (tab.target_module_name|default('') != '')
+                        and (tab.supports_kanban|default(false) or tab.supports_calendar|default(false)) %}
+                    {% if is_1m_switchable %}
+                    <section class="d-flex flex-column h-100 js-relation-surface-root"
+                             data-base-path="{{ base_path|default('')|e('html_attr') }}"
+                             data-target-module="{{ tab.target_module_name|e('html_attr') }}"
+                             data-parent-module="{{ module.name|e('html_attr') }}"
+                             data-parent-record-id="{{ record_id|default(0)|e('html_attr') }}">
+                        <header class="px-3 py-1 border-bottom bg-body-tertiary d-flex align-items-center
+                                       justify-content-end gap-1">
+                            <div class="d-inline-flex align-items-center gap-1 engine-record-view-mode-group"
+                                 role="group"
+                                 data-relation-switcher="1"
+                                 aria-label="Relation display mode">
+                                <button type="button"
+                                        class="js-btn-record-layout js-rel-view-mode-btn active small"
+                                        data-rel-mode="table"
+                                        title="{{ 'list'|trans('app')|default('Table') }}"
+                                        aria-label="{{ 'list'|trans('app')|default('Table') }}">
+                                    <i class="bi bi-table" aria-hidden="true"></i>
+                                </button>
+                                {% if tab.supports_kanban|default(false) %}
+                                <button type="button"
+                                        class="js-btn-record-layout js-rel-view-mode-btn small"
+                                        data-rel-mode="kanban"
+                                        title="Kanban"
+                                        aria-label="Kanban">
+                                    <i class="bi bi-kanban" aria-hidden="true"></i>
+                                </button>
+                                {% endif %}
+                                {% if tab.supports_calendar|default(false) %}
+                                <button type="button"
+                                        class="js-btn-record-layout js-rel-view-mode-btn small"
+                                        data-rel-mode="calendar"
+                                        title="{{ 'Calendar'|trans('module')|default('Calendar') }}"
+                                        aria-label="{{ 'Calendar'|trans('module')|default('Calendar') }}">
+                                    <i class="bi bi-calendar3" aria-hidden="true"></i>
+                                </button>
+                                {% endif %}
+                            </div>
+                        </header>
+                    {% endif %}
+                    <div class="d-flex flex-column {{ is_1m_switchable ? 'flex-grow-1 overflow-hidden' : 'h-100' }}"
+                         {% if is_1m_switchable %}data-rel-view-outlet="table"{% endif %}>
+                        {% include tab.partial with {
+                            'module': module,
+                            'record': record,
+                            'linked_emails': linked_emails|default([]),
+                            'linked_email': linked_email|default(null),
+                            'ticket_context': ticket_context|default(null),
+                            'mailboxes': mailboxes|default([]),
+                            'picklist_id': record_id|default(duplicate_from|default(null)),
+                            'module_id': record_id|default(null),
+                            'module_name': module.name,
+                            'target_module_name': tab.target_module_name|default(''),
+                            'tab_id': tab.id,
+                            'tab_label': tab.label,
+                            'is_first_tab': loop.first,
+                            'record_id': record_id|default(null),
+                            'duplicate_from': duplicate_from|default(null),
+                            'tab_limit': tab.limit|default(20),
+                            'fields': fields|default([]),
+                            'is_system': record.is_system is defined
+                                and (record.is_system == 1 or record.is_system == '1'),
+                            'view_mode': view_mode|default('detail'),
+                            'readonly': (view_mode == 'detail' or readonly|default(false)),
+                            'return_url': return_url,
+                            'checklist_state': checklist_state|default(null)
+                        } %}
+                    </div>
+                    {% if is_1m_switchable %}
+                        <section class="d-none flex-grow-1 overflow-auto p-2" data-rel-view-outlet="kanban"
+                                 aria-label="Kanban">
+                            <span class="visually-hidden">Kanban</span>
+                        </section>
+                        <section class="d-none flex-grow-1 overflow-auto p-2" data-rel-view-outlet="calendar"
+                                 aria-label="Calendar">
+                            <span class="visually-hidden">Calendar</span>
+                        </section>
+                    </section>
+                    {% endif %}
+                {% endif %}
+            </div>
+        {% endfor %}
+    </div>
+{% else %}
+    {# Other Modules: Extension Block Placeholder #}
+    <aside class="card shadow-sm h-100 border-secondary-subtle border-dashed bg-body-tertiary
+                  d-flex flex-column"
+           aria-label="Module Extension Block">
+        <div class="card-body p-4 d-flex flex-column align-items-center
+                    justify-content-center text-center text-secondary flex-grow-1">
+            <i class="bi bi-grid-3x3-gap fs-1 opacity-25 mb-2" aria-hidden="true"></i>
+            <div class="small opacity-50">
+                {{ module.label|trans('module')|e('html') }} &bull;
+                {% if view_mode == 'create' %}
+                    {{ 'add_record'|trans('action')|default('Add record') }}
+                {% elseif view_mode == 'edit' %}
+                    {{ 'edit'|trans('action')|default('Edit') }}
+                {% else %}
+                    {{ 'details'|trans('action')|default('Details') }}
+                {% endif %}
+            </div>
+        </div>
+    </aside>
+{% endif %}

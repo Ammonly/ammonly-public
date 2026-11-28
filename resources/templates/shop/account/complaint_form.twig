@@ -1,0 +1,208 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/account/complaint_form.twig
+  @description Product complaint (RMA) submission form view.
+  @var array order
+  @var array items
+#}
+{% extends 'shop/layout.twig' %}
+
+{% block title %}
+    {{- 'complaint_order_title'|trans('shop')|default('Complaint Request for Order #{orderNumber}')|replace({
+        '{orderNumber}': order.order_number|e('html')
+    }) ~ ' - ' ~ app_name|default('Ammonly Store')|e('html') -}}
+{% endblock %}
+
+{% block content %}
+<div class="container-xl py-4 py-md-5">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+        <div>
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-2">
+                    <li class="breadcrumb-item">
+                        <a href="/shop">{{ 'breadcrumb_store'|trans('shop')|default('Store') }}</a>
+                    </li>
+                    <li class="breadcrumb-item">
+                        <a href="/shop/account">{{ 'account_breadcrumb'|trans('shop')|default('Account') }}</a>
+                    </li>
+                    <li class="breadcrumb-item">
+                        <a href="/shop/account/orders">
+                            {{ 'account_orders_kpi'|trans('shop')|default('Orders') }}
+                        </a>
+                    </li>
+                    <li class="breadcrumb-item">
+                        <a href="/shop/account/orders/{{ order.id }}">{{ order.order_number|e('html') }}</a>
+                    </li>
+                    <li class="breadcrumb-item active" aria-current="page">
+                        {{ 'complaint_breadcrumb_new'|trans('shop')|default('New RMA Claim') }}
+                    </li>
+                </ol>
+            </nav>
+            <h1 class="h2 fw-extrabold shop-text-heading mb-1">
+                {{ 'complaint_form_title'|trans('shop')|default('Product Warranty Claim (RMA)') }}
+            </h1>
+            <div class="shop-text-muted small">
+                {{ 'for_order_dated'|trans('shop')|default('For order {number} placed on {date}')|replace({
+                    '{number}': order.order_number|e('html'),
+                    '{date}': order.created_at|date('d.m.Y')
+                }) }}
+            </div>
+        </div>
+        <div>
+            <a href="{{ shop_base|default('/shop')|e('html_attr') }}/account/orders/{{ order.id }}"
+               class="shop-btn shop-btn--secondary shop-btn--sm">
+                <i class="bi bi-arrow-left" aria-hidden="true"></i>
+                <span>{{ 'back_to_order'|trans('shop')|default('Back to order') }}</span>
+            </a>
+        </div>
+    </div>
+
+    {% if error_msg %}
+        <div class="alert alert-danger d-flex align-items-center mb-4 rounded-3" role="alert">
+            <i class="bi bi-exclamation-triangle-fill flex-shrink-0 me-2" aria-hidden="true"></i>
+            <div>{{ error_msg|e('html') }}</div>
+        </div>
+    {% endif %}
+
+    <div class="row g-4">
+        <div class="col-12 col-lg-3">
+            {% include 'shop/account/_sidebar.twig' with {'active_nav': 'complaints'} %}
+        </div>
+
+        <div class="col-12 col-lg-9">
+            <section class="shop-surface-card rounded-4 p-4 p-md-5">
+                <form action="/shop/account/orders/{{ order.id }}/complaint" method="POST"
+                      enctype="multipart/form-data" id="complaint-form">
+                    {{ csrf_field()|raw }}
+                    <h2 class="h5 shop-text-heading fw-bold mb-3">
+                        {{ 'complaint_form_step_1'|trans('shop')|default('1. Select claimed item') }}
+                    </h2>
+                    {% set prefill_sn = prefilled_serial|default('') %}
+                    <div class="shop-form-item-list mb-4">
+                        {% for item in items %}
+                            <div class="shop-form-item-card shop-form-item-card--claim">
+                                <div class="form-check m-0">
+                                    <input class="form-check-input"
+                                           type="checkbox"
+                                           name="items[{{ item.id }}][selected]"
+                                           value="1"
+                                           {% if loop.first and prefill_sn != '' %}checked{% endif %}
+                                           id="check-cmp-{{ item.id }}">
+                                </div>
+                                <div class="min-w-0 flex-grow-1">
+                                    <label class="form-check-label shop-text-heading fw-semibold d-block"
+                                           for="check-cmp-{{ item.id }}">
+                                        {{- item.name|default(item.item_name|default(''))|e('html') -}}
+                                    </label>
+                                    {% if item.sku %}
+                                        <div class="shop-text-muted extra-small font-monospace">
+                                            SKU: {{ item.sku|e('html') }}
+                                        </div>
+                                    {% endif %}
+                                </div>
+                                <div class="shop-form-item-card__qty">
+                                    <label class="extra-small shop-text-muted d-block mb-1"
+                                           for="cmp-qty-{{ item.id }}">
+                                        {{- 'th_quantity'|trans('shop')|default('Qty') -}}
+                                    </label>
+                                    <input type="number"
+                                           id="cmp-qty-{{ item.id }}"
+                                           class="form-control form-control-sm shop-input text-center"
+                                           name="items[{{ item.id }}][quantity]"
+                                           value="{{ item.quantity }}"
+                                           min="1"
+                                           max="{{ item.quantity }}">
+                                </div>
+                                <div class="shop-form-item-card__serial">
+                                    <label class="extra-small shop-text-muted d-block mb-1"
+                                           for="cmp-sn-{{ item.id }}">
+                                        {{- 'complaint_serial_col'|trans('shop')|default('Serial Number (S/N)') -}}
+                                    </label>
+                                    <input type="text"
+                                           id="cmp-sn-{{ item.id }}"
+                                           class="form-control form-control-sm shop-input font-monospace"
+                                           name="items[{{ item.id }}][serial_number]"
+                                           value="{{ (loop.first ? prefill_sn : '')|e('html_attr') }}"
+                                           placeholder="{{ ('complaint_serial_placeholder'|trans('shop')
+                                               |default('Optional S/N'))|e('html_attr') }}">
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+
+                    <h2 class="h5 shop-text-heading fw-bold mb-3">
+                        {{ 'complaint_form_step_2'|trans('shop')
+                            |default('2. Defect description & preferred resolution') }}
+                    </h2>
+                    <div class="row g-3 mb-4">
+                        <div class="col-12 col-md-6">
+                            <label for="preferred_solution" class="form-label shop-text-muted small fw-semibold">
+                                {{ 'complaint_preferred_solution'|trans('shop')
+                                    |default('Preferred resolution method:') }}
+                            </label>
+                            <select class="form-select shop-input"
+                                    id="preferred_solution"
+                                    name="preferred_solution"
+                                    required>
+                                <option value="repair" selected>
+                                    {{ 'solution_repair'|trans('shop')|default('Repair item') }}
+                                </option>
+                                <option value="replacement">
+                                    {{ 'solution_replacement'|trans('shop')|default('Replace with new unit') }}
+                                </option>
+                                <option value="price_reduction">
+                                    {{ 'solution_price_reduction'|trans('shop')|default('Price reduction') }}
+                                </option>
+                                <option value="refund">
+                                    {{ 'solution_refund'|trans('shop')
+                                        |default('Contract cancellation and full refund') }}
+                                </option>
+                            </select>
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label for="defect_photo" class="form-label shop-text-muted small fw-semibold">
+                                {{ 'complaint_defect_photo'|trans('shop')
+                                    |default('Defect photo or protocol (optional):') }}
+                            </label>
+                            <input type="file" id="defect_photo" name="defect_photo"
+                                   accept=".jpg,.jpeg,.png,.webp,.pdf" class="form-control shop-input">
+                        </div>
+                        <div class="col-12">
+                            <label for="defect_description" class="form-label shop-text-muted small fw-semibold">
+                                {{ 'complaint_defect_description'|trans('shop')
+                                    |default('Description of defect or damage:') }}
+                                <span class="text-danger">*</span>
+                            </label>
+                            <textarea class="form-control shop-input"
+                                      id="defect_description"
+                                      name="defect_description"
+                                      rows="4"
+                                      required
+                                      placeholder="{{ ('complaint_defect_placeholder'|trans('shop')
+                                          |default('Describe the technical non-conformity...'))|e('html_attr') }}"
+                            ></textarea>
+                            <div class="form-text shop-text-muted extra-small">
+                                {{ 'complaint_defect_hint'|trans('shop')|default(
+                                    'Minimum 10 characters required. Detailed telemetry speeds up RMA diagnostics.'
+                                ) }}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2
+                                pt-3 border-top shop-border-subtle">
+                        <a href="{{ shop_base|default('/shop')|e('html_attr') }}/account/orders/{{ order.id }}"
+                           class="shop-btn shop-btn--secondary">
+                            {{- 'cancel_btn'|trans('shop')|default('Cancel') -}}
+                        </a>
+                        <button type="submit" class="shop-btn shop-btn--primary">
+                            <i class="bi bi-shield-check" aria-hidden="true"></i>
+                            <span>{{ 'complaint_submit_btn'|trans('shop')|default('Submit Complaint Request') }}</span>
+                        </button>
+                    </div>
+                </form>
+            </section>
+        </div>
+    </div>
+</div>
+{% endblock %}

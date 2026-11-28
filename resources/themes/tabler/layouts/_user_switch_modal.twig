@@ -1,0 +1,146 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/layouts/_user_switch_modal.twig
+  @description Modal dialog for selecting target user to impersonate.
+#}
+{% set currentUser = current_user() %}
+{% if currentUser is not empty %}
+{% set switchableUsers = impersonatable_users() %}
+{% set isRemote = is_remote_instance()|default(false) %}
+{% set activeInst = active_instance()|default(null) %}
+<div class="modal fade"
+     id="userSwitchModal"
+     tabindex="-1"
+     aria-labelledby="userSwitchModalLabel"
+     aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-md">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header border-bottom py-3">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="avatar avatar-sm bg-primary-subtle text-primary-emphasis rounded-circle">
+                        <i class="bi bi-arrow-left-right fs-4" aria-hidden="true"></i>
+                    </span>
+                    <div>
+                        <div class="d-flex align-items-center gap-2">
+                            <h5 class="modal-title fw-bold mb-0" id="userSwitchModalLabel">
+                                {{ 'switch_user'|trans('app')|default('Switch user') }}
+                            </h5>
+                            {% if app_profile == 'crm' %}
+                                <span class="badge bg-green-lt text-green">
+                                    <i class="bi bi-person me-1" aria-hidden="true"></i>CRM
+                                </span>
+                            {% elseif isRemote and activeInst %}
+                                <span class="badge bg-indigo-lt text-indigo">
+                                    <i class="bi bi-cloud me-1" aria-hidden="true"></i>{{ activeInst.name|e('html') }}
+                                </span>
+                            {% else %}
+                                <span class="badge bg-blue-lt text-blue">
+                                    <i class="bi bi-shield-check me-1" aria-hidden="true"></i>Panel
+                                </span>
+                            {% endif %}
+                        </div>
+                        <small class="text-secondary fs-6">
+                            {{ 'switch_user_desc'|trans('app')
+                               |default('Select a user account you want to switch to.') }}
+                        </small>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-3">
+                {% if switchableUsers is not empty %}
+                    <div class="mb-3">
+                        <label for="userSwitchSearchInput" class="visually-hidden">
+                            {{ 'search'|trans('app')|default('Search') }}
+                        </label>
+                        <div class="input-icon">
+                            <span class="input-icon-addon">
+                                <i class="bi bi-search text-secondary" aria-hidden="true"></i>
+                            </span>
+                            <input type="search"
+                                   class="form-control form-control-sm"
+                                   id="userSwitchSearchInput"
+                                   placeholder="{{ 'search_user_placeholder'|trans('app')
+                                       |default('Search user by name, login or email...') }}"
+                                   autocomplete="off"
+                                   aria-label="{{ 'search'|trans('app')|default('Search') }}">
+                        </div>
+                    </div>
+                {% endif %}
+
+                <div class="d-flex flex-column gap-2 overflow-y-auto max-h-360" id="userSwitchModalList">
+                    {% if switchableUsers is empty %}
+                        <div class="text-center py-4 text-secondary">
+                            <i class="bi bi-people fs-1 d-block mb-2 opacity-50" aria-hidden="true"></i>
+                            <span>{{ 'no_switchable_users'|trans('app')
+                                |default('No switchable users available.') }}</span>
+                        </div>
+                    {% else %}
+                        {% set activeCsrfToken = csrf_token() %}
+                        {% for u in switchableUsers %}
+                            {% set userInitial = u.username ? u.username|slice(0, 1)|upper : 'U' %}
+                            <div class="user-switch-item"
+                                 data-search-text="{{ (u.label ~ ' ' ~ u.username ~ ' ' ~ u.email)|lower }}">
+                                <form action="{{ base_path|default('') }}/auth/impersonate/{{ u.id }}"
+                                      method="POST" class="m-0 p-0">
+                                    <input type="hidden" name="_csrf" value="{{ activeCsrfToken }}">
+                                    <input type="hidden" name="context"
+                                           value="{{ (isRemote or app_profile == 'crm')
+                                               ? 'crm'
+                                               : active_tier|default(app_profile|default('panel'))|e('html_attr') }}">
+                                    <button type="submit"
+                                            class="btn w-100 text-start p-2.5 border border-secondary-subtle
+                                                   rounded-3 d-flex align-items-center justify-content-between
+                                                   bg-body-tertiary text-body hover-shadow-sm">
+                                        <div class="d-flex align-items-center gap-2.5 min-w-0">
+                                            <span class="avatar avatar-md rounded-circle flex-shrink-0
+                                                         bg-primary-subtle text-primary-emphasis fw-bold">
+                                                {{ userInitial }}
+                                            </span>
+                                            <div class="min-w-0">
+                                                <div class="d-flex align-items-center gap-1.5 flex-wrap">
+                                                    <span class="fw-bold text-truncate">{{ u.label|e('html') }}</span>
+                                                    {% if u.profile_name is defined and u.profile_name %}
+                                                        <span class="badge bg-purple-lt text-purple px-1.5 py-0.5">
+                                                            {{ u.profile_name|e('html') }}
+                                                        </span>
+                                                    {% elseif u.is_admin|default(false) %}
+                                                        <span class="badge bg-purple-lt text-purple px-1.5 py-0.5">
+                                                            ADMIN
+                                                        </span>
+                                                    {% endif %}
+                                                </div>
+                                                <small class="text-secondary d-block text-truncate">
+                                                    {{ u.email ? u.email|e('html') : u.username|e('html') }}
+                                                </small>
+                                            </div>
+                                        </div>
+                                        <i class="bi bi-box-arrow-in-right text-secondary opacity-50
+                                                  fs-4 ms-2 flex-shrink-0" aria-hidden="true"></i>
+                                    </button>
+                                 </form>
+                            </div>
+                        {% endfor %}
+                    {% endif %}
+                </div>
+            </div>
+            <div class="modal-footer d-flex justify-content-between border-top py-2 px-3">
+                {% if app_profile != 'crm' and can_view('impersonation', 'system') %}
+                    <a href="{{ base_path|default('') }}/system/impersonation"
+                       class="btn btn-link text-secondary p-0 text-decoration-none small">
+                        <i class="bi bi-sliders me-1" aria-hidden="true"></i>
+                        {{ 'configure_impersonation'|trans('app')
+                            |default('Manage impersonation permissions') }}
+                    </a>
+                {% else %}
+                    <span></span>
+                {% endif %}
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">
+                    {{ 'close'|trans('app')|default('Close') }}
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}

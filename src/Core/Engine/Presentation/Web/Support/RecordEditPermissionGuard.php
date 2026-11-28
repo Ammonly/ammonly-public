@@ -1,0 +1,138 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\Engine\Presentation\Web\Support;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Exception\PermissionDeniedException;
+use App\Core\Engine\Domain\Model\ModuleMetadata;
+use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Model\RecordStatus;
+use App\Shared\Utils\JsonArrayHelper;
+
+/**
+ * Validates record edit permissions and system record immutability.
+ *
+ * @package App\Core\Engine\Presentation\Web\Support
+ */
+final readonly class RecordEditPermissionGuard
+{
+    /**
+     * RecordEditPermissionGuard constructor.
+     *
+     * @param PermissionGuard|null $permissionGuard Optional capability permission guard.
+     */
+    public function __construct(
+        private ?PermissionGuard $permissionGuard = null
+    ) {
+    }
+
+    /**
+     * Checks whether the record can be edited, failing closed (`false`) if the guard is unavailable.
+     *
+     * @param string               $moduleName Module machine name.
+     * @param array<string, mixed> $record     Record attributes.
+     * @param PermissionContext    $context    User permission context.
+     */
+    public function canEditRecord(string $moduleName, array $record, PermissionContext $context): bool
+    {
+        if ($this->permissionGuard === null) {
+            return false;
+        }
+
+        try {
+            $this->assertCanEditRecord($moduleName, $record, $context);
+
+            return true;
+        } catch (PermissionDeniedException) {
+            return false;
+        }
+    }
+
+    /**
+     * Validates that the record is not system-locked and user has edit rights.
+     *
+     * @param string               $moduleName Module machine name.
+     * @param array<string, mixed> $record     Record attributes.
+     * @param PermissionContext    $context    User permission context.
+     * @throws PermissionDeniedException If modification is forbidden or permission guard is unavailable.
+     */
+    public function assertCanEditRecord(string $moduleName, array $record, PermissionContext $context): void
+    {
+        if ((bool) ($record['is_system'] ?? false)) {
+            throw new PermissionDeniedException(
+                sprintf('System records in module "%s" are read-only and cannot be modified.', $moduleName)
+            );
+        }
+
+        $guard = $this->permissionGuard;
+        if ($guard === null) {
+            throw new PermissionDeniedException(
+                sprintf('Permission guard unavailable; edit access denied for module "%s".', $moduleName)
+            );
+        }
+        $guard->assertTargetRecordNotSuperuser($moduleName, $context, $record);
+        $recStatus = $this->resolveRecordLifecycleStatus($record);
+        if ($recStatus === RecordStatus::HIDDEN && !$guard->canView($context, 'hidden_record', $moduleName)) {
+            throw PermissionDeniedException::superuserRequired($moduleName);
+        }
+        $this->assertNotLockedByAnotherUser($moduleName, $record, $context, $guard);
+        if (ModuleMetadata::matchesBootstrapCapability($moduleName, 'filter_definition')) {
+            $this->assertSystemFilterEditable($record, $context, $guard);
+        }
+    }
+
+    /** @param array<string, mixed> $record */
+    private function resolveRecordLifecycleStatus(array $record): ?int
+    {
+        if (array_key_exists('special_access', $record)) {
+            return (int) $record['special_access'];
+        }
+
+        return array_key_exists('record_status', $record) ? (int) $record['record_status'] : null;
+    }
+
+    /** @param array<string, mixed> $record */
+    private function assertNotLockedByAnotherUser(
+        string $moduleName,
+        array $record,
+        PermissionContext $context,
+        PermissionGuard $guard
+    ): void {
+        if ((int) ($record['is_locked'] ?? 0) !== 1) {
+            return;
+        }
+        $lockedBy = isset($record['locked_by']) ? (int) $record['locked_by'] : 0;
+        $owner = isset($record['owner']) ? (int) $record['owner'] : 0;
+        $isLockHolder = ($lockedBy > 0 && $lockedBy === $context->actorUserId)
+            || ($lockedBy === 0 && $owner === $context->actorUserId);
+        if (!$isLockHolder && !$guard->canAction($context, 'force_unlock_record', $moduleName)) {
+            throw new PermissionDeniedException(
+                'This record is locked by the assigned engineer and cannot be modified.'
+            );
+        }
+    }
+
+    /** @param array<string, mixed> $record */
+    private function assertSystemFilterEditable(
+        array $record,
+        PermissionContext $context,
+        PermissionGuard $guard
+    ): void {
+        if ($guard->canAction($context, 'manage_system_filters', 'engine')) {
+            return;
+        }
+        $owner = isset($record['owner']) ? (int) $record['owner'] : 0;
+        $coOwners = JsonArrayHelper::toIntList($record['co_owners'] ?? []);
+        $canEdit = ($owner > 0 && $owner === $context->actorUserId)
+            || in_array($context->actorUserId, $coOwners, true);
+        if (!$canEdit) {
+            throw new PermissionDeniedException('Only the filter owner or co-owner can modify this filter.');
+        }
+    }
+}

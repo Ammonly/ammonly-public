@@ -1,0 +1,326 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/checkout_summary.twig
+  @description Checkout v2 Section 3: Sticky order summary using shared `_coupon_box.twig`,
+               inline terms error, payment trust badges, and return/delivery promise near CTA.
+#}
+{% set chk_base = shop_base|default('/shop') %}
+{% set chk_cfg = style_config|default({}) %}
+{% set summary_side = sidebar_position|default(chk_cfg.sidebar_position|default('right')) %}
+{% set sum_ord_cls = summary_side == 'left' ? 'order-lg-1' : 'order-lg-2' %}
+{% set pos_ctx = {
+    'menu_item_id': 0,
+    'language_code': current_locale|default('pl'),
+    'cart_count': cart_count|default(0)
+} %}
+{% set sf_cfg = storefront_config|default({}) %}
+{% set free_thresh = sf_cfg.free_shipping_threshold|default(0) %}
+{% set ret_days = sf_cfg.return_window_days|default(14) %}
+{% set sum_curr = cart.currency|default(base_currency|default(sf_cfg.currency|default(''))) %}
+{% set sum_errs = field_errors|default({}) %}
+
+<div class="col-12 col-lg-4 {{ sum_ord_cls }}">
+    <aside class="shop-surface-card p-4 sticky-lg-top shop-checkout-summary-sticky"
+           id="checkout-summary-card"
+           aria-labelledby="checkout-sec-3-heading"
+           data-free-threshold="{{ free_thresh }}"
+           data-currency="{{ sum_curr|e('html_attr') }}">
+        <h2 id="checkout-sec-3-heading"
+            class="h4 fw-bold shop-text-heading mb-3 pb-3 border-bottom d-flex align-items-center gap-2">
+            <span class="shop-checkout-step-badge" aria-hidden="true">3</span>
+            <span>{{ 'checkout_section_3_title'|trans('shop')|default('3. Summary') }}</span>
+        </h2>
+
+        <div class="d-flex flex-column gap-2 mb-3 pb-3 border-bottom">
+            {% for item in cart.items %}
+                <div class="d-flex justify-content-between gap-2 small">
+                    <div class="text-truncate shop-item-name-col">
+                        <span class="fw-semibold shop-text-heading">{{ item.itemName|e('html') }}</span>
+                        <span class="shop-text-muted d-block extra-small tabular-nums">
+                            {{- item.quantity }} &times; {{ item.unitPriceGross|user_number(2) }}
+                            {{ sum_curr|e('html') -}}
+                        </span>
+                    </div>
+                    <span class="fw-bold shop-text-heading tabular-nums text-nowrap">
+                        {{- item.totalGross|user_number(2) }} {{ sum_curr|e('html') -}}
+                    </span>
+                </div>
+            {% endfor %}
+        </div>
+
+        <div class="mb-3">
+            {% include 'shop/partials/_coupon_box.twig' with {
+                'mode': 'checkout',
+                'applied_coupon_code': form_data.coupon_code|default(''),
+                'coupon_calc': coupon_calc|default(null)
+            } %}
+        </div>
+
+        {% set init_man_disc = (coupon_calc is defined and coupon_calc and coupon_calc.isValid)
+            ? coupon_calc.discountAmountGross : 0 %}
+        {% set init_auto_disc = (auto_promo is defined and auto_promo)
+            ? auto_promo.discount_gross|default(0) : 0 %}
+        {% set init_disc = max(init_man_disc, init_auto_disc) %}
+
+        <div class="shop-summary-row small">
+            <span class="shop-text-muted">{{ 'cart_net_label'|trans('shop')|default('Cart Net Total:') }}</span>
+            <span class="tabular-nums shop-text-heading"
+                  id="subtotal-net-display"
+                  data-price-gross="{{ cart.totalNet }}"
+                  data-price-net="{{ cart.totalNet }}">
+                {{- cart.totalNet|user_number(2) }} {{ sum_curr|e('html') -}}
+            </span>
+        </div>
+        <div class="shop-summary-row small">
+            <span class="shop-text-muted">{{ 'vat_label'|trans('shop')|default('Estimated VAT:') }}</span>
+            <span class="tabular-nums shop-text-heading" id="vat-amount-display">
+                {{- (cart.totalGross - cart.totalNet)|user_number(2) }} {{ sum_curr|e('html') -}}
+            </span>
+        </div>
+        <div id="legal-tax-note" class="alert alert-info py-1 px-2 extra-small my-2 d-none"></div>
+
+        <div id="coupon-discount-row"
+             class="shop-summary-row small text-success{{ init_disc > 0 ? '' : ' d-none' }}">
+            <span>
+                <i class="bi bi-patch-check-fill me-1" aria-hidden="true"></i>
+                <span id="coupon-discount-label">
+                    {{- (init_auto_disc > init_man_disc and auto_promo.applied_label|default(''))
+                        ? auto_promo.applied_label|e('html')
+                        : ('coupon_code_label'|trans('shop')|default('Coupon discount')) -}}
+                </span>
+            </span>
+            <span class="tabular-nums fw-bold" id="coupon-discount-display">
+                -{{ init_disc|user_number(2) }} {{ sum_curr|e('html') }}
+            </span>
+        </div>
+
+        {% if ewallet_summary is defined and ewallet_summary and ewallet_summary.available_gross > 0 %}
+            <div class="form-check py-2 border-top small">
+                <input class="form-check-input cursor-pointer"
+                       type="checkbox"
+                       id="checkout-use-ewallet"
+                       name="use_ewallet"
+                       value="1"
+                       {% if form_data.use_ewallet|default(false) %}checked{% endif %}>
+                <label class="form-check-label extra-small shop-text-heading" for="checkout-use-ewallet">
+                    <i class="bi bi-wallet2 me-1" aria-hidden="true"></i>
+                    {{ 'use_ewallet_balance_label'|trans('shop')|default('Apply eWallet balance:') }}
+                    <strong class="tabular-nums">
+                        {{- ewallet_summary.available_gross|user_number(2) }}
+                        {{ ewallet_summary.currency|e('html') -}}
+                    </strong>
+                </label>
+            </div>
+        {% endif %}
+
+        {% set sel_ship_code = form_data.shipping_method|default(shipping_methods|default([])|first.code|default('')) %}
+        {% set sel_pay_code = form_data.payment_method|default(payment_methods|default([])|first.code|default('')) %}
+        {% set base_ship_cost = sf_cfg.shipping_courier_price|default(0) %}
+        {% set ship_free_ok = true %}
+        {% for sm in shipping_methods|default([]) %}
+            {% if sm.code == sel_ship_code %}
+                {% set base_ship_cost = sm.delivery_type|default('') == 'locker'
+                    ? logistics.locker_price_gross|default(sm.price_gross|default(sm.base_price_gross|default(0)))
+                    : sm.price_gross|default(sm.base_price_gross|default(0)) %}
+                {% set ship_free_ok = sm.free_shipping_eligible|default(true) %}
+            {% endif %}
+        {% endfor %}
+        {% set init_pay_fee = 0 %}
+        {% for pm in payment_methods|default([]) %}
+            {% if pm.code == sel_pay_code %}{% set init_pay_fee = pm.surcharge_fee_gross|default(0) %}{% endif %}
+        {% endfor %}
+        {% set init_ship = (not requires_physical_shipping|default(true)
+            or (ship_free_ok and free_thresh > 0 and cart.totalGross >= free_thresh)) ? 0.00 : base_ship_cost %}
+
+        <div class="shop-summary-row small">
+            <span class="shop-text-muted">{{ 'shipping_cost_label'|trans('shop')|default('Shipping:') }}</span>
+            <span id="shipping-cost-display" class="tabular-nums shop-text-heading">
+                {{- init_ship|user_number(2) }} {{ sum_curr|e('html') -}}
+            </span>
+        </div>
+        <div id="payment-surcharge-row"
+             class="shop-summary-row small{{ init_pay_fee > 0 ? '' : ' d-none' }}">
+            <span class="shop-text-muted">
+                {{- 'payment_cod_surcharge_badge'|trans('shop')|default('Payment fee:') -}}
+            </span>
+            <span id="payment-surcharge-display" class="tabular-nums shop-text-heading">
+                {{- init_pay_fee|user_number(2) }} {{ sum_curr|e('html') -}}
+            </span>
+        </div>
+
+        {% set init_payable = max(0, cart.totalGross - init_disc + init_ship + init_pay_fee) %}
+        <div class="d-flex justify-content-between align-items-baseline border-top py-3 mt-1 mb-2">
+            <span class="fs-5 fw-bold shop-text-heading">
+                {{- 'total_gross_label'|trans('shop')|default('Total Gross:') -}}
+            </span>
+            <span class="shop-cart-summary__total tabular-nums"
+                  id="total-gross-display"
+                  data-price-gross="{{ init_payable }}"
+                  data-price-net="{{ cart.totalNet }}">
+                {{- init_payable|user_number(2) }} {{ sum_curr|e('html') -}}
+            </span>
+        </div>
+
+        {% if sf_cfg.require_terms_acceptance|default(true) %}
+            {% set terms_href = sf_cfg.terms_url|default(chk_base ~ '/regulamin') %}
+            {% set privacy_href = sf_cfg.privacy_url|default(chk_base ~ '/polityka-prywatnosci') %}
+            {% set terms_modal = sf_cfg.terms_modal_url|default(chk_base ~ '/legal/regulamin') %}
+            {% set returns_modal = sf_cfg.returns_modal_url|default(chk_base ~ '/legal/zwroty-i-reklamacje') %}
+            {% set err_terms = sum_errs.terms_accepted|default('') %}
+            <div class="p-3 rounded-3 shop-surface-inset mb-3">
+                <div class="form-check m-0">
+                    <input class="form-check-input cursor-pointer{{ err_terms != '' ? ' is-invalid' : '' }}"
+                           type="checkbox"
+                           id="checkout-terms-accepted"
+                           name="terms_accepted"
+                           value="1"
+                           required
+                           {% if err_terms != '' %}
+                               aria-invalid="true" aria-describedby="checkout-terms-error"
+                           {% endif %}
+                           {% if form_data.terms_accepted|default(false) %}checked{% endif %}>
+                    <label class="form-check-label extra-small shop-text-body" for="checkout-terms-accepted">
+                        {{ 'checkout_terms_prefix'|trans('shop')|default('I have read and accept the') }}
+                        <a href="{{ terms_href|e('html_attr') }}"
+                           target="_blank"
+                           rel="noopener noreferrer"
+                           class="fw-bold text-decoration-underline">
+                            {{- 'footer_terms'|trans('shop')|default('Terms of Service') -}}
+                        </a>
+                        {{ 'and'|trans('shop')|default('and') }}
+                        <a href="{{ privacy_href|e('html_attr') }}"
+                           target="_blank"
+                           rel="noopener noreferrer"
+                           class="fw-semibold text-decoration-underline">
+                            {{- 'footer_privacy'|trans('shop')|default('Privacy Policy') -}}
+                        </a>
+                        <span class="text-danger" aria-hidden="true">*</span>
+                    </label>
+                </div>
+                {% if err_terms != '' %}
+                    <div id="checkout-terms-error" class="checkout-field-error" role="alert">
+                        <i class="bi bi-exclamation-circle-fill flex-shrink-0" aria-hidden="true"></i>
+                        <span>{{ err_terms|e('html') }}</span>
+                    </div>
+                {% endif %}
+
+                {% set has_digital_or_service = requires_digital_consent|default(false) %}
+                {% for ci in cart.items %}
+                    {% if ci.itemType == 'service' or (ci.attributesSnapshot.cpq is defined) %}
+                        {% set has_digital_or_service = true %}
+                    {% endif %}
+                {% endfor %}
+                {% if has_digital_or_service %}
+                    {% set is_b2b_init = form_data.order_type|default('b2c') == 'b2b' %}
+                    <div id="checkout-digital-consent-wrap"
+                         class="form-check mt-2 mb-0{{ is_b2b_init ? ' d-none' : '' }}">
+                        <input type="hidden" name="digital_consent_required" value="1">
+                        <input class="form-check-input cursor-pointer"
+                               type="checkbox"
+                               id="checkout-digital-consent"
+                               name="digital_consent_accepted"
+                               value="1"
+                               {% if not is_b2b_init %}required{% else %}disabled{% endif %}
+                               {% if form_data.digital_consent_accepted|default(false) %}checked{% endif %}>
+                        <label class="form-check-label extra-small shop-text-body" for="checkout-digital-consent">
+                            {{ 'checkout_digital_consent_label'|trans('shop')|default(
+                                'I request immediate service/digital performance before the 14-day withdrawal '
+                                    ~ 'period ends and acknowledge loss of withdrawal right upon full performance.'
+                            ) }}
+                            <span class="text-danger" aria-hidden="true">*</span>
+                        </label>
+                    </div>
+                {% endif %}
+
+                <div class="form-check mt-2 mb-0">
+                    <input class="form-check-input cursor-pointer"
+                           type="checkbox"
+                           id="checkout-newsletter-opt-in"
+                           name="newsletter_opt_in"
+                           value="1"
+                           {% if form_data.newsletter_opt_in|default(false) %}checked{% endif %}>
+                    <label class="form-check-label extra-small shop-text-muted" for="checkout-newsletter-opt-in">
+                        {{ 'Notify me about store news'|trans('picklist')|default('Notify me about store news') }}
+                    </label>
+                </div>
+
+                <div class="d-flex flex-wrap align-items-center gap-2 mt-2 pt-2 border-top extra-small">
+                    <button type="button"
+                            class="shop-btn shop-btn--link extra-small"
+                            hx-get="{{ terms_modal|e('html_attr') }}"
+                            hx-target="#shop-legal-modal-body"
+                            hx-swap="innerHTML"
+                            data-bs-toggle="modal"
+                            data-bs-target="#shop-legal-modal">
+                        <i class="bi bi-eye" aria-hidden="true"></i>
+                        <span>{{ 'legal_preview_terms'|trans('shop')|default('Preview Terms') }}</span>
+                    </button>
+                    <span class="shop-text-muted" aria-hidden="true">&bull;</span>
+                    <button type="button"
+                            class="shop-btn shop-btn--link extra-small"
+                            hx-get="{{ returns_modal|e('html_attr') }}"
+                            hx-target="#shop-legal-modal-body"
+                            hx-swap="innerHTML"
+                            data-bs-toggle="modal"
+                            data-bs-target="#shop-legal-modal">
+                        <i class="bi bi-arrow-return-left" aria-hidden="true"></i>
+                        <span>{{ 'legal_preview_returns'|trans('shop')|default('14-Day Return Policy') }}</span>
+                    </button>
+                </div>
+            </div>
+        {% endif %}
+
+        {% if corporate_status is defined and corporate_status and corporate_status.requires_approval|default(false) %}
+            <div class="alert alert-warning py-2 px-3 extra-small rounded-3 mb-2" role="status">
+                <i class="bi bi-shield-exclamation me-1" aria-hidden="true"></i>
+                {{ 'b2b_spend_limit_notice'|trans('shop')|default(
+                    'Order exceeds your B2B buyer spend limit and requires manager approval before checkout.'
+                ) }}
+            </div>
+            <button type="submit"
+                    id="submit-order-btn"
+                    formaction="{{ chk_base|e('html_attr') }}/b2b/request-approval"
+                    formnovalidate
+                    class="shop-btn shop-btn--secondary shop-btn--lg shop-btn--block">
+                <i class="bi bi-check2-square" aria-hidden="true"></i>
+                <span>{{ 'b2b_submit_approval_btn'|trans('shop')|default('Submit Cart for Manager Approval') }}</span>
+            </button>
+        {% else %}
+            <button type="submit"
+                    id="submit-order-btn"
+                    class="shop-btn shop-btn--primary shop-btn--lg shop-btn--block">
+                <i class="bi bi-lock-fill" aria-hidden="true"></i>
+                <span>{{ 'place_order_button'|trans('shop')|default('Order with obligation to pay') }}</span>
+            </button>
+        {% endif %}
+
+        <div class="shop-checkout-trust mt-3 pt-3 border-top">
+            <ul class="shop-checkout-trust__promises list-unstyled mb-2">
+                <li>
+                    <i class="bi bi-arrow-return-left text-success" aria-hidden="true"></i>
+                    <span>{{ 'checkout_trust_returns'|trans('shop', {'days': ret_days}) }}</span>
+                </li>
+                <li>
+                    <i class="bi bi-truck text-success" aria-hidden="true"></i>
+                    <span>{{ 'checkout_trust_fast_dispatch'|trans('shop')|default('Fast tracked delivery') }}</span>
+                </li>
+                <li>
+                    <i class="bi bi-shield-check text-success" aria-hidden="true"></i>
+                    <span>{{ 'secure_ssl_vat_notice'|trans('shop')|default('Secure SSL & VAT Invoice') }}</span>
+                </li>
+            </ul>
+            <div class="shop-payment-trust-strip"
+                 aria-label="{{ ('checkout_trust_payment_methods'|trans('shop')
+                     |default('Supported payment methods'))|e('html_attr') }}">
+                <span class="shop-payment-pill">
+                    <i class="bi bi-credit-card-2-front" aria-hidden="true"></i>VISA / MC
+                </span>
+                <span class="shop-payment-pill"><i class="bi bi-lightning-charge" aria-hidden="true"></i>BLIK</span>
+                <span class="shop-payment-pill"><i class="bi bi-bank" aria-hidden="true"></i>IBAN</span>
+                <span class="shop-payment-pill"><i class="bi bi-lock" aria-hidden="true"></i>SSL</span>
+            </div>
+        </div>
+        {{ render_position('checkout-trust-badges', 'shop', pos_ctx) }}
+        {{ render_position('checkout-sidebar', 'shop', pos_ctx) }}
+    </aside>
+</div>

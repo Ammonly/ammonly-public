@@ -1,0 +1,12 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/chromes/dock_pill.twig
+  @description Frameless inline wrapper chrome for `topbar` and `status` action pills.
+#}
+{% set tag = module_tag|default('div') %}
+{% if css_classes|default('') != '' %}
+<{{ tag }} class="ammonly-chrome-dock-pill {{ css_classes|e('html_attr') }}">{{ content }}</{{ tag }}>
+{% else %}
+{{ content }}
+{% endif %}

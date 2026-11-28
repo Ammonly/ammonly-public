@@ -1,0 +1,295 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/settings_modal.twig
+  @description Modal dialog for mailbox settings: identity, folders, signature, S/MIME, ManageSieve, and preferences.
+#}
+<div class="modal modal-blur fade show d-block"
+     id="webmail-settings-modal"
+     tabindex="-1"
+     aria-labelledby="webmail-settings-modal-title"
+     aria-modal="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content shadow border">
+            <div class="modal-header">
+                <h5 class="modal-title d-flex align-items-center gap-2" id="webmail-settings-modal-title">
+                    <i class="bi bi-gear-fill text-primary" aria-hidden="true"></i>
+                    <span>{{ 'Mailbox settings:'|trans }} {{ mailbox.email|e('html') }}</span>
+                </h5>
+                <button type="button"
+                        class="btn-close"
+                        data-action="close-settings"
+                        aria-label="{{ 'Close'|trans }}"></button>
+            </div>
+
+            <form id="webmail-settings-form"
+                  method="post"
+                  action="{{ base_path|default('') }}/htmx/mail/settings/save"
+                  hx-post="{{ base_path|default('') }}/htmx/mail/settings/save"
+                  hx-target="#webmail-settings-status"
+                  hx-swap="innerHTML">
+                {{ csrf_field() }}
+                <input type="hidden" name="mailbox_id" value="{{ mailbox.id }}">
+
+                <div class="modal-body p-3">
+                    <div id="webmail-settings-status"></div>
+
+                    {# Navigation Tabs #}
+                    <ul class="nav nav-tabs mb-3 flex-wrap" id="webmail-settings-nav-tabs" role="tablist">
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link active d-flex align-items-center gap-1.5"
+                                    id="tab-settings-identity"
+                                    data-bs-toggle="tab"
+                                    data-bs-target="#content-settings-identity"
+                                    type="button"
+                                    role="tab"
+                                    aria-selected="true">
+                                <i class="bi bi-person-badge" aria-hidden="true"></i>
+                                <span>{{ 'Identity'|trans }}</span>
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link d-flex align-items-center gap-1.5"
+                                    id="tab-settings-folders"
+                                    data-bs-toggle="tab"
+                                    data-bs-target="#content-settings-folders"
+                                    type="button"
+                                    role="tab">
+                                <i class="bi bi-folder2-open" aria-hidden="true"></i>
+                                <span>{{ 'Folders'|trans }}</span>
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link d-flex align-items-center gap-1.5"
+                                    id="tab-settings-signature"
+                                    data-bs-toggle="tab"
+                                    data-bs-target="#content-settings-signature"
+                                    type="button"
+                                    role="tab">
+                                <i class="bi bi-pen" aria-hidden="true"></i>
+                                <span>{{ 'Signature'|trans }}</span>
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link d-flex align-items-center gap-1.5"
+                                    id="tab-settings-preferences"
+                                    data-bs-toggle="tab"
+                                    data-bs-target="#content-settings-preferences"
+                                    type="button"
+                                    role="tab">
+                                <i class="bi bi-sliders" aria-hidden="true"></i>
+                                <span>{{ 'Preferences'|trans }}</span>
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link d-flex align-items-center gap-1.5"
+                                    id="tab-settings-smime"
+                                    data-bs-toggle="tab"
+                                    data-bs-target="#content-settings-smime"
+                                    type="button"
+                                    role="tab">
+                                <i class="bi bi-shield-lock" aria-hidden="true"></i>
+                                <span>S/MIME</span>
+                            </button>
+                        </li>
+                        {% if sieve_enabled|default(false) %}
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link d-flex align-items-center gap-1.5"
+                                        id="tab-settings-sieve"
+                                        data-bs-toggle="tab"
+                                        data-bs-target="#content-settings-sieve"
+                                        type="button"
+                                        role="tab">
+                                    <i class="bi bi-funnel" aria-hidden="true"></i>
+                                    <span>{{ 'Filters & Vacation'|trans }}</span>
+                                </button>
+                            </li>
+                        {% endif %}
+                    </ul>
+
+                    {# Tabs Content #}
+                    <div class="tab-content">
+                        {# 1. Identity Tab #}
+                        <div class="tab-pane fade show active"
+                             id="content-settings-identity"
+                             role="tabpanel"
+                             aria-labelledby="tab-settings-identity">
+                            <div class="mb-3">
+                                <label for="settings-from-name" class="form-label required">
+                                    {{ 'Displayed sender name'|trans }}
+                                </label>
+                                <input type="text"
+                                       id="settings-from-name"
+                                       class="form-control"
+                                       name="from_name"
+                                       value="{{ mailbox.fromName|e('html_attr') }}"
+                                       placeholder="{{ 'e.g. John Doe'|trans }}"
+                                       required>
+                                <small class="form-hint">
+                                    {{ 'Sender name visible to message recipients.'|trans }}
+                                </small>
+                            </div>
+                            <div class="mb-3">
+                                <label for="settings-reply-to" class="form-label">{{ 'Reply-To address'|trans }}</label>
+                                <input type="email"
+                                       id="settings-reply-to"
+                                       class="form-control"
+                                       name="smtp_reply_to_email"
+                                       value="{{ mailbox.smtpReplyToEmail|e('html_attr') }}"
+                                       placeholder="{{ 'Optional reply-to address...'|trans }}">
+                                <small class="form-hint">
+                                    {{ ('If the recipient clicks Reply, the response will be sent to this '
+                                    ~ 'address.')|trans }}
+                                </small>
+                            </div>
+                            <div class="mb-3">
+                                <label for="settings-mailbox-email" class="form-label">
+                                    {{ 'Mailbox email address'|trans }}
+                                </label>
+                                <input type="text"
+                                       id="settings-mailbox-email"
+                                       class="form-control bg-body-tertiary"
+                                       value="{{ mailbox.email|e('html_attr') }}"
+                                       readonly
+                                       disabled>
+                            </div>
+                            {% if oauth_available|default(false) %}
+                                <div class="d-flex align-items-center justify-content-between p-2.5
+                                            rounded border bg-body-tertiary">
+                                    <div class="small">
+                                        <i class="bi bi-key-fill text-primary me-1" aria-hidden="true"></i>
+                                        <span class="fw-semibold">
+                                            {{ 'OAuth 2.0 (XOAUTH2) Authentication'|trans }}
+                                        </span>
+                                    </div>
+                                    <a href="{{ base_path|default('') }}/htmx/mail/oauth2/authorize?mailbox_id={{
+                                           mailbox.id }}"
+                                       class="btn btn-sm btn-outline-primary">
+                                        <i class="bi bi-shield-lock me-1" aria-hidden="true"></i>
+                                        {{ 'Authorize via OAuth 2.0'|trans }}
+                                    </a>
+                                </div>
+                            {% endif %}
+                        </div>
+
+                        {# 2. Folders Mapping Tab #}
+                        <div class="tab-pane fade"
+                             id="content-settings-folders"
+                             role="tabpanel"
+                             aria-labelledby="tab-settings-folders">
+                            {% include 'mail/webmail/partials/settings_modal_folders.twig' %}
+                        </div>
+
+                        {# 3. Signature Tab #}
+                        <div class="tab-pane fade"
+                             id="content-settings-signature"
+                             role="tabpanel"
+                             aria-labelledby="tab-settings-signature">
+                            <div class="mb-3">
+                                <label for="settings-signature-html"
+                                       class="form-label d-flex justify-content-between align-items-center">
+                                    <span>{{ 'Email signature (HTML / Text)'|trans }}</span>
+                                    <small class="text-body-secondary">{{ 'Appended to new messages'|trans }}</small>
+                                </label>
+                                <textarea id="settings-signature-html"
+                                          class="form-control font-monospace"
+                                          name="signature_html"
+                                          rows="6"
+                                          placeholder="{{ 'Signature content...'|trans }}">{{
+                                    mailbox.signatureHtml|e('html')
+                                }}</textarea>
+                                <small class="form-hint">
+                                    {{ ('You can use HTML formatting (e.g. <b>, <br>, <a '
+                                    ~ 'href="...">).')|trans }}
+                                </small>
+                            </div>
+                        </div>
+
+                        {# 4. Preferences & Notifications Tab #}
+                        <div class="tab-pane fade"
+                             id="content-settings-preferences"
+                             role="tabpanel"
+                             aria-labelledby="tab-settings-preferences">
+                            <p class="text-body-secondary small mb-3">
+                                {{ ('Configure the mailbox role in the system and notifications for incoming '
+                                    ~ 'mail:')|trans }}
+                            </p>
+
+                            {% set prefSwitches = [
+                                {
+                                    id: 'settings-is-default',
+                                    name: 'is_default',
+                                    icon: 'bi-star-fill text-warning',
+                                    title: 'Primary mailbox'|trans,
+                                    desc: ('Set this mailbox as active by default when opening the mail client.')|trans,
+                                    checked: mailbox.isDefault
+                                },
+                                {
+                                    id: 'settings-show-badge',
+                                    name: 'show_badge',
+                                    icon: 'bi-bell-badge text-primary',
+                                    title: 'Unread counter in top bar'|trans,
+                                    desc: ('The number of unread messages in this mailbox will be included in '
+                                        ~ 'the red badge in the top bar.')|trans,
+                                    checked: mailbox.showBadge
+                                },
+                                {
+                                    id: 'settings-notify-new-mail',
+                                    name: 'notify_new_mail',
+                                    icon: 'bi-window-stack text-success',
+                                    title: 'Desktop notifications'|trans,
+                                    desc: ('Show desktop notifications when a new message arrives in this '
+                                        ~ 'mailbox.')|trans,
+                                    checked: mailbox.notifyNewMail
+                                }
+                            ] %}
+
+                            {% for sw in prefSwitches %}
+                                <div class="card mb-3 border shadow-none bg-body-tertiary">
+                                    <div class="card-body p-3">
+                                        <div class="form-check form-switch d-flex align-items-center
+                                                    justify-content-between p-0 m-0">
+                                            <div class="me-3">
+                                                <label class="form-check-label fw-semibold cursor-pointer d-block"
+                                                       for="{{ sw.id }}">
+                                                    <i class="bi {{ sw.icon }} me-1" aria-hidden="true"></i>
+                                                    {{ sw.title }}
+                                                </label>
+                                                <span class="text-body-secondary small d-block mt-1">
+                                                    {{ sw.desc }}
+                                                </span>
+                                            </div>
+                                            <input class="form-check-input flex-shrink-0 cursor-pointer"
+                                                   type="checkbox"
+                                                   role="switch"
+                                                   id="{{ sw.id }}"
+                                                   name="{{ sw.name }}"
+                                                   value="1"
+                                                   aria-checked="{{ sw.checked ? 'true' : 'false' }}"
+                                                   {{ sw.checked ? 'checked' : '' }}>
+                                        </div>
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        </div>
+
+                        {% include 'mail/webmail/partials/settings_modal_security_sieve.twig' %}
+                    </div>
+                </div>
+
+                <div class="modal-footer bg-body-tertiary d-flex justify-content-between">
+                    <button type="button"
+                            class="btn btn-ghost-secondary"
+                            data-action="close-settings">
+                        {{ 'Cancel'|trans }}
+                    </button>
+                    <button type="submit" class="btn btn-primary d-flex align-items-center gap-2">
+                        <i class="bi bi-check-lg" aria-hidden="true"></i>
+                        <span>{{ 'Save settings'|trans }}</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<div class="modal-backdrop fade show" id="webmail-settings-backdrop"></div>

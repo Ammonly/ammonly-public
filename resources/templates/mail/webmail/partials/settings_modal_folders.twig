@@ -1,0 +1,58 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/settings_modal_folders.twig
+  @description IMAP special-use folder mapping controls inside mailbox settings modal.
+#}
+<p class="text-body-secondary small mb-3">
+    {{ 'Assign mail server folders to special roles in the application:'|trans }}
+</p>
+
+{% set folderRoles = [
+    {id: 'sent', name: 'folder_sent', label: 'Sent:'|trans, icon: 'bi-send text-success', cur: mailbox.folderSent},
+    {
+        id: 'drafts',
+        name: 'folder_drafts',
+        label: 'Drafts:'|trans,
+        icon: 'bi-file-earmark-text text-warning',
+        cur: mailbox.folderDrafts
+    },
+    {id: 'trash', name: 'folder_trash', label: 'Trash:'|trans, icon: 'bi-trash text-danger', cur: mailbox.folderTrash},
+    {
+        id: 'spam',
+        name: 'folder_spam',
+        label: 'Spam:'|trans,
+        icon: 'bi-shield-exclamation text-danger',
+        cur: mailbox.folderSpam
+    },
+    {
+        id: 'archive',
+        name: 'folder_archive',
+        label: 'Archive:'|trans,
+        icon: 'bi-archive text-success',
+        cur: mailbox.folderArchive
+    }
+] %}
+
+{% for role in folderRoles %}
+    <div class="row align-items-center mb-3">
+        <label for="settings-folder-{{ role.id }}"
+               class="col-sm-4 col-form-label d-flex align-items-center gap-2">
+            <i class="bi {{ role.icon }}" aria-hidden="true"></i>
+            <span>{{ role.label }}</span>
+        </label>
+        <div class="col-sm-8">
+            <select id="settings-folder-{{ role.id }}"
+                    class="form-select form-select-sm"
+                    name="{{ role.name }}">
+                <option value="">{{ '-- Server default --'|trans }}</option>
+                {% for f in folders %}
+                    {% set isSel = (role.cur == f.path or f.specialUse == role.id) %}
+                    <option value="{{ f.path|e('html_attr') }}" {{ isSel ? 'selected' : '' }}>
+                        {{ f.name|e('html') }} ({{ f.path|e('html') }})
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+    </div>
+{% endfor %}

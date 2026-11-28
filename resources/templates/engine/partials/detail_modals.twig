@@ -1,0 +1,94 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/detail_modals.twig
+  @description Modal dialogs for record detail view (delete confirmation, relation picker, hierarchy).
+  @var ModuleMetadata module       Active module metadata.
+  @var int            record_id    Record primary key.
+  @var string         record_title Record display title.
+#}
+{# Confirmation Delete Modal for Detail View #}
+<div class="modal fade"
+     id="confirm-delete-record-modal"
+     tabindex="-1"
+     aria-labelledby="confirm-delete-record-modal-title"
+     aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header border-bottom bg-danger-subtle text-danger-emphasis py-3">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-exclamation-triangle-fill fs-3" aria-hidden="true"></i>
+                    <h5 class="modal-title fw-semibold m-0" id="confirm-delete-record-modal-title">
+                        {{ 'confirm_delete_title'|trans('action')|default('Confirm deletion record') }}
+                    </h5>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body py-4 px-4">
+                <p class="mb-2 text-body" id="confirm-delete-record-modal-text">
+                    {{ 'confirm_delete_prompt'|trans('action')
+                        |default('Are you sure you want to move ten record do kosza?') }}
+                </p>
+                <div class="p-2.5 rounded bg-body-tertiary border text-body-secondary small mt-2"
+                     id="confirm-delete-record-summary">
+                    {{ record_title|default('#' ~ record_id)|e('html') }} (ID: #{{ record_id }})
+                </div>
+            </div>
+            <div class="modal-footer border-top py-2.5 px-3 bg-body-tertiary
+                        d-flex justify-content-end align-items-center gap-1">
+                <button type="button" class="btn btn-icon btn-sm btn-ghost-secondary"
+                        data-bs-dismiss="modal"
+                        title="{{ 'cancel'|trans('action')|default('Cancel') }}"
+                        aria-label="{{ 'cancel'|trans('action')|default('Cancel') }}">
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                </button>
+                <button type="button" class="btn btn-icon btn-sm btn-ghost-danger"
+                        id="btn-confirm-delete-record-submit"
+                        title="{{ 'delete'|trans('action')|default('Delete record') }}"
+                        aria-label="{{ 'delete'|trans('action')|default('Delete record') }}">
+                    <i class="bi bi-trash" aria-hidden="true"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# Modal Relation M:M Picker Container #}
+<div class="modal fade"
+     id="modal-relation-mm-picker"
+     tabindex="-1"
+     aria-labelledby="relation-mm-picker-modal-title"
+     aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow-lg" id="modal-relation-mm-picker-content">
+            {# Content loaded dynamically via JS / HTMX #}
+        </div>
+    </div>
+</div>
+
+{# Modal Ticket Email Picker Container #}
+<div class="modal fade"
+     id="modal-ticket-email-picker"
+     tabindex="-1"
+     aria-labelledby="ticket-email-picker-modal-title"
+     aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow-lg" id="modal-ticket-email-picker-content">
+            {# Content loaded dynamically via JS / HTMX #}
+        </div>
+    </div>
+</div>
+
+{# Modal Hierarchy Tree #}
+{% include 'engine/partials/hierarchy_modal.twig' %}
+
+{# Modal Container for dynamic record creation/duplication #}
+<div id="engine-modal-container"></div>
+<div class="modal fade" id="modal-universal-record-merge" tabindex="-1" aria-hidden="true"></div>
+{% if module is defined and module and (module.isFieldDefinitionModule() or module.isModuleCatalog()
+    or module.hasExtensionTabs()) %}
+{% include 'engine/partials/modal_field_builder_wizard.twig' %}
+{% endif %}
+{% if module is defined and module and module.isModuleCatalog() %}
+{% include 'engine/partials/modal_module_builder_wizard.twig' %}
+{% endif %}

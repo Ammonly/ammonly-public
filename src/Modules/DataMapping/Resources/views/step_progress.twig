@@ -1,0 +1,60 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/data_exchange/step_progress.twig
+  @description Step 3 of Data Import Wizard: Real-time progress monitoring via HTMX polling.
+  @var ModuleMetadata module
+  @var int job_id
+  @var int total_rows
+  @var int processed_rows
+  @var int percentage
+  @var string status
+#}
+<div class="import-progress-container py-4 px-3 text-center"
+     id="import-progress-box-{{ job_id|e('html_attr') }}"
+     hx-get="/htmx/engine/{{ module.name|e('html_attr') }}/import-progress/{{ job_id|e('html_attr') }}"
+     hx-trigger="every 1s"
+     hx-target="#import-wizard-content-{{ module.name|e('html_attr') }}"
+     hx-swap="innerHTML">
+
+    <div class="mb-4">
+        <output class="spinner-border text-primary mb-3 data-exchange-spinner"
+                aria-label="{{ 'importing'|trans('app')|default('Processing...') }}">
+            <span class="visually-hidden">{{ 'loading'|trans('app')|default('Processing...') }}</span>
+        </output>
+        <h3 class="fs-5 fw-semibold mb-1">
+            {{ 'importing_in_progress'|trans('app')|default('Importing data in background...') }}
+        </h3>
+        <p class="text-secondary small">
+            {{ 'background_safe_hint'|trans('app')
+                |default('You can safely keep this open to track progress, or continue working.') }}
+        </p>
+    </div>
+
+    {# Progress Bar #}
+    {% set pct = (total_rows > 0) ? ((processed_rows / total_rows) * 100)|round : 0 %}
+    <div class="progress mb-2 data-exchange-progress" role="progressbar"
+         aria-valuenow="{{ pct|e('html_attr') }}" aria-valuemin="0" aria-valuemax="100">
+        <div class="progress-bar progress-bar-striped progress-bar-animated progress-bar-dynamic bg-primary fw-bold"
+             style="--progress-pct: {{ pct|e('html_attr') }}%;">
+            {{ pct }}%
+        </div>
+    </div>
+
+    <div class="d-flex justify-content-between text-body-secondary small mb-4">
+        <span>
+            {{ 'processed'|trans('app')|default('Processed') }}:
+            <strong>{{ processed_rows|default(0) }}</strong>
+            {% if total_rows > 0 %} / {{ total_rows }}{% endif %}
+        </span>
+        <span class="badge bg-secondary-subtle text-secondary-emphasis font-monospace">
+            Status: {{ status|default('processing')|e('html') }}
+        </span>
+    </div>
+
+    <div class="pt-3 border-top text-end">
+        <button type="button" class="btn btn-ghost-secondary" data-bs-dismiss="modal">
+            {{ 'close'|trans('action')|default('Run in Background & Close') }}
+        </button>
+    </div>
+</div>

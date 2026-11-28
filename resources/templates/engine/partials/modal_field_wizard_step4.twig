@@ -1,0 +1,281 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/modal_field_wizard_step4.twig
+  @description Step 4 of the Field Builder Wizard: Behavior Flags, Visibility & Live Preview.
+#}
+<div class="builder-step" id="fw-step-4" data-wizard-step-pane="4">
+    <div class="row g-3">
+        {# Left Column: Behavior Switches & Visibility #}
+        <div class="col-lg-7">
+            <div class="card border-secondary-subtle shadow-sm mb-3">
+                <div class="card-header bg-body-tertiary py-2 px-3 fw-semibold small d-flex align-items-center gap-2">
+                    <i class="bi bi-sliders text-primary" aria-hidden="true"></i>
+                    <span>{{ 'System Behavior & Capabilities'|trans('field')
+                        |default('System Behavior & Capabilities') }}</span>
+                </div>
+                <div class="card-body p-3">
+                    <div class="row g-2.5">
+                        <div class="col-sm-6">
+                            <label class="p-2 border rounded bg-body-tertiary d-flex align-items-center
+                                          justify-content-between cursor-pointer w-100 m-0"
+                                   for="fw-is-filterable">
+                                <span class="small fw-medium">
+                                    <i class="bi bi-funnel text-primary me-1.5" aria-hidden="true"></i>
+                                    {{ 'Filterable in DataGrid'|trans('field')|default('Filterable in DataGrid') }}
+                                </span>
+                                <input class="form-check-input m-0"
+                                       type="checkbox"
+                                       id="fw-is-filterable"
+                                       name="is_filterable"
+                                       value="1"
+                                       checked>
+                            </label>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="p-2 border rounded bg-body-tertiary d-flex align-items-center
+                                          justify-content-between cursor-pointer w-100 m-0"
+                                   for="fw-is-sortable">
+                                <span class="small fw-medium">
+                                    <i class="bi bi-arrow-down-up text-primary me-1.5" aria-hidden="true"></i>
+                                    {{ 'Sortable column'|trans('field')|default('Sortable column') }}
+                                </span>
+                                <input class="form-check-input m-0"
+                                       type="checkbox"
+                                       id="fw-is-sortable"
+                                       name="is_sortable"
+                                       value="1"
+                                       checked>
+                            </label>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="p-2 border rounded bg-body-tertiary d-flex align-items-center
+                                          justify-content-between cursor-pointer w-100 m-0"
+                                   for="fw-is-quick-create">
+                                <span class="small fw-medium">
+                                    <i class="bi bi-lightning-charge text-warning me-1.5" aria-hidden="true"></i>
+                                    {{ 'Show in Quick Create'|trans('field')|default('Show in Quick Create') }}
+                                </span>
+                                <input class="form-check-input m-0"
+                                       type="checkbox"
+                                       id="fw-is-quick-create"
+                                       name="is_quick_create"
+                                       value="1">
+                            </label>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="p-2 border rounded bg-body-tertiary d-flex align-items-center
+                                          justify-content-between cursor-pointer w-100 m-0"
+                                   for="fw-is-global-search">
+                                <span class="small fw-medium">
+                                    <i class="bi bi-search text-info me-1.5" aria-hidden="true"></i>
+                                    {{ 'Global Search Indexed'|trans('field')|default('Global Search Indexed') }}
+                                </span>
+                                <input class="form-check-input m-0"
+                                       type="checkbox"
+                                       id="fw-is-global-search"
+                                       name="is_global_search"
+                                       value="1">
+                            </label>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="p-2 border rounded bg-body-tertiary d-flex align-items-center
+                                          justify-content-between cursor-pointer w-100 m-0"
+                                   for="fw-is-unique">
+                                <span class="small fw-medium">
+                                    <i class="bi bi-fingerprint text-purple me-1.5" aria-hidden="true"></i>
+                                    {{ 'Unique values only'|trans('field')|default('Unique values only') }}
+                                </span>
+                                <input class="form-check-input m-0"
+                                       type="checkbox"
+                                       id="fw-is-unique"
+                                       name="is_unique"
+                                       value="1">
+                            </label>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="p-2 border rounded bg-body-tertiary d-flex align-items-center
+                                          justify-content-between cursor-pointer w-100 m-0"
+                                   for="fw-is-readonly">
+                                <span class="small fw-medium">
+                                    <i class="bi bi-lock text-secondary me-1.5" aria-hidden="true"></i>
+                                    {{ 'Read-only field'|trans('field')|default('Read-only field') }}
+                                </span>
+                                <input class="form-check-input m-0"
+                                       type="checkbox"
+                                       id="fw-is-readonly"
+                                       name="is_readonly"
+                                       value="1">
+                            </label>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="p-2 border rounded bg-body-tertiary d-flex align-items-center
+                                          justify-content-between cursor-pointer w-100 m-0"
+                                   for="fw-is-summary">
+                                <span class="small fw-medium">
+                                    <i class="bi bi-card-heading text-success me-1.5" aria-hidden="true"></i>
+                                    {{ 'Highlight in Record Summary'|trans('field')
+                                        |default('Highlight in Record Summary') }}
+                                </span>
+                                <input class="form-check-input m-0"
+                                       type="checkbox"
+                                       id="fw-is-summary"
+                                       name="is_summary"
+                                       value="1">
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {# Presentation & View Visibility Card #}
+            <div class="card border-secondary-subtle shadow-sm">
+                <div class="card-header bg-body-tertiary py-2 px-3 fw-semibold small d-flex align-items-center gap-2">
+                    <i class="bi bi-eye text-primary" aria-hidden="true"></i>
+                    <span>{{ 'Presentation & View Visibility'|trans('field')
+                        |default('Presentation & View Visibility') }}</span>
+                </div>
+                <div class="card-body p-3">
+                    <div class="row g-3 mb-3">
+                        <div class="col-sm-7">
+                            <label for="fw-form-display-mode" class="form-label small fw-semibold mb-1">
+                                {{ 'Record Card Display Style'|trans('field')
+                                    |default('Record Card Display Style') }}
+                            </label>
+                            <select class="form-select form-select-sm"
+                                    id="fw-form-display-mode"
+                                    name="form_display_mode">
+                                <option value="icon_label_value">
+                                    {{ 'Icon + Label + Value (Standard)'|trans('field')
+                                        |default('Icon + Label + Value (Standard)') }}
+                                </option>
+                                <option value="value_only">
+                                    {{ 'Value Only (Hero Title)'|trans('field')|default('Value Only (Hero Title)') }}
+                                </option>
+                                <option value="label_value">
+                                    {{ 'Label + Value'|trans('field')|default('Label + Value') }}
+                                </option>
+                                <option value="stacked_card">
+                                    {{ 'Stacked Card'|trans('field')|default('Stacked Card') }}
+                                </option>
+                            </select>
+                        </div>
+                        <div class="col-sm-5">
+                            <label for="fw-sort-order" class="form-label small fw-semibold mb-1">
+                                {{ 'Sort Order'|trans('field')|default('Sort Order') }}
+                            </label>
+                            <input type="number"
+                                   class="form-control form-control-sm"
+                                   id="fw-sort-order"
+                                   name="sort_order"
+                                   step="10"
+                                   placeholder="Auto (e.g. 100)">
+                        </div>
+                    </div>
+
+                    <div class="border-top pt-2">
+                        <label class="form-label small fw-semibold text-secondary d-block mb-1.5">
+                            {{ 'Hide field in selected views (hidden_views):'|trans('field')
+                                |default('Hide field in selected views (hidden_views):') }}
+                        </label>
+                        <div class="d-flex flex-wrap gap-3">
+                            <div class="form-check form-check-inline m-0">
+                                <input class="form-check-input fw-hidden-view-chk"
+                                       type="checkbox"
+                                       id="fw-hide-create"
+                                       value="create">
+                                <label class="form-check-label small" for="fw-hide-create">
+                                    {{ 'Create Form'|trans('field')|default('Create Form') }}
+                                </label>
+                            </div>
+                            <div class="form-check form-check-inline m-0">
+                                <input class="form-check-input fw-hidden-view-chk"
+                                       type="checkbox"
+                                       id="fw-hide-edit"
+                                       value="edit">
+                                <label class="form-check-label small" for="fw-hide-edit">
+                                    {{ 'Edit Form'|trans('field')|default('Edit Form') }}
+                                </label>
+                            </div>
+                            <div class="form-check form-check-inline m-0">
+                                <input class="form-check-input fw-hidden-view-chk"
+                                       type="checkbox"
+                                       id="fw-hide-detail"
+                                       value="detail">
+                                <label class="form-check-label small" for="fw-hide-detail">
+                                    {{ 'Detail View'|trans('field')|default('Detail View') }}
+                                </label>
+                            </div>
+                            <div class="form-check form-check-inline m-0">
+                                <input class="form-check-input fw-hidden-view-chk"
+                                       type="checkbox"
+                                       id="fw-hide-list"
+                                       value="list">
+                                <label class="form-check-label small" for="fw-hide-list">
+                                    {{ 'DataGrid List'|trans('field')|default('DataGrid List') }}
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {# Right Column: Live Field Preview & Configuration Summary #}
+        <div class="col-lg-5">
+            <div class="card border-primary-subtle shadow-sm h-100">
+                <div class="card-header bg-primary-subtle text-primary-emphasis py-2 px-3 fw-semibold small
+                            d-flex align-items-center gap-2">
+                    <i class="bi bi-eye-fill" aria-hidden="true"></i>
+                    <span>{{ 'Live Field Preview & Summary'|trans('field')
+                        |default('Live Field Preview & Summary') }}</span>
+                </div>
+                <div class="card-body p-3 d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="text-secondary fs-7 text-uppercase fw-bold mb-2">
+                            {{ 'Form Rendering Preview'|trans('field')|default('Form Rendering Preview') }}
+                        </div>
+                        <div class="p-3 border rounded bg-body mb-3 shadow-sm" id="fw-live-preview-box">
+                            <label class="form-label small fw-semibold mb-1 d-flex align-items-center gap-1.5">
+                                <i class="bi bi-input-cursor-text text-primary"
+                                   id="fw-preview-icon"
+                                   aria-hidden="true"></i>
+                                <span id="fw-preview-label">Field Label</span>
+                                <span class="text-danger d-none" id="fw-preview-mandatory">*</span>
+                            </label>
+                            <div id="fw-preview-control-container">
+                                <input type="text"
+                                       class="form-control form-control-sm"
+                                       disabled
+                                       placeholder="Preview...">
+                            </div>
+                        </div>
+
+                        <div class="text-secondary fs-7 text-uppercase fw-bold mb-2">
+                            {{ 'Technical Summary'|trans('field')|default('Technical Summary') }}
+                        </div>
+                        <dl class="row small mb-0 g-1.5">
+                            <dt class="col-5 text-secondary">{{ 'Column Key:'|trans('field') }}</dt>
+                            <dd class="col-7 font-monospace text-primary mb-0" id="fw-summary-key">-</dd>
+
+                            <dt class="col-5 text-secondary">{{ 'UIType:'|trans('field') }}</dt>
+                            <dd class="col-7 fw-semibold mb-0" id="fw-summary-uitype">-</dd>
+
+                            <dt class="col-5 text-secondary">{{ 'Details:'|trans('field') }}</dt>
+                            <dd class="col-7 text-body mb-0" id="fw-summary-extra">-</dd>
+                        </dl>
+                    </div>
+
+                    <div class="alert alert-success bg-success-subtle border-success-subtle text-success
+                                py-2 px-2.5 small mb-0 mt-3 d-flex align-items-center gap-2">
+                        <i class="bi bi-database-check fs-5 flex-shrink-0" aria-hidden="true"></i>
+                        <span class="fs-7">
+                            {% set db_sync_msg = 'Database column and metadata cache will sync automatically.' %}
+                            {{ db_sync_msg|trans('field')|default(db_sync_msg) }}
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

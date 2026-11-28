@@ -1,0 +1,73 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/_product_card_variants.twig
+  @description Accessible variant color/thumbnail swatches (max 4 + `+N`) rendered inside Product Card v2.
+#}
+{% if prod.variants is defined and prod.variants is not empty %}
+    {% set shop_base = base_path|default('/shop') %}
+    {% set prod_href = shop_base ~ '/p/' ~ (prod.slug|e('url')) %}
+    {% set color_palette = {
+        'black': '#111827', 'white': '#f8fafc', 'silver': '#cbd5e1',
+        'gray': '#64748b', 'grey': '#64748b', 'graphite': '#334155', 'anthracite': '#1f2937',
+        'red': '#dc2626', 'blue': '#2563eb', 'navy': '#1e3a8a', 'green': '#15803d',
+        'yellow': '#eab308', 'orange': '#ea580c', 'brown': '#78350f',
+        'beige': '#d6c5ad', 'gold': '#ca8a04', 'purple': '#7c3aed', 'pink': '#db2777'
+    } %}
+    <div class="shop-pcard__swatches"
+         aria-label="{{ 'select_variant_btn'|trans('shop')|default('Options')|e('html_attr') }}">
+        {% for variant in prod.variants|slice(0, 4) %}
+            {% set v_name = variant.variantName|default('') %}
+            {% set v_unavail = variant.isInStock is defined and not variant.isInStock() %}
+            {% set v_thumb = variant.thumbnailUrl|default('') %}
+            {% set v_attrs = variant.attributes|default({}) %}
+            {% set raw_col = v_attrs.color|default(v_attrs.colour|default(v_attrs.kolor|default(''))) %}
+            {% set v_color_raw = (raw_col ?: v_attrs.farbe|default(''))|lower|trim %}
+            {% set v_hex = color_palette[v_color_raw]|default('') %}
+            {% if v_hex == '' and v_color_raw matches '/^#[0-9a-f]{3,6}$/' %}
+                {% set v_hex = v_color_raw %}
+            {% endif %}
+            {% if v_hex == '' %}
+                {% set v_name_lc = v_name|lower %}
+                {% for cname, chex in color_palette %}
+                    {% if v_hex == '' and cname in v_name_lc %}
+                        {% set v_hex = chex %}
+                    {% endif %}
+                {% endfor %}
+            {% endif %}
+            {% if v_thumb != '' %}
+                {% set safe_v_thumb = v_thumb|safe_storefront_url('/assets/images/shop/placeholder-product.webp') %}
+                <a href="{{ prod_href|e('html_attr') }}"
+                   class="shop-swatch shop-swatch--image shop-pcard__swatch{{ v_unavail ? ' is-unavailable' : '' }}"
+                   aria-label="{{ v_name|e('html_attr') }}"
+                   title="{{ v_name|e('html_attr') }}">
+                    <img src="{{ safe_v_thumb|e('html_attr') }}"
+                         alt="" width="24" height="24" loading="lazy" decoding="async">
+                </a>
+            {% elseif v_hex != '' %}
+                <a href="{{ prod_href|e('html_attr') }}"
+                   class="shop-swatch shop-pcard__swatch{{ v_unavail ? ' is-unavailable' : '' }}"
+                   aria-label="{{ v_name|e('html_attr') }}"
+                   title="{{ v_name|e('html_attr') }}">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <rect width="24" height="24" rx="12" fill="{{ v_hex|e('html_attr') }}"/>
+                    </svg>
+                </a>
+            {% else %}
+                <a href="{{ prod_href|e('html_attr') }}"
+                   class="shop-pcard__variant-pill{{ v_unavail ? ' is-unavailable' : '' }}"
+                   title="{{ v_name|e('html_attr') }}">
+                    {{- v_name|e('html') -}}
+                </a>
+            {% endif %}
+        {% endfor %}
+        {% if prod.variants|length > 4 %}
+            {% set rem_cnt = (prod.variants|length) - 4 %}
+            <a href="{{ prod_href|e('html_attr') }}"
+               class="shop-pcard__swatch-more tabular-nums"
+               aria-label="{{ 'card_variants_more'|trans('shop', {'count': rem_cnt})|e('html_attr') }}"
+               title="{{ 'card_variants_more'|trans('shop', {'count': rem_cnt})|e('html_attr') }}">
+                +{{ rem_cnt }}
+            </a>
+        {% endif %}
+    </div>
+{% endif %}

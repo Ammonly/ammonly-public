@@ -1,0 +1,265 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file widget_chart_tile.twig
+  @description Render template for dynamic analytical Chart.js widgets in Gridstack tiles.
+  @var RelationGridMetadata relation
+  @var array chart_data
+  @var string chart_type
+  @var string icon_class
+#}
+<div class="card h-100 shadow-sm border border-secondary-subtle widget-chart-card"
+     id="widget-tile-{{ relation.id }}"
+     data-relation-id="{{ relation.id }}"
+     data-widget-type="chart">
+    <header class="card-header py-1 px-3 bg-body-tertiary d-flex align-items-center
+                   justify-content-between gap-2 border-bottom user-select-none widget-drag-handle
+                   widget-header-draggable">
+        {% set chart_title = relation.label|trans('app')|default(relation.label) %}
+        {% set range_badge_label = active_range_label is defined and active_range_label != ''
+            ? (active_range_label|trans('app')|default(active_range_label))
+            : ('range_30d_short'|trans('app')|default('30 days')) %}
+        <div class="d-flex align-items-center gap-1 overflow-hidden flex-nowrap me-auto min-w-0">
+            <span class="text-primary d-inline-flex align-items-center flex-shrink-0">
+                <i class="{{ icon_class|default('bi bi-bar-chart-line') }} widget-title-icon" aria-hidden="true"></i>
+            </span>
+            <h4 class="card-title widget-title m-0 text-truncate fw-semibold min-w-0 flex-shrink-1"
+                title="{{ chart_title|e('html_attr') }}">
+                {{ chart_title|e('html') }}
+            </h4>
+            <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle rounded-pill
+                         px-1.5 py-0.5 fs-xs fw-medium flex-shrink-0 widget-range-badge">
+                {{ range_badge_label|e('html') }}
+            </span>
+        </div>
+        <div class="d-flex align-items-center gap-1">
+            <div class="dropdown d-inline-flex align-items-center">
+                <button type="button"
+                        class="btn btn-icon btn-sm btn-ghost-secondary widget-header-btn btn-chart-type-toggle"
+                        data-bs-toggle="dropdown"
+                        aria-expanded="false"
+                        title="{{ 'chart_type'|trans('app')|default('Chart Type') }}"
+                        aria-label="{{ 'chart_type'|trans('app')|default('Chart Type') }}">
+                    <i class="bi bi-pie-chart widget-chart-type-icon" aria-hidden="true"></i>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end widget-chart-types-dropdown shadow-lg">
+                    <li>
+                        <h6 class="dropdown-header py-1 text-uppercase fs-xs text-secondary">
+                            {{ 'chart_type'|trans('app')|default('Chart Type') }}
+                        </h6>
+                    </li>
+                    {% set chart_types = [
+                        {'id': 'bar', 'icon': 'bi bi-bar-chart-line-fill', 'name': ('Vertical bar'|trans)},
+                        {'id': 'horizontal_bar', 'icon': 'bi bi-bar-chart-steps', 'name': ('Horizontal bar'|trans)},
+                        {'id': 'stacked_bar', 'icon': 'bi bi-stack', 'name': ('Stacked bar'|trans)},
+                        {'id': 'line', 'icon': 'bi bi-graph-up', 'name': ('line_chart'|trans('app')|default('Line'))},
+                        {'id': 'area', 'icon': 'bi bi-activity', 'name': ('area_chart'|trans('app')|default('Area'))},
+                        {'id': 'step', 'icon': 'bi bi-bezier2', 'name': ('step_chart'|trans('app')|default('Step'))},
+                        {'id': 'scatter', 'icon': 'bi bi-distribute-horizontal',
+                         'name': ('scatter_chart'|trans('app')|default('Scatter'))},
+                        {'id': 'pie', 'icon': 'bi bi-pie-chart-fill', 'name': ('Pie'|trans)},
+                        {'id': 'doughnut', 'icon': 'bi bi-circle-square', 'name': ('Doughnut'|trans)},
+                        {'id': 'polar_area', 'icon': 'bi bi-radar',
+                         'name': ('polar_chart'|trans('app')|default('Polar'))},
+                        {'id': 'funnel', 'icon': 'bi bi-funnel-fill',
+                         'name': ('funnel_chart'|trans('app')|default('Funnel'))}
+                    ] %}
+                    {% for item in chart_types %}
+                    <li>
+                        <button type="button"
+                                class="dropdown-item d-flex align-items-center justify-content-between gap-2
+                                       btn-switch-chart-type {{ chart_type == item.id ? 'active' : '' }}"
+                                data-relation-id="{{ relation.id }}"
+                                data-chart-type="{{ item.id }}">
+                            <span class="d-inline-flex align-items-center gap-2">
+                                <i class="{{ item.icon }}" aria-hidden="true"></i>
+                                <span>{{ item.name }}</span>
+                            </span>
+                            <i class="bi bi-check2 check-icon {{ chart_type == item.id ? '' : 'd-none' }}"
+                               aria-hidden="true"></i>
+                        </button>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </div>
+            {% set current_range = active_range|default(relation.widgetParams.date_range|default('30d')) %}
+            <div class="dropdown d-inline-flex align-items-center">
+                <button type="button"
+                        class="btn btn-icon btn-sm btn-ghost-secondary widget-header-btn btn-date-range-toggle"
+                        data-bs-toggle="dropdown"
+                        aria-expanded="false"
+                        title="{{ 'date_range'|trans('app')|default('Date range') }}"
+                        aria-label="{{ 'date_range'|trans('app')|default('Date range') }}">
+                    <i class="bi bi-calendar-range widget-date-range-icon" aria-hidden="true"></i>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end widget-date-range-dropdown shadow-lg">
+                    <li>
+                        <h6 class="dropdown-header py-1 text-uppercase fs-xs text-secondary">
+                            {{ 'date_range'|trans('app')|default('Date range') }}
+                        </h6>
+                    </li>
+                    {% set date_ranges = [
+                        {'id': '7d', 'name': ('cron_range_7d'|trans('app')|default('Last 7 days'))},
+                        {'id': '14d', 'name': ('cron_range_14d'|trans('app')|default('Last 14 days'))},
+                        {'id': '30d', 'name': ('cron_range_30d'|trans('app')|default('Last 30 days'))},
+                        {'id': '60d', 'name': ('cron_range_60d'|trans('app')|default('Last 60 days'))},
+                        {'id': '90d', 'name': ('cron_range_90d'|trans('app')|default('Last 90 days'))},
+                        {'id': '180d', 'name': ('cron_range_180d'|trans('app')|default('Last 180 days'))},
+                        {'id': '365d', 'name': ('cron_range_365d'|trans('app')|default('Last year'))},
+                        {'id': 'all', 'name': ('All time'|trans)}
+                    ] %}
+                    {% for r_item in date_ranges %}
+                    <li>
+                        <button type="button"
+                                class="dropdown-item d-flex align-items-center justify-content-between gap-2
+                                       btn-switch-date-range {{ current_range == r_item.id ? 'active' : '' }}"
+                                data-relation-id="{{ relation.id }}"
+                                data-range="{{ r_item.id }}">
+                            <span class="d-inline-flex align-items-center gap-2">
+                                <i class="bi bi-clock-history" aria-hidden="true"></i>
+                                <span>{{ r_item.name }}</span>
+                            </span>
+                            <i class="bi bi-check2 check-icon {{ current_range == r_item.id ? '' : 'd-none' }}"
+                               aria-hidden="true"></i>
+                        </button>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </div>
+            {% set fallback_label_mode = relation.widgetParams.label_mode|default(
+                chart_data.label_mode|default('full')
+            ) %}
+            {% set current_label_mode = active_label_mode|default(fallback_label_mode) %}
+            <div class="dropdown d-inline-flex align-items-center">
+                <button type="button"
+                        class="btn btn-icon btn-sm btn-ghost-secondary widget-header-btn btn-label-mode-toggle"
+                        data-bs-toggle="dropdown"
+                        aria-expanded="false"
+                        title="{{ 'label_mode'|trans('app')|default('User Labels') }}"
+                        aria-label="{{ 'label_mode'|trans('app')|default('User Labels') }}">
+                    <i class="bi bi-person-badge widget-label-mode-icon" aria-hidden="true"></i>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end widget-label-mode-dropdown shadow-lg">
+                    <li>
+                        <h6 class="dropdown-header py-1 text-uppercase fs-xs text-secondary">
+                            {{ 'label_mode'|trans('app')|default('User Labels') }}
+                        </h6>
+                    </li>
+                    {% set label_modes = [
+                        {'id': 'full', 'icon': 'bi bi-card-text', 'name': ('Full details'|trans)},
+                        {'id': 'avatar', 'icon': 'bi bi-person-circle', 'name': ('Photo / Avatar'|trans)},
+                        {'id': 'initials', 'icon': 'bi bi-person-badge', 'name': ('Initials'|trans)}
+                    ] %}
+                    {% for lm_item in label_modes %}
+                    <li>
+                        <button type="button"
+                                class="dropdown-item d-flex align-items-center justify-content-between gap-2
+                                       btn-switch-label-mode {{ current_label_mode == lm_item.id ? 'active' : '' }}"
+                                data-relation-id="{{ relation.id }}"
+                                data-label-mode="{{ lm_item.id }}">
+                            <span class="d-inline-flex align-items-center gap-2">
+                                <i class="{{ lm_item.icon }}" aria-hidden="true"></i>
+                                <span>{{ lm_item.name }}</span>
+                            </span>
+                            <i class="bi bi-check2 check-icon {{ current_label_mode == lm_item.id ? '' : 'd-none' }}"
+                               aria-hidden="true"></i>
+                        </button>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </div>
+            {% set src_mod = relation.widgetParams.source_module|default(relation.widgetParams.module|default('')) %}
+            {% if src_mod != '' %}
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary widget-header-btn btn-configure-widget-filters"
+                    data-relation-id="{{ relation.id }}"
+                    data-source-module="{{ src_mod|e('html_attr') }}"
+                    data-widget-params="{{ relation.widgetParams|json_encode(15)|e('html_attr') }}"
+                    title="{{ 'configure_widget_filters'|trans('action')|default('Configure live filters') }}"
+                    aria-label="{{ 'configure_widget_filters'|trans('action')|default('Configure live filters') }}">
+                <i class="bi bi-sliders" aria-hidden="true"></i>
+            </button>
+            {% endif %}
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary widget-header-btn btn-refresh-chart-widget"
+                    title="{{ 'refresh'|trans('action')|default('Refresh') }}"
+                    aria-label="{{ 'refresh'|trans('action')|default('Refresh') }}"
+                    data-relation-id="{{ relation.id }}">
+                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+            </button>
+            <div class="dropdown d-inline-flex align-items-center">
+                <button type="button"
+                        class="btn btn-icon btn-sm btn-ghost-secondary widget-header-btn"
+                        data-bs-toggle="dropdown"
+                        aria-expanded="false"
+                        title="{{ 'actions'|trans('action')|default('Actions') }}"
+                        aria-label="{{ 'actions'|trans('action')|default('Actions') }}">
+                    <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end widget-actions-dropdown shadow-lg">
+                    <li>
+                        <button type="button"
+                                class="dropdown-item widget-action-item widget-action-item--reset
+                                       d-flex align-items-center gap-2 btn-reset-single-widget"
+                                data-relation-id="{{ relation.id }}"
+                                title="{{ 'reset_widget'|trans('action')|default('Reset widget') }}">
+                            <i class="bi bi-arrow-counterclockwise widget-action-item__icon" aria-hidden="true"></i>
+                            <span class="widget-action-item__label">
+                                {{ 'reset_widget'|trans('action')|default('Reset widget') }}
+                            </span>
+                        </button>
+                    </li>
+                    <li><hr class="dropdown-divider my-1"></li>
+                    <li>
+                        <button type="button"
+                                class="dropdown-item widget-action-item d-flex align-items-center gap-2
+                                       btn-move-widget-tab"
+                                data-relation-id="{{ relation.id }}">
+                            <i class="bi bi-folder-symlink widget-action-item__icon" aria-hidden="true"></i>
+                            <span class="widget-action-item__label">
+                                {{ 'move_to_tab'|trans('action')|default('Move to tab...') }}
+                            </span>
+                        </button>
+                    </li>
+                    <li>
+                        <button type="button"
+                                class="dropdown-item widget-action-item widget-action-item--warning
+                                       d-flex align-items-center gap-2 btn-hide-grid-widget"
+                                data-relation-id="{{ relation.id }}">
+                            <i class="bi bi-eye-slash widget-action-item__icon" aria-hidden="true"></i>
+                            <span class="widget-action-item__label">
+                                {{ 'hide_widget'|trans('action')|default('Hide widget') }}
+                            </span>
+                        </button>
+                    </li>
+                    <li><hr class="dropdown-divider my-1"></li>
+                    <li>
+                        <button type="button"
+                                class="dropdown-item widget-action-item widget-action-item--danger
+                                       d-flex align-items-center gap-2 btn-remove-grid-widget"
+                                data-relation-id="{{ relation.id }}">
+                            <i class="bi bi-trash widget-action-item__icon" aria-hidden="true"></i>
+                            <span class="widget-action-item__label">
+                                {{ 'remove_widget'|trans('action')|default('Remove widget') }}
+                            </span>
+                        </button>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </header>
+    <div class="card-body p-2 d-flex flex-column position-relative overflow-hidden">
+        <div class="chart-container-wrapper flex-grow-1 position-relative w-100 h-100">
+            <div class="ammonly-chart-container ammonly-chart-canvas w-100 h-100"
+                 id="chart-container-{{ relation.id }}"
+                 data-relation-id="{{ relation.id }}"
+                 data-chart-type="{{ chart_type|default('bar')|e('html_attr') }}"
+                 data-chart-range="{{ current_range|default('30d')|e('html_attr') }}"
+                 data-label-mode="{{ current_label_mode|default('full')|e('html_attr') }}"
+                 data-chart-data="{{ chart_data|json_encode(15)|e('html_attr') }}"
+                 aria-label="{{ chart_title|e('html_attr') }}"
+                 role="img">
+            </div>
+        </div>
+    </div>
+</div>

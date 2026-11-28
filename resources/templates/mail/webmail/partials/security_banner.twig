@@ -1,0 +1,114 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/security_banner.twig
+  @description Modern asynchronous email security inspection banner (OWASP ASVS & NIST SI-8).
+#}
+<div class="alert alert-{{ badge_class }}-subtle border border-{{ badge_class }}-subtle
+            webmail-security-alert mb-1"
+     role="alert"
+     id="security-alert-{{ uid }}">
+    <div class="d-flex align-items-center justify-content-between flex-nowrap gap-2">
+        <div class="webmail-security-alert__content d-flex align-items-center gap-1.5 flex-grow-1">
+            <i class="bi {{ icon }} text-{{ badge_class }} flex-shrink-0" aria-hidden="true"></i>
+            <span class="fw-semibold small text-truncate" title="{{ headline|e('html_attr') }}">
+                {{ headline|e('html') }}
+            </span>
+        </div>
+        <div class="webmail-security-alert__actions d-flex align-items-center gap-1.5">
+            {% if cached_items_count > 0 %}
+                <span class="badge bg-body-tertiary text-body border border-secondary-subtle py-0.5 px-1.5"
+                      title="Cache: {{ cached_items_count }}/{{ total_items }}">
+                    <i class="bi bi-lightning-charge text-warning me-1" aria-hidden="true"></i>Cache
+                </span>
+            {% endif %}
+            <button type="button"
+                    class="webmail-banner-action webmail-banner-action--{{ badge_class }}"
+                    data-bs-toggle="collapse"
+                    data-bs-target="#security-details-{{ uid }}"
+                    aria-expanded="false"
+                    aria-controls="security-details-{{ uid }}"
+                    title="{{ 'Security verification details'|trans }}"
+                    aria-label="{{ 'Security verification details'|trans }}">
+                <span>{{ 'Details'|trans }}</span>
+                <i class="bi bi-chevron-down small" aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+
+    {# Collapsible Granular Verification Breakdown #}
+    <div class="collapse pt-2 mt-1 border-top border-{{ badge_class }}-subtle" id="security-details-{{ uid }}">
+        <div class="row g-2 small">
+            {# 1. Sender & Domain (SPF/DKIM/DMARC) #}
+            <div class="col-12 col-md-4">
+                <div class="card p-2 bg-body border-{{ badge_class }}-subtle h-100">
+                    <div class="fw-bold text-body mb-1 d-flex align-items-center gap-1">
+                        <i class="bi bi-envelope-check text-primary" aria-hidden="true"></i>
+                        <span>{{ 'Sender authorization'|trans }}</span>
+                    </div>
+                    {% if domain_result %}
+                        <div class="text-secondary mb-1">
+                            {{ 'Domain:'|trans }} <strong class="text-body">{{ domain_result.target }}</strong>
+                        </div>
+                        <div class="text-secondary">{{ domain_result.summary|e('html') }}</div>
+                    {% else %}
+                        <div class="text-body-secondary">{{ 'No domain data'|trans }}</div>
+                    {% endif %}
+                </div>
+            </div>
+
+            {# 2. Sender Server IP (AbuseIPDB / VirusTotal) #}
+            <div class="col-12 col-md-4">
+                <div class="card p-2 bg-body border-{{ badge_class }}-subtle h-100">
+                    <div class="fw-bold text-body mb-1 d-flex align-items-center gap-1">
+                        <i class="bi bi-hdd-network text-info" aria-hidden="true"></i>
+                        <span>{{ 'Sender server (IP)'|trans }}</span>
+                    </div>
+                    {% if ip_result %}
+                        <div class="text-secondary mb-1">
+                            {{ 'IP Address:'|trans }} <strong class="text-body">{{ ip_result.target }}</strong>
+                        </div>
+                        <div class="text-secondary">{{ ip_result.summary|e('html') }}</div>
+                    {% else %}
+                        <div class="text-body-secondary">{{ 'Local / Direct'|trans }}</div>
+                    {% endif %}
+                </div>
+            </div>
+
+            {# 3. Embedded URLs / Hyperlinks #}
+            <div class="col-12 col-md-4">
+                <div class="card p-2 bg-body border-{{ badge_class }}-subtle h-100">
+                    <div class="fw-bold text-body mb-1 d-flex align-items-center gap-1">
+                        <i class="bi bi-link-45deg text-success" aria-hidden="true"></i>
+                        <span>{{ 'Links in body'|trans }} ({{ url_results|length }})</span>
+                    </div>
+                    {% if url_results is not empty %}
+                        {% set safe_urls = url_results|filter(u => u.is_safe)|values %}
+                        {% set unsafe_urls = url_results|filter(u => not u.is_safe)|values %}
+                        <ul class="list-unstyled m-0 p-0">
+                            {% for u in unsafe_urls %}
+                                <li class="text-truncate mb-1" title="{{ u.target|e('html_attr') }}">
+                                    <i class="bi bi-exclamation-triangle-fill text-danger me-1" aria-hidden="true"></i>
+                                    <span class="font-monospace text-danger">{{ u.target|e('html') }}</span>
+                                </li>
+                            {% endfor %}
+                            {% for u in safe_urls|slice(0, 3) %}
+                                <li class="text-truncate mb-1" title="{{ u.target|e('html_attr') }}">
+                                    <i class="bi bi-check2 text-success me-1" aria-hidden="true"></i>
+                                    <span class="font-monospace text-secondary">{{ u.target|e('html') }}</span>
+                                </li>
+                            {% endfor %}
+                            {% if safe_urls|length > 3 %}
+                                <li class="text-body-secondary">
+                                    + {{ safe_urls|length - 3 }} {{ 'other safe links'|trans }}
+                                </li>
+                            {% endif %}
+                        </ul>
+                    {% else %}
+                        <div class="text-body-secondary">{{ 'No external links'|trans }}</div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

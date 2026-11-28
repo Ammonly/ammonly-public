@@ -1,0 +1,382 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/modal_bulk_edit_field_row.twig
+  @description Single field row renderer for the Bulk Edit modal.
+               Includes left toggle checkbox and disabled/enabled field controls matching 1:1 single edit.
+#}
+{% set can_write_field = (module is defined and module and module.name is defined and module.name is not empty)
+    ? can_field(module.name, field.fieldKey, 'write')
+    : false %}
+{% set is_bulk_disabled = not field.isBulkEditable() or not can_write_field %}
+
+{% if field.uitypeName in ['text_area', 'textarea', 'wysiwyg', 'code']
+    or field.fieldKey in ['description', 'notes', 'comment', 'content'] %}
+    {# Descriptive Field Card (Textarea / Notes) #}
+    <div class="engine-descriptive-field-card engine-bulk-field-row mb-2
+                {{ is_bulk_disabled ? 'engine-bulk-field-disabled' : '' }}"
+         id="bulk-field-group-{{ field.fieldKey|e('html_attr') }}"
+         data-field-key="{{ field.fieldKey|e('html_attr') }}">
+        <div class="engine-descriptive-field-header d-flex align-items-center gap-2">
+            {% if is_bulk_disabled %}
+                <span class="engine-bulk-field-toggle-inline engine-bulk-locked-inline me-1"
+                      title="{{ 'field_locked_for_bulk'|trans('app')|default('Field locked for bulk editing') }}">
+                    <i class="bi bi-lock-fill text-secondary fs-5" aria-hidden="true"></i>
+                </span>
+            {% else %}
+                <span class="engine-bulk-field-toggle-inline"
+                      title="{{ 'toggle_field_bulk_edit'|trans('app')
+                          |default('Select to edit this field in bulk') }}">
+                    <input type="checkbox"
+                           class="form-check-input engine-bulk-field-checkbox m-0"
+                           id="bulk-toggle-{{ field.fieldKey|e('html_attr') }}"
+                           data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                           aria-label="{{ 'toggle_field'|trans('app')
+                               |default('Select field') }} {{ field.label|e('html_attr') }}">
+                </span>
+            {% endif %}
+            <i class="{{ field.getIconClass()|e('html_attr') }} opacity-75 fs-4" aria-hidden="true"></i>
+            <label for="bulk-field-{{ field.fieldKey|e('html_attr') }}"
+                   class="mb-0 fw-medium text-truncate engine-field-label-text flex-grow-1"
+                   title="{{ field.label|trans('field')|e('html_attr') }}">
+                {{ field.label|trans('field')|e('html') }}:
+            </label>
+            {% if field.hasDescription() %}
+                <span class="engine-field-help-icon ms-1"
+                      data-bs-toggle="tooltip"
+                      data-bs-custom-class="engine-field-tooltip"
+                      data-bs-title="{{ field.description|trans('field')
+                          |default(field.description)|e('html_attr') }}"
+                      tabindex="0"
+                      role="button"
+                      aria-label="{{ 'field_help'|trans('app')
+                          |default('Field information') }}: {{ field.label|trans('field')|e('html_attr') }}">
+                    <i class="bi bi-info-circle" aria-hidden="true"></i>
+                </span>
+            {% endif %}
+            {% if is_bulk_disabled %}
+                <span class="badge bg-secondary-subtle text-secondary-emphasis small py-0.5 px-2">
+                    {{ 'locked'|trans('app')|default('Blocked') }}
+                </span>
+            {% endif %}
+        </div>
+        <div class="engine-descriptive-field-body">
+            <textarea class="form-control form-control-sm engine-bulk-input"
+                      id="bulk-field-{{ field.fieldKey|e('html_attr') }}"
+                      name="{{ field.fieldKey|e('html_attr') }}"
+                      data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                      rows="3"
+                      autocomplete="off"
+                      disabled></textarea>
+        </div>
+    </div>
+{% else %}
+    {# Standard Input Group Field Row #}
+    <div class="input-group input-group-sm engine-form-field-group
+                engine-bulk-field-row mb-1.5 {{ is_bulk_disabled ? 'engine-bulk-field-disabled' : '' }}"
+         id="bulk-field-group-{{ field.fieldKey|e('html_attr') }}"
+         data-field-key="{{ field.fieldKey|e('html_attr') }}">
+
+        {# 1. Far Left Addon: Selection Checkbox OR Lock Icon #}
+        {% if is_bulk_disabled %}
+            <span class="input-group-text engine-bulk-field-toggle-addon engine-bulk-locked-addon"
+                  title="{{ 'field_locked_for_bulk'|trans('app')|default('Field locked for bulk editing') }}">
+                <i class="bi bi-lock-fill text-secondary fs-5" aria-hidden="true"></i>
+            </span>
+        {% else %}
+            <span class="input-group-text engine-bulk-field-toggle-addon"
+                  title="{{ 'toggle_field_bulk_edit'|trans('app')|default('Select to edit this field in bulk') }}">
+                <input type="checkbox"
+                       class="form-check-input engine-bulk-field-checkbox m-0"
+                       id="bulk-toggle-{{ field.fieldKey|e('html_attr') }}"
+                       data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                       aria-label="{{ 'toggle_field'|trans('app')
+                           |default('Select field') }} {{ field.label|e('html_attr') }}">
+            </span>
+        {% endif %}
+
+        {# 2. Icon Addon #}
+        <span class="input-group-text engine-field-icon-addon">
+            <i class="{{ field.getIconClass()|e('html_attr') }} opacity-75 fs-4" aria-hidden="true"></i>
+        </span>
+
+        {# 3. Label Addon #}
+        <span class="input-group-text engine-field-label-addon">
+            <label for="bulk-field-{{ field.fieldKey|e('html_attr') }}"
+                   class="mb-0 fw-medium text-truncate engine-field-label-text"
+                   title="{{ field.label|trans('field')|e('html_attr') }}">
+                {{ field.label|trans('field')|e('html') }}:
+            </label>
+            {% if field.hasDescription() %}
+                <span class="engine-field-help-icon ms-1"
+                      data-bs-toggle="tooltip"
+                      data-bs-custom-class="engine-field-tooltip"
+                      data-bs-title="{{ field.description|trans('field')
+                          |default(field.description)|e('html_attr') }}"
+                      tabindex="0"
+                      role="button"
+                      aria-label="{{ 'field_help'|trans('app')
+                          |default('Field information') }}: {{ field.label|trans('field')|e('html_attr') }}">
+                    <i class="bi bi-info-circle" aria-hidden="true"></i>
+                </span>
+            {% endif %}
+            {% if is_bulk_disabled %}
+                <i class="bi bi-lock-fill text-secondary opacity-75 ms-1"
+                   title="{{ 'field_not_editable_in_bulk'|trans('app')|default('Field locked for bulk editing') }}"
+                   aria-hidden="true"></i>
+            {% endif %}
+        </span>
+
+        {# 4. Field Control Control driven by field type #}
+        {% if field.uitypeName in ['boolean', 'toggle', 'boolean_toggle'] %}
+            <div class="form-control form-control-sm d-flex align-items-center engine-bulk-input-wrap">
+                <div class="form-check form-switch mb-0 d-flex align-items-center gap-2">
+                    <input type="checkbox"
+                           class="form-check-input engine-bulk-input"
+                           id="bulk-field-{{ field.fieldKey|e('html_attr') }}"
+                           name="{{ field.fieldKey|e('html_attr') }}"
+                           data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                           value="1"
+                           disabled>
+                    <label class="form-check-label engine-field-value-text text-secondary"
+                           for="bulk-field-{{ field.fieldKey|e('html_attr') }}"
+                           id="bulk-label-{{ field.fieldKey|e('html_attr') }}">
+                        {{ 'inactive'|trans('app')|default('Inactive') }}
+                    </label>
+                </div>
+            </div>
+        {% elseif field.fieldKey == 'special_access' or field.uitypeName == 'special_access' %}
+            <select class="form-select form-select-sm engine-bulk-input"
+                    id="bulk-field-{{ field.fieldKey|e('html_attr') }}"
+                    name="{{ field.fieldKey|e('html_attr') }}"
+                    data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                    disabled>
+                <option value="">-- {{ 'select_value'|trans('app')|default('Select new value...') }} --</option>
+                <option value="1">{{ 'status_available'|trans('app')|default('Visible') }}</option>
+                <option value="2">{{ 'status_archived'|trans('app')|default('Archived') }}</option>
+                <option value="3">{{ 'status_deleted'|trans('app')|default('Deleted / Trash') }}</option>
+                <option value="0">{{ 'status_hidden'|trans('app')|default('Hidden') }}</option>
+            </select>
+        {% elseif field.fieldKey == 'section_id' or field.relationModule in ['sections', 'system_sections']
+            or (field.relationTable and field.relationTable ends with '_core_section_records') %}
+            <select class="form-select form-select-sm engine-bulk-input"
+                    id="bulk-field-{{ field.fieldKey|e('html_attr') }}"
+                    name="{{ field.fieldKey|e('html_attr') }}"
+                    data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                    disabled>
+                <option value="">-- {{ 'select_section'|trans('app')|default('Select section...') }} --</option>
+                {% if sections is defined and sections is not empty %}
+                    {% for sec in sections %}
+                        <option value="{{ sec.id|e('html_attr') }}">
+                            {{ sec.label|trans('section')|default(sec.label)|e('html') }}
+                        </option>
+                    {% endfor %}
+                {% endif %}
+            </select>
+        {% elseif field.fieldKey == 'uitype_id' or field.relationModule in ['uitypes', 'system_uitypes']
+            or (field.relationTable and field.relationTable ends with '_core_uitype_records') %}
+            <select class="form-select form-select-sm engine-bulk-input"
+                    id="bulk-field-{{ field.fieldKey|e('html_attr') }}"
+                    name="{{ field.fieldKey|e('html_attr') }}"
+                    data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                    disabled>
+                <option value="">-- {{ 'select_uitype'|trans('app')|default('Select field type...') }} --</option>
+                {% if uitype_options is defined and uitype_options is not empty %}
+                    {% for opt in uitype_options %}
+                        <option value="{{ opt.id|e('html_attr') }}">
+                            {{ opt.label|trans('uitype')|default(opt.label)|e('html') }} ({{ opt.name }})
+                        </option>
+                    {% endfor %}
+                {% endif %}
+            </select>
+        {% elseif field.fieldKey == 'picklist_id' or field.relationModule in ['picklists', 'system_picklists']
+            or (field.relationTable and field.relationTable ends with '_core_picklist_records') %}
+            <select class="form-select form-select-sm engine-bulk-input"
+                    id="bulk-field-{{ field.fieldKey|e('html_attr') }}"
+                    name="{{ field.fieldKey|e('html_attr') }}"
+                    data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                    disabled>
+                <option value="">-- {{ 'select_picklist'|trans('app')|default('Select picklist...') }} --</option>
+                {% if picklist_options is defined and picklist_options is not empty %}
+                    {% for opt in picklist_options %}
+                        <option value="{{ opt.id|e('html_attr') }}">
+                            {{ opt.label|trans('picklist')|default(opt.label)|e('html') }} ({{ opt.name }})
+                        </option>
+                    {% endfor %}
+                {% endif %}
+            </select>
+        {% elseif field.fieldKey == 'module_id' or field.uitypeName == 'module_reference'
+            or field.relationModule in ['modules', 'system_modules']
+            or (field.relationTable and field.relationTable ends with '_core_module_records') %}
+            <select class="form-select form-select-sm engine-bulk-input"
+                    id="bulk-field-{{ field.fieldKey|e('html_attr') }}"
+                    name="{{ field.fieldKey|e('html_attr') }}"
+                    data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                    disabled>
+                <option value="">-- {{ 'select_module'|trans('app')|default('Select module...') }} --</option>
+                {% if module_options is defined and module_options is not empty %}
+                    {% for opt in module_options %}
+                        <option value="{{ opt.id|e('html_attr') }}">
+                            {{ opt.label|trans('module')|e('html') }}
+                        </option>
+                    {% endfor %}
+                {% endif %}
+            </select>
+        {% elseif field.uitypeName == 'user_reference' or field.relationModule in ['users', 'system_users']
+            or (field.relationTable and field.relationTable ends with '_mod_users_records') %}
+            <select class="form-select form-select-sm engine-bulk-input"
+                    id="bulk-field-{{ field.fieldKey|e('html_attr') }}"
+                    name="{{ field.fieldKey|e('html_attr') }}"
+                    data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                    disabled>
+                <option value="">-- {{ 'select_user'|trans('app')|default('Select user...') }} --</option>
+                {% if user_options is defined and user_options is not empty %}
+                    {% for opt in user_options %}
+                        <option value="{{ opt.id|e('html_attr') }}">
+                            {{ opt.label|e('html') }}
+                        </option>
+                    {% endfor %}
+                {% endif %}
+            </select>
+
+        {% elseif (field.filterOptions is defined and field.filterOptions is not empty)
+            or (field.picklistId is not null and field.picklistId > 0)
+            or field.uitypeName in ['single_select', 'picklist', 'badge_status'] %}
+            <select class="form-select form-select-sm engine-bulk-input"
+                    id="bulk-field-{{ field.fieldKey|e('html_attr') }}"
+                    name="{{ field.fieldKey|e('html_attr') }}"
+                    data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                    disabled>
+                <option value="">-- {{ 'select_value'|trans('app')|default('Select new value...') }} --</option>
+                {% if field.filterOptions is defined and field.filterOptions is not empty %}
+                    {% for optVal, optLabel in field.filterOptions %}
+                        {% set trans_bulk_opt = optLabel|trans('field')|default(optLabel) %}
+                        <option value="{{ optVal|e('html_attr') }}">
+                            {{ trans_bulk_opt|e('html') }}
+                        </option>
+                    {% endfor %}
+                {% endif %}
+            </select>
+
+        {% elseif field.uitypeName in ['integer_number', 'bigint_number'] %}
+            <input type="number"
+                   step="1"
+                   class="form-control form-control-sm engine-bulk-input"
+                   id="bulk-field-{{ field.fieldKey|e('html_attr') }}"
+                   name="{{ field.fieldKey|e('html_attr') }}"
+                   data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                   autocomplete="off"
+                   disabled>
+
+        {% elseif field.uitypeName in ['decimal_number', 'currency_amount'] %}
+            <input type="number"
+                   step="0.01"
+                   class="form-control form-control-sm engine-bulk-input"
+                   id="bulk-field-{{ field.fieldKey|e('html_attr') }}"
+                   name="{{ field.fieldKey|e('html_attr') }}"
+                   data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                   autocomplete="off"
+                   disabled>
+
+        {% elseif field.uitypeName in ['date', 'date_picker'] %}
+            <input type="date"
+                   class="form-control form-control-sm engine-bulk-input"
+                   id="bulk-field-{{ field.fieldKey|e('html_attr') }}"
+                   name="{{ field.fieldKey|e('html_attr') }}"
+                   data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                   autocomplete="off"
+                   disabled>
+
+        {% elseif field.uitypeName in ['datetime', 'datetime_picker'] %}
+            <input type="datetime-local"
+                   class="form-control form-control-sm engine-bulk-input font-monospace"
+                   id="bulk-field-{{ field.fieldKey|e('html_attr') }}"
+                   name="{{ field.fieldKey|e('html_attr') }}"
+                   data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                   autocomplete="off"
+                   disabled>
+
+        {% elseif field.uitypeName in ['email_input', 'email'] %}
+            <input type="email"
+                   class="form-control form-control-sm engine-bulk-input"
+                   id="bulk-field-{{ field.fieldKey|e('html_attr') }}"
+                   name="{{ field.fieldKey|e('html_attr') }}"
+                   data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                   autocomplete="off"
+                   disabled>
+
+        {% elseif field.uitypeName in ['phone_input', 'phone', 'tel'] %}
+            <input type="tel"
+                   class="form-control form-control-sm engine-bulk-input font-monospace"
+                   id="bulk-field-{{ field.fieldKey|e('html_attr') }}"
+                   name="{{ field.fieldKey|e('html_attr') }}"
+                   data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                   autocomplete="off"
+                   disabled>
+
+        {% elseif field.uitypeName in ['url_input', 'url', 'website'] %}
+            <input type="url"
+                   class="form-control form-control-sm engine-bulk-input font-monospace"
+                   id="bulk-field-{{ field.fieldKey|e('html_attr') }}"
+                   name="{{ field.fieldKey|e('html_attr') }}"
+                   data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                   autocomplete="off"
+                   disabled>
+
+        {% elseif field.uitypeName in ['star_rating', 'rating'] %}
+            <div class="star-rating d-inline-flex align-items-center gap-1"
+                 id="bulk-star-rating-{{ field.fieldKey|e('html_attr') }}"
+                 data-field="{{ field.fieldKey|e('html_attr') }}">
+                <input type="hidden"
+                       class="engine-bulk-input"
+                       id="bulk-field-{{ field.fieldKey|e('html_attr') }}"
+                       name="{{ field.fieldKey|e('html_attr') }}"
+                       data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                       value=""
+                       disabled>
+                {% for star in 1..5 %}
+                    <button type="button"
+                            class="btn btn-sm p-0 border-0 bg-transparent star-rating__star text-body-secondary
+                                   opacity-50"
+                            data-rating="{{ star }}"
+                            aria-label="{{ star }} / 5 stars"
+                            disabled>
+                        <i class="bi bi-star fs-5"></i>
+                    </button>
+                {% endfor %}
+                <button type="button"
+                        class="btn btn-sm btn-link text-body-secondary p-0 ms-2 text-decoration-none star-rating__clear"
+                        title="Clear rating"
+                        aria-label="Clear rating"
+                        disabled>
+                    <i class="bi bi-x-circle fs-6"></i>
+                </button>
+                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle font-monospace
+                             ms-2 star-rating__score-badge d-none">
+                    0 / 5
+                </span>
+            </div>
+
+        {% elseif field.uitypeName in ['encrypted_string', 'encrypted', '1030'] or field.isEncrypted %}
+            <input type="password"
+                   class="form-control form-control-sm engine-bulk-input font-monospace"
+                   id="bulk-field-{{ field.fieldKey|e('html_attr') }}"
+                   name="{{ field.fieldKey|e('html_attr') }}"
+                   data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                   placeholder="••••••••"
+                   autocomplete="off"
+                   disabled>
+
+        {% else %}
+            {# Default generic text input #}
+            <input type="text"
+                   class="form-control form-control-sm engine-bulk-input"
+                   id="bulk-field-{{ field.fieldKey|e('html_attr') }}"
+                   name="{{ field.fieldKey|e('html_attr') }}"
+                   data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                   autocomplete="off"
+                   disabled>
+        {% endif %}
+
+    </div>
+{% endif %}

@@ -1,0 +1,155 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file web/calendar/rsvp_confirmation.twig
+  @description Calendar event RSVP attendance confirmation response page.
+#}
+<!DOCTYPE html>
+<html lang="{{ lang|default('pl') }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
+    <meta name="description" content="Ammonly Calendar Event RSVP Attendance Confirmation">
+    <title>{{ 'RSVP Confirmation'|trans('calendar')|default('RSVP Confirmation') }} - Ammonly</title>
+    <link rel="stylesheet" href="/assets/vendor/tabler/tabler.min.css">
+    <link rel="stylesheet" href="/assets/css/tabler-custom.css">
+</head>
+<body class="bg-body-tertiary min-vh-100 d-flex flex-column justify-content-center align-items-center py-4">
+    <main class="container rsvp-confirmation-container">
+        <article class="card shadow-sm border-0">
+            <header class="card-header border-bottom py-3">
+                <h1 class="h3 mb-0 text-primary">Ammonly Calendar</h1>
+            </header>
+
+            <section class="card-body p-4">
+                {% if response == 'accepted' %}
+                    <div class="alert alert-success d-flex align-items-center mb-4" role="alert">
+                        <div>
+                            <h2 class="h4 mb-1">
+                                {{ 'Thank you! Your attendance has been confirmed.'|trans('calendar')
+                                    |default('Thank you! Your attendance has been confirmed.') }}
+                            </h2>
+                            <p class="mb-0 text-body-secondary">
+                                {{ 'The organizer has been notified of your acceptance.'|trans('calendar')
+                                    |default('The organizer has been notified of your acceptance.') }}
+                            </p>
+                        </div>
+                    </div>
+                {% elseif response == 'declined' %}
+                    <div class="alert alert-danger d-flex align-items-center mb-4" role="alert">
+                        <div>
+                            <h2 class="h4 mb-1">
+                                {{ 'Your decline has been registered.'|trans('calendar')
+                                    |default('Your decline has been registered.') }}
+                            </h2>
+                            <p class="mb-0 text-body-secondary">
+                                {{ 'The organizer has been notified that you cannot attend.'|trans('calendar')
+                                    |default('The organizer has been notified that you cannot attend.') }}
+                            </p>
+                        </div>
+                    </div>
+                {% else %}
+                    <div class="alert alert-warning d-flex align-items-center mb-4" role="alert">
+                        <div>
+                            <h2 class="h4 mb-1">
+                                {{ 'Status registered: Tentative.'|trans('calendar')
+                                    |default('Status registered: Tentative.') }}
+                            </h2>
+                            <p class="mb-0 text-body-secondary">
+                                {{ ('The organizer has been notified that your attendance is '
+                                    ~ 'tentative.')|trans('calendar')
+                                    |default('The organizer has been notified that your attendance is tentative.') }}
+                            </p>
+                        </div>
+                    </div>
+                {% endif %}
+
+                <section class="mb-4">
+                    <h3 class="h4 text-body mb-3">{{ event.subject|escape }}</h3>
+
+                    <dl class="row g-2 mb-3">
+                        <dt class="col-sm-3 text-body-secondary fw-bold">
+                            {{ 'When:'|trans('calendar')|default('When:') }}
+                        </dt>
+                        <dd class="col-sm-9 text-body fw-semibold mb-0">{{ formatted_date }}</dd>
+
+                        {% if event.location %}
+                            <dt class="col-sm-3 text-body-secondary fw-bold">{{ 'Where:'|trans('calendar')
+                                |default('Where:') }}</dt>
+                            <dd class="col-sm-9 text-body mb-0">{{ event.location|escape }}</dd>
+                        {% endif %}
+
+                        {% if event.meeting_url and (event.meeting_url starts with 'https://'
+                            or event.meeting_url starts with 'http://') %}
+                            <dt class="col-sm-3 text-body-secondary fw-bold">
+                                {{ 'Online meeting:'|trans('calendar')|default('Online meeting:') }}
+                            </dt>
+                            <dd class="col-sm-9 mb-0">
+                                <a href="{{ event.meeting_url }}"
+                                   target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-primary">
+                                    {{ 'Join meeting'|trans('calendar')|default('Join meeting') }}
+                                </a>
+                            </dd>
+                        {% endif %}
+
+                        <dt class="col-sm-3 text-body-secondary fw-bold">
+                            {{ 'Organizer:'|trans('calendar')|default('Organizer:') }}
+                        </dt>
+                        <dd class="col-sm-9 text-body mb-0">
+                            {{ organizer.name|default(organizer.email) }}
+                            <span class="text-body-secondary">({{ organizer.email }})</span>
+                        </dd>
+
+                        <dt class="col-sm-3 text-body-secondary fw-bold">
+                            {{ 'Your status:'|trans('calendar')|default('Your status:') }}
+                        </dt>
+                        <dd class="col-sm-9 mb-0">
+                            {% set statusBadge = response == 'accepted'
+                                ? 'bg-success text-white'
+                                : (response == 'declined'
+                                    ? 'bg-danger text-white'
+                                    : 'bg-warning-subtle text-warning-emphasis border border-warning-subtle') %}
+                            {% set statusText = response == 'accepted'
+                                ? ('Attending (Yes)'|trans('calendar')|default('Attending (Yes)'))
+                                : (response == 'declined'
+                                    ? ('Not attending (No)'|trans('calendar')|default('Not attending (No)'))
+                                    : ('Tentative (Maybe)'|trans('calendar')|default('Tentative (Maybe)'))) %}
+                            <span class="badge {{ statusBadge }} px-2 py-1">{{ statusText }}</span>
+                        </dd>
+                    </dl>
+
+                    {% if event.description %}
+                        <div class="p-3 bg-body-tertiary rounded text-secondary border">
+                            {{ event.description|nl2br }}
+                        </div>
+                    {% endif %}
+                </section>
+
+                <section class="border-top pt-3">
+                    <h4 class="h5 mb-2">{{ 'Change your response:'|trans('calendar')
+                        |default('Change your response:') }}</h4>
+                    <div class="d-flex flex-wrap gap-2 mb-3">
+                        <a href="{{ change_urls.yes }}" class="btn btn-outline-success">
+                            {{ 'Yes, I will attend'|trans('calendar')|default('Yes, I will attend') }}
+                        </a>
+                        <a href="{{ change_urls.maybe }}" class="btn btn-outline-warning">
+                            {{ 'Maybe'|trans('calendar')|default('Maybe') }}
+                        </a>
+                        <a href="{{ change_urls.no }}" class="btn btn-outline-danger">
+                            {{ 'No, I cannot attend'|trans('calendar')|default('No, I cannot attend') }}
+                        </a>
+                        <a href="{{ download_ics_url }}" class="btn btn-outline-secondary ms-auto">
+                            {{ 'Download .ics'|trans('calendar')|default('Download .ics') }}
+                        </a>
+                    </div>
+                </section>
+            </section>
+
+            <footer class="card-footer text-body-secondary text-center py-2 fs-6">
+                {{ 'Ammonly CRM System • Calendar & Event Management'|trans('calendar')
+                    |default('Ammonly CRM System • Calendar & Event Management') }}
+            </footer>
+        </article>
+    </main>
+</body>
+</html>

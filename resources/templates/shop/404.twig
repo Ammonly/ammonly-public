@@ -1,0 +1,105 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/shop/404.twig
+  @description Theme-aware Storefront 404 Not Found view adapting to Orbital Pro, Atelier Editorial,
+               Pulse Bento, and Storefront WCAG 2.2 AAA presets.
+#}
+{% extends "shop/layout.twig" %}
+
+{% block title %}404 - {{ 'page_not_found_title'|trans('shop')|default('Page Not Found') }}{% endblock %}
+
+{% block content %}
+{% set preset_404 = active_preset|default('orbital-pro') %}
+{% set is_wcag_404 = ui_theme|default('tabler') == 'wcag' or preset_404 == 'wcag-aaa' %}
+{% set is_editorial_404 = preset_404 == 'atelier-editorial' and not is_wcag_404 %}
+{% set is_bento_404 = preset_404 == 'pulse-bento' and not is_wcag_404 %}
+{% set card_cls = is_wcag_404
+    ? 'shop-404-wcag-card p-4 p-md-5'
+    : 'shop-surface-card shop-hud-frame p-4 p-md-5 rounded-4' %}
+<div class="container-xl py-5 my-md-3">
+    <div class="row justify-content-center">
+        <div class="col-12 col-md-9 col-lg-7 text-center">
+            <section class="{{ card_cls }}">
+                {% if is_wcag_404 %}
+                    <p class="display-2 fw-bold mb-2">404</p>
+                {% elseif is_editorial_404 %}
+                    <div class="shop-404-editorial-code mb-3" aria-hidden="true">404</div>
+                {% elseif is_bento_404 %}
+                    <div class="shop-404-bento-badge mb-4" aria-hidden="true">404</div>
+                {% else %}
+                    <div class="shop-radar-stage mb-4" aria-hidden="true">
+                        <span class="shop-radar-code">404</span>
+                    </div>
+                {% endif %}
+
+                {% if not is_wcag_404 %}
+                <span class="shop-section-eyebrow mb-2">
+                    <i class="bi bi-compass" aria-hidden="true"></i>
+                    <span>{{ 'error_404_eyebrow'|trans('shop')|default('Error 404') }}</span>
+                </span>
+                {% endif %}
+
+                <h1 class="h2 fw-bold shop-text-heading mb-2">
+                    {{ 'page_not_found_title'|trans('shop')|default('Page Not Found') }}
+                </h1>
+                <p class="shop-text-muted mb-4">
+                    {{ 'page_not_found_desc'|trans('shop')|default(
+                        'Sorry, the requested page does not exist, has been removed or relocated.'
+                    ) }}
+                </p>
+
+                <form action="/shop/search" method="GET" role="search" class="mx-auto mb-4 col-md-10">
+                    <label for="error-404-search" class="form-label extra-small shop-text-muted fw-semibold">
+                        {{ 'error_404_search_hint'|trans('shop')
+                            |default('Search catalog by SKU, product name, or service:') }}
+                    </label>
+                    <div class="input-group">
+                        <input type="search"
+                               id="error-404-search"
+                               name="q"
+                               class="form-control shop-input"
+                               placeholder="{{ ('search_placeholder'|trans('shop')
+                                   |default('Search store...'))|e('html_attr') }}">
+                        <button type="submit"
+                                class="btn btn-shop-primary px-4"
+                                title="{{ ('search_placeholder'|trans('shop')
+                                    |default('Search store...'))|e('html_attr') }}"
+                                aria-label="{{ ('search_placeholder'|trans('shop')
+                                    |default('Search store...'))|e('html_attr') }}">
+                            <i class="bi bi-search" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                </form>
+
+                <div class="d-flex flex-wrap gap-3 justify-content-center">
+                    <a href="/shop" class="btn btn-shop-ghost px-4 py-2">
+                        <i class="bi bi-house me-1" aria-hidden="true"></i>
+                        {{ 'back_to_store'|trans('shop')|default('Back to store') }}
+                    </a>
+                    <a href="/shop/products" class="btn btn-shop-primary px-4 py-2">
+                        <i class="bi bi-grid-fill me-1" aria-hidden="true"></i>
+                        {{ 'go_to_catalog'|trans('shop')|default('Go to catalog') }}
+                    </a>
+                </div>
+
+                {% if nav_pages is defined and nav_pages %}
+                <div class="border-top shop-border-subtle pt-4 mt-4">
+                    <div class="extra-small text-uppercase shop-text-muted fw-bold mb-3">
+                        {{ 'information_pages'|trans('shop')|default('Information Pages') }}
+                    </div>
+                    <div class="d-flex flex-wrap gap-2 justify-content-center">
+                        {% for p in nav_pages %}
+                        <a href="/shop/{{ p.slug|e('url') }}"
+                           class="shop-hud-chip text-decoration-none">
+                            {{ p.title }}
+                        </a>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+            </section>
+        </div>
+    </div>
+</div>
+{% endblock %}

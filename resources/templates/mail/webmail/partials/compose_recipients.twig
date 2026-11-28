@@ -1,0 +1,353 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/compose_recipients.twig
+  @description From, To, CC, BCC recipients and subject fields.
+#}
+
+            {# From Account Selector #}
+            <div class="row align-items-center g-2">
+                <label for="compose-from-mailbox"
+                       class="col-sm-2 col-form-label col-form-label-sm text-body-secondary">{{ 'From:'|trans }}</label>
+                <div class="col-sm-10">
+                    {% if mailboxes is empty %}
+                        <div class="alert alert-warning py-1.5 px-3 mb-0 small d-flex align-items-center gap-2">
+                            <i class="bi bi-exclamation-triangle-fill text-warning" aria-hidden="true"></i>
+                            <div>
+                                {{ 'No mailboxes configured.'|trans }}
+                                <a href="{{ base_path|default('') }}/mail" class="alert-link">
+                                    {{ 'Go to configuration'|trans }}</a> {{ 'to add a mailbox.'|trans }}
+                            </div>
+                        </div>
+                    {% elseif mailboxes|length == 1 %}
+                        {% set singleMbox = mailboxes|first %}
+                        {% set singleMboxName = singleMbox.fromName|default(singleMbox.name) %}
+                        {% set singleMboxLabel = singleMboxName and singleMboxName != singleMbox.email
+                            ? singleMboxName ~ ' <' ~ singleMbox.email ~ '>'
+                            : singleMbox.email %}
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text bg-body-tertiary">
+                                <i class="bi bi-send-check text-primary" aria-hidden="true"></i>
+                            </span>
+                            <input type="text"
+                                   id="compose-from-display"
+                                   aria-label="{{ 'Sender / From'|trans }}"
+                                   class="form-control form-control-sm bg-body-tertiary"
+                                   value="{{ singleMboxLabel|e('html_attr') }}"
+                                   readonly>
+                            <input type="hidden" name="mailbox_id" id="compose-from-mailbox"
+                                   value="{{ singleMbox.id }}"
+                                   data-has-smime="{{ singleMbox.smimeCertPem is not empty ? '1' : '0' }}"
+                                   data-smime-default="{{ singleMbox.smimeSignDefault ? '1' : '0' }}"
+                                   data-signature="{{ singleMbox.signatureHtml|default('')|e('html_attr') }}">
+                        </div>
+                    {% else %}
+                        <select class="form-select form-select-sm" name="mailbox_id" id="compose-from-mailbox">
+                            {% for mbox in mailboxes %}
+                                {% set mboxName = mbox.fromName|default(mbox.name) %}
+                                {% set mboxLabel = mboxName and mboxName != mbox.email
+                                    ? mboxName ~ ' <' ~ mbox.email ~ '>'
+                                    : mbox.email %}
+                                <option value="{{ mbox.id }}"
+                                        {{ mbox.id == mailbox_id ? 'selected' : '' }}
+                                        data-has-smime="{{ mbox.smimeCertPem is not empty ? '1' : '0' }}"
+                                        data-smime-default="{{ mbox.smimeSignDefault ? '1' : '0' }}"
+                                        data-signature="{{ mbox.signatureHtml|default('')|e('html_attr') }}">
+                                    {{ mboxLabel }}
+                                    {%- if mbox.isDefault %} {{ '[Default]'|trans }}{% endif -%}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    {% endif %}
+                </div>
+            </div>
+
+            {# To Recipients with inline CC/BCC toggles and Address Book picker #}
+            <div class="row align-items-center g-2">
+                <div class="col-sm-2 d-flex align-items-center justify-content-between pe-1">
+                    <label for="compose-to-typeahead" class="col-form-label col-form-label-sm text-body-secondary mb-0">
+                        {{ 'To:'|trans }}
+                    </label>
+                    <div class="d-inline-flex align-items-center gap-1">
+                        <button type="button"
+                                class="btn btn-link btn-sm p-0 text-decoration-none text-body-secondary small fw-medium"
+                                data-action="toggle-cc"
+                                title="{{ 'Add Cc'|trans }}"
+                                aria-label="{{ 'Enable Cc'|trans }}">
+                            {{ 'Cc'|trans }}
+                        </button>
+                        <span class="text-body-secondary opacity-50 small" aria-hidden="true">|</span>
+                        <button type="button"
+                                class="btn btn-link btn-sm p-0 text-decoration-none text-body-secondary small fw-medium"
+                                data-action="toggle-bcc"
+                                title="{{ 'Add Bcc'|trans }}"
+                                aria-label="{{ 'Enable Bcc'|trans }}">
+                            {{ 'Bcc'|trans }}
+                        </button>
+                        <span class="text-body-secondary opacity-50 small" aria-hidden="true">|</span>
+                        <button type="button"
+                                class="btn btn-link btn-sm p-0 text-decoration-none text-body-secondary small fw-medium"
+                                data-action="toggle-reply-to"
+                                title="{{ 'Custom Reply-To address'|trans }}"
+                                aria-label="{{ 'Custom Reply-To address'|trans }}">
+                            {{ 'Reply-To'|trans }}
+                        </button>
+                    </div>
+                </div>
+                <div class="col-sm-10">
+                    <div class="position-relative">
+                        <div class="input-group input-group-sm flex-nowrap webmail-recipient-input-group">
+                            <div class="form-control form-control-sm webmail-recipient-box"
+                                 id="compose-to-box"
+                                 data-target-input="compose-to-typeahead">
+                                <div class="webmail-recipient-chips-list"
+                                     id="compose-to-chips-wrapper"></div>
+                                <input type="text"
+                                       id="compose-to-typeahead"
+                                       class="webmail-recipient-typeahead js-webmail-recipient-input"
+                                       data-target-wrapper="compose-to-chips-wrapper"
+                                       data-hidden-target="compose-to"
+                                       placeholder="{{ 'Recipient (name, email)...'|trans }}"
+                                       autocomplete="off"
+                                       aria-label="{{ 'Recipient (To)'|trans }}">
+                            </div>
+                            <input type="hidden"
+                                   id="compose-to"
+                                   name="to"
+                                   value="{{ to|e('html_attr') }}">
+                            <button type="button"
+                                    class="btn webmail-recipient-btn js-compose-address-book-btn"
+                                    data-target-input="compose-to"
+                                    title="{{ 'Address book / Select contact'|trans }}"
+                                    aria-label="{{ 'Address book'|trans }}">
+                                <i class="bi bi-search" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                        <div class="webmail-autocomplete-dropdown dropdown-menu shadow-lg p-1 d-none w-100"
+                             id="autocomplete-dropdown-compose-to-typeahead"
+                             role="listbox"></div>
+                    </div>
+                </div>
+            </div>
+
+            {# CC Row #}
+            <div class="row align-items-center g-2 {{ cc is empty ? 'd-none' : '' }}" id="compose-cc-row">
+                <label for="compose-cc-typeahead" class="col-sm-2 col-form-label col-form-label-sm text-body-secondary">
+                    {{ 'Cc:'|trans }}
+                </label>
+                <div class="col-sm-10">
+                    <div class="position-relative">
+                        <div class="input-group input-group-sm flex-nowrap webmail-recipient-input-group">
+                            <div class="form-control form-control-sm webmail-recipient-box"
+                                 id="compose-cc-box"
+                                 data-target-input="compose-cc-typeahead">
+                                <div class="webmail-recipient-chips-list"
+                                     id="compose-cc-chips-wrapper"></div>
+                                <input type="text"
+                                       id="compose-cc-typeahead"
+                                       class="webmail-recipient-typeahead js-webmail-recipient-input"
+                                       data-target-wrapper="compose-cc-chips-wrapper"
+                                       data-hidden-target="compose-cc"
+                                       placeholder="{{ 'CC...'|trans }}"
+                                       autocomplete="off"
+                                       aria-label="{{ 'CC'|trans }}">
+                            </div>
+                            <input type="hidden"
+                                   id="compose-cc"
+                                   name="cc"
+                                   value="{{ cc|e('html_attr') }}">
+                            <button type="button"
+                                    class="btn webmail-recipient-btn js-compose-address-book-btn"
+                                    data-target-input="compose-cc"
+                                    title="{{ 'Address book / Select contact'|trans }}"
+                                    aria-label="{{ 'Address book'|trans }}">
+                                <i class="bi bi-search" aria-hidden="true"></i>
+                            </button>
+                            <button type="button"
+                                    class="btn webmail-recipient-btn px-1"
+                                    data-action="toggle-cc"
+                                    title="{{ 'Hide Cc'|trans }}"
+                                    aria-label="{{ 'Hide Cc'|trans }}">
+                                <i class="bi bi-x-lg" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                        <div class="webmail-autocomplete-dropdown dropdown-menu shadow-lg p-1 d-none w-100"
+                             id="autocomplete-dropdown-compose-cc-typeahead"
+                             role="listbox"></div>
+                    </div>
+                </div>
+            </div>
+
+            {# BCC Row #}
+            <div class="row align-items-center g-2 {{ bcc is empty ? 'd-none' : '' }}" id="compose-bcc-row">
+                <label for="compose-bcc-typeahead" class="col-sm-2 col-form-label col-form-label-sm
+                                                          text-body-secondary">
+                    {{ 'Bcc:'|trans }}
+                </label>
+                <div class="col-sm-10">
+                    <div class="position-relative">
+                        <div class="input-group input-group-sm flex-nowrap webmail-recipient-input-group">
+                            <div class="form-control form-control-sm webmail-recipient-box"
+                                 id="compose-bcc-box"
+                                 data-target-input="compose-bcc-typeahead">
+                                <div class="webmail-recipient-chips-list"
+                                     id="compose-bcc-chips-wrapper"></div>
+                                <input type="text"
+                                       id="compose-bcc-typeahead"
+                                       class="webmail-recipient-typeahead js-webmail-recipient-input"
+                                       data-target-wrapper="compose-bcc-chips-wrapper"
+                                       data-hidden-target="compose-bcc"
+                                       placeholder="{{ 'Blind carbon copy (Bcc)...'|trans }}"
+                                       autocomplete="off"
+                                       aria-label="{{ 'Blind carbon copy (Bcc)'|trans }}">
+                            </div>
+                            <input type="hidden"
+                                   id="compose-bcc"
+                                   name="bcc"
+                                   value="{{ bcc|e('html_attr') }}">
+                            <button type="button"
+                                    class="btn webmail-recipient-btn js-compose-address-book-btn"
+                                    data-target-input="compose-bcc"
+                                    title="{{ 'Address book / Select contact'|trans }}"
+                                    aria-label="{{ 'Address book'|trans }}">
+                                <i class="bi bi-search" aria-hidden="true"></i>
+                            </button>
+                            <button type="button"
+                                    class="btn webmail-recipient-btn px-1"
+                                    data-action="toggle-bcc"
+                                    title="{{ 'Hide Bcc'|trans }}"
+                                    aria-label="{{ 'Hide Bcc'|trans }}">
+                                <i class="bi bi-x-lg" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                        <div class="webmail-autocomplete-dropdown dropdown-menu shadow-lg p-1 d-none w-100"
+                             id="autocomplete-dropdown-compose-bcc-typeahead"
+                             role="listbox"></div>
+                    </div>
+                </div>
+            </div>
+
+            {# External Recipient Warning Strip #}
+            <div id="compose-external-warning"
+                 class="alert alert-warning py-1 px-2.5 my-1.5 d-none align-items-center gap-2 small"
+                 role="alert">
+                <i class="bi bi-shield-exclamation text-warning flex-shrink-0" aria-hidden="true"></i>
+                <span class="text-truncate">
+                    {{ 'Note: At least one recipient is outside your organization domains.'|trans }}
+                </span>
+            </div>
+
+            {# Subject, Priority & MDN Read Receipt #}
+            {% set prefillReplyTo = reply_to_email|default('') %}
+            {% set prefillPriority = priority|default(3) %}
+            {% set prefillReceipt = request_read_receipt|default(false) %}
+            <div class="row align-items-center g-2 {{ prefillReplyTo is empty ? 'd-none' : '' }}"
+                 id="compose-reply-to-row">
+                <label for="compose-reply-to-input" class="col-sm-2 col-form-label col-form-label-sm
+                                                           text-body-secondary">
+                    {{ 'Reply-To:'|trans }}
+                </label>
+                <div class="col-sm-10">
+                    <div class="input-group input-group-sm">
+                        <input type="email"
+                               id="compose-reply-to-input"
+                               name="reply_to_email"
+                               value="{{ prefillReplyTo|e('html_attr') }}"
+                               class="form-control form-control-sm"
+                               placeholder="reply-to@example.com">
+                        <button type="button"
+                                class="btn btn-outline-secondary px-2"
+                                data-action="toggle-reply-to"
+                                title="{{ 'Hide Reply-To'|trans }}"
+                                aria-label="{{ 'Hide Reply-To'|trans }}">
+                            <i class="bi bi-x-lg" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row align-items-center g-2">
+                <label for="compose-subject"
+                       class="col-sm-2 col-form-label col-form-label-sm text-body-secondary">
+                    {{ 'Subject:'|trans }}
+                </label>
+                <div class="col-sm-6">
+                    <input type="text"
+                           id="compose-subject"
+                           class="form-control form-control-sm fw-semibold"
+                           name="subject"
+                           value="{{ subject|e('html_attr') }}"
+                           placeholder="{{ 'Enter message subject...'|trans }}"
+                           required>
+                </div>
+                <div class="col-sm-4 d-flex align-items-center justify-content-end gap-2">
+                    <select name="priority"
+                            id="compose-priority"
+                            class="form-select form-select-sm extra-small py-1"
+                            aria-label="{{ 'Message priority'|trans }}"
+                            title="{{ 'Message priority'|trans }}">
+                        <option value="1" {{ prefillPriority == 1 ? 'selected' : '' }}>
+                            {{ 'Priority: Highest'|trans }}
+                        </option>
+                        <option value="2" {{ prefillPriority == 2 ? 'selected' : '' }}>
+                            {{ 'Priority: High'|trans }}
+                        </option>
+                        <option value="3" {{ prefillPriority == 3 ? 'selected' : '' }}>
+                            {{ 'Priority: Normal'|trans }}
+                        </option>
+                        <option value="4" {{ prefillPriority == 4 ? 'selected' : '' }}>
+                            {{ 'Priority: Low'|trans }}
+                        </option>
+                        <option value="5" {{ prefillPriority == 5 ? 'selected' : '' }}>
+                            {{ 'Priority: Lowest'|trans }}
+                        </option>
+                    </select>
+                    <label class="form-check form-check-inline m-0 extra-small text-nowrap
+                                  d-inline-flex align-items-center gap-1"
+                           title="{{ 'Request read receipt confirmation (MDN)'|trans }}">
+                        <input type="checkbox"
+                               class="form-check-input m-0"
+                               name="request_read_receipt"
+                               value="1"
+                               {{ prefillReceipt ? 'checked' : '' }}>
+                        <span>{{ 'Receipt'|trans }}</span>
+                    </label>
+                    {% set activeSmimeMbox = null %}
+                    {% for mbox in mailboxes %}
+                        {% if mbox.id == mailbox_id and mbox.smimeCertPem is not empty %}
+                            {% set activeSmimeMbox = mbox %}
+                        {% endif %}
+                    {% endfor %}
+                    <div id="compose-smime-controls"
+                         class="d-inline-flex align-items-center gap-2 {{ activeSmimeMbox ? '' : 'd-none' }}">
+                        <input type="hidden"
+                               id="compose-smime-sign-present"
+                               name="smime_sign_present"
+                               value="1"
+                               {{ activeSmimeMbox ? '' : 'disabled' }}>
+                        <label class="form-check form-check-inline m-0 extra-small text-nowrap
+                                      d-inline-flex align-items-center gap-1"
+                               title="{{ 'Digitally sign outgoing message with X.509 S/MIME certificate'|trans }}">
+                            <input type="checkbox"
+                                   class="form-check-input m-0"
+                                   id="compose-smime-sign"
+                                   name="smime_sign"
+                                   value="1"
+                                   {{ activeSmimeMbox and activeSmimeMbox.smimeSignDefault ? 'checked' : '' }}>
+                            <span><i class="bi bi-shield-check text-success" aria-hidden="true"></i> S/MIME</span>
+                        </label>
+                    </div>
+                    <label class="form-check form-check-inline m-0 extra-small text-nowrap
+                                  d-inline-flex align-items-center gap-1"
+                           title="{{ 'Encrypt outgoing message with recipient X.509 S/MIME certificates'|trans }}">
+                        <input type="checkbox"
+                               class="form-check-input m-0"
+                               id="compose-smime-encrypt"
+                               name="smime_encrypt"
+                               value="1">
+                        <span>
+                            <i class="bi bi-lock-fill text-primary" aria-hidden="true"></i> {{ 'Encrypt'|trans }}
+                        </span>
+                    </label>
+                </div>
+            </div>

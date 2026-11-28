@@ -1,0 +1,165 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\Updater\Service;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Engine\Application\Service\MetadataCompilerService;
+use App\Core\Installer\Service\MetadataCatalogSyncService;
+use App\Core\Installer\Service\ModuleAssetPublisher;
+use App\Core\Installer\Service\TierPhysicalTableSynchronizer;
+use App\Core\Tier\Application\Service\TierStoragePathResolver;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Updater\Exception\UpdaterException;
+use Exception;
+use PDO;
+use RuntimeException;
+
+/**
+ * Orchestrates post-update database schema self-healing, declarative metadata catalog repair,
+ * multi-tier physical table synchronization, and module frontend asset publishing/pruning.
+ *
+ * @package App\Core\Updater\Service
+ */
+final class PostUpdateFinalizerService
+{
+    /**
+     * PostUpdateFinalizerService constructor.
+     *
+     * @param string $projectRoot Application root directory.
+     * @param PDO|null $pdo Optional database connection for schema and tier synchronization.
+     * @param DeclarativeSchemaSynchronizer|null $schemaSynchronizer Optional declarative schema synchronizer.
+     * @param TierPhysicalTableSynchronizer|null $tierSynchronizer Optional multi-tier table synchronizer.
+     * @param bool $publishModuleAssets Whether to publish and prune module frontend assets.
+     * @param string $profile Target portal profile for module asset publishing.
+     * @param MetadataCatalogSyncService|null $metadataSyncService Optional declarative metadata catalog sync service.
+     */
+    public function __construct(
+        private readonly string $projectRoot,
+        private readonly ?PDO $pdo = null,
+        private readonly ?DeclarativeSchemaSynchronizer $schemaSynchronizer = null,
+        private readonly ?TierPhysicalTableSynchronizer $tierSynchronizer = null,
+        private readonly bool $publishModuleAssets = false,
+        private readonly string $profile = 'panel',
+        private readonly ?MetadataCatalogSyncService $metadataSyncService = null,
+    ) {
+    }
+
+    /**
+     * Executes the complete post-update database and asset finalization pipeline.
+     *
+     * @return array{
+     *     schema_applied: int,
+     *     schema_failed: int,
+     *     metadata_synced: bool,
+     *     tiers_synced: bool,
+     *     assets_published: int
+     * }
+     * @throws UpdaterException If any mandatory database schema migration step fails.
+     */
+    public function finalize(): array
+    {
+        [$schemaApplied, $schemaFailed] = $this->runSchemaSynchronization();
+        $metadataSynced = $this->runMetadataSynchronization();
+        $tiersSynced = $this->runTierSynchronization();
+        $this->recompileMetadataCaches();
+        $assetsPublished = $this->publishModuleAssets
+            ? ModuleAssetPublisher::publishAll($this->projectRoot, $this->profile)
+            : 0;
+
+        return [
+            'schema_applied' => $schemaApplied,
+            'schema_failed' => $schemaFailed,
+            'metadata_synced' => $metadataSynced,
+            'tiers_synced' => $tiersSynced,
+            'assets_published' => $assetsPublished,
+        ];
+    }
+
+    /**
+     * @return array{0: int, 1: int}
+     * @throws UpdaterException
+     */
+    private function runSchemaSynchronization(): array
+    {
+        $synchronizer = $this->schemaSynchronizer
+            ?? ($this->pdo !== null ? new DeclarativeSchemaSynchronizer($this->pdo, $this->projectRoot) : null);
+
+        if ($synchronizer === null) {
+            return [0, 0];
+        }
+
+        $fixReport = $synchronizer->fix();
+        if ($fixReport['failed'] > 0) {
+            throw new UpdaterException(sprintf(
+                'Post-update database schema synchronization failed on %d item(s).',
+                $fixReport['failed']
+            ));
+        }
+
+        return [$fixReport['applied'], $fixReport['failed']];
+    }
+
+    private function runMetadataSynchronization(): bool
+    {
+        if ($this->metadataSyncService !== null) {
+            $this->metadataSyncService->sync(null, purgeCache: false);
+
+            return true;
+        }
+        if ($this->pdo === null || (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+            return false;
+        }
+
+        $synced = false;
+        try {
+            (new MetadataCatalogSyncService($this->pdo, $this->projectRoot))->sync(null, purgeCache: false);
+            $synced = true;
+        } catch (RuntimeException $e) {
+            error_log('PostUpdateFinalizerService metadata sync warning: ' . $e->getMessage());
+        }
+
+        return $synced;
+    }
+
+    private function runTierSynchronization(): bool
+    {
+        if ($this->pdo === null || (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+            return false;
+        }
+        if ($this->tierSynchronizer !== null) {
+            $this->tierSynchronizer->synchronize($this->pdo);
+        } else {
+            TierPhysicalTableSynchronizer::synchronize($this->pdo);
+        }
+
+        return true;
+    }
+
+    private function recompileMetadataCaches(): void
+    {
+        if ($this->pdo === null || (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+            return;
+        }
+
+        $pathResolver = new TierStoragePathResolver();
+        foreach (AppTier::cases() as $tier) {
+            try {
+                $cacheDir = $pathResolver->getRuntimeCachePath($this->projectRoot, $tier);
+                (new MetadataCompilerService($this->pdo, $cacheDir, $tier->prefix()))->compile($tier->value);
+            } catch (Exception $e) {
+                $msg = strtolower($e->getMessage());
+                $missing = (string) $e->getCode() === '42S02'
+                    || str_contains($msg, "doesn't exist")
+                    || str_contains($msg, 'no such table');
+                if (!$missing) {
+                    error_log('PostUpdateFinalizerService metadata compile notice: ' . $e->getMessage());
+                }
+            }
+        }
+    }
+}

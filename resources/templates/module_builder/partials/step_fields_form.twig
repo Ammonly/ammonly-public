@@ -1,0 +1,165 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/module_builder/partials/step_fields_form.twig
+  @description Left column quick add field form for module builder step 3.
+#}
+
+        {# Left column: Quick add field form #}
+        <div class="col-lg-5">
+            <div class="card border-primary-subtle shadow-sm sticky-top" id="add-field-card">
+                <header class="card-header bg-primary-subtle py-2 px-3 border-bottom d-flex
+                    align-items-center justify-content-between">
+                    <span class="fw-semibold text-primary" id="field-editor-title">
+                        <i class="bi bi-plus-circle me-1" aria-hidden="true"></i> {{ 'Add new field'|trans }}
+                    </span>
+                    <span class="badge bg-primary text-white" id="selected-uitype-badge">
+                        {{ 'Text (short)'|trans }}
+                    </span>
+                </header>
+
+                <div class="card-body p-3">
+                    {# 1. Field label #}
+                    <div class="mb-3">
+                        <div class="d-flex align-items-center justify-content-between mb-1">
+                            <label for="fld-label-input" class="form-label required small fw-semibold mb-0">
+                                {{ 'Field label (visible to user)'|trans }}
+                            </label>
+                            <span class="badge bg-success-subtle text-success-emphasis smaller d-none"
+                                  id="auto-detected-type-badge">
+                                <i class="bi bi-lightning-charge-fill me-1" aria-hidden="true"></i>
+                                {{ 'Detected:'|trans }}
+                                <strong id="auto-detected-type-name">{{ 'Text'|trans }}</strong>
+                            </span>
+                        </div>
+                        <input type="text"
+                               id="fld-label-input"
+                               class="form-control"
+                               placeholder="{{ 'e.g. Signing date, Net amount, Tax ID...'|trans }}"
+                               autocomplete="off">
+                        <div class="form-text small d-flex justify-content-between align-items-center">
+                            <span>{{ 'Type a label — the field type will be selected automatically.'|trans }}</span>
+                            <kbd class="smaller">{{ 'Enter ↵ adds'|trans }}</kbd>
+                        </div>
+                    </div>
+
+                    {# 2. Section assignment #}
+                    <div class="mb-3">
+                        <label for="fld-section-select" class="form-label small fw-semibold">
+                            {{ 'Form section / block'|trans }}
+                        </label>
+                        <select id="fld-section-select" class="form-select form-select-sm">
+                            {# Populated from Step 2 sections list #}
+                        </select>
+                    </div>
+
+                    {# 3. Tile UiType selector #}
+                    {% include 'module_builder/partials/step_fields_uitypes.twig' %}
+                    {# Dynamic type-specific options #}
+                    <div class="mb-3 d-none" id="context-options-container">
+                        {# For single_select: comma-separated options #}
+                        <div class="context-option d-none" id="opt-single-select">
+                            <label for="fld-options-input" class="form-label small fw-semibold">
+                                {{ 'Available picklist options (comma-separated)'|trans }}
+                            </label>
+                            <input type="text"
+                                   id="fld-options-input"
+                                   class="form-control form-control-sm"
+                                   placeholder="{{ 'e.g. New, In progress, Completed, Rejected'|trans }}">
+                        </div>
+
+                        {# For relation_1m: target module selection #}
+                        <div class="context-option d-none" id="opt-relation-target">
+                            <label for="fld-relation-target-select" class="form-label small fw-semibold">
+                                {{ 'Target related module'|trans }}
+                            </label>
+                            <select id="fld-relation-target-select" class="form-select form-select-sm">
+                                <option value="">{{ '-- Select related module --'|trans }}</option>
+                                {% for m in metadata.modules|default([]) %}
+                                    <option value="{{ m.name }}">{{ m.label }} ({{ m.name }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+
+                    {# 4. Basic field properties #}
+                    <div class="mb-3 bg-body-tertiary p-2 rounded border">
+                        <div class="row g-2">
+                            <div class="col-6">
+                                <div class="form-check form-switch mb-0">
+                                    <input class="form-check-input" type="checkbox" id="fld-required-switch">
+                                    <label class="form-check-label small fw-semibold" for="fld-required-switch">
+                                        {{ 'Required'|trans }}
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="form-check form-switch mb-0">
+                                    <input class="form-check-input" type="checkbox" id="fld-unique-switch">
+                                    <label class="form-check-label small fw-semibold" for="fld-unique-switch">
+                                        {{ 'Unique (UNIQUE)'|trans }}
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {# 5. Advanced technical parameters (collapsible) #}
+                    <div class="accordion accordion-flush mb-3 border rounded overflow-hidden" id="accordion-advanced">
+                        <div class="accordion-item">
+                            <h4 class="accordion-header" id="heading-adv">
+                                <button class="accordion-button collapsed py-2 px-3 small text-secondary"
+                                        type="button"
+                                        data-bs-toggle="collapse"
+                                        data-bs-target="#collapse-adv"
+                                        aria-expanded="false"
+                                        aria-controls="collapse-adv">
+                                    <i class="bi bi-sliders me-1" aria-hidden="true"></i>
+                                    {{ 'Advanced technical parameters'|trans }}
+                                </button>
+                            </h4>
+                            <div id="collapse-adv" class="accordion-collapse collapse p-3 bg-body-tertiary"
+                                 aria-labelledby="heading-adv">
+                                <div class="row g-2">
+                                    <div class="col-12">
+                                        <label for="fld-key-input" class="form-label small">
+                                            {{ 'Database key (snake_case)'|trans }}
+                                        </label>
+                                        <input type="text"
+                                               id="fld-key-input"
+                                               class="form-control form-control-sm font-monospace"
+                                               placeholder="{{ 'auto-generated...'|trans }}">
+                                    </div>
+                                    <div class="col-12">
+                                        <label for="fld-placeholder-input" class="form-label small">
+                                            {{ 'Placeholder (field hint)'|trans }}
+                                        </label>
+                                        <input type="text"
+                                               id="fld-placeholder-input"
+                                               class="form-control form-control-sm"
+                                               placeholder="{{ 'e.g. Enter value...'|trans }}">
+                                    </div>
+                                    <div class="col-12">
+                                        <div class="form-check form-switch mt-1">
+                                            <input class="form-check-input" type="checkbox"
+                                                   id="fld-globalsearch-switch">
+                                            <label class="form-check-label small" for="fld-globalsearch-switch">
+                                                {{ 'Global search'|trans }}
+                                            </label>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {# Submit field button #}
+                    <div class="d-grid">
+                        <button type="button" class="btn btn-primary" id="btn-submit-field">
+                            <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>
+                            <span id="btn-submit-field-text">{{ 'Add field to module'|trans }}</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>

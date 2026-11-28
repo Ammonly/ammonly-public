@@ -1,0 +1,166 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file access/partials/rules_create_form.twig
+  @description Collapsible form for creating new module access rules with scope resolution.
+#}
+<!-- Collapsible Form for Adding New Rule -->
+<div class="collapse border-bottom border-secondary-subtle bg-body-tertiary p-4" id="collapseNewRule">
+    <div class="card border border-secondary-subtle shadow-sm">
+        <div class="card-header bg-body border-bottom border-secondary-subtle py-2.5 px-3">
+            <h5 class="card-title m-0 fs-6 fw-bold text-body d-flex align-items-center gap-2">
+                <i class="bi bi-plus-circle-fill text-primary"></i>
+                <span>{{ 'define_new_access_rule'|trans('access')|default('Define New Access Rule') }}</span>
+            </h5>
+        </div>
+        <div class="card-body p-3">
+            <form id="formCreateRule" class="small">
+                {{ csrf_field()|raw }}
+                <input type="hidden" name="module_name" value="{{ module_name }}">
+                <input type="hidden" name="scope" value="{{ scope|default('admin') }}">
+                <input type="hidden" name="access_id" value="{{ access_id|default(1) }}">
+                <input type="hidden" name="subject_type" value="all">
+
+                <div class="row g-3">
+                    <div class="col-12 col-md-4">
+                        <label class="form-label fw-semibold mb-1" for="ruleTypeSelect">
+                            {{ 'rule_type'|trans('access')|default('Rule type:') }}
+                        </label>
+                        <select name="rule_type" id="ruleTypeSelect" class="form-select form-select-sm">
+                            <option value="record_sharing">
+                                {{ 'rule_type_record_sharing'|trans('access')
+                                    |default('Record Sharing (Sharing Rule)') }}
+                            </option>
+                            <option value="module_action">
+                                {{ 'rule_type_module_action'|trans('access')
+                                    |default('Module Action / General Lock') }}
+                            </option>
+                        </select>
+                    </div>
+
+                    <!-- Scope: Whose records logged in actor has access to -->
+                    <div class="col-12 col-md-4" id="scopeTypeContainer">
+                        <label class="form-label fw-semibold mb-1" for="scopeTypeSelect">
+                            {{ 'records_scope'|trans('access')|default('Whose records (Scope):') }}
+                        </label>
+                        <select name="scope_type" id="scopeTypeSelect" class="form-select form-select-sm">
+                            <option value="my_structure">
+                                {{ 'scope_my_structure'|trans('access')|default('My Organizational Unit') }}
+                            </option>
+                            <option value="subordinates">
+                                {{ 'scope_subordinates'|trans('access')|default('Subordinates (Reporting tree)') }}
+                            </option>
+                            <option value="structure">
+                                {{ 'scope_selected_structure'|trans('access')|default('Selected Structure Unit') }}
+                            </option>
+                            <option value="user">
+                                {{ 'scope_selected_user'|trans('access')|default('Selected Specific User') }}
+                            </option>
+                            <option value="all">
+                                {{ 'scope_all_records'|trans('access')|default('All Module Records') }}
+                            </option>
+                        </select>
+                    </div>
+
+                    <!-- Target Structure Selector -->
+                    <div class="col-12 col-md-4 d-none" id="targetStructureContainer">
+                        <label class="form-label fw-semibold mb-1" for="targetStructureSelect">
+                            {{ 'select_target_structure'|trans('access')|default('Select target structure:') }}
+                        </label>
+                        <select name="target_structure_id" id="targetStructureSelect"
+                                class="form-select form-select-sm">
+                            {% for s in structures %}
+                            <option value="{{ s.id }}">{{ s.name }} ({{ s.structureType.label() }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <!-- Target User Selector -->
+                    <div class="col-12 col-md-4 d-none" id="targetUserContainer">
+                        <label class="form-label fw-semibold mb-1" for="targetUserSelect">
+                            {{ 'select_owner'|trans('access')|default('Select target user:') }}
+                        </label>
+                        <select name="target_user_id" id="targetUserSelect" class="form-select form-select-sm">
+                            {% for u in users %}
+                            <option value="{{ u.id }}">{{ u.label ?? u.username }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <!-- Character: Grant / Deny -->
+                    <div class="col-12 col-md-4">
+                        <label class="form-label fw-semibold mb-1" for="ruleIsDenySelect">
+                            {{ 'rule_character'|trans('access')|default('Rule character:') }}
+                        </label>
+                        <select name="is_deny" id="ruleIsDenySelect" class="form-select form-select-sm">
+                            <option value="0">{{ 'grant_allow'|trans('access')|default('Allow (GRANT)') }}</option>
+                            <option value="1">{{ 'deny_block'|trans('access')|default('Deny (DENY / Block)') }}</option>
+                        </select>
+                    </div>
+
+                    <!-- Permissions Checkboxes -->
+                    <div class="col-12 col-md-6">
+                        <span class="form-label fw-semibold mb-1 d-block">
+                            {{ 'permissions'|trans('access')|default('Permissions:') }}
+                        </span>
+                        <div class="d-flex flex-wrap gap-3 pt-1">
+                            <label class="form-check form-check-inline m-0">
+                                <input type="checkbox" name="can_read" value="1" class="form-check-input" checked>
+                                <span class="form-check-label">
+                                    <i class="bi bi-eye text-info me-1"></i>
+                                    {{ 'preview'|trans('access')|default('View') }}
+                                </span>
+                            </label>
+                            {% if is_crud %}
+                            <label class="form-check form-check-inline m-0">
+                                <input type="checkbox" name="can_edit" value="1" class="form-check-input">
+                                <span class="form-check-label">
+                                    <i class="bi bi-pencil text-warning me-1"></i>
+                                    {{ 'edit'|trans('access')|default('Edit') }}
+                                </span>
+                            </label>
+                            <label class="form-check form-check-inline m-0">
+                                <input type="checkbox" name="can_delete" value="1" class="form-check-input">
+                                <span class="form-check-label">
+                                    <i class="bi bi-trash text-danger me-1"></i>
+                                    {{ 'deletion'|trans('access')|default('Delete') }}
+                                </span>
+                            </label>
+                            <label class="form-check form-check-inline m-0" id="canCreateOption">
+                                <input type="checkbox" name="can_create" value="1" class="form-check-input">
+                                <span class="form-check-label">
+                                    <i class="bi bi-plus-circle text-primary me-1"></i>
+                                    {{ 'creation'|trans('access')|default('Create') }}
+                                </span>
+                            </label>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <!-- Description / Note -->
+                    <div class="col-12 col-md-6">
+                        <label class="form-label fw-semibold mb-1" for="ruleDescriptionInput">
+                            {{ 'note_justification'|trans('access')|default('Note / Description of justification:') }}
+                        </label>
+                        <input type="text" name="description" id="ruleDescriptionInput"
+                               class="form-control form-control-sm"
+                               placeholder="{{ 'note_justification_placeholder'|trans('access')
+                                   |default('E.g. Access to subordinates in sales pipeline...') }}">
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-end gap-2 mt-3 pt-2 border-top border-secondary-subtle">
+                    <button type="button" class="btn btn-sm btn-outline-secondary"
+                            data-bs-toggle="collapse" data-bs-target="#collapseNewRule">
+                        {{ 'cancel'|trans('access')|default('Cancel') }}
+                    </button>
+                    <button type="submit"
+                            class="btn btn-sm btn-success d-inline-flex align-items-center gap-1 shadow-sm">
+                        <i class="bi bi-check-lg"></i>
+                        <span>{{ 'save_and_apply_rule'|trans('access')|default('Save and apply rule') }}</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

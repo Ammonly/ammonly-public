@@ -1,0 +1,83 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/discount/index.twig
+  @description Discount Management Center main view with HTMX live swapping.
+#}
+{% extends "layouts/admin_main.twig" %}
+
+{% block workspace_breadcrumbs %}{% endblock %}
+
+{% block content %}
+<section class="w-100 p-0 m-0 engine-module-section"
+         data-module-name="discounts"
+         aria-labelledby="page-title-discounts">
+
+    {# 1. Breadcrumbs Bar (Top of the page - matching standard CRUD) #}
+    <div class="engine-breadcrumbs-bar d-flex align-items-center justify-content-between w-100">
+        <div class="d-flex align-items-center flex-wrap gap-2">
+            <nav aria-label="{{ 'breadcrumb'|trans('app')|default('Navigation') }}"
+                 class="d-inline-flex align-items-center">
+                <ol class="breadcrumb m-0 p-0 d-inline-flex align-items-center small gap-1">
+                    <li class="breadcrumb-item d-inline-flex align-items-center">
+                        <a href="{{ base_path|default('') }}/dashboard"
+                           class="text-secondary text-decoration-none d-inline-flex align-items-center gap-1"
+                           title="{{ 'home'|trans('app')|default('Home') }}">
+                            <i class="bi bi-house-door" aria-hidden="true"></i>
+                            <span class="visually-hidden">{{ 'home'|trans('app')|default('Home') }}</span>
+                        </a>
+                    </li>
+                    <li class="breadcrumb-item d-inline-flex align-items-center">
+                        <span class="text-secondary">{{ 'settings'|trans('app')|default('Settings') }}</span>
+                    </li>
+                    <li class="breadcrumb-item active d-inline-flex align-items-center fw-semibold text-body"
+                        aria-current="page">
+                        <i class="bi bi-percent me-1 text-primary" aria-hidden="true"></i>
+                        <span id="page-title-discounts">{{ 'Discounts'|trans('discount')|default('Discounts') }}</span>
+                    </li>
+                </ol>
+            </nav>
+        </div>
+
+        {# Action Buttons on Right #}
+        <div class="d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-primary"
+                    hx-get="{{ base_path|default('') }}/htmx/discount/rate-modal"
+                    hx-target="#discount-modal-container"
+                    hx-swap="innerHTML">
+                <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>
+                {{ 'Add Discount'|trans('discount')|default('Add Discount') }}
+            </button>
+        </div>
+    </div>
+
+    {# 2. Main Content Card #}
+    <div class="card w-100">
+        <div class="card-header border-bottom">
+            <ul class="nav nav-tabs card-header-tabs" data-bs-toggle="tabs" role="tablist">
+                <li class="nav-item" role="presentation">
+                    <a href="#tab-discounts" class="nav-link active" data-bs-toggle="tab"
+                       aria-selected="true" role="tab"
+                       hx-get="{{ base_path|default('') }}/htmx/discount/tab-discounts"
+                       hx-target="#tab-discounts" hx-swap="innerHTML">
+                        <i class="bi bi-percent me-2" aria-hidden="true"></i>
+                        {{ 'Discounts'|trans('discount')|default('Discounts') }}
+                        <span class="badge bg-primary-lt ms-2">{{ discounts|length }}</span>
+                    </a>
+                </li>
+            </ul>
+        </div>
+        <div class="card-body p-0">
+            <div class="tab-content">
+                <div class="tab-pane active show p-3" id="tab-discounts" role="tabpanel"
+                     hx-get="{{ base_path|default('') }}/htmx/discount/tab-discounts" 
+                     hx-trigger="discount-list-refresh from:body">
+                    {% include "discount/partials/discounts_tab.twig" with { 'discounts': discounts } %}
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<div id="discount-modal-container"></div>
+{% endblock %}

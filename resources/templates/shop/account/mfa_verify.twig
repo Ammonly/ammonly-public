@@ -1,0 +1,74 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/account/mfa_verify.twig
+  @description Tier 4 Storefront customer second-factor (TOTP / recovery code) verification screen.
+  @var string mfa_ticket Signed temporary MFA verification ticket.
+  @var string|null error_msg Validation or verification error message.
+#}
+{% extends 'shop/layout.twig' %}
+
+{% block title %}{{ 'mfa_title'|trans('auth') }}{% endblock %}
+
+{% block content %}
+{% set auth_base = shop_base|default('/shop') %}
+<section class="shop-auth-section" aria-labelledby="shop-mfa-heading">
+    <div class="container-xl">
+        <div class="shop-auth-narrow">
+            <div class="shop-auth-card">
+                <div class="mb-4">
+                    <span class="shop-auth-eyebrow mb-2">
+                        <i class="bi bi-shield-check" aria-hidden="true"></i>
+                        <span>{{ 'mfa_title'|trans('auth') }}</span>
+                    </span>
+                    <h1 id="shop-mfa-heading" class="h3 shop-auth-heading mt-2 mb-1">
+                        {{ 'mfa_title'|trans('auth') }}
+                    </h1>
+                    <p class="shop-auth-subtitle small mb-0">
+                        {{ 'mfa_enter_code_subtitle'|trans('auth') }}
+                    </p>
+                </div>
+
+                {% if error_msg %}
+                    <div class="alert alert-danger d-flex align-items-center mb-4 rounded-3" role="alert">
+                        <i class="bi bi-exclamation-triangle-fill fs-5 me-2 flex-shrink-0" aria-hidden="true"></i>
+                        <div class="small fw-semibold">{{ error_msg|e('html') }}</div>
+                    </div>
+                {% endif %}
+
+                <form action="{{ auth_base }}/login/mfa" method="POST" id="shop-mfa-form" novalidate>
+                    {{ csrf_field()|raw }}
+                    <input type="hidden" name="mfa_ticket" value="{{ mfa_ticket|e('html_attr') }}">
+
+                    <div class="mb-4">
+                        <label for="input-mfa-code" class="form-label small fw-bold">
+                            {{ 'mfa_verification_code'|trans('auth') }}
+                            <span class="text-danger" aria-hidden="true">*</span>
+                        </label>
+                        <input type="text"
+                               id="input-mfa-code"
+                               name="code"
+                               class="form-control text-center fw-bold tabular-nums"
+                               inputmode="numeric"
+                               autocomplete="one-time-code"
+                               maxlength="11"
+                               placeholder="000000"
+                               required
+                               autofocus>
+                    </div>
+
+                    <button type="submit" class="shop-btn shop-btn--primary shop-btn--lg shop-btn--block">
+                        <i class="bi bi-shield-lock-fill" aria-hidden="true"></i>
+                        <span>{{ 'verify_and_sign_in'|trans('auth') }}</span>
+                    </button>
+                </form>
+
+                <div class="mt-4 pt-3 border-top text-center small shop-auth-subtitle">
+                    <a href="{{ auth_base|e('html_attr') }}/login" class="shop-btn shop-btn--link">
+                        {{ 'back_to_login'|trans('auth') }}
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

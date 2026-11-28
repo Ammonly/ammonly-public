@@ -1,0 +1,108 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file src/Modules/Automation/Resources/views/partials/_workflow_wizard_advanced_steps.twig
+  @description Steps 4-7 (Filter Conditions, Watermark Scope, Schedule & Resilience, Summary)
+               extracted from `workflow_wizard_board.twig` for SRP compliance.
+#}
+{% types {} %}
+{# STEP 4: Rich Filter Conditions #}
+<section class="js-wf-wiz-pane d-none" data-step-pane="4">
+    <h4 class="fs-4 fw-bold mb-1">Step 4: Additional Filter Conditions &amp; Rules</h4>
+    <p class="text-body-secondary small mb-3">Specify conditions that records must satisfy to be synchronized:</p>
+    <div class="row g-2 align-items-end mb-3">
+        <div class="col-12 col-md-4">
+            <label class="form-label small fw-semibold" for="wf-wiz-cond-field">Record Field</label>
+            <select class="form-select form-select-sm" id="wf-wiz-cond-field">
+                <option value="special_access" selected>special_access (Access = Available)</option>
+                <option value="company_id">company_id (Specific Company)</option>
+                <option value="priority">priority (Ticket Priority)</option>
+                <option value="is_helpdesk_enabled">is_helpdesk_enabled (Helpdesk Enabled)</option>
+            </select>
+        </div>
+        <div class="col-12 col-md-4">
+            <label class="form-label small fw-semibold" for="wf-wiz-cond-op">Operator</label>
+            <select class="form-select form-select-sm" id="wf-wiz-cond-op">
+                <option value="equals" selected>Equals (=)</option>
+                <option value="not_equals">Not Equals (!=)</option>
+                <option value="contains">Contains</option>
+                <option value="is_not_null">Is Not Empty (NOT NULL)</option>
+            </select>
+        </div>
+        <div class="col-12 col-md-4">
+            <label class="form-label small fw-semibold" for="wf-wiz-cond-val">Expected Value</label>
+            <input type="text" class="form-control form-control-sm" id="wf-wiz-cond-val" value="1">
+        </div>
+    </div>
+</section>
+
+<section class="js-wf-wiz-pane d-none" data-step-pane="5">
+    <h4 class="fs-4 fw-bold mb-1">Step 5: Historical Data Scope (Watermark Cutoff)</h4>
+    <p class="text-body-secondary small mb-3">Configure historical and new record synchronization scope:</p>
+    <div class="row g-3">
+        <div class="col-12 col-md-6">
+            <label class="form-label fw-semibold" for="wf-wiz-watermark-mode">Watermark Starting Mode</label>
+            <select class="form-select" id="wf-wiz-watermark-mode">
+                <option value="new_only" selected>New and modified records since activation only</option>
+                <option value="from_date">From specific cutoff date</option>
+                <option value="from_record_id">From specific record ID upwards</option>
+                <option value="all_historical">All historical records (Full Backfill)</option>
+            </select>
+        </div>
+        <div class="col-12 col-md-6">
+            <label class="form-label fw-semibold" for="wf-wiz-watermark-val">Cutoff Value</label>
+            <input type="text" class="form-control" id="wf-wiz-watermark-val"
+                   placeholder="e.g. 2026-01-01 or 100">
+        </div>
+    </div>
+</section>
+
+<section class="js-wf-wiz-pane d-none" data-step-pane="6">
+    <h4 class="fs-4 fw-bold mb-1">Step 6: Schedule, Trigger &amp; Error Resilience Policy</h4>
+    <p class="text-body-secondary small mb-3">Configure trigger, SHA-256 delta interval, and error resilience:</p>
+    <div class="row g-3">
+        <div class="col-12 col-md-4">
+            <label class="form-label fw-semibold" for="wf-wiz-trigger">Primary Trigger</label>
+            <select class="form-select" id="wf-wiz-trigger">
+                <option value="after_create" selected>After Record Create / Save (Event + CRON)</option>
+                <option value="after_update">After Record Update (SHA-256 Delta)</option>
+                <option value="manual">Manual or REST API Trigger</option>
+            </select>
+        </div>
+        <div class="col-12 col-md-4">
+            <label class="form-label fw-semibold" for="wf-wiz-frequency">Execution Frequency</label>
+            <select class="form-select" id="wf-wiz-frequency">
+                <option value="always" selected>On every SHA-256 checksum change</option>
+                <option value="once_per_record">Once per record</option>
+            </select>
+        </div>
+        <div class="col-12 col-md-4">
+            <label class="form-label fw-semibold" for="wf-wiz-interval">CRON Interval (minutes)</label>
+            <input type="number" class="form-control" id="wf-wiz-interval" value="5" min="1" max="1440">
+        </div>
+        <div class="col-12 col-md-4">
+            <label class="form-label fw-semibold" for="wf-wiz-on-error">On Node Failure (n8n Mode)</label>
+            <select class="form-select" id="wf-wiz-on-error">
+                <option value="stop" selected>Stop Workflow Execution (Fail-Safe)</option>
+                <option value="continue">Continue On Fail (Attach _last_node_error)</option>
+                <option value="error_branch">Route to Error Output Branch (output_error)</option>
+            </select>
+        </div>
+        <div class="col-12 col-md-4">
+            <label class="form-label fw-semibold" for="wf-wiz-retry-count">Retry On Fail (0-5 attempts)</label>
+            <input type="number" class="form-control" id="wf-wiz-retry-count" value="2" min="0" max="5">
+        </div>
+        <div class="col-12 col-md-4">
+            <label class="form-label fw-semibold" for="wf-wiz-error-workflow-id">Fallback Workflow ID</label>
+            <input type="number" class="form-control" id="wf-wiz-error-workflow-id" value="0" min="0">
+        </div>
+    </div>
+</section>
+
+<section class="js-wf-wiz-pane d-none" data-step-pane="7">
+    <h4 class="fs-4 fw-bold mb-1">Step 7: Configuration Summary Before Saving</h4>
+    <p class="text-body-secondary small mb-3">
+        Review configuration summary; live monitoring and replay are available in <strong>Monitor</strong>.
+    </p>
+    <div class="p-3 border rounded bg-body-tertiary mb-3" id="wf-wiz-final-preview"></div>
+</section>

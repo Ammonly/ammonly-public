@@ -1,0 +1,77 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/appearance_switcher_dropdown.twig
+  @description Webmail Workspace Layout, Visual Skin, Row Density & Shortcuts Switcher.
+#}
+<div class="dropup">
+    <button type="button"
+            class="btn btn-icon btn-sm btn-ghost-secondary"
+            id="btn-webmail-appearance"
+            data-bs-toggle="dropdown"
+            data-bs-auto-close="outside"
+            aria-expanded="false"
+            title="{{ 'Layout and appearance'|trans }}"
+            aria-label="{{ 'Layout and appearance'|trans }}">
+        <i class="bi bi-layout-wtf" aria-hidden="true"></i>
+    </button>
+    <div class="dropdown-menu webmail-appearance-menu shadow-lg border rounded-3 p-2">
+        <div class="dropdown-header px-2 py-1 extra-small text-uppercase fw-bold text-body-secondary">
+            {{ 'Workspace layout'|trans }}
+        </div>
+        <button type="button"
+                class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-2 rounded-2 small active"
+                data-webmail-set-layout="widescreen">
+            <i class="bi bi-layout-three-columns text-primary" aria-hidden="true"></i>
+            <span>{{ 'Widescreen (3 columns)'|trans }}</span>
+        </button>
+        <button type="button"
+                class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-2 rounded-2 small"
+                data-webmail-set-layout="bottom">
+            <i class="bi bi-layout-split text-primary" aria-hidden="true"></i>
+            <span>{{ 'Bottom preview'|trans }}</span>
+        </button>
+        <button type="button"
+                class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-2 rounded-2 small"
+                data-webmail-set-layout="list">
+            <i class="bi bi-list-ul text-primary" aria-hidden="true"></i>
+            <span>{{ 'List only (no preview)'|trans }}</span>
+        </button>
+
+        <div class="dropdown-divider my-1"></div>
+        <div class="dropdown-header px-2 py-1 extra-small text-uppercase fw-bold text-body-secondary">
+            {{ 'Client skin'|trans }}
+        </div>
+        <div class="webmail-skin-grid px-1">
+            <button type="button" class="btn btn-sm btn-ghost-secondary text-start active"
+                    data-webmail-set-skin="modern">Modern</button>
+            <button type="button" class="btn btn-sm btn-ghost-secondary text-start"
+                    data-webmail-set-skin="elastic">Elastic</button>
+            <button type="button" class="btn btn-sm btn-ghost-secondary text-start"
+                    data-webmail-set-skin="classic">Classic</button>
+            <button type="button" class="btn btn-sm btn-ghost-secondary text-start"
+                    data-webmail-set-skin="breeze">Breeze</button>
+        </div>
+
+        <div class="dropdown-divider my-1"></div>
+        <div class="dropdown-header px-2 py-1 extra-small text-uppercase fw-bold text-body-secondary">
+            {{ 'Row density'|trans }}
+        </div>
+        <div class="btn-group btn-group-sm w-100 px-1" role="group" aria-label="{{ 'Row density'|trans }}">
+            <button type="button" class="btn btn-outline-secondary"
+                    data-webmail-set-density="compact">{{ 'Compact'|trans }}</button>
+            <button type="button" class="btn btn-outline-secondary active"
+                    data-webmail-set-density="comfortable">{{ 'Normal'|trans }}</button>
+            <button type="button" class="btn btn-outline-secondary"
+                    data-webmail-set-density="spacious">{{ 'Spacious'|trans }}</button>
+        </div>
+
+        <div class="dropdown-divider my-1"></div>
+        <button type="button"
+                class="dropdown-item d-flex align-items-center justify-content-between py-1.5 px-2 rounded-2 small"
+                data-action="open-webmail-shortcuts">
+            <span><i class="bi bi-keyboard me-2 text-secondary" aria-hidden="true"></i>{{ 'Shortcuts'|trans }}</span>
+            <kbd class="px-1.5 py-0 border rounded bg-body-tertiary extra-small">?</kbd>
+        </button>
+    </div>
+</div>

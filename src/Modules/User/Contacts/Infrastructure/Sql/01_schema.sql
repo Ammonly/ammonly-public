@@ -1,0 +1,89 @@
+-- For full copyright and license information, please see the LICENSE.md file.
+
+-- ============================================================================
+-- Domain Module: Contacts - Schema (Part 1)
+-- ============================================================================
+
+-- Table: c_mod_contacts_records
+CREATE TABLE IF NOT EXISTS `c_mod_contacts_records` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `c_name` varchar(255) DEFAULT NULL COMMENT 'CardDAV UID (RFC 6350)',
+  `c_etag` varchar(64) DEFAULT NULL COMMENT 'CardDAV ETag version',
+  `first_name` varchar(100) NOT NULL COMMENT 'First name',
+  `last_name` varchar(100) NOT NULL COMMENT 'Last name',
+  `formatted_name` varchar(255) DEFAULT NULL COMMENT 'vCard FN (Formatted Name)',
+  `c_o` varchar(255) DEFAULT NULL COMMENT 'Primary organization / company (vCard ORG)',
+  `organizations` varchar(64) DEFAULT NULL COMMENT 'Polymorphic: companies, partners',
+  `gender` varchar(32) DEFAULT NULL COMMENT 'Gender picklist (female, male, other)',
+  `job_title` varchar(128) DEFAULT NULL COMMENT 'Job position / title',
+  `tags` text DEFAULT NULL COMMENT 'JSON array of assigned user tags',
+  `email` varchar(128) DEFAULT NULL COMMENT 'Primary email address',
+  `secondary_email` varchar(128) DEFAULT NULL COMMENT 'Secondary email address',
+  `phone` varchar(64) DEFAULT NULL COMMENT 'Work phone number (TEL;TYPE=WORK)',
+  `secondary_phone` varchar(64) DEFAULT NULL COMMENT 'Home phone number (TEL;TYPE=HOME)',
+  `website` varchar(255) DEFAULT NULL COMMENT 'Website URL',
+  `birthday` date DEFAULT NULL COMMENT 'Birthday date (vCard BDAY)',
+  `address_street` varchar(255) DEFAULT NULL COMMENT 'Street name',
+  `address_building_number` varchar(32) DEFAULT NULL COMMENT 'Building number',
+  `address_apartment_number` varchar(32) DEFAULT NULL COMMENT 'Apartment / suite number',
+  `address_postal_code` varchar(32) DEFAULT NULL COMMENT 'Postal / zip code',
+  `address_city` varchar(128) DEFAULT NULL COMMENT 'City',
+  `address_country` varchar(64) DEFAULT NULL COMMENT 'Country',
+  `address_latitude` decimal(10,7) DEFAULT NULL COMMENT 'Geographical latitude (WGS-84)',
+  `address_longitude` decimal(10,7) DEFAULT NULL COMMENT 'Geographical longitude (WGS-84)',
+  `parent_id` int(10) unsigned DEFAULT NULL COMMENT 'Hierarchical parent contact ID',
+  `locale` varchar(12) NOT NULL DEFAULT 'pl' COMMENT 'Language locale (pl, en)',
+  `description` text DEFAULT NULL COMMENT 'Notes and description',
+  `has_helpdesk_access` tinyint(1) NOT NULL DEFAULT 0 COMMENT 'Whether contact has access to Helpdesk portal',
+  `helpdesk_user_id` int(10) unsigned DEFAULT NULL COMMENT 'Linked Helpdesk user ID',
+  `helpdesk_role` varchar(32) NOT NULL DEFAULT 'customer'
+    COMMENT 'Helpdesk role: customer, customer_admin',
+  `is_pinned` tinyint(1) NOT NULL DEFAULT 0 COMMENT 'Pinned record flag',
+  `special_access` tinyint(3) unsigned NOT NULL DEFAULT 1 COMMENT '0=Hidden, 1=Available, 2=Archived, 3=Deleted',
+  `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6) COMMENT 'Creation timestamp',
+  `updated_at` datetime(6) NOT NULL DEFAULT current_timestamp(6) ON UPDATE current_timestamp(6) COMMENT 'Last update',
+  `created_by` int(10) unsigned NOT NULL DEFAULT 1 COMMENT 'User ID who created the record',
+  `owner` int(10) unsigned NOT NULL DEFAULT 1 COMMENT 'User ID of the record owner',
+  `co_owners` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
+    COMMENT 'JSON array of co-owner user IDs' CHECK (json_valid(`co_owners`)),
+  `shared_with` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
+    COMMENT 'JSON array of external shared emails' CHECK (json_valid(`shared_with`)),
+  `is_shared` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_contacts_c_name` (`c_name`),
+  KEY `idx_contacts_name` (`last_name`,`first_name`),
+  KEY `idx_contacts_parent` (`parent_id`),
+  KEY `idx_contacts_email` (`email`),
+  KEY `idx_contacts_phone` (`phone`),
+  KEY `idx_contacts_pinned` (`is_pinned`,`id`),
+  KEY `idx_contacts_special_access` (`special_access`),
+  KEY `idx_contacts_owner` (`owner`),
+  KEY `idx_contacts_created_at` (`created_at`),
+  KEY `idx_contacts_status_owner_id` (`special_access`,`owner`,`id`),
+  KEY `idx_contacts_coordinates` (`address_latitude`,`address_longitude`),
+  KEY `idx_contacts_organizations` (`organizations`),
+  KEY `idx_contacts_helpdesk_access` (`has_helpdesk_access`),
+  KEY `idx_contacts_helpdesk_user` (`helpdesk_user_id`),
+  KEY `idx_c_mod_contacts_records_shared` (`is_shared`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Legacy cleanup: drop c_mod_contacts_records
+
+-- Table: c_mod_contacts_records_co_owners
+CREATE TABLE IF NOT EXISTS `c_mod_contacts_records_co_owners` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `record_id` int(10) unsigned NOT NULL,
+  `owner_type` enum('user','structure') NOT NULL DEFAULT 'user',
+  `user_id` int(10) unsigned DEFAULT NULL,
+  `structure_id` int(10) unsigned DEFAULT NULL,
+  `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_cnt_co_user` (`record_id`,`owner_type`,`user_id`),
+  UNIQUE KEY `uk_cnt_co_structure` (`record_id`,`owner_type`,`structure_id`),
+  KEY `idx_cnt_co_user` (`user_id`,`record_id`),
+  KEY `idx_cnt_co_structure` (`structure_id`,`record_id`),
+  CONSTRAINT `fk_cnt_co_record` FOREIGN KEY (`record_id`)
+    REFERENCES `c_mod_contacts_records` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Legacy cleanup: drop u_ and a_ views

@@ -1,0 +1,88 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/newsletter/unsubscribe.twig
+  @description Public unauthenticated Newsletter Unsubscribe & Preference Link Request page.
+  @var bool submitted Whether the form was submitted (anti-enumeration confirmation shown).
+  @var string|null error_key Optional validation error translation key.
+  @var array<string, mixed>|null pow_challenge Optional Proof-of-Work challenge payload.
+#}
+{% extends 'shop/layout.twig' %}
+
+{% block title %}
+    {{- 'newsletter_unsubscribe_page_title'|trans('shop')|default('Unsubscribe from Newsletter') -}}
+{% endblock %}
+
+{% block content %}
+<div class="container-xl py-4 py-md-5">
+    <div class="row justify-content-center">
+        <div class="col-12 col-md-8 col-lg-6">
+            <div class="shop-surface-card p-4 p-md-5 rounded-4" role="region" aria-live="polite"
+                 aria-label="{{ 'newsletter_unsubscribe_page_title'|trans('shop')
+                     |default('Unsubscribe from Newsletter')|e('html_attr') }}">
+                {% if submitted %}
+                    <div class="text-center">
+                        <i class="bi bi-envelope-check fs-1 text-info d-block mb-3" aria-hidden="true"></i>
+                        <h1 class="h4 fw-bold shop-text-heading mb-2">
+                            {{ 'newsletter_unsub_link_sent_heading'|trans('shop')|default('Verification link sent') }}
+                        </h1>
+                        <p class="shop-text-muted mb-4">
+                            {{ 'newsletter_unsub_link_sent_body'|trans('shop')|default(
+                                'If this email address has active subscriptions, we sent a confirmation link (24h).'
+                            ) }}
+                        </p>
+                        <a href="/shop" class="btn btn-shop-primary px-4">
+                            {{ 'newsletter_back_to_store'|trans('shop')|default('Back to Store') }}
+                        </a>
+                    </div>
+                {% else %}
+                    <h1 class="h4 fw-bold shop-text-heading mb-2">
+                        {{ 'newsletter_unsubscribe_heading'|trans('shop')|default(
+                            'Manage categories or unsubscribe from newsletter'
+                        ) }}
+                    </h1>
+                    <p class="shop-text-muted small mb-4">
+                        {{ 'newsletter_unsubscribe_intro'|trans('shop')|default(
+                            'Enter your email address. We will send you a secure one-time link valid for 24 hours.'
+                        ) }}
+                    </p>
+
+                    {% if error_key %}
+                        <div class="alert alert-warning py-2 px-3 small mb-3" role="alert">
+                            {{ error_key|trans('shop')|default('Please provide a valid email address.') }}
+                        </div>
+                    {% endif %}
+
+                    <form action="/shop/newsletter/unsubscribe" method="POST"
+                          {% if pow_challenge is defined and pow_challenge is iterable %}
+                          data-pow-challenge="{{ pow_challenge|json_encode(15)|e('html_attr') }}"
+                          {% endif %}>
+                        {{ csrf_field() }}
+                        <input type="hidden" name="pow_payload" value="">
+                        <div class="d-none" aria-hidden="true">
+                            <label for="nl-unsub-hp">Website</label>
+                            <input type="text" id="nl-unsub-hp" name="website_url"
+                                   value="" tabindex="-1" autocomplete="off">
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="nl-unsub-email" class="form-label fw-semibold small">
+                                {{ 'newsletter_email_label'|trans('shop')|default('Email address') }}
+                            </label>
+                            <input type="email" id="nl-unsub-email" name="email" required maxlength="191"
+                                   autocomplete="email" class="form-control shop-input"
+                                   placeholder="{{ 'newsletter_placeholder'|trans('shop')|default(
+                                       'Enter your email address...'
+                                   ) }}">
+                        </div>
+
+                        <button type="submit" class="btn btn-shop-primary w-100 py-2 fw-semibold">
+                            <i class="bi bi-send me-1" aria-hidden="true"></i>
+                            {{ 'newsletter_send_unsub_link_btn'|trans('shop')|default('Send confirmation link') }}
+                        </button>
+                    </form>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

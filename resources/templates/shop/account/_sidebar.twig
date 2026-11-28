@@ -1,0 +1,183 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/account/_sidebar.twig
+  @description Responsive Customer Portal navigation: horizontal scrollable pill tabs below `lg` (< 992px),
+               and sticky vertical sidebar strictly on `lg+`.
+  @var string active_nav
+  @var \App\Modules\Shop\Customer\Domain\Model\ShopCustomer|null customer
+#}
+{% set acc_base = shop_base|default('/shop') %}
+{% set active_item = active_nav|default('dashboard') %}
+{% set sidebar_cart_cnt = cart_count|default(cart_items_count|default(0)) %}
+{% set is_tickets_active = active_item in ['tickets', 'returns', 'complaints'] %}
+{% set nav_items = [
+    {
+        'key': 'dashboard',
+        'href': acc_base ~ '/account',
+        'icon': 'bi-grid-1x2',
+        'label': 'account_overview'|trans('shop')|default('Account overview'),
+        'active': active_item == 'dashboard',
+        'badge': 0
+    },
+    {
+        'key': 'orders',
+        'href': acc_base ~ '/account/orders',
+        'icon': 'bi-box-seam',
+        'label': 'my_orders_nav'|trans('shop')|default('My orders'),
+        'active': active_item == 'orders',
+        'badge': 0
+    },
+    {
+        'key': 'wishlist',
+        'href': acc_base ~ '/account/wishlist',
+        'icon': 'bi-heart',
+        'label': 'wishlist_nav'|trans('shop')|default('Wishlist'),
+        'active': active_item == 'wishlist',
+        'badge': wishlist_count|default(0),
+        'is_wishlist': true
+    },
+    {
+        'key': 'quotes',
+        'href': acc_base ~ '/account/quotes',
+        'icon': 'bi-briefcase',
+        'label': 'b2b_quotes_nav'|trans('shop')|default('B2B Quotes & Approvals'),
+        'active': active_item == 'quotes',
+        'badge': 0
+    },
+    {
+        'key': 'assets',
+        'href': acc_base ~ '/account/assets',
+        'icon': 'bi-hdd-network',
+        'label': 'portal_assets_nav'|trans('shop')|default('Devices & Licenses'),
+        'active': active_item == 'assets',
+        'badge': 0
+    },
+    {
+        'key': 'contracts',
+        'href': acc_base ~ '/account/contracts',
+        'icon': 'bi-calendar2-check',
+        'label': 'portal_contracts_nav'|trans('shop')|default('SLA, Calendar & Lists'),
+        'active': active_item == 'contracts',
+        'badge': 0
+    },
+    {
+        'key': 'inquiries',
+        'href': acc_base ~ '/account/inquiries',
+        'icon': 'bi-chat-left-text',
+        'label': 'account_inquiries_nav'|trans('shop')|default('My inquiries'),
+        'active': active_item == 'inquiries',
+        'badge': customer_inquiries_count|default(0)
+    },
+    {
+        'key': 'cart',
+        'href': acc_base ~ '/cart',
+        'icon': 'bi-cart3',
+        'label': 'nav_cart'|trans('shop')|default('Shopping cart'),
+        'active': active_item == 'cart',
+        'badge': sidebar_cart_cnt
+    },
+    {
+        'key': 'tickets',
+        'href': acc_base ~ '/account/tickets',
+        'icon': 'bi-life-preserver',
+        'label': 'account_tickets_nav'|trans('shop')|default('Tickets, Returns & Claims'),
+        'active': is_tickets_active,
+        'badge': customer_tickets_count|default(0)
+    },
+    {
+        'key': 'profile',
+        'href': acc_base ~ '/account/profile',
+        'icon': 'bi-person-gear',
+        'label': 'account_profile_nav'|trans('shop')|default('Profile & Password'),
+        'active': active_item == 'profile',
+        'badge': 0
+    },
+    {
+        'key': 'privacy',
+        'href': acc_base ~ '/account/privacy',
+        'icon': 'bi-shield-lock',
+        'label': 'account_privacy_nav'|trans('shop')|default('Privacy & Cookies'),
+        'active': active_item == 'privacy',
+        'badge': 0
+    }
+] %}
+
+{# Mobile (< 992px): Horizontal scrollable pill tabs bar #}
+<nav class="shop-account-mobile-tabs d-lg-none mb-2"
+     aria-label="{{ 'account_nav_aria'|trans('shop')|default('Customer account sections')|e('html_attr') }}">
+    <div class="shop-account-mobile-tabs__track">
+        {% for item in nav_items %}
+            <a href="{{ item.href|e('html_attr') }}"
+               class="shop-account-pill{{ item.active ? ' is-active' : '' }}"
+               {% if item.active %}aria-current="page"{% endif %}>
+                <i class="bi {{ item.icon }}" aria-hidden="true"></i>
+                <span>{{ item.label }}</span>
+                {% if item.is_wishlist|default(false) %}
+                    <span class="shop-account-pill__count tabular-nums{{ item.badge == 0 ? ' is-empty' : '' }}"
+                          data-shop-wishlist-badge="1"
+                          {% if item.badge == 0 %}hidden{% endif %}>{{ item.badge }}</span>
+                {% elseif item.badge > 0 %}
+                    <span class="shop-account-pill__count tabular-nums">{{ item.badge }}</span>
+                {% endif %}
+            </a>
+        {% endfor %}
+        <form action="{{ acc_base|e('html_attr') }}/logout" method="POST" class="m-0 d-inline-flex flex-shrink-0">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <button type="submit" class="shop-account-pill shop-account-pill--danger">
+                <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
+                <span>{{ 'account_sign_out'|trans('shop')|default('Sign out') }}</span>
+            </button>
+        </form>
+    </div>
+</nav>
+
+{# Desktop (lg+): Sticky vertical sidebar #}
+<aside class="shop-account-sidebar d-none d-lg-block"
+       aria-label="{{ 'account_breadcrumb'|trans('shop')|default('Account')|e('html_attr') }}">
+    {% if customer is defined and customer %}
+        {% set display_name = customer.firstName|default(customer.username|default('C')) %}
+        <div class="d-flex align-items-center gap-3 pb-3 mb-3 border-bottom shop-border-subtle">
+            <div class="shop-commander-avatar" aria-hidden="true">
+                {{- display_name|slice(0, 1)|upper -}}
+            </div>
+            <div class="min-w-0">
+                <div class="fw-bold shop-text-heading text-truncate">
+                    {{- (customer.firstName ~ ' ' ~ customer.lastName)|trim|default(customer.username)|e('html') -}}
+                </div>
+                <div class="extra-small shop-text-muted text-truncate">{{ customer.email|e('html') }}</div>
+            </div>
+        </div>
+    {% endif %}
+
+    <nav class="shop-account-nav"
+         aria-label="{{ 'account_overview'|trans('shop')|default('Account overview')|e('html_attr') }}">
+        {% for item in nav_items %}
+            <a href="{{ item.href|e('html_attr') }}"
+               class="nav-link{{ item.active ? ' active' : '' }}"
+               {% if item.active %}aria-current="page"{% endif %}>
+                <span class="d-inline-flex align-items-center gap-2 min-w-0 flex-grow-1">
+                    <i class="bi {{ item.icon }}" aria-hidden="true"></i>
+                    <span class="text-truncate">{{ item.label }}</span>
+                </span>
+                {% if item.is_wishlist|default(false) %}
+                    <span class="shop-badge shop-badge--neutral tabular-nums{{ item.badge == 0 ? ' is-empty' : '' }}"
+                          data-shop-wishlist-badge="1"
+                          {% if item.badge == 0 %}hidden{% endif %}>{{ item.badge }}</span>
+                {% elseif item.badge > 0 %}
+                    <span class="shop-badge shop-badge--neutral tabular-nums">{{ item.badge }}</span>
+                {% endif %}
+            </a>
+        {% endfor %}
+
+        <hr class="my-2 shop-border-subtle">
+
+        <form action="{{ acc_base|e('html_attr') }}/logout" method="POST" class="m-0 p-0">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <button type="submit"
+                    class="nav-link text-danger w-100 border-0 bg-transparent text-start">
+                <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
+                <span>{{ 'account_sign_out'|trans('shop')|default('Sign out') }}</span>
+            </button>
+        </form>
+    </nav>
+</aside>

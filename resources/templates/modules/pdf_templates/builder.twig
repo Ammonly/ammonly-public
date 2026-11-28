@@ -1,0 +1,153 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/modules/pdf_templates/builder.twig
+  @description Standalone 2D GridStack & A4 Sheet template builder for PDF and Email templates.
+#}
+{% extends 'layouts/admin_main.twig' %}
+
+{% block styles %}
+    <link rel="stylesheet" href="{{ asset('/assets/vendor/gridstack/gridstack.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('/assets/engine/template-builder/template-builder.css') }}">
+    <link rel="stylesheet" href="{{ asset('/assets/engine/template-builder/template-builder-paper.css') }}">
+{% endblock %}
+
+{% block content %}
+<section class="container-xl p-0 my-3" aria-label="{{ 'A4 Block Template Editor'|trans }}">
+    <form id="template-builder-form" method="POST" action="{{ save_url|default('/pdf-templates/save') }}">
+        {{ csrf_field()|raw }}
+        <input type="hidden" name="return_url" value="{{ return_url|default('/pdf-templates')|e('html_attr') }}">
+        <input type="hidden"
+               name="blocks_json"
+               id="template-blocks-json-input"
+               value="{{ template.blocksJson ? template.blocksJson|json_encode(15) : '' }}">
+        <input type="hidden"
+               name="body_html"
+               id="template-body-html-input"
+               value="{{ template.bodyHtml|default('') }}">
+        <input type="hidden"
+               name="template_scope"
+               id="template-scope-input"
+               value="{{ template.template_scope|default(template.templateScope|default('record')) }}">
+        <input type="hidden"
+               name="page_orientation"
+               id="template-page-orientation-input"
+               value="{{ template.page_orientation|default(template.pageOrientation|default('portrait')) }}">
+        <input type="hidden"
+               name="page_format"
+               id="template-page-format-input"
+               value="{{ template.page_format|default(template.pageFormat|default('A4')) }}">
+
+        <div class="template-builder shadow-sm border">
+            {# 1. Top Toolbar #}
+            <div class="template-builder__toolbar">
+                <div class="d-flex align-items-center gap-3">
+                    <a href="{{ return_url|default('/pdf-templates') }}"
+                       class="btn btn-sm btn-ghost-secondary">
+                        <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>
+                        {{ 'Back'|trans }}
+                    </a>
+                    <div class="d-flex align-items-center gap-2">
+                        <h1 class="fs-4 fw-bold m-0 text-truncate">
+                            {{ template.name|default('PDF Print Template'|trans) }}
+                        </h1>
+                        <span class="badge bg-blue-lt text-blue">
+                            <i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i>PDF A4
+                        </span>
+                    </div>
+                </div>
+
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button"
+                            class="btn btn-sm btn-outline-info"
+                            id="btn-toggle-preview"
+                            title="{{ 'Show or hide live preview'|trans }}">
+                        <i class="bi bi-eye me-1" aria-hidden="true"></i>
+                        <span>{{ 'Preview'|trans }}</span>
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm btn-outline-primary"
+                            id="btn-toggle-fullscreen"
+                            title="{{ 'Toggle fullscreen'|trans }}">
+                        <i class="bi bi-arrows-fullscreen me-1" aria-hidden="true"></i>
+                        <span>{{ 'Full Screen'|trans }}</span>
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm btn-outline-danger"
+                            id="btn-clear-canvas"
+                            title="{{ 'Clear all blocks from sheet'|trans }}">
+                        <i class="bi bi-trash me-1" aria-hidden="true"></i>
+                        <span>{{ 'Clear'|trans }}</span>
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm btn-outline-secondary"
+                            id="btn-export-json"
+                            title="{{ 'Download block structure as JSON file'|trans }}">
+                        <i class="bi bi-download me-1" aria-hidden="true"></i>
+                        {{ 'Export JSON'|trans }}
+                    </button>
+                    <label class="btn btn-sm btn-outline-secondary mb-0 cursor-pointer"
+                           title="{{ 'Upload block structure from JSON file'|trans }}">
+                        <i class="bi bi-upload me-1" aria-hidden="true"></i>
+                        {{ 'Import JSON'|trans }}
+                        <input type="file" id="input-import-json" accept=".json" class="visually-hidden">
+                    </label>
+                    <button type="button"
+                            class="btn btn-sm btn-outline-info"
+                            id="btn-open-template-variables"
+                            data-bs-toggle="modal"
+                            data-bs-target="#modal-variable-picker"
+                            title="{{ 'Available variables directory'|trans }}">
+                        <i class="bi bi-braces me-1" aria-hidden="true"></i>
+                        <span>{{ 'Variables'|trans }}</span>
+                    </button>
+                    <button type="submit" class="btn btn-sm btn-primary">
+                        <i class="bi bi-check2 me-1" aria-hidden="true"></i>
+                        {{ 'Save Template'|trans }}
+                    </button>
+                </div>
+            </div>
+
+            {# 2. Main Builder Workspace #}
+            <div class="template-builder__workspace">
+                {# Left: Palette of 2D Grid Blocks #}
+                {% include 'modules/pdf_templates/partials/builder_palette.twig' %}
+
+
+                {# Center: Drafting Desk with A4 Sheet Canvas #}
+                <section class="template-builder__canvas-area"
+                         aria-label="{{ 'PDF canvas'|trans|default('PDF canvas') }}">
+                    <div class="template-builder__sheet-wrapper">
+                        <div class="template-builder__a4-sheet is-portrait shadow" data-bs-theme="light">
+                            <div class="template-builder__page-header-mark">
+                                <span>
+                                    <i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i>
+                                    {{ 'Design Sheet — 12-Column Grid (GridStack)'|trans }}
+                                </span>
+                                <span>{{ 'Margin 20mm | A4 Scaling'|trans }}</span>
+                            </div>
+                            <div class="grid-stack"></div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </form>
+</section>
+
+{% include 'modules/pdf_templates/partials/builder_modals.twig' %}
+{% endblock %}
+
+{% block scripts %}
+<script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/gridstack/gridstack-all.js') }}" defer></script>
+<script {{ csp_script_attr() }}
+        src="{{ asset('/assets/engine/template-builder/template-builder-defaults.js') }}" defer></script>
+<script {{ csp_script_attr() }}
+        src="{{ asset('/assets/engine/template-builder/template-builder-wysiwyg.js') }}" defer></script>
+<script {{ csp_script_attr() }}
+        src="{{ asset('/assets/engine/template-builder/template-builder-props-modal.js') }}" defer></script>
+<script {{ csp_script_attr() }}
+        src="{{ asset('/assets/engine/template-builder/template-builder-ui.js') }}" defer></script>
+<script {{ csp_script_attr() }}
+        src="{{ asset('/assets/engine/template-builder/template-builder.js') }}" defer></script>
+{% endblock %}

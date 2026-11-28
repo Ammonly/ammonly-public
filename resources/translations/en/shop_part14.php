@@ -1,0 +1,55 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+return [
+    'cart_more_options_b2b' => 'More B2B options',
+    'cart_b2b_tools_summary' => 'B2B tools & quotes',
+    'cart_shipping_country_label' => 'Destination country',
+    'cart_shipping_postal_label' => 'Postal code',
+    'cart_shipping_postal_placeholder' => '00-001',
+    'cart_sticky_checkout_label' => 'Checkout',
+    'cart_removed_undo_msg' => 'Removed from cart:',
+    'cart_just_added_badge' => 'Added to cart',
+    'cart_cross_sell_heading' => 'Frequently bought together',
+    'cart_view_product_aria' => 'View product {name}',
+    'cart_remove_qty_one_aria' => 'Remove item from cart',
+    'cart_qty_updating' => 'Updating...',
+    'cart_free_shipping_progress_aria' => 'Free shipping progress: {percent}%',
+    'cart_item_unit_price' => '{price} / pcs',
+    'cart_coupon_applied_label' => 'Promo code applied',
+    'cart_coupon_remove_btn' => 'Remove',
+    'cart_b2b_quick_sku_heading' => 'Quick order by SKU / CSV',
+    'checkout_section_1_title' => '1. Contact & Shipping',
+    'checkout_section_2_title' => '2. Delivery & Payment',
+    'checkout_section_3_title' => '3. Summary',
+    'checkout_stepper_aria' => 'Checkout progress',
+    'checkout_street_name_label' => 'Street:',
+    'checkout_street_name_placeholder' => 'Main Street',
+    'checkout_building_no_label' => 'Building No.:',
+    'checkout_apartment_no_label' => 'Apt / Suite:',
+    'checkout_trust_returns' => '{days}-day easy returns',
+    'checkout_trust_fast_dispatch' => 'Fast tracked delivery',
+    'checkout_trust_payment_methods' => 'Supported payment methods',
+    'confirmation_items_title' => 'Ordered items',
+    'confirmation_delivery_title' => 'Delivery details',
+    'confirmation_shipping_method_lbl' => 'Shipping method:',
+    'confirmation_eta_label' => 'Estimated delivery:',
+    'confirmation_pay_now_btn' => 'Pay now',
+    'confirmation_copy_iban_btn' => 'Copy IBAN',
+    'confirmation_copy_ref_btn' => 'Copy reference',
+    'confirmation_copied_msg' => 'Copied!',
+    'tracking_timeline_title' => 'Order progress',
+    'tracking_payment_status_paid' => 'Paid',
+    'tracking_payment_status_pending' => 'Awaiting payment',
+    'tracking_payment_status_partial' => 'Partially paid',
+    'tracking_payment_status_failed' => 'Payment failed',
+    'tracking_payment_status_refunded' => 'Refunded',
+    'tracking_surcharge_transfer_hint' => 'Transfer the surcharge to the bank account below with reference:',
+    'tracking_surcharge_login_hint' => 'Sign in to pay online',
+    'tracking_order_not_found' => 'No matching order was found. Check the order number and email address.',
+];

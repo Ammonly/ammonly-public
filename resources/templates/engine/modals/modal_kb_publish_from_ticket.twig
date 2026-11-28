@@ -1,0 +1,127 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+ # Publish Ticket to Knowledge Base Modal Template
+ #
+ # @var int                  ticket_id
+ # @var array<string, mixed> ticket
+ #}
+{% set t = ticket|default({}) %}
+<div class="modal-dialog modal-lg modal-dialog-centered" role="document">
+    <div class="modal-content border">
+        <div class="modal-header">
+            <h5 class="modal-title d-flex align-items-center gap-2">
+                <i class="bi bi-journal-bookmark-fill text-azure" aria-hidden="true"></i>
+                <span>{{ __t('Publish Ticket to Knowledge Base') }}</span>
+            </h5>
+            <button type="button"
+                    class="btn-close"
+                    data-bs-dismiss="modal"
+                    title="{{ __t('Close') }}"
+                    aria-label="{{ __t('Close') }}"></button>
+        </div>
+
+        <form method="post" hx-post="{{ base_path|default('') }}/htmx/engine/tickets/{{ ticket_id }}/publish-kb"
+              hx-swap="none">
+            {{ csrf_field() }}
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label fw-medium" for="kb-pub-title">
+                        {{ __t('Article Title') }}
+                    </label>
+                    <input type="text"
+                           id="kb-pub-title"
+                           name="title"
+                           class="form-control"
+                           value="{{ t.subject|default('')|e('html_attr') }}"
+                           required>
+                </div>
+
+                <div class="row g-2 mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label fw-medium" for="kb-pub-category">
+                            {{ __t('Category') }}
+                        </label>
+                        <select id="kb-pub-category" name="category" class="form-select">
+                            <option value="troubleshooting">{{ __t('Troubleshooting') }}</option>
+                            <option value="how_to">{{ __t('How-To Guide') }}</option>
+                            <option value="faq">{{ __t('FAQ') }}</option>
+                            <option value="security">{{ __t('Security & Access') }}</option>
+                            <option value="release_notes">{{ __t('Release Notes') }}</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-medium" for="kb-pub-visibility">
+                            {{ __t('Visibility Scope') }}
+                        </label>
+                        <select id="kb-pub-visibility" name="visibility_scope" class="form-select">
+                            <option value="public_helpdesk" selected>{{ __t('Public Helpdesk & CRM') }}</option>
+                            <option value="internal_crm">{{ __t('Internal CRM Only') }}</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-medium" for="kb-pub-status">
+                            {{ __t('Publication Status') }}
+                        </label>
+                        <select id="kb-pub-status" name="article_status" class="form-select">
+                            <option value="published" selected>{{ __t('Published') }}</option>
+                            <option value="draft">{{ __t('Draft') }}</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-medium" for="kb-pub-symptom">
+                        {{ __t('Symptom / Problem Description') }}
+                    </label>
+                    <textarea id="kb-pub-symptom"
+                              name="symptom_description"
+                              class="form-control"
+                              rows="3">{{ t.description|default('') }}</textarea>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-medium" for="kb-pub-solution">
+                        {{ __t('Verified Solution (Public)') }}
+                    </label>
+                    <textarea id="kb-pub-solution"
+                              name="solution_content"
+                              class="form-control"
+                              rows="5"
+                              required>{{ t.resolution_comment|default(t.description|default('')) }}</textarea>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-medium" for="kb-pub-internal">
+                        {{ __t('Internal Engineer Notes (Never synced to Helpdesk)') }}
+                    </label>
+                    <textarea id="kb-pub-internal"
+                              name="internal_notes"
+                              class="form-control"
+                              rows="2"
+                              placeholder="{{ __t('Optional internal diagnostic commands or notes') }}"></textarea>
+                </div>
+
+                <label class="form-check m-0">
+                    <input type="checkbox"
+                           class="form-check-input"
+                           name="is_sync_enabled"
+                           value="1"
+                           checked>
+                    <span class="form-check-label">
+                        {{ __t('Synchronize public article to Helpdesk Customer Portal') }}
+                    </span>
+                </label>
+            </div>
+
+            <div class="modal-footer justify-content-between">
+                <button type="button" class="btn btn-ghost-secondary" data-bs-dismiss="modal">
+                    {{ __t('Cancel') }}
+                </button>
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-journal-check me-1" aria-hidden="true"></i>
+                    {{ __t('Publish Article') }}
+                </button>
+            </div>
+        </form>
+    </div>
+</div>

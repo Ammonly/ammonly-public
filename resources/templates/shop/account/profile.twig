@@ -1,0 +1,197 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/account/profile.twig
+  @description Customer profile settings, B2B billing data, and password management view.
+  @var \App\Modules\Shop\Customer\Domain\Model\ShopCustomer customer
+#}
+{% extends 'shop/layout.twig' %}
+
+{% block title %}
+    {{- 'account_profile_title'|trans('shop')|default('Account & Profile Settings') -}}
+{% endblock %}
+
+{% block content %}
+<div class="container-xl py-4 py-md-5">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+        <div>
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-2">
+                    <li class="breadcrumb-item">
+                        <a href="/shop">{{ 'breadcrumb_store'|trans('shop')|default('Store') }}</a>
+                    </li>
+                    <li class="breadcrumb-item">
+                        <a href="/shop/account">{{ 'account_breadcrumb'|trans('shop')|default('Account') }}</a>
+                    </li>
+                    <li class="breadcrumb-item active" aria-current="page">
+                        {{ 'account_profile_breadcrumb'|trans('shop')|default('Profile') }}
+                    </li>
+                </ol>
+            </nav>
+            <h1 class="h2 fw-extrabold shop-text-heading mb-0">
+                {{ 'account_profile_title'|trans('shop')|default('Account & Profile Settings') }}
+            </h1>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-12 col-lg-3">
+            {% include 'shop/account/_sidebar.twig' with {'active_nav': 'profile', 'customer': customer} %}
+        </div>
+
+        <div class="col-12 col-lg-9">
+            <section class="shop-surface-card rounded-4 p-4 p-md-5">
+                {% if success_msg %}
+                    <div class="alert alert-success d-flex align-items-center mb-4 rounded-3" role="alert">
+                        <i class="bi bi-check-circle-fill fs-5 me-2 flex-shrink-0" aria-hidden="true"></i>
+                        <div class="small fw-semibold">{{ success_msg|e('html') }}</div>
+                    </div>
+                {% endif %}
+
+                {% if error_msg %}
+                    <div class="alert alert-danger d-flex align-items-center mb-4 rounded-3" role="alert">
+                        <i class="bi bi-exclamation-triangle-fill fs-5 me-2 flex-shrink-0" aria-hidden="true"></i>
+                        <div class="small fw-semibold">{{ error_msg|e('html') }}</div>
+                    </div>
+                {% endif %}
+
+                <form action="/shop/account/profile" method="POST" novalidate>
+                    {{ csrf_field()|raw }}
+
+                    <h2 class="h5 fw-bold shop-text-heading mb-3">
+                        {{ 'account_contact_details'|trans('shop')|default('Contact Details') }}
+                    </h2>
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-6">
+                            <label for="prof-first-name" class="form-label small fw-semibold shop-text-muted">
+                                {{ 'auth_first_name'|trans('shop')|default('First name') }}
+                            </label>
+                            <input type="text"
+                                   id="prof-first-name"
+                                   name="first_name"
+                                   class="form-control shop-input"
+                                   value="{{ customer.firstName|default('')|e('html_attr') }}"
+                                   autocomplete="given-name">
+                        </div>
+                        <div class="col-md-6">
+                            <label for="prof-last-name" class="form-label small fw-semibold shop-text-muted">
+                                {{ 'auth_last_name'|trans('shop')|default('Last name') }}
+                            </label>
+                            <input type="text"
+                                   id="prof-last-name"
+                                   name="last_name"
+                                   class="form-control shop-input"
+                                   value="{{ customer.lastName|default('')|e('html_attr') }}"
+                                   autocomplete="family-name">
+                        </div>
+                        <div class="col-md-6">
+                            <label for="prof-email" class="form-label small fw-semibold shop-text-muted">
+                                {{ 'auth_email_label'|trans('shop')|default('Email address') }}
+                            </label>
+                            <input type="email"
+                                   id="prof-email"
+                                   class="form-control shop-input opacity-75"
+                                   value="{{ customer.email|e('html_attr') }}"
+                                   disabled>
+                            <div class="form-text shop-text-muted extra-small">
+                                {{ 'account_email_readonly_hint'|trans('shop')|default(
+                                    'The email address linked to your account cannot be changed directly.'
+                                ) }}
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="prof-phone" class="form-label small fw-semibold shop-text-muted">
+                                {{ 'phone_label'|trans('shop')|default('Phone number:') }}
+                            </label>
+                            <input type="tel"
+                                   id="prof-phone"
+                                   name="phone"
+                                   class="form-control shop-input"
+                                   value="{{ customer.phone|default('')|e('html_attr') }}"
+                                   autocomplete="tel">
+                        </div>
+                    </div>
+
+                    <hr class="my-4 shop-border-subtle">
+
+                    <h2 class="h5 fw-bold shop-text-heading mb-3">
+                        {{ 'account_invoice_details_b2b'|trans('shop')|default('Invoice Details (B2B)') }}
+                    </h2>
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-8">
+                            <label for="prof-company" class="form-label small fw-semibold shop-text-muted">
+                                {{ 'auth_b2b_company_label'|trans('shop')|default('Company legal name') }}
+                            </label>
+                            <input type="text"
+                                   id="prof-company"
+                                   name="company_name"
+                                   class="form-control shop-input"
+                                   placeholder="{{ ('auth_b2b_company_placeholder'|trans('shop')
+                                       |default('e.g. Acme Commerce Ltd.'))|e('html_attr') }}"
+                                   value="{{ customer.companyName|default('')|e('html_attr') }}"
+                                   autocomplete="organization">
+                        </div>
+                        <div class="col-md-4">
+                            <label for="prof-vat" class="form-label small fw-semibold shop-text-muted">
+                                {{ 'auth_b2b_vat_label'|trans('shop')|default('Tax ID (NIP / EU VAT)') }}
+                            </label>
+                            <input type="text"
+                                   id="prof-vat"
+                                   name="vat_id"
+                                   class="form-control shop-input"
+                                   placeholder="{{ ('auth_b2b_vat_placeholder'|trans('shop')
+                                       |default('e.g. PL1234567890'))|e('html_attr') }}"
+                                   value="{{ customer.vatId|default('')|e('html_attr') }}">
+                        </div>
+                    </div>
+
+                    <hr class="my-4 shop-border-subtle">
+
+                    <h2 class="h5 fw-bold shop-text-heading mb-2">
+                        {{ 'account_password_change'|trans('shop')|default('Change password') }}
+                    </h2>
+                    <p class="shop-text-muted small mb-3">
+                        {{ 'account_password_leave_blank'|trans('shop')|default(
+                            'Leave these fields blank if you do not want to change your password.'
+                        ) }}
+                    </p>
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-6">
+                            <label for="prof-cur-pass" class="form-label small fw-semibold shop-text-muted">
+                                {{ 'account_password_current'|trans('shop')|default('Current password') }}
+                            </label>
+                            <input type="password"
+                                   id="prof-cur-pass"
+                                   name="current_password"
+                                   class="form-control shop-input"
+                                   placeholder="••••••••"
+                                   autocomplete="current-password">
+                        </div>
+                        <div class="col-md-6">
+                            {% set sf_cfg = storefront_config|default({}) %}
+                            {% set pwd_min = sf_cfg.password_min_length|default(12) %}
+                            <label for="prof-new-pass" class="form-label small fw-semibold shop-text-muted">
+                                {{ 'account_password_new'|trans('shop')|default('New password') }}
+                            </label>
+                            <input type="password"
+                                   id="prof-new-pass"
+                                   name="new_password"
+                                   class="form-control shop-input"
+                                   placeholder="{{ ('auth_min_n_chars'|trans('shop', {'min': pwd_min})
+                                       |default('Minimum ' ~ pwd_min ~ ' characters'))|e('html_attr') }}"
+                                   minlength="{{ pwd_min }}"
+                                   autocomplete="new-password">
+                        </div>
+                    </div>
+
+                    <div class="text-end">
+                        <button type="submit" class="shop-btn shop-btn--primary">
+                            <i class="bi bi-save" aria-hidden="true"></i>
+                            <span>{{ 'account_save_changes'|trans('shop')|default('Save Changes') }}</span>
+                        </button>
+                    </div>
+                </form>
+            </section>
+        </div>
+    </div>
+</div>
+{% endblock %}

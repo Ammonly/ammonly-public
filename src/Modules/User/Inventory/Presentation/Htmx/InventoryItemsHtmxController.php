@@ -1,0 +1,341 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\Inventory\Presentation\Htmx;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Engine\Application\Security\PermissionContextFactory;
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Service\InventoryApplicationService;
+use App\Core\Engine\Application\Service\InventoryCalculationService;
+use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
+use App\Core\Engine\Domain\Exception\PermissionDeniedException;
+use App\Core\Engine\Domain\Exception\RecordNotFoundException;
+use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
+use App\Modules\Currencies\Domain\Repository\CurrencyRepositoryInterface;
+use App\Modules\Inventory\Application\Service\InventoryCatalogProvider;
+use App\Modules\Inventory\Application\Service\InventoryCurrencyResolver;
+use App\Modules\Inventory\Application\Service\InventoryRecordSynchronizer;
+use App\Modules\Inventory\Application\Service\InventoryRowHydrator;
+use App\Modules\Inventory\Application\Service\InventoryViewModelBuilder;
+use Exception;
+use Nyholm\Psr7\Factory\Psr17Factory;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Twig\Environment as TwigEnvironment;
+
+/**
+ * HTMX controller for interactive line items table in document views (Quotes, Orders, Invoices).
+ */
+final class InventoryItemsHtmxController
+{
+    private const string HTML_CONTENT_TYPE = 'text/html; charset=utf-8';
+    private const string TEMPLATE_ITEMS_TABLE = 'inventory/partials/items_table.twig';
+    private const string MSG_ACCESS_DENIED = 'Access denied.';
+
+    private readonly InventoryCalculationService $calculationService;
+    private readonly InventoryRowHydrator $rowHydrator;
+    private readonly InventoryCatalogProvider $catalogProvider;
+    private readonly InventoryRecordSynchronizer $recordSynchronizer;
+    private readonly InventoryCurrencyResolver $currencyResolver;
+    private readonly InventoryViewModelBuilder $viewModelBuilder;
+    private readonly ?PermissionGuard $permissionGuard;
+    private readonly ?PermissionContextFactory $contextFactory;
+    private readonly ?UniversalCrudServiceInterface $crudService;
+
+    /**
+     * @param array<string, mixed> $options Optional collaborators and security guards.
+     */
+    public function __construct(
+        private readonly InventoryApplicationService $inventoryService,
+        private readonly MetadataRepositoryInterface $metadataRepository,
+        private readonly TwigEnvironment $twig,
+        private readonly Psr17Factory $psr17Factory,
+        ?CurrencyRepositoryInterface $currencyRepository = null,
+        array $options = [],
+    ) {
+        $this->permissionGuard = ($options['permissionGuard'] ?? null) instanceof PermissionGuard
+            ? $options['permissionGuard'] : null;
+        $this->contextFactory = ($options['contextFactory'] ?? null) instanceof PermissionContextFactory
+            ? $options['contextFactory'] : null;
+        $this->crudService = ($options['crudService'] ?? null) instanceof UniversalCrudServiceInterface
+            ? $options['crudService'] : null;
+
+        $calcService = $options['calculationService'] ?? null;
+        $rowHydrator = $options['rowHydrator'] ?? null;
+        $this->calculationService = $calcService instanceof InventoryCalculationService
+            ? $calcService : new InventoryCalculationService();
+        $this->rowHydrator = $rowHydrator instanceof InventoryRowHydrator ? $rowHydrator : new InventoryRowHydrator();
+        $this->currencyResolver = InventoryCurrencyResolver::fromOptions($currencyRepository, $options);
+
+        [$this->catalogProvider, $this->recordSynchronizer, $this->viewModelBuilder] =
+            InventoryViewModelBuilder::createCollaborators($metadataRepository, $this->permissionGuard, $options);
+    }
+
+    /** Clears cached catalog items (useful for testing or catalog updates). */
+    public static function clearCatalogCache(): void
+    {
+        InventoryCatalogProvider::clearCache();
+    }
+
+    /** Renders inventory line items table for a record (GET /htmx/inventory/{module}/{recordId}/items). */
+    public function items(ServerRequestInterface $request, string $moduleName, int $recordId): ResponseInterface
+    {
+        $denied = $this->authorizeAccess($request, $moduleName, $recordId, 'view', $ctx);
+        if ($denied !== null) {
+            return $denied;
+        }
+
+        $module = $this->metadataRepository->findModule($moduleName);
+        $items = $this->recordSynchronizer->loadRecordItems(
+            $moduleName, (int) $module->id, $recordId, $fields, $this->inventoryService
+        );
+        $items = $items === []
+            ? [$this->calculationService->createDefaultItemRow(10, 'product')]
+            : $this->rowHydrator->ensureGroupNames($items);
+
+        $features = $this->viewModelBuilder->detectActiveFeatures();
+        $modes = $this->viewModelBuilder->loadRecordModes((string) $module->tableName, $recordId);
+        $modes['enable_discounts'] = $features['discounts'] && $modes['discount_mode'] !== 'disabled';
+        $modes['enable_taxes'] = $features['taxes'] && $modes['tax_mode'] !== 'disabled';
+        $modes['enable_currencies'] = $features['currencies'];
+
+        $currencies = $this->currencyResolver->getActiveCurrencies();
+        $baseCurrency = $this->currencyResolver->resolveBaseCurrencyCode($currencies);
+        $defaultCurrency = $currencies[0] ?? [
+            'code' => $baseCurrency, 'symbol' => $baseCurrency, 'exchange_rate' => 1.0,
+        ];
+        $currencyCode = $modes['enable_currencies']
+            ? (string) ($items[0]['currency'] ?? $defaultCurrency['code']) : $baseCurrency;
+        $exchangeRate = $modes['enable_currencies']
+            ? (float) ($items[0]['exchange_rate'] ?? $defaultCurrency['exchange_rate']) : 1.0;
+
+        $currencyRates = $this->currencyResolver->buildCurrencyRatesMap($currencies);
+        $calculated = $this->calculationService->calculateItemsSummary(
+            $items, $currencyCode, $exchangeRate,
+            $modes['enable_discounts'], $modes['enable_taxes'], $modes['enable_currencies'], $currencyRates
+        );
+        $envelope = $this->viewModelBuilder->buildContextEnvelope(
+            $modes, $currencies, $currencyCode, $exchangeRate, $features, $baseCurrency
+        );
+        $viewParams = $this->viewModelBuilder->buildViewParams($module, $recordId, $fields, $calculated, $envelope);
+
+        return $this->htmlResponse($this->twig->render(self::TEMPLATE_ITEMS_TABLE, $viewParams));
+    }
+
+    /** Recalculates items live without saving (POST /htmx/inventory/{module}/{recordId}/calculate). */
+    public function calculate(ServerRequestInterface $request, string $moduleName, int $recordId): ResponseInterface
+    {
+        $denied = $this->authorizeAccess($request, $moduleName, $recordId, 'view', $ctx);
+        if ($denied !== null) {
+            return $denied;
+        }
+
+        $module = $this->metadataRepository->findModule($moduleName);
+        $fields = $this->inventoryService->getInventoryFields($module->id);
+        $data = $request->getParsedBody();
+        $body = is_array($data) ? $data : [];
+        $rawItems = $this->prepareItemsForCalculation($body);
+
+        $features = $this->viewModelBuilder->detectActiveFeatures();
+        $modes = $this->viewModelBuilder->resolveRequestModes(
+            $this->rowHydrator, $this->currencyResolver, $body, $features, $rawItems
+        );
+        [$currencies, $currencyCode, $exchangeRate, $currencyRates] = $this->resolveCurrencyState($body, $modes);
+
+        if ((bool) $modes['enable_currencies'] && $modes['currency_mode'] === 'global') {
+            $rawItems = $this->viewModelBuilder->applyCurrencyPricing(
+                $this->calculationService, $rawItems, $body, $currencyCode, $exchangeRate, $currencyRates
+            );
+        }
+
+        $calculated = $this->calculationService->calculateItemsSummary(
+            $rawItems, $currencyCode, $exchangeRate,
+            (bool) $modes['enable_discounts'], (bool) $modes['enable_taxes'],
+            (bool) $modes['enable_currencies'], $currencyRates
+        );
+        $envelope = $this->viewModelBuilder->buildContextEnvelope(
+            $modes, $currencies, $currencyCode, $exchangeRate, $features
+        );
+        $viewParams = $this->viewModelBuilder->buildViewParams(
+            $module, $recordId, $fields, $calculated, $envelope, ['is_fullscreen' => !empty($body['is_fullscreen'])]
+        );
+
+        return $this->htmlResponse($this->twig->render(self::TEMPLATE_ITEMS_TABLE, $viewParams));
+    }
+
+    /** Saves line items to database (POST /htmx/inventory/{module}/{recordId}/save-items). */
+    public function save(ServerRequestInterface $request, string $moduleName, int $recordId): ResponseInterface
+    {
+        $action = $recordId > 0 ? 'edit' : 'create';
+        $denied = $this->authorizeAccess($request, $moduleName, $recordId, $action, $ctx);
+        if ($denied !== null) {
+            return $denied;
+        }
+
+        try {
+            $module = $this->metadataRepository->findModule($moduleName);
+            $data = $request->getParsedBody();
+            $body = is_array($data) ? $data : [];
+            $submittedItems = (isset($body['items']) && is_array($body['items'])) ? $body['items'] : [];
+            $rawItems = $this->rowHydrator->hydrateItemsFromRequest(
+                $submittedItems, $this->catalogProvider->getCatalogItems()
+            );
+
+            $features = $this->viewModelBuilder->detectActiveFeatures();
+            $modes = $this->viewModelBuilder->resolveRequestModes(
+                $this->rowHydrator, $this->currencyResolver, $body, $features, $rawItems
+            );
+            $body['discount_mode'] = $modes['discount_mode'];
+            $body['tax_mode'] = $modes['tax_mode'];
+            $body['currency_mode'] = $modes['currency_mode'];
+            [$currencies, $currencyCode, $exchangeRate, $currencyRates] = $this->resolveCurrencyState($body, $modes);
+
+            if ((bool) $modes['enable_currencies'] && $modes['currency_mode'] === 'global') {
+                foreach ($rawItems as &$item) {
+                    $item['currency'] = $currencyCode;
+                    $item['exchange_rate'] = $exchangeRate;
+                }
+                unset($item);
+            }
+
+            $calculated = $this->calculationService->calculateItemsSummary(
+                $rawItems, $currencyCode, $exchangeRate,
+                (bool) $modes['enable_discounts'], (bool) $modes['enable_taxes'],
+                (bool) $modes['enable_currencies'], $currencyRates
+            );
+
+            if ($recordId > 0) {
+                $this->recordSynchronizer->persistSavedItems(
+                    $module, $moduleName, $recordId, $calculated['items'], $body, $this->inventoryService, $ctx
+                );
+            }
+
+            $fields = $this->inventoryService->getInventoryFields($module->id);
+            $envelope = $this->viewModelBuilder->buildContextEnvelope(
+                $modes, $currencies, $currencyCode, $exchangeRate, $features
+            );
+            $viewParams = $this->viewModelBuilder->buildViewParams(
+                $module, $recordId, $fields, $calculated, $envelope,
+                ['saved_success' => true, 'is_fullscreen' => !empty($body['is_fullscreen'])]
+            );
+            $triggerPayload = [
+                'recordUpdated' => ['id' => $recordId, 'module' => $moduleName, 'summary' => $calculated['summary']],
+            ];
+
+            return $this->htmlResponse($this->twig->render(self::TEMPLATE_ITEMS_TABLE, $viewParams))
+                ->withHeader('HX-Trigger', (string) json_encode($triggerPayload, JSON_UNESCAPED_UNICODE));
+        } catch (Exception $e) {
+            error_log('[InventoryItemsHtmxController] Save failed: ' . $e->getMessage());
+            return $this->alertResponse('Failed to save inventory items.', 400);
+        }
+    }
+
+    private function authorizeAccess(
+        ServerRequestInterface $request,
+        string $moduleName,
+        int $recordId,
+        string $action,
+        ?PermissionContext &$resolvedContext = null
+    ): ?ResponseInterface {
+        $attr = $request->getAttribute(PermissionContext::class);
+        $resolvedContext = $attr instanceof PermissionContext
+            ? $attr : $this->contextFactory?->createFromRequest($request);
+        if ($resolvedContext === null || !$resolvedContext->isAuthenticated()) {
+            return $this->alertResponse('Authentication required.', 401);
+        }
+        $guard = $this->resolveEffectiveGuard();
+        $allowed = $guard !== null && ($action === 'view'
+            ? $guard->canView($resolvedContext, 'module', $moduleName)
+            : $guard->canAction($resolvedContext, $action, $moduleName));
+        if (!$allowed || ($recordId > 0 && $this->crudService === null)) {
+            return $this->alertResponse(self::MSG_ACCESS_DENIED, 403);
+        }
+
+        return $recordId > 0
+            ? $this->authorizeCrudRecordAccess($guard, $resolvedContext, $moduleName, $recordId, $action)
+            : null;
+    }
+
+    private function resolveEffectiveGuard(): ?PermissionGuard
+    {
+        if ($this->permissionGuard !== null) {
+            return $this->permissionGuard;
+        }
+
+        return $this->crudService instanceof \App\Core\Engine\Application\Service\UniversalCrudService
+            ? $this->crudService->getPermissionGuard()
+            : null;
+    }
+
+    private function authorizeCrudRecordAccess(
+        PermissionGuard $guard, PermissionContext $ctx, string $moduleName, int $recordId, string $action
+    ): ?ResponseInterface {
+        try {
+            $record = $this->crudService?->read($moduleName, $recordId, $ctx) ?? [];
+            if (isset($record['special_access']) && (int) $record['special_access'] !== 1) {
+                return $this->alertResponse('Record not found.', 404);
+            }
+            $op = $action === 'view' ? 'read' : 'edit';
+
+            return !$guard->canRecord($ctx, $record + ['module_name' => $moduleName], $op)
+                ? $this->alertResponse(self::MSG_ACCESS_DENIED, 403) : null;
+        } catch (PermissionDeniedException | RecordNotFoundException $e) {
+            $isNotFound = $e instanceof RecordNotFoundException;
+            $msg = $isNotFound ? 'Record not found.' : 'Access denied to record.';
+            return $this->alertResponse($msg, $isNotFound ? 404 : 403);
+        }
+    }
+
+    private function alertResponse(string $message, int $status): ResponseInterface
+    {
+        return $this->htmlResponse("<div class='alert alert-danger mb-3'>{$message}</div>", $status);
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     * @param array<string, mixed> $modes
+     * @return array{0: array<int, array<string, mixed>>, 1: string, 2: float, 3: array<string, float>}
+     */
+    private function resolveCurrencyState(array $body, array $modes): array
+    {
+        $enableCurrencies = (bool) $modes['enable_currencies'];
+        $currencies = $this->currencyResolver->getActiveCurrencies();
+        $baseCurrency = $this->currencyResolver->resolveBaseCurrencyCode($currencies);
+        $currencyCode = $enableCurrencies ? strtoupper((string) ($body['currency'] ?? $baseCurrency)) : $baseCurrency;
+        $exchangeRate = $enableCurrencies
+            ? $this->calculationService->resolveExchangeRate($body, $currencyCode, $currencies)
+            : 1.0;
+
+        return [$currencies, $currencyCode, $exchangeRate, $this->currencyResolver->buildCurrencyRatesMap($currencies)];
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     * @return array<int, array<string, mixed>>
+     */
+    private function prepareItemsForCalculation(array $body): array
+    {
+        $rawItems = (isset($body['items']) && is_array($body['items'])) ? array_values($body['items']) : [];
+        $catalogItems = $this->catalogProvider->getCatalogItems();
+        $rawItems = $this->rowHydrator->hydrateItemsFromRequest($rawItems, $catalogItems);
+        $rawItems = $this->calculationService->processRowMutations($body, $rawItems);
+
+        return $rawItems === []
+            ? [$this->calculationService->createDefaultItemRow(10, 'product')]
+            : $this->rowHydrator->ensureGroupNames($rawItems);
+    }
+
+    private function htmlResponse(string $html, int $status = 200): ResponseInterface
+    {
+        $response = $this->psr17Factory->createResponse($status)->withHeader('Content-Type', self::HTML_CONTENT_TYPE);
+        $response->getBody()->write($html);
+
+        return $response;
+    }
+}

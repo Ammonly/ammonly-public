@@ -1,0 +1,312 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file Webmail Workspace Layouts (Widescreen, Bottom Split, List Only),
+ *       Visual Skins (Modern, Elastic, Classic, Breeze), Row Densities & WCAG AAA.
+ */
+
+/* ==========================================================================
+   1. Back-to-List Button Visibility (Mobile + Desktop List-Only Mode)
+   ========================================================================== */
+
+.webmail-back-to-list-btn {
+    display: inline-flex;
+}
+
+.webmail-appearance-menu {
+    min-width: 235px;
+}
+
+.webmail-skin-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.25rem;
+}
+
+@media (min-width: 768px) {
+    .webmail-workspace:not([data-layout="list"]) .webmail-back-to-list-btn {
+        display: none;
+    }
+}
+
+/* ==========================================================================
+   2. Workspace Layouts: Widescreen (3-Col), Bottom Preview & List-Only
+   ========================================================================== */
+
+@media (min-width: 768px) {
+    /* Layout B: Bottom Preview (Folders Left | Message List Top + Preview Bottom) */
+    .webmail-workspace[data-layout="bottom"] {
+        display: grid;
+        grid-template-columns: auto auto minmax(0, 1fr);
+        grid-template-rows: var(--webmail-list-height, 44%) 6px minmax(200px, 1fr);
+    }
+
+    .webmail-workspace[data-layout="bottom"] .webmail-folders-pane {
+        grid-column: 1;
+        grid-row: 1 / 4;
+        height: 100%;
+    }
+
+    .webmail-workspace[data-layout="bottom"] #resizer-folders-list {
+        grid-column: 2;
+        grid-row: 1 / 4;
+        height: 100%;
+    }
+
+    .webmail-workspace[data-layout="bottom"] .webmail-list-pane {
+        grid-column: 3;
+        grid-row: 1;
+        width: 100%;
+        min-width: 0;
+        max-width: none;
+        overflow: hidden;
+        border-bottom: 1px solid var(--tblr-border-color, rgba(0, 0, 0, 0.12));
+    }
+
+    .webmail-workspace[data-layout="bottom"] #resizer-list-preview {
+        grid-column: 3;
+        grid-row: 2;
+        width: 100%;
+        height: 6px;
+        cursor: row-resize;
+    }
+
+    .webmail-workspace[data-layout="bottom"] #resizer-list-preview::before {
+        top: -4px;
+        bottom: -4px;
+        left: 0;
+        right: 0;
+        cursor: row-resize;
+    }
+
+    .webmail-workspace[data-layout="bottom"].is-resizing-vertical {
+        cursor: row-resize;
+        user-select: none;
+    }
+
+    .webmail-workspace[data-layout="bottom"] .webmail-preview-pane {
+        grid-column: 3;
+        grid-row: 3;
+        width: 100%;
+        min-width: 0;
+    }
+
+    /* Layout C: List-Only (Folders Left | Full-Width List <-> Drill-Down Reader) */
+    .webmail-workspace[data-layout="list"] .webmail-list-pane {
+        flex: 1 1 auto;
+        width: auto;
+        min-width: 0;
+        max-width: none;
+    }
+
+    .webmail-workspace[data-layout="list"] #resizer-list-preview {
+        display: none;
+    }
+
+    .webmail-workspace[data-layout="list"]:not(.is-viewing-message) .webmail-preview-pane {
+        display: none;
+    }
+
+    .webmail-workspace[data-layout="list"].is-viewing-message .webmail-list-pane {
+        display: none;
+    }
+
+    .webmail-workspace[data-layout="list"].is-viewing-message .webmail-preview-pane {
+        display: flex;
+        flex: 1 1 auto;
+    }
+}
+
+/* ==========================================================================
+   3. Row Density Modes (Compact / Comfortable / Spacious)
+   ========================================================================== */
+
+.webmail-root-container[data-webmail-density="compact"] .webmail-message-row {
+    padding-top: 0.28rem;
+    padding-bottom: 0.28rem;
+    font-size: 0.8125rem;
+}
+
+.webmail-root-container[data-webmail-density="compact"] .webmail-message-snippet {
+    display: none;
+}
+
+.webmail-root-container[data-webmail-density="spacious"] .webmail-message-row {
+    padding-top: 0.7rem;
+    padding-bottom: 0.7rem;
+}
+
+.webmail-root-container[data-webmail-density="spacious"] .webmail-message-subject {
+    font-size: 0.925rem;
+}
+
+/* ==========================================================================
+   4. Visual Client Skins (Modern / Elastic / Classic / Breeze)
+   ========================================================================== */
+
+/* Skin: Elastic (Roundcube Elastic-inspired crisp slate sidebar & blue pills) */
+.webmail-root-container[data-webmail-skin="elastic"] .webmail-folders-pane {
+    background-color: #f1f5f9;
+}
+
+.webmail-root-container[data-webmail-skin="elastic"] .webmail-folder-row.active {
+    background-color: #dbeafe;
+    border-left-color: #2563eb;
+    border-radius: 8px;
+}
+
+.webmail-root-container[data-webmail-skin="elastic"] .webmail-message-row.active {
+    background-color: #eff6ff;
+    border-left-color: #2563eb;
+}
+
+[data-bs-theme="dark"] .webmail-root-container[data-webmail-skin="elastic"] .webmail-folders-pane {
+    background-color: #0f172a;
+}
+
+[data-bs-theme="dark"] .webmail-root-container[data-webmail-skin="elastic"] .webmail-folder-row.active,
+[data-bs-theme="dark"] .webmail-root-container[data-webmail-skin="elastic"] .webmail-message-row.active {
+    background-color: rgba(37, 99, 235, 0.24);
+    border-left-color: #60a5fa;
+}
+
+/* Skin: Classic (Dense Enterprise tabular grid & crisp dividers) */
+.webmail-root-container[data-webmail-skin="classic"] .webmail-folders-pane,
+.webmail-root-container[data-webmail-skin="classic"] .webmail-preview-toolbar,
+.webmail-root-container[data-webmail-skin="classic"] .webmail-list-toolbar {
+    background-color: var(--tblr-bg-surface-secondary, #f8fafc);
+}
+
+.webmail-root-container[data-webmail-skin="classic"] .webmail-message-row {
+    border-bottom: 1px solid var(--tblr-border-color, rgba(15, 23, 42, 0.12));
+    border-radius: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.webmail-root-container[data-webmail-skin="classic"] .webmail-folder-row {
+    border-radius: 2px;
+}
+
+[data-bs-theme="dark"] .webmail-root-container[data-webmail-skin="classic"] .webmail-folders-pane,
+[data-bs-theme="dark"] .webmail-root-container[data-webmail-skin="classic"] .webmail-preview-toolbar {
+    background-color: #111827;
+}
+
+/* Skin: Breeze (Soft warm paper & calm teal accent) */
+.webmail-root-container[data-webmail-skin="breeze"] .webmail-folders-pane {
+    background-color: #f7f6f2;
+}
+
+.webmail-root-container[data-webmail-skin="breeze"] .webmail-preview-pane {
+    background-color: #fcfcfa;
+}
+
+.webmail-root-container[data-webmail-skin="breeze"] .webmail-folder-row.active,
+.webmail-root-container[data-webmail-skin="breeze"] .webmail-message-row.active {
+    background-color: rgba(15, 118, 110, 0.11);
+    border-left-color: #0f766e;
+}
+
+.webmail-root-container[data-webmail-skin="breeze"] .webmail-folder-row.active .webmail-folder-link {
+    color: #0f766e;
+}
+
+[data-bs-theme="dark"] .webmail-root-container[data-webmail-skin="breeze"] .webmail-folders-pane {
+    background-color: #1c1917;
+}
+
+[data-bs-theme="dark"] .webmail-root-container[data-webmail-skin="breeze"] .webmail-preview-pane {
+    background-color: #18181b;
+}
+
+/* ==========================================================================
+   5. Thread Indent, Preview Modal Frames & Header Inspector
+   ========================================================================== */
+
+.webmail-thread-child,
+.webmail-thread-child-row {
+    padding-left: 1.5rem;
+    background-color: var(--tblr-bg-surface-secondary, rgba(0, 0, 0, 0.015));
+}
+
+.webmail-thread-toggle[aria-expanded="true"] i,
+.webmail-thread-toggle-btn[aria-expanded="true"] i {
+    transform: rotate(90deg);
+}
+
+.webmail-thread-toggle i,
+.webmail-thread-toggle-btn i {
+    display: inline-block;
+    transition: transform 0.15s ease;
+}
+
+.webmail-pdf-preview-frame {
+    min-height: 70vh;
+    background-color: #ffffff;
+}
+
+.webmail-eml-preview-frame {
+    min-height: 60vh;
+    background-color: #ffffff;
+}
+
+.webmail-image-preview-stage {
+    max-height: 72vh;
+}
+
+.webmail-text-preview-box {
+    max-height: 68vh;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+}
+
+.webmail-headers-inspector {
+    max-height: 14rem;
+}
+
+.webmail-plain-text-reader {
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+}
+
+/* ==========================================================================
+   6. WCAG 2.2 Level AAA High-Readability Overrides (Zero Drop-Shadow/Blur)
+   ========================================================================== */
+
+:root[data-theme="wcag"] .webmail-root-container,
+body.theme-wcag .webmail-root-container {
+    border: 2px solid var(--wcag-border, #000000);
+}
+
+:root[data-theme="wcag"] .webmail-folders-pane,
+body.theme-wcag .webmail-folders-pane,
+:root[data-theme="wcag"] .webmail-list-pane,
+body.theme-wcag .webmail-list-pane,
+:root[data-theme="wcag"] .webmail-preview-toolbar,
+body.theme-wcag .webmail-preview-toolbar {
+    border-color: var(--wcag-border, #000000);
+    border-width: 2px;
+    box-shadow: none;
+    backdrop-filter: none;
+}
+
+:root[data-theme="wcag"] .webmail-message-row,
+body.theme-wcag .webmail-message-row {
+    border-bottom: 2px solid var(--wcag-border, #000000);
+}
+
+:root[data-theme="wcag"] .webmail-message-row.active,
+body.theme-wcag .webmail-message-row.active,
+:root[data-theme="wcag"] .webmail-folder-row.active,
+body.theme-wcag .webmail-folder-row.active {
+    outline: 2px solid var(--wcag-primary, #003e8a);
+    outline-offset: -2px;
+    border-left: 4px solid var(--wcag-primary, #003e8a);
+}
+
+:root[data-theme="wcag"] .webmail-root-container :focus-visible,
+body.theme-wcag .webmail-root-container :focus-visible {
+    outline: 3px solid var(--wcag-border-focus, #0044cc);
+    outline-offset: 2px;
+    box-shadow: none;
+}

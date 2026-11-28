@@ -1,0 +1,171 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/privacy/_privacy_telemetry.twig
+  @description Read-only security telemetry, customer auth audit logs, and configured retention overview.
+  @var array<string, mixed> privacy Role-scoped privacy & telemetry snapshot.
+#}
+{% set pd = privacy.protected_data|default({}) %}
+{% set ret = privacy.retention|default({}) %}
+{% set is_cust = privacy.actor_type|default('guest') == 'customer' %}
+
+<section class="shop-surface-card rounded-4 p-4 border-warning-subtle">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <h3 class="h5 fw-bold shop-text-heading m-0">
+            <i class="bi bi-lock-fill text-warning me-2" aria-hidden="true"></i>
+            <span>
+                {{ 'privacy_protected_title'|trans('shop')|default('Protected Security Telemetry (Read-Only)') }}
+            </span>
+        </h3>
+        <span class="badge bg-warning-subtle text-warning-emphasis rounded-pill px-3 py-1">
+            {{ 'privacy_readonly_badge'|trans('shop')|default('Cannot be deleted by user') }}
+        </span>
+    </div>
+    <p class="small shop-text-muted mb-3">
+        {{ 'privacy_protected_desc'|trans('shop')|default(
+            'Processed under GDPR Art. 6(1)(f) & Art. 6(1)(c) for fraud prevention and security audits.'
+        ) }}
+    </p>
+    <div class="row g-3 small">
+        <div class="col-md-4">
+            <div class="p-3 rounded-3 border shop-border-subtle h-100">
+                <div class="extra-small shop-text-muted mb-1">
+                    {{ 'privacy_ip_label'|trans('shop')|default('Client IP Address') }}
+                </div>
+                <div class="fw-semibold shop-text-heading font-monospace">
+                    {{ pd.ip_address|default('0.0.0.0')|e('html') }}
+                </div>
+                <div class="extra-small shop-text-muted mt-1">
+                    {{ 'privacy_ret_sec_prefix'|trans('shop')|default('Security logs retention:') }}
+                    {{ ret.security_log_retention_days|default(365) }}
+                    {{ 'privacy_days_unit'|trans('shop')|default('days') }}
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="p-3 rounded-3 border shop-border-subtle h-100">
+                <div class="extra-small shop-text-muted mb-1">
+                    {{ 'privacy_session_id_label'|trans('shop')|default('Session Identifier (Masked)') }}
+                </div>
+                <div class="fw-semibold shop-text-heading font-monospace">
+                    {{ pd.session_id_masked|default('-')|e('html') }}
+                </div>
+                <div class="extra-small shop-text-muted mt-1">
+                    {{ 'privacy_ret_ttl_prefix'|trans('shop')|default('Session window:') }}
+                    {% if is_cust %}
+                        {{ ret.session_lifetime_hours|default(2) }}
+                        {{ 'privacy_hours_unit'|trans('shop')|default('h') }}
+                    {% else %}
+                        {{ ret.guest_session_retention_days|default(7) }}
+                        {{ 'privacy_days_unit'|trans('shop')|default('days') }}
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="p-3 rounded-3 border shop-border-subtle h-100">
+                <div class="extra-small shop-text-muted mb-1">
+                    {{ 'privacy_session_activity_label'|trans('shop')|default('Session Timestamps') }}
+                </div>
+                <div class="extra-small shop-text-body">
+                    {{ 'privacy_created_at_lbl'|trans('shop')|default('Created:') }}
+                    {{ pd.session_created_at|default('-')|e('html') }}
+                </div>
+                <div class="extra-small shop-text-body mt-1">
+                    {{ 'privacy_last_activity_lbl'|trans('shop')|default('Last active:') }}
+                    {{ pd.session_last_activity|default('-')|e('html') }}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if is_cust %}
+        {% set cust = pd.customer_summary|default({}) %}
+        <div class="mt-3 p-3 rounded-3 border shop-border-subtle small">
+            <div class="fw-semibold shop-text-heading mb-1">
+                {{ 'privacy_customer_account_meta'|trans('shop')|default('Authenticated Account & Orders') }}
+            </div>
+            <div class="shop-text-muted">
+                {{ cust.email|default('')|e('html') }} ({{ cust.account_type|default('b2c')|upper|e('html') }})
+                &mdash; {{ 'privacy_statutory_orders_note'|trans('shop')|default(
+                    'Orders and tax documents are retained for statutory period:'
+                ) }} {{ ret.order_retention_years|default(6) }}
+                {{ 'privacy_years_unit'|trans('shop')|default('years') }}.
+            </div>
+        </div>
+        {% if pd.recent_auth_logs is defined and pd.recent_auth_logs is not empty %}
+        <div class="mt-3">
+            <div class="small fw-semibold shop-text-heading mb-2">
+                {{ 'privacy_auth_logs_heading'|trans('shop')|default('Recent Authentication History') }}
+                ({{ ret.auth_log_retention_days|default(365) }}
+                {{ 'privacy_days_unit'|trans('shop')|default('days') }})
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0 extra-small">
+                    <thead>
+                        <tr>
+                            <th>{{ 'privacy_col_time'|trans('shop')|default('Timestamp') }}</th>
+                            <th>{{ 'privacy_col_status'|trans('shop')|default('Event Status') }}</th>
+                            <th>{{ 'privacy_col_ip'|trans('shop')|default('IP Address') }}</th>
+                            <th>{{ 'privacy_col_details'|trans('shop')|default('Details') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    {% for log in pd.recent_auth_logs %}
+                        <tr>
+                            <td class="text-nowrap">{{ log.created_at|default('-')|e('html') }}</td>
+                            <td>
+                                <span class="badge bg-secondary-subtle">
+                                    {{ log.status|default('-')|e('html') }}
+                                </span>
+                            </td>
+                            <td class="font-monospace">{{ log.ip_address|default('-')|e('html') }}</td>
+                            <td>{{ log.failure_reason|default('-')|e('html') }}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+        {% if pd.product_inquiries is defined and pd.product_inquiries is not empty %}
+        <div class="mt-3">
+            <div class="small fw-semibold shop-text-heading mb-2">
+                {{ 'privacy_inquiries_heading'|trans('shop')|default('Recorded Product Inquiries') }}
+                ({{ ret.chat_retention_days|default(90) }}
+                {{ 'privacy_days_unit'|trans('shop')|default('days') }})
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0 extra-small">
+                    <thead>
+                        <tr>
+                            <th>{{ 'privacy_col_inquiry_ref'|trans('shop')|default('Reference') }}</th>
+                            <th>{{ 'privacy_col_subject'|trans('shop')|default('Subject') }}</th>
+                            <th>{{ 'privacy_col_status'|trans('shop')|default('Event Status') }}</th>
+                            <th>{{ 'privacy_col_time'|trans('shop')|default('Timestamp') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    {% for inq in pd.product_inquiries %}
+                        <tr>
+                            <td class="font-monospace text-nowrap">
+                                <a href="/shop/account/inquiries/{{ inq.id|default(0)|e('html_attr') }}"
+                                   class="text-decoration-none">
+                                    {{ inq.inquiry_number|default('#' ~ inq.id)|e('html') }}
+                                </a>
+                            </td>
+                            <td>{{ inq.subject|default('-')|e('html') }}</td>
+                            <td>
+                                <span class="badge bg-secondary-subtle">
+                                    {{ inq.status|default('open')|e('html') }}
+                                </span>
+                            </td>
+                            <td class="text-nowrap">{{ inq.last_message_at|default('-')|e('html') }}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+    {% endif %}
+</section>

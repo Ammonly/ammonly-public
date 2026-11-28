@@ -1,0 +1,355 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file engine-forms-base.css
+ * @description Single-line record field rows, entity links, star rating, and Bootstrap-docked filter nav-tabs.
+ * @module EngineStyles/Forms
+ */
+
+/* Engine Single-Line Field Rows (Icon + Label: Value) - No Separator Lines */
+.engine-field-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.375rem 0.75rem;
+    border: none;
+    background: transparent;
+}
+
+.engine-field-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    color: var(--tblr-secondary, #64748b);
+    font-size: 0.875rem;
+    font-weight: 500;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.engine-field-value {
+    color: var(--tblr-body-color, #0f172a);
+    font-size: 0.875rem;
+    font-weight: 400;
+    overflow-wrap: break-word;
+}
+
+@media (max-width: 575.98px) {
+    .engine-field-row {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.2rem;
+        padding: 0.35rem 0.5rem;
+    }
+
+    .engine-field-label {
+        white-space: normal;
+        font-size: 0.8125rem;
+    }
+}
+
+[data-bs-theme="dark"] .engine-field-label {
+    color: #cbd5e1;
+}
+
+[data-bs-theme="dark"] .engine-field-value {
+    color: #f8fafc;
+}
+
+/* Relational Entity Link (Grid & Detail View) */
+.engine-relation-link {
+    color: var(--tblr-primary, #066fd1);
+    text-decoration: none;
+    font-weight: 500;
+    transition: color 0.15s ease-in-out, text-decoration 0.15s ease-in-out;
+}
+
+.engine-relation-link:hover,
+.engine-relation-link:focus {
+    color: var(--tblr-primary-text, #0054a6);
+    text-decoration: underline;
+}
+
+/* Star Rating UiType (BEM: .star-rating) */
+.star-rating {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    position: relative;
+    user-select: none;
+}
+
+.star-rating__stars-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.15rem;
+}
+
+.star-rating__star {
+    cursor: pointer;
+    background: transparent;
+    border: none;
+    padding: 0.1rem;
+    line-height: 1;
+    border-radius: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1),
+                color 0.15s ease,
+                filter 0.2s ease;
+    will-change: transform;
+}
+
+.star-rating__star:hover:not(:disabled) {
+    transform: scale(1.24);
+    filter: drop-shadow(0 2px 6px rgba(245, 158, 11, 0.45));
+}
+
+.star-rating__star:active:not(:disabled) {
+    transform: scale(0.92);
+}
+
+.star-rating__star:focus-visible {
+    outline: 2px solid var(--tblr-primary, #206bc4);
+    outline-offset: 2px;
+}
+
+.star-rating__star i {
+    transition: transform 0.15s ease, color 0.15s ease;
+}
+
+.star-rating__star i.bi-star-fill {
+    color: #f59e0b;
+}
+
+.star-rating__star i.bi-star {
+    color: #cbd5e1;
+}
+
+[data-bs-theme="dark"] .star-rating__star i.bi-star-fill {
+    color: #fbbf24;
+}
+
+[data-bs-theme="dark"] .star-rating__star i.bi-star {
+    color: #475569;
+}
+
+/* Star Rating Pop/Burst Animation on Click */
+@keyframes starPop {
+    0% {
+        transform: scale(1);
+    }
+    45% {
+        transform: scale(1.38);
+        filter: drop-shadow(0 0 8px rgba(245, 158, 11, 0.6));
+    }
+    100% {
+        transform: scale(1);
+        filter: drop-shadow(0 1px 3px rgba(245, 158, 11, 0.3));
+    }
+}
+
+.star-rating__star--pop {
+    animation: starPop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+/* Clear Button Animation */
+.star-rating__clear {
+    transition: transform 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+    line-height: 1;
+}
+
+.star-rating__clear:hover:not(:disabled) {
+    transform: scale(1.15) rotate(90deg);
+    color: var(--tblr-danger, #d63939);
+}
+
+/* Score Badge and Feedback Text */
+.star-rating__score-badge {
+    transition: transform 0.2s ease, opacity 0.2s ease;
+    letter-spacing: 0.04em;
+}
+
+.star-rating__text {
+    transition: opacity 0.15s ease;
+    font-size: 0.8125rem;
+}
+
+/* Readonly / Detail Mode */
+.star-rating--readonly .star-rating__star {
+    cursor: default;
+    pointer-events: none;
+}
+
+/* DataGrid Star Rating Cell */
+.star-rating-grid {
+    line-height: 1;
+}
+
+.star-rating-grid .star-rating__grid-star {
+    line-height: 1;
+}
+
+/* Accessibility Reduced Motion */
+@media (prefers-reduced-motion: reduce) {
+    .star-rating__star,
+    .star-rating__star--pop,
+    .star-rating__clear {
+        animation: none;
+        transition: none;
+        transform: none;
+    }
+}
+
+/* Engine Filter Nav-Tabs (Bootstrap Tabs docked flush onto the card below) */
+.engine-tabs-toolbar {
+    display: flex;
+    margin-bottom: -1px;
+    padding: 0;
+    z-index: 25;
+    position: relative;
+}
+
+.engine-tabs-toolbar-left {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.engine-filter-nav-tabs {
+    border-bottom: none;
+    gap: 3px;
+    padding-left: 0;
+    position: relative;
+    bottom: 0;
+    z-index: 5;
+    display: flex;
+    align-items: flex-end;
+}
+
+.engine-filter-nav-tabs .nav-item {
+    display: inline-flex;
+    align-items: center;
+}
+
+.engine-filter-nav-tabs .nav-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    height: 34px;
+    padding: 0 0.75rem;
+    box-sizing: border-box;
+    border: 1px solid transparent;
+    border-radius: var(--tblr-border-radius, 6px) var(--tblr-border-radius, 6px) 0 0;
+    color: var(--tblr-secondary-color, #64748b);
+    background: transparent;
+    text-decoration: none;
+    cursor: pointer;
+    user-select: none;
+    transition: color 0.15s ease-in-out, border-color 0.15s ease-in-out, background-color 0.15s ease-in-out;
+}
+
+.engine-filter-nav-tabs .nav-link:hover {
+    color: var(--tblr-body-color, #1e293b);
+    background-color: var(--tblr-bg-surface-tertiary, rgba(15, 23, 42, 0.03));
+    border-color: var(--tblr-border-color, #e2e8f0) var(--tblr-border-color, #e2e8f0) transparent;
+}
+
+.engine-filter-nav-tabs .nav-link.active {
+    color: var(--tblr-primary, #206bc4);
+    font-weight: 600;
+    background-color: var(--tblr-card-bg, #ffffff);
+    border-color: var(--tblr-border-color, #e2e8f0)
+                 var(--tblr-border-color, #e2e8f0) var(--tblr-card-bg, #ffffff);
+    border-bottom: 1px solid var(--tblr-card-bg, #ffffff);
+    box-shadow: inset 0 2px 0 0 var(--tblr-primary, #206bc4);
+    position: relative;
+    z-index: 26;
+}
+
+[data-bs-theme="dark"] .engine-filter-nav-tabs .nav-link.active {
+    color: #70a6ff;
+    background-color: var(--tblr-card-bg, #111a2e);
+    border-color: var(--tblr-border-color, rgba(255, 255, 255, 0.12))
+                 var(--tblr-border-color, rgba(255, 255, 255, 0.12)) var(--tblr-card-bg, #111a2e);
+    border-bottom: 1px solid var(--tblr-card-bg, #111a2e);
+}
+
+[data-bs-theme="dark"] .engine-filter-nav-tabs .nav-link:hover {
+    color: #f8fafc;
+    background-color: #1e293b;
+    border-color: rgba(255, 255, 255, 0.12) rgba(255, 255, 255, 0.12) transparent;
+}
+
+.engine-grid-layout-row,
+.engine-calendar-main-col {
+    margin-top: 0;
+    padding-top: 0;
+}
+
+.engine-filter-tab-icon {
+    font-size: 1.05rem;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+}
+
+.engine-filter-tab-label {
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.84rem;
+    font-weight: 500;
+    white-space: nowrap;
+    line-height: 1;
+    pointer-events: none;
+}
+
+/* Icon-Only Mode for Filter Tabs (Inactive tabs collapse to icons; active filter tab keeps label + 3 dots) */
+.engine-filter-nav-tabs.is-icon-only-mode .nav-link:not(.active) .engine-filter-tab-label,
+.engine-tabs-toolbar--icons-only .nav-link:not(.active) .engine-filter-tab-label {
+    display: none;
+}
+
+.engine-filter-nav-tabs.is-icon-only-mode .nav-link:not(.active),
+.engine-tabs-toolbar--icons-only .engine-filter-nav-tabs .nav-link:not(.active) {
+    width: 34px;
+    padding: 0;
+    gap: 0;
+    justify-content: center;
+}
+
+@media (pointer: coarse) {
+    .engine-filter-nav-tabs .nav-link {
+        min-height: 44px;
+        height: 44px;
+    }
+
+    .engine-filter-nav-tabs.is-icon-only-mode .nav-link:not(.active),
+    .engine-tabs-toolbar--icons-only .engine-filter-nav-tabs .nav-link:not(.active) {
+        width: 44px;
+    }
+}
+
+/* Interactive Password Row */
+[id^="password-row-"] {
+    cursor: pointer;
+}
+
+/* QR Code Preview Thumbnail */
+.engine-qrcode-preview {
+    width: 64px;
+    height: 64px;
+}
+
+/* Flex & Zero-Margin Form Check / Switch Containment */
+.form-check.d-flex .form-check-input,
+.form-check.d-inline-flex .form-check-input,
+.form-check .form-check-input.m-0,
+.form-check .form-check-input.ms-0 {
+    float: none;
+    margin-inline-start: 0;
+}
+

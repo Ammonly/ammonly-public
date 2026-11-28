@@ -1,0 +1,92 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/plugins/hero/wcag_clean.twig
+  @description Architectural WCAG 2.2 AAA Hero (`wcag_clean`) with >= 7:1 contrast, 2px borders, zero shadows/blur.
+  @var array<string, mixed> slide Normalized slide payload.
+  @var int slide_index Zero-based slide index.
+  @var bool is_in_slider True when wrapped inside slider.twig.
+  @var string hero_id Unique DOM ID.
+#}
+{% import 'shop/macros/ui.twig' as ui %}
+{% set is_first = slide_index|default(0) == 0 %}
+{% set heading_tag = is_first ? 'h1' : 'h2' %}
+{% set tag_name = is_in_slider|default(false) ? 'div' : 'section' %}
+{% set eyebrow = slide.badge_lead|default('') != ''
+    ? slide.badge_lead
+    : 'Accessible B2B & B2C Storefront' %}
+
+<{{ tag_name }} class="ammonly-hero shop-hero-wcag"
+    {%- if not is_in_slider|default(false) %}
+    id="{{ hero_id|default('ammonlyHero')|e('html_attr') }}"
+    data-hero-variant="wcag_clean"
+    {%- endif %}>
+    <div class="container-xl">
+        <div class="shop-wcag-hero-frame">
+            <div class="shop-wcag-hero-grid">
+                <div class="shop-wcag-hero-copy">
+                    <p class="shop-wcag-hero-eyebrow">{{ eyebrow }}</p>
+                    <{{ heading_tag }} class="hero-title shop-wcag-hero-title">
+                        {{- slide.title_lead -}}
+                        {%- if slide.title_accent|default('') != '' %} {{ slide.title_accent }}{% endif -%}
+                    </{{ heading_tag }}>
+                    {% if slide.subtitle|default('') != '' %}
+                        <p class="shop-wcag-hero-lead">{{ slide.subtitle }}</p>
+                    {% endif %}
+                    <div class="shop-wcag-hero-actions">
+                        {% if slide.primary_label|default('') != '' %}
+                            {{ ui.button(slide.primary_label, {
+                                'variant': 'primary',
+                                'size': 'lg',
+                                'href': slide.primary_url|default('#categories')
+                            }) }}
+                        {% endif %}
+                        {% if slide.secondary_label|default('') != '' %}
+                            {{ ui.button(slide.secondary_label, {
+                                'variant': 'secondary',
+                                'size': 'lg',
+                                'href': slide.secondary_url|default('/shop/services')
+                            }) }}
+                        {% endif %}
+                    </div>
+                </div>
+
+                {% if slide.prod_img|default('') != '' or slide.prod_name|default('') != '' %}
+                    {% set safe_prod_url = slide.prod_url|default('/shop/products')
+                        |safe_storefront_url('/shop/products') %}
+                    <div class="shop-wcag-hero-media">
+                        <a href="{{ safe_prod_url|e('html_attr') }}"
+                           class="shop-wcag-hero-card">
+                            {% if slide.prod_img|default('') != '' %}
+                                <img src="{{ slide.prod_img|e('html_attr') }}"
+                                     alt="{{ slide.prod_name|default(slide.title_lead)|e('html_attr') }}"
+                                     width="480"
+                                     height="320"
+                                     loading="{{ is_first ? 'eager' : 'lazy' }}"
+                                     {%- if is_first %} fetchpriority="high"{% endif %}
+                                     decoding="async"
+                                     class="shop-wcag-hero-img">
+                            {% endif %}
+                            {% if slide.prod_sku|default('') != '' or slide.stock_label|default('') != '' %}
+                                <div class="shop-wcag-hero-meta">
+                                    {{- [slide.prod_sku|default(''), slide.stock_label|default('')]
+                                        |filter(v => v != '')|join(' — ') -}}
+                                </div>
+                            {% endif %}
+                            {% if slide.prod_name|default('') != '' %}
+                                <h2 class="shop-wcag-hero-card-title">{{ slide.prod_name }}</h2>
+                            {% endif %}
+                            {% if slide.gross_str|default('') != '' %}
+                                <div class="shop-wcag-hero-price tabular-nums">
+                                    <span>{{ slide.gross_str }}</span>
+                                    {% if slide.net_str|default('') != '' %}
+                                        <span class="shop-wcag-hero-net">({{ slide.net_str }})</span>
+                                    {% endif %}
+                                </div>
+                            {% endif %}
+                        </a>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</{{ tag_name }}>

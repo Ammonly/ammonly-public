@@ -1,0 +1,193 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/services.twig
+  @description Storefront services & SLA support packages catalog page using Clean Commerce Design System v2.
+#}
+{% extends "shop/layout.twig" %}
+{% import 'shop/macros/ui.twig' as ui %}
+{% import 'shop/partials/_catalog_plural.twig' as plural %}
+
+{% block title %}{{ 'services_page_title'|trans('shop')|default('Services & Support Packages') }}{% endblock %}
+
+{% block meta_description %}{{
+    'services_hero_desc'|trans('shop')|default(
+        'Order certified setup packages, security audits, and continuous SLA support together with hardware '
+            ~ 'or as independent deployment services.'
+    )
+}}{% endblock %}
+
+{% block content %}
+{% set shop_base = base_path|default('/shop') %}
+{% set schema_ctx = storefront_config.seo_schema_context_url|default('') %}
+{% if schema_ctx != '' %}
+<script type="application/ld+json">
+{
+  "@context": "{{ schema_ctx|e('js') }}",
+  "@graph": [
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "{{ 'breadcrumb_store'|trans('shop')|default('Store')|e('js') }}",
+          "item": "{{ shop_base|e('js') }}"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "{{ 'breadcrumb_services'|trans('shop')|default('Services & Support')|e('js') }}",
+          "item": "{{ (shop_base ~ '/services')|e('js') }}"
+        }
+      ]
+    },
+    {
+      "@type": "ItemList",
+      "name": "{{ page_title|default('Services & Support')|e('js') }}",
+      "numberOfItems": {{ services|length }},
+      "itemListElement": [
+        {% for srv in services %}
+        {
+          "@type": "ListItem",
+          "position": {{ loop.index }},
+          "item": {
+            "@type": "Service",
+            "name": "{{ srv.serviceName|e('js') }}",
+            "description": "{{ srv.shortDescription|default(srv.serviceName)|striptags|e('js') }}",
+            "provider": {
+              "@type": "Organization",
+              "name": "{{ storefront_config.company_name|default(app_name|default('Store'))|e('js') }}",
+              "url": "{{ shop_base|e('js') }}"
+            },
+            "offers": {
+              "@type": "Offer",
+              "url": "{{ (shop_base ~ '/service/' ~ srv.slug)|e('js') }}",
+              "priceCurrency": "{{ srv.currency|default(base_currency|default('')) }}",
+              "price": "{{ srv.salesPriceGross }}",
+              "availability": "{{ (srv.availabilitySchema|default(schema_ctx ~ '/InStock'))|e('js') }}"
+            }
+          }
+        }{% if not loop.last %},{% endif %}
+        {% endfor %}
+      ]
+    }
+  ]
+}
+</script>
+{% endif %}
+
+<div class="container-xl py-3 py-md-4">
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb mb-0">
+            <li class="breadcrumb-item">
+                <a href="{{ shop_base|e('html_attr') }}">{{ 'breadcrumb_store'|trans('shop')|default('Store') }}</a>
+            </li>
+            <li class="breadcrumb-item active" aria-current="page">
+                {{ 'breadcrumb_services'|trans('shop')|default('Services & Support') }}
+            </li>
+        </ol>
+    </nav>
+
+    <header class="shop-catalog-hero mb-4">
+        <div class="shop-catalog-hero__main">
+            <h1 class="shop-catalog-hero__title">
+                {{ 'services_hero_title'|trans('shop')|default('Professional IT Services for Business') }}
+            </h1>
+            <p class="shop-catalog-hero__desc">
+                {{ 'services_hero_desc'|trans('shop')|default(
+                    'Order certified setup packages, security audits, and continuous SLA support together '
+                        ~ 'with hardware or as independent deployment services.'
+                ) }}
+            </p>
+        </div>
+        <div class="shop-catalog-hero__meta">
+            <span class="shop-badge shop-badge--neutral tabular-nums">
+                <i class="bi bi-layers" aria-hidden="true"></i>
+                <span>{{ plural.plural_count(services|length, 'services') }}</span>
+            </span>
+        </div>
+    </header>
+
+    <section id="services-list" class="mb-5">
+        <div class="row g-3 g-md-4">
+            {% for srv in services %}
+                {% set srv_url = shop_base ~ '/service/' ~ (srv.slug|e('url')) %}
+                {% set srv_curr = srv.currency|default(base_currency|default('')) %}
+                <div class="col-12 col-md-6 col-lg-4">
+                    <article id="service-{{ srv.id }}"
+                             class="shop-card shop-service-card h-100 d-flex flex-column overflow-hidden">
+                        {% if srv.thumbnailUrl %}
+                            {% set srv_ph = '/assets/images/shop/placeholder-product.webp' %}
+                            {% set srv_img = srv.thumbnailUrl|safe_storefront_url(srv_ph) %}
+                            <div class="shop-service-thumb-wrap">
+                                <img src="{{ srv_img|e('html_attr') }}"
+                                     alt="{{ srv.serviceName|e('html_attr') }}"
+                                     width="480" height="270"
+                                     class="shop-service-thumb"
+                                     loading="lazy" decoding="async">
+                            </div>
+                        {% endif %}
+                        <div class="p-4 d-flex flex-column flex-grow-1 gap-2">
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                {{ ui.badge('neutral', ('unit_prefix'|trans('shop')|default('Unit:')) ~ ' '
+                                    ~ (srv.unit|default('unit_service_default'|trans('shop')|default('service')))) }}
+                                {{ ui.badge('featured', 'SLA 24/7', {'icon': 'shield-check'}) }}
+                            </div>
+                            <h2 class="h5 fw-bold mb-0">
+                                <a href="{{ srv_url|e('html_attr') }}" class="shop-pcard__title-link">
+                                    {{ srv.serviceName|e('html') }}
+                                </a>
+                            </h2>
+
+                            {% if srv.shortDescription is defined and srv.shortDescription %}
+                                <p class="shop-text-secondary small mb-0 text-truncate-2">
+                                    {{ srv.shortDescription|e('html') }}
+                                </p>
+                            {% elseif srv.description %}
+                                <p class="shop-text-secondary small mb-0 text-truncate-2">
+                                    {{ srv.description|striptags|e('html') }}
+                                </p>
+                            {% endif %}
+
+                            <div class="mt-auto pt-3 border-top d-flex align-items-center justify-content-between
+                                        gap-2">
+                                {{ ui.price({
+                                    'gross': srv.salesPriceGross,
+                                    'net': srv.salesPriceNet,
+                                    'currency': srv_curr,
+                                    'size': 'sm'
+                                }) }}
+                                <form action="{{ shop_base|e('html_attr') }}/cart/add" method="POST"
+                                      hx-post="{{ shop_base|e('html_attr') }}/cart/add" hx-swap="none" class="m-0">
+                                    {{ csrf_field() }}
+                                    <input type="hidden" name="item_type" value="service">
+                                    <input type="hidden" name="service_id" value="{{ srv.id }}">
+                                    <input type="hidden" name="quantity" value="1">
+                                    {{ ui.button('order_service'|trans('shop')|default('Order'), {
+                                        'type': 'submit', 'variant': 'primary', 'size': 'sm', 'icon': 'cart-plus'
+                                    }) }}
+                                </form>
+                            </div>
+                        </div>
+                    </article>
+                </div>
+            {% else %}
+                <div class="col-12">
+                    <div class="shop-card">
+                        {{ ui.empty_state({
+                            'icon': 'tools',
+                            'title': 'empty_services_title'|trans('shop')|default('No services defined'),
+                            'text': 'empty_services_desc'|trans('shop')|default('Service packages will appear soon.')
+                        }) }}
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    </section>
+
+    {% set pos_ctx = {
+        'menu_item_id': menu_route.menuItemId|default(0), 'language_code': current_locale|default('pl')
+    } %}
+    {{ render_position('services-bottom', 'shop', pos_ctx) }}
+</div>
+{% endblock %}

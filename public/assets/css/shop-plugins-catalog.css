@@ -1,0 +1,226 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/*
+ * Ammonly Tier 4 Storefront â€” Catalog, Editorial, Newsletter & Checkout Trust Plugin Styles v2.
+ */
+
+/* 1. Featured Products & Mini Product Card */
+.shop-featured-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--shop-space-4); }
+.shop-featured-grid--cols-1 { grid-template-columns: minmax(0, 1fr); }
+
+@media (min-width: 768px) {
+    .shop-featured-grid--cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .shop-featured-grid--cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .shop-featured-grid--cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+.shop-mini-product-card { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
+
+.shop-mini-product-card__media {
+    display: block;
+    aspect-ratio: var(--shop-aspect-product, 1 / 1);
+    background: var(--shop-bg-muted);
+    padding: var(--shop-space-3);
+}
+
+.shop-mini-product-card__img { width: 100%; height: 100%; object-fit: contain; }
+.shop-mini-product-card__body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--shop-space-2);
+    padding: var(--shop-space-3);
+    flex: 1 1 auto;
+}
+.shop-mini-product-card__sku { font-size: var(--shop-fs-xs); color: var(--shop-text-muted); }
+.shop-mini-product-card__title { font-size: var(--shop-fs-sm); font-weight: 600; margin: 0; }
+.shop-mini-product-card__link { color: var(--shop-text-primary); text-decoration: none; }
+
+.shop-mini-product-card__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: auto;
+    padding-top: var(--shop-space-2);
+    border-top: 1px solid var(--shop-border);
+}
+
+.shop-mini-product-card__price { font-weight: 700; color: var(--shop-text-primary); }
+
+/* 2. Compact Lists, Articles & Categories Tree / Tiles */
+.shop-compact-product-list,
+.shop-articles-compact-list,
+.shop-cat-tree,
+.shop-cat-tree__children { list-style: none; margin: 0; padding: 0; }
+
+.shop-compact-product-link,
+.shop-articles-compact-link,
+.shop-cat-tree__link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--shop-space-2);
+    padding: var(--shop-space-2) var(--shop-space-1);
+    color: var(--shop-text-primary);
+    text-decoration: none;
+    border-bottom: 1px solid var(--shop-border);
+}
+
+.shop-compact-product-thumb {
+    width: 3rem;
+    height: 3rem;
+    object-fit: contain;
+    background: var(--shop-bg-muted);
+    border-radius: var(--shop-radius-sm);
+    flex-shrink: 0;
+}
+
+.shop-compact-product-info { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
+
+.shop-articles-cards-grid,
+.shop-cat-tiles__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: var(--shop-space-4);
+}
+
+.shop-article-v2-card,
+.shop-cat-tile {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    text-decoration: none;
+    color: var(--shop-text-primary);
+}
+
+.shop-article-v2-card__img,
+.shop-cat-tile__img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+
+.shop-article-v2-card__body,
+.shop-cat-tile__body {
+    padding: var(--shop-space-4);
+    display: flex;
+    flex-direction: column;
+    gap: var(--shop-space-2);
+    flex: 1 1 auto;
+}
+.shop-cat-tile__body { flex-direction: row; align-items: center; justify-content: space-between; }
+.shop-article-v2-card__meta {
+    display: flex;
+    gap: var(--shop-space-3);
+    font-size: var(--shop-fs-xs);
+    color: var(--shop-text-muted);
+}
+.shop-article-v2-card__title { font-size: var(--shop-fs-md); font-weight: 700; margin: 0; }
+.shop-article-v2-card__title a { color: var(--shop-text-primary); text-decoration: none; }
+.shop-article-v2-card__excerpt { font-size: var(--shop-fs-sm); color: var(--shop-text-secondary); margin: 0; }
+.shop-cat-tree-card, .shop-articles-widget--compact { padding: var(--shop-space-4); }
+.shop-cat-tree__children { padding-inline-start: var(--shop-space-4); }
+
+/* 3. Newsletter Inline Banner & Support Hotline */
+.shop-newsletter-banner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--shop-space-5);
+    align-items: center;
+    padding: clamp(1.5rem, 3vw, 2.5rem);
+}
+
+@media (min-width: 992px) {
+    .shop-newsletter-banner { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+
+.shop-newsletter-input-row { display: flex; gap: var(--shop-space-2); }
+.shop-newsletter-legal {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--shop-space-2);
+    font-size: var(--shop-fs-xs);
+    color: var(--shop-text-muted);
+}
+.shop-newsletter-link { color: var(--shop-color-primary); }
+.shop-newsletter-announcement {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--shop-space-2);
+    font-size: var(--shop-fs-sm);
+}
+
+/* 4. Checkout Trust, Payment Badges & Cross-Sell */
+.shop-trust-panel {
+    margin-top: var(--shop-space-4);
+    padding-top: var(--shop-space-4);
+    border-top: 1px solid var(--shop-border);
+    display: flex;
+    flex-direction: column;
+    gap: var(--shop-space-3);
+}
+.shop-trust-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--shop-space-2);
+    font-size: var(--shop-fs-sm);
+    color: var(--shop-text-secondary);
+}
+.shop-trust-list__row, .shop-trust-compact__item, .shop-payment-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--shop-space-2);
+}
+
+.shop-trust-compact {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--shop-space-3);
+    margin-top: var(--shop-space-3);
+    padding-top: var(--shop-space-3);
+    border-top: 1px solid var(--shop-border);
+    font-size: var(--shop-fs-xs);
+    color: var(--shop-text-secondary);
+}
+
+.shop-payment-badges { display: flex; flex-wrap: wrap; gap: var(--shop-space-2); }
+
+.shop-payment-badge {
+    padding: var(--shop-space-1) var(--shop-space-2);
+    border: 1px solid var(--shop-border);
+    border-radius: var(--shop-radius-sm);
+    background: var(--shop-bg-muted);
+    font-size: var(--shop-fs-xs);
+    font-weight: 600;
+    color: var(--shop-text-primary);
+}
+
+.shop-post-order-help,
+.shop-support-hotline {
+    padding: var(--shop-space-4);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--shop-space-3);
+}
+.shop-post-order-help__copy { display: flex; flex-direction: column; gap: var(--shop-space-1); }
+.shop-cross-sell__title { font-size: var(--shop-fs-sm); font-weight: 700; margin: 0 0 var(--shop-space-2); }
+.shop-cross-sell__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: var(--shop-space-3);
+}
+.shop-cross-sell__card { display: flex; align-items: center; gap: var(--shop-space-3); padding: var(--shop-space-3); }
+.shop-cross-sell__img {
+    width: 3.5rem;
+    height: 3.5rem;
+    object-fit: contain;
+    background: var(--shop-bg-muted);
+    border-radius: var(--shop-radius-sm);
+    flex-shrink: 0;
+}
+.shop-cross-sell__info { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
+.shop-cross-sell__name {
+    font-size: var(--shop-fs-sm);
+    font-weight: 600;
+    color: var(--shop-text-primary);
+    text-decoration: none;
+}

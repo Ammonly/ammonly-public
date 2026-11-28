@@ -1,0 +1,231 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\User\Config;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Bootstrap\Configurator\SecurityAndTemplateConfigurator;
+use App\Core\Engine\Infrastructure\Repository\SqlAuditRepository;
+use App\Core\Engine\Infrastructure\Settings\EngineSettings;
+use App\Core\Event\SystemEventDispatcher;
+use App\Core\Security\Sso\Application\SsoBootstrapAssembler;
+use App\Core\Security\StepUp\ReAuthenticationService;
+use App\Core\Settings\Infrastructure\Repository\SqlSettingsRepository;
+use App\Core\Tier\Application\Service\Contract\TierPrefixResolverInterface;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Time\Infrastructure\Service\NtpTimeSyncService;
+use App\Modules\Automation\Application\Listener\WorkflowRecordLifecycleListener;
+use App\Modules\Automation\Application\Service\WorkflowDagEngine;
+use App\Modules\Automation\Infrastructure\Repository\SqlWorkflowRepository;
+use App\Modules\Mail\Application\Service\SystemMailSenderService;
+use App\Modules\Security\Application\Service\AccountLockoutManager;
+use App\Modules\Security\Application\Service\AccountUnlockService;
+use App\Modules\Security\Infrastructure\Repository\SqlAccountLockoutRepository;
+use App\Modules\Security\Infrastructure\Repository\SqlAccountUnlockTokenRepository;
+use App\Modules\User\Application\Service\PasswordResetService;
+use App\Modules\User\Application\Service\UserMfaDeviceService;
+use App\Modules\User\Infrastructure\Listener\UserSessionRevocationListener;
+use App\Modules\User\Infrastructure\Repository\SqlUserRepository;
+use App\Modules\User\Infrastructure\Repository\SqlUserSessionRepository;
+use App\Modules\User\Infrastructure\Repository\UserIdentityRepository;
+use App\Modules\User\Presentation\Api\AuthApiController;
+use App\Modules\User\Presentation\Api\AuthMfaTicketManager;
+use App\Modules\User\Presentation\Api\MfaApiController;
+use App\Modules\User\Presentation\Web\AuthController;
+use Nyholm\Psr7\Factory\Psr17Factory;
+use PDO;
+use Yiisoft\Access\AccessCheckerInterface;
+use Yiisoft\Session\SessionInterface;
+use Yiisoft\User\CurrentUser;
+
+/**
+ * Modular Bootstrap provider encapsulating user repositories, authentication, MFA, and event dispatchers.
+ *
+ * @package App\Modules\User\User\Config
+ */
+final readonly class UserAndAuthBootstrapProvider
+{
+    public function __construct(
+        private Psr17Factory $psr17Factory,
+        private SessionInterface $session,
+        private ?TierPrefixResolverInterface $tierResolver = null
+    ) {
+    }
+
+    /**
+     * Initializes user repository, authentication, MFA, and system event dispatchers.
+     *
+     * @return array{
+     *     0: AuthApiController,
+     *     1: ?MfaApiController,
+     *     2: AuthController,
+     *     3: SystemEventDispatcher,
+     *     4: SqlAuditRepository,
+     *     5: CurrentUser,
+     *     6: SqlUserRepository
+     * }
+     */
+    public function initialize(
+        ?PDO $pdo,
+        string $prefix,
+        SecurityAndTemplateConfigurator $sec,
+        ?AccessCheckerInterface $accessChecker = null
+    ): array {
+        $tierResolver = $this->tierResolver ?? new TierPrefixResolver();
+        $tierContext = defined('AMMONLY_APP_PROFILE')
+            ? (string) AMMONLY_APP_PROFILE
+            : (string) ($_SERVER['REQUEST_URI'] ?? '');
+        $userPrefix = $tierResolver->resolvePrefix($tierContext);
+        $repoPdo = $pdo ?? new PDO('sqlite::memory:');
+        $userRepository = new SqlUserRepository($repoPdo, $userPrefix);
+        $identityRepository = new UserIdentityRepository($userRepository);
+
+        $auditRepo = new SqlAuditRepository($repoPdo, $prefix);
+        $eventDispatcher = $this->createSystemEventDispatcher($repoPdo, $pdo, $prefix, $userPrefix, $auditRepo);
+
+        $currentUser = new CurrentUser($identityRepository, $eventDispatcher);
+        if ($accessChecker !== null) {
+            $currentUser = $currentUser->withAccessChecker($accessChecker);
+        }
+
+        $mfaService = $pdo !== null
+            ? new UserMfaDeviceService($pdo, $userRepository, null, null, $userPrefix)
+            : null;
+        $timeService = $pdo !== null ? new NtpTimeSyncService($pdo) : null;
+        [$lockoutManager, $passwordResetService] = $this->buildLockoutAndResetServices(
+            $pdo,
+            $userPrefix,
+            $userRepository,
+            $timeService
+        );
+
+        $ssoAssembler = SsoBootstrapAssembler::create(
+            $pdo,
+            $userPrefix,
+            $userRepository,
+            $mfaService,
+            null,
+            $timeService
+        );
+        $ticketManager = $ssoAssembler !== null
+            ? new AuthMfaTicketManager($ssoAssembler->stateRepository)
+            : null;
+
+        $authApiController = new AuthApiController(
+            responseFactory: $this->psr17Factory,
+            userRepository: $userRepository,
+            mfaService: $mfaService,
+            passwordResetService: $passwordResetService,
+            mfaTicketManager: $ticketManager,
+            lockoutManager: $lockoutManager,
+            session: $this->session,
+            profileMfaChecker: $ssoAssembler?->profileMfaChecker,
+            webAuthnRepository: $ssoAssembler?->webAuthnRepository,
+            webAuthnCeremonyService: $ssoAssembler?->webAuthnService
+        );
+        $reAuthService = new ReAuthenticationService($userRepository, $mfaService);
+        $mfaApiController = $mfaService !== null
+            ? new MfaApiController($this->psr17Factory, $mfaService, $currentUser, $this->session, $reAuthService)
+            : null;
+
+        $shellResolver = $pdo !== null
+            ? new \App\Core\Template\Application\Service\TierShellTemplateResolver($pdo, null, $tierContext)
+            : null;
+        $authController = new AuthController(
+            $this->psr17Factory,
+            $sec->twig,
+            $authApiController,
+            $currentUser,
+            $this->session,
+            $ssoAssembler?->providerRepository,
+            $shellResolver
+        );
+
+        return [
+            $authApiController,
+            $mfaApiController,
+            $authController,
+            $eventDispatcher,
+            $auditRepo,
+            $currentUser,
+            $userRepository,
+        ];
+    }
+
+    private function createSystemEventDispatcher(
+        PDO $repoPdo,
+        ?PDO $pdo,
+        string $prefix,
+        string $userPrefix,
+        SqlAuditRepository $auditRepo
+    ): SystemEventDispatcher {
+        $engineSettings = new EngineSettings($repoPdo, $prefix);
+        $workflowRepo = new SqlWorkflowRepository($repoPdo, $prefix);
+        $workflowEngine = new WorkflowDagEngine($workflowRepo, $repoPdo, $prefix);
+        $workflowListener = new WorkflowRecordLifecycleListener($workflowEngine, $repoPdo);
+        $sessionListener = $pdo !== null
+            ? new UserSessionRevocationListener(new SqlUserSessionRepository($pdo, $userPrefix))
+            : null;
+        $davListener = $pdo !== null
+            ? new \App\Modules\Dav\Application\Listener\DavSyncRecordListener(
+                new \App\Modules\Dav\Application\Service\DavQueueDispatcher($pdo)
+            )
+            : null;
+
+        return new SystemEventDispatcher(
+            $auditRepo,
+            $engineSettings,
+            $davListener,
+            $workflowListener,
+            null,
+            null,
+            $sessionListener
+        );
+    }
+
+    /**
+     * @return array{0: ?AccountLockoutManager, 1: ?PasswordResetService}
+     */
+    private function buildLockoutAndResetServices(
+        ?PDO $pdo,
+        string $userPrefix,
+        SqlUserRepository $userRepository,
+        ?NtpTimeSyncService $timeService
+    ): array {
+        if ($pdo === null) {
+            return [null, null];
+        }
+
+        $mailSender = new SystemMailSenderService($pdo, null, null, $userPrefix);
+        $lockoutRepo = new SqlAccountLockoutRepository($pdo, $userPrefix);
+        $tokenRepo = new SqlAccountUnlockTokenRepository($pdo, $userPrefix);
+        $settingsRepo = new SqlSettingsRepository($pdo, $userPrefix);
+        $lockoutManager = new AccountLockoutManager($lockoutRepo, $userRepository, $settingsRepo);
+        $unlockService = new AccountUnlockService(
+            $lockoutRepo,
+            $tokenRepo,
+            $userRepository,
+            $lockoutManager,
+            $mailSender
+        );
+        $passwordResetService = $timeService !== null
+            ? new PasswordResetService(
+                $pdo,
+                $userRepository,
+                $timeService,
+                $mailSender,
+                $userPrefix,
+                null,
+                null,
+                null,
+                $unlockService
+            )
+            : null;
+
+        return [$lockoutManager, $passwordResetService];
+    }
+}

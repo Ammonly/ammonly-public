@@ -1,0 +1,201 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/inventory/partials/items_controls_card.twig
+  @description Top control bar for inventory line items: discount mode, tax mode, currency, and exchange rate.
+#}
+<div class="card mb-3 bg-body-tertiary border-secondary-subtle">
+    <div class="card-body p-3">
+        <div class="row g-3 align-items-end">
+            {% if has_discounts_module|default(true) %}
+                <div class="{{ control_col_class }}">
+                    <div class="d-flex align-items-center justify-content-between mb-1">
+                        <label class="form-label small fw-bold mb-0"
+                               for="check_enable_discounts_{{ record_id }}">
+                            {{ 'Discount Mode'|trans('inventory')|default('Discount Mode') }}
+                        </label>
+                        <div class="form-check form-switch mb-0">
+                            <input type="hidden" name="enable_discounts" value="0">
+                            <input class="form-check-input" type="checkbox" name="enable_discounts" value="1"
+                                   id="check_enable_discounts_{{ record_id }}"
+                                   {% if show_discounts %}checked{% endif %}
+                                   hx-post="{{ calc_url }}"
+                                   hx-trigger="change"
+                                   hx-include="{{ form_id }}"
+                                   hx-target="#inventory-items-container-{{ record_id }}"
+                                   hx-swap="innerHTML"
+                                   title="{{ 'Enable / disable discounts'|trans('inventory') }}"
+                                   aria-label="{{ 'Enable / disable discounts'|trans('inventory') }}">
+                        </div>
+                    </div>
+                    {% if show_discounts %}
+                        <select name="discount_mode"
+                                class="form-select form-select-sm"
+                                hx-post="{{ calc_url }}"
+                                hx-trigger="change"
+                                hx-include="{{ form_id }}"
+                                hx-target="#inventory-items-container-{{ record_id }}"
+                                hx-swap="innerHTML">
+                            <option value="global" {% if discount_mode == 'global' %}selected{% endif %}>
+                                {{ 'Group'|trans('inventory')|default('Group') }}
+                            </option>
+                            <option value="individual"
+                                    {% if discount_mode == 'individual' %}selected{% endif %}>
+                                {{ 'Individual'|trans('inventory')|default('Individual') }}
+                            </option>
+                        </select>
+                    {% else %}
+                        <div class="form-control form-control-sm text-body-secondary bg-body fst-italic">
+                            {{ 'Disabled'|trans('inventory')|default('Disabled') }}
+                        </div>
+                        <input type="hidden" name="discount_mode" value="disabled">
+                    {% endif %}
+                </div>
+            {% endif %}
+
+            {% if has_taxes_module|default(true) %}
+                <div class="{{ control_col_class }}">
+                    <div class="d-flex align-items-center justify-content-between mb-1">
+                        <label class="form-label small fw-bold mb-0"
+                               for="check_enable_taxes_{{ record_id }}">
+                            {{ 'Tax Mode'|trans('inventory')|default('Tax Mode') }}
+                        </label>
+                        <div class="form-check form-switch mb-0">
+                            <input type="hidden" name="enable_taxes" value="0">
+                            <input class="form-check-input" type="checkbox" name="enable_taxes" value="1"
+                                   id="check_enable_taxes_{{ record_id }}"
+                                   {% if show_taxes %}checked{% endif %}
+                                   hx-post="{{ calc_url }}"
+                                   hx-trigger="change"
+                                   hx-include="{{ form_id }}"
+                                   hx-target="#inventory-items-container-{{ record_id }}"
+                                   hx-swap="innerHTML"
+                                   title="{{ 'Enable / disable taxes'|trans('inventory') }}"
+                                   aria-label="{{ 'Enable / disable taxes'|trans('inventory') }}">
+                        </div>
+                    </div>
+                    {% if show_taxes %}
+                        <select name="tax_mode"
+                                class="form-select form-select-sm"
+                                hx-post="{{ calc_url }}"
+                                hx-trigger="change"
+                                hx-include="{{ form_id }}"
+                                hx-target="#inventory-items-container-{{ record_id }}"
+                                hx-swap="innerHTML">
+                            <option value="global" {% if tax_mode == 'global' %}selected{% endif %}>
+                                {{ 'Group'|trans('inventory')|default('Group') }}
+                            </option>
+                            <option value="individual" {% if tax_mode == 'individual' %}selected{% endif %}>
+                                {{ 'Individual'|trans('inventory')|default('Individual') }}
+                            </option>
+                        </select>
+                    {% else %}
+                        <div class="form-control form-control-sm text-body-secondary bg-body fst-italic">
+                            {{ 'Disabled'|trans('inventory')|default('Disabled') }}
+                        </div>
+                        <input type="hidden" name="tax_mode" value="disabled">
+                    {% endif %}
+                </div>
+            {% endif %}
+
+            {% if has_currencies_module|default(true) %}
+                <div class="{{ control_col_class }}">
+                    <div class="d-flex align-items-center justify-content-between mb-1">
+                        <label class="form-label small fw-bold mb-0"
+                               for="check_enable_currencies_{{ record_id }}">
+                            {{ 'Currency'|trans('inventory')|default('Currency') }}
+                        </label>
+                        <div class="form-check form-switch mb-0">
+                            <input type="hidden" name="enable_currencies" value="0">
+                            <input class="form-check-input" type="checkbox" name="enable_currencies" value="1"
+                                   id="check_enable_currencies_{{ record_id }}"
+                                   {% if show_currencies %}checked{% endif %}
+                                   hx-post="{{ calc_url }}"
+                                   hx-trigger="change"
+                                   hx-include="{{ form_id }}"
+                                   hx-target="#inventory-items-container-{{ record_id }}"
+                                   hx-swap="innerHTML"
+                                   title="{{ 'Enable / disable currencies'|trans('inventory') }}"
+                                   aria-label="{{ 'Enable / disable currencies'|trans('inventory') }}">
+                        </div>
+                    </div>
+                    {% if show_currencies %}
+                        <div class="row g-1">
+                            <div class="col-6">
+                                <select name="currency_mode"
+                                        class="form-select form-select-sm select-inventory-currency-mode"
+                                        hx-post="{{ calc_url }}"
+                                        hx-trigger="change"
+                                        hx-include="{{ form_id }}"
+                                        hx-target="#inventory-items-container-{{ record_id }}"
+                                        hx-swap="innerHTML"
+                                        title="{{ 'Currency Mode'|trans('inventory') }}">
+                                    <option value="global"
+                                            {% if currency_mode == 'global' %}selected{% endif %}>
+                                        {{ 'Group'|trans('inventory')|default('Group') }}
+                                    </option>
+                                    <option value="individual"
+                                            {% if currency_mode == 'individual' %}selected{% endif %}>
+                                        {{ 'Individual'|trans('inventory')|default('Individual') }}
+                                    </option>
+                                </select>
+                            </div>
+                            <div class="col-6">
+                                <select name="currency"
+                                        class="form-select form-select-sm select-inventory-currency"
+                                        data-previous-currency="{{ current_currency }}"
+                                        data-record-id="{{ record_id }}"
+                                        hx-post="{{ calc_url }}"
+                                        hx-trigger="change"
+                                        hx-include="{{ form_id }}"
+                                        hx-target="#inventory-items-container-{{ record_id }}"
+                                        hx-swap="innerHTML"
+                                        title="{{ 'Document Currency'|trans('inventory') }}">
+                                    {% for curr in currencies %}
+                                        <option value="{{ curr.code }}"
+                                                {% if curr.code == current_currency %}selected{% endif %}>
+                                            {{ curr.code }} ({{ curr.symbol }})
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        </div>
+                    {% else %}
+                        <div class="form-control form-control-sm text-body-secondary bg-body fst-italic">
+                            {{ base_curr }}
+                        </div>
+                        <input type="hidden" name="currency_mode" value="disabled">
+                        <input type="hidden" name="currency" value="{{ base_curr }}">
+                        <input type="hidden" name="exchange_rate" value="1.0000">
+                    {% endif %}
+                </div>
+
+                {% if show_currencies %}
+                    <div class="{{ control_col_class }}">
+                        <label class="form-label small fw-bold mb-1 d-flex justify-content-between align-items-center">
+                            <span>{{ 'Exchange Rate'|trans('inventory')|default('Exchange Rate') }}</span>
+                            {% if current_currency != base_curr %}
+                                <span class="badge bg-primary-subtle text-primary-emphasis font-monospace">
+                                    1 {{ current_currency }} =
+                                    {{ exchange_rate|number_format(4, '.', '') }} {{ base_curr }}
+                                </span>
+                            {% endif %}
+                        </label>
+                        <div class="input-group input-group-sm">
+                            <input type="number" step="0.0001" min="0.0001" name="exchange_rate"
+                                   class="form-control form-control-sm font-monospace text-end"
+                                   value="{{ exchange_rate|number_format(4, '.', '') }}"
+                                   placeholder="1.0000"
+                                   hx-post="{{ calc_url }}"
+                                   hx-trigger="change delay:400ms"
+                                   hx-include="{{ form_id }}"
+                                   hx-target="#inventory-items-container-{{ record_id }}"
+                                   hx-swap="innerHTML">
+                            <span class="input-group-text small text-secondary">{{ base_curr }}</span>
+                        </div>
+                    </div>
+                {% endif %}
+            {% endif %}
+        </div>
+    </div>
+</div>

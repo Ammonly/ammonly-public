@@ -1,0 +1,146 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+define('AMMONLY_APP', true);
+
+if (PHP_SAPI !== 'cli') {
+    fwrite(STDERR, "CLI only.\n");
+    exit(1);
+}
+
+/**
+ * Independent Inbound Mail Scanner CLI Runner.
+ *
+ * Scans inbound mailboxes (all@, shared mailboxes), parses RFC headers (To/Cc/Bcc),
+ * matches CRM entities by prefix, resolves user ownership/co-ownership,
+ * avoids duplicates via RFC 822 Message-ID, and triggers Automation Workflows.
+ *
+ * Usage:
+ *   php bin/mail-scanner [--tier=crm] [--mailbox=all@company.local] [--limit=50] [--dry-run] [--verbose]
+ *
+ * @package App\Bin
+ */
+
+use App\Core\Database\MultiDbRouter;
+use App\Core\Engine\Infrastructure\Repository\SqlAuditRepository;
+use App\Core\Engine\Infrastructure\Repository\SqlRecordCoOwnerRepository;
+use App\Core\Engine\Infrastructure\Settings\EngineSettings;
+use App\Core\Event\SystemEventDispatcher;
+use App\Core\Security\Encryption\AesGcmEncryptionService;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Automation\Application\Listener\WorkflowRecordLifecycleListener;
+use App\Modules\Automation\Application\Service\WorkflowDagEngine;
+use App\Modules\Automation\Infrastructure\Repository\SqlWorkflowRepository;
+use App\Modules\Mail\Application\Service\EmailScannerMatcherService;
+use App\Modules\Mail\Application\Service\InboundEmailSyncService;
+use App\Modules\Mail\Infrastructure\Protocol\MailProtocolDriverRegistry;
+use App\Modules\Mail\Infrastructure\Repository\SqlMailRepository;
+use App\Shared\Infrastructure\Config\InstallerConfigLoader;
+
+require_once __DIR__ . '/../vendor/autoload.php';
+
+$options = getopt('hvm:t:', ['mailbox:', 'tier:', 'limit:', 'days:', 'dry-run', 'verbose', 'help']);
+
+if (isset($options['h']) || isset($options['help'])) {
+    echo "Ammonly Inbound Mail Scanner CLI\n";
+    echo "Usage: php bin/mail-scanner [options]\n\n";
+    echo "Options:\n";
+    echo "  --tier, -t=<tier>    Target tier: 'crm' (default), 'helpdesk', 'panel', 'shop'\n";
+    echo "  --mailbox, -m=<mail> Filter polling to specific mailbox (e.g. all@company.local)\n";
+    echo "  --limit=<int>        Maximum messages to inspect per mailbox (default: 50)\n";
+    echo "  --days=<int>         Maximum message age in days to scan (default: 3, 0 for no limit)\n";
+    echo "  --dry-run            Simulate scanning and ownership without database writes\n";
+    echo "  --verbose, -v        Display detailed real-time logging output\n";
+    echo "  --help, -h           Show this help message\n";
+    exit(0);
+}
+
+$rawMailbox = $options['mailbox'] ?? $options['m'] ?? null;
+$targetMailbox = is_string($rawMailbox) && $rawMailbox !== '' ? $rawMailbox : null;
+$rawTier = (string) ($options['tier'] ?? $options['t'] ?? '');
+$limit = max(1, min(1000, isset($options['limit']) ? (int) $options['limit'] : 50));
+$days = max(0, isset($options['days']) ? (int) $options['days'] : 3);
+$dryRun = isset($options['dry-run']);
+$verbose = isset($options['v']) || isset($options['verbose']);
+
+$startTime = microtime(true);
+$timestamp = date('Y-m-d H:i:s');
+
+if ($verbose) {
+    printf("[%s] [MAIL-SCANNER] Starting scan (dry-run: %s)...\n", $timestamp, $dryRun ? 'YES' : 'NO');
+    if ($targetMailbox !== null) {
+        printf("[%s] [MAIL-SCANNER] Target mailbox: %s\n", $timestamp, $targetMailbox);
+    }
+}
+
+try {
+    $config = InstallerConfigLoader::load();
+    $baseDb = is_array($config) && is_array($config['db'] ?? null) ? $config['db'] : [];
+    $tier = $rawTier !== ''
+        ? (AppTier::tryFromProfile($rawTier) ?? throw new InvalidArgumentException("Unknown tier '{$rawTier}'."))
+        : AppTier::fromPrefix((string) ($baseDb['table_prefix'] ?? $baseDb['prefix'] ?? AppTier::Crm->prefix()));
+    $dbParams = InstallerConfigLoader::resolveTierDbConfig($tier, is_array($config) ? $config : []);
+    $prefix = $tier->prefix();
+
+    $router = new MultiDbRouter(['default' => $dbParams]);
+    $pdo = $router->getConnection('default');
+
+    $mailRepo = new SqlMailRepository($pdo, $prefix);
+    $encryption = new AesGcmEncryptionService();
+    $driverRegistry = new MailProtocolDriverRegistry();
+    $coOwnerRepo = new SqlRecordCoOwnerRepository($pdo);
+
+    $auditRepo = new SqlAuditRepository($pdo, $prefix);
+    $engineSettings = new EngineSettings($pdo, $prefix);
+    $workflowRepo = new SqlWorkflowRepository($pdo, $prefix);
+    $workflowEngine = new WorkflowDagEngine($workflowRepo, $pdo, $prefix);
+    $workflowListener = new WorkflowRecordLifecycleListener($workflowEngine);
+    $dispatcher = new SystemEventDispatcher($auditRepo, $engineSettings, null, $workflowListener);
+
+    $matcherService = new EmailScannerMatcherService($pdo, $coOwnerRepo, $dispatcher, $prefix);
+    $syncService = new InboundEmailSyncService(
+        $pdo,
+        $mailRepo,
+        $encryption,
+        $driverRegistry,
+        $dispatcher,
+        $prefix,
+        $matcherService
+    );
+
+    $result = $syncService->syncInboundMailboxes($targetMailbox, $limit, $dryRun, $days);
+
+    $elapsed = round((microtime(true) - $startTime) * 1000, 2);
+    $checked = $result['mailboxes_checked'];
+    $imported = $result['emails_imported'];
+    $merged = $result['duplicates_merged'] ?? 0;
+    $errors = $result['errors'];
+
+    printf(
+        "[%s] [MAIL-SCANNER] Finished in %sms: %d mailboxes checked, %d imported, %d co-owners merged.\n",
+        date('Y-m-d H:i:s'),
+        $elapsed,
+        $checked,
+        $imported,
+        $merged
+    );
+
+    if (!empty($errors)) {
+        foreach ($errors as $err) {
+            fprintf(STDERR, "[%s] [MAIL-SCANNER] [ERROR] %s\n", date('Y-m-d H:i:s'), $err);
+        }
+        exit(1);
+    }
+
+    exit(0);
+} catch (Exception $e) {
+    fprintf(STDERR, "[%s] [MAIL-SCANNER] [FATAL] %s\n", date('Y-m-d H:i:s'), $e->getMessage());
+    if ($verbose) {
+        fprintf(STDERR, "%s\n", $e->getTraceAsString());
+    }
+    exit(1);
+}

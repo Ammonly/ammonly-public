@@ -1,0 +1,194 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/form_field_calendar_status.twig
+  @description Dedicated non-editable calendar status renderer with quick action buttons.
+               Statuses (planned, in_progress, overdue) are computed by CRON and cannot
+               be selected manually, but users can execute quick transitions (complete, cancel, postpone).
+#}
+{% set cur_status = record[field.fieldKey]|default(record.status|default('planned')) %}
+{% set event_id = record.id|default(record_id|default(0)) %}
+
+{% set status_configs = {
+    'planned': {
+        'label': ('planned'|trans('calendar')) ?: (('planned'|trans('field')) ?: 'Planowana'),
+        'badge_cls': 'bg-info-subtle text-info-emphasis border-info-subtle',
+        'icon': 'bi bi-calendar-event'
+    },
+    'in_progress': {
+        'label': ('in_progress'|trans('calendar')) ?: (('in_progress'|trans('field')) ?: 'W trakcie'),
+        'badge_cls': 'bg-warning-subtle text-warning-emphasis border-warning-subtle',
+        'icon': 'bi bi-play-circle'
+    },
+    'overdue': {
+        'label': ('overdue'|trans('calendar')) ?: (('overdue'|trans('field')) ?: ('Overdue'|trans)),
+        'badge_cls': 'bg-danger-subtle text-danger-emphasis border-danger-subtle',
+        'icon': 'bi bi-exclamation-triangle'
+    },
+    'completed': {
+        'label': ('completed'|trans('calendar')) ?: (('completed'|trans('field')) ?: ('Completed'|trans)),
+        'badge_cls': 'bg-success-subtle text-success-emphasis border-success-subtle',
+        'icon': 'bi bi-check2-circle'
+    },
+    'cancelled': {
+        'label': ('cancelled'|trans('calendar')) ?: (('cancelled'|trans('field')) ?: 'Anulowana'),
+        'badge_cls': 'bg-secondary-subtle text-secondary-emphasis border-secondary-subtle',
+        'icon': 'bi bi-x-circle'
+    },
+    'postponed': {
+        'label': ('postponed'|trans('calendar')) ?: (('postponed'|trans('field')) ?: ('Postponed'|trans)),
+        'badge_cls': 'bg-dark-subtle text-dark-emphasis border-dark-subtle',
+        'icon': 'bi bi-arrow-repeat'
+    }
+} %}
+
+{% set active_config = status_configs[cur_status]|default({
+    'label': cur_status,
+    'badge_cls': 'bg-secondary-subtle text-secondary-emphasis border-secondary-subtle',
+    'icon': 'bi bi-tag'
+}) %}
+
+<div class="form-control form-control-sm d-flex align-items-center justify-content-between
+            py-0 px-2 bg-body-tertiary engine-cal-status-control">
+    {# Current Status Badge with Dropdown selection #}
+    <div class="dropdown d-inline-flex align-items-center engine-cal-status-dropdown-container"
+         id="cal-field-status-badge-container">
+        {% if is_readonly_mode or (view_mode is defined and view_mode == 'detail') %}
+            <span class="badge {{ active_config.badge_cls }} border d-inline-flex align-items-center gap-1.5
+                         engine-cal-badge-pill"
+                  id="cal-field-status-badge">
+                <i class="{{ active_config.icon }} me-1" id="cal-field-status-icon" aria-hidden="true"></i>
+                <span id="cal-field-status-label">
+                    {{ active_config.label }}
+                </span>
+            </span>
+        {% else %}
+            <button type="button"
+                    class="btn btn-sm p-0 border-0 bg-transparent dropdown-toggle
+                           d-inline-flex align-items-center gap-1"
+                    id="cal-field-status-dropdown"
+                    data-bs-toggle="dropdown"
+                    aria-expanded="false"
+                    title="{{ 'change_status'|trans('action')|default('Change status') }}">
+                <span class="badge {{ active_config.badge_cls }} border d-inline-flex align-items-center gap-1.5
+                             engine-cal-badge-pill"
+                      id="cal-field-status-badge">
+                    <i class="{{ active_config.icon }} me-1" id="cal-field-status-icon" aria-hidden="true"></i>
+                    <span id="cal-field-status-label">
+                        {{ active_config.label }}
+                    </span>
+                </span>
+            </button>
+            <ul class="dropdown-menu shadow-lg border text-small" aria-labelledby="cal-field-status-dropdown">
+                {% for stKey, stConf in status_configs %}
+                    <li>
+                        <button type="button"
+                                class="dropdown-item py-1.5 d-flex align-items-center gap-2 btn-cal-status-opt
+                                       {% if cur_status == stKey %}active{% endif %}"
+                                data-status-key="{{ stKey|e('html_attr') }}"
+                                data-status-label="{{ stConf.label|e('html_attr') }}"
+                                data-badge-cls="{{ stConf.badge_cls|e('html_attr') }}"
+                                data-icon="{{ stConf.icon|e('html_attr') }}">
+                            <i class="{{ stConf.icon }} me-1.5" aria-hidden="true"></i>
+                            <span>{{ stConf.label }}</span>
+                        </button>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+    </div>
+
+    {# Quick Action Icons (Only in Edit Mode) #}
+    {% if view_mode is defined and view_mode == 'edit' and event_id > 0 %}
+        <div class="calendar-item__actions flex-shrink-0 ms-auto d-flex align-items-center gap-1"
+             role="group"
+             aria-label="{{ 'quick_actions'|trans('app')|default('Quick actions') }}">
+            {# 1. Reschedule / Postpone Dropdown #}
+            <div class="dropdown dropstart d-inline-block">
+                <button type="button"
+                        class="dashboard-calendar-item__action-btn btn-cal-field-postpone"
+                        id="btn-cal-field-postpone-toggle"
+                        data-bs-toggle="dropdown"
+                        data-bs-display="static"
+                        aria-expanded="false"
+                        title="{{ 'reschedule'|trans('calendar')|default('Reschedule') }}"
+                        aria-label="{{ 'reschedule'|trans('calendar')|default('Reschedule') }}">
+                    <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow-lg border text-small"
+                    aria-labelledby="btn-cal-field-postpone-toggle">
+                    <li>
+                        <button type="button" class="dropdown-item py-1.5 btn-cal-field-postpone-opt"
+                                data-event-id="{{ event_id }}" data-offset-minutes="30">
+                            <i class="bi bi-clock me-2 text-secondary" aria-hidden="true"></i>
+                            <span>{{ 'postpone_30_min'|trans('calendar')|default('+30 minutes') }}</span>
+                        </button>
+                    </li>
+                    <li>
+                        <button type="button" class="dropdown-item py-1.5 btn-cal-field-postpone-opt"
+                                data-event-id="{{ event_id }}" data-offset-minutes="60">
+                            <i class="bi bi-clock me-2 text-secondary" aria-hidden="true"></i>
+                            <span>{{ 'postpone_60_min'|trans('calendar')|default('+60 minutes (1 hour)') }}</span>
+                        </button>
+                    </li>
+                    <li>
+                        <button type="button" class="dropdown-item py-1.5 btn-cal-field-postpone-opt"
+                                data-event-id="{{ event_id }}" data-offset-minutes="120">
+                            <i class="bi bi-clock me-2 text-secondary" aria-hidden="true"></i>
+                            <span>{{ 'postpone_120_min'|trans('calendar')|default('+120 minutes (2 hours)') }}</span>
+                        </button>
+                    </li>
+                    <li>
+                        <button type="button" class="dropdown-item py-1.5 btn-cal-field-postpone-opt"
+                                data-event-id="{{ event_id }}" data-offset-minutes="1440">
+                            <i class="bi bi-calendar-plus me-2 text-secondary" aria-hidden="true"></i>
+                            <span>{{ 'postpone_1_day'|trans('calendar')|default('+1 day (tomorrow)') }}</span>
+                        </button>
+                    </li>
+                    <li>
+                        <button type="button" class="dropdown-item py-1.5 btn-cal-field-postpone-opt"
+                                data-event-id="{{ event_id }}" data-offset-minutes="4320">
+                            <i class="bi bi-calendar-range me-2 text-secondary" aria-hidden="true"></i>
+                            <span>{{ 'postpone_3_days'|trans('calendar')|default('+3 days') }}</span>
+                        </button>
+                    </li>
+                    <li>
+                        <button type="button" class="dropdown-item py-1.5 btn-cal-field-postpone-opt"
+                                data-event-id="{{ event_id }}" data-offset-minutes="10080">
+                            <i class="bi bi-calendar-week me-2 text-secondary" aria-hidden="true"></i>
+                            <span>{{ 'postpone_7_days'|trans('calendar')|default('+7 days (1 week)') }}</span>
+                        </button>
+                    </li>
+                </ul>
+            </div>
+
+            {# 2. Complete Event #}
+            <button type="button"
+                    class="dashboard-calendar-item__action-btn btn-quick-complete-event btn-cal-field-complete"
+                    id="btn-cal-field-complete"
+                    data-event-id="{{ event_id }}"
+                    title="{{ 'mark_as_completed'|trans('calendar')|default('Completed') }}"
+                    aria-label="{{ 'mark_as_completed'|trans('calendar')|default('Completed') }}"
+                    {% if cur_status == 'completed' %}disabled{% endif %}>
+                <i class="bi bi-check2-circle" aria-hidden="true"></i>
+            </button>
+
+            {# 3. Cancel Event #}
+            <button type="button"
+                    class="dashboard-calendar-item__action-btn btn-cal-field-cancel"
+                    id="btn-cal-field-cancel"
+                    data-event-id="{{ event_id }}"
+                    title="{{ 'mark_as_cancelled'|trans('calendar')|default('Cancelled') }}"
+                    aria-label="{{ 'mark_as_cancelled'|trans('calendar')|default('Cancelled') }}"
+                    {% if cur_status == 'cancelled' %}disabled{% endif %}>
+                <i class="bi bi-slash-circle" aria-hidden="true"></i>
+            </button>
+        </div>
+    {% endif %}
+
+    {# Hidden input ensuring form submit preserves or passes updated status value #}
+    <input type="hidden"
+           name="{{ field.fieldKey|e('html_attr') }}"
+           id="field-{{ field.fieldKey|e('html_attr') }}"
+           value="{{ cur_status|e('html_attr') }}">
+</div>

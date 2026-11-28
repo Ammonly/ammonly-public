@@ -1,0 +1,157 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\Engine\Infrastructure\Repository;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
+use App\Core\Memory\Domain\Support\BoundedLruMap;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
+use InvalidArgumentException;
+use PDO;
+
+/**
+ * Resolves target co-owner table names strictly within the active tier prefix
+ * and generates dialect-safe INSERT statements.
+ */
+final class CoOwnerTableResolver implements ResettableCacheInterface
+{
+    private const string TIER_PREFIX_PATTERN = '/^[phcs]_$/';
+
+    /** @var array<string, bool> */
+    private static array $tableExistsCache = [];
+
+    private readonly ?string $tablePrefix;
+
+    public function __construct(
+        private readonly PDO $pdo,
+        ?string $tablePrefix = null,
+    ) {
+        if ($tablePrefix !== null && preg_match(self::TIER_PREFIX_PATTERN, $tablePrefix) !== 1) {
+            throw new InvalidArgumentException(sprintf('Invalid tier table prefix "%s".', $tablePrefix));
+        }
+        $this->tablePrefix = $tablePrefix;
+    }
+
+    public static function clearTableCache(): void
+    {
+        self::$tableExistsCache = [];
+    }
+
+    public static function resetMemoryState(): void
+    {
+        self::clearTableCache();
+    }
+
+    /**
+     * Resolves whether a dedicated co-owners table exists for the module in the active tier,
+     * or falls back to the active tier's central co-owners table (zero cross-tier fallback).
+     *
+     * @param string      $moduleName      Module machine name.
+     * @param string|null $preferredPrefix Optional preferred tier table prefix ('p_', 'h_', 'c_', 's_').
+     * @return array{table: string|null, isDedicated: bool}
+     */
+    public function resolveTarget(string $moduleName, ?string $preferredPrefix = null): array
+    {
+        $prefix = $preferredPrefix ?? $this->tablePrefix ?? (new TierPrefixResolver())->resolvePrefix($moduleName);
+        if (preg_match(self::TIER_PREFIX_PATTERN, $prefix) !== 1) {
+            throw new InvalidArgumentException(sprintf('Invalid tier table prefix "%s".', $prefix));
+        }
+
+        $baseModule = str_contains($moduleName, '.') ? explode('.', $moduleName, 2)[1] : $moduleName;
+        if (!SqlIdentifierValidator::isValid($baseModule)) {
+            return ['table' => null, 'isDedicated' => false];
+        }
+
+        $candidates = array_values(array_unique([
+            $baseModule . '_co_owners',
+            $prefix . 'mod_' . $baseModule . '_records_co_owners',
+            $prefix . 'mod_' . $baseModule . '_co_owners',
+        ]));
+
+        foreach ($candidates as $candidate) {
+            if ($this->tableExists($candidate)) {
+                return ['table' => $candidate, 'isDedicated' => true];
+            }
+        }
+
+        $centralTable = $prefix . 'core_record_co_owners';
+
+        return ['table' => $this->tableExists($centralTable) ? $centralTable : null, 'isDedicated' => false];
+    }
+
+    /**
+     * Builds insert SQL statement supporting SQLite and MySQL dialects.
+     *
+     * @param string $table       Target table name.
+     * @param bool   $isDedicated Whether table is dedicated to module.
+     * @param bool   $isStructure Whether owner is structure or user.
+     * @return string
+     */
+    public function buildInsertSql(string $table, bool $isDedicated, bool $isStructure = false): string
+    {
+        $safeTable = SqlIdentifierValidator::quote($table);
+        $driver = strtolower((string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME));
+        $clause = $driver === 'sqlite' ? 'INSERT OR IGNORE INTO' : 'INSERT IGNORE INTO';
+
+        if ($isDedicated) {
+            $type = $isStructure ? "'structure'" : "'user'";
+            $userCol = $isStructure ? 'NULL' : ':user_id';
+            $structCol = $isStructure ? ':structure_id' : 'NULL';
+            return sprintf(
+                '%s %s (`record_id`, `owner_type`, `user_id`, `structure_id`) VALUES (:record_id, %s, %s, %s)',
+                $clause,
+                $safeTable,
+                $type,
+                $userCol,
+                $structCol
+            );
+        }
+
+        if ($isStructure) {
+            return sprintf(
+                '%s %s (`module_name`, `record_id`, `owner_type`, `user_id`, `structure_id`) '
+                . "VALUES (:module_name, :record_id, 'structure', NULL, :structure_id)",
+                $clause,
+                $safeTable
+            );
+        }
+
+        return sprintf(
+            '%s %s (`module_name`, `record_id`, `owner_type`, `user_id`, `structure_id`) '
+            . "VALUES (:module_name, :record_id, 'user', :user_id, NULL)",
+            $clause,
+            $safeTable
+        );
+    }
+
+    public function tableExists(string $tableName): bool
+    {
+        if (!SqlIdentifierValidator::isValid($tableName)) {
+            return false;
+        }
+        $cacheKey = spl_object_id($this->pdo) . ':' . $tableName;
+        if (BoundedLruMap::has(self::$tableExistsCache, $cacheKey)) {
+            return (bool) BoundedLruMap::get(self::$tableExistsCache, $cacheKey);
+        }
+
+        try {
+            $safeTable = SqlIdentifierValidator::quote($tableName);
+            $stmt = $this->pdo->query(sprintf('SELECT 1 FROM %s LIMIT 0', $safeTable));
+            $exists = $stmt !== false;
+            if ($stmt !== false) {
+                $stmt->closeCursor();
+            }
+        } catch (\PDOException) {
+            $exists = false;
+        }
+
+        BoundedLruMap::put(self::$tableExistsCache, $cacheKey, $exists, 256, self::class);
+        return $exists;
+    }
+}

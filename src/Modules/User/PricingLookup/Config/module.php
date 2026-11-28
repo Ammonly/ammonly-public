@@ -1,0 +1,35 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\User\PricingLookup\Config;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+return [
+    'name' => 'pricing_lookup',
+    'label' => 'Pricing Lookup',
+    'type' => 'crud',
+    'version' => '1.0.0',
+    'table_name' => 'c_mod_tax_rates_records',
+    'table_alias' => 'taxr',
+    'route_url' => '/settings/taxes',
+    'api_endpoint' => '/api/v1/user/pricing/taxes',
+    'icon_class' => 'bi bi-calculator',
+    'description' => 'Read-only pricing lookup for active taxes and discounts in user tier',
+    'tier' => 'crm',
+    'allowed_profiles' => [
+        'crm',
+    ],
+    'default_view' => 'list',
+    'has_list' => 0,
+    'has_grid' => 0,
+    'dependencies' => [],
+    'permissions' => [
+        'access' => 'Access pricing lookup API',
+    ],
+    'settings' => [],
+    'cron' => [],
+];

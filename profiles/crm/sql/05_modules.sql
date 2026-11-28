@@ -1,0 +1,166 @@
+-- For full copyright and license information, please see the LICENSE.md file.
+
+-- file that was distributed with this source code.
+
+INSERT INTO `c_core_module_records`
+(`id`, `type`, `name`, `label`, `route_url`, `api_endpoint`, `icon_class`,
+ `version`, `is_active`, `has_list`, `has_grid`, `default_view`, `tier_id`, `tier`,
+ `description`, `table_name`, `table_alias`, `primary_key`,
+ `allowed_hosts`, `created_by`, `owner`)
+VALUES
+(35,'dynamic','dashboard',       'Dashboard',     '/dashboard',
+ '/htmx/engine/dashboard/list',          'bi bi-speedometer2',    '0.0.1',1,0,1,'grid', 3, 'crm',
+ 'Main system analytics dashboard with configurable Gridstack widgets',NULL,NULL,'id','[3]',1,1),
+(36,'dynamic','maps',            'Map',          '/maps',
+ '/api/v1/maps',                         'bi bi-geo-alt',         '1.0.0',1,0,0,'list', 3, 'crm',
+ 'CRM business GIS map, geocoding and routing module',NULL,NULL,'id','[3]',1,1),
+(38,'crud','contacts',           'Contacts',      '/contacts',
+ '/htmx/engine/contacts/list',           'bi bi-person-vcard',    '0.0.1',1,1,1,'list', 3, 'crm',
+ 'Contact and person data management module','c_mod_contacts_records','cnt','id','[]',1,1),
+(39,'crud','companies',          'Companies',         '/companies',
+ '/htmx/engine/companies/list',          'bi bi-building',        '0.0.1',1,1,1,'list', 3, 'crm',
+ 'Company and customer data management module','c_mod_companies_records','cmp','id','[]',1,1),
+(40,'crud','partners',           'Partners',     '/partners',
+ '/htmx/engine/partners/list',           'bi bi-people',          '0.0.1',1,1,1,'list', 3, 'crm',
+ 'Business partners and cooperation management module','c_mod_partners_records','ptn','id','[]',1,1),
+(50,'crud','tickets',           'Tickets',    '/tickets',
+ '/htmx/engine/tickets/list',           'bi bi-ticket-detailed', '0.0.1',1,1,1,'list', 3, 'crm',
+ 'Service ticket, incident, and Helpdesk management module',
+ 'c_mod_tickets_records','tck','id','[]',1,1),
+(51,'crud','contracts',         'Contracts',         '/contracts',
+ '/htmx/engine/contracts/list',         'bi bi-file-earmark-check','0.0.1',1,1,1,'list', 3, 'crm',
+ 'Service contract, flat-rate package, and SLA management module',
+ 'c_mod_contracts_records','ctr','id','[]',1,1),
+(56,'dynamic','webmail',            'Mail Client', '/mail',
+ '/htmx/mail/folders',                  'bi bi-envelope-open',   '1.0.0',1,0,1,'list', 3, 'crm',
+ 'Webmail mail client for managing emails',NULL,NULL,'id','[]',1,1),
+(58,'crud','mail_reputation',       'Mail Reputation', '/mail/reputation',
+ '/htmx/engine/mail_reputation/list',   'bi bi-shield-check',    '1.0.0',1,1,1,'list', 3, 'crm',
+ 'Domain and IP email reputation and trusted senders registry',
+ 'c_mod_mail_reputation_records','mrep','id','[]',1,1),
+(59,'log','mail_reputation_events', 'Mail Reputation Events', '/logs/mail-reputation',
+ '/htmx/engine/mail_reputation_events/list','bi bi-journal-medical','1.0.0',1,1,1,'list', 3, 'crm',
+ 'Telemetry and trust events linked 1:M to mail reputation targets',
+ 'c_logs_mail_reputation_records','mrepe','id','[]',1,1),
+(75,'crud','projects',          'Projects',      '/projects',
+ '/htmx/engine/projects/list',          'bi bi-kanban',          '0.0.1',1,1,1,'list', 3, 'crm',
+ 'Project management, budget, and schedule tracking module','c_mod_projects_records','prj','id','[]',1,1),
+(76,'crud','project_stages',     'Project Stages',         '/project-stages',
+ '/htmx/engine/project_stages/list',    'bi bi-diagram-3',       '0.0.1',1,1,1,'list', 3, 'crm',
+ 'Project stages, milestones, and WBS module','c_mod_project_stages_records','stg','id','[]',1,1),
+(77,'crud','project_tasks',      'Tasks',       '/project-tasks',
+ '/htmx/engine/project_tasks/list',     'bi bi-check2-square',   '0.0.1',1,1,1,'list', 3, 'crm',
+ 'Project tasks, dependencies, and resource allocation module','c_mod_project_tasks_records','tsk','id','[]',1,1),
+(78,'crud','work_time',          'Work Time',    '/work-time',
+ '/htmx/engine/work_time/list',         'bi bi-stopwatch',       '0.0.1',1,1,1,'calendar', 3, 'crm',
+ 'Work time logging and approval module for projects','c_mod_work_time_records','wt','id','[]',1,1),
+(66,'crud','quotes',               'Quotes',         '/quotes',
+ '/htmx/engine/quotes/list',            'bi bi-receipt',         '0.0.1',1,1,1,'list', 3, 'crm',
+ 'Quotes and commercial offers management module','c_mod_quotes_records','quo','id','[]',1,1),
+(69,'crud','orders',               'Orders',         '/orders',
+ '/htmx/engine/orders/list',            'bi bi-bag-check',       '0.0.1',1,1,1,'list', 3, 'crm',
+ 'Customer sales orders and delivery tracking module','c_mod_orders_records','ord','id','[]',1,1),
+(85,'crud','comments',             'Comments',       '/comments',
+ '/htmx/engine/comments/list',          'bi bi-chat-left-text',  '0.0.1',1,1,1,'list', 3, 'crm',
+ 'Threaded comments and discussion notes module','c_mod_comments_records','cmm','id','[]',1,1),
+(86,'crud','opportunities',        'Opportunities',  '/opportunities',
+ '/htmx/engine/opportunities/list',     'bi bi-briefcase',       '0.0.1',1,1,1,'list', 3, 'crm',
+ 'Sales pipeline and commercial opportunities module','c_mod_opportunities_records','opp','id','[]',1,1),
+(90,'crud','products',             'Products',       '/products',
+ '/htmx/engine/products/list',          'bi bi-box-seam',        '0.0.1',1,1,1,'list', 3, 'crm',
+ 'Products and physical goods inventory module','c_mod_products_records','prd','id','[]',1,1),
+(91,'crud','services',             'Services',       '/services',
+ '/htmx/engine/services/list',          'bi bi-tools',           '0.0.1',1,1,1,'list', 3, 'crm',
+ 'Services catalog and consulting packages module','c_mod_services_records','srv','id','[]',1,1),
+(92,'crud','sold_items',           'Sold Items',     '/sold-items',
+ '/htmx/engine/sold_items/list',        'bi bi-box-arrow-up-right','1.0.0',1,1,1,'list', 3, 'crm',
+ 'Unified sold products, services, and digital entitlements registry module',
+ 'c_mod_sold_items_records','sitm','id','[]',1,1),
+(84,'crud','calendar',             'Calendar',       '/calendar',
+ '/htmx/engine/calendar/list',          'bi bi-calendar3',       '1.0.0',1,1,0,'calendar', 3, 'crm',
+ 'Meeting, task, and calendar event management module','c_mod_calendar_records','cal','id','[]',1,1),
+(79,'crud','documents',            'Documents',      '/documents',
+ '/htmx/engine/documents/list',         'bi bi-file-earmark-text','1.0.0',1,1,1,'list', 3, 'crm',
+ 'Documents, files, notes, and attachment versioning management module','c_mod_documents_records','doc','id','[]',1,1),
+(94,'crud','categories',           'Categories',      '/categories',
+ '/htmx/engine/categories/list',        'bi bi-diagram-3',       '1.0.0',1,1,1,'list', 3, 'crm',
+ 'Product and service taxonomy and categories catalog','c_mod_categories_records','cat','id','[]',1,1),
+(95,'crud','newsletter',           'Newsletter',      '/newsletter',
+ '/htmx/engine/newsletter/list',        'bi bi-envelope-paper',  '1.0.0',1,1,1,'list', 3, 'crm',
+ 'CRM marketing newsletter subscribers and multi-category preferences','c_mod_newsletter_records','nwl','id','[]',1,1),
+(96,'crud','suppliers',            'Suppliers',       '/suppliers',
+ '/htmx/engine/suppliers/list',         'bi bi-truck',           '1.0.0',1,1,1,'list', 3, 'crm',
+ 'IT hardware and service suppliers, manufacturers, and brands catalog','c_mod_suppliers_records','sup','id','[]',1,1),
+(99,'crud','digitals',             'Digitals',        '/digitals',
+ '/htmx/engine/digitals/list',          'bi bi-cloud-check',     '1.0.0',1,1,1,'list', 3, 'crm',
+ 'Digital goods, SaaS subscriptions, software licenses, vouchers, and virtual entitlements catalog',
+ 'c_mod_digitals_records','dig','id','[]',1,1),
+(101,'crud','knowledge_base',      'Knowledge Base',  '/knowledge-base',
+ '/htmx/engine/knowledge_base/list',    'bi bi-journal-bookmark','1.0.0',1,1,1,'list', 3, 'crm',
+ 'Technical solutions, troubleshooting guides, and FAQ knowledge base',
+ 'c_mod_knowledge_base_records','kb','id','[]',1,1),
+(102,'crud','inquiries',         'Inquiries',       '/inquiries',
+ '/htmx/engine/inquiries/list',         'bi bi-chat-square-text','1.0.0',1,1,1,'list', 3, 'crm',
+ 'Storefront product/service customer inquiries and Q&A thread management',
+ 'c_mod_inquiries_records','inq','id','[]',1,1),
+(103,'crud','carts',             'Carts',           '/carts',
+ '/htmx/engine/carts/list',             'bi bi-cart3',           '1.0.0',1,1,1,'list', 3, 'crm',
+ 'Storefront shopping carts with inventory line items and quote/order conversion',
+ 'c_mod_carts_records','crt','id','[]',1,1),
+(109,'crud','process_targets',   'Process Targets', '/process-targets',
+ '/htmx/engine/process_targets/list',   'bi bi-flag-fill',       '1.0.0',1,1,1,'list', 3, 'crm',
+ 'Declarative quotas and KPI targets for any process-enabled module',
+ 'c_mod_process_targets_records','ptg','id','[]',1,1),
+(70,'crud','invoices',           'Invoices',        '/invoices',
+ '/htmx/engine/invoices/list',          'bi bi-receipt-cutoff',  '1.0.0',1,1,1,'list', 3, 'crm',
+ 'Sales e-invoices (FA(3)), named consumer invoices, advances, and visualizations',
+ 'c_mod_invoices_records','inv','id','[]',1,1),
+(71,'log','ksef_sync_logs',      'KSeF Sync Logs',  '/logs/ksef',
+ '/htmx/engine/ksef_sync_logs/list',    'bi bi-cloud-check',     '1.0.0',1,1,0,'list', 3, 'crm',
+ 'CRM KSeF 2.0 session and invoice synchronization progress log',
+ 'c_logs_ksef_sync_records','klog','id','[]',1,1),
+(72,'crud','cost_invoices',      'Purchase Invoices','/cost-invoices',
+ '/htmx/engine/cost_invoices/list',     'bi bi-file-earmark-arrow-down','1.0.0',1,1,1,'list', 3, 'crm',
+ 'Inbound purchase and cost e-invoices (KSeF Subject2 FA(3)) registry',
+ 'c_mod_cost_invoices_records','cinv','id','[]',1,1)
+ON DUPLICATE KEY UPDATE
+ `type` = VALUES(`type`),
+ `label` = VALUES(`label`),
+ `icon_class` = VALUES(`icon_class`),
+ `has_list` = VALUES(`has_list`),
+ `has_grid` = VALUES(`has_grid`),
+ `default_view` = VALUES(`default_view`),
+ `tier_id` = VALUES(`tier_id`),
+ `tier` = VALUES(`tier`),
+ `table_name` = VALUES(`table_name`),
+ `allowed_hosts` = VALUES(`allowed_hosts`),
+ `name` = VALUES(`name`);
+
+UPDATE `c_core_module_records`
+SET `has_inventory` = 1, `has_kanban` = 1, `kanban_field_name` = 'invoice_status'
+WHERE `id` = 70;
+
+UPDATE `c_core_module_records`
+SET `has_calendar` = 1, `default_view` = 'calendar'
+WHERE `name` = 'calendar' OR (`name` = 'work_time' AND `tier_id` = 3);
+
+UPDATE `c_core_module_records`
+SET `has_kanban` = 1, `kanban_field_name` = 'inquiry_status'
+WHERE `name` = 'inquiries';
+
+UPDATE `c_core_module_records`
+SET `has_inventory` = 1, `has_kanban` = 1, `kanban_field_name` = 'cart_status'
+WHERE `name` = 'carts';
+
+UPDATE `c_core_module_records`
+SET `has_kanban` = 1,
+    `kanban_field_name` = 'opportunity_status',
+    `process_config_json` = CONCAT(
+        '{"stage_field":"opportunity_status","pipeline_type_field":"opportunity_type",',
+        '"amount_field":"value","currency_field":"currency","cost_field":"estimated_cost",',
+        '"margin_field":"estimated_margin","billing_interval_field":"billing_interval",',
+        '"probability_field":"probability","probability_mode":"checklist_or_stage",',
+        '"weighted_amount_field":"weighted_value","close_date_field":"end_date",',
+        '"stage_entered_at_field":"stage_entered_at","transition_reason_field":"status_reason"}'
+    )
+WHERE `name` = 'opportunities';

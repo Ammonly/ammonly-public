@@ -1,0 +1,40 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/_footer_nav_groups.twig
+  @description Renders 2-level `storefront_footer_menu` column groups shared across storefront theme footers.
+#}
+<div class="row g-4">
+    {% if footer_groups is defined and footer_groups is not empty %}
+        {% for foot_group in footer_groups %}
+            {% set grp_raw = foot_group.label|default(foot_group.name|default('')) %}
+            {% set grp_title = foot_group.language_code|default('*') == '*'
+                ? (grp_raw|trans('shop')|default(grp_raw|trans|default(grp_raw)))
+                : grp_raw %}
+            <div class="col-6 col-md-4">
+                <h6 class="shop-text-heading fw-bold text-uppercase extra-small tracking-wider mb-3">
+                    {{ grp_title|e('html') }}
+                </h6>
+                <ul class="list-unstyled small d-flex flex-column gap-2 mb-0">
+                    {% for child in foot_group.children|default([]) %}
+                        {% if child.show_in_menu|default(1) != 0 %}
+                            {% set ch_raw = child.label|default(child.name|default('')) %}
+                            {% set ch_label = child.language_code|default('*') == '*'
+                                ? (ch_raw|trans('shop')|default(ch_raw|trans|default(ch_raw)))
+                                : ch_raw %}
+                            {% set ch_url = (child.route_url|default('/shop'))|safe_storefront_url('/shop') %}
+                            <li>
+                                <a href="{{ ch_url|e('html_attr') }}"
+                                   class="shop-footer-link"
+                                   {% if child.open_in_new_tab|default(0) == 1 %}
+                                       target="_blank" rel="noopener noreferrer"
+                                   {% endif %}>
+                                    {{ ch_label|e('html') }}
+                                </a>
+                            </li>
+                        {% endif %}
+                    {% endfor %}
+                </ul>
+            </div>
+        {% endfor %}
+    {% endif %}
+</div>

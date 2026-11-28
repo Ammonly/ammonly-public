@@ -1,0 +1,75 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/widget_header_menu.twig
+  @description Standardized 3-dots widget configuration dropdown menu for record GridStack tiles.
+  @var string widget_id Unique GridStack widget identifier (e.g. 'widget-fields-summary', 'widget-relations').
+#}
+<div class="dropdown d-inline-block engine-widget-config-dropdown">
+    <button type="button"
+            class="btn btn-icon btn-sm btn-ghost-secondary widget-header-btn engine-widget-dropdown-btn"
+            id="btn-widget-options-{{ widget_id|e('html_attr') }}"
+            data-bs-toggle="dropdown"
+            data-bs-auto-close="true"
+            aria-expanded="false"
+            title="{{ 'widget_settings'|trans('action')|default('Widget settings') }}"
+            aria-label="{{ 'widget_settings'|trans('action')|default('Widget settings') }}">
+        <i class="bi bi-three-dots-vertical fs-4" aria-hidden="true"></i>
+    </button>
+    <ul class="dropdown-menu dropdown-menu-end shadow-lg border-secondary-subtle engine-widget-context-menu p-1"
+        aria-labelledby="btn-widget-options-{{ widget_id|e('html_attr') }}">
+        <li>
+            <button type="button"
+                    class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-3 rounded-2 js-widget-action"
+                    data-action="hide"
+                    data-widget-id="{{ widget_id|e('html_attr') }}"
+                    title="{{ 'Hide widget'|trans('action')|default('Hide widget') }}">
+                <i class="bi bi-eye-slash fs-5 text-secondary me-2" aria-hidden="true"></i>
+                <span class="fw-medium">{{ 'Hide widget'|trans('action')|default('Hide widget') }}</span>
+            </button>
+        </li>
+        <li>
+            <button type="button"
+                    class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-3 rounded-2 js-widget-action"
+                    data-action="pin"
+                    data-widget-id="{{ widget_id|e('html_attr') }}"
+                    title="{{ 'Pin widget'|trans('action')|default('Pin widget') }}">
+                <i class="bi bi-pin-angle fs-5 text-secondary me-2 js-widget-pin-icon" aria-hidden="true"></i>
+                <span class="fw-medium js-widget-pin-text">
+                    {{ 'Pin widget'|trans('action')|default('Pin widget') }}
+                </span>
+            </button>
+        </li>
+        <li>
+            <button type="button"
+                    class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-3 rounded-2 js-widget-action"
+                    data-action="reset"
+                    data-widget-id="{{ widget_id|e('html_attr') }}"
+                    title="{{ 'Reset widget'|trans('action')|default('Reset widget') }}">
+                <i class="bi bi-arrow-counterclockwise fs-5 text-warning me-2" aria-hidden="true"></i>
+                <span class="fw-medium">{{ 'Reset widget'|trans('action')|default('Reset widget') }}</span>
+            </button>
+        </li>
+        <li>
+            <button type="button"
+                    class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-3 rounded-2 js-widget-action"
+                    data-action="auto-height"
+                    data-widget-id="{{ widget_id|e('html_attr') }}"
+                    title="{{ 'Auto-fit height'|trans('action')|default('Auto-fit height') }}">
+                <i class="bi bi-arrows-vertical fs-5 text-secondary me-2" aria-hidden="true"></i>
+                <span class="fw-medium">{{ 'Fit height'|trans('action')|default('Fit height') }}</span>
+            </button>
+        </li>
+        <li><hr class="dropdown-divider my-1"></li>
+        <li>
+            <button type="button"
+                    class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-3 rounded-2 js-widget-action"
+                    data-action="clear-cache"
+                    data-widget-id="{{ widget_id|e('html_attr') }}"
+                    title="{{ 'Clear cache'|trans('action')|default('Clear cache') }}">
+                <i class="bi bi-trash3 fs-5 text-secondary me-2" aria-hidden="true"></i>
+                <span class="fw-medium">{{ 'Clear cache'|trans('action')|default('Clear cache') }}</span>
+            </button>
+        </li>
+    </ul>
+</div>

@@ -1,0 +1,153 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+return [
+    'name' => 'system_prefixes',
+    'label' => 'Prefixes',
+    'type' => 'crud',
+    'version' => '1.0.0',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->coreTable('prefix_records'),
+    'table_alias' => 'prf',
+    'route_url' => '/system/prefixes',
+    'api_endpoint' => '/htmx/engine/system_prefixes/list',
+    'icon_class' => 'bi bi-123',
+    'description' => 'System record number prefix sequence generator catalog',
+    'id' => 34,
+    'tier' => 'panel',
+    'allowed_profiles' => ['panel', 'helpdesk', 'crm', 'shop'],
+    'fields' => [
+        'id' => [
+            'label' => 'ID',
+            'uitype' => 2001,
+            'is_system' => true,
+            'is_readonly' => true,
+            'sort_order' => 10,
+        ],
+        'module_id' => [
+            'label' => 'Module',
+            'uitype' => 7003,
+            'is_mandatory' => true,
+            'placeholder' => 'Select module',
+            'relation' => [
+                'module' => 'system_modules',
+                'table' => 'p_core_module_records',
+                'key' => 'id',
+                'label' => 'label',
+            ],
+            'sort_order' => 20,
+        ],
+        'field_id' => [
+            'label' => 'Field',
+            'uitype' => 7001,
+            'is_mandatory' => true,
+            'placeholder' => 'Select field',
+            'relation' => [
+                'module' => 'system_fields',
+                'table' => 'p_core_field_records',
+                'key' => 'id',
+                'label' => 'label',
+            ],
+            'sort_order' => 30,
+        ],
+        'name' => [
+            'label' => 'Name',
+            'uitype' => 1001,
+            'is_mandatory' => true,
+            'placeholder' => 'e.g. Administrator Code',
+            'sort_order' => 40,
+        ],
+        'prefix' => [
+            'label' => 'Prefix',
+            'uitype' => 1001,
+            'placeholder' => 'e.g. ADM-',
+            'sort_order' => 50,
+        ],
+        'postfix' => [
+            'label' => 'Postfix',
+            'uitype' => 1001,
+            'placeholder' => 'e.g. /PL',
+            'sort_order' => 60,
+        ],
+        'pattern' => [
+            'label' => 'Pattern',
+            'uitype' => 1001,
+            'placeholder' => 'e.g. {PREFIX}{YYYY}{NUMBER}{POSTFIX}',
+            'sort_order' => 70,
+        ],
+        'leading_zeros' => [
+            'label' => 'Leading Zeros',
+            'uitype' => 2001,
+            'validation_rules' => ['min' => 0, 'max' => 10, 'step' => 1],
+            'default_value' => '0',
+            'sort_order' => 80,
+        ],
+        'start_number' => [
+            'label' => 'Start Number',
+            'uitype' => 2001,
+            'is_mandatory' => true,
+            'default_value' => '1',
+            'placeholder' => '1',
+            'sort_order' => 90,
+        ],
+        'current_number' => [
+            'label' => 'Next Number',
+            'uitype' => 2001,
+            'is_mandatory' => true,
+            'default_value' => '1',
+            'placeholder' => '1',
+            'sort_order' => 100,
+        ],
+        'reset_frequency' => [
+            'label' => 'Reset Frequency',
+            'uitype' => 6001,
+            'is_mandatory' => true,
+            'picklist_id' => 174,
+            'default_value' => 'never',
+            'sort_order' => 110,
+        ],
+        'is_active' => [
+            'label' => 'Active',
+            'uitype' => 5001,
+            'default_value' => '1',
+            'sort_order' => 120,
+        ],
+        'description' => [
+            'label' => 'Description',
+            'uitype' => 1002,
+            'is_sortable' => false,
+            'is_filterable' => false,
+            'sort_order' => 130,
+        ],
+        'special_access' => [
+            'label' => 'Special Access',
+            'uitype' => 6001,
+            'picklist_id' => 80,
+            'default_value' => '1',
+            'is_system' => true,
+            'is_readonly' => true,
+            'sort_order' => 960,
+        ],
+    ],
+    'menu' => [
+        'parent' => 'other',
+        'parent_label' => 'Other',
+        'parent_icon' => 'bi bi-gear',
+        'label' => 'Prefixes',
+        'icon' => 'bi bi-123',
+        'sort_order' => 80,
+    ],
+    'dependencies' => [],
+    'permissions' => [
+        'access' => 'Access system_prefixes module',
+        'create' => 'Create system_prefixes record',
+        'edit' => 'Edit system_prefixes record',
+        'delete' => 'Delete system_prefixes record',
+    ],
+    'settings' => [],
+    'cron' => [],
+];

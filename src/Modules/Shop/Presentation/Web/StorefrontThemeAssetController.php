@@ -1,0 +1,105 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\Shop\Presentation\Web;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Template\Application\Service\StorefrontColorTokenResolver;
+use App\Core\Template\Application\Service\StorefrontPreviewTokenService;
+use App\Core\Template\Application\Service\StorefrontStyleTokenCompiler;
+use App\Core\Template\Application\Service\ViewTemplateResolverService;
+use Psr\Http\Message\ResponseFactoryInterface;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+
+/**
+ * Serves CSP-safe external stylesheet `/shop/assets/theme-tokens/{id}.css` eliminating client-side FOUC
+ * for customized `color_primary` and `color_accent` tokens in `#1080` (`view_templates`).
+ *
+ * @package App\Modules\Shop\Presentation\Web
+ */
+final readonly class StorefrontThemeAssetController
+{
+    private StorefrontPreviewTokenService $previewTokenService;
+
+    public function __construct(
+        private ResponseFactoryInterface $responseFactory,
+        private ?ViewTemplateResolverService $templateResolver = null,
+        ?StorefrontPreviewTokenService $previewTokenService = null
+    ) {
+        $this->previewTokenService = $previewTokenService ?? new StorefrontPreviewTokenService();
+    }
+
+    public function themeTokensCss(ServerRequestInterface $request, int $themeId): ResponseInterface
+    {
+        $query = $request->getQueryParams();
+        $hasValidToken = $this->isPreviewTokenAuthorized($query, $themeId);
+        $resolved = $this->templateResolver !== null && $themeId > 0
+            ? $this->templateResolver->resolveStorefrontTheme($themeId, null, $hasValidToken)
+            : ['template_id' => null, 'style_config' => []];
+        $styleConfig = is_array($resolved['style_config'] ?? null) ? $resolved['style_config'] : [];
+
+        $hasPreviewQuery = $this->hasAnyPreviewQuery($query);
+        if ($hasPreviewQuery && $hasValidToken) {
+            $styleConfig = $this->mergeQueryStyleOverrides($styleConfig, $query);
+        }
+
+        $css = StorefrontColorTokenResolver::buildThemeTokensCss($themeId, $styleConfig);
+        $cacheControl = ($hasValidToken || $hasPreviewQuery)
+            ? 'private, no-store'
+            : 'public, max-age=3600, stale-while-revalidate=86400';
+
+        $response = $this->responseFactory->createResponse(200)
+            ->withHeader('Content-Type', 'text/css; charset=UTF-8')
+            ->withHeader('Cache-Control', $cacheControl)
+            ->withHeader('X-Content-Type-Options', 'nosniff');
+        $response->getBody()->write($css);
+
+        return $response;
+    }
+
+    /** @param array<string, mixed> $query */
+    private function isPreviewTokenAuthorized(array $query, int $themeId): bool
+    {
+        $rawToken = is_string($query['pv_token'] ?? null) ? $query['pv_token'] : null;
+        $themeCode = is_string($query['shop_theme'] ?? null) ? trim($query['shop_theme']) : '';
+
+        return $this->previewTokenService->verify($rawToken, $themeId, $themeCode)
+            || $this->previewTokenService->verify($rawToken, $themeId, '');
+    }
+
+    /** @param array<string, mixed> $query */
+    private function hasAnyPreviewQuery(array $query): bool
+    {
+        if (isset($query['pv_token'])) {
+            return true;
+        }
+        foreach (array_keys(StorefrontStyleTokenCompiler::PREVIEW_QUERY_MAP) as $qKey) {
+            if (isset($query[$qKey])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param array<string, mixed> $styleConfig
+     * @param array<string, mixed> $query
+     * @return array<string, mixed>
+     */
+    private function mergeQueryStyleOverrides(array $styleConfig, array $query): array
+    {
+        foreach (StorefrontStyleTokenCompiler::PREVIEW_QUERY_MAP as $q => $k) {
+            if (is_string($query[$q] ?? null)) {
+                $styleConfig[$k] = $query[$q];
+            }
+        }
+
+        return StorefrontStyleTokenCompiler::sanitizeStyleConfig($styleConfig);
+    }
+}

@@ -1,0 +1,390 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+"use strict";
+
+/**
+ * @file grid-core.js
+ * @description Core asynchronous DataGrid engine coordinator, fetching, sorting, and pagination.
+ * @module EngineGrid/Core
+ */
+
+(function () {
+    const Tabs = () => globalThis.AmmonlyGridFilterTabs;
+    const Actions = () => globalThis.AmmonlyGridRowActions;
+    const Table = () => globalThis.AmmonlyGridTableRender;
+    const Filters = () => globalThis.AmmonlyGridColumnFilters;
+
+    function applyRawUserFiltersJson(rawJson, target) {
+        if (!rawJson) return;
+        try {
+            const parsed = JSON.parse(rawJson);
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+            for (const [k, v] of Object.entries(parsed)) {
+                if (typeof v === 'string' && v.trim() !== '') {
+                    target[k] = v.trim();
+                }
+            }
+        } catch (err) {
+            console.warn('Failed to parse user filters:', err);
+        }
+    }
+
+    function parseInitialGridFilters(scriptTag, initialUrlParams) {
+        const initialFilters = {};
+        applyRawUserFiltersJson(scriptTag.dataset.userFilters, initialFilters);
+        const filterPattern = /^filter\[([^\]]+)\]$/;
+        for (const [key, value] of initialUrlParams.entries()) {
+            const match = filterPattern.exec(key);
+            if (match && value.trim() !== '') {
+                initialFilters[match[1]] = value.trim();
+            }
+        }
+        return initialFilters;
+    }
+
+    function readDatasetMeta(ds, moduleName) {
+        return {
+            routeBase: ds.route || `/system/${moduleName}`,
+            isWritable: ds.writable !== '0',
+            hasTree: ds.hasTree === '1',
+            canExport: ds.canExport === '1',
+            wizardEditClass: ds.wizardEditClass || '',
+            wizardEditLabel: ds.wizardEditLabel || '',
+            configurationParam: ds.configurationParam || '',
+            titleFieldKey: ds.titleFieldKey || '',
+            limit: Number.parseInt(ds.limit || '15', 10),
+            sortBy: ds.sort || 'id',
+            sortOrder: ds.order || 'DESC',
+        };
+    }
+
+    function createInitialGridState(scriptTag) {
+        const ds = scriptTag?.dataset;
+        if (!ds?.module || !ds?.api) {
+            return null;
+        }
+        const defaultFilterId = Number.parseInt(ds.filterId || '0', 10);
+        const rawUserStatus = ds.userRecordStatus ?? '';
+        const parsedStatus = Number.parseInt(rawUserStatus, 10);
+        const initialUrlParams = new URLSearchParams(globalThis.location.search);
+        return {
+            module: ds.module,
+            api: ds.api,
+            ...readDatasetMeta(ds, ds.module),
+            filterId: defaultFilterId > 0 ? defaultFilterId : null,
+            page: 1,
+            recordStatus: rawUserStatus !== '' && !Number.isNaN(parsedStatus) ? parsedStatus : null,
+            level: initialUrlParams.get('level') || initialUrlParams.get('tier') || ds.level || null,
+            filters: parseInitialGridFilters(scriptTag, initialUrlParams),
+            total: 0,
+            totalPages: 0,
+            availableLetters: null,
+            cachedLettersSignature: null,
+        };
+    }
+
+    function computeLettersSignature(state, activeLevel, activeFilterId) {
+        const baseFilters = {};
+        const sortedKeys = Object.keys(state.filters).sort((a, b) => a.localeCompare(b));
+        for (const key of sortedKeys) {
+            if (key === '_letter' || key === '_letter_field' || key === '_with_letters') {
+                continue;
+            }
+            const val = (state.filters[key] || '').trim();
+            if (val !== '') {
+                baseFilters[key] = val;
+            }
+        }
+        return JSON.stringify({
+            level: activeLevel || '',
+            filterId: activeFilterId || '',
+            recordStatus: state.recordStatus ?? '',
+            filters: baseFilters,
+        });
+    }
+
+    function resolveActiveGridLevel(state, moduleName, urlParams) {
+        if (state.level) {
+            return state.level;
+        }
+        const fromUrl = urlParams.get('level') || urlParams.get('tier');
+        if (fromUrl) {
+            return fromUrl;
+        }
+        const levelEl = document.getElementById(`engine-level-select-${moduleName}`);
+        return (levelEl instanceof HTMLSelectElement || levelEl instanceof HTMLInputElement) ? levelEl.value : null;
+    }
+
+    function appendAlphabetQueryParams(params, state, moduleName, activeLevel, activeFilterId) {
+        const alphabetBar = document.getElementById(`grid-alphabet-bar-${moduleName}`);
+        if (!alphabetBar) {
+            return;
+        }
+        const barField = (alphabetBar.dataset.letterField || '').trim();
+        if (barField !== '' && !params.has('filter[_letter_field]')) {
+            params.append('filter[_letter_field]', barField);
+        }
+        const currentSig = computeLettersSignature(state, activeLevel, activeFilterId);
+        state._pendingLettersSignature = currentSig;
+        if (state.cachedLettersSignature !== currentSig) {
+            params.append('filter[_with_letters]', '1');
+        }
+    }
+
+    function renderGridLoadingRow(tableBody) {
+        tableBody.setAttribute('aria-busy', 'true');
+        const tr = document.createElement('tr');
+        const td = Object.assign(document.createElement('td'), { className: 'text-center py-4' });
+        td.setAttribute('colspan', '25');
+        const spinner = Object.assign(document.createElement('div'), {
+            className: 'spinner-border spinner-border-sm text-primary',
+        });
+        spinner.setAttribute('role', 'status');
+        spinner.appendChild(Object.assign(document.createElement('span'), {
+            className: 'visually-hidden',
+            textContent: 'Loading...',
+        }));
+        td.append(spinner, Object.assign(document.createElement('span'), {
+            className: 'ms-2 text-secondary',
+            textContent: 'Loading...',
+        }));
+        tr.appendChild(td);
+        tableBody.replaceChildren(tr);
+    }
+
+    function applyFetchedGridPayload(data, state, ctx) {
+        const { moduleName, tableBody, paginationId, infoId, handlePaginationClick } = ctx;
+        state.total = data.total;
+        state.totalPages = data.total_pages;
+        state.lastRecords = data.records;
+        globalThis.AmmonlyGridSelection?.setTotalFilterCount(moduleName, data.total);
+        Tabs()?.updateGridStatusCounts(moduleName, data.status_counts);
+
+        if (Array.isArray(data.available_letters)) {
+            state.availableLetters = data.available_letters;
+            state.cachedLettersSignature = state._pendingLettersSignature || null;
+        }
+        if (Array.isArray(state.availableLetters)) {
+            Table()?.updateAlphabetBarAvailability?.(moduleName, state.availableLetters, state);
+        }
+
+        Table()?.renderRows(tableBody, data.records, moduleName, state);
+        globalThis.AmmonlyGridCardsRender?.renderCards?.(moduleName, data.records, state);
+        Table()?.syncSortHeaders?.(moduleName, state);
+        globalThis.AmmonlyGridSelection?.syncRenderedRows(moduleName);
+        Table()?.renderPagination(paginationId, state, handlePaginationClick);
+        Table()?.renderInfo(infoId, state);
+
+        const statusSelectEl = document.getElementById(`grid-record-status-select-${moduleName}`);
+        if (statusSelectEl instanceof HTMLSelectElement && statusSelectEl.value !== String(state.recordStatus)) {
+            statusSelectEl.value = String(state.recordStatus);
+        }
+        Table()?.updateSegmentedGlider(null, moduleName);
+        tableBody.setAttribute('aria-busy', 'false');
+    }
+
+    function bindGridDocumentEvents(gridElement, state, moduleName, fetchDate, handleSortClick) {
+        if (gridElement.dataset.gridEventsBound === 'true') {
+            return;
+        }
+        document.addEventListener('click', handleSortClick);
+        document.addEventListener('click', (e) => Tabs()?.handleFilterDelete?.(e));
+        document.addEventListener('click', (e) => Actions()?.handleAddRecordClick(e, state, fetchDate));
+        document.addEventListener('click', (e) => Actions()?.handleDuplicateRecordClick(e, state, fetchDate));
+        document.addEventListener('click', (e) => Actions()?.handleEditRecordClick(e, state, fetchDate));
+        document.addEventListener('click', (e) => Tabs()?.handleAddFilterClick?.(e));
+        document.addEventListener('click', (e) => Tabs()?.handleEditFilterClick?.(e));
+        document.addEventListener('click', (e) => Tabs()?.handleDuplicateFilterClick?.(e));
+        document.addEventListener('click', (e) => Tabs()?.handleFilterTabEvent(e));
+        document.addEventListener('contextmenu', (e) => Tabs()?.handleFilterTabEvent(e));
+        document.addEventListener('click', (e) => {
+            Filters()?.handleSegmentedStatusClick(e, state, moduleName, fetchDate);
+        });
+        document.addEventListener('click', (e) => Actions()?.handleDeleteRecordClick(e, moduleName));
+        document.addEventListener('click', (e) => Actions()?.handleConfirmDeleteSubmit(e, fetchDate));
+        document.addEventListener('click', (e) => Actions()?.handleStatusChangeClick(e, moduleName, fetchDate));
+        document.addEventListener('click', (e) => {
+            Actions()?.handleSetDefaultRecordClick?.(e, state, moduleName, fetchDate);
+        });
+        document.addEventListener('click', (e) => Actions()?.handleToggleFavoriteClick(e, moduleName));
+        document.addEventListener('click', (e) => Actions()?.handleTogglePinClick(e, moduleName));
+        document.addEventListener('click', (e) => Filters()?.handleClearFiltersClick(e, state, moduleName, fetchDate));
+        document.addEventListener('click', (e) => {
+            Filters()?.handleAlphabetLetterClick?.(e, state, moduleName, fetchDate);
+        });
+        document.addEventListener('input', (e) => Filters()?.handleFilterInput(e, state, moduleName, fetchDate));
+        document.addEventListener('change', (e) => Filters()?.handleFilterInput(e, state, moduleName, fetchDate));
+        document.addEventListener('keydown', (e) => Filters()?.handleFilterKeydown(e, state, moduleName, fetchDate));
+        document.addEventListener('change', (e) => Filters()?.handleLimitChange(e, state, moduleName, fetchDate));
+        document.addEventListener('change', (e) => Filters()?.handleLevelChange(e, state, moduleName, fetchDate));
+        gridElement.dataset.gridEventsBound = 'true';
+    }
+
+    function initGridAuxControls(moduleName, state, fetchDate) {
+        Tabs()?.initFilterTabPreference(moduleName);
+        const levelSelectEl = document.getElementById(`engine-level-select-${moduleName}`);
+        if (levelSelectEl instanceof HTMLSelectElement && state.level) {
+            levelSelectEl.value = state.level;
+        }
+        if (globalThis.bootstrap?.Tooltip) {
+            document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => {
+                globalThis.bootstrap.Tooltip.getOrCreateInstance(el);
+            });
+        }
+        globalThis.AmmonlyGridViewToggle?.initCoinToggleAndViewMode?.(moduleName);
+        Table()?.syncInitialColumnFilterInputs(moduleName, state);
+        globalThis.AmmonlyGridFilters?.initTomSelects?.(state, fetchDate);
+        Table()?.syncInitialColumnFilterInputs(moduleName, state);
+        Filters()?.syncListFilterActionButtons?.(state, moduleName);
+        if (typeof globalThis.initFilterVisualBuilder === 'function') {
+            globalThis.initFilterVisualBuilder(document);
+        }
+        globalThis.AmmonlyGridFilterColumns?.initHorizontalColumnReorder?.(moduleName, state);
+    }
+
+    let activeState = null;
+    let activeFetchDate = null;
+
+    function initEngineGrid() {
+        const scriptTag = document.currentScript || document.querySelector('script[data-module]');
+        const state = createInitialGridState(scriptTag);
+        if (!state) {
+            return;
+        }
+        activeState = state;
+        const moduleName = state.module;
+        const tableBodyId = `grid-table-body-${moduleName}`;
+        const paginationId = `grid-pagination-${moduleName}`;
+        const infoId = `grid-info-${moduleName}`;
+
+        Filters()?.initUserStateSignature?.(state);
+
+        function buildQueryString() {
+            const params = new URLSearchParams({
+                page: String(state.page),
+                limit: String(state.limit),
+                sort: state.sortBy,
+                dir: state.sortOrder,
+            });
+            if (state.recordStatus !== null && state.recordStatus !== undefined) {
+                params.append('record_status', String(state.recordStatus));
+            }
+            const urlParams = new URLSearchParams(globalThis.location.search);
+            const activeLevel = resolveActiveGridLevel(state, moduleName, urlParams);
+            if (activeLevel) {
+                params.append('level', activeLevel);
+            }
+            const activeFilterId = urlParams.get('filter') || urlParams.get('filter_id');
+            if (activeFilterId) {
+                params.append('filter_id', activeFilterId);
+            }
+            for (const [key, value] of Object.entries(state.filters)) {
+                if (value.trim() !== '') {
+                    params.append(`filter[${key}]`, value.trim());
+                }
+            }
+            appendAlphabetQueryParams(params, state, moduleName, activeLevel, activeFilterId);
+            return params.toString();
+        }
+
+        async function fetchDate() {
+            Filters()?.schedulePersistUserState?.(state, moduleName);
+            const tableBody = document.getElementById(tableBodyId);
+            if (!tableBody) {
+                return;
+            }
+            renderGridLoadingRow(tableBody);
+            try {
+                const response = await fetch(`${state.api}?${buildQueryString()}`, {
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                });
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                const json = await response.json();
+                if (!json.success || !Array.isArray(json.data.records)) {
+                    globalThis.AmmonlyGridFormatter?.renderError?.(tableBody, json.error || 'Unknown server error');
+                    return;
+                }
+                applyFetchedGridPayload(json.data, state, {
+                    moduleName, tableBody, paginationId, infoId, handlePaginationClick,
+                });
+            } catch (error) {
+                globalThis.AmmonlyGridFormatter?.renderError?.(
+                    tableBody,
+                    error instanceof Error ? error.message : 'Network error'
+                );
+            }
+        }
+
+        function handlePaginationClick(event) {
+            event.preventDefault();
+            const link = event.target.closest('[data-page]');
+            if (!link || link.closest('.disabled')) {
+                return;
+            }
+            const targetPage = Number.parseInt(link.dataset.page, 10);
+            if (Number.isNaN(targetPage) || targetPage < 1 || targetPage > state.totalPages
+                || targetPage === state.page) {
+                return;
+            }
+            state.page = targetPage;
+            fetchDate();
+        }
+
+        function handleSortClick(event) {
+            if (event.target.closest('.engine-field-help-icon')) {
+                return;
+            }
+            const th = event.target.closest('.engine-sort-header');
+            if (!th || (th.dataset.module && th.dataset.module !== moduleName) || !th.dataset.field) {
+                return;
+            }
+            const fieldKey = th.dataset.field;
+            if (state.sortBy === fieldKey) {
+                state.sortOrder = state.sortOrder === 'ASC' ? 'DESC' : 'ASC';
+            } else {
+                state.sortBy = fieldKey;
+                state.sortOrder = 'ASC';
+            }
+            state.page = 1;
+            Table()?.syncSortHeaders?.(moduleName, state);
+            fetchDate();
+        }
+
+        const gridElement = document.getElementById(`view-list-container-${moduleName}`)
+            || document.getElementById(tableBodyId)
+            || document.body;
+        activeFetchDate = fetchDate;
+        bindGridDocumentEvents(gridElement, state, moduleName, fetchDate, handleSortClick);
+        initGridAuxControls(moduleName, state, fetchDate);
+        fetchDate();
+    }
+
+    function applyCardsSort(moduleName, sortField, sortOrder) {
+        if (!activeState || (moduleName && activeState.module !== moduleName)) return;
+        if (sortField) activeState.sortBy = sortField;
+        if (sortOrder) activeState.sortOrder = sortOrder;
+        activeState.page = 1;
+        Table()?.syncSortHeaders?.(activeState.module, activeState);
+        activeFetchDate?.();
+    }
+
+    function applyCardsQuickSearch(moduleName, searchField, value) {
+        if (!activeState || !searchField || (moduleName && activeState.module !== moduleName)) return;
+        const trimmed = String(value || '').trim();
+        if (trimmed === '') delete activeState.filters[searchField];
+        else activeState.filters[searchField] = trimmed;
+        activeState.page = 1;
+        Table()?.syncInitialColumnFilterInputs?.(activeState.module, activeState);
+        activeFetchDate?.();
+    }
+
+    globalThis.AmmonlyGridCore = {
+        initEngineGrid,
+        getCurrentState: () => activeState,
+        refreshCurrentGrid: () => activeFetchDate?.(),
+        applyCardsSort,
+        applyCardsQuickSearch,
+    };
+})();

@@ -1,0 +1,135 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/plugins/hero/editorial_lookbook.twig
+  @description 50/50 split Luxury Magazine Lookbook Hero for `storefront_atelier`.
+  @var array<string, mixed> slide Normalized slide payload.
+  @var int slide_index Zero-based slide index.
+  @var bool is_in_slider True when wrapped inside slider.twig.
+  @var string hero_id Unique DOM ID.
+#}
+{% import 'shop/macros/ui.twig' as ui %}
+{% set is_first = slide_index|default(0) == 0 %}
+{% set heading_tag = is_first ? 'h1' : 'h2' %}
+{% set tag_name = is_in_slider|default(false) ? 'div' : 'section' %}
+{% set eyebrow_base = slide.badge_lead|default('') != '' ? slide.badge_lead : 'Atelier Curated Edition' %}
+{% set eyebrow_full = slide.badge_tag|default('') != '' ? eyebrow_base ~ ' — ' ~ slide.badge_tag : eyebrow_base %}
+
+<{{ tag_name }} class="ammonly-hero shop-hero-editorial"
+    {%- if not is_in_slider|default(false) %}
+    id="{{ hero_id|default('ammonlyHero')|e('html_attr') }}"
+    data-hero-variant="editorial_lookbook"
+    {%- endif %}>
+    <div class="container-xl">
+        <div class="shop-editorial-hero-grid">
+            <div class="shop-editorial-hero-copy">
+                <div class="shop-editorial-eyebrow">
+                    <span>{{ eyebrow_full }}</span>
+                </div>
+
+                {% if slide.countdown_until|default('') != '' %}
+                    <div class="shop-hero-countdown"
+                         data-countdown-until="{{ slide.countdown_until|e('html_attr') }}"
+                         data-label-d="{{ 'countdown_days'|trans('shop')|default('d')|e('html_attr') }}"
+                         data-label-h="{{ 'countdown_hours'|trans('shop')|default('h')|e('html_attr') }}"
+                         data-label-m="{{ 'countdown_minutes'|trans('shop')|default('m')|e('html_attr') }}"
+                         data-label-s="{{ 'countdown_seconds'|trans('shop')|default('s')|e('html_attr') }}"
+                         data-label-ended="{{ 'countdown_ended'|trans('shop')|default('Offer ended')|e('html_attr') }}">
+                        <i class="bi bi-clock" aria-hidden="true"></i>
+                        <span class="shop-hero-countdown__timer tabular-nums" data-countdown-display>--:--:--</span>
+                    </div>
+                {% endif %}
+
+                <{{ heading_tag }} class="hero-title shop-editorial-headline">
+                    {{- slide.title_lead -}}
+                    {%- if slide.title_accent|default('') != '' %}
+                        <em class="shop-editorial-accent">{{ slide.title_accent }}</em>
+                    {%- endif -%}
+                </{{ heading_tag }}>
+
+                {% if slide.subtitle|default('') != '' %}
+                    <p class="hero-subtitle shop-editorial-lead">{{ slide.subtitle }}</p>
+                {% endif %}
+
+                <div class="hero-actions shop-editorial-actions">
+                    {% if slide.primary_label|default('') != '' %}
+                        {{ ui.button(slide.primary_label, {
+                            'variant': 'primary',
+                            'size': 'lg',
+                            'href': slide.primary_url|default('#categories'),
+                            'icon_after': 'arrow-up-right'
+                        }) }}
+                    {% endif %}
+                    {% if slide.secondary_label|default('') != '' %}
+                        {{ ui.button(slide.secondary_label, {
+                            'variant': 'ghost',
+                            'size': 'lg',
+                            'href': slide.secondary_url|default('/shop/services')
+                        }) }}
+                    {% endif %}
+                </div>
+
+                {% if slide.suppliers_summary|default('') != '' %}
+                    <div class="shop-editorial-provenance">
+                        <span class="shop-editorial-rule" aria-hidden="true"></span>
+                        <span>{{ slide.partner_title }} · {{ slide.suppliers_summary }}</span>
+                    </div>
+                {% endif %}
+            </div>
+
+            {% if slide.prod_img|default('') != '' or slide.prod_name|default('') != '' %}
+                {% set safe_prod_url = slide.prod_url|default('/shop/products')
+                    |safe_storefront_url('/shop/products') %}
+                <div class="shop-editorial-hero-portrait">
+                    <a href="{{ safe_prod_url|e('html_attr') }}"
+                       class="shop-editorial-frame text-decoration-none">
+                        <div class="shop-editorial-img-box">
+                            {% if slide.mobile_image|default('') != '' %}
+                                <picture>
+                                    <source media="(max-width: 767.98px)"
+                                            srcset="{{ slide.mobile_image|e('html_attr') }}">
+                                    <img src="{{ slide.prod_img|e('html_attr') }}"
+                                         alt="{{ slide.prod_name|default(slide.title_lead)|e('html_attr') }}"
+                                         width="640"
+                                         height="820"
+                                         loading="{{ is_first ? 'eager' : 'lazy' }}"
+                                         {%- if is_first %} fetchpriority="high"{% endif %}
+                                         decoding="async"
+                                         class="shop-editorial-img">
+                                </picture>
+                            {% else %}
+                                <img src="{{ slide.prod_img|e('html_attr') }}"
+                                     alt="{{ slide.prod_name|default(slide.title_lead)|e('html_attr') }}"
+                                     width="640"
+                                     height="820"
+                                     loading="{{ is_first ? 'eager' : 'lazy' }}"
+                                     {%- if is_first %} fetchpriority="high"{% endif %}
+                                     decoding="async"
+                                     class="shop-editorial-img">
+                            {% endif %}
+                        </div>
+                        <div class="shop-editorial-placard">
+                            <div class="shop-editorial-placard__meta">
+                                <span>{{ slide.card_tag }}</span>
+                                {% if slide.prod_sku|default('') != '' %}
+                                    <span class="tabular-nums">{{ slide.prod_sku }}</span>
+                                {% endif %}
+                            </div>
+                            <div class="shop-editorial-placard__main">
+                                <strong class="shop-editorial-prod-title">{{ slide.prod_name }}</strong>
+                                {% if slide.gross_str|default('') != '' %}
+                                    <span class="tabular-nums shop-editorial-price">{{ slide.gross_str }}</span>
+                                {% endif %}
+                            </div>
+                            {% if slide.net_str|default('') != '' or slide.stock_label|default('') != '' %}
+                                <div class="shop-editorial-placard__sub tabular-nums">
+                                    {{- [slide.net_str|default(''), slide.stock_label|default('')]
+                                        |filter(v => v != '')|join(' · ') -}}
+                                </div>
+                            {% endif %}
+                        </div>
+                    </a>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</{{ tag_name }}>

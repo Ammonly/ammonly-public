@@ -1,0 +1,82 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+return [
+    '7 days' => '7 dni',
+    '14 days' => '14 dni',
+    '30 days' => '30 dni',
+    '60 days' => '60 dni',
+    'No data for the selected period' => 'Brak danych w wybranym okresie',
+    'bext_profile_card_title' => 'Wtyczka przeglądarki',
+    'bext_profile_card_subtitle' => 'Przechwytywanie kontaktów offline do CRM',
+    'bext_open_setup_modal' => 'Zarządzaj wtyczką przeglądarki',
+    'bext_open_import_modal' => 'Wczytaj oczekujące kontakty z wtyczki',
+    'bext_setup_title' => 'Wtyczka przeglądarki (Kontakty CRM)',
+    'bext_setup_subtitle' => 'Przechwytywanie kontaktów offline Zero-Auth z weryfikacją klucza po zalogowaniu',
+    'bext_security_notice_title' => 'Ochrona Zero-Auth (OWASP ASVS 5.0)',
+    'bext_security_notice_desc' => 'Klucz wtyczki nie umożliwia logowania ani autoryzacji API do CRM. '
+        . 'Dane czekają zaszyfrowane w przeglądarce i zaczytują się wyłącznie podczas aktywnej sesji w CRM.',
+    'bext_tab_paired_list' => 'Sparowane przeglądarki',
+    'bext_tab_new_package' => 'Pobierz wtyczkę z prekonfiguracją',
+    'bext_active_pairings_label' => 'Powiązane przeglądarki (maks. 5):',
+    'bext_btn_add_browser' => 'Sparuj nową przeglądarkę',
+    'bext_loading_pairings' => 'Wczytywanie sparowanych przeglądarek...',
+    'bext_empty_pairings_title' => 'Brak sparowanych przeglądarek',
+    'bext_empty_pairings_desc' => 'Wygeneruj prekonfigurowaną paczkę wtyczki, aby dodawać kontakty '
+        . 'ze stron WWW, schowka Chrome Lens, kodów QR oraz głosu.',
+    'bext_device_label' => 'Nazwa przeglądarki / stanowiska',
+    'bext_device_placeholder' => 'np. Chrome Komputer Biurowy, Laptop Edge',
+    'bext_btn_generate_zip' => 'Wygeneruj klucz i przygotuj paczkę .zip',
+    'bext_pkg_ready_title' => 'Paczka z prekonfiguracją gotowa (link jednorazowy)',
+    'bext_pkg_ready_desc' => 'Pobierz archiwum .zip w ciągu 2 minut. Po pobraniu surowy klucz jest '
+        . 'usuwany z serwera, a jego podgląd pozostaje dostępny w zakładce Bezpieczeństwo wewnątrz wtyczki.',
+    'bext_btn_download_zip' => 'Pobierz wtyczkę z prekonfiguracją (.zip)',
+    'bext_install_steps_title' => 'Szybka instalacja w Chrome / Edge / Brave:',
+    'bext_install_step_1' => 'Rozpakuj pobrane archiwum ammonly-crm-contacts-extension.zip '
+        . 'do wybranego folderu na dysku.',
+    'bext_install_step_2' => 'Otwórz adres chrome://extensions w przeglądarce i włącz przełącznik Tryb dewelopera.',
+    'bext_install_step_3' => 'Kliknij Załaduj rozpakowane i wskaż rozpakowany folder wtyczki.',
+    'bext_install_step_4' => 'Otwórz panel boczny wtyczki, aby dodawać kontakty offline lub podejrzeć klucz parowania.',
+    'bext_btn_pair_another' => 'Sparuj kolejną przeglądarkę',
+    'bext_disconnect_btn' => 'Odłącz',
+    'bext_disconnect_confirm' => 'Odłączyć sparowaną przeglądarkę',
+    'bext_last_handshake' => 'Ostatnia weryfikacja klucza:',
+    'bext_never_connected' => 'Oczekuje na pierwsze połączenie',
+    'bext_imported_count' => 'Wczytane kontakty:',
+    'bext_import_modal_title' => 'Wczytaj kontakty z wtyczki przeglądarki',
+    'bext_import_modal_subtitle' => 'Zgodność klucza potwierdzona — sprawdź pola przed zapisaniem w CRM',
+    'bext_purge_after_import_label' => 'Wyczyść wczytane kontakty z pamięci wtyczki od razu po zapisaniu w CRM',
+    'bext_btn_purge_all' => 'Wyczyść wszystkie dane z wtyczki',
+    'bext_confirm_purge_all' => 'Czy na pewno bezpowrotnie wyczyścić wszystkie dane zapisane w pamięci wtyczki?',
+    'bext_btn_remind_later' => 'Później',
+    'bext_btn_import_selected' => 'Zaczytaj wybrane do CRM',
+    'bext_purge_ack_zero' => 'Pamięć wtyczki została całkowicie wyczyszczona (0 zapisanych kontaktów w przeglądarce).',
+    'bext_purge_ack_remaining' => 'Usunięto wczytane kontakty z wtyczki. Pozostało w kolejce:',
+    'bext_duplicate_badge' => 'Potencjalny duplikat w CRM:',
+    'bext_company_match_link' => 'Powiąż z istniejącą firmą w CRM:',
+    'bext_company_keep_text_only' => 'Zostaw tylko tekstowo w polu Organizacja',
+    'bext_import_success_msg' => 'Zapisano kontakty w CRM:',
+    'bext_no_items_selected' => 'Zaznacz przynajmniej jeden kontakt do wczytania.',
+    'bext_firefox_xpi_desc' => 'Firefox natywnie rozpoznaje uniwersalną paczkę .xpi i wyświetla pytanie o instalację '
+        . '(skopiuj poniższy token parowania i kliknij Sparuj w zakładce Bezpieczeństwo wtyczki).',
+    'bext_btn_install_xpi' => 'Zainstaluj w Firefox (.xpi)',
+    'bext_btn_save_xpi' => 'Zapisz plik .xpi',
+    'bext_pairing_token_label' => 'Jednorazowy token parowania Firefox (AMMONLY-BEXT-v1):',
+    'bext_btn_copy_token' => 'Kopiuj token parowania',
+    'bext_token_copied_toast' => 'Token parowania skopiowany do schowka.',
+    'bext_btn_ai_enrich' => 'Wzbogać i rozmapuj przez AI Copilot',
+    'bext_ai_enriching' => 'AI Copilot analizuje wycinki, obraz OCR, głos oraz rejestr NIP...',
+    'bext_ai_enriched_msg' => 'AI Copilot uzupełnił i rozmapował pozycje z kolejki.',
+    'bext_target_entity_label' => 'Moduł docelowy:',
+    'bext_entity_contacts' => 'Kontakt (CRM)',
+    'bext_entity_companies' => 'Firma (CRM)',
+    'bext_entity_opportunities' => 'Szansa sprzedaży / Lead (CRM)',
+    'bext_entity_tickets' => 'Zgłoszenie serwisowe (Helpdesk)',
+    'bext_create_company_label' => 'Utwórz i powiąż automatycznie brakującą firmę w CRM',
+    'bext_raw_clip_badge' => 'Surowy wycinek / multimedia gotowe dla AI',
+];

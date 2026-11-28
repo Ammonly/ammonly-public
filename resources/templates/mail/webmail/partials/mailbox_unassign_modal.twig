@@ -1,0 +1,64 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/mail/webmail/partials/mailbox_unassign_modal.twig
+  @description Modal confirmation for unassigning/detaching a mailbox from user account.
+#}
+<div class="modal modal-blur fade show d-block"
+     id="webmail-mailbox-unassign-modal"
+     tabindex="-1"
+     aria-modal="true"
+     aria-labelledby="mailbox-unassign-title">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content shadow-lg border">
+            <div class="modal-header bg-danger-subtle text-danger-emphasis py-3 px-3.5">
+                <h5 class="modal-title d-flex align-items-center gap-2 fw-bold" id="mailbox-unassign-title">
+                    <i class="bi bi-person-x fs-3" aria-hidden="true"></i>
+                    <span>{{ 'unassign_mailbox'|trans('mail')|default('Disconnect mailbox') }}</span>
+                </h5>
+                <button type="button"
+                        class="btn-close text-reset"
+                        aria-label="{{ 'close'|trans('action')|default('Close') }}"
+                        data-action="close-mailbox-unassign"></button>
+            </div>
+
+            <form method="post" hx-post="{{ base_path|default('') }}/htmx/mail/account/unassign"
+                  hx-target="#webmail-folders-tree"
+                  hx-swap="outerHTML">
+                {{ csrf_field() }}
+                <input type="hidden" name="mailbox_id" value="{{ mailbox.id }}">
+
+                <div class="modal-body p-3.5">
+                    <p class="mb-3 fs-4 text-body">
+                        {{ 'unassign_mailbox_confirm'|trans('mail')
+                           |default('Are you sure you want to disconnect mailbox') }}
+                        <strong>{{ mailbox.email|e('html') }}</strong>?
+                    </p>
+                    <div class="alert alert-warning py-2.5 px-3 small d-flex align-items-center gap-2.5 mb-0">
+                        <i class="bi bi-exclamation-triangle-fill text-warning fs-3 flex-shrink-0"
+                           aria-hidden="true"></i>
+                        <span>
+                            {{ 'unassign_mailbox_info'|trans('mail')
+                               |default('This operation removes access to the mailbox in Webmail. Messages on '
+                                   ~ 'the mail server will not be deleted.') }}
+                        </span>
+                    </div>
+                </div>
+
+                <div class="modal-footer p-3 d-flex justify-content-between bg-body-tertiary">
+                    <button type="button"
+                            class="btn btn-ghost-secondary"
+                            data-action="close-mailbox-unassign">
+                        {{ 'cancel'|trans('action')|default('Cancel') }}
+                    </button>
+                    <button type="submit" class="btn btn-danger d-flex align-items-center gap-2 shadow-sm">
+                        <i class="bi bi-person-x fs-5" aria-hidden="true"></i>
+                        <span class="fw-semibold">
+                            {{ 'unassign_mailbox'|trans('mail')|default('Disconnect mailbox') }}
+                        </span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<div class="modal-backdrop fade show"></div>

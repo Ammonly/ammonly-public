@@ -1,0 +1,361 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/form/partials/editor_toolbar.twig
+  @description Rich WYSIWYG formatting toolbar for fullscreen editor.
+#}
+{% if is_lead %}
+    {# Compact Toolbar for Intro #}
+    <button type="button" class="btn btn-icon btn-sm btn-ghost-secondary"
+            data-command="bold" title="{{ 'Bold (Ctrl+B)'|trans }}" aria-label="{{ 'Bold'|trans }}">
+        <i class="bi bi-type-bold" aria-hidden="true"></i>
+    </button>
+    <button type="button" class="btn btn-icon btn-sm btn-ghost-secondary"
+            data-command="italic" title="{{ 'Italic (Ctrl+I)'|trans }}" aria-label="{{ 'Italic'|trans }}">
+        <i class="bi bi-type-italic" aria-hidden="true"></i>
+    </button>
+    <button type="button" class="btn btn-icon btn-sm btn-ghost-secondary"
+            data-command="underline" title="{{ 'Underline (Ctrl+U)'|trans }}" aria-label="{{ 'Underline'|trans }}">
+        <i class="bi bi-type-underline" aria-hidden="true"></i>
+    </button>
+    <span class="vr my-1 mx-1"></span>
+    <button type="button" class="btn btn-icon btn-sm btn-ghost-secondary"
+            data-command="insertUnorderedList" title="{{ 'Bulleted list'|trans }}"
+            aria-label="{{ 'Bulleted list'|trans }}">
+        <i class="bi bi-list-ul" aria-hidden="true"></i>
+    </button>
+    <button type="button" class="btn btn-icon btn-sm btn-ghost-secondary"
+            data-command="insertOrderedList" title="{{ 'Numbered list'|trans }}"
+            aria-label="{{ 'Numbered list'|trans }}">
+        <i class="bi bi-list-ol" aria-hidden="true"></i>
+    </button>
+    <button type="button" class="btn btn-icon btn-sm btn-ghost-secondary"
+            data-command="blockquote" title="{{ 'Blockquote'|trans }}" aria-label="{{ 'Blockquote'|trans }}">
+        <i class="bi bi-quote" aria-hidden="true"></i>
+    </button>
+{% else %}
+    {# Full Maximally Expanded WYSIWYG Panels for Content #}
+    {# Group 1: Undo & Redo #}
+    <div class="btn-group btn-group-sm">
+        <button type="button" class="btn btn-icon btn-sm btn-ghost-secondary"
+                data-command="undo" title="{{ 'Undo (Ctrl+Z)'|trans }}" aria-label="{{ 'Undo'|trans }}">
+            <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="btn btn-icon btn-sm btn-ghost-secondary"
+                data-command="redo" title="{{ 'Redo (Ctrl+Y)'|trans }}" aria-label="{{ 'Redo'|trans }}">
+            <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+        </button>
+    </div>
+
+    <span class="vr my-1 mx-0.5"></span>
+
+    {# Group 2: Format / Paragraph Headings #}
+    <div class="btn-group btn-group-sm">
+        <select class="form-select form-select-sm editor-toolbar-select
+                       editor-toolbar-select--format"
+                data-select-command="formatBlock"
+                title="{{ 'Paragraph style / Heading'|trans }}"
+                aria-label="{{ 'Paragraph style'|trans }}">
+            <option value="p" selected>{{ 'Normal text'|trans }}</option>
+            <option value="h1">{{ 'Heading 1'|trans }}</option>
+            <option value="h2">{{ 'Heading 2'|trans }}</option>
+            <option value="h3">{{ 'Heading 3'|trans }}</option>
+            <option value="h4">{{ 'Heading 4'|trans }}</option>
+            <option value="blockquote">{{ 'Blockquote'|trans }}</option>
+            <option value="pre">{{ 'Code block'|trans }}</option>
+        </select>
+    </div>
+
+    {# Group 3: Font Family #}
+    <div class="btn-group btn-group-sm d-none d-md-inline-flex">
+        <select class="form-select form-select-sm editor-toolbar-select
+                       editor-toolbar-select--font"
+                data-select-command="fontName"
+                title="{{ 'Font'|trans }}"
+                aria-label="{{ 'Font'|trans }}">
+            <option value="inherit" selected>{{ 'Default'|trans }}</option>
+            <option value="Inter, sans-serif">Inter</option>
+            <option value="Arial, sans-serif">Arial</option>
+            <option value="Georgia, serif">Georgia</option>
+            <option value="'Times New Roman', serif">Times New Roman</option>
+            <option value="'Courier New', monospace">Courier New</option>
+        </select>
+    </div>
+
+    {# Group 4: Font Size #}
+    <div class="btn-group btn-group-sm">
+        <select class="form-select form-select-sm editor-toolbar-select
+                       editor-toolbar-select--size"
+                data-select-command="fontSize"
+                title="{{ 'Font size'|trans }}"
+                aria-label="{{ 'Font size'|trans }}">
+            <option value="1">10px</option>
+            <option value="2">12px</option>
+            <option value="3" selected>14px</option>
+            <option value="4">16px</option>
+            <option value="5">18px</option>
+            <option value="6">24px</option>
+        </select>
+    </div>
+
+    <span class="vr my-1 mx-0.5"></span>
+
+    {# Group 5: Text Styling #}
+    <div class="btn-group btn-group-sm">
+        <button type="button" class="btn btn-icon btn-sm btn-ghost-secondary"
+                data-command="bold" title="{{ 'Bold (Ctrl+B)'|trans }}" aria-label="{{ 'Bold'|trans }}">
+            <i class="bi bi-type-bold" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="btn btn-icon btn-sm btn-ghost-secondary"
+                data-command="italic" title="{{ 'Italic (Ctrl+I)'|trans }}" aria-label="{{ 'Italic'|trans }}">
+            <i class="bi bi-type-italic" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="btn btn-icon btn-sm btn-ghost-secondary"
+                data-command="underline" title="{{ 'Underline (Ctrl+U)'|trans }}" aria-label="{{ 'Underline'|trans }}">
+            <i class="bi bi-type-underline" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="btn btn-icon btn-sm btn-ghost-secondary"
+                data-command="strikeThrough"
+                title="{{ 'Strikethrough'|trans }}" aria-label="{{ 'Strikethrough'|trans }}">
+            <i class="bi bi-type-strikethrough" aria-hidden="true"></i>
+        </button>
+        <button type="button"
+                class="btn btn-icon btn-sm btn-ghost-secondary d-none d-lg-inline-block"
+                data-command="subscript" title="{{ 'Subscript'|trans }}" aria-label="{{ 'Subscript'|trans }}">
+            <i class="bi bi-subscript" aria-hidden="true"></i>
+        </button>
+        <button type="button"
+                class="btn btn-icon btn-sm btn-ghost-secondary d-none d-lg-inline-block"
+                data-command="superscript" title="{{ 'Superscript'|trans }}" aria-label="{{ 'Superscript'|trans }}">
+            <i class="bi bi-superscript" aria-hidden="true"></i>
+        </button>
+    </div>
+
+    <span class="vr my-1 mx-0.5"></span>
+
+    {# Group 6: Colors (Text Color & Highlight) #}
+    <div class="btn-group btn-group-sm">
+        <div class="dropdown d-inline-block">
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary dropdown-toggle
+                           dropdown-toggle-no-caret"
+                    data-bs-toggle="dropdown"
+                    title="{{ 'Text color'|trans }}"
+                    aria-label="{{ 'Text color'|trans }}">
+                <i class="bi bi-palette text-primary" aria-hidden="true"></i>
+            </button>
+            <div class="dropdown-menu p-2 shadow-sm editor-color-palette engine-min-w-140">
+                <div class="small fw-semibold text-body-secondary mb-1">{{ 'Text color'|trans }}</div>
+                <div class="d-flex flex-wrap gap-1 mb-2">
+                    <button type="button" class="editor-color-dot bg-dark"
+                            data-command="foreColor" data-value="#212529"
+                            title="{{ 'Black'|trans }}" aria-label="{{ 'Black'|trans }}"></button>
+                    <button type="button" class="editor-color-dot bg-secondary"
+                            data-command="foreColor" data-value="#6c757d"
+                            title="{{ 'Gray'|trans }}" aria-label="{{ 'Gray'|trans }}"></button>
+                    <button type="button" class="editor-color-dot bg-danger"
+                            data-command="foreColor" data-value="#d63939"
+                            title="{{ 'Red'|trans }}" aria-label="{{ 'Red'|trans }}"></button>
+                    <button type="button" class="editor-color-dot bg-primary"
+                            data-command="foreColor" data-value="#206bc4"
+                            title="{{ 'Blue'|trans }}" aria-label="{{ 'Blue'|trans }}"></button>
+                    <button type="button" class="editor-color-dot bg-success"
+                            data-command="foreColor" data-value="#2fb344"
+                            title="{{ 'Green'|trans }}" aria-label="{{ 'Green'|trans }}"></button>
+                    <button type="button" class="editor-color-dot bg-warning"
+                            data-command="foreColor" data-value="#f76707"
+                            title="{{ 'Orange'|trans }}" aria-label="{{ 'Orange'|trans }}"></button>
+                    <button type="button" class="editor-color-dot bg-info"
+                            data-command="foreColor" data-value="#4299e1"
+                            title="{{ 'Light blue'|trans }}" aria-label="{{ 'Light blue'|trans }}"></button>
+                </div>
+                <input type="color"
+                       id="editor-forecolor-{{ field.fieldKey|e('html_attr') }}"
+                       aria-label="{{ 'Choose custom text color'|trans }}"
+                       class="form-control form-control-color w-100 p-0 border-0"
+                       data-color-command="foreColor"
+                       value="#206bc4"
+                       title="{{ 'Choose custom text color'|trans }}">
+            </div>
+        </div>
+
+        <div class="dropdown d-inline-block">
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary dropdown-toggle
+                           dropdown-toggle-no-caret"
+                    data-bs-toggle="dropdown"
+                    title="{{ 'Highlight / Background color'|trans }}"
+                    aria-label="{{ 'Highlight'|trans }}">
+                <i class="bi bi-highlighter text-warning" aria-hidden="true"></i>
+            </button>
+            <div class="dropdown-menu p-2 shadow-sm editor-color-palette engine-min-w-140">
+                <div class="small fw-semibold text-body-secondary mb-1">{{ 'Highlight'|trans }}</div>
+                <div class="d-flex flex-wrap gap-1">
+                    <button type="button" class="editor-color-dot bg-warning-subtle"
+                            data-command="hiliteColor" data-value="#fff3cd"
+                            title="{{ 'Yellow'|trans }}" aria-label="{{ 'Yellow'|trans }}"></button>
+                    <button type="button" class="editor-color-dot bg-success-subtle"
+                            data-command="hiliteColor" data-value="#d1e7dd"
+                            title="{{ 'Green'|trans }}" aria-label="{{ 'Green'|trans }}"></button>
+                    <button type="button" class="editor-color-dot bg-info-subtle"
+                            data-command="hiliteColor" data-value="#cff4fc"
+                            title="{{ 'Light blue'|trans }}" aria-label="{{ 'Light blue'|trans }}"></button>
+                    <button type="button" class="editor-color-dot bg-danger-subtle"
+                            data-command="hiliteColor" data-value="#f8d7da"
+                            title="{{ 'Pink'|trans }}" aria-label="{{ 'Pink'|trans }}"></button>
+                    <button type="button" class="editor-color-dot bg-transparent border"
+                            data-command="hiliteColor" data-value="transparent"
+                            title="{{ 'None'|trans }}" aria-label="{{ 'None'|trans }}"></button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <span class="vr my-1 mx-0.5"></span>
+
+    {# Group 7: Alignments #}
+    <div class="btn-group btn-group-sm">
+        <button type="button" class="btn btn-icon btn-sm btn-ghost-secondary"
+                data-command="justifyLeft" title="{{ 'Align left'|trans }}"
+                aria-label="{{ 'Align left'|trans }}">
+            <i class="bi bi-text-left" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="btn btn-icon btn-sm btn-ghost-secondary"
+                data-command="justifyCenter" title="{{ 'Align center'|trans }}" aria-label="{{ 'Align center'|trans }}">
+            <i class="bi bi-text-center" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="btn btn-icon btn-sm btn-ghost-secondary"
+                data-command="justifyRight" title="{{ 'Align right'|trans }}"
+                aria-label="{{ 'Align right'|trans }}">
+            <i class="bi bi-text-right" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="btn btn-icon btn-sm btn-ghost-secondary"
+                data-command="justifyFull" title="{{ 'Justify'|trans }}" aria-label="{{ 'Justify'|trans }}">
+            <i class="bi bi-justify" aria-hidden="true"></i>
+        </button>
+    </div>
+
+    <span class="vr my-1 mx-0.5"></span>
+
+    {# Group 8: Lists & Indents #}
+    <div class="btn-group btn-group-sm">
+        <button type="button" class="btn btn-icon btn-sm btn-ghost-secondary"
+                data-command="insertUnorderedList" title="{{ 'Bulleted list'|trans }}"
+                aria-label="{{ 'Bulleted list'|trans }}">
+            <i class="bi bi-list-ul" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="btn btn-icon btn-sm btn-ghost-secondary"
+                data-command="insertOrderedList" title="{{ 'Numbered list'|trans }}"
+                aria-label="{{ 'Numbered list'|trans }}">
+            <i class="bi bi-list-ol" aria-hidden="true"></i>
+        </button>
+        <button type="button"
+                class="btn btn-icon btn-sm btn-ghost-secondary d-none d-xl-inline-block"
+                data-command="outdent" title="{{ 'Decrease indent'|trans }}" aria-label="{{ 'Decrease indent'|trans }}">
+            <i class="bi bi-text-indent-right" aria-hidden="true"></i>
+        </button>
+        <button type="button"
+                class="btn btn-icon btn-sm btn-ghost-secondary d-none d-xl-inline-block"
+                data-command="indent" title="{{ 'Increase indent'|trans }}" aria-label="{{ 'Increase indent'|trans }}">
+            <i class="bi bi-text-indent-left" aria-hidden="true"></i>
+        </button>
+    </div>
+
+    <span class="vr my-1 mx-0.5"></span>
+
+    {# Group 9: Inserts (Link, Image, Media, Table, HR, Emoji) #}
+    <div class="btn-group btn-group-sm">
+        <button type="button" class="btn btn-icon btn-sm btn-ghost-secondary"
+                data-action="insert-link" title="{{ 'Insert link (Ctrl+K)'|trans }}"
+                aria-label="{{ 'Insert link'|trans }}">
+            <i class="bi bi-link-45deg" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="btn btn-icon btn-sm btn-ghost-secondary"
+                data-command="unlink" title="{{ 'Remove link'|trans }}" aria-label="{{ 'Remove link'|trans }}">
+            <i class="bi bi-link-45deg text-danger" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="btn btn-icon btn-sm btn-ghost-secondary"
+                data-action="insert-image" title="{{ 'Insert image'|trans }}" aria-label="{{ 'Insert image'|trans }}">
+            <i class="bi bi-image" aria-hidden="true"></i>
+        </button>
+        <button type="button"
+                class="btn btn-icon btn-sm btn-ghost-secondary d-none d-xl-inline-block"
+                data-command="insertHorizontalRule" title="{{ 'Horizontal rule'|trans }}"
+                aria-label="{{ 'Horizontal rule'|trans }}">
+            <i class="bi bi-hr" aria-hidden="true"></i>
+        </button>
+        <button type="button"
+                class="btn btn-icon btn-sm btn-ghost-secondary d-none d-md-inline-block"
+                data-command="blockquote" title="{{ 'Blockquote'|trans }}" aria-label="{{ 'Blockquote'|trans }}">
+            <i class="bi bi-quote" aria-hidden="true"></i>
+        </button>
+
+        {# Table Insert Dropdown #}
+        <div class="dropdown d-inline-block">
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary dropdown-toggle
+                           dropdown-toggle-no-caret"
+                    data-bs-toggle="dropdown"
+                    title="{{ 'Insert table'|trans }}"
+                    aria-label="{{ 'Insert table'|trans }}">
+                <i class="bi bi-table" aria-hidden="true"></i>
+            </button>
+            <div class="dropdown-menu p-2 shadow-sm editor-table-dropdown engine-w-180">
+                <div class="small fw-semibold text-body-secondary mb-1">{{ 'Insert table'|trans }}</div>
+                <button type="button" class="dropdown-item py-1 small"
+                        data-action="insert-table" data-rows="2" data-cols="2">
+                    <i class="bi bi-grid-2x2 me-1"></i>2 × 2
+                </button>
+                <button type="button" class="dropdown-item py-1 small"
+                        data-action="insert-table" data-rows="3" data-cols="3">
+                    <i class="bi bi-grid-3x3 me-1"></i>3 × 3
+                </button>
+                <button type="button" class="dropdown-item py-1 small"
+                        data-action="insert-table" data-rows="4" data-cols="4">
+                    <i class="bi bi-grid me-1"></i>4 × 4
+                </button>
+            </div>
+        </div>
+
+        <div class="dropdown d-inline-block">
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary dropdown-toggle
+                           dropdown-toggle-no-caret"
+                    data-bs-toggle="dropdown"
+                    title="{{ 'Insert emoji'|trans }}"
+                    aria-label="{{ 'Insert emoji'|trans }}">
+                <i class="bi bi-emoji-smile" aria-hidden="true"></i>
+            </button>
+            <div class="dropdown-menu p-2 shadow-sm editor-emoji-grid engine-w-210">
+                <div class="d-flex flex-wrap gap-1">
+                    {% for em in [
+                        '👍', '🤝', '👌', '✉️', '📎', '⚠️', '❗', '✅',
+                        '❌', '📅', '⏰', '💡', '💼', '🚀', '⭐', '🎉'
+                    ] %}
+                        <button type="button"
+                                class="btn btn-sm btn-ghost-secondary p-1 fs-5"
+                                data-action="insert-emoji"
+                                data-emoji="{{ em }}"
+                                title="{{ em }}">{{ em }}</button>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <span class="vr my-1 mx-0.5"></span>
+
+    {# Group 10: Clear & Source Code #}
+    <div class="btn-group btn-group-sm">
+        <button type="button" class="btn btn-icon btn-sm btn-ghost-secondary"
+                data-command="removeFormat" title="{{ 'Clear formatting'|trans }}"
+                aria-label="{{ 'Clear formatting'|trans }}">
+            <i class="bi bi-eraser" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="btn btn-icon btn-sm btn-ghost-secondary"
+                data-action="toggle-source" title="{{ 'HTML code preview'|trans }}"
+                aria-label="{{ 'HTML code'|trans }}">
+            <i class="bi bi-code-slash" aria-hidden="true"></i>
+        </button>
+    </div>
+{% endif %}

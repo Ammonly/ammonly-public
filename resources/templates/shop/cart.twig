@@ -1,0 +1,86 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/cart.twig
+  @description Clean Commerce Cart v2 view with progress stepper, swappable HTMX cart body, and cross-sell zone.
+  @var \App\Modules\Shop\Cart\Domain\Model\Cart cart
+#}
+{% extends "shop/layout.twig" %}
+
+{% block title %}{{ 'cart_page_title'|trans('shop')|default('Your Shopping Cart') }}{% endblock %}
+
+{% block content %}
+{% set cart_cfg = style_config|default({}) %}
+{% set container_cls = cart_cfg.container_size|default('container-xl') %}
+{% set show_stepper = cart_cfg.show_stepper|default(true) %}
+{% set c_base = shop_base|default('/shop') %}
+{% set pos_ctx = {
+    'menu_item_id': 0,
+    'language_code': current_locale|default('pl'),
+    'cart_count': cart_count|default(0)
+} %}
+<div class="{{ container_cls|e('html_attr') }} py-4">
+    {% if show_stepper %}
+        {% include 'shop/partials/checkout_stepper.twig' with {'active_step': 1} %}
+    {% endif %}
+
+    {{ render_position('cart-top', 'shop', pos_ctx) }}
+
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+        <div>
+            <span class="shop-section-eyebrow">
+                <i class="bi bi-bag-check" aria-hidden="true"></i>
+                <span>{{ 'your_order_title'|trans('shop')|default('Your Order') }}</span>
+            </span>
+            <h1 class="h2 fw-extrabold shop-text-heading m-0">
+                {{- 'cart_page_title'|trans('shop')|default('Your Shopping Cart') -}}
+            </h1>
+        </div>
+        <a href="{{ c_base|e('html_attr') }}/products" class="shop-btn shop-btn--link">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i>
+            <span>{{ 'continue_shopping'|trans('shop')|default('Continue shopping') }}</span>
+        </a>
+    </div>
+
+    {% if is_restored is defined and is_restored %}
+        <div class="alert alert-success d-flex align-items-center gap-2 mb-4 rounded-3" role="status">
+            <i class="bi bi-check-circle-fill fs-4 text-success" aria-hidden="true"></i>
+            <div>
+                <strong class="d-block">
+                    {{- 'cart_restored_title'|trans('shop')|default('Your cart has been restored!') -}}
+                </strong>
+                <span class="small">
+                    {{- 'cart_restored_desc'|trans('shop')
+                        |default('Items are waiting for you. Complete your order with secure shipping.') -}}
+                </span>
+            </div>
+        </div>
+    {% endif %}
+    {% if is_reordered is defined and is_reordered %}
+        <div class="alert alert-info d-flex align-items-center gap-2 mb-4 rounded-3" role="status">
+            <i class="bi bi-arrow-repeat fs-4 text-info" aria-hidden="true"></i>
+            <div class="small">
+                {{- 'cart_reordered_notice'|trans('shop')|default(
+                    'Available items from your previous order were added at current live catalog prices.'
+                ) -}}
+            </div>
+        </div>
+    {% endif %}
+    {% if recovery_error is defined and recovery_error %}
+        <div class="alert alert-warning d-flex align-items-center gap-2 mb-4 rounded-3" role="alert">
+            <i class="bi bi-exclamation-triangle-fill fs-4 text-warning" aria-hidden="true"></i>
+            <div>
+                {{- 'cart_recovery_expired'|trans('shop')
+                    |default('The cart recovery link has expired or the order was already completed.') -}}
+            </div>
+        </div>
+    {% endif %}
+
+    {% include 'shop/partials/_cart_main.twig' %}
+
+    {% if not cart.isEmpty %}
+        <div class="mt-4">
+            {{ render_position('cart-cross-sell', 'shop', pos_ctx) }}
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

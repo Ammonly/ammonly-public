@@ -1,0 +1,309 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/account_login_hub.twig
+  @description Webmail Account & Login Hub: streamlined single-mailbox login and multi-account hub.
+#}
+{% if mailbox_accounts|length == 1 %}
+    {# =========================================================================
+       1. Single Mailbox Direct Login View (Clean, Centered, No Clutter)
+       ========================================================================= #}
+    {% set single_item = mailbox_accounts|first %}
+    {% set single_mbox = single_item.mailbox %}
+    <div class="webmail-login-card card border shadow-sm mx-auto" id="webmail-single-login-card">
+        {# Header #}
+        <div class="webmail-login-card__header border-bottom bg-body-tertiary text-center">
+            <div class="webmail-login-card__badge mx-auto">
+                <i class="bi bi-envelope-lock-fill" aria-hidden="true"></i>
+            </div>
+            <h2 class="webmail-login-card__title h3 mb-1 fw-bold text-body">
+                {{ 'mail.login_title'|trans|default('Logowanie do poczty') }}
+            </h2>
+            <div class="d-flex align-items-center justify-content-center gap-1.5 mt-2">
+                <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle
+                             fs-6 px-3 py-1.5 rounded-pill">
+                    <i class="bi bi-envelope-at-fill me-1" aria-hidden="true"></i>
+                    {{ single_mbox.email|e('html') }}
+                </span>
+            </div>
+            {% if single_mbox.name and single_mbox.name != single_mbox.email %}
+                <p class="webmail-login-card__subtitle text-secondary small mt-1 mb-0">
+                    {{ single_mbox.name|e('html') }}
+                </p>
+            {% endif %}
+        </div>
+
+        {# Login Form #}
+        <form id="webmail-single-login-form"
+              method="post"
+              action="{{ base_path|default('') }}/htmx/mail/login"
+              hx-post="{{ base_path|default('') }}/htmx/mail/login"
+              hx-target="#account-login-error-{{ single_mbox.id }}"
+              hx-swap="innerHTML"
+              class="webmail-login-card__body p-4">
+            {{ csrf_field() }}
+            <input type="hidden" name="mailbox_id" value="{{ single_mbox.id }}">
+
+            {# Alert container #}
+            <div id="account-login-error-{{ single_mbox.id }}" class="mb-3">
+                {% if single_item.status == 'connection_error' and single_item.error %}
+                    <div class="alert alert-danger d-flex align-items-center gap-2 p-2.5 rounded-2 small mb-0"
+                         role="alert">
+                        <i class="bi bi-exclamation-triangle-fill text-danger flex-shrink-0" aria-hidden="true"></i>
+                        <div class="flex-grow-1 min-w-0">{{ single_item.error|e('html') }}</div>
+                    </div>
+                {% endif %}
+            </div>
+
+            {# Password Field #}
+            <div class="mb-3">
+                <label class="form-label fw-medium text-secondary small mb-1.5 required"
+                       for="single-pwd-input">
+                    <i class="bi bi-key me-1" aria-hidden="true"></i>
+                    {{ 'mail.password'|trans|default('Account password') }}
+                </label>
+                <div class="input-group">
+                    <span class="input-group-text bg-body-tertiary border-end-0">
+                        <i class="bi bi-shield-lock text-secondary" aria-hidden="true"></i>
+                    </span>
+                    <input type="password"
+                           class="form-control ps-1"
+                           name="password"
+                           id="single-pwd-input"
+                           placeholder="••••••••"
+                           required
+                           autofocus
+                           autocomplete="current-password">
+                    <button type="button"
+                            class="btn btn-outline-secondary input-group-text btn-toggle-password"
+                            data-target="single-pwd-input"
+                            title="{{ 'Show password'|trans }}"
+                            aria-label="{{ 'Show password'|trans }}">
+                        <i class="bi bi-eye" aria-hidden="true"></i>
+                    </button>
+                </div>
+            </div>
+
+            {# Remember Credentials Checkbox #}
+            <div class="mb-4">
+                <label class="form-check m-0">
+                    <input type="checkbox"
+                           class="form-check-input"
+                           name="remember_credentials"
+                           id="single-rem-cred"
+                           value="1"
+                           checked>
+                    <span class="form-check-label text-secondary small user-select-none">
+                        {{ 'mail.save_autologin'|trans|default('Remember password on this device') }}
+                    </span>
+                </label>
+            </div>
+
+            {# Submit Button #}
+            <button type="submit"
+                    class="btn btn-primary webmail-login-submit-btn w-100 py-2.5 fw-semibold d-flex
+                           align-items-center justify-content-center gap-2">
+                <i class="bi bi-box-arrow-in-right fs-5" aria-hidden="true"></i>
+                <span>{{ 'mail.login_action'|trans|default('Zaloguj do skrzynki') }}</span>
+                <span class="spinner-border spinner-border-sm htmx-indicator ms-1"
+                      role="status"
+                      aria-hidden="true"></span>
+            </button>
+        </form>
+    </div>
+{% else %}
+    {# =========================================================================
+       2. Multi-Account Hub View (When user has 2 or more mailboxes)
+       ========================================================================= #}
+    <div class="webmail-account-hub card border shadow-sm mx-auto w-100" id="webmail-account-hub">
+        {# Header #}
+        <div class="webmail-login-card__header border-bottom bg-body-tertiary text-center p-4">
+            <div class="webmail-login-card__badge mx-auto mb-2">
+                <i class="bi bi-person-badge-fill fs-2 text-primary" aria-hidden="true"></i>
+            </div>
+            <h2 class="webmail-login-card__title h3 mb-1 fw-bold text-body">
+                {{ 'mail.account_hub_title'|trans|default('Mailbox selection') }}
+            </h2>
+            <p class="webmail-login-card__subtitle text-secondary small mb-0">
+                {{ 'mail.account_hub_desc'|trans
+                   |default('Select an email account from the list or sign in to a mailbox.') }}
+            </p>
+        </div>
+
+        <div class="card-body p-3 p-md-4">
+            {# Mailbox Accounts List #}
+            <div class="list-group list-group-flush gap-2.5 mb-4" id="webmail-accounts-list">
+                {% for item in mailbox_accounts %}
+                    {% set mbox = item.mailbox %}
+                    {% set isReady = item.status == 'ready' %}
+                    {% set isConnError = item.status == 'connection_error' %}
+
+                    <div class="list-group-item list-group-item-action border rounded-3 p-3 webmail-account-card
+                                {{ item.is_active ? 'border-primary shadow-xs' : 'border-secondary-subtle' }}"
+                         id="account-card-{{ mbox.id }}">
+                        <div class="d-flex flex-column flex-sm-row align-items-start
+                                    align-items-sm-center justify-content-between gap-3">
+                            {# Account info #}
+                            <div class="d-flex align-items-center gap-3 min-w-0 flex-grow-1">
+                                <div class="webmail-account-avatar flex-shrink-0 rounded-circle
+                                            bg-primary-subtle text-primary-emphasis d-flex align-items-center
+                                            justify-content-center">
+                                    <i class="bi {{ mbox.isShared ? 'bi-briefcase-fill' : 'bi-envelope-at-fill' }} fs-4"
+                                       aria-hidden="true"></i>
+                                </div>
+                                <div class="min-w-0 flex-grow-1">
+                                    <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                                        <span class="fw-bold text-body text-truncate fs-5"
+                                              title="{{ mbox.email|e('html_attr') }}">
+                                            {{ mbox.email|e('html') }}
+                                        </span>
+                                        {% if mbox.isDefault %}
+                                            <span class="badge bg-warning-subtle text-warning-emphasis
+                                                         border border-warning-subtle extra-small">
+                                                <i class="bi bi-star-fill me-1" aria-hidden="true"></i>
+                                                {{ 'mail.primary'|trans|default('Primary') }}
+                                            </span>
+                                        {% endif %}
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                                        {% if isReady %}
+                                            <span class="badge bg-success-subtle text-success-emphasis
+                                                         border border-success-subtle small fw-medium">
+                                                <i class="bi bi-check-circle-fill me-1" aria-hidden="true"></i>
+                                                {{ 'mail.ready'|trans|default('Ready') }}
+                                            </span>
+                                        {% elseif isConnError %}
+                                            <span class="badge bg-danger-subtle text-danger-emphasis
+                                                         border border-danger-subtle small fw-medium">
+                                                <i class="bi bi-exclamation-triangle-fill me-1" aria-hidden="true"></i>
+                                                {{ 'mail.connection_error'|trans|default('Connection error') }}
+                                            </span>
+                                        {% else %}
+                                            <span class="badge bg-warning-subtle text-warning-emphasis
+                                                         border border-warning-subtle small fw-medium">
+                                                <i class="bi bi-key-fill me-1" aria-hidden="true"></i>
+                                                {{ 'mail.auth_required'|trans|default('Password required') }}
+                                            </span>
+                                        {% endif %}
+                                        <span class="text-secondary small">{{ mbox.name|e('html') }}</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {# Actions #}
+                            <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                                {% if isReady %}
+                                    <a href="{{ base_path|default('') }}/mail?mailbox_id={{ mbox.id }}"
+                                       class="btn btn-primary d-inline-flex align-items-center gap-2 py-1.5 px-3
+                                              fw-medium shadow-sm">
+                                        <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>
+                                        <span>{{ 'mail.enter'|trans|default('Enter') }}</span>
+                                    </a>
+                                {% else %}
+                                    <button type="button"
+                                            class="btn btn-outline-primary d-inline-flex align-items-center gap-1.5
+                                                   py-1.5 px-3 fw-medium"
+                                            data-bs-toggle="collapse"
+                                            data-bs-target="#account-login-collapse-{{ mbox.id }}"
+                                            aria-expanded="false"
+                                            aria-controls="account-login-collapse-{{ mbox.id }}">
+                                        <i class="bi bi-key" aria-hidden="true"></i>
+                                        <span>{{ 'mail.login_action'|trans|default('Sign in') }}</span>
+                                    </button>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        {# Collapsible Login Form for this specific mailbox #}
+                        {% if not isReady %}
+                            <div class="collapse mt-3 pt-3 border-top"
+                                 id="account-login-collapse-{{ mbox.id }}">
+                                <form method="post"
+                                      action="{{ base_path|default('') }}/htmx/mail/login"
+                                      hx-post="{{ base_path|default('') }}/htmx/mail/login"
+                                      hx-target="#account-login-error-{{ mbox.id }}"
+                                      hx-swap="innerHTML"
+                                      class="webmail-account-inline-login">
+                                    {{ csrf_field() }}
+                                    <input type="hidden" name="mailbox_id" value="{{ mbox.id }}">
+                                    <div id="account-login-error-{{ mbox.id }}" class="mb-2"></div>
+                                    <div class="row g-2 align-items-end">
+                                        <div class="col-12 col-md-6">
+                                            <label class="form-label small text-secondary mb-1"
+                                                   for="pwd-input-{{ mbox.id }}">
+                                                {{ 'mail.password'|trans|default('Account password') }}
+                                            </label>
+                                            <div class="input-group">
+                                                <input type="password"
+                                                       class="form-control"
+                                                       name="password"
+                                                       id="pwd-input-{{ mbox.id }}"
+                                                       placeholder="••••••••"
+                                                       required
+                                                       autocomplete="current-password">
+                                                <button type="button"
+                                                        class="btn btn-outline-secondary input-group-text
+                                                               btn-toggle-password"
+                                                        data-target="pwd-input-{{ mbox.id }}"
+                                                        title="{{ 'Show password'|trans }}"
+                                                        aria-label="{{ 'Show password'|trans }}">
+                                                    <i class="bi bi-eye" aria-hidden="true"></i>
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <div class="col-12 col-md-3">
+                                            <div class="form-check mb-2">
+                                                <input type="checkbox"
+                                                       class="form-check-input"
+                                                       name="remember_credentials"
+                                                       id="rem-cred-{{ mbox.id }}"
+                                                       value="1"
+                                                       checked>
+                                                <label class="form-check-label extra-small text-secondary"
+                                                       for="rem-cred-{{ mbox.id }}">
+                                                    {{ 'mail.save_autologin'|trans|default('Remember password') }}
+                                                </label>
+                                            </div>
+                                        </div>
+                                        <div class="col-12 col-md-3">
+                                            <button type="submit"
+                                                    class="btn btn-primary w-100 d-flex align-items-center
+                                                           justify-content-center gap-1.5 fw-semibold">
+                                                <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>
+                                                <span>{{ 'mail.login_action'|trans|default('Zaloguj') }}</span>
+                                                <span class="spinner-border spinner-border-sm htmx-indicator ms-1"
+                                                      role="status"
+                                                      aria-hidden="true"></span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </form>
+                            </div>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+            </div>
+
+            {# Add new mailbox toggle #}
+            <div class="border-top pt-3 text-center">
+                <button type="button"
+                        class="btn btn-link text-decoration-none d-inline-flex align-items-center
+                               gap-1.5 text-secondary"
+                        data-bs-toggle="collapse"
+                        data-bs-target="#collapse-add-new-mailbox"
+                        aria-expanded="false"
+                        aria-controls="collapse-add-new-mailbox">
+                    <i class="bi bi-plus-circle-fill text-primary fs-5" aria-hidden="true"></i>
+                    <span class="fw-semibold">
+                        {{ 'mail.add_new_account'|trans|default('Connect new mailbox') }}
+                    </span>
+                </button>
+                <div class="collapse mt-3 text-start" id="collapse-add-new-mailbox">
+                    <div class="p-3 bg-body-tertiary rounded-3 border">
+                        {% include 'mail/webmail/partials/login_modal.twig' %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endif %}

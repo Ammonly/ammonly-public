@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ammonly CRM &amp; Helpdesk Capture</title>
+    <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+    <header class="ext-header">
+        <div class="ext-brand">
+            <span class="ext-logo" aria-hidden="true">A</span>
+            <h1 id="lbl-app-title" class="ext-title">Ammonly Capture &amp; AI</h1>
+        </div>
+        <div class="ext-lang-switch">
+            <button type="button" id="btn-lang-pl" class="btn-chip" title="Polski" aria-label="Polski">PL</button>
+            <button type="button" id="btn-lang-en" class="btn-chip" title="English" aria-label="English">EN</button>
+        </div>
+    </header>
+
+    <nav class="ext-tabs" role="tablist">
+        <button type="button" class="ext-tab active" data-tab="capture" id="tab-btn-capture" role="tab">Capture</button>
+        <button type="button" class="ext-tab" data-tab="queue" id="tab-btn-queue" role="tab">
+            <span id="lbl-tab-queue">Offline Queue</span>
+            <span id="queue-count-pill" class="count-pill">0</span>
+        </button>
+        <button type="button" class="ext-tab" data-tab="security" id="tab-btn-security" role="tab">Security</button>
+    </nav>
+
+    <output id="status-banner" class="status-banner hidden"></output>
+
+    <main id="panel-capture" class="tab-panel">
+        <div class="capture-toolbar">
+            <button type="button" id="btn-capture-page" class="btn-tool">Page / Selection</button>
+            <button type="button" id="btn-capture-clipboard" class="btn-tool">Paste (Lens / Text)</button>
+            <button type="button" id="btn-scan-qr" class="btn-tool">Snip Area (OCR / QR)</button>
+            <button type="button" id="btn-dictate-voice" class="btn-tool">Voice / Memo</button>
+        </div>
+
+        <div class="ai-synergy-bar">
+            <button type="button" id="btn-smart-raw-clip" class="btn-ai-action">1-Click Smart AI Clip</button>
+            <button type="button" id="btn-send-to-copilot" class="btn-ai-outline">Send to AI Copilot</button>
+        </div>
+        <output id="media-attachments-badge" class="media-pill hidden"></output>
+
+        <section class="ext-card">
+            <label for="input-raw-source" id="lbl-raw-input" class="field-label">Raw text, vCard, or transcript</label>
+            <textarea id="input-raw-source" rows="3" class="field-control"></textarea>
+            <button type="button" id="btn-parse-raw" class="btn-secondary full-width mt-1">
+                Map to Contact Fields
+            </button>
+            <div id="unassigned-box" class="unassigned-box hidden">
+                <small id="lbl-unassigned-hint" class="muted-hint"></small>
+                <div id="unassigned-chips" class="chips-wrap"></div>
+            </div>
+        </section>
+
+        <form id="contact-capture-form" class="ext-sections">
+            <fieldset class="ext-card">
+                <legend id="sec-basic">1. Target Module &amp; Identity</legend>
+                <div>
+                    <label for="f-target_entity" id="lbl-target-entity" class="field-label">Target module</label>
+                    <select id="f-target_entity" name="target_entity" class="field-control">
+                        <option value="contacts" id="opt-entity-contacts">Contact (CRM)</option>
+                        <option value="companies" id="opt-entity-companies">Company (CRM)</option>
+                        <option value="opportunities" id="opt-entity-opportunities">Opportunity / Lead (CRM)</option>
+                        <option value="tickets" id="opt-entity-tickets">Support Ticket (Helpdesk)</option>
+                    </select>
+                </div>
+                <div class="grid-2">
+                    <div>
+                        <label for="f-first_name" id="lbl-first-name" class="field-label">First name</label>
+                        <input type="text" id="f-first_name" name="first_name" class="field-control" maxlength="100">
+                    </div>
+                    <div>
+                        <label for="f-last_name" id="lbl-last-name" class="field-label">Last name</label>
+                        <input type="text" id="f-last_name" name="last_name" class="field-control" maxlength="100">
+                    </div>
+                </div>
+                <div class="grid-2">
+                    <div>
+                        <label for="f-c_o" id="lbl-company" class="field-label">Organization / Company</label>
+                        <input type="text" id="f-c_o" name="c_o" class="field-control" maxlength="255">
+                    </div>
+                    <div>
+                        <label for="f-detected_nip" id="lbl-nip" class="field-label">Detected Tax ID (NIP)</label>
+                        <input type="text" id="f-detected_nip" name="detected_nip" class="field-control" maxlength="20">
+                    </div>
+                </div>
+                <div class="grid-2">
+                    <div>
+                        <label for="f-job_title" id="lbl-job-title" class="field-label">Job title / Subject</label>
+                        <input type="text" id="f-job_title" name="job_title" class="field-control" maxlength="128">
+                    </div>
+                    <div>
+                        <label for="f-gender" id="lbl-gender" class="field-label">Gender</label>
+                        <select id="f-gender" name="gender" class="field-control">
+                            <option value="" id="opt-gender-none">Unspecified</option>
+                            <option value="female" id="opt-gender-female">Female</option>
+                            <option value="male" id="opt-gender-male">Male</option>
+                            <option value="other" id="opt-gender-other">Other</option>
+                        </select>
+                    </div>
+                </div>
+            </fieldset>
+
+            <fieldset class="ext-card">
+                <legend id="sec-contact">2. Contact Details</legend>
+                <div class="grid-2">
+                    <div>
+                        <label for="f-email" id="lbl-email" class="field-label">Primary email</label>
+                        <input type="email" id="f-email" name="email" class="field-control" maxlength="128">
+                    </div>
+                    <div>
+                        <label for="f-secondary_email" id="lbl-secondary-email" class="field-label">
+                            Secondary email
+                        </label>
+                        <input type="email" id="f-secondary_email" name="secondary_email"
+                               class="field-control" maxlength="128">
+                    </div>
+                </div>
+                <div class="grid-2">
+                    <div>
+                        <label for="f-phone" id="lbl-phone" class="field-label">Work phone</label>
+                        <input type="text" id="f-phone" name="phone" class="field-control" maxlength="64">
+                    </div>
+                    <div>
+                        <label for="f-secondary_phone" id="lbl-secondary-phone" class="field-label">
+                            Secondary phone
+                        </label>
+                        <input type="text" id="f-secondary_phone" name="secondary_phone"
+                               class="field-control" maxlength="64">
+                    </div>
+                </div>
+                <div>
+                    <label for="f-website" id="lbl-website" class="field-label">Website URL</label>
+                    <input type="url" id="f-website" name="website" class="field-control" maxlength="255">
+                </div>
+            </fieldset>
+
+            <fieldset class="ext-card">
+                <legend id="sec-address">3. Address Details</legend>
+                <div class="grid-3">
+                    <div class="col-span-2">
+                        <label for="f-address_street" id="lbl-street" class="field-label">Street</label>
+                        <input type="text" id="f-address_street" name="address_street"
+                               class="field-control" maxlength="255">
+                    </div>
+                    <div>
+                        <label for="f-address_building_number" id="lbl-building" class="field-label">Bldg</label>
+                        <input type="text" id="f-address_building_number" name="address_building_number"
+                               class="field-control" maxlength="32">
+                    </div>
+                </div>
+                <div class="grid-3">
+                    <div>
+                        <label for="f-address_apartment_number" id="lbl-apartment" class="field-label">Apt</label>
+                        <input type="text" id="f-address_apartment_number" name="address_apartment_number"
+                               class="field-control" maxlength="32">
+                    </div>
+                    <div>
+                        <label for="f-address_postal_code" id="lbl-postal-code" class="field-label">Postal</label>
+                        <input type="text" id="f-address_postal_code" name="address_postal_code"
+                               class="field-control" maxlength="32">
+                    </div>
+                    <div>
+                        <label for="f-address_city" id="lbl-city" class="field-label">City</label>
+                        <input type="text" id="f-address_city" name="address_city"
+                               class="field-control" maxlength="128">
+                    </div>
+                </div>
+                <div>
+                    <label for="f-address_country" id="lbl-country" class="field-label">Country</label>
+                    <input type="text" id="f-address_country" name="address_country"
+                           class="field-control" maxlength="64">
+                </div>
+            </fieldset>
+
+            <fieldset class="ext-card">
+                <legend id="sec-notes">4. Description &amp; Tags</legend>
+                <div>
+                    <label for="f-tags" id="lbl-tags" class="field-label">Tags</label>
+                    <input type="text" id="f-tags" name="tags" value="browser-capture"
+                           class="field-control" maxlength="255">
+                </div>
+                <div>
+                    <label for="f-description" id="lbl-description" class="field-label">Notes &amp; context</label>
+                    <textarea id="f-description" name="description" rows="2" class="field-control"></textarea>
+                </div>
+            </fieldset>
+
+            <div class="form-actions">
+                <button type="submit" id="btn-save-queue" class="btn-primary">Save to Encrypted Offline Queue</button>
+                <button type="button" id="btn-clear-form" class="btn-secondary">Reset</button>
+            </div>
+        </form>
+    </main>
+
+    <section id="panel-queue" class="tab-panel hidden">
+        <div id="queue-list" class="queue-list"></div>
+        <button type="button" id="btn-clear-queue" class="btn-danger full-width mt-2">Wipe All Queued Data Now</button>
+    </section>
+
+    <section id="panel-security" class="tab-panel hidden">
+        <div class="ext-card">
+            <h2 id="lbl-sec-title" class="sec-heading">Zero-Auth Pairing Configuration</h2>
+            <p id="lbl-sec-desc" class="muted-hint"></p>
+            <button type="button" id="btn-pair-active-tab" class="btn-ai-action full-width mb-2">
+                1-Click Pair with Open Ammonly Tab
+            </button>
+            <div class="sec-row">
+                <label for="input-pairing-token" id="lbl-pair-token" class="field-label">
+                    Pair Universal Extension (AMMONLY-BEXT-v1)
+                </label>
+                <input type="password" id="input-pairing-token" class="field-control mono-input"
+                       placeholder="AMMONLY-BEXT-v1:...">
+                <div class="key-actions">
+                    <button type="button" id="btn-apply-pairing-token" class="btn-primary">
+                        Pair &amp; Authorize Origin
+                    </button>
+                </div>
+            </div>
+            <div class="sec-row mt-2">
+                <span id="lbl-crm-origin" class="field-label">Paired Ammonly Origin</span>
+                <code id="val-crm-origin" class="mono-box">-</code>
+            </div>
+            <div class="sec-row">
+                <span id="lbl-pairing-id" class="field-label">Pairing ID</span>
+                <code id="val-pairing-id" class="mono-box">-</code>
+            </div>
+            <div class="sec-row">
+                <label for="val-pairing-key" id="lbl-pairing-key" class="field-label">Secret Pairing Key</label>
+                <input type="password" id="val-pairing-key" class="field-control mono-input" readonly>
+                <div class="key-actions">
+                    <button type="button" id="btn-toggle-key" class="btn-secondary">Show / Hide Key</button>
+                    <button type="button" id="btn-copy-key" class="btn-secondary">Copy Key</button>
+                </div>
+            </div>
+            <label class="sec-check mt-2" for="chk-mute-shortcuts">
+                <input type="checkbox" id="chk-mute-shortcuts">
+                <span id="lbl-mute-shortcuts">Mute single-key keyboard shortcuts (WCAG 2.1.4)</span>
+            </label>
+        </div>
+    </section>
+
+    <script src="../translations/en/catalog.js"></script>
+    <script src="../translations/pl/catalog.js"></script>
+    <script src="../mapper/structured-contact-parser.js"></script>
+    <script src="../mapper/heuristic-contact-parser.js"></script>
+    <script src="pairing-client.js"></script>
+    <script src="media-and-clip-actions.js"></script>
+    <script src="sidepanel.js"></script>
+</body>
+</html>

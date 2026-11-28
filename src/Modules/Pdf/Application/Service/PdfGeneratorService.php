@@ -1,0 +1,248 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\Pdf\Application\Service;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Database\FallbackPdoResolver;
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Template\Application\Service\TemplateCompilerService;
+use App\Core\Template\Application\Service\TemplateVariableResolverInterface;
+use App\Modules\Pdf\Domain\Repository\PdfTemplateRepositoryInterface;
+use App\Modules\Pdf\Infrastructure\Driver\ChromiumRendererDriver;
+use App\Modules\Pdf\Infrastructure\Driver\HtmlPrintRendererDriver;
+use App\Modules\Pdf\Infrastructure\Driver\MinimalBinaryPdfFallbackDriver;
+use App\Modules\Pdf\Infrastructure\Driver\PdfRendererDriverInterface;
+use App\Modules\Pdf\Infrastructure\Repository\SqlPdfMetadataLookupRepository;
+use InvalidArgumentException;
+use PDO;
+
+/**
+ * PDF Document Generator Orchestrator.
+ *
+ * Resolves record context, executes Twig template compilation, registers digital
+ * verification records, and delegates PDF rendering to the configured driver.
+ */
+final class PdfGeneratorService implements PdfGeneratorServiceInterface
+{
+    private PdfRendererDriverInterface $driver;
+    private ?PDO $pdo;
+
+    public function __construct(
+        private readonly PdfTemplateRepositoryInterface $repository,
+        private readonly TemplateVariableResolverInterface $resolver,
+        private readonly TemplateCompilerService $compiler,
+        ?PdfRendererDriverInterface $driver = null,
+        ?PDO $pdo = null,
+        private readonly ?string $tablePrefix = null
+    ) {
+        $this->driver = $driver ?? new ChromiumRendererDriver(new MinimalBinaryPdfFallbackDriver());
+        $this->pdo = $pdo ?? FallbackPdoResolver::resolveDefaultConnection();
+    }
+
+    /**
+     * Generates a PDF document for a single record.
+     *
+     * @param array<string, mixed>|null $user
+     * @param array<string, mixed>      $options
+     * @return array<string, string>
+     */
+    public function generateForRecord(
+        int $templateId,
+        string $moduleName,
+        int $recordId,
+        ?array $user = null,
+        array $options = []
+    ): array {
+        $template = $this->repository->findById($templateId);
+        if ($template === null) {
+            throw new InvalidArgumentException("PDF Template ID {$templateId} not found.");
+        }
+
+        $verificationHash = (string) ($options['verification_hash'] ?? bin2hex(random_bytes(16)));
+        $overrides = ['verification_hash' => $verificationHash];
+        [$permCtx, $permGuard, $driverOptions] = $this->extractPermissionScope($options);
+        $context = $template->templateScope === 'list'
+            ? $this->resolver->resolveListContext($moduleName, [$recordId], $user, $permCtx, $permGuard)
+            : $this->resolver->resolveContext($moduleName, $recordId, $overrides, $user, $permCtx, $permGuard);
+
+        $bodyHtml = $this->compiler->render($template->bodyHtml, $context);
+        $headerHtml = $template->headerHtml !== null ? $this->compiler->render($template->headerHtml, $context) : '';
+        $footerHtml = $template->footerHtml !== null ? $this->compiler->render($template->footerHtml, $context) : '';
+
+        if (!empty($options['filename'])) {
+            $rawName = str_replace(["\r", "\n", "\0", '/', '\\'], '_', basename((string) $options['filename']));
+            $filename = preg_replace('/[^A-Za-z0-9._-]/', '_', $rawName) ?? 'document.pdf';
+            $filename = trim($filename, '.');
+            if ($filename === '') {
+                $filename = 'document';
+            }
+        } else {
+            $recordRow = is_array($context['record'] ?? null) ? $context['record'] : [];
+            $filename = (new PdfFilenameGenerator())->generate(
+                $moduleName,
+                $recordId,
+                $recordRow,
+                $template->filenamePattern,
+                $this->pdo,
+                $this->tablePrefix
+            );
+        }
+        if (!str_ends_with(strtolower($filename), '.pdf')) {
+            $filename .= '.pdf';
+        }
+
+        $renderOptions = array_merge([
+            'format'         => $template->pageFormat,
+            'orientation'    => $template->pageOrientation,
+            'margin_top'     => $template->marginTop,
+            'margin_bottom'  => $template->marginBottom,
+            'margin_left'    => $template->marginLeft,
+            'margin_right'   => $template->marginRight,
+            'watermark_text' => $template->watermarkText,
+            'header_html'    => $headerHtml,
+            'footer_html'    => $footerHtml,
+            'css_styles'     => $template->cssStyles ?? '',
+            'title'          => $template->name,
+            'language_code'  => $template->languageCode,
+        ], $driverOptions);
+
+        $binary = $this->driver->renderPdf($bodyHtml, $renderOptions);
+        $checksum = hash('sha256', $binary);
+
+        (new SqlPdfMetadataLookupRepository($this->pdo, $this->tablePrefix))->saveVerificationRecord(
+            $verificationHash,
+            $templateId,
+            $moduleName,
+            $recordId,
+            $filename,
+            $checksum,
+            (int) ($user['id'] ?? 1)
+        );
+
+        return [
+            'filename'          => $filename,
+            'content'           => $binary,
+            'mime_type'         => 'application/pdf',
+            'verification_hash' => $verificationHash,
+            'checksum_sha256'   => $checksum,
+        ];
+    }
+
+    /**
+     * Generates a consolidated multi-record PDF document for bulk actions.
+     *
+     * @param array<int>                $recordIds
+     * @param array<string, mixed>|null $user
+     * @param array<string, mixed>      $options
+     * @return array<string, string>
+     */
+    public function generateBulk(
+        int $templateId,
+        string $moduleName,
+        array $recordIds,
+        ?array $user = null,
+        array $options = []
+    ): array {
+        $template = $this->repository->findById($templateId);
+        if ($template === null) {
+            throw new InvalidArgumentException("PDF Template ID {$templateId} not found.");
+        }
+
+        [$permCtx, $permGuard, $driverOptions] = $this->extractPermissionScope($options);
+        if ($template->templateScope === 'list' || $template->category === 'list') {
+            $context = $this->resolver->resolveListContext($moduleName, $recordIds, $user, $permCtx, $permGuard);
+            $fullBody = $this->compiler->render($template->bodyHtml, $context);
+        } else {
+            $aggregatedBodies = [];
+            foreach ($recordIds as $recId) {
+                $context = $this->resolver->resolveContext($moduleName, (int) $recId, [], $user, $permCtx, $permGuard);
+                $aggregatedBodies[] = $this->compiler->render($template->bodyHtml, $context);
+            }
+            $pageBreak = '<div class="pdf-page-break" style="page-break-after: always; break-after: page;"></div>';
+            $fullBody = implode($pageBreak, $aggregatedBodies);
+        }
+
+        $renderOptions = array_merge([
+            'format'         => $template->pageFormat,
+            'orientation'    => $template->pageOrientation,
+            'margin_top'     => $template->marginTop,
+            'margin_bottom'  => $template->marginBottom,
+            'margin_left'    => $template->marginLeft,
+            'margin_right'   => $template->marginRight,
+            'watermark_text' => $template->watermarkText,
+            'css_styles'     => $template->cssStyles ?? '',
+            'title'          => 'Bulk print - ' . $template->name,
+            'language_code'  => $template->languageCode,
+        ], $driverOptions);
+
+        $binary = $this->driver->renderPdf($fullBody, $renderOptions);
+
+        return [
+            'filename'  => 'bulk_' . $moduleName . '_' . date('Ymd_His') . '.pdf',
+            'content'   => $binary,
+            'mime_type' => 'application/pdf',
+        ];
+    }
+
+    /**
+     * Renders self-contained HTML preview for in-browser modal dialog.
+     *
+     * @param array<string, mixed>|null $user
+     * @param array<string, mixed>      $options
+     */
+    public function renderHtmlPreview(
+        int $templateId,
+        string $moduleName,
+        int $recordId,
+        ?array $user = null,
+        array $options = []
+    ): string {
+        $template = $this->repository->findById($templateId);
+        if ($template === null) {
+            return '<div class="alert alert-danger">PDF template not found.</div>';
+        }
+
+        [$permCtx, $permGuard] = $this->extractPermissionScope($options);
+        $context = $this->resolver->resolveContext($moduleName, $recordId, [], $user, $permCtx, $permGuard);
+        $bodyHtml = $this->compiler->render($template->bodyHtml, $context);
+        $headerHtml = $template->headerHtml !== null ? $this->compiler->render($template->headerHtml, $context) : '';
+        $footerHtml = $template->footerHtml !== null ? $this->compiler->render($template->footerHtml, $context) : '';
+
+        return (new HtmlPrintRendererDriver())->renderPdf($bodyHtml, [
+            'format'         => $template->pageFormat,
+            'orientation'    => $template->pageOrientation,
+            'margin_top'     => $template->marginTop,
+            'margin_bottom'  => $template->marginBottom,
+            'margin_left'    => $template->marginLeft,
+            'margin_right'   => $template->marginRight,
+            'header_html'    => $headerHtml,
+            'footer_html'    => $footerHtml,
+            'css_styles'     => $template->cssStyles ?? '',
+            'title'          => $template->name,
+            'language_code'  => $template->languageCode,
+        ]);
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     * @return array{0: ?PermissionContext, 1: ?PermissionGuard, 2: array<string, mixed>}
+     */
+    private function extractPermissionScope(array $options): array
+    {
+        $permCtx = ($options['permission_context'] ?? null) instanceof PermissionContext
+            ? $options['permission_context']
+            : null;
+        $permGuard = ($options['permission_guard'] ?? null) instanceof PermissionGuard
+            ? $options['permission_guard']
+            : null;
+        unset($options['permission_context'], $options['permission_guard']);
+
+        return [$permCtx, $permGuard, $options];
+    }
+}

@@ -1,0 +1,111 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/kanban_board.twig
+  @description Composable multi-surface Kanban Engine container (List, Record View, Relation Tab, Widget).
+  @var ModuleMetadata module Current module metadata.
+#}
+{% set scope = embed_scope|default({}) %}
+{% set target_mod = scope.target_module|default(module.name) %}
+{% set is_visible = kanban_force_visible|default(module.defaultView == 'kanban') %}
+<article {% if scope is empty %}id="view-kanban-container-{{ target_mod|e('html_attr') }}"{% endif %}
+         class="card shadow-sm border border-secondary-subtle engine-view-kanban-card mb-3 {{
+             not is_visible ? 'd-none' : '' }}"
+         data-kanban-engine="1"
+         data-module="{{ target_mod|e('html_attr') }}"
+         data-parent-module="{{ scope.parent_module|default('')|e('html_attr') }}"
+         data-parent-record-id="{{ scope.parent_record_id|default('')|e('html_attr') }}"
+         data-density="{{ scope.density|default('full')|e('html_attr') }}"
+         data-api-endpoint="/api/v1/engine/{{ target_mod|e('html_attr') }}/kanban"
+         aria-label="{{ 'kanban_view'|trans('app')|default('Kanban Board') }}">
+
+    <div class="card-header bg-body-tertiary py-2 px-3 border-bottom
+                d-flex align-items-center justify-content-between flex-wrap gap-2 engine-kanban-toolbar">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle px-2 py-1">
+                <i class="bi bi-kanban me-1" aria-hidden="true"></i>
+                <span data-kanban-role="total-count"
+                      {% if scope is empty %}id="kanban-total-cards-{{ target_mod|e('html_attr') }}"{% endif %}>0</span>
+                {{ 'cards'|trans('app')|default('cards') }}
+            </span>
+
+            <div class="input-icon engine-kanban-search-box">
+                <span class="input-icon-addon">
+                    <i class="bi bi-search text-secondary" aria-hidden="true"></i>
+                </span>
+                <input type="text"
+                       class="form-control form-control-sm engine-kanban-search-input"
+                       data-kanban-role="search"
+                       data-module="{{ target_mod|e('html_attr') }}"
+                       placeholder="{{ 'search_cards'|trans('app')|default('Filter cards...') }}"
+                       aria-label="{{ 'search_cards'|trans('app')|default('Filter cards') }}"
+                       autocomplete="off">
+            </div>
+
+            <span class="visually-hidden" data-kanban-role="live-announcer" aria-live="polite"></span>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+            <div class="btn-group btn-group-sm" role="group" aria-label="Horizontal board scroll">
+                <button type="button"
+                        class="btn btn-outline-secondary btn-icon engine-kanban-scroll-btn"
+                        data-kanban-role="scroll-left"
+                        title="{{ 'scroll_left'|trans('action')|default('Scroll left') }}"
+                        aria-label="{{ 'scroll_left'|trans('action')|default('Scroll left') }}">
+                    <i class="bi bi-chevron-left" aria-hidden="true"></i>
+                </button>
+                <button type="button"
+                        class="btn btn-outline-secondary btn-icon engine-kanban-scroll-btn"
+                        data-kanban-role="scroll-right"
+                        title="{{ 'scroll_right'|trans('action')|default('Scroll right') }}"
+                        aria-label="{{ 'scroll_right'|trans('action')|default('Scroll right') }}">
+                    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                </button>
+            </div>
+
+            <button type="button"
+                    class="btn btn-sm btn-outline-secondary engine-kanban-collapse-toggle"
+                    data-kanban-role="collapse-all"
+                    title="{{ 'toggle_all_columns'|trans('action')|default('Expand/Collapse columns') }}">
+                <i class="bi bi-arrows-expand me-1" aria-hidden="true"></i>
+                <span class="d-none d-md-inline">
+                    {{ 'toggle_columns'|trans('action')|default('Columns') }}
+                </span>
+            </button>
+
+            <button type="button"
+                    class="btn btn-sm btn-icon btn-ghost-secondary btn-kanban-refresh"
+                    data-kanban-role="refresh"
+                    title="{{ 'refresh'|trans('action')|default('Refresh board') }}"
+                    aria-label="{{ 'refresh'|trans('action')|default('Refresh board') }}">
+                <i class="bi bi-arrow-clockwise fs-5" aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+
+    <div class="card-body p-3 overflow-x-auto engine-kanban-viewport"
+         data-kanban-role="viewport"
+         tabindex="0"
+         role="region"
+         aria-label="{{ 'kanban_board_workspace'|trans('app')|default('Kanban Board Workspace') }}">
+        <div class="kanban-loading-overlay d-none" data-kanban-role="loader">
+            <output class="spinner-border text-primary" aria-live="polite">
+                <span class="visually-hidden">Loading Kanban board...</span>
+            </output>
+        </div>
+
+        <div {% if scope is empty %}id="kanban-board-{{ target_mod|e('html_attr') }}"{% endif %}
+             class="d-flex gap-3 engine-kanban-columns align-items-start"
+             data-kanban-role="columns"
+             data-module="{{ target_mod|e('html_attr') }}">
+        </div>
+
+        <div class="d-flex gap-2 flex-wrap mt-3 pt-2 border-top d-none"
+             data-kanban-role="dock-zones"
+             aria-label="Terminal outcome zones">
+        </div>
+    </div>
+
+    <div class="d-none border-top bg-body p-3" data-kanban-role="reason-modal" role="dialog" aria-modal="false"></div>
+    <div class="d-none border-top bg-body-tertiary p-3" data-kanban-role="quick-peek"></div>
+</article>

@@ -1,0 +1,397 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file public/assets/css/compose-recipients.css
+ * @description Recipient autocomplete, chips, and address book modal styles for Webmail compose.
+ * @package Ammonly\Theme\Tabler
+ */
+
+/* ==========================================================================
+   Webmail Recipient Autocomplete Dropdown & Address Book Modal
+   ========================================================================== */
+
+.webmail-autocomplete-dropdown {
+    position: absolute;
+    top: calc(100% + 2px);
+    left: 0;
+    right: 0;
+    z-index: 1070;
+    max-height: 280px;
+    overflow-y: auto;
+    background-color: var(--tblr-card-bg, #ffffff);
+    border: 1px solid var(--tblr-border-color, rgba(0, 0, 0, 0.15));
+    border-radius: var(--tblr-border-radius, 6px);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+}
+
+.webmail-autocomplete-dropdown.show {
+    display: block;
+}
+
+.webmail-autocomplete-dropdown.d-none {
+    display: none;
+}
+
+.webmail-autocomplete-item {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.4rem 0.6rem;
+    cursor: pointer;
+    border-radius: 4px;
+    color: var(--tblr-body-color, #1e293b);
+    transition: background-color 0.12s ease-in-out;
+}
+
+.webmail-autocomplete-item:hover,
+.webmail-autocomplete-item.is-selected {
+    background-color: var(--tblr-active-bg, rgba(32, 107, 196, 0.1));
+}
+
+.webmail-recipient-avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    font-size: 0.72rem;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    background-color: var(--tblr-primary-lt, rgba(32, 107, 196, 0.12));
+    color: var(--tblr-primary, #206bc4);
+}
+
+.webmail-recipient-avatar.is-company {
+    background-color: var(--tblr-purple-lt, rgba(111, 66, 193, 0.12));
+    color: var(--tblr-purple, #6f42c1);
+}
+
+.webmail-recipient-avatar.is-user {
+    background-color: var(--tblr-teal-lt, rgba(12, 166, 120, 0.12));
+    color: var(--tblr-teal, #0ca678);
+}
+
+.webmail-recipient-avatar.is-partner {
+    background-color: var(--tblr-orange-lt, rgba(247, 103, 7, 0.12));
+    color: var(--tblr-orange, #f76707);
+}
+
+.webmail-recipient-badge {
+    font-size: 0.68rem;
+    padding: 0.15rem 0.45rem;
+    border-radius: 4px;
+    font-weight: 500;
+}
+
+.webmail-address-book-modal {
+    z-index: 1090;
+}
+
+.webmail-address-book-modal.show ~ .modal-backdrop,
+body:has(.webmail-address-book-modal.show) .modal-backdrop {
+    z-index: 1080;
+}
+
+.webmail-ab-table-container {
+    max-height: 380px;
+    overflow-y: auto;
+}
+
+.webmail-ab-col-select {
+    width: 44px;
+}
+
+.webmail-ab-col-action {
+    width: 95px;
+}
+
+.webmail-ab-row {
+    cursor: pointer;
+    transition: background-color 0.12s ease-in-out;
+}
+
+.webmail-ab-row:hover {
+    background-color: var(--tblr-active-bg, rgba(32, 107, 196, 0.06));
+}
+
+.webmail-ab-row.is-selected {
+    background-color: var(--tblr-active-bg, rgba(32, 107, 196, 0.12));
+}
+
+/* ==========================================================================
+   Recipient Chips & Dynamic Typeahead Input Box
+   ========================================================================== */
+
+.webmail-recipient-input-group {
+    position: relative;
+    border-radius: var(--tblr-border-radius, 4px);
+    display: flex;
+    align-items: stretch;
+}
+
+.webmail-recipient-box {
+    min-height: 31px;
+    height: auto;
+    cursor: text;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 6px;
+    background-color: var(--tblr-card-bg, #ffffff);
+    border-color: var(--tblr-border-color, #dee2e6);
+    transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+}
+
+.webmail-recipient-box:focus-within {
+    border-color: var(--tblr-primary, #206bc4);
+    box-shadow: 0 0 0 0.2rem rgba(32, 107, 196, 0.15);
+}
+
+.webmail-recipient-box.is-invalid {
+    border-color: var(--tblr-danger, #d63939);
+    box-shadow: 0 0 0 0.2rem rgba(214, 57, 57, 0.2);
+}
+
+/* Recipient Action Buttons (Address Book / Toggle) - High Contrast & No Dark Block */
+.webmail-recipient-btn {
+    border: none;
+    background: transparent;
+    color: var(--tblr-secondary, #64748b);
+    padding: 0 0.55rem;
+    min-height: 28px;
+    height: 100%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--tblr-border-radius, 4px);
+    box-shadow: none;
+    outline: none; /* a11y-exempt */
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
+}
+
+.webmail-recipient-btn:hover {
+    background-color: var(--tblr-primary-lt, rgba(32, 107, 196, 0.1));
+    color: var(--tblr-primary, #206bc4);
+}
+
+.webmail-recipient-btn:active,
+.webmail-recipient-btn:focus {
+    background-color: var(--tblr-primary-subtle, rgba(32, 107, 196, 0.18));
+    color: var(--tblr-primary, #206bc4);
+    box-shadow: none;
+}
+
+.webmail-recipient-btn:focus-visible {
+    background-color: var(--tblr-primary-subtle, rgba(32, 107, 196, 0.18));
+    color: var(--tblr-primary, #206bc4);
+    outline: 2px solid var(--tblr-primary, #206bc4);
+    outline-offset: 1px;
+}
+
+[data-bs-theme="dark"] .webmail-recipient-btn {
+    color: #94a3b8;
+}
+
+[data-bs-theme="dark"] .webmail-recipient-btn:hover {
+    background-color: #1e3a5f;
+    color: #ffffff;
+}
+
+[data-bs-theme="dark"] .webmail-recipient-btn:active,
+[data-bs-theme="dark"] .webmail-recipient-btn:focus,
+[data-bs-theme="dark"] .webmail-recipient-btn:focus-visible {
+    background-color: #1d4ed8;
+    color: #ffffff;
+    box-shadow: none;
+}
+
+.webmail-recipient-chips-list {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+
+.webmail-recipient-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 6px 2px 4px;
+    font-size: 0.785rem;
+    line-height: 1.25;
+    border-radius: 4px;
+    background-color: var(--tblr-primary-lt, rgba(32, 107, 196, 0.12));
+    color: var(--tblr-primary, #206bc4);
+    border: 1px solid var(--tblr-border-color-translucent, rgba(32, 107, 196, 0.25));
+    user-select: none;
+    max-width: 100%;
+    animation: webmailChipPop 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+
+@keyframes webmailChipPop {
+    from {
+        opacity: 0;
+        transform: scale(0.85);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+.webmail-recipient-chip:focus-visible {
+    outline: 2px solid var(--tblr-primary, #206bc4);
+    outline-offset: 1px;
+}
+
+.webmail-recipient-chip.is-company {
+    background-color: var(--tblr-purple-lt, rgba(111, 66, 193, 0.12));
+    color: var(--tblr-purple, #6f42c1);
+    border-color: rgba(111, 66, 193, 0.25);
+}
+
+.webmail-recipient-chip.is-user {
+    background-color: var(--tblr-teal-lt, rgba(15, 118, 110, 0.12));
+    color: #0f766e;
+    border-color: rgba(15, 118, 110, 0.28);
+}
+
+.webmail-recipient-chip.is-partner {
+    background-color: var(--tblr-orange-lt, rgba(194, 65, 12, 0.12));
+    color: #c2410c;
+    border-color: rgba(194, 65, 12, 0.28);
+}
+
+.webmail-recipient-chip.is-pending-delete {
+    background-color: #fef2f2;
+    border-color: #dc2626;
+    color: #991b1b;
+}
+
+.webmail-recipient-chip.is-duplicate-pulse {
+    animation: webmailChipPulse 0.4s ease-in-out;
+}
+
+@keyframes webmailChipPulse {
+    0%, 100% {
+        transform: scale(1);
+    }
+    50% {
+        transform: scale(1.1);
+        border-color: var(--tblr-warning, #f59f00);
+        box-shadow: 0 0 6px rgba(245, 159, 0, 0.6);
+    }
+}
+
+.webmail-recipient-chip-avatar {
+    width: 18px;
+    height: 18px;
+    font-size: 0.625rem;
+    font-weight: 700;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(0, 0, 0, 0.08);
+    color: inherit;
+    flex-shrink: 0;
+}
+
+.webmail-recipient-chip-label {
+    max-width: 240px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 500;
+}
+
+.webmail-recipient-chip-remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    opacity: 0.65;
+    border-radius: 50%;
+    cursor: pointer;
+    line-height: 1;
+    font-size: 0.85rem;
+    transition: opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.webmail-recipient-chip-remove:hover {
+    opacity: 1;
+    background-color: #fee2e2;
+    color: #991b1b;
+}
+
+.webmail-recipient-chip-remove:focus-visible {
+    opacity: 1;
+    background-color: #fee2e2;
+    color: #991b1b;
+    outline: 2px solid #ef4444;
+    outline-offset: 1px;
+}
+
+.webmail-recipient-typeahead {
+    flex: 1 1 120px;
+    min-width: 100px;
+    font-size: 0.8125rem;
+    border: none;
+    outline: none; /* a11y-exempt */
+    box-shadow: none;
+    background: transparent;
+    padding: 2px 4px;
+    color: var(--tblr-body-color, #1e293b);
+}
+
+.webmail-recipient-typeahead::placeholder {
+    color: var(--tblr-secondary-color, #6c757d);
+    font-size: 0.8rem;
+    opacity: 0.8;
+}
+
+/* Dark Mode High-Contrast Overrides (WCAG 2.2 AA) */
+[data-bs-theme="dark"] .webmail-recipient-chip {
+    background-color: #162235;
+    color: #90b8ff;
+    border-color: rgba(112, 166, 255, 0.35);
+}
+
+[data-bs-theme="dark"] .webmail-recipient-chip.is-company {
+    background-color: #261b36;
+    color: #e9d5ff;
+    border-color: rgba(216, 180, 254, 0.35);
+}
+
+[data-bs-theme="dark"] .webmail-recipient-chip.is-user {
+    background-color: #132d20;
+    color: #a7f3d0;
+    border-color: rgba(134, 239, 172, 0.35);
+}
+
+[data-bs-theme="dark"] .webmail-recipient-chip.is-partner {
+    background-color: #312015;
+    color: #fed7aa;
+    border-color: rgba(253, 186, 116, 0.35);
+}
+
+[data-bs-theme="dark"] .webmail-recipient-chip-avatar {
+    background-color: rgba(255, 255, 255, 0.15);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .webmail-recipient-chip,
+    .webmail-recipient-chip.is-duplicate-pulse {
+        animation: none;
+        transition: none;
+    }
+}

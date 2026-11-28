@@ -1,0 +1,377 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/form_field_input.twig
+  @description Input controls (text, number, date, email, ip, textarea, password, json).
+#}
+{% if field.uitypeName == 'text_area' %}
+    <textarea class="form-control form-control-sm"
+              id="field-{{ field.fieldKey|e('html_attr') }}"
+              name="{{ field.fieldKey|e('html_attr') }}"
+              rows="3"
+              {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+              {% if is_readonly_mode %}disabled readonly{% endif %}
+    >{{ record[field.fieldKey]|default('')|e('html') }}</textarea>
+
+{% elseif field.uitypeName in ['integer_number', 'bigint_number'] %}
+    <input type="number" inputmode="numeric" step="{{ field.validationRules.step|default('1')|e('html_attr') }}"
+           {% if field.validationRules.min is defined %}min="{{ field.validationRules.min|e('html_attr') }}"{% endif %}
+           {% if field.validationRules.max is defined %}max="{{ field.validationRules.max|e('html_attr') }}"{% endif %}
+           class="form-control form-control-sm" id="field-{{ field.fieldKey|e('html_attr') }}"
+           name="{{ field.fieldKey|e('html_attr') }}"
+           value="{{ record[field.fieldKey]|default(field.defaultValue)|e('html_attr') }}"
+           placeholder="{{ field.placeholder ? field.placeholder|trans('field')|e('html_attr') : '' }}"
+           {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+           {% if is_readonly_mode %}disabled readonly{% endif %}>
+
+{% elseif field.uitypeName in ['decimal_number', 'currency_amount'] %}
+    <input type="number" inputmode="decimal" step="{{ field.validationRules.step|default('0.01')|e('html_attr') }}"
+           {% if field.validationRules.min is defined %}min="{{ field.validationRules.min|e('html_attr') }}"{% endif %}
+           {% if field.validationRules.max is defined %}max="{{ field.validationRules.max|e('html_attr') }}"{% endif %}
+           class="form-control form-control-sm" id="field-{{ field.fieldKey|e('html_attr') }}"
+           name="{{ field.fieldKey|e('html_attr') }}"
+           value="{{ record[field.fieldKey]|default(field.defaultValue)|e('html_attr') }}"
+           placeholder="{{ field.placeholder ? field.placeholder|trans('field')|e('html_attr') : '' }}"
+           {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+           {% if is_readonly_mode %}disabled readonly{% endif %}>
+
+{% elseif field.uitypeName in ['date', 'date_picker'] %}
+    {% if is_readonly_mode %}
+        <input type="text"
+               class="form-control form-control-sm"
+               id="field-{{ field.fieldKey|e('html_attr') }}"
+               name="{{ field.fieldKey|e('html_attr') }}"
+               value="{{ field.formatDateTime(record[field.fieldKey]|default(''))|e('html_attr') }}"
+               disabled readonly>
+    {% else %}
+        {% set date_val = record[field.fieldKey] is defined and record[field.fieldKey]
+            ? record[field.fieldKey]|slice(0, 10)
+            : '' %}
+        <input type="date"
+               class="form-control form-control-sm"
+               id="field-{{ field.fieldKey|e('html_attr') }}"
+               name="{{ field.fieldKey|e('html_attr') }}"
+               value="{{ date_val|e('html_attr') }}"
+               {% if field.validationRules.after_or_equal is defined %}
+               data-after-or-equal="{{ field.validationRules.after_or_equal|e('html_attr') }}"
+               {% endif %}
+               {% if field.isMandatory and not is_readonly_mode %}required{% endif %}>
+    {% endif %}
+
+{% elseif field.uitypeName in ['datetime', 'datetime_picker'] %}
+    {% if is_readonly_mode %}
+        <input type="text"
+               class="form-control form-control-sm"
+               id="field-{{ field.fieldKey|e('html_attr') }}"
+               name="{{ field.fieldKey|e('html_attr') }}"
+               value="{{ field.formatDateTime(record[field.fieldKey]|default(''))|e('html_attr') }}"
+               disabled readonly>
+    {% else %}
+        {% set dt_val = record[field.fieldKey] is defined and record[field.fieldKey]
+            ? record[field.fieldKey]|replace({' ': 'T'})|slice(0, 19)
+            : '' %}
+        {% set user_step_mins = current_user.default_time_precision|default(user.default_time_precision|default(5)) %}
+        {% set dt_step = (user_step_mins|default(5)) * 60 %}
+        <input type="datetime-local"
+               class="form-control form-control-sm"
+               id="field-{{ field.fieldKey|e('html_attr') }}"
+               name="{{ field.fieldKey|e('html_attr') }}"
+               value="{{ dt_val|e('html_attr') }}"
+               step="{{ dt_step }}"
+               {% if field.validationRules.after_or_equal is defined %}
+               data-after-or-equal="{{ field.validationRules.after_or_equal|e('html_attr') }}"
+               {% endif %}
+               {% if field.validationRules.max_duration_hours is defined %}
+               data-max-duration-hours="{{ field.validationRules.max_duration_hours|e('html_attr') }}"
+               {% endif %}
+               {% if field.isMandatory and not is_readonly_mode %}required{% endif %}>
+    {% endif %}
+
+{% elseif field.uitypeName in ['time', 'time_picker']
+    or field.fieldKey in ['working_hours_start', 'working_hours_end'] %}
+    {% include 'uitypes/form/time_picker.twig' with {
+        field: field,
+        record: record,
+        is_readonly_mode: is_readonly_mode,
+        view_mode: view_mode|default('create')
+    } %}
+
+{% elseif field.uitypeName in ['email_input', 'email'] %}
+    {% set email_val = record[field.fieldKey]|default('') %}
+    {% if view_mode is defined and view_mode == 'detail' %}
+        <div class="form-control form-control-sm d-flex align-items-center justify-content-between
+                    js-detail-display-box">
+            {% if email_val is not empty %}
+                <a href="mailto:{{ email_val|e('html_attr') }}"
+                   class="engine-field-value-text text-truncate text-primary text-decoration-none
+                          js-trigger-email-compose"
+                   data-email="{{ email_val|e('html_attr') }}"
+                   data-action="compose-email"
+                   title="{{ 'Compose message:'|trans }} {{ email_val|e('html_attr') }}"
+                   aria-label="{{ 'Compose message:'|trans }} {{ email_val|e('html_attr') }}">
+                    {{ email_val|e('html') }}
+                </a>
+            {% else %}
+                <span class="engine-field-value-text text-secondary">-</span>
+            {% endif %}
+        </div>
+        <input type="email" inputmode="email"
+               class="form-control form-control-sm d-none js-detail-inline-input"
+               id="field-{{ field.fieldKey|e('html_attr') }}"
+               name="{{ field.fieldKey|e('html_attr') }}"
+               value="{{ email_val|e('html_attr') }}"
+               autocomplete="email" disabled readonly>
+    {% else %}
+        <div class="engine-field-input-wrapper position-relative flex-grow-1 d-flex align-items-center">
+            <input type="email" inputmode="email"
+                   class="form-control form-control-sm"
+                   id="field-{{ field.fieldKey|e('html_attr') }}"
+                   name="{{ field.fieldKey|e('html_attr') }}"
+                   value="{{ email_val|e('html_attr') }}"
+                   autocomplete="email"
+                   {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+                   {% if is_readonly_mode %}disabled readonly{% endif %}>
+        </div>
+    {% endif %}
+
+{% elseif field.uitypeName in ['phone_input', 'phone', 'tel'] %}
+    {% set phone_val = record[field.fieldKey]|default('') %}
+    {% if view_mode is defined and view_mode == 'detail' %}
+        <div class="form-control form-control-sm d-flex align-items-center justify-content-between
+                    js-detail-display-box">
+            {% if phone_val is not empty %}
+                <a href="tel:{{ phone_val|e('html_attr') }}"
+                   class="engine-field-value-text text-truncate text-primary text-decoration-none"
+                   id="link-phone-{{ field.fieldKey|e('html_attr') }}"
+                   title="{{ phone_val|e('html_attr') }}"
+                   aria-label="{{ phone_val|e('html_attr') }}">
+                    {{ phone_val|e('html') }}
+                </a>
+            {% else %}
+                <span class="engine-field-value-text text-secondary">-</span>
+            {% endif %}
+        </div>
+        <input type="tel" inputmode="tel" pattern="^\+?[0-9\s\-().]{5,32}$"
+               class="form-control form-control-sm d-none js-detail-inline-input"
+               id="field-{{ field.fieldKey|e('html_attr') }}"
+               name="{{ field.fieldKey|e('html_attr') }}"
+               value="{{ phone_val|e('html_attr') }}"
+               autocomplete="tel" disabled readonly>
+    {% else %}
+        <input type="tel" inputmode="tel" pattern="^\+?[0-9\s\-().]{5,32}$"
+               class="form-control form-control-sm"
+               id="field-{{ field.fieldKey|e('html_attr') }}"
+               name="{{ field.fieldKey|e('html_attr') }}"
+               value="{{ phone_val|e('html_attr') }}"
+               autocomplete="tel"
+               {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+               {% if is_readonly_mode %}disabled readonly{% endif %}>
+    {% endif %}
+
+{% elseif field.uitypeName in ['avatar_picker', 'avatar_photo_picker', '6012']
+    or field.fieldKey in ['avatar_url', 'avatar', 'logo', 'logo_url', 'brand_logo', 'company_logo'] %}
+    {% include 'uitypes/form/avatar_picker.twig' with {
+        field: field, record: record, is_readonly_mode: is_readonly_mode, view_mode: view_mode|default('create')
+    } %}
+
+{% elseif field.uitypeName in ['url_input', 'url', 'website', 'link'] %}
+    {% include 'engine/partials/form_field_url_or_logo.twig' with {
+        'field': field,
+        'record': record,
+        'is_readonly_mode': is_readonly_mode,
+        'view_mode': view_mode|default('create'),
+        'field_trans_label': field_trans_label|default(field.label)
+    } %}
+
+{% elseif field.uitypeName == 'ip_address' %}
+    <input type="text" inputmode="numeric"
+           class="form-control form-control-sm"
+           id="field-{{ field.fieldKey|e('html_attr') }}"
+           name="{{ field.fieldKey|e('html_attr') }}"
+           value="{{ record[field.fieldKey]|default('')|e('html_attr') }}"
+           {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+           {% if is_readonly_mode %}disabled readonly{% endif %}>
+
+{% elseif field.uitypeName in ['password', 'password_input'] or field.fieldKey in ['password', 'password_hash'] %}
+    {% include 'uitypes/form/password_creator.twig' with {
+        field: field, record: record,
+        record_id: record_id|default(record.id|default('')),
+        module: module|default(null),
+        view_mode: view_mode|default('create'),
+        is_readonly_mode: is_readonly_mode
+    } %}
+
+{% elseif field.uitypeName == 'json_display' %}
+    {% include 'uitypes/form/json_display.twig' with {
+        field: field, record: record, is_readonly_mode: is_readonly_mode, view_mode: view_mode|default('create')
+    } %}
+
+{% elseif field.uitypeName in ['autonumber', 'prefix_number'] %}
+    {% include 'uitypes/form/autonumber.twig' with {
+        field: field, record: record, is_readonly_mode: is_readonly_mode, view_mode: view_mode|default('create')
+    } %}
+{% elseif field.uitypeName == 'timezone' %}
+    {% include 'uitypes/form/timezone.twig' with {
+        field: field, record: record, is_readonly_mode: is_readonly_mode, view_mode: view_mode|default('create')
+    } %}
+{% elseif field.uitypeName == 'reminder_builder' %}
+    {% include 'uitypes/form/reminder_builder.twig' with {
+        field: field, record: record, is_readonly_mode: is_readonly_mode, view_mode: view_mode|default('create')
+    } %}
+{% elseif field.uitypeName == 'event_attendees' %}
+    {% include 'uitypes/form/event_attendees.twig' with {
+        field: field, record: record, is_readonly_mode: is_readonly_mode, view_mode: view_mode|default('create')
+    } %}
+{% elseif field.uitypeName == 'event_recurrence' %}
+    {% include 'uitypes/form/event_recurrence.twig' with {
+        field: field, record: record, is_readonly_mode: is_readonly_mode, view_mode: view_mode|default('create')
+    } %}
+{% elseif field.uitypeName in ['multi_image', 'images_gallery'] or field.fieldKey in ['images', 'photos'] %}
+    {% include 'uitypes/form/multi_image.twig' with {
+        field: field, record: record, is_readonly_mode: is_readonly_mode, view_mode: view_mode|default('create')
+    } %}
+{% elseif field.uitypeName in ['tree_select', 'tree_categories', 'hierarchical_tree'] %}
+    {% include 'uitypes/form/tree_select.twig' with {
+        field: field, record: record, is_readonly_mode: is_readonly_mode, view_mode: view_mode|default('create')
+    } %}
+{% elseif field.uitypeName in ['star_rating', 'rating'] %}
+    {% include 'uitypes/form/star_rating.twig' with {
+        field: field, record: record, is_readonly_mode: is_readonly_mode, view_mode: view_mode|default('create')
+    } %}
+{% elseif field.uitypeName in ['business_hours_schedule', '6014'] %}
+    {% include 'uitypes/form/business_hours_schedule.twig' with {
+        field: field, record: record, is_readonly_mode: is_readonly_mode, view_mode: view_mode|default('create')
+    } %}
+{% elseif field.uitypeName in ['sla_countdown_badge', '8004'] %}
+    {% include 'uitypes/form/sla_countdown_badge.twig' with {
+        field: field, record: record, is_readonly_mode: is_readonly_mode, view_mode: view_mode|default('create')
+    } %}
+{% elseif field.uitypeName in ['editor_fullscreen', 'zen_editor', 'rich_editor', 'wysiwyg', 'editor', '1019'] %}
+    {% include 'uitypes/form/editor_fullscreen.twig' with {
+        field: field, record: record, module: module|default(null),
+        record_id: record_id|default(record.id|default('')),
+        is_readonly_mode: is_readonly_mode, view_mode: view_mode|default('create')
+    } %}
+{% elseif field.uitypeName in ['encrypted_string', 'encrypted', '1030'] or field.isEncrypted %}
+    {% include 'uitypes/form/encrypted_string.twig' with {
+        field: field, record: record, is_readonly_mode: is_readonly_mode, view_mode: view_mode|default('create')
+    } %}
+{% elseif field.uitypeName in ['qrcode', 'qr_code', '1020'] %}
+    {% include 'uitypes/form/qrcode.twig' with {
+        field: field, record: record, is_readonly_mode: is_readonly_mode, view_mode: view_mode|default('create')
+    } %}
+{% elseif field.fieldKey in ['address_latitude', 'address_longitude'] %}
+    {% include 'engine/partials/form_field_gps_coordinate.twig' with {
+        field: field, record: record, is_readonly_mode: is_readonly_mode
+    } %}
+{% elseif field.uitypeName in ['favorite', '5002'] or field.fieldKey == 'is_favorite' %}
+    {% set is_fav = record.is_favorite is defined and record.is_favorite in [1, '1', true] %}
+    {% set fav_rec_id = record_id|default(record.id|default(0)) %}
+    {% set fav_label = is_fav ? ('Remove from favorites'|trans) : ('Add to favorites'|trans) %}
+    <div class="form-control form-control-sm d-flex align-items-center justify-content-between">
+        <span class="engine-field-value-text js-favorite-text">
+            {{ is_fav ? ('yes'|trans('general')|default('Yes')) : ('no'|trans('general')|default('No')) }}
+        </span>
+        <button type="button"
+                class="btn btn-sm btn-icon btn-ghost-warning js-record-toggle-favorite p-0 border-0 shadow-none"
+                id="field-favorite-toggle-{{ fav_rec_id }}"
+                data-module="{{ module.name|default('')|e('html_attr') }}"
+                data-record-id="{{ fav_rec_id }}"
+                data-is-favorite="{{ is_fav ? '1' : '0' }}"
+                title="{{ fav_label|e('html_attr') }}"
+                aria-label="{{ fav_label|e('html_attr') }}">
+            <i class="bi {{ is_fav ? 'bi-star-fill text-warning' : 'bi-star text-secondary opacity-50' }} fs-4"
+               aria-hidden="true"></i>
+        </button>
+    </div>
+    <input type="hidden" id="field-{{ field.fieldKey|e('html_attr') }}"
+           name="{{ field.fieldKey|e('html_attr') }}" value="{{ is_fav ? '1' : '0' }}">
+
+{% elseif field.uitypeName in ['pin', 'pinned', '5003'] or field.fieldKey == 'is_pinned' %}
+    {% set is_pin = record.is_pinned is defined and record.is_pinned in [1, '1', true] %}
+    {% set pin_rec_id = record_id|default(record.id|default(0)) %}
+    <div class="form-control form-control-sm d-flex align-items-center justify-content-between">
+        <span class="engine-field-value-text js-pin-text">
+            {{ is_pin ? ('yes'|trans('general')|default('Yes')) : ('no'|trans('general')|default('No')) }}
+        </span>
+        <button type="button"
+                class="btn btn-sm btn-icon btn-ghost-danger js-record-toggle-pin p-0 border-0 shadow-none"
+                id="field-pin-toggle-{{ pin_rec_id }}"
+                data-module="{{ module.name|default('')|e('html_attr') }}"
+                data-record-id="{{ pin_rec_id }}"
+                data-is-pinned="{{ is_pin ? '1' : '0' }}"
+                title="{{ (is_pin ? ('Unlink record'|trans) : ('Pin record'|trans))|e('html_attr') }}"
+                aria-label="{{ (is_pin ? ('Unlink record'|trans) : ('Pin record'|trans))|e('html_attr') }}">
+            <i class="bi {{ is_pin ? 'bi-pin-angle-fill text-danger' : 'bi-pin-angle text-secondary opacity-50' }} fs-4"
+               aria-hidden="true"></i>
+        </button>
+    </div>
+    <input type="hidden" id="field-{{ field.fieldKey|e('html_attr') }}"
+           name="{{ field.fieldKey|e('html_attr') }}" value="{{ is_pin ? '1' : '0' }}">
+
+{% else %}
+    {# Default String / Generic Text Input #}
+    {% set val = record[field.fieldKey]|default(field.defaultValue) %}
+    {% set is_val_url = not (val is iterable)
+        and ((val ~ '') starts with 'http://' or (val ~ '') starts with 'https://') %}
+    {% if view_mode is defined and view_mode == 'detail' and is_val_url %}
+        <div class="form-control form-control-sm d-flex align-items-center justify-content-between
+                    js-detail-display-box">
+            <a href="{{ val|e('html_attr') }}"
+               target="_blank"
+               rel="noopener noreferrer"
+               class="engine-field-value-text text-truncate text-primary text-decoration-none"
+               id="link-text-{{ field.fieldKey|e('html_attr') }}"
+               title="{{ val|e('html_attr') }}"
+               aria-label="{{ val|e('html_attr') }}">
+                {{ val|e('html') }}
+            </a>
+        </div>
+        <input type="text"
+               class="form-control form-control-sm d-none js-detail-inline-input"
+               id="field-{{ field.fieldKey|e('html_attr') }}"
+               name="{{ field.fieldKey|e('html_attr') }}"
+               value="{{ val|e('html_attr') }}"
+               disabled readonly>
+    {% elseif view_mode is defined and view_mode == 'detail' and field.isTitleField() and val is not empty %}
+        {% set rec_id = record_id|default(record.id|default('')) %}
+        {% set route_base = contextual_route is defined and contextual_route
+            ? contextual_route : (module is defined and module ? module.routeUrl|default('') : '') %}
+        {% set rec_url = route_base and rec_id ? (route_base ~ '/' ~ rec_id) : '' %}
+        <div class="form-control form-control-sm d-flex align-items-center justify-content-between
+                    js-detail-display-box">
+            {% if rec_url %}
+                <a href="{{ rec_url|e('html_attr') }}"
+                   class="engine-field-value-text text-truncate fw-medium text-primary text-decoration-none"
+                   id="link-record-{{ field.fieldKey|e('html_attr') }}"
+                   title="{{ val|e('html_attr') }}"
+                   aria-label="{{ val|e('html_attr') }}">
+                    {{ val|e('html') }}
+                </a>
+            {% else %}
+                <span class="engine-field-value-text text-truncate fw-medium">{{ val|e('html') }}</span>
+            {% endif %}
+        </div>
+        <input type="text"
+               class="form-control form-control-sm d-none js-detail-inline-input"
+               id="field-{{ field.fieldKey|e('html_attr') }}"
+               name="{{ field.fieldKey|e('html_attr') }}"
+               value="{{ val|e('html_attr') }}"
+               disabled readonly>
+    {% else %}
+        {% if val is empty and is_readonly_mode %}
+            {% if field.fieldKey == 'id' %}
+                {% set val = '[Auto]' %}
+            {% elseif field.fieldKey in ['created_at', 'updated_at'] %}
+                {% set val = '[Now]' %}
+            {% endif %}
+        {% endif %}
+        <input type="text"
+               class="form-control form-control-sm"
+               id="field-{{ field.fieldKey|e('html_attr') }}"
+               name="{{ field.fieldKey|e('html_attr') }}"
+               value="{{ val|e('html_attr') }}"
+               {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+               {% if is_readonly_mode %}disabled readonly{% endif %}>
+    {% endif %}
+{% endif %}

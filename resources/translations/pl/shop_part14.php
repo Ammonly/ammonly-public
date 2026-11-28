@@ -1,0 +1,55 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+return [
+    'cart_more_options_b2b' => 'Więcej opcji B2B',
+    'cart_b2b_tools_summary' => 'Narzędzia B2B i oferty',
+    'cart_shipping_country_label' => 'Kraj dostawy',
+    'cart_shipping_postal_label' => 'Kod pocztowy',
+    'cart_shipping_postal_placeholder' => '00-001',
+    'cart_sticky_checkout_label' => 'Do kasy',
+    'cart_removed_undo_msg' => 'Usunięto z koszyka:',
+    'cart_just_added_badge' => 'Dodano do koszyka',
+    'cart_cross_sell_heading' => 'Dobierz do zestawu',
+    'cart_view_product_aria' => 'Zobacz produkt {name}',
+    'cart_remove_qty_one_aria' => 'Usuń produkt z koszyka',
+    'cart_qty_updating' => 'Aktualizowanie...',
+    'cart_free_shipping_progress_aria' => 'Postęp darmowej dostawy: {percent}%',
+    'cart_item_unit_price' => '{price} / szt.',
+    'cart_coupon_applied_label' => 'Zastosowano kod promocyjny',
+    'cart_coupon_remove_btn' => 'Usuń',
+    'cart_b2b_quick_sku_heading' => 'Szybkie zamówienie po SKU / CSV',
+    'checkout_section_1_title' => '1. Kontakt i dostawa',
+    'checkout_section_2_title' => '2. Dostawa i płatność',
+    'checkout_section_3_title' => '3. Podsumowanie',
+    'checkout_stepper_aria' => 'Postęp zamówienia',
+    'checkout_street_name_label' => 'Ulica:',
+    'checkout_street_name_placeholder' => 'ul. Marszałkowska',
+    'checkout_building_no_label' => 'Nr budynku:',
+    'checkout_apartment_no_label' => 'Nr lokalu:',
+    'checkout_trust_returns' => '{days} dni na łatwy zwrot',
+    'checkout_trust_fast_dispatch' => 'Szybka, monitorowana wysyłka',
+    'checkout_trust_payment_methods' => 'Obsługiwane metody płatności',
+    'confirmation_items_title' => 'Zamówione pozycje',
+    'confirmation_delivery_title' => 'Dane dostawy',
+    'confirmation_shipping_method_lbl' => 'Metoda dostawy:',
+    'confirmation_eta_label' => 'Szacowana dostawa:',
+    'confirmation_pay_now_btn' => 'Zapłać teraz',
+    'confirmation_copy_iban_btn' => 'Kopiuj IBAN',
+    'confirmation_copy_ref_btn' => 'Kopiuj tytuł',
+    'confirmation_copied_msg' => 'Skopiowano!',
+    'tracking_timeline_title' => 'Przebieg realizacji',
+    'tracking_payment_status_paid' => 'Opłacone',
+    'tracking_payment_status_pending' => 'Oczekuje na płatność',
+    'tracking_payment_status_partial' => 'Częściowo opłacone',
+    'tracking_payment_status_failed' => 'Płatność nieudana',
+    'tracking_payment_status_refunded' => 'Zwrócone',
+    'tracking_surcharge_transfer_hint' => 'Wpłać dopłatę na poniższe konto bankowe z tytułem przelewu:',
+    'tracking_surcharge_login_hint' => 'Zaloguj się, aby opłacić online',
+    'tracking_order_not_found' => 'Nie znaleziono zamówienia. Sprawdź numer zamówienia i adres e-mail.',
+];

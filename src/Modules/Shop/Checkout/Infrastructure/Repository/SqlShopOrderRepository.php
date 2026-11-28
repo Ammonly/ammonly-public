@@ -1,0 +1,266 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\Shop\Checkout\Infrastructure\Repository;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Engine\Infrastructure\Repository\SqlRecordSharedEmailRepository;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Engine\Application\Transformer\SharedEmailsTransformer;
+use App\Modules\Shop\Cart\Domain\Model\CartItem;
+use App\Modules\Shop\Checkout\Domain\Model\Order;
+use App\Modules\Shop\Checkout\Domain\Model\OrderItem;
+use App\Modules\Shop\Checkout\Domain\Repository\ShopOrderRepositoryInterface;
+use DateTimeImmutable;
+use PDO;
+
+/**
+ * SQL PDO implementation for storefront order persistence.
+ *
+ * @package App\Modules\Shop\Checkout\Infrastructure\Repository
+ */
+final readonly class SqlShopOrderRepository implements ShopOrderRepositoryInterface
+{
+    public function __construct(
+        private PDO $pdo
+    ) {
+    }
+
+    public function insertOrder(array $d): int
+    {
+        $schemaCols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_orders_records');
+        $extraCols = '';
+        $extraVals = '';
+        $params = [
+            ':num'     => $d['order_number'],
+            ':uid'     => $d['user_id'],
+            ':type'    => $d['order_type'],
+            ':status'  => $d['status'] ?? 'new',
+            ':cmp'     => $d['company_id'],
+            ':cnt'     => $d['contact_id'],
+            ':bill'    => json_encode($d['billing_address']),
+            ':ship'    => json_encode($d['shipping_address']),
+            ':smethod' => $d['shipping_method'],
+            ':scost'   => $d['shipping_cost_gross'],
+            ':pmethod' => $d['payment_method'],
+            ':pstatus' => $d['payment_status'] ?? 'pending',
+            ':net'     => $d['total_net'],
+            ':tax'     => $d['total_tax'],
+            ':gross'   => $d['total_gross'],
+            ':curr'    => $d['currency'],
+            ':note'    => $d['customer_note'],
+        ];
+
+        $optionalColumns = [
+            'shipping_tax_rate'        => ':ship_tax_rate',
+            'terms_accepted_at'        => ':terms_at',
+            'coupon_code'              => ':coupon_code',
+            'discount_gross'           => ':disc_gross',
+            'paid_amount_gross'        => ':paid_amt',
+            'ewallet_used_gross'       => ':ewallet_amt',
+            'gift_card_code'           => ':gift_code',
+            'requested_delivery_date'  => ':req_deliv_dt',
+            'split_shipment_mode'      => ':split_mode',
+            'vies_consultation_number' => ':vies_no',
+            'ksef_reference_number'    => ':ksef_no',
+            'created_by'               => ':created_by',
+            'owner'                    => ':owner',
+            'shared_with'              => ':shared_with',
+        ];
+        if (isset($d['shared_with']) && is_array($d['shared_with'])) {
+            $d['shared_with'] = (new SharedEmailsTransformer())->toDatabase($d['shared_with']);
+        }
+        foreach ($optionalColumns as $col => $param) {
+            $canWrite = $col === 'terms_accepted_at'
+                ? !empty($d[$col])
+                : isset($schemaCols[$col]) && array_key_exists($col, $d);
+            if ($canWrite && $d[$col] !== null && $d[$col] !== '') {
+                $extraCols .= ", `{$col}`";
+                $extraVals .= ", {$param}";
+                $params[$param] = $d[$col];
+            }
+        }
+
+        $stmt = $this->pdo->prepare(
+            'INSERT INTO `s_mod_orders_records` ('
+            . '`order_number`, `user_id`, `order_type`, `status`, `company_id`, `contact_id`, '
+            . '`billing_address`, `shipping_address`, `shipping_method`, `shipping_cost_gross`, '
+            . '`payment_method`, `payment_status`, `total_net`, `total_tax`, '
+            . '`total_gross`, `currency`, `customer_note`' . $extraCols
+            . ') VALUES ('
+            . ':num, :uid, :type, :status, :cmp, :cnt, :bill, :ship, :smethod, :scost, '
+            . ':pmethod, :pstatus, :net, :tax, :gross, :curr, :note' . $extraVals . ')'
+        );
+        $stmt->execute($params);
+        $newOrderId = (int) $this->pdo->lastInsertId();
+        if (isset($d['shared_with']) && SqlTableSchemaHelper::getTableColumns(
+            $this->pdo, 's_core_record_shared_emails'
+        ) !== []) {
+            (new SqlRecordSharedEmailRepository($this->pdo, 's_'))->syncSharedEmails(
+                'orders',
+                $newOrderId,
+                SharedEmailsTransformer::normalizeEntries($d['shared_with'])
+            );
+        }
+
+        return $newOrderId;
+    }
+
+    public function insertOrderItems(int $orderId, array $cartItems, bool $zeroRated): array
+    {
+        $stmt = $this->pdo->prepare(
+            'INSERT INTO `s_mod_order_items_records` ('
+            . '`order_id`, `item_type`, `product_id`, `variant_id`, `service_id`, `sku`, '
+            . '`name`, `unit_price_net`, `unit_price_gross`, `tax_rate`, `quantity`, '
+            . '`total_gross`, `attributes_snapshot`'
+            . ') VALUES (:oid, :type, :pid, :vid, :sid, :sku, :name, :net, :gross, :tax, :qty, :tot, :snap)'
+        );
+
+        $orderItems = [];
+        foreach ($cartItems as $item) {
+            $snap = !empty($item->attributesSnapshot) ? json_encode($item->attributesSnapshot) : null;
+            $baseRate = $item->taxRate >= 0.0 ? $item->taxRate : 0.0;
+            $taxRate = $zeroRated ? 0.0 : $baseRate;
+            $unitGross = $item->unitPriceGross;
+            $unitNet = round($unitGross / (1.0 + ($baseRate / 100.0)), 2);
+            $effectiveUnitGross = $zeroRated ? $unitNet : $unitGross;
+            $totalGross = round($effectiveUnitGross * $item->quantity, 2);
+
+            $stmt->execute([
+                ':oid'   => $orderId,
+                ':type'  => $item->itemType,
+                ':pid'   => $item->productId,
+                ':vid'   => $item->variantId,
+                ':sid'   => $item->serviceId,
+                ':sku'   => $item->sku,
+                ':name'  => $item->itemName,
+                ':net'   => $unitNet,
+                ':gross' => $effectiveUnitGross,
+                ':tax'   => $taxRate,
+                ':qty'   => $item->quantity,
+                ':tot'   => $totalGross,
+                ':snap'  => $snap,
+            ]);
+
+            $orderItems[] = new OrderItem(
+                id: (int) $this->pdo->lastInsertId(),
+                orderId: $orderId,
+                itemType: $item->itemType,
+                productId: $item->productId,
+                variantId: $item->variantId,
+                serviceId: $item->serviceId,
+                sku: $item->sku,
+                name: $item->itemName,
+                unitPriceNet: $unitNet,
+                unitPriceGross: $effectiveUnitGross,
+                taxRate: $taxRate,
+                quantity: $item->quantity,
+                totalGross: $totalGross,
+                attributesSnapshot: $item->attributesSnapshot
+            );
+        }
+
+        return $orderItems;
+    }
+
+    public function updateCrmOrderId(int $orderId, int $crmOrderId): void
+    {
+        $stmt = $this->pdo->prepare('UPDATE `s_mod_orders_records` SET `crm_order_id` = :crm WHERE `id` = :id');
+        $stmt->execute([':crm' => $crmOrderId, ':id' => $orderId]);
+    }
+
+    public function findByNumber(string $orderNumber): ?Order
+    {
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_orders_records');
+        $wanted = [
+            'id', 'order_number', 'user_id', 'order_type', 'status', 'company_id', 'contact_id',
+            'billing_address', 'shipping_address', 'shipping_method', 'shipping_cost_gross',
+            'payment_method', 'payment_status', 'total_net', 'total_tax', 'total_gross',
+            'currency', 'crm_order_id', 'customer_note', 'created_at',
+        ];
+        $present = $cols === []
+            ? $wanted
+            : array_values(array_filter($wanted, static fn(string $c): bool => isset($cols[$c])));
+        if ($present === []) {
+            return null;
+        }
+        $select = '`' . implode('`, `', $present) . '`';
+        $sql = "SELECT {$select} FROM `s_mod_orders_records` WHERE `order_number` = :num LIMIT 1";
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([':num' => $orderNumber]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row)) {
+            return null;
+        }
+
+        $items = $this->hydrateOrderItems((int) $row['id']);
+        return $this->hydrateOrder($row, $items);
+    }
+
+    private function hydrateOrderItems(int $orderId): array
+    {
+        $sql = 'SELECT `id`, `order_id`, `item_type`, `product_id`, `variant_id`, `service_id`, '
+            . '`sku`, `name`, `unit_price_net`, `unit_price_gross`, `tax_rate`, `quantity`, '
+            . '`total_gross`, `attributes_snapshot` '
+            . 'FROM `s_mod_order_items_records` WHERE `order_id` = :oid';
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([':oid' => $orderId]);
+        $items = [];
+
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $snap = !empty($r['attributes_snapshot']) ? json_decode((string) $r['attributes_snapshot'], true) : [];
+            $items[] = new OrderItem(
+                id: (int) $r['id'],
+                orderId: (int) $r['order_id'],
+                itemType: (string) $r['item_type'],
+                productId: !empty($r['product_id']) ? (int) $r['product_id'] : null,
+                variantId: !empty($r['variant_id']) ? (int) $r['variant_id'] : null,
+                serviceId: !empty($r['service_id']) ? (int) $r['service_id'] : null,
+                sku: (string) $r['sku'],
+                name: (string) $r['name'],
+                unitPriceNet: (float) $r['unit_price_net'],
+                unitPriceGross: (float) $r['unit_price_gross'],
+                taxRate: (float) $r['tax_rate'],
+                quantity: (int) $r['quantity'],
+                totalGross: (float) $r['total_gross'],
+                attributesSnapshot: is_array($snap) ? $snap : []
+            );
+        }
+
+        return $items;
+    }
+
+    private function hydrateOrder(array $row, array $items): Order
+    {
+        $billing = !empty($row['billing_address']) ? json_decode((string) $row['billing_address'], true) : [];
+        $shipping = !empty($row['shipping_address']) ? json_decode((string) $row['shipping_address'], true) : [];
+
+        return new Order(
+            id: (int) $row['id'],
+            orderNumber: (string) $row['order_number'],
+            userId: !empty($row['user_id']) ? (int) $row['user_id'] : null,
+            orderType: (string) $row['order_type'],
+            status: (string) $row['status'],
+            companyId: !empty($row['company_id']) ? (int) $row['company_id'] : null,
+            contactId: (int) $row['contact_id'],
+            billingAddress: is_array($billing) ? $billing : [],
+            shippingAddress: is_array($shipping) ? $shipping : [],
+            shippingMethod: (string) $row['shipping_method'],
+            shippingCostGross: (float) $row['shipping_cost_gross'],
+            paymentMethod: (string) $row['payment_method'],
+            paymentStatus: (string) $row['payment_status'],
+            totalNet: (float) $row['total_net'],
+            totalTax: (float) $row['total_tax'],
+            totalGross: (float) $row['total_gross'],
+            currency: (string) $row['currency'],
+            crmOrderId: !empty($row['crm_order_id']) ? (int) $row['crm_order_id'] : null,
+            customerNote: $row['customer_note'] ? (string) $row['customer_note'] : null,
+            createdAt: !empty($row['created_at']) ? new DateTimeImmutable((string) $row['created_at']) : null,
+            items: $items
+        );
+    }
+}

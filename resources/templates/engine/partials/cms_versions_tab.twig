@@ -1,0 +1,38 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/engine/partials/cms_versions_tab.twig
+  @description 8/12 Immutable Content Version History & 1-Click Snapshot Restore panel.
+#}
+{% set can_restore = module is defined and module.isWritable() and can_action('edit', module.name) %}
+{% set active_tier_slug = current_level|default(active_tier|default('panel')) %}
+<section class="p-3 overflow-auto h-100 js-cms-versions-panel"
+         data-module="{{ module.name|e('html_attr') }}"
+         data-record-id="{{ record_id|default(0)|e('html_attr') }}"
+         data-tier="{{ active_tier_slug|e('html_attr') }}"
+         data-base-path="{{ base_path|default('')|e('html_attr') }}"
+         data-can-restore="{{ can_restore ? '1' : '0' }}"
+         aria-label="{{ 'Content Version History'|trans('app')|default('Content Version History') }}">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+        <div>
+            <h3 class="h5 mb-0 fw-semibold">
+                <i class="bi bi-clock-history text-primary me-1" aria-hidden="true"></i>
+                {{ 'Version History & Snapshots'|trans('app')|default('Version History & Snapshots') }}
+            </h3>
+            <div class="extra-small text-secondary">
+                {{ 'cms_versions_intro'|trans('app')
+                    |default('Browse previous revisions and restore safely with automatic backup.') }}
+            </div>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-secondary js-versions-refresh">
+            <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>
+            <span>{{ 'Refresh'|trans('action')|default('Refresh') }}</span>
+        </button>
+    </div>
+
+    <div class="js-versions-list">
+        <div class="text-center text-secondary py-4 small">
+            {{ 'Loading version snapshots...'|trans('app')|default('Loading version snapshots...') }}
+        </div>
+    </div>
+    <div class="extra-small text-secondary mt-2 js-versions-status" role="status" aria-live="polite"></div>
+</section>

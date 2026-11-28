@@ -1,0 +1,293 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/*
+ * @file tom-select-dropdown.css
+ * @description Dropdown menu, optgroup, option badges and avatars styling for TomSelect.
+ */
+
+.ts-dropdown,
+.ts-dropdown.single,
+.ts-dropdown.multi {
+    background-color: #1e293b;
+    border: 1px solid #475569;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.1);
+    color: #f1f5f9;
+    z-index: 99999;
+    border-radius: 8px;
+    padding: 3px;
+    overflow: hidden;
+    margin-top: 2px;
+    min-width: 180px;
+    box-sizing: border-box;
+}
+
+[data-bs-theme="light"] .ts-dropdown {
+    background-color: #ffffff;
+    border: 1px solid #cbd5e1;
+    box-shadow: 0 10px 25px -3px rgba(0, 0, 0, 0.12), 0 4px 6px -4px rgba(0, 0, 0, 0.08);
+    color: #0f172a;
+}
+
+/* Hide empty dummy option wrappers */
+.ts-dropdown .option[data-value=""],
+.ts-dropdown .option:empty,
+.ts-dropdown [data-selectable]:empty,
+.ts-dropdown .d-none {
+    display: none;
+    height: 0;
+    min-height: 0;
+    padding: 0;
+    margin: 0;
+    border: none;
+}
+
+.ts-dropdown .option {
+    background-color: transparent;
+    color: inherit;
+    padding: 5px 8px;
+    font-size: 0.8125rem;
+    border-radius: 5px;
+    cursor: pointer;
+    transition: background-color 0.12s ease;
+    white-space: nowrap;
+}
+
+/* Custom TomSelect Rich Option Styling (Avatars, Subtitles, Badges) */
+.ts-dropdown .engine-ts-avatar {
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    background-color: rgba(32, 107, 196, 0.12);
+    color: var(--tblr-primary, #206bc4);
+    border: 1px solid rgba(32, 107, 196, 0.25);
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+[data-bs-theme="dark"] .ts-dropdown .engine-ts-avatar {
+    background-color: #1e3a8a;
+    color: #ffffff;
+    border-color: rgba(96, 165, 250, 0.35);
+}
+
+.ts-dropdown .engine-ts-email {
+    font-size: 0.75rem;
+    color: var(--tblr-secondary, #64748b);
+    line-height: 1.25;
+}
+
+[data-bs-theme="dark"] .ts-dropdown .engine-ts-email {
+    color: #94a3b8;
+}
+
+.ts-dropdown .engine-ts-count-badge {
+    background-color: rgba(100, 116, 139, 0.12);
+    color: var(--tblr-secondary, #64748b);
+    border-radius: 10px;
+    padding: 2px 7px;
+    font-size: 0.6875rem;
+    font-weight: 600;
+}
+
+[data-bs-theme="dark"] .ts-dropdown .engine-ts-count-badge {
+    background-color: #334155;
+    color: #ffffff;
+}
+
+/* High Contrast Hover / Active State Overrides */
+.ts-dropdown .option:hover,
+.ts-dropdown .option.active,
+.ts-dropdown .option.selected {
+    background-color: var(--tblr-primary);
+    color: #ffffff;
+}
+
+.ts-dropdown .option:hover .fw-semibold,
+.ts-dropdown .option.active .fw-semibold,
+.ts-dropdown .option.selected .fw-semibold,
+.ts-dropdown .option:hover .fw-medium,
+.ts-dropdown .option.active .fw-medium,
+.ts-dropdown .option.selected .fw-medium,
+.ts-dropdown .option:hover .text-body,
+.ts-dropdown .option.active .text-body,
+.ts-dropdown .option.selected .text-body {
+    color: #ffffff;
+}
+
+.ts-dropdown .option:hover .engine-ts-email,
+.ts-dropdown .option.active .engine-ts-email,
+.ts-dropdown .option.selected .engine-ts-email,
+.ts-dropdown .option:hover .text-secondary,
+.ts-dropdown .option.active .text-secondary,
+.ts-dropdown .option.selected .text-secondary,
+.ts-dropdown .option:hover small,
+.ts-dropdown .option.active small,
+.ts-dropdown .option.selected small,
+.ts-dropdown .option:hover .opacity-75,
+.ts-dropdown .option.active .opacity-75,
+.ts-dropdown .option.selected .opacity-75 {
+    color: rgba(255, 255, 255, 0.9);
+    opacity: 0.95;
+}
+
+.ts-dropdown .option:hover .engine-ts-avatar,
+.ts-dropdown .option.active .engine-ts-avatar,
+.ts-dropdown .option.selected .engine-ts-avatar,
+.ts-dropdown .option:hover .engine-ts-count-badge,
+.ts-dropdown .option.active .engine-ts-count-badge,
+.ts-dropdown .option.selected .engine-ts-count-badge,
+.ts-dropdown .option:hover .badge,
+.ts-dropdown .option.active .badge,
+.ts-dropdown .option.selected .badge {
+    background-color: #1e3a8a;
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.4);
+}
+
+/* Optgroup Header Styling & Visual Grouping Separation */
+.ts-dropdown .optgroup {
+    padding-top: 2px;
+    margin-top: 4px;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.ts-dropdown .optgroup:first-child,
+.ts-dropdown .optgroup:first-of-type,
+.ts-dropdown-content > .optgroup:first-child,
+.ts-dropdown-content > .optgroup:first-of-type,
+.ts-dropdown-content > .option[data-value=""] + .optgroup,
+.ts-dropdown-content > .option:empty + .optgroup,
+.ts-dropdown [data-selectable]:empty + .optgroup {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: none;
+}
+
+.ts-dropdown .optgroup-header {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #cbd5e1;
+    padding: 4px 8px 3px 8px;
+    margin: 0 0 2px 0;
+    background: #1e293b;
+    border-radius: 4px;
+    cursor: default;
+    pointer-events: none;
+    user-select: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.ts-dropdown .optgroup-header::before {
+    content: '';
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background-color: var(--tblr-primary);
+    opacity: 0.8;
+}
+
+[data-bs-theme="light"] .ts-dropdown .optgroup {
+    border-top: 1px solid #e2e8f0;
+}
+
+[data-bs-theme="light"] .ts-dropdown .optgroup-header {
+    color: #1e293b;
+    background: #f1f5f9;
+}
+
+.engine-form-field-group.ts-dropdown-open,
+.input-group.ts-dropdown-open,
+.ts-wrapper.dropdown-active {
+    z-index: 1050;
+    position: relative;
+}
+
+/* Single-select: keep space for right caret dropdown arrow */
+.ts-wrapper.single .ts-control,
+.ts-wrapper.form-select .ts-control {
+    padding-left: 8px;
+    padding-right: 22px;
+}
+
+/* Single-select & Form Groups: strictly suppress clear button */
+.ts-wrapper.single .clear-button,
+.engine-form-field-group .clear-button,
+.form-select-sm.engine-tom-select + .ts-wrapper .clear-button {
+    display: none;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+/* Clear Button Plugin: position clear button cleanly on the right side before caret */
+.plugin-clear_button .clear-button,
+.plugin-clear_button.form-select .clear-button {
+    position: absolute;
+    right: 20px;
+    left: auto;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 18px;
+    height: 18px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1;
+    color: var(--tblr-secondary, #94a3b8);
+    border-radius: 4px;
+    cursor: pointer;
+    z-index: 2;
+    opacity: 0.7;
+    transition: opacity 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+    user-select: none;
+}
+
+.plugin-clear_button .clear-button:hover,
+.plugin-clear_button.has-items:hover .clear-button {
+    opacity: 1;
+    color: #991b1b;
+    background-color: #fee2e2;
+}
+
+[data-bs-theme="light"] .plugin-clear_button .clear-button {
+    color: #64748b;
+}
+
+[data-bs-theme="light"] .plugin-clear_button .clear-button:hover,
+[data-bs-theme="light"] .plugin-clear_button.has-items:hover .clear-button {
+    color: #991b1b;
+    background-color: #fee2e2;
+}
+
+/* Hide clear button when no item is selected or when disabled */
+.plugin-clear_button:not(.has-items) .clear-button,
+.ts-wrapper.disabled .clear-button,
+.ts-wrapper.disabled.has-items .clear-button {
+    display: none;
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* Ensure selected value has room on the right for clear button and caret */
+.plugin-clear_button.multi.has-items .ts-control {
+    padding-left: 8px;
+    padding-right: 36px;
+}
+
+/* Revert padding when control is disabled */
+.ts-wrapper.disabled.has-items .ts-control {
+    padding-left: 8px;
+    padding-right: 22px;
+}

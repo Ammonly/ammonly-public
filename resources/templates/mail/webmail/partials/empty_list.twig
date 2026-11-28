@@ -1,0 +1,10 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/empty_list.twig
+  @description Empty state for messages list.
+#}
+<div class="p-4 text-body-secondary text-center">
+    <i class="bi bi-inbox fs-1 text-secondary opacity-50 d-block mb-2" aria-hidden="true"></i>
+    <span class="small">{{ message|default('No connected mailboxes found.')|e('html') }}</span>
+</div>

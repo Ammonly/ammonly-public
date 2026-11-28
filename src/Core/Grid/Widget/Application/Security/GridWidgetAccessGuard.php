@@ -1,0 +1,128 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\Grid\Widget\Application\Security;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Exception\PermissionDeniedException;
+use App\Core\Engine\Domain\Model\ModuleMetadata;
+use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Model\RelationGridMetadata;
+use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
+
+/**
+ * Centralized CBAC, cross-tier boundary, and auth-telemetry access guard for Grid Widget endpoints.
+ *
+ * @package App\Core\Grid\Widget\Application\Security
+ */
+final readonly class GridWidgetAccessGuard
+{
+    public function __construct(
+        private PermissionGuard $guard = new PermissionGuard()
+    ) {
+    }
+
+    /** @throws PermissionDeniedException */
+    public function authorizeModuleRead(
+        string $moduleName,
+        PermissionContext $context,
+        MetadataRepositoryInterface $metaRepo
+    ): ModuleMetadata {
+        CrossTierBoundaryGuard::assertModuleTierBoundary($moduleName, $context);
+        $module = $metaRepo->findModule($moduleName);
+        $this->guard->assertReadAccess($module, $context);
+
+        return $module;
+    }
+
+    /** @throws PermissionDeniedException */
+    public function authorizeModulePreferenceAccess(string $moduleName, PermissionContext $context): void
+    {
+        CrossTierBoundaryGuard::assertModuleTierBoundary($moduleName, $context);
+        if (!$this->guard->canView($context, $moduleName, $moduleName)) {
+            throw PermissionDeniedException::superuserRequired($moduleName);
+        }
+    }
+
+    public function canViewRelation(RelationGridMetadata $rel, PermissionContext $context): bool
+    {
+        return !$this->isAuthTelemetryRelation($rel) || $this->guard->canView($context, 'logs_auth', 'logs_auth');
+    }
+
+    public function canManageDatabasePositions(PermissionContext $context): bool
+    {
+        return $this->guard->canTool($context, 'module_builder');
+    }
+
+    /**
+     * Validates an overridden `source_module` / `module` widget parameter against tier boundaries and CBAC.
+     *
+     * @param array<string, mixed> $params
+     * @throws PermissionDeniedException
+     */
+    public function assertSourceModuleOverrideAllowed(array $params, PermissionContext $context): void
+    {
+        $overrideMod = $this->extractOverriddenSourceModule($params);
+        if ($overrideMod === '') {
+            return;
+        }
+        CrossTierBoundaryGuard::assertModuleTierBoundary($overrideMod, $context);
+        if (!$this->guard->canView($context, $overrideMod, $overrideMod)) {
+            throw new PermissionDeniedException("Access denied to source module '{$overrideMod}'.");
+        }
+    }
+
+    /**
+     * Strips forbidden `source_module` / `module` overrides from persisted user widget parameters.
+     *
+     * @param array<int, mixed> $userParams
+     * @return array<int, mixed>
+     */
+    public function sanitizeUserParamsOverride(array $userParams, int $relId, PermissionContext $context): array
+    {
+        if (!isset($userParams[$relId]) || !is_array($userParams[$relId])) {
+            return $userParams;
+        }
+        $overrideMod = $this->extractOverriddenSourceModule($userParams[$relId]);
+        if ($overrideMod !== '' && !$this->isSourceModulePermitted($overrideMod, $context)) {
+            unset($userParams[$relId]['source_module'], $userParams[$relId]['module']);
+        }
+
+        return $userParams;
+    }
+
+    /** @param array<string, mixed> $params */
+    public function extractOverriddenSourceModule(array $params): string
+    {
+        return trim((string) ($params['source_module'] ?? $params['module'] ?? ''));
+    }
+
+    public function isAuthTelemetryRelation(RelationGridMetadata $rel): bool
+    {
+        $wName = $rel->widget !== null ? $rel->widget->name : '';
+        $hClass = $rel->widget !== null ? ($rel->widget->handlerClass ?? '') : '';
+        $srcMod = (string) ($rel->widgetParams['source_module'] ?? '');
+
+        return in_array($wName, ['admin_failed_logins_chart', 'admin_password_resets_chart'], true)
+            || str_contains($hClass, 'FailedLoginsWidgetRenderer')
+            || str_contains($hClass, 'PasswordResetsWidgetRenderer')
+            || $srcMod === 'logs_auth';
+    }
+
+    private function isSourceModulePermitted(string $moduleName, PermissionContext $context): bool
+    {
+        try {
+            CrossTierBoundaryGuard::assertModuleTierBoundary($moduleName, $context);
+
+            return $this->guard->canView($context, $moduleName, $moduleName);
+        } catch (PermissionDeniedException) {
+            return false;
+        }
+    }
+}

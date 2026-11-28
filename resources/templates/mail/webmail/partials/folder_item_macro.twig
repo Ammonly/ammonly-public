@@ -1,0 +1,202 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/folder_item_macro.twig
+  @description Reusable folder item row macro for webmail folder tree with maintenance actions.
+#}
+{% macro renderFolderItem(folder, mbox, active_mailbox_id, active_folder, is_first, is_last) %}
+    {% set isCurrent = (active_mailbox_id == mbox.id and active_folder == folder.path) %}
+    {% set isTrashOrSpam = folder.specialUse in ['trash', 'spam'] %}
+    {% set iconClass = 'bi-folder' %}
+    {% if folder.specialUse == 'inbox' or folder.isInbox or folder.path|upper == 'INBOX' %}
+        {% set iconClass = 'bi-inbox text-primary' %}
+    {% elseif folder.specialUse == 'sent' %}
+        {% set iconClass = 'bi-send text-success' %}
+    {% elseif folder.specialUse == 'drafts' %}
+        {% set iconClass = 'bi-file-earmark-text text-warning' %}
+    {% elseif folder.specialUse == 'trash' %}
+        {% set iconClass = 'bi-trash text-danger' %}
+    {% elseif folder.specialUse == 'spam' %}
+        {% set iconClass = 'bi-shield-exclamation text-danger' %}
+    {% elseif folder.specialUse == 'archive' %}
+        {% set iconClass = 'bi-archive text-success' %}
+    {% endif %}
+
+    {% set hasSubfolders = (folder.children is defined and folder.children|length > 0)
+        or (folder.hasChildren is defined and folder.hasChildren) %}
+    {% set folderLabel = folder.displayName|default(folder.name) %}
+
+    {% if false %}<ul>{% endif %}
+    <li class="webmail-folder-item position-relative"
+        data-mailbox-id="{{ mbox.id }}"
+        data-folder-path="{{ folder.path|e('html_attr') }}"
+        draggable="true">
+        <div class="d-flex align-items-center justify-content-between webmail-folder-row
+                    {{ isCurrent ? 'active' : '' }}"
+             data-mailbox-id="{{ mbox.id }}"
+             data-folder-path="{{ folder.path|e('html_attr') }}"
+             data-drop-folder="{{ folder.path|e('html_attr') }}"
+             data-drop-mailbox="{{ mbox.id }}">
+            {% if hasSubfolders %}
+                <button type="button"
+                        class="webmail-subfolder-toggle border-0 bg-transparent p-0 flex-shrink-0"
+                        data-action="toggle-subfolders"
+                        data-stop-propagation="true"
+                        aria-expanded="true"
+                        title="{{ 'Toggle subfolders'|trans }}"
+                        aria-label="{{ 'Toggle subfolders'|trans }} {{ folderLabel|e('html_attr') }}">
+                    <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                </button>
+            {% endif %}
+            {% set folderUrl = '/htmx/mail/messages?mailbox_id=' ~ mbox.id ~ '&folder=' ~ folder.path|e('url') %}
+            <button type="button"
+                    class="webmail-folder-link d-flex align-items-center justify-content-start flex-grow-1
+                           text-truncate border-0 bg-transparent p-0 shadow-none text-start min-w-0
+                           {{ isCurrent ? 'active' : '' }}"
+                    hx-get="{{ folderUrl }}"
+                    hx-target="#webmail-messages-container"
+                    hx-swap="innerHTML"
+                    title="{{ folderLabel|e('html_attr') }}"
+                    data-mailbox-id="{{ mbox.id }}"
+                    data-folder-path="{{ folder.path|e('html_attr') }}">
+                <span class="d-flex align-items-center text-truncate min-w-0 webmail-folder-title-wrap">
+                    <i class="bi {{ iconClass }} webmail-folder-icon flex-shrink-0" aria-hidden="true"></i>
+                    <span class="text-truncate webmail-folder-name"><bdi>{{ folderLabel|e('html') }}</bdi></span>
+                </span>
+            </button>
+
+            <div class="d-flex align-items-center flex-shrink-0 webmail-folder-meta">
+                {% set unseenCount = folder.unseenMessages|default(0) %}
+                <span class="badge bg-primary text-white rounded-pill webmail-folder-unread-badge
+                             {{ unseenCount > 0 ? '' : 'd-none' }}"
+                      data-unread-count="{{ unseenCount }}">
+                    {{ unseenCount > 99 ? '99+' : unseenCount }}
+                </span>
+
+                <div class="dropend webmail-folder-actions">
+                    <button type="button"
+                            class="btn btn-icon btn-sm btn-ghost-secondary folder-action-trigger"
+                            data-bs-toggle="dropdown"
+                            data-bs-auto-close="true"
+                            data-bs-boundary="window"
+                            data-bs-offset="[0, 2]"
+                            data-bs-popper-config='{"strategy":"fixed"}'
+                            aria-expanded="false"
+                            data-stop-propagation="true"
+                            title="{{ 'Folder options'|trans }} ({{ folderLabel|e('html_attr') }})"
+                            aria-label="{{ 'Folder options'|trans }} {{ folderLabel|e('html_attr') }}">
+                        <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
+                    </button>
+
+                    <div class="dropdown-menu webmail-folder-menu shadow-lg border rounded-3 p-1">
+                        {% set subfolderUrl = '/htmx/mail/folder/modal?mailbox_id=' ~ mbox.id
+                            ~ '&folder=' ~ folder.path|e('url') ~ '&mode=subfolder' %}
+                        <button type="button"
+                                class="dropdown-item d-flex align-items-center gap-2 py-2 px-3 rounded-2"
+                                hx-get="{{ subfolderUrl }}"
+                                hx-target="#webmail-folder-modal-container"
+                                hx-swap="innerHTML"
+                                title="{{ 'New subfolder'|trans }}"
+                                aria-label="{{ 'New subfolder'|trans }} {{ folder.displayName|e('html_attr') }}">
+                            <i class="bi bi-folder-plus text-primary fs-5" aria-hidden="true"></i>
+                            <span class="fw-medium">{{ 'New subfolder'|trans }}</span>
+                        </button>
+
+                        {% set markReadVals = {
+                            mailbox_id: mbox.id,
+                            folder: folder.path,
+                            action: 'mark_folder_read'
+                        }|json_encode(15) %}
+                        <button type="button"
+                                class="dropdown-item d-flex align-items-center gap-2 py-2 px-3 rounded-2"
+                                hx-post="/htmx/mail/messages/action"
+                                hx-vals="{{ markReadVals|e('html_attr') }}"
+                                hx-swap="none">
+                            <i class="bi bi-envelope-open text-info fs-5" aria-hidden="true"></i>
+                            <span class="fw-medium">{{ 'Mark all as read'|trans }}</span>
+                        </button>
+
+                        {% set compactVals = {
+                            mailbox_id: mbox.id,
+                            folder: folder.path,
+                            action: 'compact_folder'
+                        }|json_encode(15) %}
+                        <button type="button"
+                                class="dropdown-item d-flex align-items-center gap-2 py-2 px-3 rounded-2"
+                                hx-post="/htmx/mail/messages/action"
+                                hx-vals="{{ compactVals|e('html_attr') }}"
+                                hx-swap="none">
+                            <i class="bi bi-arrows-collapse text-secondary fs-5" aria-hidden="true"></i>
+                            <span class="fw-medium">{{ 'Compact folder'|trans }}</span>
+                        </button>
+
+                        {% if isTrashOrSpam %}
+                            {% set emptyVals = {
+                                mailbox_id: mbox.id,
+                                folder: folder.path,
+                                action: 'empty_folder'
+                            }|json_encode(15) %}
+                            <button type="button"
+                                    class="dropdown-item d-flex align-items-center gap-2 py-2 px-3
+                                           rounded-2 text-danger"
+                                    hx-post="/htmx/mail/messages/action"
+                                    hx-vals="{{ emptyVals|e('html_attr') }}"
+                                    hx-confirm="{{ 'Permanently delete all messages in this folder?'|trans }}"
+                                    hx-swap="none">
+                                <i class="bi bi-trash3 text-danger fs-5" aria-hidden="true"></i>
+                                <span class="fw-medium">{{ 'Empty folder'|trans }}</span>
+                            </button>
+                        {% endif %}
+
+                        {% if not folder.specialUse and not folder.isInbox and folder.path|upper != 'INBOX' %}
+                            {% set renameUrl = '/htmx/mail/folder/modal?mailbox_id=' ~ mbox.id
+                                ~ '&folder=' ~ folder.path|e('url') ~ '&mode=rename' %}
+                            <button type="button"
+                                    class="dropdown-item d-flex align-items-center gap-2 py-2 px-3 rounded-2"
+                                    hx-get="{{ renameUrl }}"
+                                    hx-target="#webmail-folder-modal-container"
+                                    hx-swap="innerHTML"
+                                    title="{{ 'Rename'|trans }}"
+                                    aria-label="{{ 'Rename folder'|trans }} {{ folder.displayName|e('html_attr') }}">
+                                <i class="bi bi-pencil text-secondary fs-5" aria-hidden="true"></i>
+                                <span class="fw-medium">{{ 'Rename'|trans }}</span>
+                            </button>
+
+                            <div class="dropdown-divider my-1"></div>
+
+                            {% set deleteModalUrl = '/htmx/mail/folder/delete-modal?mailbox_id=' ~ mbox.id
+                                ~ '&folder=' ~ folder.path|e('url') %}
+                            <button type="button"
+                                    class="dropdown-item d-flex align-items-center gap-2 py-2 px-3
+                                           rounded-2 text-danger"
+                                    hx-get="{{ deleteModalUrl }}"
+                                    hx-target="#webmail-folder-delete-modal-container"
+                                    hx-swap="innerHTML"
+                                    title="{{ 'Delete folder'|trans }}"
+                                    aria-label="{{ 'Delete folder'|trans }} {{ folder.displayName|e('html_attr') }}">
+                                <i class="bi bi-trash text-danger fs-5" aria-hidden="true"></i>
+                                <span class="fw-medium">{{ 'Delete folder'|trans }}</span>
+                            </button>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {% if hasSubfolders %}
+            <ul class="list-unstyled mb-0 webmail-subfolders-list">
+                {% for child in folder.children %}
+                    {{ _self.renderFolderItem(
+                        child,
+                        mbox,
+                        active_mailbox_id,
+                        active_folder,
+                        loop.first,
+                        loop.last
+                    ) }}
+                {% endfor %}
+            </ul>
+        {% endif %}
+    </li>
+    {% if false %}</ul>{% endif %}
+{% endmacro %}

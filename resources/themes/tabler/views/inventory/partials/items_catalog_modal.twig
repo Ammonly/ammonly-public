@@ -1,0 +1,161 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/inventory/partials/items_catalog_modal.twig
+  @description Product & Service Catalog Picker Modal for line items.
+#}
+<div class="modal fade inventory-catalog-modal"
+     id="inventory-catalog-modal-{{ record_id }}"
+     tabindex="-1"
+     aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content shadow-lg">
+            <div class="modal-header py-2 bg-body-tertiary">
+                <h5 class="modal-title d-flex align-items-center gap-2">
+                    <i class="bi bi-grid-3x3-gap text-primary"></i>
+                    <span>{{ 'Products, Services & Digitals Catalog'|trans('inventory') }}</span>
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"
+                        aria-label="{{ 'Close'|trans('inventory')|default('Close') }}"></button>
+            </div>
+            <div class="modal-body p-3">
+                <div class="mb-3">
+                    <div class="input-group">
+                        <span class="input-group-text"><i class="bi bi-search"></i></span>
+                        <input type="text"
+                               class="form-control inventory-catalog-filter-input"
+                               placeholder="{{ 'Search catalog (name, SKU, type)...'|trans('inventory') }}"
+                               autofocus>
+                        <button type="button"
+                                class="btn btn-outline-secondary btn-clear-catalog-filter"
+                                title="{{ 'Clear filter'|trans('inventory') }}">
+                            <i class="bi bi-x-lg"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center justify-content-between mb-2 text-secondary small">
+                    <span>
+                        <i class="bi bi-hand-index-thumb text-primary me-1"></i>
+                        {{ 'Click a row or the Select button to insert an item.'|trans('inventory') }}
+                    </span>
+                </div>
+                <div class="table-responsive border rounded catalog-table-wrapper">
+                    <table class="table table-hover table-vcenter card-table mb-0 catalog-items-table">
+                        <thead class="bg-body-tertiary small text-uppercase text-secondary">
+                            <tr>
+                                <th class="w-1">{{ 'Type'|trans('inventory') }}</th>
+                                <th>{{ 'Item / SKU'|trans('inventory') }}</th>
+                                <th class="text-center w-1">{{ 'Unit'|trans('inventory') }}</th>
+                                <th class="text-end">{{ 'Net Price'|trans('inventory') }}</th>
+                                <th class="text-center w-1">{{ 'VAT'|trans('inventory') }}</th>
+                                <th class="w-1 text-end">{{ 'Select'|trans('inventory') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for catItem in catalog_items|default([]) %}
+                                {% set cat_type_label = (catItem.type == 'service'
+                                    ? 'service ' ~ ('Service'|trans('inventory'))
+                                    : (catItem.type == 'digital'
+                                        ? 'digital ' ~ ('Digital'|trans('inventory'))
+                                        : 'product ' ~ ('Product'|trans('inventory')))) %}
+                                {% set cat_search = (catItem.name ~ ' ' ~ catItem.sku ~ ' ' ~ cat_type_label) %}
+                                <tr class="catalog-item-row"
+                                    data-search="{{ cat_search|lower }}"
+                                    data-id="{{ catItem.id }}"
+                                    data-name="{{ catItem.name|e('html_attr') }}"
+                                    data-sku="{{ catItem.sku|default('')|e('html_attr') }}"
+                                    data-barcode="{{ catItem.barcode|default('')|e('html_attr') }}"
+                                    data-price="{{ catItem.price }}"
+                                    data-purchase-price="{{ catItem.purchase_price|default('0.00') }}"
+                                    data-unit="{{ catItem.unit|default('szt') }}"
+                                    data-quantity-format="{{ catItem.quantity_format|default('decimal_2') }}"
+                                    data-tax="{{ catItem.tax|default(default_tax_percent|default(0)) }}"
+                                    data-tax-id="{{ catItem.tax_id|default('') }}"
+                                    data-tax-code="{{ catItem.tax_code|default('')|e('html_attr') }}"
+                                    data-tax-rates="{{ catItem.tax_rates|default([])|json_encode(15)|e('html_attr') }}"
+                                    data-type="{{ catItem.type }}"
+                                    title="{{ 'Click to select'|trans('inventory') }}">
+                                    <td>
+                                        {% if catItem.type == 'service' %}
+                                            <span class="badge bg-primary-subtle text-primary-emphasis
+                                                         d-inline-flex align-items-center gap-1">
+                                                <i class="bi bi-person-gear"></i>
+                                                {{ 'Service'|trans('inventory') }}
+                                            </span>
+                                        {% elseif catItem.type == 'digital' %}
+                                            <span class="badge bg-purple-lt text-purple
+                                                         d-inline-flex align-items-center gap-1">
+                                                <i class="bi bi-cloud-check"></i>
+                                                {{ 'Digital'|trans('inventory')|default('Digital') }}
+                                            </span>
+                                        {% else %}
+                                            <span class="badge bg-secondary-subtle text-secondary-emphasis
+                                                         d-inline-flex align-items-center gap-1">
+                                                <i class="bi bi-box-seam"></i>
+                                                {{ 'Product'|trans('inventory') }}
+                                            </span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <div class="fw-semibold text-body">{{ catItem.name }}</div>
+                                        {% if catItem.sku %}
+                                            <div class="font-monospace small text-secondary">
+                                                SKU: {{ catItem.sku }}
+                                                {% if catItem.barcode %} | {{ catItem.barcode }}{% endif %}
+                                            </div>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-center small">{{ catItem.unit|default('szt') }}</td>
+                                    <td class="text-end font-monospace fw-bold text-nowrap">
+                                        {{ catItem.price|number_format(2, '.', ' ') }} {{ current_curr_symbol }}
+                                    </td>
+                                    <td class="text-center font-monospace small text-nowrap">
+                                        {{ catItem.tax|number_format(0, '.', '') }}%
+                                    </td>
+                                    <td class="text-end text-nowrap">
+                                        <button type="button"
+                                                class="btn btn-sm btn-primary btn-select-catalog-item"
+                                                data-id="{{ catItem.id }}"
+                                                data-name="{{ catItem.name|e('html_attr') }}"
+                                                data-barcode="{{ catItem.barcode|default('')|e('html_attr') }}"
+                                                data-price="{{ catItem.price }}"
+                                                data-purchase-price="{{ catItem.purchase_price|default('0.00') }}"
+                                                data-unit="{{ catItem.unit|default('szt') }}"
+                                                data-quantity-format="{{
+                                                    catItem.quantity_format|default('decimal_2')
+                                                }}"
+                                                data-tax="{{ catItem.tax|default(default_tax_percent|default(0)) }}"
+                                                data-tax-id="{{ catItem.tax_id|default('') }}"
+                                                data-tax-code="{{ catItem.tax_code|default('')|e('html_attr') }}"
+                                                data-tax-rates="{{
+                                                    catItem.tax_rates|default([])|json_encode(15)|e('html_attr')
+                                                }}"
+                                                data-type="{{ catItem.type }}">
+                                            <i class="bi bi-check2 me-1"></i>
+                                            {{ 'Select'|trans('inventory') }}
+                                        </button>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                            <tr class="catalog-empty-row d-none">
+                                <td colspan="6" class="text-center text-body-secondary py-4">
+                                    <i class="bi bi-search me-2"></i>
+                                    {{ 'No items matching the search criteria.'|trans('inventory') }}
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer py-2 bg-body-tertiary d-flex justify-content-between">
+                <span class="text-secondary small">
+                    <i class="bi bi-info-circle me-1"></i>
+                    {{ 'Selecting will populate fields of the active item row.'|trans('inventory') }}
+                </span>
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">
+                    {{ 'Close'|trans('inventory') }}
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

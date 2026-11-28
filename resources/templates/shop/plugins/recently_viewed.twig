@@ -1,0 +1,55 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/plugins/recently_viewed.twig
+  @description Recently Viewed Products horizontal scroll-snap carousel (`.shop-scroller`).
+  @var string variant Display variant (`default`|`carousel`|`compact`).
+  @var string eyebrow Optional eyebrow label.
+  @var string title Section heading.
+  @var list<object> products Accessible Product domain entities.
+  @var string shop_base Storefront base path.
+  @var string card_template Optional theme product card template path.
+#}
+{% import 'shop/macros/ui.twig' as ui %}
+{% set base = shop_base|default('/shop') %}
+{% set var_cls = variant|default('carousel') %}
+{% set use_theme_card = card_template|default('') != '' %}
+
+<section class="shop-recently-viewed shop-recently-viewed--{{ var_cls|e('html_attr') }}">
+    {% if title|default('') != '' %}
+        {{ ui.section_head({
+            'eyebrow': eyebrow|default(''),
+            'title': title,
+            'level': 3
+        }) }}
+    {% endif %}
+
+    {% set prev_lbl = 'recently_viewed_scroll_prev'|trans('shop')|default('Scroll left') %}
+    {% set next_lbl = 'recently_viewed_scroll_next'|trans('shop')|default('Scroll right') %}
+    <div class="shop-scroller" data-shop-scroller>
+        <button type="button"
+                class="shop-scroller__btn shop-scroller__btn--prev"
+                data-scroller-prev
+                aria-label="{{ prev_lbl|e('html_attr') }}"
+                title="{{ prev_lbl|e('html_attr') }}">
+            <i class="bi bi-chevron-left" aria-hidden="true"></i>
+        </button>
+        <div class="shop-scroller__track" data-scroller-track>
+            {% for prod in products %}
+                <div class="product-card-slot">
+                    {% if use_theme_card %}
+                        {% include card_template with { 'prod': prod } %}
+                    {% else %}
+                        {% include 'shop/plugins/_product_mini_card.twig' with { 'prod': prod, 'shop_base': base } %}
+                    {% endif %}
+                </div>
+            {% endfor %}
+        </div>
+        <button type="button"
+                class="shop-scroller__btn shop-scroller__btn--next"
+                data-scroller-next
+                aria-label="{{ next_lbl|e('html_attr') }}"
+                title="{{ next_lbl|e('html_attr') }}">
+            <i class="bi bi-chevron-right" aria-hidden="true"></i>
+        </button>
+    </div>
+</section>

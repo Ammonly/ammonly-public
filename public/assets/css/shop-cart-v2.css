@@ -1,0 +1,261 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/*
+ * Ammonly Tier 4 Storefront — Cart v2 & Mini-Cart Stylesheet.
+ * Clean Commerce 2026: token-driven, zero !important, zero `parent :is(...)`, full 4-theme + WCAG AAA parity.
+ */
+
+/* 1. Exact <progress> Free-Shipping Meter (1% precision, zero inline style=) */
+.shop-shipping-progress {
+    display: block;
+    width: 100%;
+    height: 8px;
+    border: 0;
+    border-radius: var(--shop-radius-pill);
+    background-color: var(--shop-bg-muted);
+    overflow: hidden;
+    appearance: none;
+    -webkit-appearance: none;
+}
+
+.shop-shipping-progress::-webkit-progress-bar {
+    background-color: var(--shop-bg-muted);
+    border-radius: var(--shop-radius-pill);
+}
+
+.shop-shipping-progress::-webkit-progress-value {
+    background-color: var(--shop-color-primary);
+    border-radius: var(--shop-radius-pill);
+    transition: width var(--shop-dur-base) var(--shop-ease-out);
+}
+
+.shop-shipping-progress[value="100"]::-webkit-progress-value {
+    background-color: var(--shop-color-success);
+}
+
+.shop-shipping-progress::-moz-progress-bar {
+    background-color: var(--shop-color-primary);
+    border-radius: var(--shop-radius-pill);
+}
+
+.shop-shipping-progress[value="100"]::-moz-progress-bar {
+    background-color: var(--shop-color-success);
+}
+
+/* 2. Responsive Cart v2 Line-Item Cards (no horizontal-scroll tables on mobile) */
+.shop-cart-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--shop-space-3);
+}
+
+.shop-cart-item-card {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--shop-space-4);
+    padding: var(--shop-space-4);
+    background: var(--shop-bg-surface);
+    border: 1px solid var(--shop-border);
+    border-radius: var(--shop-radius-lg);
+    box-shadow: var(--shop-shadow-1);
+}
+
+.shop-cart-item-card__media {
+    flex-shrink: 0;
+}
+
+.shop-cart-item-card__thumb-link {
+    display: block;
+    border-radius: var(--shop-radius-md);
+}
+
+.shop-cart-item-card__thumb-link:focus-visible {
+    outline: 2px solid var(--shop-color-primary);
+    outline-offset: 2px;
+}
+
+.shop-cart-item-card__img {
+    width: 84px;
+    height: 84px;
+    object-fit: contain;
+    border-radius: var(--shop-radius-md);
+    border: 1px solid var(--shop-border);
+    background: var(--shop-bg-muted);
+    display: block;
+}
+
+.shop-cart-item-card__placeholder {
+    width: 84px;
+    height: 84px;
+    border-radius: var(--shop-radius-md);
+    border: 1px solid var(--shop-border);
+    background: var(--shop-bg-muted);
+    color: var(--shop-text-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+}
+
+.shop-cart-item-card__placeholder--sm {
+    width: 56px;
+    height: 56px;
+    font-size: 1.2rem;
+}
+
+.shop-cart-item-card__info {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.shop-cart-item-card__title {
+    font-weight: 700;
+    font-size: var(--shop-fs-base);
+    color: var(--shop-text-primary);
+    text-decoration: none;
+    line-height: var(--shop-lh-tight);
+}
+
+.shop-cart-item-card__title:hover {
+    color: var(--shop-color-primary);
+    text-decoration: underline;
+}
+
+.shop-cart-item-card__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--shop-space-2);
+    margin-top: var(--shop-space-1);
+    font-size: var(--shop-fs-xs);
+    color: var(--shop-text-muted);
+}
+
+.shop-cart-item-card__sku {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    padding: 0.1rem 0.4rem;
+    border-radius: var(--shop-radius-sm);
+    background: var(--shop-bg-muted);
+    color: var(--shop-text-secondary);
+}
+
+.shop-cart-item-card__controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--shop-space-3);
+    margin-top: var(--shop-space-3);
+    padding-top: var(--shop-space-3);
+    border-top: 1px solid var(--shop-border);
+}
+
+.shop-cart-item-card__price-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--shop-space-3);
+    margin-inline-start: auto;
+}
+
+.shop-cart-item-card__line-total {
+    font-size: var(--shop-fs-md);
+    font-weight: 800;
+    color: var(--shop-text-primary);
+    white-space: nowrap;
+}
+
+@media (max-width: 575.98px) {
+    .shop-cart-item-card {
+        padding: var(--shop-space-3);
+        gap: var(--shop-space-3);
+    }
+
+    .shop-cart-item-card__img,
+    .shop-cart-item-card__placeholder {
+        width: 68px;
+        height: 68px;
+    }
+}
+
+/* 3. Cart Undo Banner, Mini-Cart Added Banner & Cross-Sell */
+.shop-undo-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--shop-space-2);
+    padding: var(--shop-space-3) var(--shop-space-4);
+    border-radius: var(--shop-radius-md);
+    background: var(--shop-bg-muted);
+    border: 1px solid var(--shop-border-strong);
+    font-size: var(--shop-fs-sm);
+    color: var(--shop-text-primary);
+}
+
+.shop-undo-banner__text {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--shop-space-2);
+    min-width: 0;
+}
+
+.shop-mini-added-banner {
+    padding: var(--shop-space-3);
+    border-radius: var(--shop-radius-md);
+    background: color-mix(in oklch, var(--shop-color-success) 10%, var(--shop-bg-surface));
+    border: 1px solid color-mix(in oklch, var(--shop-color-success) 35%, transparent);
+}
+
+.shop-mini-added-banner__head {
+    display: flex;
+    align-items: center;
+    gap: var(--shop-space-2);
+    font-size: var(--shop-fs-xs);
+    font-weight: 700;
+    color: var(--shop-color-success);
+    margin-bottom: var(--shop-space-2);
+}
+
+.shop-mini-added-banner__item {
+    display: flex;
+    align-items: center;
+    gap: var(--shop-space-2);
+}
+
+.shop-mini-cart-row {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--shop-space-3);
+    padding: var(--shop-space-3);
+    border-radius: var(--shop-radius-md);
+    background: var(--shop-bg-muted);
+    border: 1px solid var(--shop-border);
+}
+
+.shop-mini-cart-row__thumb {
+    flex-shrink: 0;
+}
+
+.shop-mini-cross-sell__item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--shop-space-2);
+    padding: var(--shop-space-2) var(--shop-space-3);
+    border-radius: var(--shop-radius-md);
+    background: var(--shop-bg-muted);
+    border: 1px solid var(--shop-border);
+}
+
+/* 4. WCAG 2.2 AAA Overrides (Cart & Progress) */
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-cart-item-card,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-undo-banner {
+    border-width: 2px;
+    border-color: var(--shop-border-strong);
+    box-shadow: none;
+}
+
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-shipping-progress {
+    border: 2px solid var(--shop-border-strong);
+    height: 12px;
+}

@@ -1,0 +1,212 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/profiles_manager_board.twig
+  @description Dedicated modern visual panel for security profile permissions management.
+  @var ModuleMetadata module Current module metadata.
+#}
+{% set current_base = base_path|default('') %}
+{% set contextual_route = module.routeUrl|default('/system/profiles') %}
+{% if current_base and not (contextual_route starts with current_base) %}
+    {% set route_suffix = contextual_route starts with '/' ? contextual_route : ('/' ~ contextual_route) %}
+    {% set contextual_route = current_base ~ route_suffix %}
+{% endif %}
+<article id="view-tree-container-{{ module.name|e('html_attr') }}"
+         class="card shadow-sm border border-secondary-subtle engine-view-tree-card mb-3 {{
+             module.defaultView != 'tree' ? 'd-none' : '' }}"
+         data-route-url="{{ contextual_route|e('html_attr') }}"
+         aria-label="{{ 'profiles_manager'|trans('profile')|default('Profile Permissions Management') }}">
+
+    {# 1. Header Toolbar with Profile Selector, Tier Switcher, Search, Counts & Actions #}
+    <header class="card-header bg-body-tertiary py-2 px-3 border-bottom d-flex align-items-center
+                   justify-content-between flex-wrap gap-2 engine-tree-toolbar">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            {# Profile Selector #}
+            <div class="d-flex align-items-center gap-1 me-2">
+                <label for="profiles-manager-select"
+                       class="small fw-semibold text-secondary mb-0 text-nowrap">
+                    <i class="bi bi-person-badge text-primary me-1" aria-hidden="true"></i>
+                    {{ 'profile'|trans('profile')|default('Profile:') }}
+                </label>
+                <select id="profiles-manager-select"
+                        class="form-select form-select-sm w-auto fw-medium shadow-none"
+                        aria-label="{{ 'select_profile'|trans('profile')|default('Select profile') }}">
+                    <option value="" disabled selected>
+                        {{ 'loading_profiles'|trans('profile')|default('Loading profiles...') }}
+                    </option>
+                </select>
+                <span id="profiles-manager-badge"
+                      class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle d-none">
+                </span>
+            </div>
+
+            <div class="vr mx-1 d-none d-md-block"></div>
+
+            {# Live Search Filter #}
+            <div class="input-icon engine-tree-search-box">
+                <span class="input-icon-addon">
+                    <i class="bi bi-search text-secondary" aria-hidden="true"></i>
+                </span>
+                <input type="text"
+                       id="profiles-manager-search"
+                       class="form-control form-control-sm"
+                       placeholder="{{ 'search_module_placeholder'|trans('profile')|default('Search module...') }}"
+                       autocomplete="off"
+                       aria-label="{{ 'search_module'|trans('profile')|default('Search module') }}">
+            </div>
+        </div>
+
+        {# Header Actions (Expand all, Details, Refresh) #}
+        <div class="d-flex align-items-center gap-1">
+            <a href="{{ contextual_route|e('html_attr') }}"
+               id="btn-profiles-open-record"
+               class="btn btn-sm btn-outline-primary d-none align-items-center gap-1 shadow-none"
+               title="{{ 'details'|trans('action')|default('Details') }}"
+               aria-label="{{ 'details'|trans('action')|default('Details') }}">
+                <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                <span class="d-none d-xl-inline">
+                    {{ 'details'|trans('action')|default('Details') }}
+                </span>
+            </a>
+            <button type="button"
+                    id="btn-profiles-expand-all"
+                    class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1 shadow-none"
+                    aria-label="{{ 'toggle_all_fields'|trans('profile')|default('Expand/collapse all fields') }}"
+                    title="{{ 'toggle_all_fields'|trans('profile')|default('Expand/collapse all fields') }}">
+                <i class="bi bi-list-columns" aria-hidden="true"></i>
+                <span class="d-none d-lg-inline">
+                    {{ 'expand_fields'|trans('profile')|default('Fields') }}
+                </span>
+            </button>
+            <button type="button"
+                    id="btn-profiles-expand-all-actions"
+                    class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1 shadow-none"
+                    aria-label="{{ 'toggle_all_actions'|trans('profile')|default('Expand/collapse all actions') }}"
+                    title="{{ 'toggle_all_actions'|trans('profile')|default('Expand/collapse all actions') }}">
+                <i class="bi bi-lightning-charge" aria-hidden="true"></i>
+                <span class="d-none d-lg-inline">
+                    {{ 'expand_actions'|trans('profile')|default('Actions') }}
+                </span>
+            </button>
+            <button type="button"
+                    id="btn-profiles-refresh"
+                    class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1 shadow-none"
+                    aria-label="{{ 'refresh'|trans('app')|default('Refresh') }}"
+                    title="{{ 'refresh'|trans('app')|default('Refresh') }}">
+                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+            </button>
+        </div>
+    </header>
+
+    {# 2. Workspace Body: Permissions Matrix Table #}
+    <div id="profiles-tree-workspace" class="card-body p-0 position-relative">
+        {# Loading State Overlay #}
+        <div id="profiles-loading-spinner"
+             class="text-center py-5 d-none"
+             role="status"
+             aria-live="polite">
+            <div class="spinner-border text-primary mb-2" role="status">
+                <span class="visually-hidden">
+                    {{ 'loading_matrix'|trans('profile')|default('Loading permissions...') }}
+                </span>
+            </div>
+            <div class="text-secondary small">
+                {{ 'loading_matrix_desc'|trans('profile')
+                    |default('Loading module and field permissions matrix...') }}
+            </div>
+        </div>
+
+        {# Permissions Table #}
+        <div class="table-responsive m-0">
+            <table class="table table-vcenter table-hover table-bordered m-0 align-middle profiles-matrix-table"
+                   id="profiles-matrix-table"
+                   aria-label="{{ 'profile_permissions_matrix'|trans('profile')
+                       |default('Profile permissions matrix') }}">
+                <thead class="bg-body-tertiary text-center align-middle">
+                    <tr>
+                        <th class="text-start profiles-col-module ps-3">
+                            {{ 'module'|trans('profile')|default('Module') }}
+                        </th>
+                        <th class="profiles-col-type text-center">
+                            {{ 'type'|trans('profile')|default('Type') }}
+                        </th>
+                        <th class="profiles-col-perm text-center">
+                            <div class="d-flex align-items-center justify-content-center gap-1">
+                                <span>{{ 'view'|trans('profile')|default('View') }}</span>
+                                <button type="button"
+                                        class="btn btn-link btn-sm p-0 text-decoration-none btn-profiles-bulk"
+                                        data-action="view"
+                                        title="{{ 'bulk_view_toggle'|trans('profile')
+                                            |default('Toggle view permission for all modules') }}"
+                                        aria-label="{{ 'bulk_view_toggle'|trans('profile')
+                                            |default('Toggle view permission for all modules') }}">
+                                    <i class="bi bi-check2-all text-primary" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                        </th>
+                        <th class="profiles-col-perm text-center">
+                            <div class="d-flex align-items-center justify-content-center gap-1">
+                                <span>{{ 'create'|trans('profile')|default('Create') }}</span>
+                                <button type="button"
+                                        class="btn btn-link btn-sm p-0 text-decoration-none btn-profiles-bulk"
+                                        data-action="create"
+                                        title="{{ 'bulk_create_toggle'|trans('profile')
+                                            |default('Toggle create permission for all modules') }}"
+                                        aria-label="{{ 'bulk_create_toggle'|trans('profile')
+                                            |default('Toggle create permission for all modules') }}">
+                                    <i class="bi bi-check2-all text-primary" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                        </th>
+                        <th class="profiles-col-perm text-center">
+                            <div class="d-flex align-items-center justify-content-center gap-1">
+                                <span>{{ 'edit'|trans('profile')|default('Edit') }}</span>
+                                <button type="button"
+                                        class="btn btn-link btn-sm p-0 text-decoration-none btn-profiles-bulk"
+                                        data-action="edit"
+                                        title="{{ 'bulk_edit_toggle'|trans('profile')
+                                            |default('Toggle edit permission for all modules') }}"
+                                        aria-label="{{ 'bulk_edit_toggle'|trans('profile')
+                                            |default('Toggle edit permission for all modules') }}">
+                                    <i class="bi bi-check2-all text-primary" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                        </th>
+                        <th class="profiles-col-perm text-center">
+                            <div class="d-flex align-items-center justify-content-center gap-1">
+                                <span>{{ 'delete'|trans('profile')|default('Delete') }}</span>
+                                <button type="button"
+                                        class="btn btn-link btn-sm p-0 text-decoration-none btn-profiles-bulk"
+                                        data-action="delete"
+                                        title="{{ 'bulk_delete_toggle'|trans('profile')
+                                            |default('Toggle delete permission for all modules') }}"
+                                        aria-label="{{ 'bulk_delete_toggle'|trans('profile')
+                                            |default('Toggle delete permission for all modules') }}">
+                                    <i class="bi bi-check2-all text-primary" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                        </th>
+                        <th class="profiles-col-fields text-center pe-3">
+                            {{ 'fields_and_actions_permissions'|trans('profile')|default('Fields & Actions') }}
+                        </th>
+                    </tr>
+                </thead>
+                <tbody id="profiles-matrix-tbody">
+                    {# Dynamic module and field rows rendered via JavaScript #}
+                </tbody>
+            </table>
+        </div>
+
+        {# Empty State Placeholder #}
+        <div id="profiles-empty-state" class="text-center py-5 d-none">
+            <i class="bi bi-shield-x text-secondary fs-1 mb-2 d-inline-block"></i>
+            <h4 class="h5 mb-1 text-body">
+                {{ 'no_modules_found'|trans('profile')|default('No modules found for selected tier') }}
+            </h4>
+            <p class="text-secondary small mb-0">
+                {{ 'no_modules_found_desc'|trans('profile')
+                    |default('No modules matching the selected criteria were found.') }}
+            </p>
+        </div>
+    </div>
+</article>

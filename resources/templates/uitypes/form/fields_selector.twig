@@ -1,0 +1,26 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/form/fields_selector.twig
+  @description Compact TomSelect-based multi-field selection & ordering widget.
+#}
+{% set initial_fields_val = (record[field.fieldKey] is defined
+    ? (record[field.fieldKey] is iterable
+        ? record[field.fieldKey]|json_encode(15)
+        : record[field.fieldKey])
+    : '[]') %}
+<select class="form-select form-select-sm fields-selector-tomselect"
+        id="field-{{ field.fieldKey|e('html_attr') }}"
+        name="{{ field.fieldKey|e('html_attr') }}[]"
+        multiple
+        data-initial-val="{{ initial_fields_val|e('html_attr') }}"
+        data-placeholder="{{ 'select_visible_fields_placeholder'|trans('app')
+            |default('Select i organize visible fields...')|e('html_attr') }}"
+        {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+        {% if is_readonly_mode %}disabled{% endif %}>
+</select>
+<input type="hidden"
+       id="field-{{ field.fieldKey|e('html_attr') }}-json"
+       class="fields-selector-json-input"
+       name="{{ field.fieldKey|e('html_attr') }}_json"
+       value="{{ initial_fields_val|e('html_attr') }}">

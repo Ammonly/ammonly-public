@@ -1,0 +1,331 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\DataExchange\Domain\Service;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Engine\Domain\Model\FieldMetadata;
+
+/**
+ * Strict validator and normalizer enforcing UiType contracts and data integrity during imports.
+ *
+ * @package App\Core\DataExchange\Domain\Service
+ */
+final readonly class UiTypeImportValidator
+{
+    private const int DEFAULT_STRING_MAX_LENGTH = 255;
+    private const int DEFAULT_TEXT_MAX_LENGTH = 65535;
+    private const int INT32_MAX = 2147483647;
+    private const int INT32_MIN = -2147483648;
+    private const string HTTPS_SCHEME = 'https://';
+
+    private ImportDateNormalizer $dateNormalizer;
+
+    public function __construct(?ImportDateNormalizer $dateNormalizer = null)
+    {
+        $this->dateNormalizer = $dateNormalizer ?? new ImportDateNormalizer();
+    }
+
+    /**
+     * Validates and normalizes raw input value according to field UiType specifications.
+     *
+     * @param mixed         $rawValue Incoming raw value from CSV/XLSX.
+     * @param FieldMetadata $field    Target field metadata contract.
+     * @return array{valid: bool, value: mixed, error: string|null} Validation result tuple.
+     */
+    public function validateAndNormalize(mixed $rawValue, FieldMetadata $field): array
+    {
+        $stringVal = is_scalar($rawValue) ? trim((string) $rawValue) : '';
+        $stringVal = (string) preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $stringVal);
+
+        if ($stringVal === '') {
+            if ($field->isMandatory) {
+                return ['valid' => false, 'value' => null, 'error' => "Field '{$field->label}' is mandatory."];
+            }
+
+            return ['valid' => true, 'value' => null, 'error' => null];
+        }
+
+        return match ($field->uitypeName) {
+            'email_input'                      => $this->validateEmail($stringVal, $field),
+            'phone_input'                      => $this->validatePhone($stringVal, $field),
+            'url_input'                        => $this->validateUrl($stringVal, $field),
+            'integer_number', 'user_reference' => $this->validateInteger($stringVal, $field),
+            'currency_input', 'decimal_number' => $this->validateDecimal($stringVal, $field),
+            'date_picker'                      => $this->dateNormalizer->validateDate($stringVal, $field),
+            'datetime_picker'                  => $this->dateNormalizer->validateDateTime($stringVal, $field),
+            'boolean_toggle'                   => $this->validateBoolean($stringVal, $field),
+            'single_select', 'picklist'        => $this->validatePicklist($stringVal, $field),
+            'multi_select', '6015'             => $this->validateMultiPicklist($stringVal, $field),
+            default                            => $this->validateString($stringVal, $field),
+        };
+    }
+
+    /** @return array{valid: bool, value: mixed, error: string|null} */
+    private function validateEmail(string $value, FieldMetadata $field): array
+    {
+        $error = $this->resolveEmailError($value, $field);
+        if ($error !== null) {
+            return ['valid' => false, 'value' => null, 'error' => $error];
+        }
+
+        $sanitized = (string) filter_var($value, FILTER_SANITIZE_EMAIL);
+
+        return ['valid' => true, 'value' => strtolower($sanitized), 'error' => null];
+    }
+
+    private function resolveEmailError(string $value, FieldMetadata $field): ?string
+    {
+        if (str_contains($value, "\r") || str_contains($value, "\n")) {
+            return 'Email contains invalid newline characters.';
+        }
+        if (mb_strlen($value) > self::DEFAULT_STRING_MAX_LENGTH) {
+            return "Email address in '{$field->label}' exceeds 255 characters limit.";
+        }
+        $sanitized = filter_var($value, FILTER_SANITIZE_EMAIL);
+
+        return ($sanitized === false || !filter_var($sanitized, FILTER_VALIDATE_EMAIL))
+            ? "Invalid email format in '{$field->label}'."
+            : null;
+    }
+
+    /** @return array{valid: bool, value: mixed, error: string|null} */
+    private function validatePhone(string $value, FieldMetadata $field): array
+    {
+        if (preg_match('/[a-zA-Z<>{}]/', $value) === 1) {
+            $err = "Phone number in '{$field->label}' contains invalid characters.";
+
+            return ['valid' => false, 'value' => null, 'error' => $err];
+        }
+        $sanitized = preg_replace('/[^\d+]/', '', $value);
+        if ($sanitized === null || strlen($sanitized) < 4 || strlen($sanitized) > 20) {
+            $err = "Phone number in '{$field->label}' must contain between 4 and 20 digits.";
+
+            return ['valid' => false, 'value' => null, 'error' => $err];
+        }
+
+        return ['valid' => true, 'value' => $sanitized, 'error' => null];
+    }
+
+    /** @return array{valid: bool, value: mixed, error: string|null} */
+    private function validateUrl(string $value, FieldMetadata $field): array
+    {
+        $lower = strtolower($value);
+        if (
+            str_starts_with($lower, 'javascript:')
+            || str_starts_with($lower, 'data:')
+            || str_starts_with($lower, 'vbscript:')
+            || str_starts_with($lower, 'file:')
+        ) {
+            $err = "Dangerous URL scheme detected in '{$field->label}'.";
+
+            return ['valid' => false, 'value' => null, 'error' => $err];
+        }
+
+        if (preg_match('/^https?:\/\//i', $value) === 1) {
+            $schemeSep = (int) strpos($value, '://');
+            $url = strtolower(substr($value, 0, $schemeSep)) . substr($value, $schemeSep);
+        } else {
+            $url = self::HTTPS_SCHEME . $value;
+        }
+
+        if (!filter_var($url, FILTER_VALIDATE_URL)) {
+            return ['valid' => false, 'value' => null, 'error' => "Invalid URL format in '{$field->label}'."];
+        }
+
+        return ['valid' => true, 'value' => $url, 'error' => null];
+    }
+
+    /** @return array{valid: bool, value: mixed, error: string|null} */
+    private function validateInteger(string $value, FieldMetadata $field): array
+    {
+        $cleaned = str_replace([' ', "\xc2\xa0", '_'], '', $value);
+        if (preg_match('/^-?[1-9]\d{0,2}(?:,\d{3})+$/', $cleaned) === 1) {
+            $cleaned = str_replace(',', '', $cleaned);
+        }
+
+        $error = $this->resolveIntegerError($cleaned, $field);
+
+        return $error !== null
+            ? ['valid' => false, 'value' => null, 'error' => $error]
+            : ['valid' => true, 'value' => (int) $cleaned, 'error' => null];
+    }
+
+    private function resolveIntegerError(string $cleaned, FieldMetadata $field): ?string
+    {
+        if (preg_match('/^-?\d+$/', $cleaned) !== 1) {
+            return "'{$field->label}' must be an integer number.";
+        }
+
+        $intVal = (int) $cleaned;
+        if (strlen(ltrim($cleaned, '-')) > 10 || $intVal > self::INT32_MAX || $intVal < self::INT32_MIN) {
+            return "Integer in '{$field->label}' exceeds 32-bit numeric limits.";
+        }
+
+        return null;
+    }
+
+    /** @return array{valid: bool, value: mixed, error: string|null} */
+    private function validateDecimal(string $value, FieldMetadata $field): array
+    {
+        $clean = str_replace(
+            [' ', "\xc2\xa0", "z\u{0142}", 'PLN', '$', '€', 'EUR', '£', 'GBP', 'CHF', '%'],
+            '',
+            $value
+        );
+
+        if (preg_match('/^-?\d{1,3}(\.\d{3})+,\d+$/', $clean) === 1) {
+            $clean = str_replace('.', '', $clean);
+            $clean = str_replace(',', '.', $clean);
+        } elseif (preg_match('/^-?\d{1,3}(,\d{3})+\.\d+$/', $clean) === 1) {
+            $clean = str_replace(',', '', $clean);
+        } else {
+            $clean = str_replace(',', '.', $clean);
+        }
+
+        if (!is_numeric($clean)) {
+            return ['valid' => false, 'value' => null, 'error' => "'{$field->label}' must be a valid number."];
+        }
+
+        return ['valid' => true, 'value' => $clean, 'error' => null];
+    }
+
+    /** @return array{valid: bool, value: mixed, error: string|null} */
+    private function validateBoolean(string $value, FieldMetadata $field): array
+    {
+        $lower = mb_strtolower(trim($value));
+        $truthy = ['1', 'true', 't', 'yes', 'y', 'tak', 'on', 'active', 'prawda', "w\u{0142}\u{0105}czone"];
+        if (in_array($lower, $truthy, true)) {
+            return ['valid' => true, 'value' => 1, 'error' => null];
+        }
+
+        $falsy = ['0', 'false', 'f', 'no', 'n', 'nie', 'off', 'inactive', "fa\u{0142}sz", "wy\u{0142}\u{0105}czone"];
+        if (in_array($lower, $falsy, true)) {
+            return ['valid' => true, 'value' => 0, 'error' => null];
+        }
+
+        return [
+            'valid' => false,
+            'value' => null,
+            'error' => "Invalid boolean value '{$value}' in '{$field->label}'. Expected: yes/no, 1/0, true/false.",
+        ];
+    }
+
+    /** @return array{valid: bool, value: mixed, error: string|null} */
+    private function validatePicklist(string $value, FieldMetadata $field): array
+    {
+        $options = $field->filterOptions;
+        if (empty($options)) {
+            return ['valid' => true, 'value' => $value, 'error' => null];
+        }
+
+        $matchedKey = $this->resolvePicklistKey($value, $options);
+        if ($matchedKey !== null) {
+            return ['valid' => true, 'value' => $matchedKey, 'error' => null];
+        }
+
+        return [
+            'valid' => false,
+            'value' => null,
+            'error' => "Value '{$value}' is not a valid picklist option for '{$field->label}'.",
+        ];
+    }
+
+    /** @return array{valid: bool, value: mixed, error: string|null} */
+    private function validateMultiPicklist(string $value, FieldMetadata $field): array
+    {
+        $tokens = $this->parseMultiPicklistTokens($value);
+        if ($tokens === []) {
+            return $field->isMandatory
+                ? ['valid' => false, 'value' => null, 'error' => "Field '{$field->label}' is mandatory."]
+                : ['valid' => true, 'value' => '[]', 'error' => null];
+        }
+
+        $resolved = $field->filterOptions === [] ? $tokens : [];
+        foreach ($field->filterOptions === [] ? [] : $tokens as $token) {
+            $matchedKey = $this->resolvePicklistKey($token, $field->filterOptions);
+            if ($matchedKey === null) {
+                return [
+                    'valid' => false,
+                    'value' => null,
+                    'error' => "Value '{$token}' is not a valid picklist option for '{$field->label}'.",
+                ];
+            }
+            if (!in_array($matchedKey, $resolved, true)) {
+                $resolved[] = $matchedKey;
+            }
+        }
+
+        return ['valid' => true, 'value' => (string) json_encode($resolved, JSON_UNESCAPED_UNICODE), 'error' => null];
+    }
+
+    /** @return list<string> */
+    private function parseMultiPicklistTokens(string $value): array
+    {
+        $trimmed = trim($value);
+        $decoded = (str_starts_with($trimmed, '[') && str_ends_with($trimmed, ']'))
+            ? json_decode($trimmed, true)
+            : null;
+        $rawItems = is_array($decoded) ? $decoded : explode(',', str_replace(';', ',', $trimmed));
+        $tokens = [];
+        foreach ($rawItems as $item) {
+            $clean = is_scalar($item) ? trim((string) $item) : '';
+            if ($clean !== '' && !in_array($clean, $tokens, true)) {
+                $tokens[] = $clean;
+            }
+        }
+
+        return $tokens;
+    }
+
+    /**
+     * @param array<int|string, mixed> $options
+     */
+    private function resolvePicklistKey(string $value, array $options): ?string
+    {
+        if (array_key_exists($value, $options)) {
+            return $value;
+        }
+
+        $lowerInput = mb_strtolower($value);
+        foreach ($options as $key => $label) {
+            if (mb_strtolower((string) $label) === $lowerInput || mb_strtolower((string) $key) === $lowerInput) {
+                return (string) $key;
+            }
+        }
+
+        return null;
+    }
+
+    /** @return array{valid: bool, value: mixed, error: string|null} */
+    private function validateString(string $value, FieldMetadata $field): array
+    {
+        $clean = strip_tags($value);
+        $clean = (string) preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $clean);
+
+        $fallbackMax = $field->uitypeName === 'text_area'
+            ? self::DEFAULT_TEXT_MAX_LENGTH
+            : self::DEFAULT_STRING_MAX_LENGTH;
+        $maxLen = (int) ($field->validationRules['max'] ?? ($field->validationRules['max_length'] ?? $fallbackMax));
+
+        $actualLen = mb_strlen($clean);
+        if ($actualLen > $maxLen) {
+            return [
+                'valid' => false,
+                'value' => null,
+                'error' => sprintf(
+                    "Value in '%s' exceeds maximum length (%d chars, max is %d).",
+                    $field->label,
+                    $actualLen,
+                    $maxLen
+                ),
+            ];
+        }
+
+        return ['valid' => true, 'value' => $clean, 'error' => null];
+    }
+}

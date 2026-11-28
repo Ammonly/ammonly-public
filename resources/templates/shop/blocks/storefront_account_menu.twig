@@ -1,0 +1,10 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/blocks/storefront_account_menu.twig
+  @description Overrideable Storefront Customer Account Menu plugin template (`status` position).
+#}
+<div class="ammonly-plugin-shop-account">
+    {% include 'shop/partials/account_dropdown.twig' with {
+        'shop_base': base_path|default(shop_base|default('/shop'))
+    } %}
+</div>

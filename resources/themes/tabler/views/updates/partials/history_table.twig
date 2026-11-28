@@ -1,0 +1,168 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/updates/partials/history_table.twig
+  @description Paginated release and update history table starting from initial system installation (0.0.1).
+#}
+{% set tier_code = selected_tier|default('panel') %}
+<div class="table-responsive">
+    <table class="table table-vcenter card-table table-hover m-0">
+        <thead>
+            <tr>
+                <th>{{ 'Version'|trans('app')|default('Version') }}</th>
+                <th>{{ 'Operation'|trans('app')|default('Operation') }}</th>
+                <th>{{ 'Status'|trans('app')|default('Status') }}</th>
+                <th>{{ 'Package & SHA-256'|trans('app')|default('Package & SHA-256') }}</th>
+                <th>{{ 'Changes'|trans('app')|default('Changes') }}</th>
+                <th>{{ 'Applied By'|trans('app')|default('Applied By') }}</th>
+                <th>{{ 'Installed At'|trans('app')|default('Installed At') }}</th>
+                <th class="text-end">{{ 'Log'|trans('app')|default('Log') }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% if history_items is defined and history_items|length > 0 %}
+                {% set marked_active = false %}
+                {% for item in history_items %}
+                    {% set is_installed = (item.status == 'installed') %}
+                    {% set on_first_page = (history_meta.page|default(1) == 1) %}
+                    {% set is_current_badge = (is_installed and not marked_active and on_first_page) %}
+                    {% if is_current_badge %}
+                        {% set marked_active = true %}
+                    {% endif %}
+                    <tr>
+                        <td>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="fw-bold font-monospace">v{{ item.version }}</span>
+                                {% if is_current_badge %}
+                                    <span class="badge bg-primary-lt text-primary">
+                                        {{ 'Current'|trans('app')|default('Current') }}
+                                    </span>
+                                {% endif %}
+                            </div>
+                            {% if item.from_version %}
+                                <div class="text-secondary small font-monospace">
+                                    {{ 'from'|trans('app')|default('from') }} v{{ item.from_version }}
+                                </div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if item.operation_type == 'initial_install' %}
+                                <span class="badge bg-indigo-lt text-indigo">
+                                    <i class="bi bi-hdd-rack me-1" aria-hidden="true"></i>
+                                    {{ 'Initial Installation'|trans('app') }}
+                                </span>
+                            {% elseif item.operation_type == 'manual_zip' %}
+                                <span class="badge bg-azure-lt text-azure">
+                                    <i class="bi bi-file-earmark-zip me-1" aria-hidden="true"></i>
+                                    {{ 'Manual ZIP Upload'|trans('app') }}
+                                </span>
+                            {% else %}
+                                <span class="badge bg-secondary-subtle text-secondary-emphasis">
+                                    <i class="bi bi-terminal me-1" aria-hidden="true"></i>
+                                    {{ 'CLI Update'|trans('app') }}
+                                </span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if item.status == 'installed' %}
+                                <span class="badge bg-success-subtle text-success-emphasis border
+                                             border-success-subtle">
+                                    <i class="bi bi-check-circle me-1" aria-hidden="true"></i>
+                                    {{ 'Installed'|trans('app')|default('Installed') }}
+                                </span>
+                            {% elseif item.status == 'rolled_back' %}
+                                <span class="badge bg-warning-subtle text-warning-emphasis border
+                                             border-warning-subtle">
+                                    <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>
+                                    {{ 'Rolled Back'|trans('app')|default('Rolled Back') }}
+                                </span>
+                            {% else %}
+                                <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle">
+                                    <i class="bi bi-x-octagon me-1" aria-hidden="true"></i>
+                                    {{ 'Failed'|trans('app')|default('Failed') }}
+                                </span>
+                            {% endif %}
+                        </td>
+                        <td class="small">
+                            {% if item.package_filename %}
+                                <div class="fw-medium text-truncate">{{ item.package_filename }}</div>
+                            {% endif %}
+                            {% if item.package_checksum %}
+                                <code class="text-secondary" title="{{ item.package_checksum|e('html_attr') }}">
+                                    {{ item.package_checksum|slice(0, 16) }}…
+                                </code>
+                            {% else %}
+                                <span class="text-secondary">—</span>
+                            {% endif %}
+                        </td>
+                        <td class="small font-monospace">
+                            {% if item.operation_type == 'initial_install' %}
+                                <span class="text-secondary">{{ 'Baseline Schema'|trans('app') }}</span>
+                            {% else %}
+                                <span class="text-success">+{{ item.files_updated|default(0) }}</span> /
+                                <span class="text-danger">-{{ item.files_deleted|default(0) }}</span> /
+                                <span class="text-primary">SQL:{{ item.schema_changes|default(0) }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="small">{{ item.applied_by }}</td>
+                        <td class="small font-monospace">
+                            <div>{{ item.installed_at }}</div>
+                            {% if item.duration_ms|default(0) > 0 %}
+                                <div class="text-secondary">{{ item.duration_ms }} ms</div>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            {% set log_lbl = 'View execution log'|trans('app')|default('View execution log') %}
+                            {% set log_url = base_path|default('') ~ '/htmx/system/updates/log-modal/'
+                                ~ item.id ~ '?tier=' ~ (tier_code|e('url')) %}
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-secondary"
+                                    hx-get="{{ log_url }}"
+                                    hx-target="#update-log-modal-slot"
+                                    title="{{ log_lbl|e('html_attr') }}"
+                                    aria-label="{{ log_lbl|e('html_attr') }}">
+                                <i class="bi bi-journal-code" aria-hidden="true"></i>
+                            </button>
+                        </td>
+                    </tr>
+                {% endfor %}
+            {% else %}
+                <tr>
+                    <td colspan="8" class="text-center text-secondary py-4">
+                        {{ 'No update history records found for this tier.'|trans('app') }}
+                    </td>
+                </tr>
+            {% endif %}
+        </tbody>
+    </table>
+</div>
+
+{% if history_meta is defined and (history_meta.total_pages|default(1)) > 1 %}
+    {% set cur_page = history_meta.page|default(1) %}
+    {% set max_page = history_meta.total_pages|default(1) %}
+    <div class="card-footer d-flex align-items-center justify-content-between py-2">
+        <span class="small text-secondary">
+            {{ 'Page'|trans('app')|default('Page') }} {{ cur_page }} / {{ max_page }}
+            ({{ history_meta.total_count|default(0) }})
+        </span>
+        <div class="btn-group btn-group-sm">
+            {% set hist_base = base_path|default('') ~ '/htmx/system/updates/history?tier=' ~ (tier_code|e('url')) %}
+            {% if cur_page > 1 %}
+                <button type="button"
+                        class="btn btn-outline-secondary"
+                        hx-get="{{ hist_base }}&page={{ cur_page - 1 }}"
+                        hx-target="#updates-history-container">
+                    {{ 'Previous'|trans('app')|default('Previous') }}
+                </button>
+            {% endif %}
+            {% if cur_page < max_page %}
+                <button type="button"
+                        class="btn btn-outline-secondary"
+                        hx-get="{{ hist_base }}&page={{ cur_page + 1 }}"
+                        hx-target="#updates-history-container">
+                    {{ 'Next'|trans('app')|default('Next') }}
+                </button>
+            {% endif %}
+        </div>
+    </div>
+{% endif %}

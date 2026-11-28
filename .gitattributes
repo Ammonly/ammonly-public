@@ -1,0 +1,15 @@
+# Ammonly Release Line-Ending & Binary Normalization
+* text=auto eol=lf
+*.sh text eol=lf
+bin/* text eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.mmdb binary

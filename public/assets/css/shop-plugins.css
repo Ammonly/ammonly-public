@@ -1,0 +1,373 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/* ==========================================================================
+   Tier 4 Storefront — 100% Plugin-Driven Header, Cassiopeia Grid & 4-Theme Polish
+   ========================================================================== */
+
+.shop-header-status-plugins {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+/* Segmented Header Preferences Dock & Primary Commerce Dock */
+.shop-pref-dock {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.2rem 0.35rem;
+    border-radius: 9999px;
+    background: var(--shop-bg-inset);
+    border: 1px solid var(--shop-border-strong);
+}
+
+.shop-pref-dock .shop-action-pill,
+.shop-pref-dock .shop-theme-toggle {
+    background: transparent;
+    border-color: transparent;
+    padding: 0.26rem 0.58rem;
+    font-size: 0.78rem;
+    height: 30px;
+}
+
+.shop-pref-dock .shop-theme-toggle {
+    width: 30px;
+    padding: 0;
+}
+
+.shop-pref-dock .shop-action-pill:hover,
+.shop-pref-dock .shop-action-pill:focus-visible,
+.shop-pref-dock .shop-theme-toggle:hover,
+.shop-pref-dock .shop-theme-toggle:focus-visible {
+    background: var(--shop-bg-surface-solid);
+    border-color: var(--shop-border);
+    transform: none;
+}
+
+.shop-pref-dock .shop-currency-select {
+    height: 30px;
+    padding-block: 0.18rem;
+    padding-left: 0.55rem;
+    padding-right: 1.55rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+    border-color: transparent;
+    background-color: transparent;
+}
+
+.shop-pref-divider {
+    width: 1px;
+    height: 16px;
+    background: var(--shop-border-strong);
+    flex-shrink: 0;
+}
+
+.shop-commerce-dock {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.18rem;
+    border-radius: 9999px;
+    background: var(--shop-bg-surface);
+    border: 1px solid var(--shop-border-strong);
+    box-shadow: 0 2px 10px -4px rgba(15, 23, 42, 0.12);
+}
+
+.shop-commerce-dock .shop-action-pill,
+.shop-commerce-dock .shop-cart-pill {
+    height: 32px;
+    padding: 0.28rem 0.78rem;
+    font-size: 0.81rem;
+}
+
+.shop-commerce-dock .shop-action-pill {
+    border-color: transparent;
+    background: transparent;
+}
+
+.shop-announcement-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.14rem 0.62rem;
+    border-radius: 9999px;
+    font-size: 0.73rem;
+    font-weight: 700;
+    text-decoration: none;
+    background: color-mix(in oklch, var(--shop-accent-azure) 15%, transparent);
+    border: 1px solid color-mix(in oklch, var(--shop-accent-azure) 34%, transparent);
+    color: var(--shop-accent-azure);
+    transition: background-color var(--shop-transition-fast), color var(--shop-transition-fast);
+}
+
+.shop-announcement-cta:hover,
+.shop-announcement-cta:focus-visible {
+    background: var(--shop-accent-azure);
+    color: var(--shop-text-inverse);
+}
+
+@media (max-width: 991.98px) {
+    .shop-header-floating .shop-floating-capsule {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+    }
+}
+
+@media (min-width: 992px) {
+    .shop-navbar:not(.shop-header-editorial) .shop-navbar-grid {
+        display: grid;
+        grid-template-columns: auto minmax(220px, 1fr) auto;
+        grid-template-areas: "brand search utils" "nav nav nav";
+        align-items: center;
+        column-gap: 1.25rem;
+        row-gap: 0.45rem;
+    }
+
+    .shop-navbar:not(.shop-header-editorial) .shop-header-collapse { display: contents; }
+    .shop-navbar:not(.shop-header-editorial) .shop-header-area-brand { grid-area: brand; justify-self: start; }
+
+    .shop-navbar:not(.shop-header-editorial) .shop-header-area-search {
+        grid-area: search;
+        justify-self: center;
+        width: 100%;
+        max-width: 440px;
+    }
+
+    .shop-navbar:not(.shop-header-editorial) .shop-header-area-search .shop-search-box {
+        flex: 1 1 auto;
+        width: 100%;
+        max-width: 100%;
+    }
+
+    .shop-navbar:not(.shop-header-editorial) .shop-editorial-area-utils { grid-area: utils; justify-self: end; }
+
+    .shop-navbar:not(.shop-header-editorial) .shop-header-area-nav {
+        grid-area: nav;
+        width: 100%;
+        border-top: 1px solid var(--shop-border);
+        padding-top: 0.4rem;
+    }
+
+    .shop-header-floating .shop-header-area-nav.shop-bento-nav-track {
+        width: auto;
+        max-width: 100%;
+        border-top: none;
+        padding: 0.22rem 0.35rem;
+        margin-top: 0.1rem;
+    }
+
+    .shop-navbar:not(.shop-header-editorial) .shop-header-status-plugins { flex-wrap: nowrap; flex-shrink: 0; }
+    .shop-navbar .ammonly-horizontal-menu .nav-link { padding: 0.36rem 0.72rem; font-size: 0.84rem; }
+}
+
+.ammonly-plugin-shop-brand .shop-brand-logo {
+    max-height: 36px;
+    width: auto;
+    object-fit: contain;
+}
+
+/* Uniform Horizontal Menu inside Storefront Navbar */
+.shop-navbar-dark .ammonly-horizontal-menu .navbar-nav {
+    gap: 0.2rem;
+}
+
+.shop-navbar-dark .ammonly-horizontal-menu .nav-link {
+    border-radius: 999px;
+    padding: 0.38rem 0.72rem;
+    font-weight: 600;
+    transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+/* Storefront Chromes (Orbital, Atelier, Bento, WCAG AAA) */
+.shop-chrome-card {
+    background: var(--shop-bg-surface);
+    color: var(--shop-text-primary);
+    border: 1px solid var(--shop-border);
+    box-shadow: var(--shop-card-shadow);
+    border-radius: var(--shop-radius-card, 16px);
+    padding: 1.15rem;
+}
+
+.shop-chrome-card__header {
+    padding-bottom: 0.65rem;
+    margin-bottom: 0.85rem;
+    border-bottom: 1px solid var(--shop-border);
+}
+
+.shop-chrome-card__title {
+    color: var(--shop-text-primary);
+    font-size: 0.82rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.shop-chrome-editorial {
+    color: var(--shop-text-primary);
+    border-top: 2px solid var(--shop-border-strong);
+    border-bottom: 1px solid var(--shop-border);
+    padding: 1.35rem 0;
+}
+
+.shop-chrome-editorial__title {
+    font-family: var(--shop-font-display, Georgia, serif);
+    color: var(--shop-text-primary);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    font-size: 0.88rem;
+    margin-bottom: 0.85rem;
+}
+
+.shop-chrome-bento {
+    background: var(--shop-bg-surface);
+    color: var(--shop-text-primary);
+    border: 1px solid var(--shop-border);
+    box-shadow: var(--shop-card-shadow);
+    border-radius: 22px;
+    padding: 1.25rem;
+}
+
+.shop-chrome-wcag {
+    background: var(--shop-wcag-bg, var(--shop-bg-surface-solid));
+    color: var(--shop-wcag-fg, var(--shop-text-primary));
+    border: 2px solid var(--shop-wcag-border, currentcolor);
+    border-radius: 4px;
+    padding: 1.25rem;
+}
+
+.shop-chrome-wcag__title {
+    font-weight: 700;
+    border-bottom: 2px solid var(--shop-wcag-border, currentcolor);
+    padding-bottom: 0.5rem;
+    margin-bottom: 1rem;
+}
+
+/* Cassiopeia-Compatible Multi-Column Grid Slots (`top-a/b`, `bottom-a/b`, `sidebar-left/right`) */
+.shop-cassiopeia-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 1.25rem;
+    margin-block: 1.25rem;
+}
+
+.shop-main-layout--with-sidebars {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+}
+
+@media (min-width: 992px) {
+    .shop-main-layout--left {
+        grid-template-columns: 260px minmax(0, 1fr);
+    }
+
+    .shop-main-layout--right {
+        grid-template-columns: minmax(0, 1fr) 280px;
+    }
+
+    .shop-main-layout--both {
+        grid-template-columns: 250px minmax(0, 1fr);
+    }
+
+    .shop-main-layout--both > .shop-sidebar--right {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (min-width: 1280px) {
+    .shop-main-layout--both {
+        grid-template-columns: 240px minmax(0, 1fr) 260px;
+    }
+
+    .shop-main-layout--both > .shop-sidebar--right {
+        grid-column: auto;
+    }
+}
+
+/* Architectural Storefront WCAG 2.2 AAA Theme (`data-shop-preset="wcag-aaa"` / `data-theme="wcag"`) */
+:root[data-shop-preset="wcag-aaa"],
+:root[data-theme="wcag"] {
+    --shop-wcag-bg: #ffffff;
+    --shop-wcag-surface: #f3f5f9;
+    --shop-wcag-fg: #000000;
+    --shop-wcag-border: #111827;
+    --shop-wcag-accent: #003399;
+    --shop-wcag-accent-fg: #ffffff;
+}
+
+:root[data-shop-preset="wcag-aaa"][data-bs-theme="dark"],
+:root[data-theme="wcag"][data-bs-theme="dark"] {
+    --shop-wcag-bg: #000000;
+    --shop-wcag-surface: #0d0d0d;
+    --shop-wcag-fg: #ffffff;
+    --shop-wcag-border: #ffffff;
+    --shop-wcag-accent: #fde047;
+    --shop-wcag-accent-fg: #000000;
+}
+
+.shop-wcag-hero-frame {
+    background: var(--shop-wcag-surface);
+    color: var(--shop-wcag-fg);
+    border: 2px solid var(--shop-wcag-border);
+    border-top: 6px solid var(--shop-wcag-accent);
+    border-radius: 4px;
+}
+
+.shop-wcag-hero-card,
+.shop-wcag-product-card {
+    background: var(--shop-wcag-bg);
+    color: var(--shop-wcag-fg);
+    border: 2px solid var(--shop-wcag-border);
+    border-radius: 4px;
+}
+
+.shop-wcag-product-card__img {
+    aspect-ratio: 4 / 3;
+    object-fit: contain;
+    border-bottom: 2px solid var(--shop-wcag-border);
+    padding-bottom: 0.5rem;
+}
+
+.shop-footer-wcag {
+    background: var(--shop-wcag-surface);
+    color: var(--shop-wcag-fg);
+    border-top: 3px solid var(--shop-wcag-border);
+}
+
+/* Theme-Aware 404 Stage Variants */
+.shop-404-editorial-code {
+    font-family: var(--shop-font-display, Georgia, serif);
+    font-size: clamp(4rem, 10vw, 6.5rem);
+    line-height: 1;
+    letter-spacing: -0.04em;
+    font-weight: 600;
+}
+
+.shop-404-bento-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.75rem 1.75rem;
+    border-radius: 20px;
+    font-size: 3rem;
+    font-weight: 800;
+    background: var(--shop-bg-surface-elevated);
+    border: 1px solid var(--shop-border);
+}
+
+.shop-404-wcag-card {
+    background: var(--shop-wcag-bg, #ffffff);
+    color: var(--shop-wcag-fg, #000000);
+    border: 2px solid var(--shop-wcag-border, #111827);
+    border-top: 6px solid var(--shop-wcag-accent, #003399);
+    border-radius: 4px;
+}
+
+/* ?tp=1 Position Preview inside Storefront */
+.shop-navbar-dark .ammonly-tp-preview {
+    outline: 2px dashed var(--shop-accent-azure, #0284c7);
+    border-radius: 8px;
+}

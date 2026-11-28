@@ -1,0 +1,246 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/blocks/map_tools_sidebar.twig
+  @description Configurable Maps geocoding search, A-to-B routing, TSP trip optimizer, and hierarchy UI plugin.
+#}
+{% set map_side = side|default('right') == 'left' ? 'left' : 'right' %}
+<section class="ammonly-map-sidebar ammonly-map-sidebar--plugin ammonly-map-sidebar--{{ map_side|e('html_attr') }}"
+         id="ammonly-map-sidebar"
+         data-map-sidebar-side="{{ map_side|e('html_attr') }}"
+         aria-label="{{ title|default('Map Controls and Navigation Panel')|e('html_attr') }}">
+    <div class="ammonly-map-sidebar__header d-flex align-items-center gap-2">
+        <div class="input-icon flex-grow-1">
+            <span class="input-icon-addon">
+                <i class="bi bi-search" aria-hidden="true"></i>
+            </span>
+            <input type="search"
+                   class="form-control form-control-sm"
+                   id="map-search-input"
+                   placeholder="{{ 'search_address_or_city'|trans('app')
+                       |default('Search address, city, company...') }}"
+                   aria-label="{{ 'search_address'|trans('app')|default('Search address') }}">
+        </div>
+        <button type="button"
+                class="btn btn-sm btn-icon btn-ghost-secondary flex-shrink-0"
+                id="btn-collapse-sidebar"
+                title="{{ 'collapse_panel'|trans('app')|default('Collapse sidebar') }}"
+                aria-label="{{ 'collapse_panel'|trans('app')|default('Collapse sidebar') }}">
+            <i class="bi {{ map_side == 'left' ? 'bi-chevron-double-left' : 'bi-chevron-double-right' }}"
+               aria-hidden="true"></i>
+        </button>
+    </div>
+
+    <nav class="ammonly-map-sidebar__nav" aria-label="{{ 'Map Tools Tabs'|trans('app')|default('Map Tools Tabs') }}">
+        <button type="button"
+                class="ammonly-map-sidebar__tab-btn ammonly-map-sidebar__tab-btn--active"
+                data-tab-target="tab-pane-search"
+                id="tab-btn-search">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <span>{{ 'search'|trans('app')|default('Search') }}</span>
+        </button>
+        <button type="button"
+                class="ammonly-map-sidebar__tab-btn"
+                data-tab-target="tab-pane-routing"
+                id="tab-btn-routing">
+            <i class="bi bi-signpost-split" aria-hidden="true"></i>
+            <span>{{ 'routing'|trans('app')|default('Route') }}</span>
+        </button>
+        <button type="button"
+                class="ammonly-map-sidebar__tab-btn"
+                data-tab-target="tab-pane-trip"
+                id="tab-btn-trip">
+            <i class="bi bi-diagram-2" aria-hidden="true"></i>
+            <span>{{ 'trip'|trans('app')|default('Trip (TSP)') }}</span>
+        </button>
+        <button type="button"
+                class="ammonly-map-sidebar__tab-btn d-none"
+                data-tab-target="tab-pane-hierarchy"
+                id="tab-btn-hierarchy">
+            <i class="bi bi-diagram-3" aria-hidden="true"></i>
+            <span>{{ 'hierarchy'|trans('app')|default('Hierarchy') }}</span>
+        </button>
+    </nav>
+
+    <div class="ammonly-map-sidebar__content">
+        {# 1. Search Results Pane #}
+        <div class="ammonly-map-tab-pane" id="tab-pane-search">
+            <ul class="ammonly-search-results" id="map-search-results">
+                <li class="text-body-secondary small p-2">
+                    {{ 'enter_min_3_chars_to_search'|trans('app')
+                        |default('Enter at least 3 characters to search address or location.') }}
+                </li>
+            </ul>
+        </div>
+
+        {# 2. Route Calculation Pane #}
+        <div class="ammonly-map-tab-pane d-none" id="tab-pane-routing">
+            <div class="mb-3">
+                <label class="form-label required" for="route-origin-input">
+                    {{ 'start_point'|trans('app')|default('Origin point (A)') }}
+                </label>
+                <div class="input-icon">
+                    <span class="input-icon-addon text-primary">
+                        <i class="bi bi-geo-alt-fill" aria-hidden="true"></i>
+                    </span>
+                    <input type="text"
+                           class="form-control form-control-sm"
+                           id="route-origin-input"
+                           placeholder="{{ 'enter_origin_address'|trans('app')
+                               |default('e.g. Warsaw, Main St 1') }}">
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label required" for="route-dest-input">
+                    {{ 'destination_point'|trans('app')|default('Destination point (B)') }}
+                </label>
+                <div class="input-icon">
+                    <span class="input-icon-addon text-danger">
+                        <i class="bi bi-flag-fill" aria-hidden="true"></i>
+                    </span>
+                    <input type="text"
+                           class="form-control form-control-sm"
+                           id="route-dest-input"
+                           placeholder="{{ 'enter_destination_address'|trans('app')
+                               |default('e.g. Krakow, Market Square 1') }}">
+                </div>
+            </div>
+
+            <button type="button" class="btn btn-primary btn-sm w-100 mb-3" id="btn-calc-route">
+                <i class="bi bi-arrow-right-circle me-1.5" aria-hidden="true"></i>
+                <span>{{ 'calculate_route'|trans('app')|default('Calculate route') }}</span>
+            </button>
+
+            <div class="ammonly-route-summary d-none mb-3" id="route-summary-panel">
+                <div class="ammonly-route-summary__stat">
+                    <span class="ammonly-route-summary__value ammonly-route-dist-val">0 km</span>
+                    <span class="ammonly-route-summary__label">
+                        {{ 'distance'|trans('app')|default('Distance') }}
+                    </span>
+                </div>
+                <div class="ammonly-route-summary__stat">
+                    <span class="ammonly-route-summary__value ammonly-route-time-val">0 min</span>
+                    <span class="ammonly-route-summary__label">
+                        {{ 'time'|trans('app')|default('Time') }}
+                    </span>
+                </div>
+            </div>
+
+            <ul class="ammonly-route-steps" id="route-steps-list"></ul>
+        </div>
+
+        {# 3. Multi-stop Trip (TSP) Optimizer Pane #}
+        <div class="ammonly-map-tab-pane d-none" id="tab-pane-trip">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="form-label m-0 fw-semibold">
+                    {{ 'trip_stops'|trans('app')|default('Sales route stops') }}
+                </span>
+                <button type="button"
+                        class="btn btn-sm btn-outline-primary py-0.5 px-1.5"
+                        id="btn-add-trip-stop"
+                        title="{{ 'add_stop'|trans('app')|default('Add next stop') }}">
+                    <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>{{ 'add'|trans('app')|default('Add stop') }}
+                </button>
+            </div>
+
+            <div id="trip-stops-container" class="d-flex flex-column gap-2 mb-3">
+                <div class="input-group input-group-sm trip-stop-row" data-stop-index="0">
+                    <span class="input-group-text font-monospace fw-bold bg-primary-lt text-primary">1</span>
+                    <input type="text"
+                           id="trip-stop-input-0"
+                           aria-label="{{ 'trip_stop'|trans('app')|default('Stop') }} 1"
+                           class="form-control form-control-sm trip-stop-input"
+                           placeholder="{{ 'enter_stop_address'|trans('app')
+                               |default('e.g. Warsaw, Main St 1') }}">
+                    <button type="button"
+                            class="btn btn-icon btn-sm btn-ghost-danger btn-remove-trip-stop disabled"
+                            title="{{ 'remove_stop'|trans('app')|default('Remove stop') }}"
+                            aria-label="{{ 'remove_stop'|trans('app')|default('Remove stop') }}">
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    </button>
+                </div>
+                <div class="input-group input-group-sm trip-stop-row" data-stop-index="1">
+                    <span class="input-group-text font-monospace fw-bold bg-primary-lt text-primary">2</span>
+                    <input type="text"
+                           id="trip-stop-input-1"
+                           aria-label="{{ 'trip_stop'|trans('app')|default('Stop') }} 2"
+                           class="form-control form-control-sm trip-stop-input"
+                           placeholder="{{ 'enter_stop_address'|trans('app')
+                               |default('e.g. Lodz, Piotrkowska 100') }}">
+                    <button type="button"
+                            class="btn btn-icon btn-sm btn-ghost-danger btn-remove-trip-stop disabled"
+                            title="{{ 'remove_stop'|trans('app')|default('Remove stop') }}"
+                            aria-label="{{ 'remove_stop'|trans('app')|default('Remove stop') }}">
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="form-check form-switch mb-3">
+                <input class="form-check-input" type="checkbox" id="trip-roundtrip-check" checked>
+                <label class="form-check-label small" for="trip-roundtrip-check">
+                    {{ 'roundtrip_label'|trans('app')|default('Round-trip route (return to start)') }}
+                </label>
+            </div>
+
+            <button type="button" class="btn btn-success btn-sm w-100 mb-3" id="btn-calc-trip">
+                <i class="bi bi-diagram-2-fill me-1.5" aria-hidden="true"></i>
+                <span>{{ 'optimize_trip'|trans('app')|default('Optimize Route (TSP)') }}</span>
+            </button>
+
+            <div class="ammonly-route-summary d-none mb-3" id="trip-summary-panel">
+                <div class="ammonly-route-summary__stat">
+                    <span class="ammonly-route-summary__value ammonly-trip-dist-val">0 km</span>
+                    <span class="ammonly-route-summary__label">
+                        {{ 'total_distance'|trans('app')|default('Total distance') }}
+                    </span>
+                </div>
+                <div class="ammonly-route-summary__stat">
+                    <span class="ammonly-route-summary__value ammonly-trip-time-val">0 min</span>
+                    <span class="ammonly-route-summary__label">
+                        {{ 'total_time'|trans('app')|default('Total trip time') }}
+                    </span>
+                </div>
+            </div>
+
+            {% set ext_nav_href = external_nav_url|default('') %}
+            <div class="d-none mb-3 d-flex gap-2" id="trip-export-actions">
+                <a {% if ext_nav_href %}href="{{ ext_nav_href|e('html_attr') }}"{% endif %}
+                   {% if not ext_nav_href %}aria-disabled="true"{% endif %}
+                   data-nav-base-url="{{ ext_nav_href|e('html_attr') }}"
+                   class="btn btn-sm btn-outline-primary flex-fill{{ ext_nav_href ? '' : ' d-none' }}"
+                   id="btn-trip-google-maps"
+                   target="_blank"
+                   rel="noopener noreferrer">
+                    <i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>
+                    <span>{{ 'open_in_external_map'|trans('app')|default('External Map') }}</span>
+                </a>
+                <button type="button"
+                        class="btn btn-sm btn-outline-secondary flex-fill"
+                        id="btn-trip-download-gpx">
+                    <i class="bi bi-download me-1" aria-hidden="true"></i>
+                    <span>{{ 'download_gpx'|trans('app')|default('GPX File') }}</span>
+                </button>
+            </div>
+
+            <div class="d-none mb-2" id="trip-ordered-heading">
+                <div class="small fw-semibold text-secondary mb-1">
+                    {{ 'optimal_visit_order'|trans('app')|default('Optimal visit order:') }}
+                </div>
+                <ol class="ammonly-trip-ordered-list ps-3 m-0 small" id="trip-ordered-list"></ol>
+            </div>
+
+            <ul class="ammonly-route-steps" id="trip-steps-list"></ul>
+        </div>
+
+        {# 4. Hierarchy Pane #}
+        <div class="ammonly-map-tab-pane d-none" id="tab-pane-hierarchy">
+            <p class="small text-body-secondary mb-2">
+                {{ 'related_companies_in_hierarchy'|trans('app')
+                    |default('Companies and branches linked in hierarchy:') }}
+            </p>
+            <ul class="ammonly-hierarchy-tree" id="map-hierarchy-list"></ul>
+        </div>
+    </div>
+</section>

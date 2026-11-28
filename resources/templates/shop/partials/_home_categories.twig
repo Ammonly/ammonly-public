@@ -1,0 +1,55 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/_home_categories.twig
+  @description Panoramic photo category showcase section on storefront home using Design System v2 macros & shop_base.
+#}
+{% import 'shop/macros/ui.twig' as ui %}
+{% set base = shop_base|default('/shop') %}
+{% if categories is defined and categories %}
+    <section id="kategorie" class="shop-home-section mb-5">
+        <span id="categories" aria-hidden="true"></span>
+        {{ ui.section_head({
+            'eyebrow': 'collections_and_assortment'|trans('shop')|default('Collections & Assortment'),
+            'title': 'browse_by_category'|trans('shop')|default('Browse by category'),
+            'action_label': ('view_all_categories'|trans('shop')|default('All categories'))
+                ~ ' (' ~ categories|length ~ ')',
+            'action_href': base ~ '/categories'
+        }) }}
+
+        <div class="row g-3 shop-category-bento-row">
+            {% for cat in categories|slice(0, 4) %}
+                {% set cat_cover = cat.imageUrl|default('/assets/images/shop/category-fallback.webp') %}
+                <div class="col-12 col-sm-6 col-lg-3 shop-category-bento-col"
+                     data-bento-index="{{ loop.index }}">
+                    <a href="{{ base ~ '/category/' ~ (cat.slug|e('url')) }}"
+                       class="category-card category-card--showcase h-100">
+                        <img src="{{ cat_cover|e('html_attr') }}"
+                             alt="{{ cat.categoryName|e('html_attr') }}"
+                             width="480" height="320" class="category-card-bg"
+                             loading="lazy" decoding="async">
+                        <div class="category-card-overlay" aria-hidden="true"></div>
+                        <div class="category-card-content">
+                            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                                <span class="shop-badge shop-badge--neutral category-card-badge tabular-nums">
+                                    {{- 'categories_items_count'|trans('shop', {
+                                        'count': cat.productsCount + cat.servicesCount
+                                    }) -}}
+                                </span>
+                            </div>
+                            <h3 class="h4 fw-bold category-card-title mb-1">{{ cat.categoryName }}</h3>
+                            {% if cat.description %}
+                                <p class="category-card-desc small mb-3 text-truncate-2">
+                                    {{- cat.description -}}
+                                </p>
+                            {% endif %}
+                            <span class="category-card-cta d-inline-flex align-items-center gap-2 fw-semibold small">
+                                <span>{{ 'discover_collection'|trans('shop')|default('Discover collection') }}</span>
+                                <i class="bi bi-arrow-right category-card-arrow" aria-hidden="true"></i>
+                            </span>
+                        </div>
+                    </a>
+                </div>
+            {% endfor %}
+        </div>
+    </section>
+{% endif %}

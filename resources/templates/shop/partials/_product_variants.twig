@@ -1,0 +1,111 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/_product_variants.twig
+  @description PDP v2 per-axis variant selectors (color/image swatches + spec chips) with graceful
+               variant card fallback and hidden radio sync for form submission.
+#}
+{% if product.hasVariants and product.variants %}
+    {% set active_var_id = active_var ? active_var.id : (selected_variant_id|default(null)) %}
+    {% set axis_specs = variant_axis_specs|default([]) %}
+    <script type="application/json" id="pdp-variants-data">
+        {{- variant_matrix|default([])|json_encode(15)|raw -}}
+    </script>
+
+    {% if axis_specs is not empty %}
+        <div id="pdp-variant-axes" class="mb-3">
+            {% for ax in axis_specs %}
+                {% set sel_val = active_var and active_var.attributes[ax.name] is defined
+                    ? active_var.attributes[ax.name]
+                    : (ax.options[0].value|default('')) %}
+                <div class="pdp-axis-group" data-axis-group="{{ ax.name|e('html_attr') }}">
+                    <div class="pdp-axis-label">
+                        <span>{{ ax.name|e('html') }}:</span>
+                        <strong data-axis-selected-label="{{ ax.name|e('html_attr') }}">
+                            {{- sel_val|e('html') -}}
+                        </strong>
+                    </div>
+                    <div class="pdp-axis-options" role="radiogroup" aria-label="{{ ax.name|e('html_attr') }}">
+                        {% for opt in ax.options %}
+                            {% set is_sel = opt.value == sel_val %}
+                            {% if ax.is_color and (opt.swatch_image or opt.swatch_color) %}
+                                {% set sw_cls = 'shop-swatch'
+                                    ~ (opt.swatch_image ? ' shop-swatch--image' : '')
+                                    ~ (is_sel ? ' is-selected' : '') %}
+                                <button type="button"
+                                        class="{{ sw_cls }}"
+                                        role="radio"
+                                        aria-checked="{{ is_sel ? 'true' : 'false' }}"
+                                        aria-label="{{ (ax.name ~ ': ' ~ opt.value)|e('html_attr') }}"
+                                        title="{{ opt.value|e('html_attr') }}"
+                                        data-variant-axis="{{ ax.name|e('html_attr') }}"
+                                        data-variant-value="{{ opt.value|e('html_attr') }}">
+                                    {% if opt.swatch_image %}
+                                        <img src="{{ opt.swatch_image|e('html_attr') }}"
+                                             alt="{{ opt.value|e('html_attr') }}"
+                                             width="32" height="32" loading="lazy">
+                                    {% else %}
+                                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                                            <rect width="24" height="24" rx="12"
+                                                  fill="{{ opt.swatch_color|e('html_attr') }}"/>
+                                        </svg>
+                                    {% endif %}
+                                </button>
+                            {% else %}
+                                <button type="button"
+                                        class="shop-chip {{ is_sel ? 'is-active' : '' }}"
+                                        role="radio"
+                                        aria-checked="{{ is_sel ? 'true' : 'false' }}"
+                                        data-variant-axis="{{ ax.name|e('html_attr') }}"
+                                        data-variant-value="{{ opt.value|e('html_attr') }}">
+                                    {{- opt.value|e('html') -}}
+                                </button>
+                            {% endif %}
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    <div class="{{ axis_specs is not empty ? 'visually-hidden' : 'mb-3' }}">
+        {% if axis_specs is empty %}
+            <span class="pdp-axis-label fw-semibold">
+                {{ 'select_variant'|trans('shop')|default('Select variant:') }}
+            </span>
+        {% endif %}
+        <div class="pdp-axis-options" role="radiogroup"
+             aria-label="{{ 'select_variant'|trans('shop')|default('Select variant:') }}">
+            {% for variant in product.variants %}
+                {% set v_gross = variant.priceOverrideGross|default(product.salesPriceGross) %}
+                {% set v_net = variant.priceOverrideNet|default(
+                    v_gross / (1 + (product.taxRate|default(23) / 100))
+                ) %}
+                {% set v_avail = product.isAvailableForSale() and variant.isActive and variant.isInStock() %}
+                {% set v_sel = (active_var_id and variant.id == active_var_id)
+                    or (not active_var_id and loop.first) %}
+                <label class="pdp-variant-card {{ not v_avail ? 'is-unavailable' : '' }}">
+                    <input type="radio" name="variant_id" value="{{ variant.id }}"
+                           class="visually-hidden"
+                           {% if v_sel %}checked{% endif %}
+                           data-variant-available="{{ v_avail ? '1' : '0' }}"
+                           data-variant-sku="{{ variant.variantSku|default('')|e('html_attr') }}"
+                           data-variant-name="{{ variant.variantName|e('html_attr') }}"
+                           data-variant-price="{{ v_gross|user_number(2)|e('html_attr') }}"
+                           data-variant-net-price="{{ v_net|user_number(2)|e('html_attr') }}"
+                           data-variant-image="{{ variant.thumbnailUrl|default('')|e('html_attr') }}">
+                    {% if variant.thumbnailUrl %}
+                        <img src="{{ variant.thumbnailUrl|e('html_attr') }}" alt=""
+                             width="28" height="28" loading="lazy"
+                             class="pdp-variant-card__thumb">
+                    {% endif %}
+                    <span class="small fw-semibold">{{ variant.variantName|e('html') }}</span>
+                </label>
+            {% endfor %}
+        </div>
+    </div>
+    <p id="pdp-variant-unavailable-msg" class="small text-danger mb-3 d-none" aria-live="polite">
+        {{ 'pdp_variant_unavailable_hint'|trans('shop')|default(
+            'This combination is currently unavailable.'
+        ) }}
+    </p>
+{% endif %}

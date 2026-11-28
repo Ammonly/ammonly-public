@@ -1,0 +1,174 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/_cart_item_card.twig
+  @description Responsive Cart v2 line-item card with clickable PDP thumbnail, 44px .shop-qty stepper
+               (400ms debounced HTMX commit), save-for-later, and HTMX remove with undo.
+#}
+{% import 'shop/macros/ui.twig' as ui %}
+{% set item_href = '' %}
+{% if item.itemType == 'service' and item.serviceId|default(0) > 0 %}
+    {% set item_href = cm_base ~ '/service/' ~ item.serviceId %}
+{% elseif item.productId|default(0) > 0 %}
+    {% set item_href = cm_base ~ '/product/' ~ item.productId %}
+{% endif %}
+{% set dec_is_remove = item.quantity <= 1 %}
+{% set dec_label = dec_is_remove
+    ? ('cart_remove_qty_one_aria'|trans('shop')|default('Remove item from cart'))
+    : ('pdp_decrease_qty'|trans('shop')|default('Decrease quantity')) %}
+{% set inc_label = 'pdp_increase_qty'|trans('shop')|default('Increase quantity') %}
+{% set qty_aria = 'th_quantity'|trans('shop')|default('Qty') %}
+
+<article class="shop-cart-item-card" role="listitem">
+    <div class="shop-cart-item-card__media">
+        {% if item_href != '' %}
+            <a href="{{ item_href|e('html_attr') }}"
+               class="shop-cart-item-card__thumb-link"
+               aria-label="{{ ('cart_view_product_aria'|trans('shop', {
+                   'name': item.itemName
+               }))|e('html_attr') }}">
+        {% endif %}
+        {% if item.thumbnailUrl %}
+            <img src="{{ item.thumbnailUrl|e('html_attr') }}"
+                 alt="{{ item.itemName|e('html_attr') }}"
+                 width="84"
+                 height="84"
+                 loading="lazy"
+                 class="shop-cart-item-card__img">
+        {% else %}
+            <span class="shop-cart-item-card__placeholder" aria-hidden="true">
+                <i class="bi {{ item.itemType == 'service' ? 'bi-tools' : 'bi-box-seam' }}"></i>
+            </span>
+        {% endif %}
+        {% if item_href != '' %}</a>{% endif %}
+    </div>
+
+    <div class="shop-cart-item-card__info">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            {% if item.itemType == 'service' %}
+                {{ ui.badge('featured', 'tab_services'|trans('shop')|default('Service')) }}
+            {% endif %}
+            {% if item_href != '' %}
+                <a href="{{ item_href|e('html_attr') }}" class="shop-cart-item-card__title">
+                    {{- item.itemName|e('html') -}}
+                </a>
+            {% else %}
+                <span class="shop-cart-item-card__title">{{ item.itemName|e('html') }}</span>
+            {% endif %}
+        </div>
+
+        <div class="shop-cart-item-card__meta tabular-nums">
+            {% if item.sku %}
+                <span class="shop-cart-item-card__sku">{{ item.sku|e('html') }}</span>
+            {% endif %}
+            <span>
+                {{- 'cart_item_unit_price'|trans('shop', {
+                    'price': item.unitPriceGross|user_number(2) ~ ' ' ~ cart_curr
+                }) -}}
+            </span>
+        </div>
+
+        {% if item.attributesSnapshot %}
+            {% set hidden_attr_keys = [
+                'category_id', 'regular_price_gross', 'regular_price_net', 'is_discounted',
+                'is_for_sale', 'product_id', 'variant_id', 'service_id', 'tax_rate',
+                'sku', 'weight_kg', 'thumbnail_url', 'slug'
+            ] %}
+            <div class="d-flex flex-wrap gap-1 mt-1">
+                {% for k, v in item.attributesSnapshot %}
+                    {% if k not in hidden_attr_keys %}
+                        {% if v is iterable %}
+                            {% for ck, cv in v %}
+                                {% if ck not in hidden_attr_keys and cv is not null and cv is not same as('')
+                                      and cv is not same as(false) %}
+                                    <span class="shop-badge shop-badge--neutral">
+                                        {{- ck|e('html') }}: {{ cv|e('html') -}}
+                                    </span>
+                                {% endif %}
+                            {% endfor %}
+                        {% elseif v is not null and v is not same as('') and v is not same as(false) %}
+                            <span class="shop-badge shop-badge--neutral">
+                                {{- k|e('html') }}: {{ v|e('html') -}}
+                            </span>
+                        {% endif %}
+                    {% endif %}
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        <div class="shop-cart-item-card__controls">
+            <form action="{{ cm_base|e('html_attr') }}/cart/update"
+                  method="POST"
+                  hx-post="{{ cm_base|e('html_attr') }}/cart/update"
+                  hx-target="#shop-cart-main"
+                  hx-swap="outerHTML"
+                  hx-trigger="shop-qty-commit delay:400ms"
+                  data-cart-qty-form="1"
+                  class="m-0">
+                {{ csrf_field() }}
+                <input type="hidden" name="cart_page" value="1">
+                <input type="hidden" name="item_id" value="{{ item.id }}">
+                <div class="shop-qty">
+                    <button type="button"
+                            class="shop-qty__btn"
+                            data-cart-qty-step="-1"
+                            aria-label="{{ dec_label|e('html_attr') }}"
+                            title="{{ dec_label|e('html_attr') }}">
+                        {% if dec_is_remove %}
+                            <i class="bi bi-trash3 text-danger" aria-hidden="true"></i>
+                        {% else %}
+                            &minus;
+                        {% endif %}
+                    </button>
+                    <input type="number"
+                           name="quantity"
+                           value="{{ item.quantity }}"
+                           min="0"
+                           max="99"
+                           inputmode="numeric"
+                           class="shop-qty__input"
+                           data-cart-qty-input="1"
+                           aria-label="{{ qty_aria|e('html_attr') }}">
+                    <button type="button"
+                            class="shop-qty__btn"
+                            data-cart-qty-step="1"
+                            aria-label="{{ inc_label|e('html_attr') }}"
+                            title="{{ inc_label|e('html_attr') }}">+</button>
+                </div>
+            </form>
+
+            <div class="shop-cart-item-card__price-actions">
+                <div class="shop-cart-item-card__line-total tabular-nums">
+                    {{- item.totalGross|user_number(2) }} {{ cart_curr|e('html') -}}
+                </div>
+                <div class="d-inline-flex align-items-center gap-1">
+                    <form action="{{ cm_base|e('html_attr') }}/cart/save-for-later"
+                          method="POST"
+                          class="m-0">
+                        {{ csrf_field() }}
+                        <input type="hidden" name="item_id" value="{{ item.id }}">
+                        {{ ui.icon_button(
+                            'bookmark-plus',
+                            'save_for_later_btn'|trans('shop')|default('Save for later'),
+                            {'type': 'submit', 'size': 'sm'}
+                        ) }}
+                    </form>
+                    <form action="{{ cm_base|e('html_attr') }}/cart/remove"
+                          method="POST"
+                          hx-post="{{ cm_base|e('html_attr') }}/cart/remove"
+                          hx-target="#shop-cart-main"
+                          hx-swap="outerHTML"
+                          class="m-0">
+                        {{ csrf_field() }}
+                        <input type="hidden" name="cart_page" value="1">
+                        <input type="hidden" name="item_id" value="{{ item.id }}">
+                        {{ ui.icon_button(
+                            'trash3',
+                            'remove_from_cart'|trans('shop')|default('Remove item from cart'),
+                            {'type': 'submit', 'size': 'sm', 'class': 'text-danger'}
+                        ) }}
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</article>

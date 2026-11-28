@@ -1,0 +1,104 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/form/special_access.twig
+  @description Dedicated UiTypee form control for special_access (Special Access & Lifecycle).
+  @var FieldMetadata field            Field metadata.
+  @var array         record           Record data.
+  @var bool          is_readonly_mode Read-only mode flag.
+  @var string        view_mode        View mode ('create', 'edit', 'detail', etc.).
+#}
+{% types {
+    field: 'object',
+    record?: 'iterable',
+    is_readonly_mode?: 'bool',
+    view_mode?: 'string',
+    module?: 'object|null'
+} %}
+{% set code_available = constant('App\\Core\\Engine\\Domain\\Model\\SpecialAccess::AVAILABLE') ~ '' %}
+{% set code_archived = constant('App\\Core\\Engine\\Domain\\Model\\SpecialAccess::ARCHIVED') ~ '' %}
+{% set code_deleted = constant('App\\Core\\Engine\\Domain\\Model\\SpecialAccess::DELETED') ~ '' %}
+{% set code_hidden = constant('App\\Core\\Engine\\Domain\\Model\\SpecialAccess::HIDDEN') ~ '' %}
+{% set raw_val = record[field.fieldKey]|default(record['special_access']|default(code_available)) %}
+{% set current_val = (raw_val ~ '') %}
+{% if current_val == ('status_available'|trans
+    |default('Visible')) or current_val == 'visible' %}{% set current_val = code_available %}{% endif %}
+{% if current_val == ('status_archived'|trans
+    |default('Archived')) or current_val == 'archived' %}{% set current_val = code_archived %}{% endif %}
+{% if current_val == ('status_deleted'|trans
+    |default('Deleted')) or current_val == 'deleted' %}{% set current_val = code_deleted %}{% endif %}
+{% if current_val == ('status_hidden'|trans
+    |default('Hidden')) or current_val == 'hidden' %}{% set current_val = code_hidden %}{% endif %}
+
+{% set can_edit_field = can_field(module.name|default(''), field.fieldKey|default('special_access'), 'write') %}
+{% set allow_edit = can_edit_field and not (is_readonly_mode|default(false)) %}
+
+{% set access_options = [
+    {
+        'value': code_available,
+        'label': 'status_available'|trans('app')|default('Available'),
+        'badge': 'success',
+        'icon': 'bi-eye'
+    },
+    {
+        'value': code_archived,
+        'label': 'status_archived'|trans('app')|default('Archived'),
+        'badge': 'warning',
+        'icon': 'bi-archive'
+    },
+    {
+        'value': code_deleted,
+        'label': 'status_deleted'|trans('app')|default('Deleted'),
+        'badge': 'danger',
+        'icon': 'bi-trash'
+    },
+    {
+        'value': code_hidden,
+        'label': 'status_hidden'|trans('app')|default('Hidden'),
+        'badge': 'secondary',
+        'icon': 'bi-eye-slash'
+    }
+] %}
+
+{% if view_mode is defined and view_mode == 'detail' %}
+    {% set label_matched = '' %}
+    {% set badge_matched = 'secondary' %}
+    {% set icon_matched = 'bi-eye-slash' %}
+    {% for opt in access_options %}
+        {% if opt.value == current_val %}
+            {% set label_matched = opt.label %}
+            {% set badge_matched = opt.badge %}
+            {% set icon_matched = opt.icon %}
+        {% endif %}
+    {% endfor %}
+    <div class="form-control form-control-sm d-flex align-items-center py-0 px-2">
+        <span class="badge bg-{{ badge_matched }}-subtle text-{{ badge_matched
+            }}-emphasis border border-{{ badge_matched }}-subtle d-inline-flex align-items-center py-0 px-2"
+              id="detail-badge-{{ field.fieldKey|e('html_attr') }}">
+            <i class="bi {{ icon_matched }} me-1" aria-hidden="true"></i>{{
+                label_matched|default(current_val)|e('html') }}
+        </span>
+    </div>
+{% else %}
+    <select class="form-select form-select-sm engine-special-access-select"
+            id="field-{{ field.fieldKey|e('html_attr') }}"
+            name="{{ field.fieldKey|e('html_attr') }}"
+            {% if not allow_edit %}disabled{% endif %}
+            {% if field.isMandatory and allow_edit %}required{% endif %}
+            title="{% if not can_edit_field %}{{ 'special_access_insufficient_permissions'|trans('app')
+                |default('Insufficient permissions to modify special access') }}{% endif %}">
+        {% for opt in access_options %}
+            <option value="{{ opt.value|e('html_attr') }}"
+                    {% if current_val == opt.value %}selected{% endif %}>
+                {{ opt.label|e('html') }}
+            </option>
+        {% endfor %}
+    </select>
+    {% if not can_edit_field %}
+        <span class="input-group-text bg-body-tertiary text-secondary"
+              title="{{ 'special_access_insufficient_permissions'|trans('app')
+                  |default('Insufficient permissions to modify special access') }}">
+            <i class="bi bi-shield-lock" aria-hidden="true"></i>
+        </span>
+    {% endif %}
+{% endif %}

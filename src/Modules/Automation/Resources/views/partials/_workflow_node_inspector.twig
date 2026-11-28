@@ -1,0 +1,220 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file src/Modules/Automation/Resources/views/partials/_workflow_node_inspector.twig
+  @description Offcanvas node property inspector extracted from `workflow_canvas.twig` for SRP compliance.
+#}
+{% types {} %}
+<div class="offcanvas offcanvas-end workflow-inspector-offcanvas shadow-lg"
+     tabindex="-1"
+     id="workflow-node-inspector"
+     aria-labelledby="inspector-heading">
+    <div class="offcanvas-header border-bottom py-2 px-3 bg-body-tertiary">
+        <div>
+            <h5 class="offcanvas-title fs-4 fw-semibold m-0" id="inspector-heading">
+                Parameters node
+            </h5>
+            <small class="text-body-secondary" id="inspector-node-type">Node Configuration</small>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas"
+                title="Close" aria-label="Close"></button>
+    </div>
+    <div class="offcanvas-body p-3">
+        <div class="mb-3">
+            <label class="form-label fw-medium small mb-1" for="inspector-node-title">Name node</label>
+            <div class="fw-semibold text-body" id="inspector-node-title">-</div>
+        </div>
+
+        <div class="mb-3 js-inspector-section-generic">
+            <label class="form-label fw-medium small mb-1" for="inspector-field-key">Key Fields</label>
+            <input type="text"
+                   class="form-control form-control-sm"
+                   id="inspector-field-key"
+                   placeholder="np. status, priority, total_gross">
+            <div class="form-text small">Field moduleu docelowego poddawane ewaluacji or modification.</div>
+        </div>
+
+        <div class="mb-3 js-inspector-section-generic">
+            <label class="form-label fw-medium small mb-1" for="inspector-operator">Operator Logiczny</label>
+            <select class="form-select form-select-sm" id="inspector-operator">
+                <option value="equals">Equal si (=)</option>
+                <option value="not_equals">Different od (!=)</option>
+                <option value="contains">Contains phrase</option>
+                <option value="is_empty">Jest empty (NULL or '')</option>
+                <option value="is_not_empty">No jest empty</option>
+                <option value="greater_than">Greater than (&gt;)</option>
+                <option value="less_than">Lesssze than (&lt;)</option>
+                <option value="is_changed">Value underwent zmianie</option>
+                <option value="changed_to">Changed na value</option>
+                <option value="changed_from_to">Changed from -> to</option>
+                <option value="in_array">In list (CSV)</option>
+                <option value="matches_regex">Matches Regex</option>
+                <option value="sla_breached">SLA Breached</option>
+                <option value="is_business_hours">Within Business Hours</option>
+            </select>
+        </div>
+
+        <div class="mb-3 js-inspector-section-generic">
+            <label class="form-label fw-medium small mb-1" for="inspector-value">Value / Message</label>
+            <input type="text"
+                   class="form-control form-control-sm"
+                   id="inspector-value"
+                   placeholder="Value oczekiwana or content error">
+        </div>
+
+        {# Contextual Email Template Inspector Section #}
+        <div class="js-inspector-section-email d-none border-top pt-3 mt-2">
+            <div class="mb-2">
+                <label class="form-label fw-medium small mb-1" for="inspector-template-code">
+                    {{ __t('Email Template Code') }}
+                </label>
+                <select class="form-select form-select-sm" id="inspector-template-code">
+                    <option value="HD_TICKET_CREATED">HD_TICKET_CREATED (Helpdesk - Created)</option>
+                    <option value="HD_TICKET_AGENT_REPLY">HD_TICKET_AGENT_REPLY (Helpdesk - Agent Reply)</option>
+                    <option value="HD_TICKET_STATUS_CHANGED">HD_TICKET_STATUS_CHANGED (Helpdesk - Status)</option>
+                    <option value="HD_TICKET_PENDING_REMINDER">HD_TICKET_PENDING_REMINDER (Helpdesk - Pending)</option>
+                    <option value="HD_TICKET_AUTO_CLOSED">HD_TICKET_AUTO_CLOSED (Helpdesk - Auto-Closed)</option>
+                    <option value="HD_TICKET_RESOLVED_CSAT">HD_TICKET_RESOLVED_CSAT (Helpdesk - CSAT Survey)</option>
+                    <option value="HD_TICKET_MERGED">HD_TICKET_MERGED (Helpdesk - Merged)</option>
+                    <option value="CRM_TICKET_ASSIGNED">CRM_TICKET_ASSIGNED (CRM - Assigned)</option>
+                    <option value="CRM_TICKET_SLA_WARNING">CRM_TICKET_SLA_WARNING (CRM - SLA Warning)</option>
+                    <option value="CRM_TICKET_SLA_BREACHED">CRM_TICKET_SLA_BREACHED (CRM - SLA Breached)</option>
+                    <option value="CRM_TICKET_ESCALATED">CRM_TICKET_ESCALATED (CRM - Escalated)</option>
+                    <option value="CRM_TICKET_SPLIT_CHILD">CRM_TICKET_SPLIT_CHILD (CRM - Split Child)</option>
+                    <option value="CRM_TICKET_CREATED_INTERNAL">CRM_TICKET_CREATED_INTERNAL (CRM - Created)</option>
+                    <option value="CRM_TICKET_LOW_CSAT_ALERT">CRM_TICKET_LOW_CSAT_ALERT (CRM - Low CSAT Alert)</option>
+                </select>
+            </div>
+            <div class="row g-2 mb-2">
+                <div class="col-7">
+                    <label class="form-label fw-medium small mb-1" for="inspector-recipient">
+                        {{ __t('Recipient') }}
+                    </label>
+                    <select class="form-select form-select-sm" id="inspector-recipient">
+                        <option value="requester">{{ __t('Ticket Requester / Contact') }}</option>
+                        <option value="owner">{{ __t('Assigned Owner (Agent)') }}</option>
+                        <option value="co_owners">{{ __t('Co-Owners / Watchers') }}</option>
+                    </select>
+                </div>
+                <div class="col-5">
+                    <label class="form-label fw-medium small mb-1" for="inspector-language-code">
+                        {{ __t('Language') }}
+                    </label>
+                    <select class="form-select form-select-sm" id="inspector-language-code">
+                        <option value="">{{ __t('Auto') }}</option>
+                        <option value="pl">PL</option>
+                        <option value="en">EN</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        {# Contextual Pending / SLA / Delay Inspector Section #}
+        <div class="js-inspector-section-sla-pending d-none border-top pt-3 mt-2">
+            <div class="mb-2">
+                <label class="form-label fw-medium small mb-1" for="inspector-pending-status">
+                    {{ __t('Pending / SLA Mode') }}
+                </label>
+                <select class="form-select form-select-sm" id="inspector-pending-status">
+                    <option value="pending_reminder">pending_reminder (Alarm for Agent)</option>
+                    <option value="pending_auto_close_plus">pending_auto_close_plus (Auto-Resolve)</option>
+                    <option value="pending_auto_close_minus">pending_auto_close_minus (Auto-Close)</option>
+                    <option value="pause">SLA Clock: Pause</option>
+                    <option value="resume">SLA Clock: Resume</option>
+                </select>
+            </div>
+            <div class="row g-2 mb-2">
+                <div class="col-6">
+                    <label class="form-label fw-medium small mb-1" for="inspector-offset-hours">
+                        {{ __t('Duration / Offset') }}
+                    </label>
+                    <input type="number" id="inspector-offset-hours"
+                           class="form-control form-control-sm" min="1" max="720" value="24">
+                </div>
+                <div class="col-6">
+                    <label class="form-label fw-medium small mb-1" for="inspector-delay-unit">
+                        {{ __t('Unit') }}
+                    </label>
+                    <select class="form-select form-select-sm" id="inspector-delay-unit">
+                        <option value="hours">{{ __t('Hours') }}</option>
+                        <option value="minutes">{{ __t('Minutes') }}</option>
+                        <option value="days">{{ __t('Days') }}</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        {# Contextual Comment / Notification Body Section #}
+        <div class="js-inspector-section-body d-none border-top pt-3 mt-2">
+            <label class="form-label fw-medium small mb-1" for="inspector-comment-body">
+                {{ __t('Comment / Notification Content') }}
+            </label>
+            <textarea id="inspector-comment-body"
+                      class="form-control form-control-sm"
+                      rows="3"
+                      placeholder="{{ __t('Automated message or comment body...') }}"></textarea>
+        </div>
+
+        {# Contextual Cadence Follow-up Step Section #}
+        <div class="js-inspector-section-cadence d-none border-top pt-3 mt-2">
+            <div class="row g-2 mb-2">
+                <div class="col-6">
+                    <label class="form-label fw-medium small mb-1" for="inspector-cadence-channel">
+                        {{ __t('Channel') }}
+                    </label>
+                    <select class="form-select form-select-sm" id="inspector-cadence-channel">
+                        <option value="call">{{ __t('Call') }}</option>
+                        <option value="email">{{ __t('E-mail') }}</option>
+                        <option value="meeting">{{ __t('Meeting') }}</option>
+                        <option value="task">{{ __t('Task') }}</option>
+                    </select>
+                </div>
+                <div class="col-6">
+                    <label class="form-label fw-medium small mb-1" for="inspector-cadence-delay-days">
+                        {{ __t('Delay (Days)') }}
+                    </label>
+                    <input type="number" class="form-control form-control-sm"
+                           id="inspector-cadence-delay-days" min="1" max="365" value="2">
+                </div>
+            </div>
+            <div class="mb-2">
+                <label class="form-label fw-medium small mb-1" for="inspector-cadence-subject">
+                    {{ __t('Follow-up Subject') }}
+                </label>
+                <input type="text" class="form-control form-control-sm"
+                       id="inspector-cadence-subject" value="Cadence Follow-up">
+            </div>
+            <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" id="inspector-cadence-stop-on-reply" checked>
+                <label class="form-check-label small" for="inspector-cadence-stop-on-reply">
+                    {{ __t('Cancel queued steps on inbound reply or stage exit') }}
+                </label>
+            </div>
+        </div>
+
+        {# Contextual Round-Robin Assignment Section #}
+        <div class="js-inspector-section-round-robin d-none border-top pt-3 mt-2">
+            <div class="mb-2">
+                <label class="form-label fw-medium small mb-1" for="inspector-rr-strategy">
+                    {{ __t('Assignment Strategy') }}
+                </label>
+                <select class="form-select form-select-sm" id="inspector-rr-strategy">
+                    <option value="least_loaded">{{ __t('Least Open Workload') }}</option>
+                    <option value="round_robin">{{ __t('Sequential Round-Robin') }}</option>
+                </select>
+            </div>
+            <div class="mb-2">
+                <label class="form-label fw-medium small mb-1" for="inspector-rr-candidates">
+                    {{ __t('Candidate User IDs (CSV, optional)') }}
+                </label>
+                <input type="text" class="form-control form-control-sm font-monospace"
+                       id="inspector-rr-candidates" placeholder="e.g. 2,5,9">
+            </div>
+        </div>
+
+        <output class="alert alert-info py-2 px-3 small mt-4 d-block">
+            <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
+            nodes z 2 portami (zielony/czerwony) direct workflow odpowiednio dla condition True or False.
+        </output>
+    </div>
+</div>

@@ -1,0 +1,172 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/module_builder/step_relations.twig
+  @description Step 5: Inter-module Relations & Related Tabs.
+#}
+<section class="builder-step" id="step-5" data-step="5" aria-labelledby="step-5-heading">
+    <header class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="h4 mb-1 text-body" id="step-5-heading">
+                {{ 'Step 5: Relational links to other modules'|trans }}
+            </h2>
+            <p class="text-secondary small mb-0">
+                {{ 'Select modules to link with this module as relation tabs in the detail view.'|trans }}
+            </p>
+        </div>
+        <button type="button" class="btn btn-sm btn-primary" id="btn-add-relation">
+            <i class="bi bi-plus-lg me-1" aria-hidden="true"></i> {{ 'Add relation manually'|trans }}
+        </button>
+    </header>
+
+    {# Quick system relations (1 click) #}
+    <div class="card border-primary-subtle bg-primary-subtle bg-opacity-10 mb-4">
+        <div class="card-body p-3">
+            <span class="fw-semibold small text-primary d-block mb-2">
+                <i class="bi bi-lightning-charge me-1" aria-hidden="true"></i>
+                {{ 'Quick system relations (1 click):'|trans }}
+            </span>
+            <div class="row g-2" id="smart-relations-toggles">
+                <div class="col-md-3 col-sm-6">
+                    <div class="card h-100 p-2 border smart-rel-card" data-rel="companies">
+                        <div class="d-flex align-items-center justify-content-between">
+                            <div class="d-flex align-items-center gap-2">
+                                <i class="bi bi-building fs-4 text-primary"></i>
+                                <div>
+                                    <strong class="d-block small">{{ 'Contractors'|trans }}</strong>
+                                    <span class="smaller text-secondary">{{ 'Companies (B2B)'|trans }}</span>
+                                </div>
+                            </div>
+                            <div class="form-check form-switch m-0">
+                                <input class="form-check-input smart-rel-switch"
+                                       type="checkbox"
+                                       id="rel-switch-companies"
+                                       data-target="companies"
+                                       data-label="{{ 'Related contractors'|trans }}">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3 col-sm-6">
+                    <div class="card h-100 p-2 border smart-rel-card" data-rel="contacts">
+                        <div class="d-flex align-items-center justify-content-between">
+                            <div class="d-flex align-items-center gap-2">
+                                <i class="bi bi-people fs-4 text-success"></i>
+                                <div>
+                                    <strong class="d-block small">{{ 'Contacts'|trans }}</strong>
+                                    <span class="smaller text-secondary">{{ 'Individuals (B2C)'|trans }}</span>
+                                </div>
+                            </div>
+                            <div class="form-check form-switch m-0">
+                                <input class="form-check-input smart-rel-switch"
+                                       type="checkbox"
+                                       id="rel-switch-contacts"
+                                       data-target="contacts"
+                                       data-label="{{ 'Contact persons'|trans }}">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3 col-sm-6">
+                    <div class="card h-100 p-2 border smart-rel-card" data-rel="documents">
+                        <div class="d-flex align-items-center justify-content-between">
+                            <div class="d-flex align-items-center gap-2">
+                                <i class="bi bi-paperclip fs-4 text-warning"></i>
+                                <div>
+                                    <strong class="d-block small">{{ 'Documents'|trans }}</strong>
+                                    <span class="smaller text-secondary">{{ 'Attachments and files'|trans }}</span>
+                                </div>
+                            </div>
+                            <div class="form-check form-switch m-0">
+                                <input class="form-check-input smart-rel-switch"
+                                       type="checkbox"
+                                       id="rel-switch-documents"
+                                       data-target="documents"
+                                       data-label="{{ 'Attached documents'|trans }}">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3 col-sm-6">
+                    <div class="card h-100 p-2 border smart-rel-card" data-rel="projects">
+                        <div class="d-flex align-items-center justify-content-between">
+                            <div class="d-flex align-items-center gap-2">
+                                <i class="bi bi-kanban fs-4 text-info"></i>
+                                <div>
+                                    <strong class="d-block small">{{ 'Projects'|trans }}</strong>
+                                    <span class="smaller text-secondary">{{ 'Orders and stages'|trans }}</span>
+                                </div>
+                            </div>
+                            <div class="form-check form-switch m-0">
+                                <input class="form-check-input smart-rel-switch"
+                                       type="checkbox"
+                                       id="rel-switch-projects"
+                                       data-target="projects"
+                                       data-label="{{ 'Related projects'|trans }}">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {# Relations table #}
+    <div class="card border-secondary-subtle shadow-sm mb-4">
+        <div class="table-responsive">
+            <table class="table table-vcenter table-hover card-table mb-0" id="relations-table">
+                <thead>
+                    <tr class="text-secondary small text-uppercase border-bottom">
+                        <th scope="col" class="py-2">{{ 'Tab label'|trans }}</th>
+                        <th scope="col" class="py-2">{{ 'Target Module'|trans }}</th>
+                        <th scope="col" class="py-2">{{ 'Relation type'|trans }}</th>
+                        <th scope="col" class="py-2">{{ 'Foreign key'|trans }}</th>
+                        <th scope="col" class="py-2 text-end">{{ 'Actions'|trans }}</th>
+                    </tr>
+                </thead>
+                <tbody id="relations-list-body">
+                    {# Dynamically generated by JS #}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    {# Add relation form #}
+    <div class="card border-primary-subtle bg-body-tertiary p-3 d-none" id="relation-form-card">
+        <h3 class="h6 mb-3 text-primary">{{ 'New module relation'|trans }}</h3>
+        <div class="row g-2 align-items-end">
+            <div class="col-md-4">
+                <label for="new-rel-module" class="form-label required small">{{ 'Target Module'|trans }}</label>
+                <select id="new-rel-module" class="form-select form-select-sm">
+                    <option value="">{{ '-- Select module --'|trans }}</option>
+                    {% for mod in metadata.modules|default([]) %}
+                    <option value="{{ mod.name }}">{{ mod.label }} ({{ mod.name }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label for="new-rel-label" class="form-label required small">{{ 'Tab label'|trans }}</label>
+                <input type="text"
+                       id="new-rel-label"
+                       class="form-control form-control-sm"
+                       placeholder="{{ 'e.g. Related contacts'|trans }}"
+                       autocomplete="off">
+            </div>
+            <div class="col-md-2">
+                <label for="new-rel-type" class="form-label small">{{ 'Type'|trans }}</label>
+                <select id="new-rel-type" class="form-select form-select-sm">
+                    <option value="1:M" selected>1:M</option>
+                    <option value="M:M">M:M</option>
+                </select>
+            </div>
+            <div class="col-md-2 text-end">
+                <button type="button" class="btn btn-sm btn-outline-secondary me-1" id="btn-cancel-relation">
+                    {{ 'Cancel'|trans }}
+                </button>
+                <button type="button" class="btn btn-sm btn-success" id="btn-save-relation">
+                    {{ 'Add'|trans }}
+                </button>
+            </div>
+        </div>
+    </div>
+</section>

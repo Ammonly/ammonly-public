@@ -1,0 +1,37 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+/**
+ * Declarative installation configuration for Helpdesk (Tier 2).
+ *
+ * @return array<string, mixed>
+ */
+return [
+    'id'             => 2,
+    'name'           => 'helpdesk',
+    'label'          => 'Customer Helpdesk',
+    'prefix'         => 'h_',
+    'users_table'    => 'h_mod_users_records',
+    'users_module'   => 'users',
+    'session_table'  => 'h_mod_user_sessions',
+    'session_cookie' => 'ammonly_helpdesk_sess',
+    'default_user'   => [
+        'first_name' => 'Helpdesk',
+        'last_name'  => 'Specialist',
+        'title'      => 'Customer Service Agent',
+        'color'      => 'purple',
+    ],
+    'sql_dir'        => 'profiles/helpdesk/sql',
+    'seeds'          => [],
+    'post_install'   => [
+        \App\Core\Installer\PostInstall\TierApiMethodsPostInstallHook::class,
+        \App\Core\Installer\PostInstall\ProfilePermissionsPostInstallHook::class,
+        \App\Core\Installer\PostInstall\BuiltInApiAccountsPostInstallHook::class,
+        \App\Core\Installer\PostInstall\TierUiPluginsBaselineSeeder::class,
+    ],
+];

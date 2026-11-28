@@ -1,0 +1,26 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/blocks/quick_action_button.twig
+  @description Shared overrideable template for topbar `status` quick-action plugins
+               (Webmail, Mentions, Maps, Calendar).
+#}
+{% set is_labeled = variant == 'labeled' %}
+{% set cls = is_labeled
+    ? 'btn btn-sm btn-ghost-secondary rounded-pill position-relative d-inline-flex align-items-center gap-1'
+    : 'btn btn-icon btn-ghost-secondary rounded-circle position-relative ' ~ responsive_cls %}
+<a href="{{ href|e('html_attr') }}"
+   class="{{ cls }} ammonly-plugin-quick-action"
+   id="{{ button_id|e('html_attr') }}"
+   data-bs-toggle="tooltip"
+   data-bs-placement="bottom"
+   data-bs-title="{{ label|e('html_attr') }}"
+   title="{{ label|e('html_attr') }}"
+   aria-label="{{ label|e('html_attr') }}">
+    <i class="bi {{ icon_cls|e('html_attr') }} text-body" aria-hidden="true"></i>
+    {% if is_labeled %}<span class="small fw-medium">{{ label }}</span>{% endif %}
+    {% if badge_id %}
+    <span id="{{ badge_id|e('html_attr') }}"
+          class="badge bg-red text-white rounded-pill topbar-action-badge d-none"></span>
+    {% endif %}
+</a>

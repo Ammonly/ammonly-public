@@ -1,0 +1,321 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * engine-calendar.css
+ * Core EventCalendar integration, theme variables, and dark mode baseline for Ammonly Engine.
+ *
+ * @package Ammonly\Engine\Assets
+ */
+
+@import url('engine-calendar-controls.css');
+@import url('engine-calendar-layout.css');
+
+/* View Mode Selector Dropdown */
+.engine-select-view-mode {
+    min-width: 110px;
+    max-width: 140px;
+    height: 31px;
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    cursor: pointer;
+    background-color: var(--tblr-bg-surface, #ffffff);
+    border-color: var(--tblr-border-color-translucent, rgba(4, 32, 69, 0.14));
+    color: var(--tblr-body-color, #1e293b);
+}
+
+.engine-select-view-mode:focus {
+    border-color: var(--tblr-primary, #206bc4);
+    box-shadow: 0 0 0 0.15rem rgba(32, 107, 196, 0.15);
+}
+
+/* Card Container - Fluid Height and Full Width */
+.engine-view-calendar-card {
+    height: calc(100vh - 175px);
+    height: calc(100dvh - 175px);
+    min-height: 680px;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    margin-top: 0.875rem;
+    margin-bottom: 1rem;
+    background-color: var(--tblr-bg-surface, #ffffff);
+    border: 1px solid var(--tblr-border-color-translucent, rgba(4, 32, 69, 0.14));
+    border-radius: var(--tblr-border-radius, 8px);
+}
+
+.engine-view-calendar-card > .card-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 0.875rem 1rem 1rem 1rem;
+    overflow: hidden;
+}
+
+.engine-calendar-workspace {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: 100%;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    font-family: inherit;
+}
+
+.engine-calendar-workspace .ec {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: 100%;
+    width: 100%;
+}
+
+/* EventCalendar Theme Variables - Light Baseline */
+.ec {
+    --ec-border-color: var(--tblr-border-color-translucent, rgba(4, 32, 69, 0.1));
+    --ec-now-indicator-color: var(--tblr-danger, #d63939);
+    --ec-today-bg-color: rgba(32, 107, 196, 0.05);
+    --ec-bg-color: var(--tblr-bg-surface, #ffffff);
+    --ec-text-color: var(--tblr-body-color, #1e293b);
+    --ec-button-bg-color: var(--tblr-bg-surface, #ffffff);
+    --ec-button-border-color: var(--tblr-border-color, #dce1e7);
+    --ec-button-text-color: var(--tblr-body-color, #1e293b);
+    --ec-button-active-bg-color: var(--tblr-primary, #206bc4);
+    --ec-button-active-border-color: var(--tblr-primary, #206bc4);
+    --ec-button-active-text-color: #ffffff;
+    --ec-popup-bg-color: var(--tblr-bg-surface, #ffffff);
+    --ec-day-bg-color: transparent;
+    color: var(--tblr-body-color, #1e293b);
+    background-color: var(--tblr-bg-surface, #ffffff);
+}
+
+.ec-header {
+    margin-bottom: 0.75rem;
+}
+
+.ec-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0;
+    margin-bottom: 0.75rem;
+    padding-top: 2px;
+}
+
+.ec-toolbar .ec-title {
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: var(--tblr-body-color, #1e293b);
+}
+
+.ec-button {
+    background-color: var(--tblr-bg-surface, #ffffff);
+    border: 1px solid var(--tblr-border-color, #dce1e7);
+    color: var(--tblr-body-color, #1e293b);
+    border-radius: var(--tblr-border-radius, 4px);
+    padding: 0.35rem 0.75rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s ease-in-out;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1.25;
+}
+
+.ec-button:not(:disabled) {
+    color: var(--tblr-body-color, #1e293b);
+}
+
+.ec-button:hover:not(.ec-active) {
+    background-color: var(--tblr-bg-surface-secondary, #f8fafc);
+    border-color: var(--tblr-border-color-dark, #cbd5e1);
+    color: var(--tblr-primary, #206bc4);
+}
+
+.ec-button.ec-active,
+.ec-button:not(:disabled).ec-active {
+    background-color: var(--tblr-primary, #206bc4);
+    color: #ffffff;
+    border-color: var(--tblr-primary, #206bc4);
+    font-weight: 600;
+}
+
+/* EventCalendar Toolbar View Switcher Buttons with Icons & Labels */
+.ec-button.ec-dayGridMonth::before {
+    content: "\f214";
+    font-family: "bootstrap-icons", sans-serif;
+    display: inline-block;
+    margin-right: 0.35rem;
+    font-size: 0.8125rem;
+    vertical-align: -1px;
+}
+
+.ec-button.ec-timeGridWeek::before {
+    content: "\f1f3";
+    font-family: "bootstrap-icons", sans-serif;
+    display: inline-block;
+    margin-right: 0.35rem;
+    font-size: 0.8125rem;
+    vertical-align: -1px;
+}
+
+.ec-button.ec-timeGridDay::before {
+    content: "\f1e6";
+    font-family: "bootstrap-icons", sans-serif;
+    display: inline-block;
+    margin-right: 0.35rem;
+    font-size: 0.8125rem;
+    vertical-align: -1px;
+}
+
+.ec-button.ec-listWeek::before {
+    content: "\f227";
+    font-family: "bootstrap-icons", sans-serif;
+    display: inline-block;
+    margin-right: 0.35rem;
+    font-size: 0.8125rem;
+    vertical-align: -1px;
+}
+
+.btn-calendar-open-settings {
+    margin-left: 0.5rem;
+    padding: 0.35rem 0.55rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--tblr-border-radius, 4px);
+}
+
+.btn-calendar-open-settings i {
+    font-size: 0.95rem;
+    line-height: 1;
+}
+
+.ec-event {
+    border-radius: 4px;
+    padding: 2px 5px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    transition: transform 0.1s ease, box-shadow 0.1s ease;
+    cursor: pointer;
+    color: #ffffff;
+}
+
+.ec-event:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.15);
+}
+
+.ec-event-title,
+.ec-custom-event .fw-semibold {
+    font-weight: 600;
+    font-size: 0.8125rem;
+    color: #ffffff;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.ec-custom-event {
+    width: 100%;
+    color: #ffffff;
+}
+
+.ec-custom-event .ec-event-location {
+    font-size: 0.75rem;
+    line-height: 1.25;
+    color: rgba(255, 255, 255, 0.9);
+    opacity: 0.92;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+/* EventCalendar Dark Mode Overrides */
+[data-bs-theme="dark"] .engine-view-calendar-card,
+.theme-dark .engine-view-calendar-card {
+    background-color: var(--tblr-bg-surface, #182433);
+    border-color: var(--tblr-border-color-translucent, rgba(255, 255, 255, 0.12));
+}
+
+[data-bs-theme="dark"] .engine-select-view-mode,
+.theme-dark .engine-select-view-mode {
+    background-color: var(--tblr-bg-surface, #182433);
+    border-color: var(--tblr-border-color-translucent, rgba(255, 255, 255, 0.15));
+    color: var(--tblr-body-color, #f1f5f9);
+}
+
+[data-bs-theme="dark"] .ec,
+.theme-dark .ec {
+    color-scheme: dark;
+    --ec-color-400: oklch(43.9% 0 0);
+    --ec-color-300: oklch(37.1% 0 0);
+    --ec-color-200: oklch(26.9% 0 0);
+    --ec-color-100: oklch(20.5% 0 0);
+    --ec-color-50: oklch(14.5% 0 0);
+    --ec-bg-color: var(--tblr-bg-surface, #182433);
+    --ec-text-color: var(--tblr-body-color, #f1f5f9);
+    --ec-border-color: var(--tblr-border-color-translucent, rgba(255, 255, 255, 0.1));
+    --ec-button-bg-color: var(--tblr-bg-surface-secondary, #1e293b);
+    --ec-button-border-color: var(--tblr-border-color-translucent, rgba(255, 255, 255, 0.15));
+    --ec-button-text-color: var(--tblr-body-color, #f1f5f9);
+    --ec-button-active-bg-color: var(--tblr-primary, #206bc4);
+    --ec-button-active-border-color: var(--tblr-primary, #206bc4);
+    --ec-button-active-text-color: #ffffff;
+    --ec-today-bg-color: rgba(32, 107, 196, 0.15);
+    --ec-highlight-color: rgba(32, 107, 196, 0.25);
+    --ec-popup-bg-color: var(--tblr-bg-surface, #182433);
+    --ec-day-bg-color: var(--tblr-bg-surface, #182433);
+    color: var(--tblr-body-color, #f1f5f9);
+    background-color: var(--tblr-bg-surface, #182433);
+}
+
+[data-bs-theme="dark"] .ec-button,
+.theme-dark .ec-button {
+    background-color: var(--tblr-bg-surface-secondary, #1e293b);
+    border: 1px solid var(--tblr-border-color-translucent, rgba(255, 255, 255, 0.15));
+    color: #f1f5f9;
+}
+
+[data-bs-theme="dark"] .ec-button:not(:disabled),
+.theme-dark .ec-button:not(:disabled) {
+    color: #f1f5f9;
+}
+
+[data-bs-theme="dark"] .ec-button:hover:not(.ec-active),
+.theme-dark .ec-button:hover:not(.ec-active) {
+    background-color: #334155;
+    color: #ffffff;
+}
+
+[data-bs-theme="dark"] .ec-button.ec-active,
+.theme-dark .ec-button.ec-active,
+[data-bs-theme="dark"] .ec-button:not(:disabled).ec-active,
+.theme-dark .ec-button:not(:disabled).ec-active {
+    background-color: var(--tblr-primary, #206bc4);
+    border-color: var(--tblr-primary, #206bc4);
+    color: #ffffff;
+}
+
+[data-bs-theme="dark"] .btn-calendar-open-settings,
+.theme-dark .btn-calendar-open-settings {
+    background-color: var(--tblr-bg-surface-secondary, #1e293b);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #f1f5f9;
+}
+
+[data-bs-theme="dark"] .btn-calendar-open-settings:hover,
+.theme-dark .btn-calendar-open-settings:hover {
+    background-color: #334155;
+    color: #ffffff;
+}
+
+[data-bs-theme="dark"] .ec-toolbar .ec-title,
+.theme-dark .ec-toolbar .ec-title {
+    color: var(--tblr-body-color, #f1f5f9);
+}
+
+[data-bs-theme="dark"] .ec-other-month,
+.theme-dark .ec-other-month {
+    opacity: 0.3;
+}

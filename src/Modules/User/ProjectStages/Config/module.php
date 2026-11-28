@@ -1,0 +1,39 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+return [
+    'name' => 'project_stages',
+    'label' => 'Stages',
+    'type' => 'crud',
+    'version' => '1.0.0',
+    'table_name' => 'c_mod_project_stages_records',
+    'table_alias' => 'stg',
+    'route_url' => '/project-stages',
+    'api_endpoint' => '/htmx/engine/project_stages/list',
+    'icon_class' => 'bi bi-diagram-2',
+    'description' => 'Project milestone and stage breakdown catalog',
+    'tier' => 'crm',
+    'allowed_profiles' => ['crm'],
+    'menu' => [
+        'parent' => 'projects',
+        'parent_label' => 'Projects',
+        'parent_icon' => 'bi bi-kanban',
+        'label' => 'Stages',
+        'icon' => 'bi bi-diagram-2',
+        'sort_order' => 15,
+    ],
+    'dependencies' => [],
+    'permissions' => [
+        'access' => 'Access project_stages module',
+        'create' => 'Create project_stages record',
+        'edit' => 'Edit project_stages record',
+        'delete' => 'Delete project_stages record',
+    ],
+    'settings' => [],
+    'cron' => [],
+];

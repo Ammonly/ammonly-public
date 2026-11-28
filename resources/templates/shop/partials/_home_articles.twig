@@ -1,0 +1,52 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/_home_articles.twig
+  @description Editorial cover-image article cards rendered on storefront home using Design System v2 & shop_base.
+#}
+{% import 'shop/macros/ui.twig' as ui %}
+{% set base = shop_base|default('/shop') %}
+{% if featured_articles is defined and featured_articles is not empty %}
+    <section class="shop-home-section mb-5">
+        {{ ui.section_head({
+            'eyebrow': 'home_articles_eyebrow'|trans('shop')|default('Knowledge & Briefings'),
+            'title': 'home_articles_title'|trans('shop')|default('Expert Guides & Case Studies')
+        }) }}
+        <div class="row g-4">
+            {% for art in featured_articles|slice(0, 3) %}
+                {% set art_url = base ~ '/page/' ~ (art.slug|e('url')) %}
+                <div class="col-12 col-md-4">
+                    <article class="shop-card h-100 shop-article-card d-flex flex-column overflow-hidden">
+                        {% if art.imageUrl|default('') != '' %}
+                            <a href="{{ art_url }}" class="shop-article-cover-wrap d-block">
+                                <img src="{{ art.imageUrl|e('html_attr') }}"
+                                     alt="{{ (art.imageAlt|default(art.title))|e('html_attr') }}"
+                                     width="480" height="270" class="shop-article-cover"
+                                     loading="lazy" decoding="async">
+                            </a>
+                        {% endif %}
+                        <div class="p-4 d-flex flex-column flex-grow-1">
+                            {% if art.publishUp|default('') or art.createdAt|default('') %}
+                                <div class="small shop-text-muted tabular-nums mb-2">
+                                    <i class="bi bi-calendar3 me-1" aria-hidden="true"></i>
+                                    {{- (art.publishUp|default(art.createdAt))|date('d.m.Y') -}}
+                                </div>
+                            {% endif %}
+                            <h3 class="h5 fw-bold shop-text-heading mb-2">
+                                <a href="{{ art_url }}" class="shop-text-heading text-decoration-none">
+                                    {{- art.title -}}
+                                </a>
+                            </h3>
+                            <p class="small shop-text-muted text-truncate-2 mb-3">
+                                {{- art.excerpt|default(art.content)|striptags -}}
+                            </p>
+                            <a href="{{ art_url }}" class="mt-auto shop-section-head__action">
+                                <span>{{ 'read_article_btn'|trans('shop')|default('Read guide') }}</span>
+                                <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                            </a>
+                        </div>
+                    </article>
+                </div>
+            {% endfor %}
+        </div>
+    </section>
+{% endif %}

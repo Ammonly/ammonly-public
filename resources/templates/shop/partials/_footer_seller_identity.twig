@@ -1,0 +1,63 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/shop/partials/_footer_seller_identity.twig
+  @description Renders merchant identity, address, registration numbers (NIP, KRS, REGON, BDO),
+               and contact links in Storefront footers from `sf_cfg` (Shop Structure backed).
+  @var array sf_cfg StorefrontConfigService Twig export map.
+#}
+{% if sf_cfg.has_seller_identity|default(false) %}
+    <address class="small shop-text-muted mb-3 fst-normal d-flex flex-column gap-1">
+        {% if sf_cfg.company_name|default('') != '' %}
+            <strong class="shop-text-heading">{{ sf_cfg.company_name|e('html') }}</strong>
+        {% endif %}
+        {% if sf_cfg.has_seller_address|default(false) %}
+            <span>
+                <i class="bi bi-geo-alt text-info me-1" aria-hidden="true"></i>
+                {{- sf_cfg.company_street|default('')|e('html') -}}
+                {%- if sf_cfg.company_postal_code|default('') != ''
+                    or sf_cfg.company_city|default('') != '' -%},
+                    {{ sf_cfg.company_postal_code|default('')|e('html') }}
+                    {{ sf_cfg.company_city|default('')|e('html') }}
+                {%- endif -%}
+            </span>
+        {% endif %}
+        {% if sf_cfg.company_nip|default('') != '' %}
+            <span class="extra-small">
+                {{ 'seller_tax_id_label'|trans('shop')|default('Tax ID:') }}
+                <span class="tabular-nums">{{ sf_cfg.company_nip|e('html') }}</span>
+            </span>
+        {% endif %}
+        {% if sf_cfg.company_krs|default('') != '' %}
+            <span class="extra-small">
+                {{ 'seller_krs_label'|trans('shop')|default('KRS:') }}
+                <span class="tabular-nums">{{ sf_cfg.company_krs|e('html') }}</span>
+            </span>
+        {% endif %}
+        {% if sf_cfg.company_regon|default('') != '' %}
+            <span class="extra-small">
+                {{ 'seller_regon_label'|trans('shop')|default('REGON:') }}
+                <span class="tabular-nums">{{ sf_cfg.company_regon|e('html') }}</span>
+            </span>
+        {% endif %}
+        {% if sf_cfg.company_bdo|default('') != '' %}
+            <span class="extra-small">
+                {{ 'seller_bdo_label'|trans('shop')|default('BDO:') }}
+                <span class="tabular-nums">{{ sf_cfg.company_bdo|e('html') }}</span>
+            </span>
+        {% endif %}
+        {% if sf_cfg.contact_phone|default('') != '' %}
+            <a href="tel:{{ sf_cfg.contact_phone|replace({' ': ''})|e('html_attr') }}"
+               class="shop-footer-link">
+                <i class="bi bi-telephone text-info me-1" aria-hidden="true"></i>
+                <span class="tabular-nums">{{ sf_cfg.contact_phone|e('html') }}</span>
+            </a>
+        {% endif %}
+        {% if sf_cfg.contact_email|default('') != '' %}
+            <a href="mailto:{{ sf_cfg.contact_email|e('html_attr') }}" class="shop-footer-link">
+                <i class="bi bi-envelope text-info me-1" aria-hidden="true"></i>
+                <span>{{ sf_cfg.contact_email|e('html') }}</span>
+            </a>
+        {% endif %}
+    </address>
+{% endif %}

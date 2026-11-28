@@ -1,0 +1,186 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/contact_form.twig
+  @description Accessible WCAG 2.2 AA storefront contact & B2B inquiry form with HTMX inline submission.
+  @var bool|null contact_submitted True when inquiry was stored successfully.
+  @var string|null ticket_ref Generated ticket reference number (e.g. INQ-00012).
+  @var string|null error_msg Validation error message on HTTP 422.
+  @var array form_data Submitted field values for sticky error recovery.
+#}
+{% set sf_cfg = storefront_config|default({}) %}
+{% set privacy_href = sf_cfg.privacy_url|default('/shop/polityka-prywatnosci')
+    |safe_storefront_url('/shop/polityka-prywatnosci') %}
+{% set fd = form_data|default({}) %}
+<section class="shop-contact-plugin shop-surface-card p-4 rounded-4 my-4"
+         aria-labelledby="shop-contact-form-heading">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 pb-3 border-bottom">
+        <div>
+            <h3 id="shop-contact-form-heading" class="h5 fw-bold shop-text-heading m-0 d-flex align-items-center gap-2">
+                <i class="bi bi-chat-dots-fill text-info" aria-hidden="true"></i>
+                <span>{{ 'contact_form_title'|trans('shop')|default('Send Us a Message') }}</span>
+            </h3>
+            <p class="extra-small shop-text-muted m-0 mt-1">
+                {{ 'contact_form_subtitle'|trans('shop')|default(
+                    'Ask about B2B pricing, product availability, order status, or technical support.'
+                ) }}
+            </p>
+        </div>
+        {% if sf_cfg.support_hours is defined and sf_cfg.support_hours %}
+            <span class="shop-telemetry-pill extra-small">
+                <i class="bi bi-clock text-info me-1" aria-hidden="true"></i>
+                <span>{{ sf_cfg.support_hours|e('html') }}</span>
+            </span>
+        {% endif %}
+    </div>
+
+    {% if contact_submitted|default(false) %}
+        <div class="alert alert-success rounded-3 d-flex align-items-start gap-3 m-0" role="status" aria-live="polite">
+            <i class="bi bi-check-circle-fill fs-4 text-success flex-shrink-0" aria-hidden="true"></i>
+            <div>
+                <div class="fw-bold mb-1">
+                    {{ 'contact_success_title'|trans('shop')|default('Thank you! Your inquiry has been received.') }}
+                </div>
+                <p class="small mb-0">
+                    {{ 'contact_success_ref_label'|trans('shop')|default('Reference number:') }}
+                    <strong class="font-monospace">{{ ticket_ref|default('INQ-00001')|e('html') }}</strong>.
+                    {{ 'contact_success_body'|trans('shop')|default(
+                        'Our customer service team will reply to the provided email address.'
+                    ) }}
+                </p>
+            </div>
+        </div>
+    {% else %}
+        {% if error_msg|default(null) %}
+            <div class="alert alert-danger rounded-3 d-flex align-items-center gap-2 mb-3"
+                 role="alert" aria-live="assertive">
+                <i class="bi bi-exclamation-triangle-fill text-danger flex-shrink-0" aria-hidden="true"></i>
+                <div class="small fw-semibold">{{ error_msg|e('html') }}</div>
+            </div>
+        {% endif %}
+
+        <form action="/shop/contact/submit"
+              method="POST"
+              hx-post="/shop/contact/submit"
+              hx-target="closest .shop-contact-plugin"
+              hx-swap="outerHTML"
+              data-shop-htmx-form>
+            {{ csrf_field() }}
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold shop-text-heading" for="shop-contact-name">
+                        {{ 'contact_name_label'|trans('shop')|default('Full name / Company:') }}
+                        <span class="text-danger" aria-hidden="true">*</span>
+                    </label>
+                    <input type="text"
+                           id="shop-contact-name"
+                           name="name"
+                           class="form-control shop-input"
+                           required
+                           minlength="2"
+                           maxlength="128"
+                           autocomplete="name"
+                           value="{{ fd.name|default('')|e('html_attr') }}">
+                </div>
+
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold shop-text-heading" for="shop-contact-email">
+                        {{ 'email_label'|trans('shop')|default('Email address:') }}
+                        <span class="text-danger" aria-hidden="true">*</span>
+                    </label>
+                    <input type="email"
+                           id="shop-contact-email"
+                           name="email"
+                           class="form-control shop-input"
+                           required
+                           autocomplete="email"
+                           value="{{ fd.email|default('')|e('html_attr') }}">
+                </div>
+
+                <div class="col-md-7">
+                    <label class="form-label small fw-bold shop-text-heading" for="shop-contact-subject">
+                        {{ 'contact_subject_label'|trans('shop')|default('Topic:') }}
+                        <span class="text-danger" aria-hidden="true">*</span>
+                    </label>
+                    {% set sel_subj = fd.subject|default('') %}
+                    {% set subj_b2b = 'contact_topic_b2b'|trans('shop')|default('B2B Quote & Wholesale') %}
+                    {% set subj_ord = 'contact_topic_order'|trans('shop')|default('Order Status & Shipping') %}
+                    {% set subj_tech = 'contact_topic_tech'|trans('shop')|default('Technical Specification') %}
+                    {% set subj_rma = 'contact_topic_returns'|trans('shop')|default('Returns & Complaints (RMA)') %}
+                    {% set subj_gen = 'contact_topic_general'|trans('shop')|default('General Store Inquiry') %}
+                    <select id="shop-contact-subject" name="subject" class="form-select shop-input" required>
+                        <option value="{{ subj_b2b|e('html_attr') }}"
+                                {% if sel_subj == subj_b2b %}selected{% endif %}>{{ subj_b2b }}</option>
+                        <option value="{{ subj_ord|e('html_attr') }}"
+                                {% if sel_subj == subj_ord %}selected{% endif %}>{{ subj_ord }}</option>
+                        <option value="{{ subj_tech|e('html_attr') }}"
+                                {% if sel_subj == subj_tech %}selected{% endif %}>{{ subj_tech }}</option>
+                        <option value="{{ subj_rma|e('html_attr') }}"
+                                {% if sel_subj == subj_rma %}selected{% endif %}>{{ subj_rma }}</option>
+                        <option value="{{ subj_gen|e('html_attr') }}"
+                                {% if sel_subj == subj_gen %}selected{% endif %}>{{ subj_gen }}</option>
+                    </select>
+                </div>
+
+                <div class="col-md-5">
+                    <label class="form-label small fw-bold shop-text-heading" for="shop-contact-order">
+                        {{ 'contact_order_number_label'|trans('shop')|default('Order number (optional):') }}
+                    </label>
+                    <input type="text"
+                           id="shop-contact-order"
+                           name="order_number"
+                           class="form-control shop-input font-monospace"
+                           maxlength="64"
+                           placeholder="ORD-..."
+                           value="{{ fd.order_number|default('')|e('html_attr') }}">
+                </div>
+
+                <div class="col-12">
+                    <label class="form-label small fw-bold shop-text-heading" for="shop-contact-message">
+                        {{ 'contact_message_label'|trans('shop')|default('Your message:') }}
+                        <span class="text-danger" aria-hidden="true">*</span>
+                    </label>
+                    <textarea id="shop-contact-message"
+                              name="message"
+                              class="form-control shop-input"
+                              rows="4"
+                              required
+                              minlength="10"
+                              maxlength="3000"
+                              placeholder="{{ 'contact_message_placeholder'|trans('shop')|default(
+                                  'Describe your question, required quantities, or order details...'
+                              )|e('html_attr') }}">{{ fd.message|default('')|e('html') }}</textarea>
+                </div>
+
+                <div class="col-12">
+                    <div class="form-check">
+                        <input class="form-check-input cursor-pointer"
+                               type="checkbox"
+                               id="shop-contact-privacy"
+                               name="privacy_accepted"
+                               value="1"
+                               required
+                               {% if fd.privacy_accepted|default(false) %}checked{% endif %}>
+                        <label class="form-check-label extra-small shop-text-muted" for="shop-contact-privacy">
+                            {% set consent_fallback = 'I consent to the processing of my contact details in order '
+                                ~ 'to handle this inquiry in accordance with the' %}
+                            {{ 'contact_privacy_consent'|trans('shop')|default(consent_fallback) }}
+                            <a href="{{ privacy_href|e('html_attr') }}" class="text-info text-decoration-underline">
+                                {{- 'footer_privacy'|trans('shop')|default('Privacy Policy') -}}
+                            </a>.
+                            <span class="text-danger" aria-hidden="true">*</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="col-12 d-flex justify-content-end">
+                    <button type="submit"
+                            class="btn btn-primary-glow rounded-pill px-4 py-2 fw-bold
+                                   d-inline-flex align-items-center gap-2">
+                        <i class="bi bi-send-fill" aria-hidden="true"></i>
+                        <span>{{ 'contact_submit_btn'|trans('shop')|default('Send Message') }}</span>
+                    </button>
+                </div>
+            </div>
+        </form>
+    {% endif %}
+</section>

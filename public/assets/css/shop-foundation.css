@@ -1,0 +1,321 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/*
+ * Ammonly Tier 4 Storefront — Design System v2 "Clean Commerce" foundation tokens.
+ *
+ * Canonical API consumed by every shop-*.css file and by `shop/macros/ui.twig`:
+ *   --shop-fs-*, --shop-lh-*, --shop-space-1..10, --shop-radius-*, --shop-shadow-1..3, --shop-z-*,
+ *   --shop-dur-*, --shop-ease-out, --shop-font-body/heading, --shop-color-*, --shop-bg-*, --shop-text-*,
+ *   --shop-border(-strong), --shop-container-max, --shop-aspect-product.
+ *
+ * Cascade contract (keep it when adding presets):
+ *   1. Mode-independent raw tokens live on `:root` only; presets override them on `:root[data-shop-preset]`.
+ *   2. Mode palettes (light default, dark) live on `:root` + `body.shop-body-{light,dark}`; presets override
+ *      them on `body.shop-body-{light,dark}[data-shop-preset]`; WCAG AAA values live in shop-presets-wcag.css.
+ *   3. Derived tokens and legacy aliases are re-declared on `:root, body` so they always follow the
+ *      element-local raw values. Never set an alias name in a preset; set the raw token instead.
+ *   4. Brand color: Theme Studio `--shop-custom-primary*` (StorefrontColorTokenResolver) > preset `--shop-brand*`.
+ */
+
+/* 1. Mode-independent scales */
+:root {
+    --shop-fs-xs: clamp(0.75rem, 0.73rem + 0.1vw, 0.8125rem);
+    --shop-fs-sm: clamp(0.8125rem, 0.79rem + 0.12vw, 0.875rem);
+    --shop-fs-base: clamp(0.9375rem, 0.91rem + 0.14vw, 1rem);
+    --shop-fs-md: clamp(1.0625rem, 1.02rem + 0.2vw, 1.125rem);
+    --shop-fs-lg: clamp(1.1875rem, 1.12rem + 0.35vw, 1.375rem);
+    --shop-fs-xl: clamp(1.25rem, 1.12rem + 0.65vw, 1.75rem);
+    --shop-fs-2xl: clamp(1.45rem, 1.18rem + 1.25vw, 2.25rem);
+    --shop-fs-3xl: clamp(1.7rem, 1.32rem + 1.85vw, 3rem);
+    --shop-lh-tight: 1.2;
+    --shop-lh-base: 1.55;
+
+    --shop-space-1: 0.25rem;
+    --shop-space-2: 0.5rem;
+    --shop-space-3: 0.75rem;
+    --shop-space-4: 1rem;
+    --shop-space-5: 1.25rem;
+    --shop-space-6: 1.5rem;
+    --shop-space-7: 2rem;
+    --shop-space-8: 2.5rem;
+    --shop-space-9: 3rem;
+    --shop-space-10: 4rem;
+
+    --shop-radius-sm: 6px;
+    --shop-radius-md: 10px;
+    --shop-radius-lg: 14px;
+    --shop-radius-xl: 20px;
+    --shop-radius-pill: 9999px;
+    --shop-btn-radius: 10px;
+    --shop-btn-tracking: 0;
+
+    --shop-z-dropdown: 1000;
+    --shop-z-sticky: 1020;
+    --shop-z-drawer: 1045;
+    --shop-z-modal: 1055;
+    --shop-z-toast: 1090;
+
+    --shop-dur-fast: 120ms;
+    --shop-dur-base: 180ms;
+    --shop-dur-slow: 240ms;
+    --shop-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+    --shop-font-body: 'Roboto', system-ui, -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    --shop-font-heading: 'Roboto', system-ui, -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    --shop-font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+    --shop-heading-weight: 700;
+    --shop-heading-tracking: -0.015em;
+
+    --shop-container-max: 1320px;
+    --shop-aspect-product: 1 / 1;
+    --shop-tap-min: 2.75rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :root {
+        --shop-dur-fast: 0.01ms;
+        --shop-dur-base: 0.01ms;
+        --shop-dur-slow: 0.01ms;
+    }
+}
+
+/* 2. Light palette (default) */
+:root,
+:root[data-bs-theme="light"],
+body.shop-body-light {
+    --shop-brand: #026aa7;
+    --shop-brand-hover: #01578a;
+    --shop-brand-fg: #ffffff;
+    --shop-color-primary: var(--shop-custom-primary, var(--shop-brand));
+    --shop-color-primary-hover: var(--shop-custom-primary-hover, var(--shop-brand-hover));
+    --shop-color-primary-fg: var(--shop-custom-primary-fg, var(--shop-brand-fg));
+
+    --shop-color-success: #15803d;
+    --shop-color-warning: #b45309;
+    --shop-color-danger: #dc2626;
+    --shop-color-sale: #dc2626;
+    --shop-color-info: #0369a1;
+    --shop-color-rating: #d97706;
+    --shop-color-on-semantic: #ffffff;
+
+    --shop-bg-canvas: #f7f8fa;
+    --shop-bg-surface: #ffffff;
+    --shop-bg-muted: #f1f3f6;
+    --shop-topbar-bg: #f1f3f6;
+    --shop-footer-bg: #ffffff;
+    --shop-text-primary: #0f172a;
+    --shop-text-secondary: #475569;
+    --shop-text-muted: #64748b;
+    --shop-text-inverse: #ffffff;
+    --shop-border: #e3e7ed;
+    --shop-border-strong: #cbd2db;
+
+    --shop-shadow-1: 0 1px 2px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.07);
+    --shop-shadow-2: 0 6px 16px -4px rgba(15, 23, 42, 0.1), 0 2px 4px -1px rgba(15, 23, 42, 0.06);
+    --shop-shadow-3: 0 18px 44px -12px rgba(15, 23, 42, 0.22), 0 4px 12px -4px rgba(15, 23, 42, 0.08);
+    --shop-scrim: rgba(15, 23, 42, 0.45);
+    --shop-select-chevron: url("/assets/images/shop/chevron-dark.svg");
+    color-scheme: light;
+}
+
+/* 3. Dark palette (`theme_mode = dark`) */
+:root[data-bs-theme="dark"],
+html:has(body.shop-body-dark),
+body.shop-body-dark {
+    --shop-brand: #38bdf8;
+    --shop-brand-hover: #7dd3fc;
+    --shop-brand-fg: #04121f;
+    --shop-color-primary: var(--shop-custom-primary-dark, var(--shop-custom-primary, var(--shop-brand)));
+    --shop-color-primary-hover: var(
+        --shop-custom-primary-dark-hover,
+        var(--shop-custom-primary-hover, var(--shop-brand-hover))
+    );
+    --shop-color-primary-fg: var(--shop-custom-primary-dark-fg, var(--shop-custom-primary-fg, var(--shop-brand-fg)));
+
+    --shop-color-success: #4ade80;
+    --shop-color-warning: #fbbf24;
+    --shop-color-danger: #f87171;
+    --shop-color-sale: #f87171;
+    --shop-color-info: #7dd3fc;
+    --shop-color-rating: #fbbf24;
+    --shop-color-on-semantic: #0b0f17;
+
+    --shop-bg-canvas: #0b0f17;
+    --shop-bg-surface: #121826;
+    --shop-bg-muted: #1b2333;
+    --shop-topbar-bg: #121826;
+    --shop-footer-bg: #0e131d;
+    --shop-text-primary: #f1f5f9;
+    --shop-text-secondary: #a8b3c4;
+    --shop-text-muted: #8b97a9;
+    --shop-text-inverse: #0b0f17;
+    --shop-border: #253047;
+    --shop-border-strong: #34405a;
+
+    --shop-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.35);
+    --shop-shadow-2: 0 8px 20px -6px rgba(0, 0, 0, 0.6), 0 2px 4px rgba(0, 0, 0, 0.35);
+    --shop-shadow-3: 0 22px 48px -12px rgba(0, 0, 0, 0.75), 0 4px 12px rgba(0, 0, 0, 0.4);
+    --shop-scrim: rgba(0, 0, 0, 0.6);
+    --shop-select-chevron: url("/assets/images/shop/chevron-light.svg");
+    color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root[data-bs-theme="auto"],
+    body.shop-body-auto {
+        --shop-brand: #38bdf8;
+        --shop-brand-hover: #7dd3fc;
+        --shop-brand-fg: #04121f;
+        --shop-color-primary: var(--shop-custom-primary-dark, var(--shop-custom-primary, var(--shop-brand)));
+        --shop-color-primary-hover: var(
+            --shop-custom-primary-dark-hover,
+            var(--shop-custom-primary-hover, var(--shop-brand-hover))
+        );
+        --shop-color-primary-fg: var(
+            --shop-custom-primary-dark-fg,
+            var(--shop-custom-primary-fg, var(--shop-brand-fg))
+        );
+        --shop-color-success: #4ade80;
+        --shop-color-warning: #fbbf24;
+        --shop-color-danger: #f87171;
+        --shop-color-sale: #f87171;
+        --shop-color-info: #7dd3fc;
+        --shop-color-rating: #fbbf24;
+        --shop-color-on-semantic: #0b0f17;
+        --shop-bg-canvas: #0b0f17;
+        --shop-bg-surface: #121826;
+        --shop-bg-muted: #1b2333;
+        --shop-topbar-bg: #121826;
+        --shop-footer-bg: #0e131d;
+        --shop-text-primary: #f1f5f9;
+        --shop-text-secondary: #a8b3c4;
+        --shop-text-muted: #8b97a9;
+        --shop-text-inverse: #0b0f17;
+        --shop-border: #253047;
+        --shop-border-strong: #34405a;
+        --shop-select-chevron: url("/assets/images/shop/chevron-light.svg");
+        color-scheme: dark;
+    }
+}
+
+/* 4. Derived tokens + legacy aliases (re-evaluated on every element that owns raw tokens) */
+:root,
+body {
+    --shop-color-primary-soft: color-mix(in oklch, var(--shop-color-primary) 12%, transparent);
+    --shop-color-primary-ring: color-mix(in oklch, var(--shop-color-primary) 35%, transparent);
+    --shop-focus-ring: 0 0 0 2px var(--shop-bg-canvas), 0 0 0 4px var(--shop-color-primary);
+
+    --shop-accent-azure: var(--shop-color-primary);
+    --shop-accent-indigo: var(--shop-color-primary);
+    --shop-accent-cyan: var(--shop-color-info);
+    --shop-accent-emerald: var(--shop-color-success);
+    --shop-accent-amber: var(--shop-color-warning);
+    --shop-accent-rose: var(--shop-color-danger);
+    --shop-bg-base: var(--shop-bg-canvas);
+    --shop-bg-surface-solid: var(--shop-bg-surface);
+    --shop-bg-surface-elevated: var(--shop-bg-surface);
+    --shop-surface: var(--shop-bg-surface);
+    --shop-surface-elevated: var(--shop-bg-surface);
+    --shop-bg-inset: var(--shop-bg-muted);
+    --shop-bg-glass: color-mix(in oklch, var(--shop-bg-surface) 92%, transparent);
+    --shop-nav-bg: color-mix(in oklch, var(--shop-bg-surface) 90%, transparent);
+    --shop-border-hover: color-mix(in oklch, var(--shop-color-primary) 55%, var(--shop-border-strong));
+    --shop-text-heading: var(--shop-text-primary);
+    --shop-grid-line: transparent;
+    --shop-card-shadow: var(--shop-shadow-1);
+    --shop-card-shadow-hover: var(--shop-shadow-2);
+    --shop-radius-card: var(--shop-radius-lg);
+    --shop-font-sans: var(--shop-font-body);
+    --shop-font-display: var(--shop-font-heading);
+    --shop-transition-fast: var(--shop-dur-base) var(--shop-ease-out);
+    --shop-transition-smooth: var(--shop-dur-slow) var(--shop-ease-out);
+    --shop-transition-bounce: var(--shop-dur-slow) var(--shop-ease-out);
+
+    --tblr-body-bg: var(--shop-bg-canvas);
+    --tblr-body-color: var(--shop-text-primary);
+    --tblr-bg-surface: var(--shop-bg-surface);
+    --tblr-bg-surface-secondary: var(--shop-bg-muted);
+    --tblr-bg-forms: var(--shop-bg-surface);
+    --tblr-border-color: var(--shop-border);
+}
+
+/* 5. Base typography, fluid headings & mobile word-wrap guard */
+body {
+    font-family: var(--shop-font-body);
+    font-size: var(--shop-fs-base);
+    line-height: var(--shop-lh-base);
+    text-rendering: optimizeLegibility;
+}
+
+:is(h1, h2, h3, h4, h5, h6, .shop-display-heading, .card-title) {
+    font-family: var(--shop-font-heading);
+    font-weight: var(--shop-heading-weight);
+    line-height: var(--shop-lh-tight);
+    letter-spacing: var(--shop-heading-tracking);
+    overflow-wrap: break-word;
+    hyphens: auto;
+    max-width: 100%;
+}
+
+h1, .h1 { font-size: var(--shop-fs-2xl); }
+h2, .h2 { font-size: var(--shop-fs-xl); }
+h3, .h3 { font-size: var(--shop-fs-lg); }
+h4, .h4 { font-size: var(--shop-fs-md); }
+
+.container-xl {
+    max-width: var(--shop-container-max);
+}
+
+.tabular-nums {
+    font-variant-numeric: tabular-nums;
+}
+
+::selection {
+    background: var(--shop-color-primary-soft);
+    color: var(--shop-text-primary);
+}
+
+/* 6. Global <select> normalization: single chevron, zero native triangle, zero line wrap */
+select.form-select:not([multiple]):not([size]),
+select.form-select[size="1"],
+select.shop-input:not([multiple]):not([size]),
+select.shop-input[size="1"] {
+    --tblr-control-select-bg: var(--shop-select-chevron);
+    --tblr-form-select-bg-img: var(--shop-select-chevron);
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+    background-image: var(--shop-select-chevron);
+    background-repeat: no-repeat;
+    background-position: right 0.7rem center;
+    background-size: 14px 14px;
+    padding-inline-end: 2.15rem;
+    line-height: 1.4;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+select.form-select::-ms-expand,
+select.shop-input::-ms-expand {
+    display: none;
+}
+
+@supports selector(::picker-icon) {
+    select.form-select::picker-icon,
+    select.shop-input::picker-icon {
+        display: none;
+    }
+}
+
+select.form-select:is(.shop-currency-select, .shop-action-pill) {
+    display: inline-block;
+    background-image: var(--shop-select-chevron);
+    background-repeat: no-repeat;
+    background-position: right 0.5rem center;
+    background-size: 12px 12px;
+    padding-inline-start: 0.6rem;
+    padding-inline-end: 1.7rem;
+    line-height: 1.3;
+    white-space: nowrap;
+}

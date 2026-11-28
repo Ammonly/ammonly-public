@@ -1,0 +1,380 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\Engine\Application\Persistence;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Transformer\SharedEmailsTransformer;
+use App\Core\Engine\Domain\Exception\PermissionDeniedException;
+use App\Core\Engine\Domain\Exception\RecordNotFoundException;
+use App\Core\Engine\Domain\Model\FieldMetadata;
+use App\Core\Engine\Domain\Model\ModuleMetadata;
+use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Repository\RecordCoOwnerRepositoryInterface;
+use App\Core\Engine\Domain\Repository\RecordSharedEmailRepositoryInterface;
+use App\Core\Engine\Infrastructure\Repository\SqlRecordCoOwnerRepository;
+use App\Core\Engine\Infrastructure\Repository\SqlRecordSharedEmailRepository;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Shared\Utils\JsonArrayHelper;
+use Exception;
+use PDO;
+use PDOException;
+
+/**
+ * Handles atomic INSERT, UPDATE, and DELETE persistence operations for engine CRUD modules.
+ *
+ * @package App\Core\Engine\Application\Persistence
+ */
+final class UniversalPersistenceManager
+{
+    private readonly RecordSnapshotResolver $snapshotResolver;
+    private readonly RecordDiffComparator $diffComparator;
+    private readonly RecordCoOwnerRepositoryInterface $coOwnerRepo;
+    private readonly RecordSharedEmailRepositoryInterface $sharedEmailRepo;
+    private readonly ExclusiveDefaultRecordSynchronizer $exclusiveDefaultSync;
+    private readonly string $tablePrefix;
+
+    public static function clearColumnCache(): void
+    {
+        RecordSnapshotResolver::clearColumnCache();
+    }
+
+    public function __construct(
+        private readonly PDO $pdo,
+        private readonly ?PDO $userPdo = null,
+        ?string $tablePrefix = null,
+        ?RecordSnapshotResolver $snapshotResolver = null,
+        ?RecordDiffComparator $diffComparator = null,
+        ?RecordCoOwnerRepositoryInterface $coOwnerRepo = null,
+        ?RecordSharedEmailRepositoryInterface $sharedEmailRepo = null,
+        ?ExclusiveDefaultRecordSynchronizer $exclusiveDefaultSync = null,
+    ) {
+        $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
+        $this->snapshotResolver = $snapshotResolver ?? new RecordSnapshotResolver();
+        $this->diffComparator = $diffComparator ?? new RecordDiffComparator();
+        $this->coOwnerRepo = $coOwnerRepo ?? new SqlRecordCoOwnerRepository($this->pdo);
+        $this->sharedEmailRepo = $sharedEmailRepo
+            ?? new SqlRecordSharedEmailRepository($this->pdo, $this->tablePrefix);
+        $this->exclusiveDefaultSync = $exclusiveDefaultSync ?? new ExclusiveDefaultRecordSynchronizer();
+    }
+
+    public function getPdo(): PDO
+    {
+        return $this->pdo;
+    }
+
+    /**
+     * Inserts a new record into the module table and returns the new record ID.
+     *
+     * @param array<string, mixed> $data
+     */
+    public function insert(ModuleMetadata $module, array $data, PermissionContext $context): int
+    {
+        $data = $this->diffComparator->normalizeInsertPayload($data, $context);
+        $safeTable = SqlIdentifierValidator::quote($module->tableName);
+        $columns = array_keys($data);
+        $quotedCols = array_map(static fn(string $col): string => SqlIdentifierValidator::quote($col), $columns);
+        $placeholders = array_map(static fn(string $col): string => ':' . $col, $columns);
+        $sql = sprintf(
+            'INSERT INTO %s (%s) VALUES (%s)',
+            $safeTable,
+            implode(', ', $quotedCols),
+            implode(', ', $placeholders)
+        );
+
+        return $this->executeInTransaction(function () use ($sql, $data, $module): int {
+            $stmt = $this->pdo->prepare($sql);
+            foreach ($data as $key => $value) {
+                $boundVal = is_array($value) ? json_encode($value, JSON_UNESCAPED_UNICODE) : $value;
+                $stmt->bindValue(':' . $key, $boundVal);
+            }
+            $stmt->execute();
+            $newId = (int) $this->pdo->lastInsertId();
+            $this->syncPostWriteRelations($module, $newId, $data);
+
+            return $newId;
+        });
+    }
+
+    /**
+     * Updates only the changed fields of an existing record atomically inside a transaction.
+     *
+     * @param array<string, mixed>      $data   Validated changed field values only.
+     * @param array<int, FieldMetadata> $fields Optional field metadata definitions.
+     * @return array<string, array{old: mixed, new: mixed}> Field-level diff for audit.
+     */
+    public function update(ModuleMetadata $module, int $id, array $data, array $fields = []): array
+    {
+        $normalized = $this->diffComparator->normalizeUpdatePayload($data);
+        $replicatedSql = null;
+        $replicatedParams = [];
+
+        /** @var array<string, array{old: mixed, new: mixed}> $diff */
+        $diff = $this->executeInTransaction(
+            function () use ($module, $id, $normalized, $fields, &$replicatedSql, &$replicatedParams): array {
+                $snapshot = $this->fetchSnapshot($module, $id, $fields);
+                $this->assertNotSystemRecord($snapshot, $module, $id, 'modified');
+                $guarded = $this->exclusiveDefaultSync->guardUpdatePayload(
+                    $this->pdo,
+                    $module,
+                    $id,
+                    $snapshot,
+                    $normalized
+                );
+                $computedDiff = $this->diffComparator->computeDiff($snapshot, $guarded);
+
+                if ($computedDiff === []) {
+                    if ($this->exclusiveDefaultSync->requiresNoOpSync($module, $guarded)) {
+                        $this->exclusiveDefaultSync->synchronizeAfterPersist(
+                            $this->pdo,
+                            $module,
+                            $id,
+                            $guarded,
+                            $snapshot
+                        );
+                    }
+
+                    return [];
+                }
+
+                [$sql, $params] = $this->buildUpdateStatement($module, $id, $computedDiff);
+                $stmt = $this->pdo->prepare($sql);
+                $stmt->execute($params);
+                $this->syncPostWriteRelations($module, $id, $guarded, $snapshot);
+                $replicatedSql = $sql;
+                $replicatedParams = $params;
+
+                return $computedDiff;
+            }
+        );
+
+        if ($replicatedSql !== null) {
+            $this->syncToUserIfNeeded($module, $replicatedSql, $replicatedParams);
+        }
+
+        return $diff;
+    }
+
+    /**
+     * Deletes a record by primary key and cleans up relational ownership indexes.
+     *
+     * @param array<int, FieldMetadata> $fields
+     * @return array<string, mixed>
+     */
+    public function delete(ModuleMetadata $module, int $id, array $fields = []): array
+    {
+        $safeTable = SqlIdentifierValidator::quote($module->tableName);
+        $safePk = SqlIdentifierValidator::quote($module->primaryKey);
+        $sql = sprintf('DELETE FROM %s WHERE %s = :id', $safeTable, $safePk);
+
+        return $this->executeInTransaction(function () use ($sql, $id, $module, $fields): array {
+            $snapshot = $this->fetchSnapshot($module, $id, $fields);
+            $this->assertNotSystemRecord($snapshot, $module, $id, 'deleted');
+            $stmt = $this->pdo->prepare($sql);
+            $stmt->bindValue(':id', $id, PDO::PARAM_INT);
+            $stmt->execute();
+            $this->coOwnerRepo->deleteForRecord($module->name, $id);
+            $this->sharedEmailRepo->deleteForRecord($module->name, $id);
+            $this->exclusiveDefaultSync->synchronizeLifecycleChange($this->pdo, $module, $snapshot, null);
+
+            return $snapshot;
+        });
+    }
+
+    /**
+     * Changes the lifecycle status of a record (0=Hidden, 1=Available, 2=Archived, 3=Deleted).
+     *
+     * @param array<int, FieldMetadata> $fields
+     * @return array<string, mixed> Snapshot of record.
+     */
+    public function updateRecordStatus(
+        ModuleMetadata $module,
+        int $id,
+        int $newStatus,
+        array $fields = []
+    ): array {
+        $col = $this->resolveStatusColumn($fields);
+        $safeTable = SqlIdentifierValidator::quote($module->tableName);
+        $safeCol = SqlIdentifierValidator::quote($col);
+        $safePk = SqlIdentifierValidator::quote($module->primaryKey);
+        $sql = sprintf('UPDATE %s SET %s = :status WHERE %s = :id', $safeTable, $safeCol, $safePk);
+        $params = [':status' => $newStatus, ':id' => $id];
+
+        /** @var array<string, mixed> $snapshot */
+        $snapshot = $this->executeInTransaction(
+            function () use ($sql, $params, $module, $id, $fields, $newStatus): array {
+                $row = $this->fetchSnapshot($module, $id, $fields);
+                $this->assertNotSystemRecord($row, $module, $id, 'transitioned to another status');
+                $stmt = $this->pdo->prepare($sql);
+                $stmt->execute($params);
+                $this->exclusiveDefaultSync->synchronizeLifecycleChange($this->pdo, $module, $row, $newStatus);
+
+                return $row;
+            }
+        );
+
+        $this->syncToUserIfNeeded($module, $sql, $params);
+
+        return $snapshot;
+    }
+
+    /**
+     * Updates special access lifecycle code (alias for updateRecordStatus).
+     *
+     * @param array<int, FieldMetadata> $fields
+     * @return array<string, mixed>
+     */
+    public function updateSpecialAccess(
+        ModuleMetadata $module,
+        int $id,
+        int $newStatus,
+        array $fields = []
+    ): array {
+        return $this->updateRecordStatus($module, $id, $newStatus, $fields);
+    }
+
+    /**
+     * Fetches current pre-change snapshot of a record by primary key with optional SQL security constraints.
+     *
+     * @param array<int, FieldMetadata> $fields
+     * @param array<string, mixed>      $extraParams
+     * @return array<string, mixed>
+     * @throws RecordNotFoundException
+     */
+    public function fetchSnapshot(
+        ModuleMetadata $module,
+        int $id,
+        array $fields = [],
+        ?string $whereExtra = null,
+        array $extraParams = [],
+    ): array {
+        return $this->snapshotResolver->fetchSnapshot(
+            $this->pdo,
+            $module,
+            $id,
+            $fields,
+            $whereExtra,
+            $extraParams
+        );
+    }
+
+    /**
+     * @param array<string, array{old: mixed, new: mixed}> $diff
+     * @return array{0: string, 1: array<string, mixed>}
+     */
+    private function buildUpdateStatement(ModuleMetadata $module, int $id, array $diff): array
+    {
+        $setClauses = [];
+        $params = [':id' => $id];
+        foreach ($diff as $column => $change) {
+            $safeCol = SqlIdentifierValidator::quote($column);
+            $paramName = ':set_' . str_replace('-', '_', $column);
+            $setClauses[] = sprintf('%s = %s', $safeCol, $paramName);
+            $newVal = $change['new'];
+            $params[$paramName] = is_array($newVal) ? json_encode($newVal, JSON_UNESCAPED_UNICODE) : $newVal;
+        }
+        $safeTable = SqlIdentifierValidator::quote($module->tableName);
+        $safePk = SqlIdentifierValidator::quote($module->primaryKey);
+
+        return [sprintf('UPDATE %s SET %s WHERE %s = :id', $safeTable, implode(', ', $setClauses), $safePk), $params];
+    }
+
+    /**
+     * @param array<string, mixed>      $data
+     * @param array<string, mixed>|null $snapshot
+     */
+    private function syncPostWriteRelations(
+        ModuleMetadata $module,
+        int $recordId,
+        array $data,
+        ?array $snapshot = null
+    ): void {
+        if (isset($data['co_owners'])) {
+            $coOwnerIds = JsonArrayHelper::toIntList($data['co_owners']);
+            $this->coOwnerRepo->syncCoOwners($module->name, $recordId, $coOwnerIds);
+        }
+        if (array_key_exists('shared_with', $data)) {
+            $entries = SharedEmailsTransformer::parseEntries($data['shared_with']);
+            $this->sharedEmailRepo->syncSharedEmails($module->name, $recordId, $entries);
+        }
+        $this->exclusiveDefaultSync->synchronizeAfterPersist($this->pdo, $module, $recordId, $data, $snapshot);
+    }
+
+    /** @param array<int, FieldMetadata> $fields */
+    private function resolveStatusColumn(array $fields): string
+    {
+        $col = 'special_access';
+        foreach ($fields as $f) {
+            if ($f->fieldKey === 'special_access') {
+                return 'special_access';
+            }
+            if ($f->fieldKey === 'record_status') {
+                $col = 'record_status';
+            }
+        }
+
+        return $col;
+    }
+
+    /** @param array<string, mixed> $snapshot */
+    private function assertNotSystemRecord(array $snapshot, ModuleMetadata $module, int $id, string $action): void
+    {
+        if (isset($snapshot['is_system']) && ((int) $snapshot['is_system']) === 1) {
+            throw new PermissionDeniedException(sprintf(
+                'Record #%d in module "%s" is a protected system record and cannot be %s.',
+                $id,
+                $module->label !== '' ? $module->label : $module->name,
+                $action
+            ));
+        }
+    }
+
+    /** @param array<string, mixed> $params */
+    private function syncToUserIfNeeded(ModuleMetadata $module, string $sql, array $params): void
+    {
+        if ($this->userPdo === null || $this->userPdo === $this->pdo) {
+            return;
+        }
+        $userTableName = SqlIdentifierValidator::quote($this->tablePrefix . 'mod_' . $module->name . '_records');
+        $sourceTable = SqlIdentifierValidator::quote($module->tableName);
+        $userSql = str_replace($sourceTable, $userTableName, $sql);
+        try {
+            $stmt = $this->userPdo->prepare($userSql);
+            $stmt->execute($params);
+        } catch (Exception $e) {
+            error_log($e->getMessage());
+        }
+    }
+
+    /**
+     * @template T
+     * @param callable(): T $operation
+     * @return T
+     * @throws PDOException
+     */
+    private function executeInTransaction(callable $operation): mixed
+    {
+        $isNested = $this->pdo->inTransaction();
+        if (!$isNested) {
+            $this->pdo->beginTransaction();
+        }
+        try {
+            $result = $operation();
+            if (!$isNested) {
+                $this->pdo->commit();
+            }
+
+            return $result;
+        } catch (Exception $e) {
+            if (!$isNested && $this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+}

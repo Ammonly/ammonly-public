@@ -1,0 +1,358 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/*
+ * Ammonly Tier 4 Storefront — Design System v2 layout primitives.
+ *   .shop-scroller    horizontal scroll-snap carousel (+ optional prev/next buttons on hover-capable pointers)
+ *   .shop-sheet       offcanvas base; becomes a bottom sheet below 768px (opt out with .shop-sheet--side)
+ *   .shop-qty         44px quantity stepper
+ *   .shop-sticky-bar  fixed bottom action bar honouring env(safe-area-inset-*)
+ */
+
+/* 1. Scroller */
+.shop-scroller {
+    --shop-scroller-gap: var(--shop-space-4);
+    --shop-scroller-item: min(78%, 280px);
+    position: relative;
+}
+
+.shop-scroller__track {
+    display: grid;
+    grid-auto-columns: var(--shop-scroller-item);
+    grid-auto-flow: column;
+    gap: var(--shop-scroller-gap);
+    padding-bottom: var(--shop-space-2);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: thin;
+}
+
+.shop-scroller__track > * {
+    min-width: 0;
+    scroll-snap-align: start;
+}
+
+@media (min-width: 768px) {
+    .shop-scroller {
+        --shop-scroller-item: calc((100% - 2 * var(--shop-scroller-gap)) / 3);
+    }
+}
+
+@media (min-width: 1200px) {
+    .shop-scroller {
+        --shop-scroller-item: calc((100% - 3 * var(--shop-scroller-gap)) / 4);
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .shop-scroller__track {
+        scroll-behavior: smooth;
+    }
+}
+
+.shop-scroller__btn {
+    position: absolute;
+    top: 50%;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: 0;
+    color: var(--shop-text-primary);
+    cursor: pointer;
+    background: var(--shop-bg-surface);
+    border: 1px solid var(--shop-border-strong);
+    border-radius: 50%;
+    box-shadow: var(--shop-shadow-2);
+    transform: translateY(-50%);
+    transition: opacity var(--shop-dur-fast) var(--shop-ease-out);
+}
+
+.shop-scroller__btn--prev { inset-inline-start: calc(var(--shop-space-3) * -1); }
+.shop-scroller__btn--next { inset-inline-end: calc(var(--shop-space-3) * -1); }
+
+.shop-scroller__btn:hover { background: var(--shop-bg-muted); }
+
+.shop-scroller__btn:focus-visible {
+    outline: 2px solid var(--shop-color-primary);
+    outline-offset: 2px;
+}
+
+.shop-scroller__btn:disabled {
+    opacity: 0;
+    pointer-events: none;
+}
+
+@media (hover: none), (pointer: coarse) {
+    .shop-scroller__btn {
+        display: none;
+    }
+}
+
+/* 2. Sheet (Bootstrap offcanvas skin; bottom sheet on phones) */
+.shop-sheet {
+    --tblr-offcanvas-bg: var(--shop-bg-surface);
+    --tblr-offcanvas-color: var(--shop-text-primary);
+    --tblr-offcanvas-border-color: var(--shop-border);
+    --tblr-offcanvas-zindex: var(--shop-z-drawer);
+    --tblr-offcanvas-width: min(420px, 100vw);
+    --tblr-offcanvas-transition: transform var(--shop-dur-slow) var(--shop-ease-out);
+    display: flex;
+    flex-direction: column;
+}
+
+.shop-sheet__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--shop-space-3);
+    padding: var(--shop-space-4) var(--shop-space-5);
+    border-bottom: 1px solid var(--shop-border);
+}
+
+.shop-sheet__title {
+    margin: 0;
+    font-size: var(--shop-fs-md);
+    font-weight: 700;
+}
+
+.shop-sheet__body {
+    flex: 1 1 auto;
+    padding: var(--shop-space-5);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.shop-sheet__footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--shop-space-2);
+    padding: var(--shop-space-4) var(--shop-space-5);
+    padding-bottom: calc(var(--shop-space-4) + env(safe-area-inset-bottom));
+    background: var(--shop-bg-surface);
+    border-top: 1px solid var(--shop-border);
+}
+
+@media (max-width: 767.98px) {
+    .shop-sheet.offcanvas:not(.shop-sheet--side) {
+        top: auto;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        width: 100%;
+        max-width: 100%;
+        height: auto;
+        max-height: 88dvh;
+        border: 0;
+        border-radius: var(--shop-radius-xl) var(--shop-radius-xl) 0 0;
+        transform: translateY(100%);
+    }
+
+    .shop-sheet.offcanvas:not(.shop-sheet--side):is(.showing, .show:not(.hiding)) {
+        transform: none;
+    }
+
+    .shop-sheet.offcanvas:not(.shop-sheet--side)::before {
+        content: "";
+        display: block;
+        flex-shrink: 0;
+        width: 2.5rem;
+        height: 4px;
+        margin: var(--shop-space-2) auto 0;
+        background: var(--shop-border-strong);
+        border-radius: var(--shop-radius-pill);
+    }
+}
+
+/* 3. Quantity stepper */
+.shop-qty {
+    --shop-qty-h: var(--shop-tap-min);
+    display: inline-flex;
+    align-items: stretch;
+    height: var(--shop-qty-h);
+    overflow: hidden;
+    background: var(--shop-bg-surface);
+    border: 1px solid var(--shop-border-strong);
+    border-radius: var(--shop-btn-radius);
+}
+
+.shop-qty__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--shop-qty-h);
+    padding: 0;
+    font-size: var(--shop-fs-md);
+    color: var(--shop-text-primary);
+    cursor: pointer;
+    background: transparent;
+    border: 0;
+}
+
+.shop-qty__btn:hover { background: var(--shop-bg-muted); }
+
+.shop-qty__btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.shop-qty__input {
+    width: 3rem;
+    min-width: 0;
+    padding: 0;
+    font: inherit;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--shop-text-primary);
+    text-align: center;
+    background: transparent;
+    border: 0;
+    border-inline: 1px solid var(--shop-border);
+    appearance: textfield;
+}
+
+.shop-qty__input::-webkit-inner-spin-button,
+.shop-qty__input::-webkit-outer-spin-button {
+    margin: 0;
+    -webkit-appearance: none;
+}
+
+:is(.shop-qty__btn, .shop-qty__input):focus-visible {
+    outline: 2px solid var(--shop-color-primary);
+    outline-offset: -2px;
+}
+
+@media (pointer: fine) {
+    .shop-qty--sm {
+        --shop-qty-h: 2.25rem;
+    }
+}
+
+/* 4. Sticky bottom bar */
+.shop-sticky-bar {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: var(--shop-z-sticky);
+    display: flex;
+    align-items: center;
+    gap: var(--shop-space-3);
+    padding: var(--shop-space-3) max(var(--shop-space-4), env(safe-area-inset-right))
+        calc(var(--shop-space-3) + env(safe-area-inset-bottom)) max(var(--shop-space-4), env(safe-area-inset-left));
+    color: var(--shop-text-primary);
+    background: var(--shop-bg-surface);
+    border-top: 1px solid var(--shop-border);
+    transition: transform var(--shop-dur-base) var(--shop-ease-out);
+}
+
+.shop-sticky-bar.is-hidden {
+    pointer-events: none;
+    transform: translateY(calc(100% + 1px));
+}
+
+.shop-sticky-bar__info {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.shop-sticky-bar__actions {
+    display: flex;
+    flex-shrink: 0;
+    gap: var(--shop-space-2);
+}
+
+.shop-sticky-bar-spacer {
+    height: calc(4.5rem + env(safe-area-inset-bottom));
+}
+
+@media (max-width: 991.98px) {
+    body.shop-has-mobile-bottom-nav .shop-sticky-bar {
+        bottom: calc(var(--shop-mobile-nav-h, 60px) + env(safe-area-inset-bottom, 0px));
+        z-index: calc(var(--shop-z-sticky) + 2);
+        padding-bottom: var(--shop-space-3);
+    }
+}
+
+@media (min-width: 992px) {
+    :is(.shop-sticky-bar, .shop-sticky-bar-spacer).shop-sticky-bar--mobile-only {
+        display: none;
+    }
+}
+
+/* 5. Compact non-occluding GDPR cookie banner (desktop corner card + slim mobile bar) */
+#shopCookieBanner.shop-cookie-banner {
+    position: fixed;
+    left: var(--shop-space-4);
+    right: auto;
+    bottom: var(--shop-space-4);
+    z-index: var(--shop-z-drawer);
+    width: min(440px, calc(100vw - 2rem));
+    pointer-events: none;
+}
+
+#shopCookieBanner .container-xl { padding: 0; max-width: none; }
+
+#shopCookieBanner .shop-cookie-card {
+    pointer-events: auto;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--shop-space-2);
+    padding: var(--shop-space-3) var(--shop-space-4);
+    background: var(--shop-bg-surface);
+    border: 1px solid var(--shop-border-strong);
+    border-radius: var(--shop-radius-lg);
+    box-shadow: var(--shop-shadow-3);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+#shopCookieBanner .shop-hud-chip { display: none; }
+#shopCookieBanner .shop-text-body { font-size: var(--shop-fs-xs); line-height: 1.4; }
+#shopCookieBanner .shop-text-body strong { font-size: var(--shop-fs-sm); margin-bottom: 0.125rem; }
+#shopCookieBanner .btn { --shop-btn-h: 2rem; --shop-btn-px: var(--shop-space-3); --shop-btn-fs: var(--shop-fs-xs); }
+
+@media (max-width: 767.98px) {
+    #shopCookieBanner.shop-cookie-banner {
+        left: var(--shop-space-2);
+        right: var(--shop-space-2);
+        bottom: calc(var(--shop-space-2) + env(safe-area-inset-bottom));
+        width: auto;
+    }
+
+    #shopCookieBanner .shop-cookie-card {
+        padding: var(--shop-space-2) var(--shop-space-3);
+        gap: var(--shop-space-2);
+    }
+
+    #shopCookieBanner .shop-text-body > span {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+    }
+
+    #shopCookieBanner .shop-cookie-card > div:last-child { gap: var(--shop-space-1); }
+
+    #shopCookieBanner .btn {
+        --shop-btn-h: 2.25rem;
+        --shop-btn-px: var(--shop-space-2);
+        flex: 1 1 auto;
+    }
+}
+
+/* 6. WCAG 2.2 AAA */
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-qty,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-scroller__btn,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) #shopCookieBanner .shop-cookie-card {
+    border-width: 2px;
+    border-color: var(--shop-border-strong);
+    box-shadow: none;
+}
+
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-sticky-bar,
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-sheet__footer {
+    border-top: 2px solid var(--shop-border-strong);
+}

@@ -1,0 +1,180 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/_product_tabs_tables.twig
+  @description Modular table bodies for PDP Specs (`specs`), GPSR (`gpsr`), and Wholesale Matrix (`matrix`).
+#}
+{% import 'shop/macros/ui.twig' as ui %}
+{% set shop_base = base_path|default('/shop') %}
+{% set pdp_curr = product.currency|default(base_currency|default(storefront_config.currency|default('PLN'))) %}
+
+{% if table_mode == 'specs' %}
+    <table class="table table-hover small mb-0">
+        <tbody>
+            <tr>
+                <th class="pdp-spec-col">{{ 'spec_unit'|trans('shop')|default('Unit of measurement:') }}</th>
+                <td>{{ product.unit|e('html') }}</td>
+            </tr>
+            <tr>
+                <th class="pdp-spec-col">{{ 'spec_sku'|trans('shop')|default('SKU code:') }}</th>
+                <td class="font-monospace">{{ product.sku|default('-')|e('html') }}</td>
+            </tr>
+            {% if product.barcode %}
+                <tr>
+                    <th class="pdp-spec-col">{{ 'spec_barcode'|trans('shop')|default('Barcode (EAN):') }}</th>
+                    <td class="font-monospace">{{ product.barcode|e('html') }}</td>
+                </tr>
+            {% endif %}
+            <tr>
+                <th class="pdp-spec-col">{{ 'spec_vat'|trans('shop')|default('VAT rate:') }}</th>
+                <td>{{ product.taxRate }}%</td>
+            </tr>
+            <tr>
+                <th class="pdp-spec-col">{{ 'spec_availability'|trans('shop')|default('Availability:') }}</th>
+                <td>
+                    {% if product.isAvailableForSale() %}
+                        {{ 'available_label'|trans('shop')|default('Available') }}
+                    {% else %}
+                        {{ 'unavailable_label'|trans('shop')|default('Unavailable') }}
+                    {% endif %}
+                </td>
+            </tr>
+            {% for attr in product_attributes|default([]) %}
+                <tr>
+                    <th class="pdp-spec-col">{{ attr.name|e('html') }}:</th>
+                    <td>{{ attr.value|e('html') }}</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+{% elseif table_mode == 'gpsr' %}
+    {% set gpsr_info = gpsr|default({}) %}
+    <table class="table table-hover small mb-0">
+        <tbody>
+            <tr>
+                <th class="pdp-spec-col">
+                    {{ 'gpsr_manufacturer'|trans('shop')|default('Manufacturer / Producer:') }}
+                </th>
+                <td>{{ gpsr_info.manufacturer_name|default(product.brand())|e('html') }}</td>
+            </tr>
+            {% if gpsr_info.postal_address|default('') != '' %}
+                <tr>
+                    <th class="pdp-spec-col">
+                        {{ 'gpsr_postal_address'|trans('shop')|default('Postal address:') }}
+                    </th>
+                    <td>
+                        {{ gpsr_info.postal_address|e('html') }}
+                        ({{ gpsr_info.country_code|default('PL')|e('html') }})
+                    </td>
+                </tr>
+            {% endif %}
+            {% if gpsr_info.contact_email|default('') != '' %}
+                <tr>
+                    <th class="pdp-spec-col">
+                        {{ 'gpsr_contact_email'|trans('shop')|default('Safety contact e-mail:') }}
+                    </th>
+                    <td>{{ gpsr_info.contact_email|e('html') }}</td>
+                </tr>
+            {% endif %}
+            {% if gpsr_info.eu_responsible_name|default('') != '' %}
+                <tr>
+                    <th class="pdp-spec-col">
+                        {{ 'gpsr_eu_responsible'|trans('shop')|default('EU Responsible Person:') }}
+                    </th>
+                    <td>
+                        <strong>{{ gpsr_info.eu_responsible_name|e('html') }}</strong>
+                        {% if gpsr_info.eu_responsible_address|default('') != '' %}
+                            &mdash; {{ gpsr_info.eu_responsible_address|e('html') }}
+                        {% endif %}
+                        {% if gpsr_info.eu_responsible_email|default('') != '' %}
+                            ({{ gpsr_info.eu_responsible_email|e('html') }})
+                        {% endif %}
+                    </td>
+                </tr>
+            {% endif %}
+            {% if gpsr_info.safety_warnings|default('') != '' %}
+                <tr>
+                    <th class="pdp-spec-col">
+                        {{ 'gpsr_safety_warnings'|trans('shop')|default('Safety information:') }}
+                    </th>
+                    <td>{{ gpsr_info.safety_warnings|e('html') }}</td>
+                </tr>
+            {% endif %}
+            {% set rawCeUrl = gpsr_info.ce_certificate_url|default('')|trim %}
+            {% set isSafeCeUrl = rawCeUrl starts with 'https://'
+                or rawCeUrl starts with 'http://'
+                or (rawCeUrl starts with '/' and not (rawCeUrl starts with '//')
+                    and not (rawCeUrl starts with '/\\')) %}
+            {% if isSafeCeUrl %}
+                <tr>
+                    <th class="pdp-spec-col">
+                        {{ 'gpsr_ce_certificate'|trans('shop')|default('Conformity / CE document:') }}
+                    </th>
+                    <td>
+                        <a href="{{ rawCeUrl|e('html_attr') }}" target="_blank" rel="noopener noreferrer">
+                            {{ 'gpsr_download_ce'|trans('shop')|default('Download Declaration / Manual') }}
+                        </a>
+                    </td>
+                </tr>
+            {% endif %}
+        </tbody>
+    </table>
+
+{% elseif table_mode == 'matrix' %}
+    <div class="table-responsive">
+        <table class="table table-hover align-middle small mb-0">
+            <thead>
+                <tr>
+                    <th>{{ 'sku_prefix'|trans('shop')|default('SKU') }}</th>
+                    <th>{{ 'select_variant'|trans('shop')|default('Variant') }}</th>
+                    <th class="text-end">{{ 'net_price'|trans('shop')|default('Net') }}</th>
+                    <th class="text-end">{{ 'gross'|trans('shop')|default('Gross') }}</th>
+                    <th>{{ 'spec_availability'|trans('shop')|default('Availability') }}</th>
+                    <th class="text-end"></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for v in product.variants %}
+                    {% set vm_gross = v.priceOverrideGross|default(product.salesPriceGross) %}
+                    {% set vm_net = v.priceOverrideNet|default(
+                        vm_gross / (1 + (product.taxRate|default(23) / 100))
+                    ) %}
+                    {% set vm_ok = product.isAvailableForSale() and v.isActive and v.isInStock() %}
+                    <tr>
+                        <td class="font-monospace">{{ v.variantSku|default('-')|e('html') }}</td>
+                        <td class="fw-semibold">{{ v.variantName|e('html') }}</td>
+                        <td class="text-end tabular-nums">{{ vm_net|user_currency(pdp_curr) }}</td>
+                        <td class="text-end fw-bold tabular-nums">{{ vm_gross|user_currency(pdp_curr) }}</td>
+                        <td>
+                            {% if vm_ok %}
+                                {{ ui.badge('featured', 'available_label'|trans('shop')|default('Available')) }}
+                            {% else %}
+                                {{ ui.badge('neutral', 'unavailable_label'|trans('shop')|default('Unavailable')) }}
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            {% if vm_ok %}
+                                <form action="{{ (shop_base ~ '/cart/add')|e('html_attr') }}"
+                                      method="POST"
+                                      hx-post="{{ (shop_base ~ '/cart/add')|e('html_attr') }}"
+                                      hx-swap="none"
+                                      class="d-inline-flex align-items-center gap-2 m-0">
+                                    {{ csrf_field() }}
+                                    <input type="hidden" name="item_type" value="product">
+                                    <input type="hidden" name="item_id" value="{{ product.id }}">
+                                    <input type="hidden" name="variant_id" value="{{ v.id }}">
+                                    <input type="number" name="quantity" value="1" min="1" max="99"
+                                           aria-label="{{ 'quantity_label'|trans('shop')|default('Qty') }}"
+                                           class="form-control form-control-sm shop-input text-center">
+                                    {{ ui.button('add_to_cart_btn'|trans('shop')|default('Add'), {
+                                        'variant': 'primary', 'size': 'sm', 'type': 'submit', 'icon': 'plus'
+                                    }) }}
+                                </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% endif %}

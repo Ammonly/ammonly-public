@@ -1,0 +1,132 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{% extends 'layouts/admin_main.twig' %}
+
+{#
+  @file resources/templates/modules/comments/mentions_inbox.twig
+  @description Mentions and notifications center view for user comments and organizational units.
+#}
+
+{% block workspace_breadcrumbs %}{% endblock %}
+
+{% block content %}
+{% set current_base = base_path|default('') %}
+<section class="w-100 p-0 m-0 mentions-inbox-section flex-grow-1" aria-labelledby="mentions-inbox-title">
+    {# 1. Breadcrumbs Bar (Top of the page) #}
+    <nav aria-label="breadcrumb"
+         class="engine-breadcrumbs-bar d-flex flex-row align-items-center justify-content-between
+                w-100 flex-wrap gap-2">
+        <ol class="breadcrumb m-0 p-0 d-flex align-items-center small gap-1">
+            <li class="breadcrumb-item d-inline-flex align-items-center">
+                <a href="{{ current_base }}/dashboard"
+                   class="text-secondary text-decoration-none d-inline-flex align-items-center gap-1"
+                   title="{{ 'menu_dashboard'|trans('menu')|default('Dashboard') }}">
+                    <i class="bi bi-house-door" aria-hidden="true"></i>
+                    <span class="visually-hidden">{{ 'menu_dashboard'|trans('menu')|default('Dashboard') }}</span>
+                </a>
+            </li>
+            <li class="breadcrumb-item d-inline-flex align-items-center text-secondary">
+                <span>{{ 'menu_communication'|trans('menu')|default('Communication') }}</span>
+            </li>
+            <li class="breadcrumb-item active d-inline-flex align-items-center fw-semibold text-body"
+                aria-current="page">
+                <i class="bi bi-at me-1" aria-hidden="true"></i>
+                <span id="mentions-inbox-title">
+                    {{ 'menu_mentions'|trans('menu')|default('Comment mentions') }}
+                </span>
+            </li>
+        </ol>
+
+        <div class="d-flex align-items-center gap-2">
+            <button type="button"
+                    class="btn btn-sm btn-outline-success d-flex align-items-center gap-1.5"
+                    id="btn-mark-all-mentions-read"
+                    hx-post="{{ current_base }}/htmx/comments/mentions/mark-all-read"
+                    hx-vals="{{ {'scope': active_scope|default('unread')}|json_encode(15)|e('html_attr') }}"
+                    hx-target="#mentions-list-container"
+                    hx-swap="innerHTML"
+                    title="{{ 'mark_all_read'|trans('action')|default('Mark all mentions as read') }}">
+                <i class="bi bi-check2-all fs-4" aria-hidden="true"></i>
+                <span class="d-none d-sm-inline">
+                    {{ 'mark_all_as_read'|trans('action')|default('Mark all as read') }}
+                </span>
+            </button>
+        </div>
+    </nav>
+
+    {# 2. Controls Bar: Filter Tabs & Real-time Search #}
+    <div class="card mb-3 shadow-sm border-secondary-subtle">
+        <div class="card-body p-2">
+            <div class="row g-2 align-items-center justify-content-between">
+                {# Scope Filter Tabs #}
+                <div class="col-12 col-lg-auto">
+                    <ul class="nav nav-pills flex-wrap gap-1"
+                        id="mentions-scope-tabs"
+                        role="tablist"
+                        aria-label="{{ 'mention_scopes'|trans('app')|default('Mention scopes') }}">
+                        {% set scopes = [
+                            {'id': 'unread', 'label': ('Unread'|trans), 'count': inbox.counts.unread},
+                            {'id': 'today', 'label': ('Today'|trans), 'count': inbox.counts.today},
+                            {'id': 'yesterday', 'label': ('Yesterday'|trans), 'count': inbox.counts.yesterday},
+                            {'id': 'this_week', 'label': ('This week'|trans), 'count': inbox.counts.this_week},
+                            {'id': 'this_month', 'label': ('This month'|trans), 'count': inbox.counts.this_month},
+                            {'id': 'all', 'label': ('All'|trans), 'count': inbox.counts.all}
+                        ] %}
+
+                        {% for s in scopes %}
+                            {% set isCurrent = (active_scope|default('unread') == s.id) %}
+                            <li class="nav-item" role="presentation">
+                                <a href="{{ current_base }}/mentions?scope={{ s.id }}"
+                                   class="nav-link py-1 px-3 d-flex align-items-center gap-1.5 rounded-pill{%
+                                       if isCurrent %} active{% endif %}"
+                                   id="tab-scope-{{ s.id }}"
+                                   hx-get="{{ current_base }}/htmx/comments/mentions?scope={{ s.id }}"
+                                   hx-target="#mentions-list-container"
+                                   hx-push-url="{{ current_base }}/mentions?scope={{ s.id }}"
+                                   hx-include="#mentions-search-input"
+                                   role="tab"
+                                   aria-selected="{{ isCurrent ? 'true' : 'false' }}">
+                                    <span>{{ s.label }}</span>
+                                    <span class="badge ms-1 rounded-pill {{
+                                        isCurrent ? 'bg-body text-primary-emphasis' : 'bg-secondary-lt text-secondary'
+                                    }}">
+                                        {{ s.count }}
+                                    </span>
+                                </a>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+
+                {# Live Search Input #}
+                <div class="col-12 col-lg-4 col-xl-3">
+                    <div class="input-icon position-relative">
+                        <span class="input-icon-addon">
+                            <i class="bi bi-search text-secondary" aria-hidden="true"></i>
+                        </span>
+                        <input type="search"
+                               name="q"
+                               class="form-control form-control-sm rounded-pill"
+                               id="mentions-search-input"
+                               value="{{ search_query|default('') }}"
+                               placeholder="{{ 'search_mentions'|trans('app')
+                                   |default('Search in content or author...') }}"
+                               aria-label="{{ 'search_mentions'|trans('app')
+                                   |default('Search in mention content or author') }}"
+                               hx-get="{{ current_base }}/htmx/comments/mentions"
+                               hx-trigger="keyup changed delay:300ms, search"
+                               hx-target="#mentions-list-container"
+                               hx-vals="{{ {'scope': active_scope|default('unread')}|json_encode(15)|e('html_attr') }}"
+                               autocomplete="off">
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {# 3. Mentions Stream Container #}
+    <div id="mentions-list-container" class="position-relative w-100">
+        {% include 'modules/comments/partials/mentions_list.twig' %}
+    </div>
+</section>
+{% endblock %}

@@ -1,0 +1,151 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/modules/pdf_templates/partials/modal_print_record.twig
+  @description Interactive Tabler modal for single-record PDF template selection, live preview, and download.
+#}
+<div class="modal fade"
+     id="modal-print-record"
+     tabindex="-1"
+     aria-labelledby="modal-print-record-title"
+     aria-hidden="true"
+     data-action="{{ action|default('print') }}">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content shadow-lg border-secondary-subtle">
+            <div class="modal-header bg-body-tertiary py-2.5 px-3 border-bottom
+                        d-flex align-items-center justify-content-between">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-file-earmark-pdf text-danger fs-3" aria-hidden="true"></i>
+                    <div>
+                        <h3 class="modal-title fs-5 fw-semibold mb-0" id="modal-print-record-title">
+                            {{ 'Print / Download PDF Document'|trans }}
+                        </h3>
+                        <div class="text-secondary fs-7">
+                            {{ 'Record:'|trans }} #{{ record_id }} ({{ module_name }})
+                        </div>
+                    </div>
+                </div>
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="{{ 'Close'|trans }}"></button>
+            </div>
+
+            <div class="modal-body p-3 d-flex flex-column gap-3">
+                {# Template Selector Toolbar #}
+                <div class="card p-2.5 bg-body-tertiary border">
+                    <div class="row g-2 align-items-center">
+                        <label for="select-pdf-template"
+                               class="col-auto col-form-label col-form-label-sm fw-semibold">
+                            {{ 'Select printout template:'|trans }}
+                        </label>
+                        <div class="col-md-6 col-12">
+                            {% if templates is empty %}
+                                <div class="alert alert-warning py-1.5 px-3 mb-0 fs-7">
+                                    {{ ('No active PDF templates for module ' ~ module_name ~ '.')|trans }}
+                                </div>
+                            {% else %}
+                                <select class="form-select form-select-sm"
+                                        id="select-pdf-template"
+                                        name="template_id"
+                                        data-record-id="{{ record_id }}"
+                                        data-module="{{ module_name }}">
+                                    {% for tpl in templates %}
+                                        <option value="{{ tpl.id }}"
+                                                {{ loop.first ? 'selected' : '' }}>
+                                            {{ tpl.name }} ({{ tpl.pageFormat }}, {{ tpl.pageOrientation }})
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                            {% endif %}
+                        </div>
+
+                        <div class="col-auto ms-auto d-flex align-items-center gap-2">
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-secondary btn-refresh-pdf-preview"
+                                    id="btn-refresh-pdf-preview"
+                                    title="{{ 'Refresh preview'|trans }}"
+                                    aria-label="{{ 'Refresh preview'|trans }}">
+                                <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>
+                                {{ 'Refresh'|trans }}
+                            </button>
+                        </div>
+                    </div>
+
+                    {# Filename input row #}
+                    <div class="row g-2 align-items-center mt-2 pt-2 border-top">
+                        <label for="input-pdf-filename"
+                               class="col-auto col-form-label col-form-label-sm fw-semibold">
+                            {{ 'File name:'|trans }}
+                        </label>
+                        <div class="col flex-grow-1">
+                            <div class="input-group input-group-sm">
+                                <input type="text"
+                                       class="form-control form-control-sm"
+                                       id="input-pdf-filename"
+                                       name="pdf_filename"
+                                       value="{{ suggested_filename|default('') }}"
+                                       placeholder="{{ suggested_filename|default('document.pdf') }}"
+                                       autocomplete="off"
+                                       spellcheck="false"
+                                       aria-label="{{ 'File name'|trans }}">
+                                <button type="button"
+                                        class="btn btn-outline-secondary"
+                                        id="btn-reset-pdf-filename"
+                                        data-default-filename="{{ suggested_filename|default('') }}"
+                                        title="{{ 'Reset to default name'|trans }}"
+                                        aria-label="{{ 'Reset to default name'|trans }}">
+                                    <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {# Preview Frame Area #}
+                <div class="pdf-preview-container border rounded bg-white overflow-hidden">
+                    {% if selected_template is not null %}
+                        <iframe id="iframe-pdf-preview"
+                                src="/htmx/pdf/preview/{{ selected_template.id
+                                }}/{{ record_id }}?module={{ module_name }}"
+                                class="w-100 h-100 border-0"
+                                sandbox="allow-same-origin allow-modals"
+                                referrerpolicy="no-referrer"
+                                title="{{ 'PDF document preview'|trans }}"></iframe>
+                    {% else %}
+                        <div class="d-flex align-items-center justify-content-center h-100 text-secondary">
+                            {{ 'Select a template to load the document preview.'|trans }}
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="modal-footer bg-body-tertiary py-2 px-3 border-top d-flex justify-content-between">
+                <button type="button"
+                        class="btn btn-sm btn-outline-secondary"
+                        data-bs-dismiss="modal">
+                    {{ 'Close'|trans }}
+                </button>
+
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button"
+                            class="btn btn-sm btn-outline-primary"
+                            id="btn-print-pdf-frame">
+                        <i class="bi bi-printer me-1" aria-hidden="true"></i>
+                        {{ 'Print'|trans }}
+                    </button>
+                    {% if selected_template is not null %}
+                        <a href="/pdf/download/{{ selected_template.id }}/{{ record_id }}?module={{ module_name
+                           }}&filename={{ suggested_filename|default('')|url_encode }}"
+                           class="btn btn-sm btn-primary"
+                           id="btn-download-pdf-file"
+                           download="{{ suggested_filename|default('') }}">
+                            <i class="bi bi-download me-1" aria-hidden="true"></i>
+                            {{ 'Download PDF'|trans }}
+                        </a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

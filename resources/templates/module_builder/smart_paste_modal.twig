@@ -1,0 +1,68 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/module_builder/smart_paste_modal.twig
+  @description Smart Paste Modal: Bulk field importing from raw text or spreadsheet column.
+#}
+<div class="modal fade" id="modal-smart-paste" tabindex="-1" aria-labelledby="smart-paste-modal-title"
+     aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <header class="modal-header bg-success-subtle py-2 px-3 border-bottom">
+                <h5 class="modal-title h6 text-success d-flex align-items-center gap-2" id="smart-paste-modal-title">
+                    <i class="bi bi-clipboard-plus fs-5" aria-hidden="true"></i>
+                    <span>{{ 'Smart Paste: Instant field import from text / Excel'|trans }}</span>
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"
+                        aria-label="{{ 'Close'|trans }}"></button>
+            </header>
+
+            <div class="modal-body p-3">
+                <p class="small text-secondary mb-3">
+                    {{ ('Paste field names (one per line or comma-separated). The system will automatically '
+                        ~ 'detect the data type (UiType) based on keywords. You can also specify picklist '
+                            ~ 'options in parentheses, e.g.')|trans }}
+                    <code>{{ 'Status (New, In progress, Closed)'|trans }}</code>.
+                </p>
+
+                <div class="mb-3">
+                    <label for="smart-paste-section-select" class="form-label small fw-semibold">
+                        {{ 'Form section / block'|trans }}
+                    </label>
+                    <select id="smart-paste-section-select" class="form-select form-select-sm"></select>
+                </div>
+
+                <div class="mb-3">
+                    <label for="smart-paste-input" class="form-label small fw-semibold">
+                        {{ 'Fields to import:'|trans }}
+                    </label>
+                    <textarea class="form-control font-monospace small"
+                              id="smart-paste-input"
+                              rows="8"
+                              placeholder="{{ 'Serial number'|trans }}&#10;{{ 'Purchase date'|trans }}&#10;{{
+                                  'Net price'|trans }}&#10;{{ 'Status'|trans }}"></textarea>
+                </div>
+
+                <div class="d-flex align-items-center justify-content-between p-2 rounded bg-body-tertiary">
+                    <div class="form-check form-switch m-0">
+                        <input class="form-check-input" type="checkbox" id="smart-paste-mandatory-chk">
+                        <label class="form-check-label small" for="smart-paste-mandatory-chk">
+                            {{ 'Set all pasted fields as required'|trans }}
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <footer class="modal-footer py-2 px-3">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">
+                    {{ 'Cancel'|trans }}
+                </button>
+                <button type="button" class="btn btn-sm btn-success d-flex align-items-center gap-1"
+                        id="btn-execute-smart-paste">
+                    <i class="bi bi-magic" aria-hidden="true"></i>
+                    <span>{{ 'Detect and add fields'|trans }}</span>
+                </button>
+            </footer>
+        </div>
+    </div>
+</div>

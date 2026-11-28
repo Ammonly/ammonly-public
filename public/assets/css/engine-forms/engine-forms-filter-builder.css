@@ -1,0 +1,343 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file engine-forms-filter-builder.css
+ * @description Filter criteria rows, condition operators, and value inputs.
+ * @module EngineStyles/Forms
+ */
+
+.engine-filter-settings-btn:hover {
+    color: var(--tblr-primary, #206bc4);
+    background: transparent;
+    border: none;
+    opacity: 1;
+    transform: scale(1.22);
+}
+
+.engine-filter-settings-btn i {
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.engine-filter-settings-btn:hover i {
+    transform: rotate(45deg);
+}
+
+/* ==========================================================================
+   Universal Engine Action Icon Buttons (Transparent Background & Micro-Zoom)
+   ========================================================================== */
+
+.btn-icon,
+.btn-ghost-secondary.btn-icon,
+.btn-ghost-primary.btn-icon,
+.btn-ghost-danger.btn-icon,
+.btn-ghost-success.btn-icon,
+.engine-view-switch-btn,
+.extension-tab-add-btn,
+.btn-unlink-mm,
+.btn-pick-mm-item,
+.btn-open-mm-picker,
+.btn-clear-mm-filters,
+.btn-clear-grid-filters,
+#btn-breadcrumbs-back,
+#btn-nav-prev-record,
+#btn-nav-next-record,
+#btn-create-record,
+#btn-breadcrumbs-create,
+#btn-back-card-header,
+#btn-back-record,
+#btn-cancel-card-header,
+#btn-cancel-record,
+#btn-submit-card-header,
+#btn-submit-record,
+.btn-modal-submit,
+.btn-delete-record,
+[id^="btn-delete-"],
+[id^="btn-edit-card-header-"],
+[id^="btn-edit-widget-header-"],
+[id^="btn-edit-record-"],
+[id^="btn-wizard-edit-"],
+[id^="tab-add-btn-"] {
+    background: transparent;
+    background-color: transparent;
+    border: none;
+    border-color: transparent;
+    box-shadow: none;
+    outline: 2px solid transparent;
+    text-decoration: none;
+    opacity: 0.82;
+    transition: opacity 0.15s ease, transform 0.15s ease, color 0.15s ease;
+}
+
+.btn-icon:hover,
+.btn-icon:active,
+.btn-ghost-secondary.btn-icon:hover,
+.btn-ghost-primary.btn-icon:hover,
+.btn-ghost-danger.btn-icon:hover,
+.btn-ghost-success.btn-icon:hover,
+.engine-view-switch-btn:hover,
+.extension-tab-add-btn:hover,
+.btn-unlink-mm:hover,
+.btn-pick-mm-item:hover,
+.btn-open-mm-picker:hover,
+.btn-clear-mm-filters:hover,
+.btn-clear-grid-filters:hover,
+#btn-breadcrumbs-back:hover,
+#btn-nav-prev-record:hover,
+#btn-nav-next-record:hover,
+#btn-create-record:hover,
+#btn-breadcrumbs-create:hover,
+#btn-back-card-header:hover,
+#btn-back-record:hover,
+#btn-cancel-card-header:hover,
+#btn-cancel-record:hover,
+#btn-submit-card-header:hover,
+#btn-submit-record:hover,
+.btn-modal-submit:hover,
+.btn-delete-record:hover,
+[id^="btn-delete-"]:hover,
+[id^="btn-edit-card-header-"]:hover,
+[id^="btn-edit-widget-header-"]:hover,
+[id^="btn-edit-record-"]:hover,
+[id^="btn-wizard-edit-"]:hover,
+[id^="tab-add-btn-"]:hover {
+    background: transparent;
+    background-color: transparent;
+    border: none;
+    border-color: transparent;
+    box-shadow: none;
+    text-decoration: none;
+    opacity: 1;
+    transform: scale(1.22);
+}
+
+.btn-icon:focus-visible,
+.engine-view-switch-btn:focus-visible,
+.extension-tab-add-btn:focus-visible,
+#btn-breadcrumbs-back:focus-visible,
+#btn-create-record:focus-visible,
+#btn-breadcrumbs-create:focus-visible,
+#btn-submit-card-header:focus-visible,
+#btn-submit-record:focus-visible,
+.btn-modal-submit:focus-visible,
+.btn-delete-record:focus-visible,
+[id^="btn-delete-"]:focus-visible,
+[id^="btn-edit-card-header-"]:focus-visible,
+[id^="btn-edit-widget-header-"]:focus-visible,
+[id^="btn-edit-record-"]:focus-visible,
+[id^="btn-wizard-edit-"]:focus-visible,
+[id^="tab-add-btn-"]:focus-visible {
+    opacity: 1;
+    outline: 2px solid var(--tblr-primary, #206bc4);
+    outline-offset: 1px;
+}
+
+/* Primary Color Accents (Edit, Save, Submit, Create, Link, Add Tab Item) */
+.btn-ghost-primary.btn-icon,
+.btn-pick-mm-item,
+.btn-open-mm-picker,
+#btn-create-record,
+#btn-breadcrumbs-create,
+#btn-submit-card-header,
+#btn-submit-record,
+.btn-modal-submit,
+[id^="btn-edit-card-header-"],
+[id^="btn-edit-widget-header-"],
+[id^="btn-edit-record-"],
+[id^="btn-wizard-edit-"],
+[id^="tab-add-btn-"] {
+    color: var(--tblr-primary, #206bc4);
+}
+
+.btn-ghost-primary.btn-icon:hover,
+.btn-pick-mm-item:hover,
+.btn-open-mm-picker:hover,
+#btn-create-record:hover,
+#btn-breadcrumbs-create:hover,
+#btn-submit-card-header:hover,
+#btn-submit-record:hover,
+.btn-modal-submit:hover,
+[id^="btn-edit-card-header-"]:hover,
+[id^="btn-edit-widget-header-"]:hover,
+[id^="btn-edit-record-"]:hover,
+[id^="btn-wizard-edit-"]:hover,
+[id^="tab-add-btn-"]:hover {
+    color: #1a569b;
+}
+
+[data-bs-theme="dark"] .btn-ghost-primary.btn-icon,
+[data-bs-theme="dark"] .btn-pick-mm-item,
+[data-bs-theme="dark"] .btn-open-mm-picker,
+[data-bs-theme="dark"] #btn-create-record,
+[data-bs-theme="dark"] #btn-breadcrumbs-create,
+[data-bs-theme="dark"] #btn-submit-card-header,
+[data-bs-theme="dark"] #btn-submit-record,
+[data-bs-theme="dark"] .btn-modal-submit,
+[data-bs-theme="dark"] [id^="btn-edit-card-header-"],
+[data-bs-theme="dark"] [id^="btn-edit-widget-header-"],
+[data-bs-theme="dark"] [id^="btn-edit-record-"],
+[data-bs-theme="dark"] [id^="btn-wizard-edit-"],
+[data-bs-theme="dark"] [id^="tab-add-btn-"] {
+    color: #38bdf8;
+}
+
+[data-bs-theme="dark"] .btn-ghost-primary.btn-icon:hover,
+[data-bs-theme="dark"] .btn-pick-mm-item:hover,
+[data-bs-theme="dark"] .btn-open-mm-picker:hover,
+[data-bs-theme="dark"] #btn-create-record:hover,
+[data-bs-theme="dark"] #btn-breadcrumbs-create:hover,
+[data-bs-theme="dark"] #btn-submit-card-header:hover,
+[data-bs-theme="dark"] #btn-submit-record:hover,
+[data-bs-theme="dark"] .btn-modal-submit:hover,
+[data-bs-theme="dark"] [id^="btn-edit-card-header-"]:hover,
+[data-bs-theme="dark"] [id^="btn-edit-widget-header-"]:hover,
+[data-bs-theme="dark"] [id^="btn-edit-record-"]:hover,
+[data-bs-theme="dark"] [id^="btn-wizard-edit-"]:hover,
+[data-bs-theme="dark"] [id^="tab-add-btn-"]:hover {
+    color: #7dd3fc;
+}
+
+/* Danger Color Accents (Delete, Unlink) */
+.btn-ghost-danger.btn-icon,
+.btn-unlink-mm,
+.btn-delete-record,
+[id^="btn-delete-"] {
+    color: var(--tblr-danger, #d63939);
+}
+
+.btn-ghost-danger.btn-icon:hover,
+.btn-unlink-mm:hover,
+.btn-delete-record:hover,
+[id^="btn-delete-"]:hover {
+    color: #b91c1c;
+}
+
+[data-bs-theme="dark"] .btn-ghost-danger.btn-icon,
+[data-bs-theme="dark"] .btn-unlink-mm,
+[data-bs-theme="dark"] .btn-delete-record,
+[data-bs-theme="dark"] [id^="btn-delete-"] {
+    color: #f87171;
+}
+
+[data-bs-theme="dark"] .btn-ghost-danger.btn-icon:hover,
+[data-bs-theme="dark"] .btn-unlink-mm:hover,
+[data-bs-theme="dark"] .btn-delete-record:hover,
+[data-bs-theme="dark"] [id^="btn-delete-"]:hover {
+    color: #fca5a5;
+}
+
+/* Secondary Color Accents (Back, Cancel, Navigation, Close, Filters Gear, Clear) */
+.btn-ghost-secondary.btn-icon,
+.engine-view-switch-btn,
+.btn-clear-mm-filters,
+.btn-clear-grid-filters,
+#btn-breadcrumbs-back,
+#btn-nav-prev-record,
+#btn-nav-next-record,
+#btn-back-card-header,
+#btn-back-record,
+#btn-cancel-card-header,
+#btn-cancel-record {
+    color: var(--tblr-secondary-color, #64748b);
+}
+
+.btn-ghost-secondary.btn-icon:hover,
+.btn-clear-mm-filters:hover,
+.btn-clear-grid-filters:hover,
+#btn-breadcrumbs-back:hover,
+#btn-nav-prev-record:hover,
+#btn-nav-next-record:hover,
+#btn-back-card-header:hover,
+#btn-back-record:hover,
+#btn-cancel-card-header:hover,
+#btn-cancel-record:hover {
+    color: var(--tblr-primary, #206bc4);
+}
+
+[data-bs-theme="dark"] .btn-ghost-secondary.btn-icon,
+[data-bs-theme="dark"] .btn-clear-mm-filters,
+[data-bs-theme="dark"] .btn-clear-grid-filters,
+[data-bs-theme="dark"] #btn-breadcrumbs-back,
+[data-bs-theme="dark"] #btn-nav-prev-record,
+[data-bs-theme="dark"] #btn-nav-next-record,
+[data-bs-theme="dark"] #btn-back-card-header,
+[data-bs-theme="dark"] #btn-back-record,
+[data-bs-theme="dark"] #btn-cancel-card-header,
+[data-bs-theme="dark"] #btn-cancel-record {
+    color: #94a3b8;
+}
+
+[data-bs-theme="dark"] .btn-ghost-secondary.btn-icon:hover,
+[data-bs-theme="dark"] .btn-clear-mm-filters:hover,
+[data-bs-theme="dark"] .btn-clear-grid-filters:hover,
+[data-bs-theme="dark"] #btn-breadcrumbs-back:hover,
+[data-bs-theme="dark"] #btn-nav-prev-record:hover,
+[data-bs-theme="dark"] #btn-nav-next-record:hover,
+[data-bs-theme="dark"] #btn-back-card-header:hover,
+[data-bs-theme="dark"] #btn-back-record:hover,
+[data-bs-theme="dark"] #btn-cancel-card-header:hover,
+[data-bs-theme="dark"] #btn-cancel-record:hover {
+    color: #38bdf8;
+}
+
+.engine-filter-tab-item .dropdown-menu.show {
+    display: block;
+    visibility: visible;
+    opacity: 1;
+}
+
+/* Visual Filter Builder */
+.filter-column-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.25rem 0.5rem;
+    border-radius: 0.375rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    background-color: var(--tblr-bg-surface-secondary, #f1f5f9);
+    border: 1px solid var(--tblr-border-color, #cbd5e1);
+    color: var(--tblr-body-color, #334155);
+    user-select: none;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.filter-column-chip.is-link-column {
+    border-color: #38bdf8;
+    background-color: #f0f9ff;
+    color: #0369a1;
+}
+
+[data-bs-theme="dark"] .filter-column-chip.is-link-column {
+    border-color: #0369a1;
+    background-color: #0c4a6e;
+    color: #bae6fd;
+}
+
+.filter-column-chip .btn-move-col,
+.filter-column-chip .btn-remove-col {
+    padding: 0;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    line-height: 1;
+    color: inherit;
+    opacity: 0.7;
+    transition: opacity 0.15s ease;
+}
+
+.filter-column-chip .btn-move-col:hover,
+.filter-column-chip .btn-remove-col:hover {
+    opacity: 1;
+}
+
+.filter-available-fields-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    max-height: 140px;
+    overflow-y: auto;
+    padding: 0.5rem;
+    border-radius: 0.375rem;
+    background-color: var(--tblr-bg-surface-tertiary, #f8fafc);
+    border: 1px dashed var(--tblr-border-color, #cbd5e1);
+}

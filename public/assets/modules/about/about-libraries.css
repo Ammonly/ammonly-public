@@ -1,0 +1,183 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file about-libraries.css
+ * @description Dedicated styles for the software libraries catalog DataGrid table.
+ * Enforces fixed layout, cell word-wrapping to prevent horizontal screen overflow,
+ * and WCAG 2.2 compliant interactive sortable headers and filter inputs.
+ */
+
+.about-libraries-table {
+    table-layout: auto;
+    width: 100%;
+}
+
+.about-libraries-col-compact {
+    width: 1%;
+    white-space: nowrap;
+}
+
+.about-libraries-col-compact .about-libraries-filter-input {
+    min-width: 90px;
+}
+
+.about-libraries-col-package {
+    min-width: 220px;
+    white-space: nowrap;
+}
+
+.about-libraries-col-package .about-libraries-filter-input {
+    min-width: 160px;
+}
+
+.about-libraries-col-desc {
+    width: auto;
+}
+
+.about-libraries-table th,
+.about-libraries-table td {
+    vertical-align: top;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
+.about-libraries-sortable {
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.about-libraries-sortable:hover {
+    background-color: var(--tblr-bg-surface-secondary, rgba(0, 0, 0, 0.04));
+}
+
+.about-libraries-sortable:focus-visible {
+    background-color: var(--tblr-bg-surface-secondary, rgba(0, 0, 0, 0.04));
+    outline: 2px solid var(--tblr-primary, #206bc4);
+    outline-offset: -2px;
+}
+
+.about-libraries-sort-icon {
+    transition: transform 0.15s ease;
+}
+
+.about-libraries-filter-row th {
+    padding: 0.35rem 0.5rem;
+    background-color: var(--tblr-bg-surface-secondary, #f8fafc);
+}
+
+.about-libraries-filter-input {
+    font-size: 0.8125rem;
+    height: 1.875rem;
+    min-height: 1.875rem;
+    border-radius: 4px;
+}
+
+.about-libraries-pkg-box {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.about-libraries-desc-text {
+    overflow-wrap: anywhere;
+    white-space: normal;
+    line-height: 1.4;
+}
+
+[data-bs-theme="dark"] .about-libraries-filter-row th {
+    background-color: var(--tblr-bg-surface-dark, #1e293b);
+}
+
+[data-bs-theme="dark"] .about-libraries-sortable:hover,
+[data-bs-theme="dark"] .about-libraries-sortable:focus-visible {
+    background-color: rgba(255, 255, 255, 0.06);
+}
+
+/* Quick Category Filter Segmented Control (Compact & Dark Mode Immune) */
+.about-libraries-cat-group {
+    display: inline-flex;
+    align-items: center;
+    background-color: var(--tblr-bg-surface-secondary, #f1f5f9);
+    border: 1px solid var(--tblr-border-color, #e2e8f0);
+    border-radius: 6px;
+    padding: 2px;
+    gap: 2px;
+}
+
+.about-libraries-cat-group .about-libraries-cat-btn {
+    border: none;
+    border-radius: 4px;
+    padding: 0.2rem 0.55rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.25;
+    color: var(--tblr-body-color, #475569);
+    background: transparent;
+    box-shadow: none;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.about-libraries-cat-group .about-libraries-cat-btn:hover {
+    background-color: rgba(0, 0, 0, 0.05);
+    color: var(--tblr-primary, #0054a6);
+}
+
+.about-libraries-cat-group .about-libraries-cat-btn.active,
+.about-libraries-cat-group .about-libraries-cat-btn.btn-primary {
+    background-color: var(--tblr-primary, #0054a6);
+    color: #ffffff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+}
+
+.about-libraries-cat-btn .about-libraries-cat-badge {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    padding: 0.15em 0.45em;
+    border-radius: 10rem;
+    margin-left: 0.35rem;
+    line-height: 1;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.about-libraries-cat-btn:not(.active) .about-libraries-cat-badge {
+    background-color: #f1f5f9;
+    color: #334155;
+}
+
+.about-libraries-cat-btn.active .about-libraries-cat-badge,
+.about-libraries-cat-btn.btn-primary .about-libraries-cat-badge {
+    background-color: #174f91;
+    color: #ffffff;
+}
+
+[data-bs-theme="dark"] .about-libraries-cat-group {
+    background-color: #1e293b;
+    border-color: #334155;
+}
+
+[data-bs-theme="dark"] .about-libraries-cat-group .about-libraries-cat-btn {
+    color: #f1f5f9;
+}
+
+[data-bs-theme="dark"] .about-libraries-cat-group .about-libraries-cat-btn:hover {
+    background-color: #334155;
+    color: #ffffff;
+}
+
+[data-bs-theme="dark"] .about-libraries-cat-group .about-libraries-cat-btn.active,
+[data-bs-theme="dark"] .about-libraries-cat-group .about-libraries-cat-btn.btn-primary {
+    background-color: #206bc4;
+    color: #ffffff;
+}
+
+[data-bs-theme="dark"] .about-libraries-cat-btn:not(.active) .about-libraries-cat-badge {
+    background-color: #334155;
+    color: #f8fafc;
+}
+
+[data-bs-theme="dark"] .about-libraries-cat-btn.active .about-libraries-cat-badge,
+[data-bs-theme="dark"] .about-libraries-cat-btn.btn-primary .about-libraries-cat-badge {
+    background-color: #1e3a8a;
+    color: #ffffff;
+}

@@ -1,0 +1,155 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/compose_address_book_modal.twig
+  @description Address book and contact picker modal dialog.
+#}
+
+    {# Address Book & Contact Picker Modal #}
+    <div class="modal fade webmail-address-book-modal"
+         id="webmail-address-book-modal"
+         tabindex="-1"
+         aria-labelledby="webmail-address-book-modal-title"
+         aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable modal-dialog-centered">
+            <div class="modal-content shadow-lg border">
+                <div class="modal-header bg-body-tertiary py-2 px-3">
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="bi bi-journal-bookmark-fill text-primary fs-4" aria-hidden="true"></i>
+                        <h3 class="modal-title fs-5 fw-semibold m-0" id="webmail-address-book-modal-title">
+                            {{ 'Address Book / Contacts'|trans }}
+                        </h3>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="
+                    {{ 'Close'|trans }}"></button>
+                </div>
+                <div class="modal-body p-3">
+                    {# Search and Type Filter Tabs #}
+                    <div class="d-flex flex-column gap-2 mb-3">
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text bg-body-tertiary">
+                                <i class="bi bi-search" aria-hidden="true"></i>
+                            </span>
+                            <input type="search"
+                                   id="webmail-ab-search"
+                                   class="form-control form-control-sm"
+                                   placeholder="{{ 'Search contact, company, or user...'|trans }}"
+                                   aria-label="{{ 'Search recipient'|trans }}">
+                            <button type="button"
+                                    class="btn btn-outline-secondary btn-sm"
+                                    id="webmail-ab-clear-search"
+                                    title="{{ 'Clear filter'|trans }}">
+                                <i class="bi bi-x-lg" aria-hidden="true"></i>
+                            </button>
+                        </div>
+
+                        <div class="d-flex align-items-center gap-1 flex-wrap">
+                            <div
+                            class="btn-group btn-group-sm" role="group" aria-label="{{ 'Filter contact types'|trans }}">
+                                <button type="button"
+                                        class="btn btn-outline-primary active js-ab-type-tab"
+                                        data-type="all"
+                                        title="{{ 'All'|trans }}"
+                                        aria-label="{{ 'All'|trans }}">
+                                    <i class="bi bi-collection" aria-hidden="true"></i>
+                                </button>
+                                <button type="button"
+                                        class="btn btn-outline-primary js-ab-type-tab"
+                                        data-type="user"
+                                        title="{{ 'Users / Employees'|trans }}"
+                                        aria-label="{{ 'Users / Employees'|trans }}">
+                                    <i class="bi bi-person-badge" aria-hidden="true"></i>
+                                </button>
+                                <button type="button"
+                                        class="btn btn-outline-primary js-ab-type-tab"
+                                        data-type="contact"
+                                        title="{{ 'Contacts'|trans }}"
+                                        aria-label="{{ 'Contacts'|trans }}">
+                                    <i class="bi bi-person" aria-hidden="true"></i>
+                                </button>
+                                <button type="button"
+                                        class="btn btn-outline-primary js-ab-type-tab"
+                                        data-type="company"
+                                        title="{{ 'Companies'|trans }}"
+                                        aria-label="{{ 'Companies'|trans }}">
+                                    <i class="bi bi-building" aria-hidden="true"></i>
+                                </button>
+                                <button type="button"
+                                        class="btn btn-outline-primary js-ab-type-tab"
+                                        data-type="partner"
+                                        title="{{ 'Partners'|trans }}"
+                                        aria-label="{{ 'Partners'|trans }}">
+                                    <i class="bi bi-handshake" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    {# Recipients Table Container #}
+                    <div class="webmail-ab-table-wrapper border rounded overflow-hidden">
+                        <div id="webmail-ab-loading" class="text-center py-4 d-none">
+                            <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
+                            <span class="text-body-secondary small">{{ 'Loading contacts...'|trans }}</span>
+                        </div>
+
+                        <div id="webmail-ab-empty" class="text-center py-4 d-none text-body-secondary">
+                            <i class="bi bi-person-x fs-1 d-block mb-1" aria-hidden="true"></i>
+                            <span class="small">{{ 'No contacts matching the criteria were found.'|trans }}</span>
+                        </div>
+
+                        <div id="webmail-ab-error" class="text-center py-4 d-none text-danger">
+                            <i class="bi bi-exclamation-triangle-fill fs-1 d-block mb-1" aria-hidden="true"></i>
+                            <span class="small d-block fw-semibold" id="webmail-ab-error-msg">
+                                {{ 'An error occurred while fetching contacts from the server.'|trans }}
+                            </span>
+                            <button type="button"
+                                    class="btn btn-outline-danger btn-sm mt-2"
+                                    id="webmail-ab-retry-btn">
+                                <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>
+                                {{ 'Try again'|trans }}
+                            </button>
+                        </div>
+
+                        <div class="table-responsive webmail-ab-table-container">
+                            <table class="table table-sm table-hover align-middle mb-0" id="webmail-ab-table">
+                                <thead class="bg-body-tertiary text-body-secondary small sticky-top">
+                                    <tr>
+                                        <th scope="col" class="text-center webmail-ab-col-select">
+                                            <input type="checkbox"
+                                                   class="form-check-input"
+                                                   id="webmail-ab-select-all"
+                                                   title="{{ 'Select all'|trans }}"
+                                                   aria-label="{{ 'Select all'|trans }}">
+                                        </th>
+                                        <th scope="col">{{ 'Recipient'|trans }}</th>
+                                        <th scope="col">{{ 'Email address'|trans }}</th>
+                                        <th scope="col">{{ 'Company / Role'|trans }}</th>
+                                        <th scope="col" class="text-center">{{ 'Type'|trans }}</th>
+                                        <th scope="col" class="text-end webmail-ab-col-action">{{ 'Action'|trans }}</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="webmail-ab-list"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-body-tertiary py-2 px-3 d-flex justify-content-between">
+                    <div>
+                        <span id="webmail-ab-counter" class="text-body-secondary small">{{ 'Selected:'|trans }} 0</span>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <button type="button" class="btn btn-ghost-secondary btn-sm" data-bs-dismiss="modal">
+                            {{ 'Cancel'|trans }}
+                        </button>
+                        <button type="button"
+                                class="btn btn-primary btn-sm d-flex align-items-center gap-1"
+                                id="webmail-ab-insert-selected-btn"
+                                disabled>
+                            <i class="bi bi-check2-circle" aria-hidden="true"></i>
+                            <span>{{ 'Insert into message'|trans }}</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>

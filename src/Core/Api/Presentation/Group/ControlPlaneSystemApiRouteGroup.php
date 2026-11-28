@@ -1,0 +1,155 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\Api\Presentation\Group;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Sync\Presentation\Api\SystemSyncOutboxInboxApiController;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Admin\SystemApi\Presentation\Api\SystemApiAuditAndRollbackController;
+use App\Modules\Admin\SystemApi\Presentation\Api\SystemApiInspectorController;
+use Psr\Http\Message\ResponseFactoryInterface;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+
+/**
+ * Routes System-Plane API Account Management, Inspector, OpenAPI Export, Sync Outbox/Inbox, and Compiler Rebuild.
+ *
+ * @package App\Core\Api\Presentation\Group
+ */
+final readonly class ControlPlaneSystemApiRouteGroup
+{
+    private const string PATH_HEALTH = '/api/v1/system/health';
+    private const string PATH_REBUILD = '/api/v1/system/api-compiler/rebuild';
+    private const string PATH_ACCOUNTS = '/api/v1/system/api-accounts';
+    private const string PATH_SYNC_OUTBOX = '/api/v1/system/sync/outbox';
+    private const string PATH_SYNC_INBOX = '/api/v1/system/sync/inbox';
+    private const string PATH_SYNC_ACK = '/api/v1/system/sync/ack';
+
+    public function __construct(
+        private ResponseFactoryInterface $factory,
+        private ?SystemApiInspectorController $inspectorApi = null,
+        private ?SystemSyncOutboxInboxApiController $syncOutboxInboxApi = null,
+        private ?SystemApiAuditAndRollbackController $auditRollbackApi = null,
+        private ?SystemUpdatesApiRouteGroup $updatesRouteGroup = null,
+        private ?PermissionGuard $permissionGuard = null,
+    ) {
+    }
+
+    public function route(string $path, ServerRequestInterface $req, PermissionContext $ctx): ?ResponseInterface
+    {
+        $method = strtoupper($req->getMethod());
+        if ($path === self::PATH_HEALTH && $method === 'GET') {
+            $res = $this->factory->createResponse(200)->withHeader('Content-Type', 'application/json');
+            $res->getBody()->write((string) json_encode([
+                'success' => true,
+                'data'    => ['plane' => 'system', 'status' => 'ok'],
+            ], JSON_THROW_ON_ERROR));
+
+            return $res;
+        }
+
+        return $this->updatesRouteGroup?->route($path, $req, $ctx)
+            ?? $this->routeSyncOutboxInbox($path, $method, $req, $ctx)
+            ?? $this->routeInspectorEndpoints($path, $method, $req, $ctx);
+    }
+
+    private function routeSyncOutboxInbox(
+        string $path,
+        string $method,
+        ServerRequestInterface $req,
+        PermissionContext $ctx,
+    ): ?ResponseInterface {
+        if (
+            $this->syncOutboxInboxApi === null
+            || !in_array($path, [self::PATH_SYNC_OUTBOX, self::PATH_SYNC_INBOX, self::PATH_SYNC_ACK], true)
+        ) {
+            return null;
+        }
+        if (!$this->isAuthorizedForSyncPlane($req, $ctx)) {
+            $denied = $this->factory->createResponse(403)->withHeader('Content-Type', 'application/json');
+            $denied->getBody()->write((string) json_encode([
+                'success' => false,
+                'error'   => 'Forbidden: System sync plane requires Panel cluster signature or sync_monitor access.',
+            ], JSON_THROW_ON_ERROR));
+
+            return $denied;
+        }
+
+        return match (true) {
+            $path === self::PATH_SYNC_OUTBOX && $method === 'GET' => $this->syncOutboxInboxApi->pullOutbox($req),
+            $path === self::PATH_SYNC_INBOX && $method === 'POST' => $this->syncOutboxInboxApi->pushInbox($req),
+            $path === self::PATH_SYNC_ACK && $method === 'POST'
+                => $this->syncOutboxInboxApi->acknowledgeOutbox($req),
+            default => null,
+        };
+    }
+
+    private function isAuthorizedForSyncPlane(ServerRequestInterface $req, PermissionContext $ctx): bool
+    {
+        $issuer = $req->getAttribute('issuer_tier');
+        $isPanelIssuer = $issuer === AppTier::Panel || $issuer === AppTier::Panel->value;
+        if (
+            $isPanelIssuer
+            && ($req->getAttribute('tier_signature_verified') === true
+                || $req->getAttribute('internal_subrequest') === true)
+        ) {
+            return true;
+        }
+        $scopes = $req->getAttribute('scopes');
+        if (
+            $req->getAttribute('auth_type') === 'token'
+            && is_array($scopes)
+            && in_array('system', $scopes, true)
+            && $req->getAttribute('api_key') === null
+        ) {
+            return true;
+        }
+
+        return $this->permissionGuard !== null
+            && $this->permissionGuard->canAction($ctx, 'edit', 'sync_monitor');
+    }
+
+    private function routeInspectorEndpoints(
+        string $path,
+        string $method,
+        ServerRequestInterface $req,
+        PermissionContext $ctx,
+    ): ?ResponseInterface {
+        if ($this->inspectorApi === null) {
+            return null;
+        }
+
+        return match (true) {
+            $path === self::PATH_REBUILD && $method === 'POST'
+                => $this->inspectorApi->rebuildTierManifest($req, $ctx),
+            $path === self::PATH_ACCOUNTS && $method === 'GET'
+                => $this->inspectorApi->listAccounts($req, $ctx),
+            $path === self::PATH_ACCOUNTS && $method === 'POST'
+                => $this->inspectorApi->provisionAccount($req, $ctx),
+            (bool) preg_match('#^/api/v1/system/api-accounts/(\d+)$#', $path, $m) && $method === 'DELETE'
+                => $this->inspectorApi->deleteAccount($req, (int) $m[1], $ctx),
+            (bool) preg_match('#^/api/v1/system/api-accounts/(\d+)/rotate-secret$#', $path, $m) && $method === 'POST'
+                => $this->inspectorApi->rotateSecret($req, (int) $m[1], $ctx),
+            (bool) preg_match('#^/api/v1/system/api-accounts/(\d+)/inspector$#', $path, $m) && $method === 'GET'
+                => $this->inspectorApi->inspectAccount($req, (int) $m[1], $ctx),
+            (bool) preg_match('#^/api/v1/system/api-accounts/(\d+)/openapi\.json$#', $path, $m) && $method === 'GET'
+                => $this->inspectorApi->exportAccountOpenApi($req, (int) $m[1], $ctx),
+            $path === '/api/v1/system/api-accounts/options' && $method === 'GET'
+                => $this->auditRollbackApi?->listTierBindingOptions($req, $ctx),
+            (bool) preg_match('#^/api/v1/system/api-accounts/(\d+)/versions$#', $path, $m) && $method === 'GET'
+                => $this->auditRollbackApi?->listVersions($req, (int) $m[1], $ctx),
+            (bool) preg_match('#^/api/v1/system/api-accounts/(\d+)/rollback$#', $path, $m) && $method === 'POST'
+                => $this->auditRollbackApi?->rollbackVersion($req, (int) $m[1], $ctx),
+            (bool) preg_match('#^/api/v1/system/api-accounts/(\d+)/logs$#', $path, $m) && $method === 'GET'
+                => $this->auditRollbackApi?->listAccountLogs($req, (int) $m[1], $ctx),
+            default => null,
+        };
+    }
+}

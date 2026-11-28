@@ -1,0 +1,249 @@
+{
+  "schemaVersion": 1,
+  "libraries": {
+    "bootstrap": {
+      "package": "bootstrap",
+      "version": "5.3.9",
+      "license": "MIT",
+      "files": {
+        "bootstrap.bundle.min.js": {
+          "bytes": 80669,
+          "sha256": "4ad2ad30a7df1fa0a615c4cfeb1aeffbe92019a8dff0262c99464acbd56dca5c"
+        },
+        "bootstrap.min.css": {
+          "bytes": 217014,
+          "sha256": "9bc22a2e6a456f08d3a39f1109defb704dabd3dbbedeb8f13cfabf131f7ddc16"
+        }
+      }
+    },
+    "bootstrap-icons": {
+      "package": "bootstrap-icons",
+      "version": "1.13.2",
+      "license": "MIT",
+      "files": {
+        "bootstrap-icons.min.css": {
+          "bytes": 87008,
+          "sha256": "79c99c1a1e0e937f808a58165728b7ed00800f02ef5efcfcd10dfe71464e675d"
+        },
+        "fonts/bootstrap-icons.woff": {
+          "bytes": 180288,
+          "sha256": "24929e8a44da027588f833d4e82240ee734bd65bf962b08b0545af58a9ce80fa"
+        },
+        "fonts/bootstrap-icons.woff2": {
+          "bytes": 134012,
+          "sha256": "2b7689746f87e0beeae25338bc021dd2515c2f6f003f3d3d064d878d380b2150"
+        }
+      }
+    },
+    "canvas-confetti": {
+      "package": "canvas-confetti",
+      "version": "1.9.4",
+      "license": "ISC",
+      "files": {
+        "confetti.browser.min.js": {
+          "bytes": 10811,
+          "sha256": "ad09d54c8acda8739180e170d81ac5a8b16ed333756514a7f085ef315bc59729"
+        }
+      }
+    },
+    "driverjs": {
+      "package": "driver.js",
+      "version": "1.14.0",
+      "license": "MIT",
+      "files": {
+        "driver.css": {
+          "bytes": 7539,
+          "sha256": "9b47907a54c7629054ff09e5fbb7bcd139d672f69efd39df47862f337a3f9a9e"
+        },
+        "driver.js.iife.js": {
+          "bytes": 47077,
+          "sha256": "9ef0eb2b57694145f881c225e61c988df73c03da36f3b2b176de744c17cf1e0d"
+        }
+      }
+    },
+    "echarts": {
+      "package": "echarts",
+      "version": "6.1.0",
+      "license": "Apache-2.0",
+      "files": {
+        "echarts.min.js": {
+          "bytes": 1121883,
+          "sha256": "b66b25aeb4df84e33199dc21694014d336d222cbd9deb0e5a7c14bd6aa0d0fd0"
+        }
+      }
+    },
+    "event-calendar": {
+      "package": "@event-calendar/core",
+      "version": "5.22.0",
+      "license": "MIT",
+      "files": {
+        "event-calendar.min.css": {
+          "bytes": 14663,
+          "sha256": "b7e5490235cc26955835258da624bb7a4e3ae82e54ca298c586eda06b5fe3489"
+        },
+        "event-calendar.min.js": {
+          "bytes": 148554,
+          "sha256": "5d46e06e69d90ec8f4edd382d593b44a6adf647b20d6440a68c3ae6839c24295"
+        }
+      }
+    },
+    "floating-ui": {
+      "package": "@floating-ui/dom",
+      "version": "1.8.0",
+      "license": "MIT",
+      "files": {
+        "floating-ui.core.umd.min.js": {
+          "bytes": 12552,
+          "sha256": "65940d866a6b6d831394a4bbed99ed0a39330bac98b643386d9a2f87a1a1d5da"
+        },
+        "floating-ui.dom.umd.min.js": {
+          "bytes": 10042,
+          "sha256": "61a46f943c4e99379eaf073447811aec7e8b8f120d2f646316e01b7694bc90a3"
+        }
+      }
+    },
+    "fontawesome": {
+      "package": "@fortawesome/fontawesome-free",
+      "version": "6.7.2",
+      "license": "CC-BY-4.0 AND MIT",
+      "files": {
+        "LICENSE.txt": {
+          "bytes": 322,
+          "sha256": "b5d71e48c3ee7b0240335de72c5d638878e21941ce8552a22a0949e015c6ef52"
+        },
+        "css/all.min.css": {
+          "bytes": 3339,
+          "sha256": "154d11f53b01796d6056040bb33e011be1dc4ff61fc76564c2216ee83dfd934f"
+        }
+      }
+    },
+    "gridstack": {
+      "package": "gridstack",
+      "version": "14.1.1",
+      "license": "MIT",
+      "files": {
+        "gridstack-all.js": {
+          "bytes": 99019,
+          "sha256": "83667b6e2baea97c4cd01f365c5858231192eb1a0ba45ee82af6f11d096aac9f"
+        },
+        "gridstack.min.css": {
+          "bytes": 6138,
+          "sha256": "74efc82159c5e8d28cb2cebd9f912be9d728bb07fa83896a6b62f4a843207126"
+        }
+      }
+    },
+    "htmx": {
+      "package": "htmx.org",
+      "version": "2.0.11",
+      "license": "BSD-2-Clause",
+      "files": {
+        "htmx.min.js": {
+          "bytes": 52182,
+          "sha256": "d6fdc75f204e6bdefa99b69bf1e6d4ac69b8a364f77929f45c13476b4000f717"
+        }
+      }
+    },
+    "leaflet": {
+      "package": "leaflet",
+      "version": "1.9.4",
+      "license": "BSD-2-Clause",
+      "files": {
+        "images/marker-icon-2x.png": {
+          "bytes": 2464,
+          "sha256": "00179c4c1ee830d3a108412ae0d294f55776cfeb085c60129a39aa6fc4ae2528"
+        },
+        "images/marker-icon.png": {
+          "bytes": 1466,
+          "sha256": "574c3a5cca85f4114085b6841596d62f00d7c892c7b03f28cbfa301deb1dc437"
+        },
+        "images/marker-shadow.png": {
+          "bytes": 618,
+          "sha256": "264f5c640339f042dd729062cfc04c17f8ea0f29882b538e3848ed8f10edb4da"
+        },
+        "leaflet.css": {
+          "bytes": 14145,
+          "sha256": "337bfca5cabd03b39815b2700febe2b3b7edf55921c59cd49f88ecb328212303"
+        },
+        "leaflet.js": {
+          "bytes": 147552,
+          "sha256": "db49d009c841f5ca34a888c96511ae936fd9f5533e90d8b2c4d57596f4e5641a"
+        }
+      }
+    },
+    "sortable": {
+      "package": "sortablejs",
+      "version": "1.15.7",
+      "license": "MIT",
+      "files": {
+        "sortable.min.js": {
+          "bytes": 45478,
+          "sha256": "bf4241bc73fef7f11c59a283a69fe8051cdd31c6d8ff5a2b9ba219e7831fcf76"
+        }
+      }
+    },
+    "swagger-ui": {
+      "package": "swagger-ui-dist",
+      "version": "5.36.0",
+      "license": "Apache-2.0",
+      "files": {
+        "swagger-ui-bundle.js": {
+          "bytes": 1806268,
+          "sha256": "b164c5a22535e40dae08c00271674a67e437ec195098c55fcedf8ffac7ac3c88"
+        },
+        "swagger-ui-standalone-preset.js": {
+          "bytes": 267767,
+          "sha256": "5243d492e14505e0cab87ac8b0195d0e615943e651743b2b698450a46eb470be"
+        },
+        "swagger-ui.css": {
+          "bytes": 205828,
+          "sha256": "7eb9f5a125e4bc9b3f0b71869b66d1a3d7c501f972f53d44ef91c2ae6c5bda5e"
+        }
+      }
+    },
+    "tabler": {
+      "package": "@tabler/core",
+      "version": "1.7.5",
+      "license": "MIT",
+      "files": {
+        "tabler.min.css": {
+          "bytes": 659868,
+          "sha256": "15ffc9b4c0d9469abe1ee09b5f1e7a7870d6603f44ab38199757a47ea18ca3db"
+        },
+        "tabler.min.js": {
+          "bytes": 151907,
+          "sha256": "f63744ad8e12180089844d0e550c5b3abd66eda0e52dead2eb31eef017148e93"
+        }
+      }
+    },
+    "tom-select": {
+      "package": "tom-select",
+      "version": "2.7.0",
+      "license": "Apache-2.0",
+      "files": {
+        "tom-select.bootstrap5.min.css": {
+          "bytes": 16472,
+          "sha256": "4b819a8a46757f55122d93bd7aa2d2018dba6a83466734c5c32322a2b4270353"
+        },
+        "tom-select.complete.min.js": {
+          "bytes": 52525,
+          "sha256": "5c1315fe8e62c7b9342cbf82c4d5454b83ab97d507a2e9803dbaef72433438bc"
+        }
+      }
+    },
+    "treeselectjs": {
+      "package": "treeselectjs",
+      "version": "1.0.2",
+      "license": "MIT",
+      "files": {
+        "treeselectjs.css": {
+          "bytes": 8436,
+          "sha256": "1da3278e64ae3ef39c2acfb21b5b16317d97dd0782f21a996b56599910836ef5"
+        },
+        "treeselectjs.umd.js": {
+          "bytes": 35637,
+          "sha256": "22376df84fe66526e08c84de09e90246cfec26a383e2843f427bbbc7de1a2be0"
+        }
+      }
+    }
+  }
+}

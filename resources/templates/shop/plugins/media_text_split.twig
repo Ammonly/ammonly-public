@@ -1,0 +1,73 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/plugins/media_text_split.twig
+  @description Reversible 50/50 Media & Text Split showcase block (`default`|`reversed`|`card`).
+  @var string variant Display variant (`default`|`reversed`|`card`).
+  @var bool is_reversed Whether media appears on the right/second column.
+  @var string eyebrow Optional eyebrow label.
+  @var string title Section title.
+  @var string body Copy paragraph.
+  @var list<string> bullets Optional bullet highlights.
+  @var string image_url Optional safe local image URL.
+  @var string video_url Optional safe local video URL.
+  @var string media_alt Alt text for media.
+  @var string cta_label Optional primary CTA label.
+  @var string cta_url Sanitized CTA href.
+#}
+{% import 'shop/macros/ui.twig' as ui %}
+{% set var_cls = variant|default('default') %}
+
+<section class="shop-media-split shop-media-split--{{ var_cls|e('html_attr') }}
+                {{- is_reversed|default(false) ? ' shop-media-split--reversed' : '' }}">
+    <div class="shop-media-split__grid">
+        <div class="shop-media-split__media">
+            {% if video_url|default('') != '' %}
+                <video class="shop-media-split__video"
+                       controls
+                       muted
+                       playsinline
+                       preload="metadata"
+                       {%- if image_url|default('') != '' %} poster="{{ image_url|e('html_attr') }}"{% endif %}>
+                    <source src="{{ video_url|e('html_attr') }}">
+                </video>
+            {% elseif image_url|default('') != '' %}
+                <img src="{{ image_url|e('html_attr') }}"
+                     alt="{{ media_alt|default(title)|e('html_attr') }}"
+                     width="720" height="540"
+                     loading="lazy" decoding="async"
+                     class="shop-media-split__img">
+            {% endif %}
+        </div>
+
+        <div class="shop-media-split__copy">
+            {% if eyebrow|default('') != '' %}
+                <span class="shop-section-head__eyebrow">{{ eyebrow }}</span>
+            {% endif %}
+            {% if title|default('') != '' %}
+                <h3 class="shop-media-split__title">{{ title }}</h3>
+            {% endif %}
+            {% if body|default('') != '' %}
+                <p class="shop-media-split__body">{{ body }}</p>
+            {% endif %}
+            {% if bullets is defined and bullets is not empty %}
+                <ul class="shop-media-split__bullets">
+                    {% for bullet in bullets %}
+                        <li>
+                            <i class="bi bi-check2-circle" aria-hidden="true"></i>
+                            <span>{{ bullet }}</span>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% endif %}
+            {% if cta_label|default('') != '' %}
+                <div class="shop-media-split__actions">
+                    {{ ui.button(cta_label, {
+                        'variant': 'primary',
+                        'href': cta_url|default('#'),
+                        'icon_after': 'arrow-right'
+                    }) }}
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</section>

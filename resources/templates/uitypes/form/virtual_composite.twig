@@ -1,0 +1,129 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/form/virtual_composite.twig
+  @description Two-row segmented form control & detail viewer for Virtual Composite Fields (UiType 1010).
+               In detail mode, renders a single-line composed summary and reveals the two-row segmented
+               editor inline when edited:
+               Row 1: [street] [building] / [apartment]
+               Row 2: [postal_code] / [city] / [country]
+  @var FieldMetadata   field
+  @var array           record
+  @var string          view_mode
+  @var bool            is_readonly_mode
+  @var FieldMetadata[] fields
+#}
+{% types {
+    field: 'object',
+    record?: 'iterable',
+    view_mode?: 'string',
+    is_readonly_mode?: 'bool',
+    fields?: 'iterable'
+} %}
+{% set composite_keys = field.getCompositeFields()|values %}
+{% set composite_display_val = record[field.fieldKey]|default('') %}
+
+{% if composite_display_val is empty and composite_keys|length > 0 %}
+    {% set composite_display_val = composite_keys
+        |filter(k => record[k] is defined and record[k] is not empty)
+        |map(k => record[k])
+        |join(' ') %}
+{% endif %}
+
+{% set fields_by_key = (fields is defined and fields is iterable) ? (fields|index_by('fieldKey')) : {} %}
+
+{# Organize composite keys into 2 logical rows #}
+{% set is_address_layout = (composite_keys|filter(
+    k => 'street' in k or 'building' in k or 'apartment' in k or 'postal' in k
+)|length) > 0 %}
+
+{% if is_address_layout %}
+    {% set row1_keys = composite_keys|filter(
+        k => 'street' in k or 'building' in k or 'apartment' in k or 'flat' in k or 'unit' in k
+    )|values %}
+    {% set row2_keys = composite_keys|filter(
+        k => not ('street' in k or 'building' in k or 'apartment' in k or 'flat' in k or 'unit' in k)
+    )|values %}
+    {% set row1_items = row1_keys|map(
+        k => {'key': k, 'sep': ('apartment' in k or 'flat' in k or 'unit' in k) ? '/' : ''}
+    )|values %}
+    {% set row2_items = row2_keys|map((k, idx) => {'key': k, 'sep': idx > 0 ? '/' : ''})|values %}
+{% else %}
+    {% set split_idx = ((composite_keys|length) / 2)|round(0, 'ceil') %}
+    {% set row1_items = (composite_keys|slice(0, split_idx)|values)
+        |map((k, idx) => {'key': k, 'sep': idx > 0 ? '/' : ''})|values %}
+    {% set row2_items = (composite_keys|slice(split_idx)|values)
+        |map((k, idx) => {'key': k, 'sep': idx > 0 ? '/' : ''})|values %}
+{% endif %}
+
+{% set composite_rows = [row1_items, row2_items]|filter(r => r|length > 0)|values %}
+
+{% set is_detail_view = view_mode is defined and view_mode == 'detail' %}
+
+{% if is_detail_view %}
+    <div class="form-control form-control-sm bg-body-tertiary d-flex align-items-center
+                justify-content-between js-detail-display-box">
+        <span class="engine-field-value-text text-truncate"
+              title="{{ composite_display_val|e('html_attr') }}">
+            {{ composite_display_val|default('—')|e('html') }}
+        </span>
+        <div class="d-flex align-items-center gap-1 ms-2{% if composite_display_val is empty %} d-none{% endif %}
+                    js-composite-actions-box">
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary p-0 border-0 js-composite-copy-btn"
+                    title="{{ 'copy'|trans('action')|default('Copy') }}"
+                    data-action="clipboard-copy"
+                    data-copy-value="{{ composite_display_val|e('html_attr') }}"
+                    aria-label="{{ 'copy'|trans('action')|default('Copy') }}">
+                <i class="bi bi-clipboard fs-4" aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+{% endif %}
+
+<div class="engine-composite-segmented-container{% if is_detail_view %} d-none js-detail-composite-editor{% endif %}"
+     data-composite-format="{{ is_address_layout ? 'address' : 'generic' }}">
+    {% for row_items in composite_rows %}
+        <div class="engine-composite-row">
+            {% for item in row_items %}
+                {% set sub_key = item.key %}
+                {% set sub_field = fields_by_key[sub_key]|default(null) %}
+                {% set sub_label = sub_field ? sub_field.label|trans('field')|default(sub_key) : sub_key %}
+                {% set sub_val = record[sub_key]|default(sub_field ? sub_field.defaultValue|default('') : '') %}
+                {% set is_sub_mandatory = sub_field ? sub_field.isMandatory : false %}
+                {% set is_sub_readonly = is_readonly_mode or (sub_field and sub_field.isReadonly) %}
+
+                {% set segment_mod = 'engine-composite-segment-item--default' %}
+                {% if 'street' in sub_key %}
+                    {% set segment_mod = 'engine-composite-segment-item--street' %}
+                {% elseif 'building' in sub_key or 'apartment' in sub_key or 'nr' in sub_key %}
+                    {% set segment_mod = 'engine-composite-segment-item--number' %}
+                {% elseif 'postal' in sub_key or 'postcode' in sub_key or 'zip' in sub_key %}
+                    {% set segment_mod = 'engine-composite-segment-item--postal' %}
+                {% elseif 'city' in sub_key or 'town' in sub_key %}
+                    {% set segment_mod = 'engine-composite-segment-item--city' %}
+                {% elseif 'country' in sub_key or 'state' in sub_key %}
+                    {% set segment_mod = 'engine-composite-segment-item--country' %}
+                {% endif %}
+
+                {% if item.sep is not empty %}
+                    <span class="engine-composite-sep" aria-hidden="true">{{ item.sep }}</span>
+                {% endif %}
+
+                <div class="engine-composite-segment-item {{ segment_mod }}">
+                    <input type="text"
+                           class="form-control form-control-sm px-2 py-0 border-secondary-subtle js-composite-sub-input"
+                           id="field-sub-{{ sub_key|e('html_attr') }}"
+                           name="{{ sub_key|e('html_attr') }}"
+                           data-sub-key="{{ sub_key|e('html_attr') }}"
+                           value="{{ sub_val|e('html_attr') }}"
+                           placeholder="{{ sub_label|e('html_attr') }}"
+                           title="{{ sub_label|e('html_attr') }}"
+                           aria-label="{{ sub_label|e('html_attr') }}"
+                           {% if is_sub_mandatory and not is_sub_readonly %}required{% endif %}
+                           {% if is_sub_readonly %}disabled readonly{% endif %}>
+                </div>
+            {% endfor %}
+        </div>
+    {% endfor %}
+</div>

@@ -1,0 +1,160 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/cookie_consent.twig
+  @description Compact, non-occluding GDPR / ePrivacy cookie consent banner & preferences modal using Design System v2.
+#}
+{% if storefront_config.cookie_banner_enabled|default(true) %}
+    {% set base_url = shop_base|default(base_path|default('/shop')) %}
+    {% set priv_url = (storefront_config.privacy_url|default(base_url ~ '/polityka-prywatnosci'))
+        |safe_storefront_url(base_url) %}
+    {% set priv_ctx = shop_privacy|default({}) %}
+    {% set priv_ep = priv_ctx.endpoints|default({}) %}
+    {% set is_cust = (priv_ctx.actor_type|default(customer ? 'customer' : 'guest')) == 'customer' %}
+    {% set default_prefix = base_url ~ (is_cust ? '/account/privacy' : '/guest/privacy') %}
+    {% set manage_url = (priv_ep.page_url|default(default_prefix))|safe_storefront_url(default_prefix) %}
+    {% set modal_url = (priv_ep.modal_url|default(default_prefix ~ '/modal'))|safe_storefront_url(default_prefix) %}
+    {% set consent_state = priv_ctx.consent|default({}) %}
+    {% set banner_fallback = 'We use essential cookies for cart, session security, '
+        ~ 'and checkout, plus optional preference cookies.' %}
+    <aside id="shopCookieBanner"
+           class="shop-cookie-banner"
+           role="region"
+           aria-label="{{ 'cookie_banner_aria'|trans('shop')|default('Cookie preferences')|e('html_attr') }}"
+           hidden>
+        <div class="container-xl">
+            <div class="shop-cookie-card">
+                <div class="shop-cookie-card__body shop-text-body">
+                    <strong class="shop-text-heading d-block">
+                        {{ 'cookie_banner_title'|trans('shop')|default('Privacy & Cookie Preferences') }}
+                    </strong>
+                    <span>{{ 'cookie_banner_desc'|trans('shop')|default(banner_fallback) }}</span>
+                    <div class="shop-cookie-card__links">
+                        <a href="{{ manage_url|e('html_attr') }}" class="shop-btn shop-btn--link">
+                            {{ 'cookie_manage_center_link'|trans('shop')|default('Manage Privacy & Data') }}
+                        </a>
+                        <a href="{{ priv_url|e('html_attr') }}" class="shop-cookie-card__policy">
+                            {{ 'footer_privacy'|trans('shop')|default('Privacy Policy') }}
+                        </a>
+                    </div>
+                </div>
+                <div class="shop-cookie-card__actions">
+                    <button type="button"
+                            class="shop-btn shop-btn--ghost shop-btn--sm"
+                            data-shop-cookie-open="1"
+                            data-shop-privacy-modal="{{ modal_url|e('html_attr') }}">
+                        <span>{{ 'cookie_customize_btn'|trans('shop')|default('Customize') }}</span>
+                    </button>
+                    <button type="button"
+                            class="shop-btn shop-btn--secondary shop-btn--sm"
+                            data-shop-cookie-accept="essential">
+                        <span>{{ 'cookie_essential_btn'|trans('shop')|default('Essential only') }}</span>
+                    </button>
+                    <button type="button"
+                            class="shop-btn shop-btn--primary shop-btn--sm"
+                            data-shop-cookie-accept="all">
+                        <span>{{ 'cookie_accept_all_btn'|trans('shop')|default('Accept all') }}</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <div class="modal fade" id="shopCookieModal" tabindex="-1"
+         aria-labelledby="shopCookieModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content shop-surface-card border rounded-4 shadow-lg">
+                <div class="modal-header border-bottom py-3 px-4">
+                    <h2 class="modal-title h6 fw-bold shop-text-heading m-0" id="shopCookieModalLabel">
+                        <i class="bi bi-sliders me-2" aria-hidden="true"></i>
+                        <span>{{ 'cookie_modal_title'|trans('shop')|default('Cookie Category Settings') }}</span>
+                    </h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"
+                            aria-label="{{ 'close'|trans|default('Close')|e('html_attr') }}"
+                            title="{{ 'close'|trans|default('Close')|e('html_attr') }}"></button>
+                </div>
+                <div class="modal-body p-4 d-flex flex-column gap-3" id="shopPrivacyModalBody">
+                    <div class="d-flex align-items-start justify-content-between gap-3 pb-3 border-bottom">
+                        <div>
+                            <div class="fw-bold small shop-text-heading">
+                                {{ 'cookie_cat_essential_title'|trans('shop')|default('Strictly Necessary Cookies') }}
+                            </div>
+                            <div class="extra-small shop-text-muted">
+                                {% set ess_desc = 'Required for cart persistence, CSRF protection, '
+                                    ~ 'session security, and checkout.' %}
+                                {{ 'cookie_cat_essential_desc'|trans('shop')|default(ess_desc) }}
+                            </div>
+                        </div>
+                        {% set ess_lbl = 'cookie_cat_essential_title'|trans('shop')|default('Essential') %}
+                        <input class="form-check-input mt-1" type="checkbox" checked disabled
+                               aria-label="{{ ess_lbl|e('html_attr') }}">
+                    </div>
+                    <div class="d-flex align-items-start justify-content-between gap-3 pb-3 border-bottom">
+                        <div>
+                            <label class="fw-bold small shop-text-heading" for="cookieOptFunctional">
+                                {{ 'cookie_cat_functional_title'|trans('shop')|default('Functional & UX Preferences') }}
+                            </label>
+                            <div class="extra-small shop-text-muted">
+                                {{ 'cookie_cat_functional_desc'|trans('shop')|default(
+                                    'Remembers language choices and theme mode in optional browser cookies.'
+                                ) }}
+                            </div>
+                        </div>
+                        <input class="form-check-input mt-1" type="checkbox" id="cookieOptFunctional"
+                               {% if consent_state.functional|default(false) %}checked{% endif %}>
+                    </div>
+                    <div class="d-flex align-items-start justify-content-between gap-3 pb-3 border-bottom">
+                        <div>
+                            <label class="fw-bold small shop-text-heading" for="cookieOptAnalytics">
+                                {{ 'cookie_cat_analytics_title'|trans('shop')|default('Analytics & Diagnostics') }}
+                            </label>
+                            <div class="extra-small shop-text-muted">
+                                {{ 'cookie_cat_analytics_desc'|trans('shop')|default(
+                                    'Helps us measure catalog performance and improve storefront navigation.'
+                                ) }}
+                            </div>
+                        </div>
+                        <input class="form-check-input mt-1" type="checkbox" id="cookieOptAnalytics"
+                               {% if consent_state.analytics|default(false) %}checked{% endif %}>
+                    </div>
+                    <div class="d-flex align-items-start justify-content-between gap-3">
+                        <div>
+                            <label class="fw-bold small shop-text-heading" for="cookieOptMarketing">
+                                {{ 'cookie_cat_marketing_title'|trans('shop')|default('Marketing & Personalization') }}
+                            </label>
+                            <div class="extra-small shop-text-muted">
+                                {{ 'cookie_cat_marketing_desc'|trans('shop')|default(
+                                    'Optional product recommendations and campaign attribution.'
+                                ) }}
+                            </div>
+                        </div>
+                        <input class="form-check-input mt-1" type="checkbox" id="cookieOptMarketing"
+                               {% if consent_state.marketing|default(false) %}checked{% endif %}>
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2 border-top">
+                        <a href="{{ manage_url|e('html_attr') }}" class="shop-btn shop-btn--link small">
+                            <i class="bi bi-shield-lock me-1" aria-hidden="true"></i>
+                            {{ 'cookie_manage_center_link'|trans('shop')|default('Manage Privacy & Data') }}
+                        </a>
+                        <a href="{{ priv_url|e('html_attr') }}" class="small shop-text-muted">
+                            {{ 'footer_privacy'|trans('shop')|default('Privacy Policy') }}
+                        </a>
+                    </div>
+                </div>
+                <div class="modal-footer border-top py-2.5 px-4 d-flex justify-content-between">
+                    <button type="button"
+                            class="shop-btn shop-btn--ghost shop-btn--sm"
+                            data-shop-cookie-accept="essential"
+                            data-bs-dismiss="modal">
+                        <span>{{ 'cookie_essential_btn'|trans('shop')|default('Essential only') }}</span>
+                    </button>
+                    <button type="button"
+                            class="shop-btn shop-btn--primary shop-btn--sm"
+                            data-shop-cookie-save="1"
+                            data-bs-dismiss="modal">
+                        <span>{{ 'cookie_save_btn'|trans('shop')|default('Save preferences') }}</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endif %}

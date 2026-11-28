@@ -1,0 +1,253 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/account/ticket_create.twig
+  @description Unified customer ticket creation form covering support requests, returns (14d), and RMA complaints.
+  @var array form_data
+  @var array relation_options
+  @var string|null error_msg
+#}
+{% extends 'shop/layout.twig' %}
+
+{% block title %}
+    {{- 'ticket_create_title'|trans('shop')|default('Submit a New Ticket') -}}
+{% endblock %}
+
+{% block content %}
+{% set curCat = form_data.category|default('other') %}
+<div class="container-xl py-4 py-md-5">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+        <div>
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-2">
+                    <li class="breadcrumb-item">
+                        <a href="/shop">{{ 'breadcrumb_store'|trans('shop')|default('Store') }}</a>
+                    </li>
+                    <li class="breadcrumb-item">
+                        <a href="/shop/account">{{ 'account_breadcrumb'|trans('shop')|default('Account') }}</a>
+                    </li>
+                    <li class="breadcrumb-item">
+                        <a href="/shop/account/tickets">
+                            {{ 'account_tickets_nav'|trans('shop')|default('Support Tickets') }}
+                        </a>
+                    </li>
+                    <li class="breadcrumb-item active" aria-current="page">
+                        {{ 'ticket_new_btn'|trans('shop')|default('New ticket') }}
+                    </li>
+                </ol>
+            </nav>
+            <h1 class="h2 fw-extrabold shop-text-heading mb-0">
+                {{ 'ticket_create_title'|trans('shop')|default('Submit a New Ticket') }}
+            </h1>
+        </div>
+        <a href="{{ shop_base|default('/shop')|e('html_attr') }}/account/tickets"
+           class="shop-btn shop-btn--secondary shop-btn--sm">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i>
+            <span>{{ 'back_to_list'|trans('shop')|default('Back to list') }}</span>
+        </a>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-12 col-lg-3">
+            {% include 'shop/account/_sidebar.twig' with {'active_nav': 'tickets'} %}
+        </div>
+
+        <div class="col-12 col-lg-9">
+            {% if error_msg %}
+                <div class="alert alert-danger mb-4" role="alert">
+                    <i class="bi bi-exclamation-triangle me-2" aria-hidden="true"></i>
+                    {{ error_msg|e('html') }}
+                </div>
+            {% endif %}
+
+            <section class="shop-surface-card p-4 p-md-5">
+                <form action="/shop/account/tickets/create" method="POST" data-shop-ticket-form="1">
+                    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-12 col-md-7">
+                            <label for="ticket-category" class="form-label fw-semibold">
+                                {{ 'ticket_category_col'|trans('shop')|default('Category') }} *
+                            </label>
+                            <select id="ticket-category" name="category" class="form-select"
+                                    data-shop-ticket-category="1" required>
+                                <option value="order_support" {{ curCat == 'order_support' ? 'selected' : '' }}>
+                                    {{ 'ticket_cat_order_support'|trans('shop')|default('Order & Delivery Support') }}
+                                </option>
+                                <option value="return" {{ curCat == 'return' ? 'selected' : '' }}>
+                                    {{ 'ticket_cat_return'|trans('shop')|default('Product Return (14 days)') }}
+                                </option>
+                                <option value="complaint" {{ curCat == 'complaint' ? 'selected' : '' }}>
+                                    {{ 'ticket_cat_complaint'|trans('shop')|default('Warranty Complaint (RMA)') }}
+                                </option>
+                                <option value="technical" {{ curCat == 'technical' ? 'selected' : '' }}>
+                                    {{ 'ticket_cat_technical'|trans('shop')|default('Technical Support') }}
+                                </option>
+                                <option value="billing" {{ curCat == 'billing' ? 'selected' : '' }}>
+                                    {{ 'ticket_cat_billing'|trans('shop')|default('Invoices & Billing') }}
+                                </option>
+                                <option value="other" {{ curCat == 'other' ? 'selected' : '' }}>
+                                    {{ 'ticket_cat_other'|trans('shop')|default('General Question') }}
+                                </option>
+                            </select>
+                        </div>
+
+                        <div class="col-12 col-md-5">
+                            <label for="ticket-priority" class="form-label fw-semibold">
+                                {{ 'ticket_priority_label'|trans('shop')|default('Priority') }}
+                            </label>
+                            {% set curPrio = form_data.priority|default('p3_medium') %}
+                            <select id="ticket-priority" name="priority" class="form-select">
+                                <option value="p4_low" {{ curPrio == 'p4_low' ? 'selected' : '' }}>
+                                    {{ 'ticket_prio_low'|trans('shop')|default('Low') }}
+                                </option>
+                                <option value="p3_medium" {{ curPrio == 'p3_medium' ? 'selected' : '' }}>
+                                    {{ 'ticket_prio_medium'|trans('shop')|default('Standard') }}
+                                </option>
+                                <option value="p2_high" {{ curPrio == 'p2_high' ? 'selected' : '' }}>
+                                    {{ 'ticket_prio_high'|trans('shop')|default('High') }}
+                                </option>
+                                <option value="p1_critical" {{ curPrio == 'p1_critical' ? 'selected' : '' }}>
+                                    {{ 'ticket_prio_critical'|trans('shop')|default('Critical') }}
+                                </option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-12 col-md-6">
+                            <label for="ticket-order-id" class="form-label fw-semibold">
+                                {{ 'ticket_related_order_label'|trans('shop')|default('Related Order') }}
+                            </label>
+                            <select id="ticket-order-id" name="order_id" class="form-select">
+                                <option value="">
+                                    {{ 'ticket_select_none'|trans('shop')|default('-- Not linked to an order --') }}
+                                </option>
+                                {% for ord in relation_options.orders|default([]) %}
+                                    <option value="{{ ord.id }}"
+                                            {{ form_data.order_id|default(0) == ord.id ? 'selected' : '' }}>
+                                        {{ ord.order_number|e('html') }}
+                                        ({{ ord.total_gross|number_format(2, ',', ' ') }}
+                                        {{ ord.currency|default(base_currency|default(''))|e('html') }})
+                                    </option>
+                                {% endfor %}
+                            </select>
+                            <div class="form-text extra-small shop-text-muted" data-shop-ticket-order-hint="1">
+                                {{ 'ticket_order_required_hint'|trans('shop')
+                                    |default('Required when submitting a product return or warranty complaint.') }}
+                            </div>
+                        </div>
+
+                        <div class="col-12 col-md-6">
+                            <label for="ticket-sold-item-id" class="form-label fw-semibold">
+                                {{ 'ticket_related_asset_label'|trans('shop')|default('Device / Serial (optional)') }}
+                            </label>
+                            <select id="ticket-sold-item-id" name="sold_item_id" class="form-select">
+                                <option value="">
+                                    {{ 'ticket_select_none_asset'|trans('shop')|default('-- None --') }}
+                                </option>
+                                {% for ast in relation_options.sold_items|default([]) %}
+                                    <option value="{{ ast.id }}"
+                                            {{ form_data.sold_item_id|default(0) == ast.id ? 'selected' : '' }}>
+                                        {{ ast.sold_item_name|e('html') }}
+                                        {% if ast.identifier %}({{ ast.identifier|e('html') }}){% endif %}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+
+                    {% if relation_options.contracts|default([]) is not empty %}
+                        <div class="mb-3">
+                            <label for="ticket-contract-id" class="form-label fw-semibold">
+                                {{ 'ticket_related_contract_label'|trans('shop')|default('SLA Contract (optional)') }}
+                            </label>
+                            <select id="ticket-contract-id" name="contract_id" class="form-select">
+                                <option value="">
+                                    {{ 'ticket_select_none_asset'|trans('shop')|default('-- None --') }}
+                                </option>
+                                {% for ctr in relation_options.contracts %}
+                                    <option value="{{ ctr.id }}"
+                                            {{ form_data.contract_id|default(0) == ctr.id ? 'selected' : '' }}>
+                                        {{ ctr.contract_no|e('html') }} - {{ ctr.contract_name|e('html') }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    {% endif %}
+
+                    <div class="row g-3 mb-3 {{ curCat in ['return', 'complaint'] ? '' : 'd-none' }}"
+                         data-shop-ticket-section="resolution">
+                        <div class="col-12 col-md-6">
+                            <label for="ticket-preferred-resolution" class="form-label fw-semibold">
+                                {{ 'ticket_preferred_resolution_label'|trans('shop')|default('Preferred resolution') }}
+                            </label>
+                            {% set curRes = form_data.preferred_resolution|default('refund') %}
+                            <select id="ticket-preferred-resolution" name="preferred_resolution" class="form-select">
+                                <option value="refund" {{ curRes == 'refund' ? 'selected' : '' }}>
+                                    {{ 'ticket_res_refund'|trans('shop')|default('Refund') }}
+                                </option>
+                                <option value="replacement" {{ curRes == 'replacement' ? 'selected' : '' }}>
+                                    {{ 'ticket_res_replacement'|trans('shop')|default('Product replacement') }}
+                                </option>
+                                <option value="repair" {{ curRes == 'repair' ? 'selected' : '' }}>
+                                    {{ 'ticket_res_repair'|trans('shop')|default('Warranty repair') }}
+                                </option>
+                                <option value="ewallet" {{ curRes == 'ewallet' ? 'selected' : '' }}>
+                                    {{ 'ticket_res_ewallet'|trans('shop')|default('Store eWallet credit') }}
+                                </option>
+                            </select>
+                        </div>
+                        <div class="col-12 col-md-6 {{ curCat == 'return' ? '' : 'd-none' }}"
+                             data-shop-ticket-section="return">
+                            <label for="ticket-refund-iban" class="form-label fw-semibold">
+                                {{ 'ticket_refund_iban_label'|trans('shop')|default('Bank account (IBAN) for refund') }}
+                            </label>
+                            <input type="text" id="ticket-refund-iban" name="refund_iban"
+                                   class="form-control font-monospace" maxlength="42"
+                                   value="{{ form_data.refund_iban|default('')|e('html_attr') }}"
+                                   placeholder="IBAN">
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="ticket-subject" class="form-label fw-semibold">
+                            {{ 'ticket_subject_col'|trans('shop')|default('Subject') }} *
+                        </label>
+                        <input type="text" id="ticket-subject" name="subject" class="form-control"
+                               required minlength="3" maxlength="255"
+                               value="{{ form_data.subject|default('')|e('html_attr') }}"
+                               placeholder="{{ ('ticket_subject_placeholder'|trans('shop')
+                                   |default('Briefly describe your request...'))|e('html_attr') }}">
+                    </div>
+
+                    <div class="mb-4">
+                        <label for="ticket-description" class="form-label fw-semibold">
+                            {{ 'ticket_description_label'|trans('shop')|default('Detailed description') }} *
+                        </label>
+                        <textarea id="ticket-description" name="description" rows="5" class="form-control"
+                                  required minlength="5" maxlength="8000"
+                                  placeholder="{{ ('ticket_description_placeholder'|trans('shop')
+                                      |default('Provide details, item SKU/serial numbers, or reason...'))
+                                      |e('html_attr') }}">{{ form_data.description|default('')|e('html') }}</textarea>
+                    </div>
+
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="submit" class="shop-btn shop-btn--primary">
+                            <i class="bi bi-send" aria-hidden="true"></i>
+                            <span>{{ 'ticket_submit_btn'|trans('shop')|default('Submit ticket') }}</span>
+                        </button>
+                        <a href="{{ shop_base|default('/shop')|e('html_attr') }}/account/tickets"
+                           class="shop-btn shop-btn--secondary">
+                            {{- 'cancel_btn'|trans('shop')|default('Cancel') -}}
+                        </a>
+                    </div>
+                </form>
+            </section>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/shop-tickets.js') }}" defer></script>
+{% endblock %}

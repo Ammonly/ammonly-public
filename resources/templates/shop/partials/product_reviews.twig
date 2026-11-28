@@ -1,0 +1,315 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/product_reviews.twig
+  @description PDP Reviews v2: clickable star-rating histogram filter, sort selector, show-more pagination,
+               helpful vote controls, verified buyer badges, and verified buyer submission form.
+#}
+{% import 'shop/macros/ui.twig' as ui %}
+{% set shop_base = base_path|default('/shop') %}
+{% set rev_total = reviews_count|default(0) %}
+{% set rev_avg = average_rating|default(0) %}
+{% set rev_dist = rating_distribution|default({}) %}
+{% set rev_list = reviews|default([]) %}
+
+<div class="row g-4 pt-2" id="reviews" data-reviews-root="1" data-reviews-page-size="5">
+    {% if review_success|default(false) %}
+        <div class="col-12">
+            <div class="alert alert-success d-flex align-items-center" role="alert">
+                <i class="bi bi-check-circle-fill flex-shrink-0 me-2" aria-hidden="true"></i>
+                <div>
+                    {{ 'review_submitted_success'|trans('shop')|default('Thank you! Your review has been added.') }}
+                </div>
+            </div>
+        </div>
+    {% endif %}
+
+    {% if review_error|default('') != '' %}
+        <div class="col-12">
+            <div class="alert alert-danger d-flex align-items-center" role="alert">
+                <i class="bi bi-exclamation-triangle-fill flex-shrink-0 me-2" aria-hidden="true"></i>
+                <div>{{ review_error|e('html') }}</div>
+            </div>
+        </div>
+    {% endif %}
+
+    {# Left column: Rating summary & interactive star histogram filter #}
+    <div class="col-12 col-md-5 col-lg-4">
+        <div class="pdp-review-card h-100">
+            <div class="text-center mb-3">
+                <div class="display-5 fw-bold tabular-nums mb-1">
+                    {{ rev_avg > 0 ? rev_avg|number_format(1, ',', '.') : '0.0' }}
+                </div>
+                <div class="mb-2">{{ ui.stars(rev_avg) }}</div>
+                <div class="shop-text-muted small">
+                    {{ 'based_on_reviews_count'|trans('shop', {'count': rev_total})|default(
+                        'based on ' ~ rev_total ~ ' reviews'
+                    ) }}
+                </div>
+            </div>
+
+            <div class="d-flex flex-column gap-1 my-3 pt-3 border-top"
+                 role="group"
+                 aria-label="{{ 'pdp_reviews_filter_all'|trans('shop')|default('All ratings')|e('html_attr') }}">
+                {% for score in [5, 4, 3, 2, 1] %}
+                    {% set count_for_score = rev_dist[score]|default(0) %}
+                    {% set percent = rev_total > 0 ? ((count_for_score / rev_total) * 100)|round : 0 %}
+                    <button type="button"
+                            class="pdp-rating-filter-btn"
+                            data-review-filter-star="{{ score }}"
+                            aria-pressed="false"
+                            aria-label="{{ 'pdp_reviews_filter_star'|trans('shop', {'stars': score})|e('html_attr') }}">
+                        <span class="text-start">{{ score }} &#9733;</span>
+                        <progress class="pdp-rating-progress" value="{{ percent }}" max="100"
+                                  aria-hidden="true"></progress>
+                        <span class="text-end">{{ count_for_score }}</span>
+                    </button>
+                {% endfor %}
+            </div>
+
+            <div class="mt-4 pt-3 border-top text-center">
+                {% if can_review|default(false) %}
+                    {{ ui.button('add_review_title'|trans('shop')|default('Rate this product'), {
+                        'variant': 'primary', 'size': 'sm', 'block': true,
+                        'href': '#new-review-form', 'icon': 'pencil-square'
+                    }) }}
+                {% elseif not is_logged_in|default(false) %}
+                    {{ ui.button('login'|trans('shop')|default('Sign In'), {
+                        'variant': 'secondary', 'size': 'sm', 'block': true, 'icon': 'box-arrow-in-right',
+                        'href': shop_base ~ '/login?return_url=' ~ ((shop_base ~ '/p/' ~ product.slug)|url_encode)
+                    }) }}
+                    <div class="extra-small shop-text-muted mt-2">
+                        {{ 'pdp_login_to_review'|trans('shop')|default('Sign in to rate purchased products.') }}
+                    </div>
+                {% else %}
+                    <div class="shop-text-muted small">
+                        <i class="bi bi-shield-check me-1" aria-hidden="true"></i>
+                        <span>
+                            {{ 'only_buyers_can_review'|trans('shop')|default(
+                                'Only verified customers who purchased this item can leave a review.'
+                            ) }}
+                        </span>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    {# Right column: Toolbar, filtered/sorted review list, pagination & submission form #}
+    <div class="col-12 col-md-7 col-lg-8">
+        {% if rev_list is empty %}
+            {{ ui.empty_state({
+                'icon': 'chat-square-quote',
+                'level': 4,
+                'title': 'no_reviews_yet'|trans('shop')|default('No reviews yet for this product.')
+            }) }}
+        {% else %}
+            <div class="pdp-reviews-toolbar">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span class="small shop-text-muted tabular-nums"
+                          id="pdp-reviews-visible-count"
+                          data-count-tpl="{{ 'pdp_reviews_showing_count'|trans(
+                              'shop', {'visible': '__V__', 'total': '__T__'}
+                          )|e('html_attr') }}">
+                        {{ 'pdp_reviews_showing_count'|trans('shop', {
+                            'visible': rev_list|length > 5 ? 5 : rev_list|length,
+                            'total': rev_list|length
+                        }) }}
+                    </span>
+                    <button type="button" class="shop-chip d-none" id="pdp-reviews-filter-clear">
+                        <span id="pdp-reviews-filter-label"></span>
+                        <span class="shop-chip__remove" aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <label for="pdp-reviews-sort" class="visually-hidden">
+                        {{ 'pdp_reviews_sort_label'|trans('shop')|default('Sort reviews') }}
+                    </label>
+                    <select id="pdp-reviews-sort" class="form-select form-select-sm shop-input">
+                        <option value="newest">
+                            {{ 'pdp_reviews_sort_newest'|trans('shop')|default('Newest') }}
+                        </option>
+                        <option value="highest">
+                            {{ 'pdp_reviews_sort_highest'|trans('shop')|default('Highest rated') }}
+                        </option>
+                        <option value="lowest">
+                            {{ 'pdp_reviews_sort_lowest'|trans('shop')|default('Lowest rated') }}
+                        </option>
+                        <option value="verified">
+                            {{ 'pdp_reviews_sort_verified'|trans('shop')|default('Verified first') }}
+                        </option>
+                    </select>
+                </div>
+            </div>
+
+            <div id="pdp-reviews-empty-filter" class="pdp-review-card text-center mb-3 d-none">
+                <p class="small shop-text-muted mb-2">
+                    {{ 'pdp_reviews_no_match'|trans('shop')|default('No reviews match the selected rating filter.') }}
+                </p>
+                {{ ui.button('pdp_reviews_filter_clear'|trans('shop')|default('Clear filter'), {
+                    'variant': 'secondary', 'size': 'sm', 'id': 'pdp-reviews-reset-btn'
+                }) }}
+            </div>
+
+            <div class="d-flex flex-column gap-3 mb-4" id="pdp-reviews-list">
+                {% for r in rev_list %}
+                    <article class="pdp-review-card {{ loop.index > 5 ? 'd-none' : '' }}"
+                             data-review-item="1"
+                             data-review-id="{{ r.id|default(loop.index) }}"
+                             data-rating="{{ r.rating|default(5) }}"
+                             data-created="{{ r.created_at|default('')|e('html_attr') }}"
+                             data-verified="{{ r.verified_purchase ? '1' : '0' }}">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                            <div>
+                                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                    <strong>{{ r.author_name|e('html') }}</strong>
+                                    {% if r.verified_purchase %}
+                                        {{ ui.badge('featured', 'verified_buyer_badge'|trans('shop')|default(
+                                            'Verified Buyer'
+                                        ), {'icon': 'patch-check-fill'}) }}
+                                    {% endif %}
+                                </div>
+                                {{ ui.stars(r.rating) }}
+                            </div>
+                            <time class="shop-text-muted extra-small tabular-nums">
+                                {{ r.created_at|date('d.m.Y') }}
+                            </time>
+                        </div>
+
+                        {% if r.title %}
+                            <h6 class="fw-bold mb-1">{{ r.title|e('html') }}</h6>
+                        {% endif %}
+
+                        <p class="mb-2 small lh-base">{{ r.content|e('html') }}</p>
+
+                        {% if r.pros %}
+                            <div class="small text-success mb-1">
+                                <i class="bi bi-plus-circle-fill me-1" aria-hidden="true"></i>
+                                <strong>{{ 'pdp_pros_title'|trans('shop')|default('Advantages') }}:</strong>
+                                {{ r.pros|e('html') }}
+                            </div>
+                        {% endif %}
+                        {% if r.cons %}
+                            <div class="small text-danger mb-1">
+                                <i class="bi bi-dash-circle-fill me-1" aria-hidden="true"></i>
+                                <strong>{{ 'pdp_cons_title'|trans('shop')|default('Drawbacks') }}:</strong>
+                                {{ r.cons|e('html') }}
+                            </div>
+                        {% endif %}
+
+                        <div class="d-flex align-items-center gap-2 mt-2 pt-2 border-top">
+                            <button type="button"
+                                    class="shop-btn shop-btn--ghost shop-btn--sm"
+                                    data-review-helpful-btn="{{ r.id|default(loop.index) }}"
+                                    aria-pressed="false"
+                                    data-helpful-label="{{ 'pdp_reviews_helpful_btn'|trans('shop')|e('html_attr') }}"
+                                    data-thanks-label="{{ 'pdp_reviews_helpful_thanks'|trans('shop')|e('html_attr') }}">
+                                <i class="bi bi-hand-thumbs-up" aria-hidden="true"></i>
+                                <span data-helpful-text="1">
+                                    {{ 'pdp_reviews_helpful_btn'|trans('shop')|default('Helpful') }}
+                                </span>
+                                <span class="shop-chip__count" data-helpful-count="1">0</span>
+                            </button>
+                        </div>
+
+                        {% if r.seller_reply %}
+                            <div class="mt-3 p-3 shop-card shop-card--flat">
+                                <div class="d-flex align-items-center gap-2 mb-1">
+                                    <i class="bi bi-reply-fill" aria-hidden="true"></i>
+                                    <strong class="small">
+                                        {{ 'pdp_seller_reply_badge'|trans('shop')|default('Official Store Response') }}
+                                    </strong>
+                                    {% if r.seller_reply_at %}
+                                        <span class="shop-text-muted extra-small ms-auto tabular-nums">
+                                            {{ r.seller_reply_at|date('d.m.Y') }}
+                                        </span>
+                                    {% endif %}
+                                </div>
+                                <div class="small">{{ r.seller_reply|e('html') }}</div>
+                            </div>
+                        {% endif %}
+                    </article>
+                {% endfor %}
+            </div>
+
+            {% if rev_list|length > 5 %}
+                <div class="text-center mb-4">
+                    {{ ui.button('pdp_reviews_show_more'|trans('shop')|default('Show more reviews'), {
+                        'variant': 'secondary', 'id': 'pdp-reviews-show-more', 'icon': 'chevron-down'
+                    }) }}
+                </div>
+            {% endif %}
+        {% endif %}
+
+        {% if can_review|default(false) %}
+            <div class="pdp-review-card" id="new-review-form">
+                <h5 class="fw-bold mb-3 d-flex align-items-center gap-2">
+                    <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                    <span>{{ 'add_review_title'|trans('shop')|default('Rate this product') }}</span>
+                </h5>
+                <form action="{{ (shop_base ~ '/p/' ~ product.slug|e('url') ~ '/review')|e('html_attr') }}"
+                      method="POST">
+                    {{ csrf_field() }}
+                    <div class="row g-3">
+                        <div class="col-12 col-md-6">
+                            <span class="form-label small fw-semibold d-block">
+                                {{ 'rating_label'|trans('shop')|default('Rating:') }}
+                                <span class="text-danger">*</span>
+                            </span>
+                            <input type="hidden" id="pdp-rating-value" name="rating" value="5">
+                            <div class="d-flex align-items-center gap-1" id="pdp-rating-input-container">
+                                {% for star_idx in 1..5 %}
+                                    <button type="button"
+                                            class="pdp-star-btn is-filled"
+                                            data-rating="{{ star_idx }}"
+                                            aria-label="{{ star_idx }} / 5"
+                                            title="{{ star_idx }} / 5">
+                                        <i class="bi bi-star-fill" aria-hidden="true"></i>
+                                    </button>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label for="review-title" class="form-label small fw-semibold">
+                                {{ 'review_title_label'|trans('shop')|default('Review title:') }}
+                            </label>
+                            <input type="text" class="form-control shop-input" id="review-title" name="title"
+                                   placeholder="{{ 'pdp_review_title_placeholder'|trans('shop')|default(
+                                       'Summary...'
+                                   ) }}">
+                        </div>
+                        <div class="col-12">
+                            <label for="review-content" class="form-label small fw-semibold">
+                                {{ 'review_content_label'|trans('shop')|default('Review details:') }}
+                                <span class="text-danger">*</span>
+                            </label>
+                            <textarea class="form-control shop-input" id="review-content" name="content"
+                                      rows="3" required
+                                      placeholder="{{ 'pdp_review_placeholder'|trans('shop')|default(
+                                          'Your review...'
+                                      ) }}"></textarea>
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label for="review-pros" class="form-label small fw-semibold">
+                                {{ 'pdp_pros_label'|trans('shop')|default('Advantages (optional):') }}
+                            </label>
+                            <input type="text" class="form-control shop-input" id="review-pros" name="pros"
+                                   placeholder="{{ 'pdp_pros_placeholder'|trans('shop')|default('Advantages...') }}">
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label for="review-cons" class="form-label small fw-semibold">
+                                {{ 'pdp_cons_label'|trans('shop')|default('Drawbacks (optional):') }}
+                            </label>
+                            <input type="text" class="form-control shop-input" id="review-cons" name="cons"
+                                   placeholder="{{ 'pdp_cons_placeholder'|trans('shop')|default('Drawbacks...') }}">
+                        </div>
+                        <div class="col-12 text-end">
+                            {{ ui.button('submit_review_btn'|trans('shop')|default('Post Review'), {
+                                'variant': 'primary', 'type': 'submit', 'icon': 'send-fill'
+                            }) }}
+                        </div>
+                    </div>
+                </form>
+            </div>
+        {% endif %}
+    </div>
+</div>

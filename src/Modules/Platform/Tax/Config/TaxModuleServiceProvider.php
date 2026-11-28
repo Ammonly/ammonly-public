@@ -1,0 +1,149 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\Tax\Config;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
+use App\Modules\Tax\Application\Service\TaxApplicationService;
+use App\Modules\Tax\Domain\Repository\TaxGroupRepositoryInterface;
+use App\Modules\Tax\Domain\Repository\TaxRateRepositoryInterface;
+use App\Modules\Tax\Domain\Repository\TaxRuleRepositoryInterface;
+use App\Modules\Tax\Domain\Service\TaxDeterminationMatrix;
+use App\Modules\Tax\Domain\Service\TaxEngine;
+use App\Modules\Tax\Infrastructure\Repository\SqlTaxGroupRepository;
+use App\Modules\Tax\Infrastructure\Repository\SqlTaxRateRepository;
+use App\Modules\Tax\Infrastructure\Repository\SqlTaxRuleRepository;
+use App\Modules\Tax\Presentation\Api\TaxCalculateApiController;
+use App\Modules\Tax\Presentation\Api\TaxGroupsApiController;
+use App\Modules\Tax\Presentation\Api\TaxRatesApiController;
+use App\Modules\Tax\Presentation\Api\TaxRulesApiController;
+use App\Modules\Tax\Presentation\Htmx\TaxHtmxController;
+use App\Modules\Tax\Presentation\Web\TaxSettingsWebController;
+use Nyholm\Psr7\Factory\Psr17Factory;
+use PDO;
+use Psr\Container\ContainerInterface;
+use Twig\Environment as TwigEnvironment;
+use Yiisoft\Session\SessionInterface;
+
+/**
+ * Service provider for Tax domain module dependency injection bindings.
+ *
+ * @package App\Modules\Platform\Tax\Config
+ */
+final class TaxModuleServiceProvider
+{
+    /**
+     * @return array<string, mixed>
+     */
+    public static function getDefinitions(): array
+    {
+        return [
+            TaxRateRepositoryInterface::class => static fn(PDO $pdo): TaxRateRepositoryInterface
+                => new SqlTaxRateRepository($pdo),
+
+            SqlTaxRateRepository::class => static fn(PDO $pdo): SqlTaxRateRepository
+                => new SqlTaxRateRepository($pdo),
+
+            TaxGroupRepositoryInterface::class => static fn(ContainerInterface $c): TaxGroupRepositoryInterface
+                => new SqlTaxGroupRepository(
+                    $c->get(PDO::class),
+                    $c->get(TaxRateRepositoryInterface::class)
+                ),
+
+            SqlTaxGroupRepository::class => static fn(ContainerInterface $c): SqlTaxGroupRepository
+                => new SqlTaxGroupRepository(
+                    $c->get(PDO::class),
+                    $c->get(TaxRateRepositoryInterface::class)
+                ),
+
+            TaxRuleRepositoryInterface::class => static fn(ContainerInterface $c): TaxRuleRepositoryInterface
+                => new SqlTaxRuleRepository(
+                    $c->get(PDO::class),
+                    $c->get(TaxRateRepositoryInterface::class)
+                ),
+
+            SqlTaxRuleRepository::class => static fn(ContainerInterface $c): SqlTaxRuleRepository
+                => new SqlTaxRuleRepository(
+                    $c->get(PDO::class),
+                    $c->get(TaxRateRepositoryInterface::class)
+                ),
+
+            TaxEngine::class => static fn(): TaxEngine => new TaxEngine(),
+
+            TaxDeterminationMatrix::class => static fn(): TaxDeterminationMatrix => new TaxDeterminationMatrix(),
+
+            TaxApplicationService::class => static fn(ContainerInterface $c): TaxApplicationService
+                => new TaxApplicationService(
+                    $c->get(TaxRateRepositoryInterface::class),
+                    $c->get(TaxGroupRepositoryInterface::class),
+                    $c->get(TaxRuleRepositoryInterface::class),
+                    $c->get(TaxEngine::class),
+                    $c->get(TaxDeterminationMatrix::class)
+                ),
+
+            TaxRatesApiController::class => static fn(ContainerInterface $c): TaxRatesApiController
+                => new TaxRatesApiController(
+                    $c->get(TaxApplicationService::class),
+                    $c->get(Psr17Factory::class),
+                    null,
+                    self::resolveOptional($c, PermissionGuard::class)
+                ),
+
+            TaxGroupsApiController::class => static fn(ContainerInterface $c): TaxGroupsApiController
+                => new TaxGroupsApiController(
+                    $c->get(TaxApplicationService::class),
+                    $c->get(Psr17Factory::class),
+                    self::resolveOptional($c, PermissionGuard::class)
+                ),
+
+            TaxRulesApiController::class => static fn(ContainerInterface $c): TaxRulesApiController
+                => new TaxRulesApiController(
+                    $c->get(TaxApplicationService::class),
+                    $c->get(Psr17Factory::class),
+                    self::resolveOptional($c, PermissionGuard::class)
+                ),
+
+            TaxCalculateApiController::class => static fn(ContainerInterface $c): TaxCalculateApiController
+                => new TaxCalculateApiController(
+                    $c->get(TaxApplicationService::class),
+                    $c->get(Psr17Factory::class),
+                    self::resolveOptional($c, PermissionGuard::class)
+                ),
+
+            TaxHtmxController::class => static fn(ContainerInterface $c): TaxHtmxController
+                => new TaxHtmxController(
+                    $c->get(TaxApplicationService::class),
+                    $c->get(TwigEnvironment::class),
+                    $c->get(Psr17Factory::class),
+                    self::resolveOptional($c, PermissionGuard::class),
+                    self::resolveOptional($c, SessionInterface::class)
+                ),
+
+            TaxSettingsWebController::class => static fn(ContainerInterface $c): TaxSettingsWebController
+                => new TaxSettingsWebController(
+                    $c->get(TaxApplicationService::class),
+                    $c->get(TwigEnvironment::class),
+                    $c->get(Psr17Factory::class),
+                    self::resolveOptional($c, InstanceContextManagerInterface::class),
+                    self::resolveOptional($c, PermissionGuard::class),
+                    self::resolveOptional($c, SessionInterface::class)
+                ),
+        ];
+    }
+
+    /**
+     * @template T of object
+     * @param class-string<T> $id
+     * @return T|null
+     */
+    private static function resolveOptional(ContainerInterface $c, string $id): ?object
+    {
+        return $c->has($id) ? $c->get($id) : null;
+    }
+}

@@ -1,0 +1,89 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/form/editor_fullscreen.twig
+  @description Fullscreen Zen Mode document editor with rich formatting toolbar and word metrics.
+  @var FieldMetadata field            Field metadata.
+  @var array         record           Record data.
+  @var bool          is_readonly_mode Readonly state.
+  @var string        view_mode        Mode: create | edit | detail.
+#}
+{% set val = record[field.fieldKey]|default(field.defaultValue) %}
+{% set is_lead = (field.fieldKey in ['lead_in', 'lead']) %}
+<div class="editor-fullscreen-wrapper w-100 js-editor-fullscreen-component"
+     id="editor-wrapper-{{ field.fieldKey|e('html_attr') }}"
+     data-field-key="{{ field.fieldKey|e('html_attr') }}"
+     data-module="{{ module.name|default('')|e('html_attr') }}"
+     data-record-id="{{ record_id|default(record.id|default(''))|e('html_attr') }}"
+     data-readonly="{{ is_readonly_mode ? '1' : '0' }}">
+
+    <div class="editor-fullscreen-card card border-secondary-subtle shadow-sm mb-2">
+        {# Single Unified Header: Toolbar + Stats + Actions #}
+        <div class="card-header editor-header bg-body-tertiary p-1.5 d-flex align-items-center justify-content-between
+                    flex-wrap gap-1">
+            <div class="d-flex align-items-center flex-wrap gap-1 editor-toolbar-group flex-grow-1">
+                {# Editor Title (only visible in fullscreen) #}
+                <div class="editor-zen-title align-items-center gap-2 pe-2 border-end border-secondary-subtle
+                            me-1 text-nowrap">
+                    <i class="bi bi-file-earmark-text text-primary fs-4 me-2" aria-hidden="true"></i>
+                    <span class="fw-semibold">{{ field.label|e('html') }}</span>
+                </div>
+
+                {% include 'uitypes/form/partials/editor_toolbar.twig' %}
+
+                <span class="small text-body-secondary ms-2 js-editor-stats"
+                      id="stats-{{ field.fieldKey|e('html_attr') }}">
+                    {{ '0 words / 0 characters'|trans }}
+                </span>
+            </div>
+            <div class="d-flex align-items-center gap-1.5 ms-auto">
+                <button type="button"
+                        class="btn btn-icon btn-sm btn-ghost-secondary js-btn-toggle-fullscreen text-secondary"
+                        id="btn-zen-{{ field.fieldKey|e('html_attr') }}"
+                        title="{{ 'Full screen'|trans }}"
+                        aria-label="{{ 'Fullscreen mode'|trans }}">
+                    <i class="bi bi-fullscreen" aria-hidden="true"></i>
+                </button>
+                <div class="editor-zen-actions align-items-center gap-1.5">
+                    <button type="button"
+                            class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1 shadow-sm
+                                   js-btn-zen-save"
+                            title="{{ 'Save changes (Ctrl+S)'|trans }}">
+                        <i class="bi bi-check-lg" aria-hidden="true"></i>
+                        <span>{{ 'Save'|trans }}</span>
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1
+                                   js-btn-exit-fullscreen"
+                            title="{{ 'Exit fullscreen mode (Esc)'|trans }}">
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                        <span>{{ 'Close (Esc)'|trans }}</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        {# Editable surface (hydrated client-side from escaped backing textarea via sanitizer) #}
+        <div class="editor-content-area p-3 bg-body {{ is_lead ? 'editor-lead-mode' : 'editor-doc-mode' }}
+                    js-editor-surface"
+             id="surface-{{ field.fieldKey|e('html_attr') }}"
+             contenteditable="{{ is_readonly_mode ? 'false' : 'true' }}"
+             data-placeholder="{{ field.placeholder|default('Start typing document content...'|trans)|e('html_attr') }}"
+             aria-label="{{ field.label|e('html_attr') }}"></div>
+
+        {# HTML Source code editor #}
+        <textarea class="form-control editor-source-area p-3 font-monospace d-none js-editor-source-surface"
+                  id="source-{{ field.fieldKey|e('html_attr') }}"
+                  rows="{{ is_lead ? 4 : 8 }}"
+                  aria-label="{{ field.label|e('html_attr') }} (HTML Source)"></textarea>
+    </div>
+
+    {# Real backing textarea for form submissions #}
+    <textarea class="d-none js-editor-backing-input"
+              id="field-{{ field.fieldKey|e('html_attr') }}"
+              name="{{ field.fieldKey|e('html_attr') }}"
+              rows="{{ is_lead ? 4 : 8 }}"
+              {% if field.isMandatory and not is_readonly_mode %}data-required="1"{% endif %}
+              {% if is_readonly_mode %}disabled readonly{% endif %}
+    >{{ val|e('html') }}</textarea>
+</div>

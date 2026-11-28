@@ -1,0 +1,221 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file engine-density.css
+ * @description Universal Spacing Density System (Compact / Normal / Wide) and Root Font Scaling.
+ *              Each density level only declares tokens; a single token-driven rule set applies them.
+ *              Size modifiers (.btn-sm, .btn-lg, .form-control-sm, ...) keep their own dimensions.
+ * @module EngineStyles/Density
+ */
+
+/* Default tokens (Normal) — used when no density attribute is present */
+:root,
+html[data-spacing-density="normal"],
+body[data-spacing-density="normal"] {
+    interpolate-size: allow-keywords;
+    --density-menu-padding-y: 0.25rem;
+    --density-menu-padding-x: 0.5rem;
+    --density-menu-font-size: 0.84375rem;
+    --density-menu-min-height: 1.875rem;
+    --density-submenu-padding-y: 0.25rem;
+    --density-submenu-min-height: 1.8125rem;
+    --density-table-cell-padding-y: 0.3rem;
+    --density-table-cell-padding-x: 0.5rem;
+    --density-table-font-size: 0.84rem;
+    --density-table-line-height: 1.3;
+    --density-card-padding-y: 0.45rem;
+    --density-card-padding-x: 0.65rem;
+    --density-card-header-font-size: 0.875rem;
+    --density-container-padding-y: 0.3125rem;
+    --density-container-padding-x: 0.5rem;
+    --density-container-padding: 0.3125rem;
+    --density-input-padding-y: 0.225rem;
+    --density-input-padding-x: 0.45rem;
+    --density-input-font-size: 0.84rem;
+    --density-input-min-height: 1.875rem;
+    --density-btn-padding-y: 0.25rem;
+    --density-btn-padding-x: 0.6rem;
+    --density-btn-font-size: 0.84rem;
+    --tblr-page-padding-y: 0.375rem;
+    --tblr-page-padding: 0.5rem;
+    --tblr-card-spacer-y: var(--density-card-padding-y, 0.45rem);
+    --tblr-card-spacer-x: var(--density-card-padding-x, 0.65rem);
+    --tblr-card-cap-padding-y: var(--density-card-padding-y, 0.45rem);
+    --tblr-card-cap-padding-x: var(--density-card-padding-x, 0.65rem);
+    --tblr-card-title-spacer-y: 0.25rem;
+    --tblr-table-cell-padding-y: var(--density-table-cell-padding-y, 0.3rem);
+    --tblr-table-cell-padding-x: var(--density-table-cell-padding-x, 0.5rem);
+}
+
+/* 1. Compact Density */
+html[data-spacing-density="compact"],
+body[data-spacing-density="compact"] {
+    --density-menu-padding-y: 0.1875rem;
+    --density-menu-padding-x: 0.45rem;
+    --density-menu-font-size: 0.8125rem;
+    --density-menu-min-height: 1.625rem;
+    --density-submenu-padding-y: 0.1875rem;
+    --density-submenu-min-height: 1.5625rem;
+    --density-table-cell-padding-y: 0.2rem;
+    --density-table-cell-padding-x: 0.45rem;
+    --density-table-font-size: 0.8rem;
+    --density-table-line-height: 1.2;
+    --density-card-padding-y: 0.35rem;
+    --density-card-padding-x: 0.5rem;
+    --density-card-header-font-size: 0.8125rem;
+    --density-container-padding-y: 0.25rem;
+    --density-container-padding-x: 0.375rem;
+    --density-container-padding: 0.25rem;
+    --density-input-padding-y: 0.175rem;
+    --density-input-padding-x: 0.35rem;
+    --density-input-font-size: 0.8rem;
+    --density-input-min-height: 1.625rem;
+    --density-btn-padding-y: 0.175rem;
+    --density-btn-padding-x: 0.45rem;
+    --density-btn-font-size: 0.8rem;
+}
+
+/* 3. Wide Density */
+html[data-spacing-density="wide"],
+body[data-spacing-density="wide"] {
+    --density-menu-padding-y: 0.3125rem;
+    --density-menu-padding-x: 0.625rem;
+    --density-menu-font-size: 0.875rem;
+    --density-menu-min-height: 2.125rem;
+    --density-submenu-padding-y: 0.28125rem;
+    --density-submenu-min-height: 2rem;
+    --density-table-cell-padding-y: 0.375rem;
+    --density-table-cell-padding-x: 0.625rem;
+    --density-table-font-size: 0.875rem;
+    --density-table-line-height: 1.35;
+    --density-card-padding-y: 0.55rem;
+    --density-card-padding-x: 0.75rem;
+    --density-card-header-font-size: 0.9375rem;
+    --density-container-padding-y: 0.4375rem;
+    --density-container-padding-x: 0.625rem;
+    --density-container-padding: 0.4375rem;
+    --density-input-padding-y: 0.275rem;
+    --density-input-padding-x: 0.5rem;
+    --density-input-font-size: 0.875rem;
+    --density-input-min-height: 2.125rem;
+    --density-btn-padding-y: 0.3rem;
+    --density-btn-padding-x: 0.7rem;
+    --density-btn-font-size: 0.875rem;
+}
+
+/* Token-driven component rules (shared by every density level) */
+html[data-spacing-density] body .navbar-vertical[class*="navbar-expand"] .navbar-nav {
+    --tblr-sidebar-nav-padding-y: var(--density-menu-padding-y);
+    --tblr-sidebar-nav-padding-x: var(--density-menu-padding-x);
+}
+
+html:not(.sidebar-collapsed)[data-spacing-density]
+    body:not(.sidebar-collapsed)
+    .navbar-vertical[class*="navbar-expand"]
+    .navbar-nav
+    .nav-link {
+    padding: var(--density-menu-padding-y) var(--density-menu-padding-x);
+    font-size: var(--density-menu-font-size);
+    min-height: var(--density-menu-min-height);
+}
+
+html:not(.sidebar-collapsed)[data-spacing-density]
+    body:not(.sidebar-collapsed)
+    .navbar-vertical[class*="navbar-expand"]
+    .dropdown-item {
+    padding: var(--density-submenu-padding-y) var(--density-menu-padding-x);
+    padding-inline-start: calc(var(--density-menu-padding-x) + 0.5rem);
+    min-height: var(--density-submenu-min-height);
+    font-size: var(--density-menu-font-size);
+}
+
+html[data-spacing-density] body .table > :not(caption) > * > * {
+    padding: var(--density-table-cell-padding-y) var(--density-table-cell-padding-x);
+    font-size: var(--density-table-font-size);
+    line-height: var(--density-table-line-height);
+    white-space: nowrap;
+}
+
+html[data-spacing-density] body:not(.auth-body-container) .card-header:not(.p-0),
+html[data-spacing-density] body:not(.auth-body-container) .card-body:not(.p-0),
+html[data-spacing-density] body:not(.auth-body-container) .card-footer:not(.p-0) {
+    padding: var(--density-card-padding-y) var(--density-card-padding-x);
+}
+
+html[data-spacing-density] body:not(.auth-body-container) .card-header .card-title,
+html[data-spacing-density] body:not(.auth-body-container) .dashboard-widget .card-title {
+    font-size: var(--density-card-header-font-size);
+    font-weight: 600;
+    line-height: 1.35;
+}
+
+body .page-body,
+body .page-wrapper .page-body,
+html[data-spacing-density] body .page-body {
+    margin-top: 0;
+    margin-bottom: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+html[data-spacing-density] body:not(.auth-body-container) .card,
+body:not(.auth-body-container) .card {
+    --tblr-card-spacer-y: var(--density-card-padding-y, 0.45rem);
+    --tblr-card-spacer-x: var(--density-card-padding-x, 0.65rem);
+    --tblr-card-cap-padding-y: var(--density-card-padding-y, 0.45rem);
+    --tblr-card-cap-padding-x: var(--density-card-padding-x, 0.65rem);
+    --bs-card-spacer-y: var(--density-card-padding-y, 0.45rem);
+    --bs-card-spacer-x: var(--density-card-padding-x, 0.65rem);
+    --bs-card-cap-padding-y: var(--density-card-padding-y, 0.45rem);
+    --bs-card-cap-padding-x: var(--density-card-padding-x, 0.65rem);
+}
+
+html[data-spacing-density] body .page-header {
+    padding: var(--density-container-padding-y, var(--density-container-padding))
+             var(--density-container-padding-x, 0.5rem);
+}
+
+body .page-body > .container-fluid,
+html[data-spacing-density] body .page-body > .container-fluid {
+    padding: var(--density-container-padding-y, var(--density-container-padding))
+             var(--density-container-padding-x, 0.5rem);
+}
+
+html[data-spacing-density] body:not(.auth-body-container)
+    .form-control:not(.form-control-sm, .form-control-lg, .form-control-plaintext),
+html[data-spacing-density] body:not(.auth-body-container)
+    .form-select:not(.form-select-sm, .form-select-lg),
+html[data-spacing-density] body:not(.auth-body-container) .ts-control {
+    padding: var(--density-input-padding-y) var(--density-input-padding-x);
+    font-size: var(--density-input-font-size);
+    min-height: var(--density-input-min-height);
+}
+
+html[data-spacing-density] body:not(.auth-body-container)
+    .btn:not(.btn-icon, .btn-sm, .btn-lg, .btn-link) {
+    padding: var(--density-btn-padding-y) var(--density-btn-padding-x);
+    font-size: var(--density-btn-font-size);
+}
+
+/* Relative Root Font Size Scaling */
+html[data-font-size="small"], html[data-wcag-font="small"] { font-size: 92.5%; }
+html[data-font-size="normal"], html[data-font-size="medium"], html[data-wcag-font="normal"] { font-size: 100%; }
+html[data-font-size="large"], html[data-wcag-font="large"] { font-size: 108%; }
+html[data-font-size="xlarge"] { font-size: 118%; }
+
+/* Input Icon padding preservation across all spacing density levels */
+html[data-spacing-density] .input-icon > .form-control:not(:first-child),
+html[data-spacing-density] .input-icon > .form-select:not(:first-child),
+html[data-spacing-density] .input-icon > .input-icon-addon:first-child ~ .form-control,
+.input-icon > .form-control:not(:first-child),
+.input-icon > .input-icon-addon:first-child ~ .form-control {
+    padding-left: 2.5rem;
+}
+
+html[data-spacing-density] .input-icon > .form-control:not(:last-child),
+html[data-spacing-density] .input-icon > .form-select:not(:last-child),
+html[data-spacing-density] .input-icon > .input-icon-addon:last-child ~ .form-control,
+.input-icon > .form-control:not(:last-child),
+.input-icon > .input-icon-addon:last-child ~ .form-control {
+    padding-right: 2.5rem;
+}

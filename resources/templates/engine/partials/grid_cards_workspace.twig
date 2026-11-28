@@ -1,0 +1,139 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/grid_cards_workspace.twig
+  @description Responsive Business Cards (`cards`) workspace docked inside the collection card.
+  @var ModuleMetadata module       Active module metadata.
+  @var FieldMetadata[] fields      Permitted module fields.
+  @var FilterMetadata filter       Active filter metadata.
+  @var array<string, mixed> card_config Resolved card view configuration.
+#}
+{% set visible_card_fields = (fields|default([]))|filter(
+    field => not (field.uitypeName in ['password_input', '1008', 'password'])
+        and field.fieldKey != 'password_hash'
+        and field.isVisibleInList()
+)|values %}
+{% set card_fields_catalog = visible_card_fields|map(field => {
+    'key': field.fieldKey,
+    'label': field.label|trans('field')|default(field.label),
+    'icon': field.getIconClass(),
+    'uitype': field.uitypeName,
+    'relationModule': field.relationModule|default(''),
+    'canViewRelation': (field.relationModule
+        and tier_has_module(field.relationModule)
+        and can_view('module', field.relationModule)) ? 1 : 0,
+    'isSortable': field.isSortable ? 1 : 0,
+    'isFilterable': field.isFilterable ? 1 : 0,
+    'isTitle': field.isTitle ? 1 : 0
+})|values %}
+{% set searchable_card_fields = visible_card_fields|filter(
+    field => field.isFilterable and (
+        field.fieldKey in ['last_name', 'first_name', 'formatted_name', 'name', 'username', 'email']
+        or field.isTitle
+    )
+)|values %}
+{% set primary_search_field = searchable_card_fields is not empty
+    ? (searchable_card_fields|first).fieldKey
+    : '' %}
+
+<div id="grid-cards-workspace-{{ module.name|e('html_attr') }}"
+     class="ammonly-cards-workspace {{ module.defaultView == 'cards' ? '' : 'd-none' }}"
+     data-module="{{ module.name|e('html_attr') }}"
+     data-card-config="{{ card_config|default({})|json_encode(15)|e('html_attr') }}"
+     data-fields-meta="{{ card_fields_catalog|json_encode(15)|e('html_attr') }}">
+
+    {# Compact Search, Sort & Selection Toolbar for Business Cards #}
+    <div class="ammonly-cards-toolbar d-flex align-items-center justify-content-between flex-wrap gap-2 px-3 py-2
+                border-bottom bg-body-tertiary">
+        <div class="d-flex align-items-center flex-wrap gap-2 flex-grow-1">
+            <div class="form-check m-0 d-inline-flex align-items-center me-1">
+                <input class="form-check-input engine-select-all-page-checkbox m-0 cursor-pointer"
+                       type="checkbox"
+                       id="cards-select-all-page-{{ module.name|e('html_attr') }}"
+                       data-module="{{ module.name|e('html_attr') }}">
+                <label class="form-check-label small text-secondary ms-1.5 cursor-pointer user-select-none"
+                       for="cards-select-all-page-{{ module.name|e('html_attr') }}">
+                    {{ 'select_page'|trans('action')|default('Select page') }}
+                </label>
+            </div>
+
+            {% if primary_search_field != '' %}
+                <div class="ammonly-cards-search-box">
+                    <label for="cards-quick-search-{{ module.name|e('html_attr') }}" class="visually-hidden">
+                        {{ 'quick_search_cards'|trans('action')|default('Filter cards') }}
+                    </label>
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text bg-body border-end-0">
+                            <i class="bi bi-search text-secondary" aria-hidden="true"></i>
+                        </span>
+                        <input type="search"
+                               class="form-control form-control-sm border-start-0 ps-1 js-cards-quick-search"
+                               id="cards-quick-search-{{ module.name|e('html_attr') }}"
+                               data-module="{{ module.name|e('html_attr') }}"
+                               data-search-field="{{ primary_search_field|e('html_attr') }}"
+                               placeholder="{{ 'quick_search_cards'|trans('action')|default('Filter cards...') }}"
+                               autocomplete="off">
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+
+        <div class="d-flex align-items-center flex-wrap gap-2">
+            <div class="d-inline-flex align-items-center gap-1">
+                <label for="cards-sort-field-{{ module.name|e('html_attr') }}"
+                       class="small text-secondary text-nowrap mb-0">
+                    {{ 'sort_by'|trans('app')|default('Sort') }}:
+                </label>
+                <select class="form-select form-select-sm js-cards-sort-select"
+                        id="cards-sort-field-{{ module.name|e('html_attr') }}"
+                        data-module="{{ module.name|e('html_attr') }}">
+                    {% set active_sort = filter.defaultSort|default('id') %}
+                    {% for field in fields|default([]) %}
+                        {% if field.isSortable
+                            and not (field.uitypeName in ['password_input', '1008', 'password'])
+                            and field.fieldKey != 'password_hash' %}
+                            <option value="{{ field.fieldKey|e('html_attr') }}"
+                                    {{ active_sort == field.fieldKey ? 'selected' : '' }}>
+                                {{ field.label|trans('field')|default(field.label)|e('html') }}
+                            </option>
+                        {% endif %}
+                    {% endfor %}
+                </select>
+                {% set is_asc = (filter.defaultOrder|default('DESC')|upper) == 'ASC' %}
+                {% set sort_dir_lbl = 'toggle_sort_direction'|trans('action')|default('Toggle sort direction') %}
+                <button type="button"
+                        class="btn btn-sm btn-icon btn-outline-secondary js-cards-sort-dir-btn"
+                        id="btn-cards-sort-dir-{{ module.name|e('html_attr') }}"
+                        data-action="toggle-cards-sort-dir"
+                        data-module="{{ module.name|e('html_attr') }}"
+                        data-order="{{ is_asc ? 'ASC' : 'DESC' }}"
+                        title="{{ sort_dir_lbl|e('html_attr') }}"
+                        aria-label="{{ sort_dir_lbl|e('html_attr') }}">
+                    <i class="bi {{ is_asc ? 'bi-sort-alpha-down' : 'bi-sort-alpha-up-alt' }}"
+                       aria-hidden="true"></i>
+                </button>
+            </div>
+
+            {% set clear_lbl = 'clear_filters'|trans('action')|default('Clear Filters') %}
+            <button type="button"
+                    class="btn btn-sm btn-ghost-secondary btn-clear-grid-filters"
+                    data-action="clear-grid-filters"
+                    data-module="{{ module.name|e('html_attr') }}"
+                    title="{{ clear_lbl|e('html_attr') }}"
+                    aria-label="{{ clear_lbl|e('html_attr') }}">
+                <i class="bi bi-x-circle me-1" aria-hidden="true"></i>
+                <span class="d-none d-md-inline">{{ clear_lbl|e('html') }}</span>
+            </button>
+        </div>
+    </div>
+
+    {# Responsive Business Cards Grid Container #}
+    <div class="ammonly-vcards-grid p-3"
+         id="grid-cards-grid-{{ module.name|e('html_attr') }}"
+         data-module="{{ module.name|e('html_attr') }}"
+         data-density="{{ card_config.density|default('standard')|e('html_attr') }}"
+         role="list"
+         aria-live="polite"
+         aria-label="{{ module.label|trans('module')|default(module.name)|e('html_attr') }}">
+    </div>
+</div>

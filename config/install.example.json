@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "topology": {
+    "mode": "single-server",
+    "runtime": "docker",
+    "routing": "subdomains",
+    "base_domain": "company.local",
+    "enabled_tiers": [
+      "panel",
+      "crm"
+    ],
+    "tier_domains": {
+      "panel": "panel.company.local",
+      "crm": "crm.company.local"
+    }
+  },
+  "security": {
+    "tls": {
+      "mode": "letsencrypt",
+      "email": "ops@company.local",
+      "cert_path": null,
+      "key_path": null
+    },
+    "configure_ufw": true
+  },
+  "admin": {
+    "email": "admin@company.local",
+    "password_env": "AMMONLY_ADMIN_PASS"
+  },
+  "database": {
+    "host": "127.0.0.1",
+    "port": 3306,
+    "name": "ammonly_dev",
+    "admin_user": "root",
+    "admin_password_env": "AMMONLY_DB_ADMIN_PASS"
+  },
+  "packages": {
+    "languages": [
+      "en",
+      "pl"
+    ],
+    "templates": []
+  },
+  "ssh_defaults": {
+    "user": "deploy",
+    "port": 22,
+    "key_path": "/root/.ssh/id_ed25519",
+    "password_env": "AMMONLY_SSH_PASS",
+    "sudo": true,
+    "install_dir": "/opt/ammonly"
+  },
+  "nodes": {}
+}

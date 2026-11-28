@@ -1,0 +1,39 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+return [
+    'name' => 'user_mailboxes',
+    'label' => 'Mailboxes',
+    'type' => 'crud',
+    'version' => '1.0.0',
+    'table_name' => 'c_mod_user_mailboxes_records',
+    'table_alias' => 'cmbox',
+    'route_url' => '/mailboxes',
+    'api_endpoint' => '/htmx/engine/user_mailboxes/list',
+    'icon_class' => 'bi bi-inboxes',
+    'description' => 'User and team mailboxes configuration',
+    'tier' => 'crm',
+    'allowed_profiles' => ['crm'],
+    'menu' => [
+        'parent' => 'mail',
+        'parent_label' => 'Mail',
+        'parent_icon' => 'bi bi-envelope-gear',
+        'label' => 'Mailboxes',
+        'icon' => 'bi bi-inboxes',
+        'sort_order' => 50,
+    ],
+    'dependencies' => [],
+    'permissions' => [
+        'access' => 'Access user_mailboxes module',
+        'create' => 'Create user_mailboxes record',
+        'edit' => 'Edit user_mailboxes record',
+        'delete' => 'Delete user_mailboxes record',
+    ],
+    'settings' => [],
+    'cron' => [],
+];

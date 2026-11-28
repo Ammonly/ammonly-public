@@ -1,0 +1,108 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/engine/partials/_storefront_theme_customizer_elements.twig
+  @description Tab 3 ("Elements / Branding") controls for Storefront Theme Studio (`#1080`):
+               topbar & footer visibility, accessible Move Up / Move Down homepage section ordering
+               (WCAG 2.5.7), Structure-based Storefront Identity & Logo notice, and safe local favicon path.
+#}
+{% set structure_url = (current_base|default('')) ~ '/structure?tier=shop' %}
+<div class="d-flex flex-column gap-3">
+    <div class="d-flex flex-column gap-2">
+        <label class="sf-studio-toggle-row border rounded p-2.5 d-flex align-items-start
+                      justify-content-between gap-3 m-0 cursor-pointer"
+               for="sf-cust-topbar">
+            <span class="d-flex align-items-start gap-2 min-w-0">
+                <i class="bi bi-layout-navbar text-primary fs-4 mt-0.5 flex-shrink-0" aria-hidden="true"></i>
+                <span class="min-w-0">
+                    <span class="d-block small fw-semibold text-body">
+                        {{ 'Topbar'|trans('app')|default('Topbar') }}
+                    </span>
+                    <span class="d-block extra-small text-secondary mt-0.5">
+                        {{ 'sf_studio_topbar_hint'|trans('app')
+                            |default('Display announcement bar above the header.') }}
+                    </span>
+                </span>
+            </span>
+            <span class="form-check form-switch m-0 p-0 flex-shrink-0">
+                <input type="checkbox" class="form-check-input m-0" id="sf-cust-topbar" checked>
+            </span>
+        </label>
+
+        <label class="sf-studio-toggle-row border rounded p-2.5 d-flex align-items-start
+                      justify-content-between gap-3 m-0 cursor-pointer"
+               for="sf-cust-footer-vis">
+            <span class="d-flex align-items-start gap-2 min-w-0">
+                <i class="bi bi-layout-sidebar-inset-reverse text-primary fs-4 mt-0.5 flex-shrink-0"
+                   aria-hidden="true"></i>
+                <span class="min-w-0">
+                    <span class="d-block small fw-semibold text-body">
+                        {{ 'Footer'|trans('app')|default('Footer') }}
+                    </span>
+                    <span class="d-block extra-small text-secondary mt-0.5">
+                        {{ 'sf_studio_footer_vis_hint'|trans('app')
+                            |default('Display bottom links, company info and legal bar.') }}
+                    </span>
+                </span>
+            </span>
+            <span class="form-check form-switch m-0 p-0 flex-shrink-0">
+                <input type="checkbox" class="form-check-input m-0" id="sf-cust-footer-vis" checked>
+            </span>
+        </label>
+    </div>
+
+    <div class="sf-studio-field">
+        <div class="form-label small fw-semibold mb-1 d-flex align-items-center gap-1.5">
+            <i class="bi bi-list-ol text-primary" aria-hidden="true"></i>
+            <span>{{ 'sf_studio_home_order_label'|trans('shop')
+                |default('Homepage Section Order & Visibility') }}</span>
+        </div>
+        <div class="form-text extra-small text-secondary mb-2">
+            {{ 'sf_studio_home_order_hint'|trans('shop')
+                |default('Reorder homepage blocks with Move Up / Move Down or toggle visibility.') }}
+        </div>
+        <div id="sf-cust-home-sections" class="sf-studio-sections-list d-flex flex-column gap-1.5"
+             role="list"
+             aria-label="{{ 'sf_studio_home_order_label'|trans('shop')
+                 |default('Homepage Section Order & Visibility')|e('html_attr') }}">
+        </div>
+    </div>
+
+    <div class="sf-studio-identity-card border rounded p-2.5">
+        <div class="d-flex align-items-start gap-2">
+            <i class="bi bi-building-check text-primary fs-4 mt-0.5 flex-shrink-0" aria-hidden="true"></i>
+            <div class="min-w-0">
+                <div class="small fw-semibold text-body">
+                    {{ 'sf_studio_identity_title'|trans('shop')|default('Storefront Identity & Logo') }}
+                </div>
+                <p class="extra-small text-secondary mb-2 mt-1">
+                    {{ 'sf_studio_identity_desc'|trans('shop')
+                        |default('Storefront Logo, Company Name, Address, and Registration Data '
+                            ~ '(NIP / KRS / REGON / IBAN) are loaded dynamically from the Structure record '
+                            ~ 'marked is_storefront_default = 1, or the top root node in Shop Structure.') }}
+                </p>
+                <a href="{{ structure_url|e('html_attr') }}"
+                   class="btn btn-sm btn-outline-primary py-1 px-2 extra-small">
+                    <i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>
+                    <span>{{ 'sf_studio_identity_link'|trans('shop')
+                        |default('Manage in Organization Structure') }}</span>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="sf-studio-field">
+        <label class="form-label small fw-semibold mb-1 d-flex align-items-center gap-1.5"
+               for="sf-cust-favicon">
+            <i class="bi bi-app-indicator text-primary" aria-hidden="true"></i>
+            <span>{{ 'sf_studio_favicon_label'|trans('shop')|default('Local Favicon Path') }}</span>
+        </label>
+        <input type="text" id="sf-cust-favicon" class="form-control form-control-sm font-monospace"
+               maxlength="255" placeholder="/assets/images/brand/favicon.ico"
+               aria-describedby="sf-cust-favicon-hint sf-cust-favicon-error">
+        <div id="sf-cust-favicon-hint" class="form-text extra-small text-secondary mt-1">
+            {{ 'sf_studio_favicon_hint'|trans('shop')
+                |default('Relative local path only (e.g. /assets/images/brand/favicon.ico). External URLs blocked.') }}
+        </div>
+        <div id="sf-cust-favicon-error" class="invalid-feedback extra-small" role="alert"></div>
+    </div>
+</div>

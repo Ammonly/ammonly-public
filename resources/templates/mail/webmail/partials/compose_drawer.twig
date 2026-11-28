@@ -1,0 +1,128 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/compose_drawer.twig
+  @description Slide-out Offcanvas panel for composing emails with rich WYSIWYG/Plain-Text editor and D&D upload.
+#}
+<div class="offcanvas offcanvas-end shadow webmail-compose-drawer webmail-compose-offcanvas is-popout show"
+     tabindex="-1"
+     id="webmail-compose-drawer"
+     aria-labelledby="webmail-compose-drawer-title"
+     data-bs-backdrop="false"
+     data-bs-scroll="true">
+    {# Header with actions, window controls, and draggable handle #}
+    <div class="offcanvas-header bg-body-tertiary border-bottom py-2 px-3 d-flex justify-content-between
+                webmail-compose-header user-select-none"
+         id="webmail-compose-drag-handle">
+        <div class="d-flex align-items-center gap-2 flex-grow-1 text-truncate pe-2 compose-drag-title-area">
+            <i class="bi bi-grip-vertical fs-3 text-body-secondary compose-drag-grip"
+               title="{{ 'Drag window'|trans }}"
+               aria-hidden="true"></i>
+            <i class="bi bi-pencil-square text-primary fs-4 flex-shrink-0" aria-hidden="true"></i>
+            <h2 class="offcanvas-title m-0 fs-5 fw-semibold text-body text-truncate"
+                id="webmail-compose-drawer-title">
+                {{ subject != '' ? ('Reply / Edit message'|trans) : ('New message'|trans) }}
+            </h2>
+        </div>
+        <div class="d-flex align-items-center gap-1 flex-shrink-0">
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary btn-compose-maximize"
+                    id="btn-compose-maximize"
+                    title="{{ 'Expand to full screen'|trans }}"
+                    aria-label="{{ 'Expand to full screen'|trans }}">
+                <i class="bi bi-arrows-angle-expand" aria-hidden="true"></i>
+            </button>
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary"
+                    id="btn-compose-popout"
+                    title="{{ 'Dock to right side'|trans }}"
+                    aria-label="{{ 'Dock to right side'|trans }}">
+                <i class="bi bi-layout-sidebar-reverse" aria-hidden="true"></i>
+            </button>
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary"
+                    data-action="close-compose"
+                    title="{{ 'Close'|trans }}"
+                    aria-label="{{ 'Close'|trans }}">
+                <i class="bi bi-x-lg" aria-hidden="true"></i>
+            </button>
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-primary"
+                    data-action="submit-compose"
+                    title="{{ 'Send message (Ctrl+Enter)'|trans }}"
+                    aria-label="{{ 'Send message'|trans }}">
+                <i class="bi bi-send-fill" aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+
+    {# Form & Body #}
+    <form method="post" id="webmail-compose-form"
+          hx-post="{{ base_path|default('') }}/htmx/mail/send"
+          hx-encoding="multipart/form-data"
+          hx-target="#webmail-compose-status"
+          hx-swap="innerHTML"
+          class="d-flex flex-column h-100 flex-grow-1 overflow-hidden">
+        {{ csrf_field() }}
+        <input type="hidden" name="ticket_id" value="{{ ticket_id|default('') }}">
+        <input type="hidden" name="in_reply_to" value="{{ in_reply_to|default('')|e('html_attr') }}">
+        <input type="hidden" name="references" value="{{ references|default('')|e('html_attr') }}">
+        <input type="hidden" name="replied_folder" value="{{ replied_folder|default('')|e('html_attr') }}">
+        <input type="hidden" name="replied_uid" value="{{ replied_uid|default('')|e('html_attr') }}">
+        <input type="hidden"
+               name="existing_draft_uid"
+               id="compose-existing-draft-uid"
+               value="{{ existing_draft_uid|default('')|e('html_attr') }}">
+        <input type="hidden" name="editor_format" id="compose-editor-format" value="html">
+
+        <div class="offcanvas-body p-3 d-flex flex-column gap-2 flex-grow-1 overflow-y-auto position-relative"
+             id="webmail-compose-dropzone">
+            <div id="webmail-compose-status"></div>
+
+            {# Recipients (From, To, CC, BCC, Reply-To), Subject, Priority & MDN #}
+            {% include '@app/mail/webmail/partials/compose_recipients.twig' %}
+
+            {# Maximally Expanded Rich WYSIWYG Editor Toolbar #}
+            <div class="webmail-editor-toolbar btn-toolbar gap-1 p-1 bg-body-tertiary rounded border flex-wrap"
+                 id="webmail-compose-editor-toolbar"
+                 role="toolbar"
+                 aria-label="{{ 'Message formatting toolbar'|trans }}">
+                {% include '@app/mail/webmail/partials/compose_editor_toolbar.twig' %}
+                {% include '@app/mail/webmail/partials/compose_editor_inserts.twig' %}
+            </div>
+
+            {# ContentEditable Rich HTML Body Area #}
+            <div class="webmail-editable-content p-3 border rounded flex-grow-1 bg-body overflow-y-auto"
+                 contenteditable="true"
+                 id="compose-editor-body"
+                 aria-label="{{ 'Email message body'|trans }}"></div>
+            <textarea id="compose-initial-body"
+                      class="d-none"
+                      aria-hidden="true">{{ body|e('html') }}</textarea>
+
+            {# Plain-Text Mode Body Area (Toggled via HTML/Plain switch) #}
+            <textarea id="compose-plaintext-body"
+                      class="form-control font-monospace small flex-grow-1 d-none"
+                      rows="14"
+                      aria-label="{{ 'Plain text message body'|trans }}"></textarea>
+
+            {# Raw HTML Source Textarea (Hidden by default, toggled via </>) #}
+            <textarea id="compose-source-body"
+                      class="form-control font-monospace flex-grow-1 d-none"
+                      rows="14"
+                      aria-label="{{ 'Message HTML source code'|trans }}"></textarea>
+
+            <input type="hidden" name="body_html" id="compose-body-html" value="{{ body|e('html_attr') }}">
+            <input type="hidden" name="body_text" id="compose-body-text" value="{{ body|e('html_attr') }}">
+
+            {# Attachments Shelf #}
+            {% include '@app/mail/webmail/partials/compose_attachments_shelf.twig' %}
+        </div>
+
+        {# Footer Actions #}
+        {% include '@app/mail/webmail/partials/compose_footer_actions.twig' %}
+    </form>
+
+    {# Address Book & Contact Picker Modal #}
+    {% include '@app/mail/webmail/partials/compose_address_book_modal.twig' %}
+</div>

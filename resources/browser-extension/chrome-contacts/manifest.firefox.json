@@ -1,0 +1,54 @@
+{
+  "manifest_version": 3,
+  "name": "Ammonly CRM & Helpdesk Capture",
+  "version": "1.2.0",
+  "description": "Offline zero-auth capture & AI Copilot WebClip companion for Ammonly CRM & Helpdesk.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "{a8f4c2e1-7d3b-4f90-b12e-9c6d4e8a2f10}",
+      "strict_min_version": "121.0"
+    }
+  },
+  "permissions": [
+    "storage",
+    "activeTab",
+    "scripting",
+    "contextMenus",
+    "clipboardRead",
+    "alarms"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "Ammonly CRM Contact Capture",
+    "default_popup": "sidepanel/sidepanel.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png"
+    }
+  },
+  "sidebar_action": {
+    "default_title": "Ammonly CRM Contact Capture",
+    "default_panel": "sidepanel/sidepanel.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png"
+    }
+  },
+  "background": {
+    "scripts": [
+      "crypto/webcrypto-vault.js",
+      "background/service-worker.js"
+    ]
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none';"
+  }
+}

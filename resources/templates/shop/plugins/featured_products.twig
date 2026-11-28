@@ -1,0 +1,95 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/plugins/featured_products.twig
+  @description Featured Products block (`grid`|`default`|`carousel`|`compact`|`card`) honoring `columns` & theme card.
+  @var string title Section title.
+  @var string variant Display variant (`default`|`grid`|`carousel`|`compact`|`card`).
+  @var int columns Column count (1..4).
+  @var list<object> products Accessible Product domain entities.
+  @var string shop_base Storefront base path.
+  @var string card_template Resolved theme product card template path (optional).
+  @var bool wrapped_by_chrome True if PositionManager wraps in chrome.
+#}
+{% import 'shop/macros/ui.twig' as ui %}
+{% set base = shop_base|default('/shop') %}
+{% set var_cls = variant|default('grid') %}
+{% set cols = columns|default(4) %}
+{% set use_theme_card = card_template|default('') != '' %}
+
+<section class="shop-featured-products shop-featured-products--{{ var_cls|e('html_attr') }}">
+    {% if not wrapped_by_chrome|default(false) and title|default('') != '' %}
+        {{ ui.section_head({
+            'title': title,
+            'level': 3,
+            'action_label': 'home_merch_view_all'|trans('shop')|default('View full catalog'),
+            'action_href': base ~ '/products'
+        }) }}
+    {% endif %}
+
+    {% if var_cls == 'carousel' %}
+        {% set prev_lbl = 'recently_viewed_scroll_prev'|trans('shop')|default('Scroll left') %}
+        {% set next_lbl = 'recently_viewed_scroll_next'|trans('shop')|default('Scroll right') %}
+        <div class="shop-scroller" data-shop-scroller>
+            <button type="button"
+                    class="shop-scroller__btn shop-scroller__btn--prev"
+                    data-scroller-prev
+                    aria-label="{{ prev_lbl|e('html_attr') }}"
+                    title="{{ prev_lbl|e('html_attr') }}">
+                <i class="bi bi-chevron-left" aria-hidden="true"></i>
+            </button>
+            <div class="shop-scroller__track" data-scroller-track>
+                {% for prod in products %}
+                    <div class="product-card-slot">
+                        {% if use_theme_card %}
+                            {% include card_template with { 'prod': prod } %}
+                        {% else %}
+                            {% include 'shop/plugins/_product_mini_card.twig' with {
+                                'prod': prod, 'shop_base': base
+                            } %}
+                        {% endif %}
+                    </div>
+                {% endfor %}
+            </div>
+            <button type="button"
+                    class="shop-scroller__btn shop-scroller__btn--next"
+                    data-scroller-next
+                    aria-label="{{ next_lbl|e('html_attr') }}"
+                    title="{{ next_lbl|e('html_attr') }}">
+                <i class="bi bi-chevron-right" aria-hidden="true"></i>
+            </button>
+        </div>
+    {% elseif var_cls == 'compact' %}
+        <ul class="shop-compact-product-list">
+            {% for prod in products %}
+                {% set prod_url = base ~ '/p/' ~ (prod.slug|e('url')) %}
+                <li class="shop-compact-product-item">
+                    <a href="{{ prod_url }}" class="shop-compact-product-link">
+                        <img src="{{ prod.primaryImageUrl()|e('html_attr') }}"
+                             alt="{{ prod.productName|e('html_attr') }}"
+                             width="56" height="56"
+                             loading="lazy" decoding="async"
+                             class="shop-compact-product-thumb">
+                        <span class="shop-compact-product-info">
+                            <strong class="shop-compact-product-name">{{ prod.productName }}</strong>
+                            <span class="shop-compact-product-price tabular-nums">
+                                {{- prod.salesPriceGross|user_currency(prod.currency|default('PLN')) -}}
+                            </span>
+                        </span>
+                    </a>
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <div class="shop-featured-grid shop-featured-grid--cols-{{ cols|e('html_attr') }}">
+            {% for prod in products %}
+                <div class="product-card-slot">
+                    {% if use_theme_card %}
+                        {% include card_template with { 'prod': prod } %}
+                    {% else %}
+                        {% include 'shop/plugins/_product_mini_card.twig' with { 'prod': prod, 'shop_base': base } %}
+                    {% endif %}
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+</section>

@@ -1,0 +1,94 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/layouts/_browser_extension_import_modal.twig
+  @description Session-gated modal displaying contacts decrypted from the paired browser extension
+  with company relation suggestions, duplicate flags, and signed extension storage purge controls.
+#}
+<div class="modal modal-blur fade"
+     id="modal-browser-extension-import"
+     tabindex="-1"
+     aria-labelledby="modal-bext-import-title"
+     aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header border-bottom border-secondary-subtle py-3 px-4">
+                <div class="d-flex align-items-center gap-3">
+                    <span class="avatar avatar-md rounded-circle bg-success-lt text-success shadow-sm">
+                        <i class="bi bi-person-Vcard-fill bi-person-plus-fill fs-2" aria-hidden="true"></i>
+                    </span>
+                    <div>
+                        <h3 class="modal-title fs-2 fw-bold text-body mb-0" id="modal-bext-import-title">
+                            {{ 'bext_import_modal_title'|trans('app')
+                                |default('Import Contacts from Browser Extension') }}
+                        </h3>
+                        <small class="text-secondary" id="modal-bext-import-subtitle">
+                            {{ 'bext_import_modal_subtitle'|trans('app')
+                                |default('Mutual HMAC handshake verified — review mapped fields before saving') }}
+                        </small>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-2 ms-auto me-2">
+                    <button type="button"
+                            class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1"
+                            id="btn-bext-ai-enrich">
+                        <i class="bi bi-stars" aria-hidden="true"></i>
+                        <span>
+                            {{ 'bext_btn_ai_enrich'|trans('app')|default('Enrich & Map with AI Copilot') }}
+                        </span>
+                    </button>
+                </div>
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        id="btn-bext-import-close-x"
+                        title="{{ 'Close'|trans }}"
+                        aria-label="{{ 'Close'|trans }}"></button>
+            </div>
+
+            <div class="modal-body p-4">
+                <div id="bext-import-feedback-alert" class="alert d-none mb-3" role="status"></div>
+                <div id="bext-import-cards-container" class="d-flex flex-column gap-3"></div>
+            </div>
+
+            <div class="modal-footer border-top border-secondary-subtle py-3 px-4
+                        d-flex align-items-center justify-content-between flex-wrap gap-2">
+                <div class="form-check m-0">
+                    <input class="form-check-input"
+                           type="checkbox"
+                           id="chk-bext-purge-after-import"
+                           checked>
+                    <label class="form-check-label small text-secondary" for="chk-bext-purge-after-import">
+                        {{ 'bext_purge_after_import_label'|trans('app')
+                            |default('Clear imported contacts from extension storage immediately after saving') }}
+                    </label>
+                </div>
+
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <button type="button"
+                            class="btn btn-outline-danger d-inline-flex align-items-center gap-1"
+                            id="btn-bext-purge-all">
+                        <i class="bi bi-trash3" aria-hidden="true"></i>
+                        <span>
+                            {{ 'bext_btn_purge_all'|trans('app')|default('Wipe all data from extension') }}
+                        </span>
+                    </button>
+                    <button type="button"
+                            class="btn btn-ghost-secondary"
+                            id="btn-bext-remind-later"
+                            data-bs-dismiss="modal">
+                        {{ 'bext_btn_remind_later'|trans('app')|default('Later') }}
+                    </button>
+                    <button type="button"
+                            class="btn btn-primary d-inline-flex align-items-center gap-1"
+                            id="btn-bext-import-submit">
+                        <i class="bi bi-cloud-download" aria-hidden="true"></i>
+                        <span>
+                            {{ 'bext_btn_import_selected'|trans('app')|default('Import selected to CRM') }}
+                        </span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

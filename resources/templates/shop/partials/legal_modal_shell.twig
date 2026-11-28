@@ -1,0 +1,33 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/legal_modal_shell.twig
+  @description Accessible Bootstrap 5 + HTMX modal shell for quick preview of Terms, Privacy, and Returns documents.
+#}
+<div class="modal fade" id="shop-legal-modal" tabindex="-1"
+     aria-labelledby="shop-legal-modal-title" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content shop-surface-card border">
+            <div class="modal-header border-bottom py-3 px-4">
+                <h2 class="modal-title h5 fw-bold shop-text-heading d-flex align-items-center gap-2 m-0"
+                    id="shop-legal-modal-title">
+                    <i class="bi bi-file-earmark-check text-info" aria-hidden="true"></i>
+                    <span>{{ 'legal_modal_title'|trans('shop')|default('Store Legal Document') }}</span>
+                </h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"
+                        aria-label="{{ 'Close'|trans|default('Close') }}"
+                        title="{{ 'Close'|trans|default('Close') }}"></button>
+            </div>
+            <div class="modal-body p-4" id="shop-legal-modal-body" aria-live="polite">
+                <div class="text-center py-4 shop-text-muted small">
+                    <div class="spinner-border spinner-border-sm text-info me-2" role="status" aria-hidden="true"></div>
+                    <span>{{ 'legal_loading_document'|trans('shop')|default('Loading document...') }}</span>
+                </div>
+            </div>
+            <div class="modal-footer border-top py-2.5 px-4">
+                <button type="button" class="btn btn-shop-ghost btn-sm rounded-pill px-4" data-bs-dismiss="modal">
+                    {{ 'Close'|trans|default('Close') }}
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

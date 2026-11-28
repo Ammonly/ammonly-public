@@ -1,0 +1,106 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/shared_cart_preview.twig
+  @description Read-only preview of a shared cart with responsive mobile cards and CSRF-protected POST import.
+#}
+{% extends 'shop/layout.twig' %}
+{% import 'shop/macros/ui.twig' as ui %}
+
+{% block title %}{{ 'shared_cart_preview_title'|trans('shop')|default('Shared Cart Preview') }}{% endblock %}
+
+{% block content %}
+{% set sc_base = shop_base|default('/shop') %}
+{% set p_curr = shared_preview.currency|default(base_currency|default(storefront_config.currency|default('PLN'))) %}
+<div class="container-xl py-4">
+    <div class="shop-surface-card p-4 mb-4">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+            <div>
+                <h1 class="h4 fw-bold shop-text-heading mb-1 d-flex align-items-center gap-2">
+                    <i class="bi bi-share-fill" aria-hidden="true"></i>
+                    <span>{{ 'shared_cart_preview_title'|trans('shop')|default('Shared Cart Preview') }}</span>
+                </h1>
+                <p class="small shop-text-muted mb-0">
+                    {{- 'shared_cart_preview_desc'|trans('shop')
+                        |default('Review the shared items below before importing them into your shopping cart.') -}}
+                </p>
+            </div>
+            {{ ui.button('nav_cart'|trans('shop')|default('Shopping cart'), {
+                'variant': 'secondary',
+                'size': 'sm',
+                'href': sc_base ~ '/cart',
+                'icon': 'cart3'
+            }) }}
+        </div>
+
+        <div class="d-md-none d-flex flex-column gap-2 mb-4">
+            {% for item in shared_preview.items|default([]) %}
+                <div class="shop-record-card">
+                    <div class="shop-record-card__header">
+                        <strong class="shop-text-heading">{{ item.name|default('Item')|e('html') }}</strong>
+                        <span class="shop-badge shop-badge--neutral tabular-nums">
+                            &times;{{ item.quantity|default(1)|number_format(0) }}
+                        </span>
+                    </div>
+                    <div class="shop-record-card__meta">
+                        {% if item.sku|default('') != '' %}
+                            <span class="shop-record-card__pair">
+                                <span class="shop-record-card__label">SKU</span>
+                                <span class="font-monospace">{{ item.sku|e('html') }}</span>
+                            </span>
+                        {% endif %}
+                        <span class="shop-record-card__pair">
+                            <span class="shop-record-card__label">
+                                {{- 'price_gross_col'|trans('shop')|default('Unit Gross') -}}
+                            </span>
+                            <strong class="tabular-nums">
+                                {{- item.unit_price_gross|default(0)|user_number(2) }} {{ p_curr|e('html') -}}
+                            </strong>
+                        </span>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+
+        <div class="d-none d-md-block table-responsive mb-4">
+            <table class="table table-sm align-middle mb-0 small">
+                <thead>
+                    <tr>
+                        <th>{{ 'product_col'|trans('shop')|default('Item') }}</th>
+                        <th class="text-center">{{ 'qty_col'|trans('shop')|default('Qty') }}</th>
+                        <th class="text-end">{{ 'price_gross_col'|trans('shop')|default('Unit Gross') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in shared_preview.items|default([]) %}
+                        <tr>
+                            <td>
+                                <strong>{{ item.name|default('Item')|e('html') }}</strong>
+                                {% if item.sku|default('') != '' %}
+                                    <span class="shop-text-muted font-monospace ms-1">
+                                        ({{ item.sku|e('html') }})
+                                    </span>
+                                {% endif %}
+                            </td>
+                            <td class="text-center tabular-nums">{{ item.quantity|default(1)|number_format(0) }}</td>
+                            <td class="text-end tabular-nums">
+                                {{- item.unit_price_gross|default(0)|user_number(2) }} {{ p_curr|e('html') -}}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <form method="POST"
+              action="{{ (sc_base ~ '/cart/shared/' ~ shared_token)|safe_storefront_url }}"
+              class="d-flex flex-wrap align-items-center gap-2 m-0">
+            {{ csrf_field() }}
+            {{ ui.button('shared_cart_import_btn'|trans('shop')|default('Import into My Cart'), {
+                'variant': 'primary',
+                'type': 'submit',
+                'icon': 'cart-plus'
+            }) }}
+        </form>
+    </div>
+</div>
+{% endblock %}

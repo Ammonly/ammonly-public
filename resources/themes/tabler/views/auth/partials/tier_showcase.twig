@@ -1,0 +1,85 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file Tabler 4-Tier Contextual Showcase Panel
+  @description Renders per-tier workspace summary and core capabilities on >= 992px viewports.
+#}
+{% set resolvedTier = active_tier|default('panel') %}
+{% if resolvedTier not in ['panel', 'helpdesk', 'crm'] %}
+    {% set resolvedTier = 'panel' %}
+{% endif %}
+
+{% if resolvedTier == 'crm' %}
+    {% set tierBadge = 'tier_crm_badge'|trans('auth')|default('CRM & Sales Workspace') %}
+    {% set tierIcon = 'bi-layers-half' %}
+    {% set tierTitle = 'tier_crm_title'|trans('auth')|default('Daily Customer & Sales Operations') %}
+    {% set tierDesc = 'tier_crm_desc'|trans('auth') %}
+    {% set tierFeatures = [
+        ['bi-diagram-3-fill', 'tier_crm_feat_1'|trans('auth')],
+        ['bi-lightning-charge-fill', 'tier_crm_feat_2'|trans('auth')],
+        ['bi-laptop', 'tier_crm_feat_3'|trans('auth')]
+    ] %}
+{% elseif resolvedTier == 'helpdesk' %}
+    {% set tierBadge = 'tier_helpdesk_badge'|trans('auth')|default('Support & Service Desk') %}
+    {% set tierIcon = 'bi-headset' %}
+    {% set tierTitle = 'tier_helpdesk_title'|trans('auth')|default('Customer Support & Ticket Handling') %}
+    {% set tierDesc = 'tier_helpdesk_desc'|trans('auth') %}
+    {% set tierFeatures = [
+        ['bi-stopwatch-fill', 'tier_helpdesk_feat_1'|trans('auth')],
+        ['bi-shield-check', 'tier_helpdesk_feat_2'|trans('auth')],
+        ['bi-journal-bookmark-fill', 'tier_helpdesk_feat_3'|trans('auth')]
+    ] %}
+{% else %}
+    {% set tierBadge = 'tier_panel_badge'|trans('auth')|default('Administration Panel') %}
+    {% set tierIcon = 'bi-hdd-rack-fill' %}
+    {% set tierTitle = 'tier_panel_title'|trans('auth')|default('System-Wide Administration') %}
+    {% set tierDesc = 'tier_panel_desc'|trans('auth') %}
+    {% set tierFeatures = [
+        ['bi-boxes', 'tier_panel_feat_1'|trans('auth')],
+        ['bi-key-fill', 'tier_panel_feat_2'|trans('auth')],
+        ['bi-file-earmark-lock2-fill', 'tier_panel_feat_3'|trans('auth')]
+    ] %}
+{% endif %}
+
+<aside class="auth-showcase" aria-label="{{ tierTitle|e('html_attr') }}">
+    <div>
+        <div class="d-flex align-items-center justify-content-between gap-3 mb-4">
+            <a href="{{ base_path|default('') }}/login" class="d-inline-block text-decoration-none">
+                {% set defaultLogo = '/assets/images/brand/ammonly-logo.svg' %}
+                {% set defaultDarkLogo = '/assets/images/brand/ammonly-logo-white.svg' %}
+                {% set resolvedAppName = app_name|default('Ammonly') %}
+                <img src="{{ app_logo|default(defaultLogo)|e('html_attr') }}"
+                     alt="{{ resolvedAppName|e('html_attr') }}"
+                     class="brand-auth-logo brand-auth-logo--light">
+                <img src="{{ app_logo_dark|default(defaultDarkLogo)|e('html_attr') }}"
+                     alt="{{ resolvedAppName|e('html_attr') }}"
+                     class="brand-auth-logo brand-auth-logo--dark">
+            </a>
+            <span class="auth-showcase__eyebrow">
+                <i class="bi {{ tierIcon }}" aria-hidden="true"></i>
+                <span>{{ tierBadge }}</span>
+            </span>
+        </div>
+
+        <h2 class="auth-showcase__title">{{ tierTitle }}</h2>
+        <p class="auth-showcase__desc">{{ tierDesc }}</p>
+
+        <ul class="auth-feature-list">
+            {% for feat in tierFeatures %}
+                <li class="auth-feature-item">
+                    <span class="auth-feature-item__icon" aria-hidden="true">
+                        <i class="bi {{ feat[0] }}"></i>
+                    </span>
+                    <span>{{ feat[1] }}</span>
+                </li>
+            {% endfor %}
+        </ul>
+    </div>
+
+    <div class="pt-4 mt-4 border-top">
+        <div class="d-flex align-items-center gap-2 small text-secondary">
+            <i class="bi bi-shield-lock-fill text-success" aria-hidden="true"></i>
+            <span>{{ 'security_notice'|trans('auth') }}</span>
+        </div>
+    </div>
+</aside>

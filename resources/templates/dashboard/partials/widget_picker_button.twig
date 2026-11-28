@@ -1,0 +1,52 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file dashboard/partials/widget_picker_button.twig
+  @description Dropdown button allowing users to pick and re-add inactive widgets to the dashboard.
+  @var array inactive_widgets List of currently hidden widgets.
+#}
+<div id="dashboard-widget-picker-container" class="d-inline-flex align-items-center">
+    {% if inactive_widgets is defined and inactive_widgets|length > 0 %}
+    <div class="dropdown">
+        <button type="button"
+                class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1.5 shadow-sm"
+                id="btn-dashboard-widget-picker"
+                data-bs-toggle="dropdown"
+                data-bs-auto-close="outside"
+                aria-expanded="false"
+                title="{{ 'Select widget to add to dashboard'|trans('app')
+                    |default('Select widget to add to dashboard') }}">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i>
+            <span class="fw-medium">{{ 'Add Widget'|trans('app')|default('Add Widget') }}</span>
+            <span class="badge bg-body text-primary-emphasis rounded-pill px-1.5 ms-0.5">
+                {{ inactive_widgets|length }}
+            </span>
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end shadow-lg py-1 border-secondary-subtle"
+            aria-labelledby="btn-dashboard-widget-picker"
+            id="dashboard-widget-picker-menu">
+            <li class="dropdown-header text-uppercase text-secondary fw-bold small py-1 px-3">
+                {{ 'Available Widgets'|trans('app')|default('Available Widgets') }}
+            </li>
+            <li><hr class="dropdown-divider my-1"></li>
+            {% for widget in inactive_widgets %}
+            <li>
+                <button type="button"
+                        class="dropdown-item d-flex align-items-center justify-content-between py-2 px-3 btn-add-widget"
+                        data-widget-key="{{ widget.key|e('html_attr') }}"
+                        id="btn-add-widget-{{ widget.key|e('html_attr') }}">
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="{{ widget.icon|default('bi bi-grid')|e('html_attr') }} text-primary fs-5"></i>
+                        <div>
+                            <div class="fw-semibold text-body">{{ widget.title|e('html') }}</div>
+                            <div class="text-secondary small">{{ widget.description|e('html') }}</div>
+                        </div>
+                    </div>
+                    <i class="bi bi-plus-circle text-success fs-5 ms-3"></i>
+                </button>
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+</div>

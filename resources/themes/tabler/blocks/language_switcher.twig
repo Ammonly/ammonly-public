@@ -1,0 +1,34 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/blocks/language_switcher.twig
+  @description Overrideable Language Switcher UI plugin template (`topbar` / `status` positions).
+#}
+{% set btn_cls = is_shop
+    ? 'shop-action-pill dropdown-toggle'
+    : 'auth-dock-btn dropdown-toggle' %}
+<div class="dropdown ammonly-plugin-lang-switcher ammonly-plugin-lang">
+    <button class="{{ btn_cls }}"
+            type="button"
+            id="auth-lang-dropdown"
+            data-bs-toggle="dropdown"
+            aria-expanded="false"
+            title="{{ aria_label|e('html_attr') }}"
+            aria-label="{{ aria_label|e('html_attr') }}">
+        <i class="bi bi-translate" aria-hidden="true"></i>
+        <span class="text-uppercase">{{ current_locale }}</span>
+    </button>
+    <ul class="dropdown-menu shadow-sm p-1 auth-lang-menu" aria-labelledby="auth-lang-dropdown">
+        {% for lang in languages %}
+        {% set item_cls = 'dropdown-item d-flex align-items-center justify-content-between gap-2 p-2'
+            ~ (lang.active ? ' active fw-bold' : '') %}
+        <li>
+            <a class="{{ item_cls }}"
+               href="?lang={{ lang.code|e('html_attr') }}">
+                <span>{{ lang.label }}</span>
+                <span class="badge text-uppercase text-secondary">{{ lang.code }}</span>
+            </a>
+        </li>
+        {% endfor %}
+    </ul>
+</div>

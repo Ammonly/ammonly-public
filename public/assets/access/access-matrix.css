@@ -1,0 +1,241 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file access-matrix.css
+ * @description Styles for Access Management Matrix, auto-save feedback, and rules drawer.
+ */
+
+.access-tier-radio {
+    width: 1.25rem;
+    height: 1.25rem;
+    cursor: pointer;
+    border: 1.5px solid var(--tblr-border-color-darker, #94a3b8);
+    background-color: var(--tblr-bg-forms, #ffffff);
+    transition: transform 0.15s ease-in-out, box-shadow 0.15s ease-in-out, border-color 0.15s ease-in-out;
+}
+
+.access-tier-radio:hover {
+    transform: scale(1.15);
+    border-color: var(--tblr-primary, #206bc4);
+    box-shadow: 0 0 0 2px rgba(32, 107, 196, 0.18);
+}
+
+.access-tier-radio:checked {
+    background-color: var(--tblr-primary, #206bc4);
+    border-color: var(--tblr-primary, #206bc4);
+}
+
+.access-tier-radio:focus-visible {
+    outline: 2px solid var(--tblr-primary, #206bc4);
+    outline-offset: 2px;
+}
+
+.rules-cell {
+    min-width: 130px;
+}
+
+.btn-access-bulk-level,
+.btn-open-rules,
+#btn-access-recompile,
+#btn-access-refresh {
+    min-width: 1.75rem;
+    min-height: 1.75rem;
+}
+
+.rules-badge {
+    font-size: 0.75rem;
+    padding: 0.2em 0.55em;
+}
+
+.table-vcenter td {
+    vertical-align: middle;
+}
+
+.cursor-pointer {
+    cursor: pointer;
+}
+
+/* Save status animations */
+.saving-pulse {
+    animation: accessPulse 0.8s infinite alternate;
+}
+
+@keyframes accessPulse {
+    0% {
+        opacity: 0.5;
+        transform: scale(0.95);
+    }
+    100% {
+        opacity: 1;
+        transform: scale(1.05);
+    }
+}
+
+.save-success-flash {
+    animation: flashGreen 1s ease-out;
+}
+
+@keyframes flashGreen {
+    0% {
+        background-color: rgba(40, 167, 69, 0.25);
+    }
+    100% {
+        background-color: transparent;
+    }
+}
+
+.access-col-header {
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 0.15s ease-in-out;
+}
+
+.access-col-header:hover {
+    background-color: var(--tblr-border-color-translucent, rgba(120, 130, 140, 0.1));
+}
+
+.column-bulk-select {
+    width: 1.1rem;
+    height: 1.1rem;
+    cursor: pointer;
+    vertical-align: middle;
+    border: 1.5px solid var(--tblr-border-color-darker, #94a3b8);
+    background-color: var(--tblr-bg-forms, #ffffff);
+    transition: transform 0.15s ease-in-out, box-shadow 0.15s ease-in-out, border-color 0.15s ease-in-out;
+}
+
+.column-bulk-select:hover {
+    border-color: var(--tblr-primary, #206bc4);
+    box-shadow: 0 0 0 2px rgba(32, 107, 196, 0.18);
+}
+
+.column-bulk-select:checked {
+    background-color: var(--tblr-primary, #206bc4);
+    border-color: var(--tblr-primary, #206bc4);
+}
+
+.column-bulk-select:focus-visible {
+    outline: 2px solid var(--tblr-primary, #206bc4);
+    outline-offset: 1px;
+}
+
+[data-bs-theme="dark"] .access-tier-radio,
+[data-bs-theme="dark"] .column-bulk-select {
+    border-color: #64748b;
+    background-color: var(--tblr-bg-forms, #1e293b);
+}
+
+[data-bs-theme="dark"] .access-tier-radio:checked,
+[data-bs-theme="dark"] .column-bulk-select:checked {
+    background-color: var(--tblr-primary, #206bc4);
+    border-color: var(--tblr-primary, #206bc4);
+}
+
+#accessRulesDrawer,
+#accessRulesModal .modal-content {
+    background-color: var(--tblr-bg-surface, var(--tblr-body-bg, #ffffff));
+    color: var(--tblr-body-color, #1e293b);
+}
+
+#accessRulesModal .table-responsive {
+    max-height: 52vh;
+    max-height: 52dvh;
+    overflow-y: auto;
+}
+
+#accessRulesModal .pagination .page-link {
+    min-width: 32px;
+    text-align: center;
+}
+
+.access-matrix-search {
+    width: 200px;
+}
+
+.access-col-module {
+    min-width: 220px;
+}
+
+.access-col-type {
+    width: 100px;
+}
+
+.access-col-tier {
+    min-width: 160px;
+}
+
+.access-col-tier-sm {
+    min-width: 150px;
+}
+
+.access-col-rules {
+    width: 150px;
+}
+
+.rules-col-type {
+    width: 110px;
+}
+
+.rules-col-target {
+    min-width: 180px;
+}
+
+.rules-col-scope {
+    min-width: 180px;
+}
+
+.rules-col-perms {
+    min-width: 220px;
+}
+
+.rules-col-actions {
+    width: 70px;
+}
+
+.rules-desc-truncate {
+    max-width: 250px;
+}
+
+/* Tier selector navigation */
+.access-tier-nav .nav-link {
+    font-weight: 500;
+    color: var(--tblr-secondary, #64748b);
+    border-radius: var(--tblr-border-radius, 4px);
+    transition: all 0.15s ease-in-out;
+}
+
+.access-tier-nav .nav-link:hover {
+    color: var(--tblr-primary, #206bc4);
+    background-color: var(--tblr-bg-surface-secondary, rgba(0, 0, 0, 0.04));
+}
+
+.access-tier-nav .nav-link.active {
+    color: #ffffff;
+    background-color: var(--tblr-primary, #206bc4);
+}
+
+.access-tier-nav .tier-pill {
+    display: inline-block;
+    padding: 0.1rem 0.4rem;
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1;
+    border-radius: 9999px;
+    background-color: rgba(0, 0, 0, 0.08);
+    color: inherit;
+}
+
+.access-tier-nav .nav-link.active .tier-pill {
+    background-color: #174f91;
+    color: #ffffff;
+}
+
+[data-bs-theme="dark"] .access-tier-nav .tier-pill {
+    background-color: #334155;
+    color: #f8fafc;
+}
+
+[data-bs-theme="dark"] .access-tier-nav .nav-link.active .tier-pill {
+    background-color: #1e3a8a;
+    color: #ffffff;
+}

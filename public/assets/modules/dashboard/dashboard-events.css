@@ -1,0 +1,138 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file dashboard-events.css
+ * @description Styles for Dashboard event list items, completion animations, and modal dialogs.
+ * Follows BEM conventions and WCAG 2.2 AA standards with dual theme support.
+ */
+
+/* ==========================================================================
+   1. Event List Items & Quick Actions
+   ========================================================================== */
+
+.dashboard-calendar-item {
+    position: relative;
+    cursor: pointer;
+    background: transparent;
+    transition: background-color 0.15s ease;
+}
+
+.dashboard-calendar-item:hover {
+    background-color: var(--tblr-hover-bg, rgba(32, 107, 196, 0.05));
+}
+
+.dashboard-calendar-item:focus-within {
+    outline: 2px solid var(--tblr-primary, #206bc4);
+    outline-offset: -1px;
+}
+
+.dashboard-calendar-item__actions {
+    opacity: 0;
+    transition: opacity 0.15s ease;
+}
+
+.dashboard-calendar-item:hover .dashboard-calendar-item__actions,
+.dashboard-calendar-item:focus-within .dashboard-calendar-item__actions {
+    opacity: 1;
+}
+
+.dashboard-calendar-item__action-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    font-size: 0.8125rem;
+    line-height: 1;
+    color: var(--tblr-secondary, #6c7a91);
+    background: transparent;
+    border: 0;
+    border-radius: 4px;
+    cursor: pointer;
+    text-decoration: none;
+    transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.dashboard-calendar-item__action-btn:hover {
+    background-color: var(--tblr-hover-bg, rgba(32, 107, 196, 0.1));
+    color: var(--tblr-primary, #206bc4);
+}
+
+.dashboard-calendar-item__action-btn.btn-quick-complete-event {
+    color: var(--tblr-success, #2fb344);
+}
+
+.dashboard-calendar-item__action-btn.btn-quick-complete-event:hover {
+    background-color: rgba(47, 179, 68, 0.15);
+    color: var(--tblr-success, #2fb344);
+}
+
+.dashboard-calendar-item__action-btn:focus-visible {
+    outline: 2px solid var(--tblr-primary, #206bc4);
+    outline-offset: -1px;
+}
+
+.dashboard-calendar-item__title {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--tblr-body-color, inherit);
+}
+
+.dashboard-calendar-item__meta {
+    font-size: 0.8125rem;
+    line-height: 1.25;
+}
+
+.dashboard-calendar-item--completing {
+    opacity: 0;
+    transform: scale(0.98);
+    transition: opacity 0.25s ease, transform 0.25s ease;
+    pointer-events: none;
+}
+
+.event-entity-link {
+    color: inherit;
+    transition: color 0.15s ease, text-decoration 0.15s ease;
+}
+
+.event-entity-link:hover {
+    color: var(--tblr-primary, #206bc4);
+    text-decoration: underline;
+}
+
+.dashboard-calendar-item__date {
+    font-size: 0.8125rem;
+}
+
+/* ==========================================================================
+   2. Empty States & Modal Enhancements
+   ========================================================================== */
+
+.dashboard-empty-icon {
+    width: 64px;
+    height: 64px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--tblr-bg-surface-secondary, rgba(0, 0, 0, 0.03));
+}
+
+#dashboard-event-modal .modal-content {
+    border-radius: var(--tblr-border-radius, 12px);
+    overflow: hidden;
+}
+
+#dashboard-event-modal .btn {
+    min-height: 38px;
+}
+
+#modal-field-description {
+    padding: 0.85rem 1rem;
+    min-height: 54px;
+    line-height: 1.55;
+    background-color: var(--tblr-card-bg, #ffffff);
+}

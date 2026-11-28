@@ -1,0 +1,267 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{# 
+  @file resources/templates/mail/webmail/index.twig
+  @description Main Roundcube Elastic style 3-column Webmail interface for Ammonly.
+#}
+{% extends is_standalone ? 'layouts/popup_window.twig' : 'layouts/admin_main.twig' %}
+{% import 'shared/macros/ui.twig' as ui %}
+
+{% block styles %}
+    <link rel="stylesheet" href="{{ asset('/assets/vendor/ammonly/webmail.min.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="webmail-root-container d-flex flex-column flex-grow-1 {{ is_standalone ? 'vh-100' : 'h-100' }}
+            overflow-hidden" id="webmail-root-container">
+    {% if not has_mailboxes %}
+        {# User has no connected mailboxes: show centered login connect card #}
+        <div class="webmail-login-wrapper d-flex align-items-center justify-content-center flex-grow-1 p-3 p-md-4">
+            <div class="container container-tight my-auto">
+                {% include 'mail/webmail/partials/login_modal.twig' %}
+            </div>
+        </div>
+    {% elseif view_mode == 'account_hub' %}
+        {# User has mailboxes in CRUD: show Account Hub with autologin indicators and login forms #}
+        <div class="webmail-login-wrapper d-flex align-items-center justify-content-center flex-grow-1 p-3 p-md-4">
+            <div class="container {{ mailbox_accounts|length == 1 ? 'container-tight' : 'container-md' }} my-auto">
+                {% include 'mail/webmail/partials/account_login_hub.twig' %}
+            </div>
+        </div>
+    {% else %}
+        {# Main 3-Column Roundcube Elastic Style Workspace #}
+        <div class="webmail-workspace d-flex flex-grow-1 h-100 overflow-hidden"
+             id="webmail-workspace"
+             data-layout="{{ layout_mode }}">
+            {# 1. Left Column: Multi-Account Folder Hierarchy #}
+            <aside class="webmail-folders-pane flex-column bg-body-tertiary flex-shrink-0"
+                   id="webmail-folders-pane"
+                   aria-label="{{ 'Mail folder tree'|trans }}">
+                <div class="webmail-folders-toolbar border-bottom d-flex align-items-center justify-content-between
+                            gap-1">
+                    {% if can_action('webmail_send') %}
+                    {% set composeUrl = '/htmx/mail/compose'
+                        ~ (active_mailbox ? '?mailbox_id=' ~ active_mailbox.id : '') %}
+                    <button type="button"
+                            class="btn btn-primary btn-sm flex-grow-1 d-flex align-items-center justify-content-center
+                                   gap-1 text-truncate"
+                            id="btn-webmail-compose"
+                            hx-get="{{ composeUrl }}"
+                            hx-target="#webmail-compose-container"
+                            hx-swap="innerHTML">
+                        <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                        <span class="fw-semibold text-truncate">{{ 'New message'|trans }}</span>
+                    </button>
+                    {% endif %}
+
+                    <div class="dropend flex-shrink-0">
+                        <button type="button"
+                                class="btn btn-icon btn-sm btn-ghost-secondary webmail-sidebar-menu-trigger"
+                                id="btn-webmail-sidebar-actions"
+                                data-bs-toggle="dropdown"
+                                data-bs-auto-close="true"
+                                data-bs-boundary="window"
+                                data-bs-popper-config='{"strategy":"fixed"}'
+                                aria-expanded="false"
+                                title="{{ 'Mail actions'|trans }}"
+                                aria-label="{{ 'Mail actions'|trans }}">
+                            <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
+                        </button>
+                        <div class="dropdown-menu webmail-account-menu shadow-lg border rounded-3 p-1">
+                            <button type="button"
+                                    class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-2.5 rounded-2"
+                                    id="btn-webmail-fetch-mail"
+                                    data-action="fetch-new-mail"
+                                    title="{{ 'Check new mail'|trans }}">
+                                <i class="bi bi-arrow-clockwise text-primary" aria-hidden="true"></i>
+                                <span>{{ 'Check new mail'|trans }}</span>
+                            </button>
+                            {% if not is_standalone %}
+                                <button type="button"
+                                        class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-2.5 rounded-2"
+                                        id="btn-webmail-popout"
+                                        data-action="open-standalone"
+                                        title="{{ 'Open mail in new window'|trans }}">
+                                    <i class="bi bi-box-arrow-up-right text-body-secondary" aria-hidden="true"></i>
+                                    <span>{{ 'Open mail in new window'|trans }}</span>
+                                </button>
+                            {% endif %}
+                            <button type="button"
+                                    class="dropdown-item d-flex align-items-center justify-content-between gap-2
+                                           py-1.5 px-2.5 rounded-2"
+                                    data-action="open-webmail-shortcuts"
+                                    title="{{ 'Shortcuts'|trans }}">
+                                <span class="d-flex align-items-center gap-2">
+                                    <i class="bi bi-keyboard text-body-secondary" aria-hidden="true"></i>
+                                    <span>{{ 'Shortcuts'|trans }}</span>
+                                </span>
+                                <kbd class="px-1 py-0 border rounded bg-body-tertiary extra-small">?</kbd>
+                            </button>
+                            <div class="dropdown-divider my-1"></div>
+                            <button type="button"
+                                    class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-2.5 rounded-2"
+                                    id="btn-webmail-menu-collapse-folders"
+                                    data-action="toggle-folders"
+                                    title="{{ 'Collapse folder list'|trans }}">
+                                <i class="bi bi-layout-sidebar-inset text-body-secondary" aria-hidden="true"></i>
+                                <span>{{ 'Collapse folder list'|trans }}</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <button type="button"
+                            class="btn-close d-md-none flex-shrink-0"
+                            id="btn-webmail-close-folders"
+                            data-action="toggle-folders"
+                            title="{{ 'Close folders'|trans }}"
+                            aria-label="{{ 'Close folders'|trans }}"></button>
+                </div>
+
+                <div class="webmail-folders-scroll flex-grow-1 overflow-y-auto"
+                     id="webmail-folders-container">
+                    {% include 'mail/webmail/partials/folders_tree.twig' %}
+                </div>
+
+                <div class="webmail-folders-footer border-top bg-body-tertiary
+                            d-flex justify-content-between align-items-center"
+                     id="webmail-folders-footer">
+                    <button type="button"
+                            class="btn btn-icon btn-sm btn-ghost-secondary"
+                            id="btn-webmail-collapse-folders"
+                            data-action="toggle-folders"
+                            title="{{ 'Collapse folder list'|trans }}"
+                            aria-label="{{ 'Collapse folder list'|trans }}">
+                        <i class="bi bi-layout-sidebar-inset" aria-hidden="true"></i>
+                    </button>
+
+                    <div class="d-flex align-items-center gap-1">
+                        {% include 'mail/webmail/partials/appearance_switcher_dropdown.twig' %}
+                    </div>
+                </div>
+            </aside>
+
+            {# Resizer 1: Folders - List #}
+            <div class="webmail-resizer"
+                 id="resizer-folders-list"
+                 data-resize="folders"
+                 title="{{ 'Drag to resize folder tree width'|trans }}"
+                 aria-hidden="true"></div>
+
+            {# 2. Middle Column: Message List with Server Filters #}
+            <section class="webmail-list-pane flex-column flex-shrink-0"
+                     id="webmail-list-pane"
+                     aria-label="{{ 'Email message list'|trans }}">
+                {% set initialMessagesUrl = '/htmx/mail/messages?mailbox_id=' ~ active_mailbox_id
+                    ~ '&folder=' ~ active_folder|e('url') %}
+                <div class="h-100"
+                     id="webmail-messages-container"
+                     {% if active_mailbox_id > 0 %}
+                         hx-get="{{ initialMessagesUrl }}"
+                         hx-trigger="load"
+                         hx-swap="innerHTML"
+                     {% endif %}>
+                    <div class="p-3">
+                        {{ ui.skeleton_rows(8, 3, 'Loading message...'|trans) }}
+                    </div>
+                </div>
+            </section>
+
+            {# Resizer 2: List - Preview #}
+            <div class="webmail-resizer"
+                 id="resizer-list-preview"
+                 data-resize="list"
+                 title="{{ 'Drag to resize message list width'|trans }}"
+                 aria-hidden="true"></div>
+
+            {# 3. Right Column: Isolated Sandboxed Message Preview #}
+            <section class="webmail-preview-pane flex-column flex-grow-1 h-100 overflow-hidden"
+                     id="webmail-preview-pane"
+                     aria-label="{{ 'Message preview'|trans }}">
+                <div class="h-100 d-flex flex-column" id="webmail-preview-container">
+                    <div class="d-flex align-items-center justify-content-center flex-grow-1 text-body-secondary">
+                        <div class="text-center p-4">
+                            <i class="bi bi-envelope-paper fs-1 text-secondary opacity-50 d-block mb-2"></i>
+                            <span class="small">
+                                {{ 'Select a message from the list on the left to read its content.'|trans }}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        {# Mobile Floating Action Button (FAB) for Compose #}
+        {% if can_action('webmail_send') %}
+        {% set composeUrl = base_path|default('') ~ '/htmx/mail/compose'
+            ~ (active_mailbox ? '?mailbox_id=' ~ active_mailbox.id : '') %}
+        <button type="button"
+                class="btn btn-primary rounded-circle shadow-lg d-md-none webmail-fab-compose"
+                id="btn-webmail-fab-compose"
+                hx-get="{{ composeUrl }}"
+                hx-target="#webmail-compose-container"
+                hx-swap="innerHTML"
+                title="{{ 'New message'|trans }}"
+                aria-label="{{ 'New message'|trans }}">
+            <i class="bi bi-pencil-fill fs-2" aria-hidden="true"></i>
+        </button>
+        {% endif %}
+
+        {# Slide-out Compose Drawer Placeholder #}
+        <div id="webmail-compose-container"><!-- compose drawer mount --></div>
+
+        {# Mailbox Configuration Modal Placeholder #}
+        <div id="webmail-settings-modal-container"><!-- mailbox settings mount --></div>
+
+        {# Folder Management Modal Placeholder #}
+        <div id="webmail-folder-modal-container"><!-- folder modal mount --></div>
+
+        {# Folder Delete Confirmation Modal Placeholder #}
+        <div id="webmail-folder-delete-modal-container"><!-- folder delete mount --></div>
+
+        {# Mailbox Technical Info & Storage Quota Modal Placeholder #}
+        <div id="webmail-info-modal-container"><!-- info modal mount --></div>
+
+        {# Raw RFC822 Message Source Modal Placeholder #}
+        <div id="webmail-source-modal-container"><!-- source modal mount --></div>
+
+        {# Mailbox Unassign Confirmation Modal Placeholder #}
+        <div id="webmail-unassign-modal-container"><!-- unassign modal mount --></div>
+
+        {# Hidden Staging Mount for L1 Folder Hover Prefetch & Stale-While-Revalidate #}
+        <div id="webmail-prefetch-staging" class="d-none" aria-hidden="true"></div>
+    {% endif %}
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+    {% if not is_standalone and app_profile|default('') != 'crm' %}
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/email-composer-window.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/shared/js/email-composer-recipients-parser.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/email-composer-recipients.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/shared/js/email-composer-autocomplete.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/shared/js/email-composer-address-book-table.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/shared/js/email-composer-address-book.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/email-composer-form.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/email-composer.js') }}" defer></script>
+    {% endif %}
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/webmail/webmail-cache.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/webmail/webmail-tree.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/webmail/webmail-compose.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/webmail/webmail-compose-extras.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/webmail/webmail-selection.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/webmail/webmail-drag-drop.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/webmail/webmail-messages.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/webmail/webmail-shortcuts.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/webmail/webmail-appearance.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/webmail/webmail-modals.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/webmail/webmail-ui.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/webmail/webmail-actions.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/webmail/webmail-relations.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-bulk-merge.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/webmail.js') }}" defer></script>
+{% endblock %}

@@ -1,0 +1,89 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/related_checklist_tab.twig
+  @description Related Checklist Execution History Tab (`related_checklist`) displaying persistent
+               rows from `<prefix>_rel_checklist_records` (both completed and undone/revoked items).
+  @var ModuleMetadata module          Active module metadata.
+  @var int            record_id       Active record primary key.
+  @var array|null     checklist_state Initial SSR evaluation payload.
+#}
+{% set chk = checklist_state|default({'relations': []}) %}
+{% set relations = chk.relations|default([]) %}
+
+<div class="d-flex flex-column h-100 ammonly-checklist-rel-tab"
+     id="ammonly-checklist-rel-tab"
+     data-module="{{ module.name|e('html_attr') }}"
+     data-record-id="{{ record_id|e('html_attr') }}">
+
+    <div class="px-3 py-2 border-bottom d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <div class="btn-group btn-group-sm chk-rel-filter-group"
+                 role="group"
+                 aria-label="{{ 'Filter execution relations'|trans('app')|default('Filter execution relations') }}">
+                <button type="button" class="btn btn-outline-secondary active" data-chk-rel-filter="all">
+                    {{ 'All'|trans('app')|default('All') }}
+                    <span class="badge bg-secondary-subtle text-body ms-1 chk-tabular-nums"
+                          data-chk-rel-count="all">{{ relations|length }}</span>
+                </button>
+                <button type="button" class="btn btn-outline-secondary" data-chk-rel-filter="completed">
+                    {{ 'Completed'|trans('app')|default('Completed') }}
+                    <span class="badge bg-success-subtle text-success-emphasis ms-1 chk-tabular-nums"
+                          data-chk-rel-count="completed">0</span>
+                </button>
+                <button type="button" class="btn btn-outline-secondary" data-chk-rel-filter="revoked">
+                    {{ 'Undone'|trans('app')|default('Undone') }}
+                    <span class="badge bg-warning-subtle text-warning-emphasis ms-1 chk-tabular-nums"
+                          data-chk-rel-count="revoked">0</span>
+                </button>
+            </div>
+        </div>
+
+        <div class="chk-rel-search-wrap">
+            <div class="input-icon">
+                <span class="input-icon-addon"><i class="bi bi-search" aria-hidden="true"></i></span>
+                <input type="search"
+                       class="form-control form-control-sm"
+                       data-chk-rel-search
+                       placeholder="{{ 'Search executed items...'|trans('app')|default('Search executed items...') }}"
+                       aria-label="{{ 'Search executed items...'|trans('app')|default('Search executed items...') }}">
+            </div>
+        </div>
+    </div>
+
+    <div class="flex-grow-1 overflow-auto engine-widget-scrollable">
+        <div class="table-responsive">
+            <table class="table table-vcenter table-hover card-table mb-0 chk-rel-table">
+                <thead>
+                    <tr>
+                        <th>{{ 'Checklist Item'|trans('app')|default('Checklist Item') }}</th>
+                        <th class="text-nowrap">{{ 'Stage'|trans('app')|default('Stage') }}</th>
+                        <th class="text-nowrap">{{ 'Execution Status'|trans('app')|default('Execution Status') }}</th>
+                        <th class="text-nowrap">{{ 'Completed By'|trans('app')|default('Completed By') }}</th>
+                        <th class="text-nowrap">{{ 'Undone By'|trans('app')|default('Undone By') }}</th>
+                        <th>{{ 'Execution Note'|trans('app')|default('Execution Note') }}</th>
+                        <th class="w-1"></th>
+                    </tr>
+                </thead>
+                <tbody data-chk-rel-tbody>
+                    {% if relations is empty %}
+                        <tr>
+                            <td colspan="7" class="text-center text-secondary py-5">
+                                <i class="bi bi-list-check fs-2 d-block mb-2 opacity-50" aria-hidden="true"></i>
+                                <div class="fw-medium text-body">
+                                    {{ 'No checklist items executed yet'|trans('app')
+                                        |default('No checklist items executed yet') }}
+                                </div>
+                                <div class="small">
+                                    {{ ('Check an item in the Checklist widget to create a persistent execution '
+                                        ~ 'relation.')|trans('app')
+                                        |default('Check an item in the Checklist widget to create a relation.') }}
+                                </div>
+                            </td>
+                        </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

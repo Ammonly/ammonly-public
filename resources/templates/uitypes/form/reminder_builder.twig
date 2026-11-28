@@ -1,0 +1,117 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/form/reminder_builder.twig
+  @description UiTypee Form Template for dynamic Google-style multi-rule event reminder builder.
+  @var FieldMetadata field            The active field metadata.
+  @var array         record           The active record payload.
+  @var bool          is_readonly_mode Whether the field is in read-only mode.
+  @var string        view_mode        Current view mode ('create', 'edit', 'detail', 'modal_create').
+#}
+{% set raw_reminders = record[field.fieldKey]|default([]) %}
+{% set reminders = raw_reminders is iterable
+    ? raw_reminders
+    : (raw_reminders|default('[]')|json_decode|default([])) %}
+{% if reminders is empty and (view_mode is not defined or view_mode != 'detail') %}
+    {% set reminders = [{'type': 'notification', 'value': 10, 'unit': 'min'}] %}
+{% endif %}
+
+{% if view_mode is defined and view_mode == 'detail' %}
+    <div class="d-flex flex-wrap gap-2 p-1">
+        {% if reminders|length > 0 %}
+            {% for r in reminders %}
+                <span
+                    class="badge bg-secondary-subtle text-secondary-emphasis border d-inline-flex
+                           align-items-center gap-1.5 p-1 px-2">
+                    <i class="{{ r.type == 'email' ? 'bi bi-envelope' : 'bi bi-bell' }} opacity-75"
+                       aria-hidden="true"></i>
+                    <span>{{ r.type == 'email'
+                        ? ('email'|trans('app')|default('Email'))
+                        : ('notification'|trans('app')|default('Notification')) }}:</span>
+                    <strong class="font-monospace">
+                        {{ r.value }} {{ r.unit }} {{ 'before'|trans('app')|default('before') }}
+                    </strong>
+                </span>
+            {% endfor %}
+        {% else %}
+            <span class="text-secondary small fst-italic">
+                {{ 'no_reminders'|trans('app')|default('No notifications') }}
+            </span>
+        {% endif %}
+    </div>
+{% else %}
+    <div class="engine-reminder-builder-widget w-100 p-2 rounded border bg-body-tertiary"
+         id="reminder-builder-wrap-{{ field.fieldKey|e('html_attr') }}"
+         data-field-key="{{ field.fieldKey|e('html_attr') }}">
+        <input type="hidden"
+               id="field-{{ field.fieldKey|e('html_attr') }}"
+               name="{{ field.fieldKey|e('html_attr') }}"
+               value="{{ reminders|json_encode(15)|e('html_attr') }}"
+               class="engine-reminder-json-input"
+               {% if is_readonly_mode %}disabled{% endif %}>
+
+        {# Container for dynamic reminder rows #}
+        <div class="d-flex flex-column gap-2 engine-reminder-rows-container"
+             id="reminder-rows-{{ field.fieldKey|e('html_attr') }}">
+            {% for r in reminders %}
+                <div class="d-flex align-items-center gap-2 engine-reminder-row">
+                    <select class="form-select form-select-sm engine-reminder-type"
+                            id="reminder-type-{{ field.fieldKey|e('html_attr') }}-{{ loop.index }}"
+                            aria-label="{{ 'reminder_type'|trans('app')|default('Reminder type') }}"
+                            {% if is_readonly_mode %}disabled{% endif %}>
+                        <option value="notification" {% if r.type == 'notification' %}selected{% endif %}>
+                            {{ 'notification'|trans('app')|default('Notification') }}
+                        </option>
+                        <option value="email" {% if r.type == 'email' %}selected{% endif %}>
+                            {{ 'email'|trans('app')|default('Email') }}
+                        </option>
+                    </select>
+                    <input type="number" min="1" step="1"
+                           class="form-control form-control-sm text-center engine-reminder-val font-monospace"
+                           id="reminder-val-{{ field.fieldKey|e('html_attr') }}-{{ loop.index }}"
+                           aria-label="{{ 'reminder_time_value'|trans('app')|default('Reminder time value') }}"
+                           value="{{ r.value|default(10) }}"
+                           {% if is_readonly_mode %}disabled{% endif %}>
+                    <select class="form-select form-select-sm engine-reminder-unit"
+                            id="reminder-unit-{{ field.fieldKey|e('html_attr') }}-{{ loop.index }}"
+                            aria-label="{{ 'reminder_time_unit'|trans('app')|default('Reminder time unit') }}"
+                            {% if is_readonly_mode %}disabled{% endif %}>
+                        <option value="min" {% if r.unit == 'min' %}selected{% endif %}>
+                            {{ 'unit_min'|trans('app')|default('min') }}
+                        </option>
+                        <option value="hours" {% if r.unit == 'hours' %}selected{% endif %}>
+                            {{ 'unit_hours'|trans('app')|default('hrs') }}
+                        </option>
+                        <option value="days" {% if r.unit == 'days' %}selected{% endif %}>
+                            {{ 'unit_days'|trans('app')|default('days') }}
+                        </option>
+                        <option value="weeks" {% if r.unit == 'weeks' %}selected{% endif %}>
+                            {{ 'unit_weeks'|trans('app')|default('wks') }}
+                        </option>
+                    </select>
+                    {% if not is_readonly_mode %}
+                        <button type="button" class="btn btn-sm btn-ghost-danger p-1 engine-remove-reminder-btn"
+                                title="{{ 'remove'|trans('app')|default('Delete') }}"
+                                aria-label="{{ 'remove'|trans('app')|default('Delete') }}">
+                            <i class="bi bi-x-lg" aria-hidden="true"></i>
+                        </button>
+                    {% endif %}
+                </div>
+            {% endfor %}
+        </div>
+
+        {# Add reminder trigger button #}
+        {% if not is_readonly_mode %}
+            <div class="mt-2 pt-1">
+                <button type="button"
+                        class="btn btn-sm btn-link text-decoration-none p-0 d-inline-flex
+                               align-items-center gap-1 engine-add-reminder-btn"
+                        data-target-container="reminder-rows-{{ field.fieldKey|e('html_attr') }}"
+                        data-target-input="field-{{ field.fieldKey|e('html_attr') }}">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                    <span>{{ 'add_notification'|trans('app')|default('Add notification') }}</span>
+                </button>
+            </div>
+        {% endif %}
+    </div>
+{% endif %}

@@ -1,0 +1,164 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file public/assets/css/sidebar-pinned-menu.css
+ * @description Styles for pinned sidebar section, configuration trigger, and modal dialog.
+ */
+
+/* Clean Navigation Section Containers (Pinned & Menu) */
+.navbar-vertical .sidebar-pinned-category,
+.navbar-vertical .sidebar-menu-tree-category {
+    border: none;
+    background-color: transparent;
+    padding: 0;
+    margin-bottom: 0.125rem;
+}
+
+.sidebar-collapsed .navbar-vertical .sidebar-pinned-category,
+.sidebar-collapsed .navbar-vertical .sidebar-menu-tree-category {
+    border: none;
+    background-color: transparent;
+    padding: 0;
+    margin-bottom: 0.125rem;
+}
+
+.navbar-vertical .sidebar-pinned-category .nav-category-header,
+.navbar-vertical .sidebar-menu-tree-category .nav-category-header {
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+/* Pinned Category Badge Accent - Uses Primary Theme Accent */
+.navbar-vertical .nav-category-badge--pinned {
+    border-left: none;
+}
+
+.navbar-vertical .nav-category-badge--pinned .nav-category-badge__icon {
+    color: var(--tblr-primary, #206bc4);
+}
+
+[data-bs-theme="dark"] .navbar-vertical .nav-category-badge--pinned {
+    border-left: none;
+}
+
+[data-bs-theme="dark"] .navbar-vertical .nav-category-badge--pinned .nav-category-badge__icon {
+    color: var(--tblr-primary, #70a6ff);
+}
+
+/* Pinned items inside container */
+.navbar-vertical .sidebar-pinned-items-container .nav-link.sidebar-pinned-link {
+    border-radius: var(--tblr-border-radius, 6px);
+    margin: 0;
+}
+
+/* Gear Configuration Trigger in Pinned Header */
+.sidebar-pinned-config-trigger {
+    display: inline-flex;
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+    min-height: 24px;
+    border-radius: 4px;
+    color: var(--tblr-secondary-color, #64748b);
+    padding: 0;
+    cursor: pointer;
+    background: transparent;
+    border: none;
+    transition: color 0.15s ease-in-out, background-color 0.15s ease-in-out;
+}
+
+.sidebar-pinned-config-trigger:hover,
+.sidebar-pinned-config-trigger:focus-visible {
+    color: #0b4991;
+    background-color: #dbeafe;
+    outline: 2px solid #206bc4;
+    outline-offset: 2px;
+}
+
+[data-bs-theme="dark"] .sidebar-pinned-config-trigger {
+    color: #94a3b8;
+}
+
+[data-bs-theme="dark"] .sidebar-pinned-config-trigger:hover,
+[data-bs-theme="dark"] .sidebar-pinned-config-trigger:focus-visible {
+    color: #93c5fd;
+    background-color: #1e3a8a;
+    outline: 2px solid var(--tblr-primary);
+    outline-offset: 2px;
+}
+
+/* Mini Sidebar (Collapsed Icon-Only Mode) */
+.sidebar-collapsed .sidebar-pinned-config-trigger {
+    display: none;
+}
+
+/* Empty Pinned State Button */
+.sidebar-pinned-empty {
+    padding: 0.25rem var(--density-menu-padding-x, 0.45rem);
+}
+
+.sidebar-pinned-empty-btn {
+    border: 1px dashed var(--tblr-border-color, rgba(128, 128, 128, 0.25));
+    border-radius: var(--tblr-border-radius, 4px);
+    padding: 0.35rem 0.5rem;
+    font-size: 0.8125rem;
+    color: var(--tblr-secondary-color, #64748b);
+    background: transparent;
+    cursor: pointer;
+    text-align: center;
+    text-decoration: none;
+    transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.sidebar-pinned-empty-btn:hover {
+    border-color: var(--tblr-primary, #206bc4);
+    color: var(--tblr-primary, #206bc4);
+    background-color: rgba(var(--tblr-primary-rgb, 32, 107, 196), 0.04);
+}
+
+.sidebar-collapsed .sidebar-pinned-empty-btn {
+    padding: 0.35rem 0;
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    margin: 0 auto;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.sidebar-collapsed .sidebar-pinned-empty-btn .sidebar-pinned-empty-text {
+    display: none;
+}
+
+/* Pinned Configuration Modal Styles */
+.pinned-menu-list-container {
+    max-height: 55vh;
+    overflow-y: auto;
+    scrollbar-width: thin;
+}
+
+.pinned-menu-group-header {
+    letter-spacing: 0.06em;
+    font-size: 0.72rem;
+}
+
+.pinned-menu-item {
+    transition: background-color 0.15s ease-in-out;
+    user-select: none;
+}
+
+.pinned-menu-item:hover {
+    background-color: var(--tblr-bg-surface-secondary, rgba(0, 0, 0, 0.03));
+}
+
+[data-bs-theme="dark"] .pinned-menu-item:hover {
+    background-color: rgba(255, 255, 255, 0.04);
+}
+
+.pinned-menu-item .pinned-menu-checkbox {
+    cursor: pointer;
+    width: 1.15rem;
+    height: 1.15rem;
+}

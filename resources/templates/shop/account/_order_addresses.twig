@@ -1,0 +1,77 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/account/_order_addresses.twig
+  @description Shipping, Billing & KSeF FA(3) address summary cards for Account Order Detail.
+#}
+<div class="col-12 col-xl-4">
+    <section class="shop-surface-card p-4 mb-4">
+        <h3 class="h6 fw-bold shop-text-heading mb-3 d-flex align-items-center gap-2">
+            <i class="bi bi-geo-alt" aria-hidden="true"></i>
+            <span>{{ 'shipping_address_title'|trans('shop')|default('Shipping Address') }}</span>
+        </h3>
+        <div class="small shop-text-muted">
+            <div class="fw-bold shop-text-heading mb-1">
+                {{ shipping.first_name|default(billing.first_name)|e('html') }}
+                {{ shipping.last_name|default(billing.last_name)|e('html') }}
+            </div>
+            <div>
+                {{ shipping.street|default(billing.street)|e('html') }}
+                {{ shipping.building_number|default(billing.building_number)|e('html') }}
+            </div>
+            <div>
+                {{ shipping.postal_code|default(billing.postal_code)|e('html') }}
+                {{ shipping.city|default(billing.city)|e('html') }}
+            </div>
+            <div>{{ shipping.country|default(shipping.country_code|default('PL'))|e('html') }}</div>
+            <div class="mt-2">
+                <i class="bi bi-telephone me-1" aria-hidden="true"></i>
+                {{ shipping.phone|default(billing.phone|default('-'))|e('html') }}
+            </div>
+        </div>
+    </section>
+
+    <section class="shop-surface-card p-4">
+        <h3 class="h6 fw-bold shop-text-heading mb-3 d-flex align-items-center gap-2">
+            <i class="bi bi-receipt" aria-hidden="true"></i>
+            <span>{{ 'billing_details_title'|trans('shop')|default('Billing & Invoice Details') }}</span>
+        </h3>
+        <div class="small shop-text-muted">
+            {% if billing.company_name or billing.vat_id %}
+                <div class="fw-bold shop-text-heading mb-1">{{ billing.company_name|e('html') }}</div>
+                <div class="shop-badge shop-badge--neutral mb-2">
+                    VAT ID: {{ billing.vat_id|e('html') }}
+                </div>
+            {% else %}
+                <div class="fw-bold shop-text-heading mb-1">
+                    {{ billing.first_name|e('html') }} {{ billing.last_name|e('html') }}
+                </div>
+                <div class="extra-small mb-2">
+                    {{- 'checkout_b2c_consumer_note'|trans('shop')
+                        |default('Consumer purchase (B2C receipt / personal invoice)') -}}
+                </div>
+            {% endif %}
+            <div>{{ billing.street|e('html') }} {{ billing.building_number|e('html') }}</div>
+            <div>{{ billing.postal_code|e('html') }} {{ billing.city|e('html') }}</div>
+            <div class="mt-2">
+                <i class="bi bi-envelope me-1" aria-hidden="true"></i>
+                {{ billing.email|e('html') }}
+            </div>
+            {% if ksef_info is defined and ksef_info and ksef_info.ksef_reference_number %}
+                <div class="mt-3 pt-3 border-top shop-border-subtle d-flex align-items-center gap-3">
+                    {% if ksef_info.qr_svg %}
+                        <div class="flex-shrink-0 shop-text-heading">{{ ksef_info.qr_svg }}</div>
+                    {% endif %}
+                    <div class="extra-small">
+                        <div class="fw-bold shop-text-heading">KSeF FA(3)</div>
+                        <div class="font-monospace text-break">
+                            {{ ksef_info.ksef_reference_number|e('html') }}
+                        </div>
+                        <a href="{{ ksef_info.xml_url|e('html_attr') }}" class="shop-btn shop-btn--link">
+                            {{ 'download_ksef_xml'|trans('shop')|default('Download FA(3) XML') }}
+                        </a>
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+    </section>
+</div>

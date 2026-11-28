@@ -1,0 +1,26 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/blocks/logout_action.twig
+  @description Overrideable Sign-Out / Logout Action UI plugin template (`status` position).
+#}
+{% set btn_cls = variant == 'labeled'
+    ? 'btn btn-sm btn-ghost-secondary rounded-pill d-inline-flex align-items-center gap-1 btn-topbar-logout'
+    : 'btn btn-icon btn-ghost-secondary rounded-circle btn-topbar-logout d-none d-sm-inline-flex' %}
+<form action="{{ base_path|e('html_attr') }}/logout"
+      method="POST"
+      class="d-inline m-0 p-0 ammonly-plugin-logout">
+    <input type="hidden" name="_csrf" value="{{ csrf_token|e('html_attr') }}">
+    <button type="submit"
+            id="btn-topbar-logout"
+            class="{{ btn_cls }}"
+            data-bs-toggle="tooltip"
+            data-bs-placement="bottom"
+            title="{{ label|e('html_attr') }}"
+            aria-label="{{ label|e('html_attr') }}">
+        <i class="bi bi-box-arrow-right fs-3 text-body" aria-hidden="true"></i>
+        {% if variant == 'labeled' %}
+        <span class="small fw-medium">{{ label }}</span>
+        {% endif %}
+    </button>
+</form>

@@ -1,0 +1,145 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+return [
+    'name' => 'system_relations_grid',
+    'label' => 'Relations GRID',
+    'type' => 'crud',
+    'version' => '1.0.0',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->coreTable('relation_grid_records'),
+    'table_alias' => 'relgrid',
+    'route_url' => '/system/relations-grid',
+    'api_endpoint' => '/htmx/engine/system_relations_grid/list',
+    'icon_class' => 'bi bi-grid-1x2-fill',
+    'description' => 'Gridstack widget layout relations catalog',
+    'id' => 30,
+    'tier' => 'panel',
+    'allowed_profiles' => ['panel', 'helpdesk', 'crm', 'shop'],
+    'fields' => [
+        'id' => [
+            'label' => 'ID',
+            'uitype' => 2001,
+            'is_system' => true,
+            'is_readonly' => true,
+            'sort_order' => 10,
+        ],
+        'name' => [
+            'label' => 'Code Name',
+            'uitype' => 1001,
+            'is_mandatory' => true,
+            'is_unique' => true,
+            'sort_order' => 20,
+        ],
+        'label' => [
+            'label' => 'Label',
+            'uitype' => 1001,
+            'is_mandatory' => true,
+            'sort_order' => 30,
+        ],
+        'module_id' => [
+            'label' => 'Module',
+            'uitype' => 7003,
+            'is_mandatory' => true,
+            'relation' => [
+                'module' => 'system_modules',
+                'table' => 'p_core_module_records',
+                'key' => 'id',
+                'label' => 'label',
+            ],
+            'sort_order' => 40,
+        ],
+        'widget_id' => [
+            'label' => 'Widget',
+            'uitype' => 7001,
+            'is_mandatory' => true,
+            'relation' => [
+                'module' => 'system_widgets',
+                'table' => 'p_core_widget_records',
+                'key' => 'id',
+                'label' => 'label',
+            ],
+            'sort_order' => 60,
+        ],
+        'pos_x' => [
+            'label' => 'Position X (0-11)',
+            'uitype' => 2001,
+            'is_mandatory' => true,
+            'validation_rules' => ['min' => 0, 'max' => 11, 'step' => 1],
+            'default_value' => '0',
+            'sort_order' => 70,
+        ],
+        'pos_y' => [
+            'label' => 'Position Y',
+            'uitype' => 2001,
+            'is_mandatory' => true,
+            'validation_rules' => ['min' => 0, 'max' => 100, 'step' => 1],
+            'default_value' => '0',
+            'sort_order' => 80,
+        ],
+        'width' => [
+            'label' => 'Width (1-12)',
+            'uitype' => 2001,
+            'is_mandatory' => true,
+            'validation_rules' => ['min' => 1, 'max' => 12, 'step' => 1],
+            'default_value' => '12',
+            'sort_order' => 90,
+        ],
+        'height' => [
+            'label' => 'Height',
+            'uitype' => 2001,
+            'is_mandatory' => true,
+            'validation_rules' => ['min' => 1, 'max' => 24, 'step' => 1],
+            'default_value' => '8',
+            'sort_order' => 100,
+        ],
+        'is_locked' => [
+            'label' => 'Blocked',
+            'uitype' => 5001,
+            'default_value' => '0',
+            'sort_order' => 110,
+        ],
+        'is_active' => [
+            'label' => 'Active',
+            'uitype' => 5001,
+            'default_value' => '1',
+            'sort_order' => 120,
+        ],
+        'sort_order' => [
+            'label' => 'Sort Order',
+            'uitype' => 2001,
+            'default_value' => '10',
+            'sort_order' => 130,
+        ],
+        'special_access' => [
+            'label' => 'Special Access',
+            'uitype' => 6001,
+            'picklist_id' => 80,
+            'default_value' => '1',
+            'is_system' => true,
+            'is_readonly' => true,
+            'sort_order' => 960,
+        ],
+    ],
+    'menu' => [
+        'parent' => 'other',
+        'parent_label' => 'Other',
+        'parent_icon' => 'bi bi-gear',
+        'label' => 'Relations GRID',
+        'icon' => 'bi bi-grid-1x2-fill',
+        'sort_order' => 65,
+    ],
+    'dependencies' => [],
+    'permissions' => [
+        'access' => 'Access system_relations_grid module',
+        'create' => 'Create system_relations_grid record',
+        'edit' => 'Edit system_relations_grid record',
+        'delete' => 'Delete system_relations_grid record',
+    ],
+    'settings' => [],
+    'cron' => [],
+];

@@ -1,0 +1,138 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/tax/index.twig
+  @description Tax Management Center main view with Tabler tabs and HTMX live swapping.
+#}
+{% extends "layouts/admin_main.twig" %}
+
+{% block workspace_breadcrumbs %}{% endblock %}
+
+{% block content %}
+<section class="w-100 p-0 m-0 engine-module-section"
+         data-module-name="taxes"
+         aria-labelledby="page-title-taxes">
+
+    {# 1. Breadcrumbs Bar (Top of the page - matching standard CRUD) #}
+    <div class="engine-breadcrumbs-bar d-flex align-items-center justify-content-between w-100">
+        <div class="d-flex align-items-center flex-wrap gap-2">
+            <nav aria-label="{{ 'breadcrumb'|trans('app')|default('Navigation') }}"
+                 class="d-inline-flex align-items-center">
+                <ol class="breadcrumb m-0 p-0 d-inline-flex align-items-center small gap-1">
+                    <li class="breadcrumb-item d-inline-flex align-items-center">
+                        <a href="{{ base_path|default('') }}/dashboard"
+                           class="text-secondary text-decoration-none d-inline-flex align-items-center gap-1"
+                           title="{{ 'home'|trans('app')|default('Home') }}">
+                            <i class="bi bi-house-door" aria-hidden="true"></i>
+                            <span class="visually-hidden">{{ 'home'|trans('app')|default('Home') }}</span>
+                        </a>
+                    </li>
+                    <li class="breadcrumb-item d-inline-flex align-items-center">
+                        <span class="text-secondary">{{ 'settings'|trans('app')|default('Settings') }}</span>
+                    </li>
+                    <li class="breadcrumb-item active d-inline-flex align-items-center fw-semibold text-body"
+                        aria-current="page">
+                        <i class="bi bi-receipt-cutoff me-1 text-primary" aria-hidden="true"></i>
+                        <span id="page-title-taxes">{{ 'title'|trans('tax')|default('Taxes & VAT Rates') }}</span>
+                    </li>
+                </ol>
+            </nav>
+        </div>
+
+        {# Action Buttons on Right #}
+        <div class="d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-primary"
+                    hx-get="{{ base_path|default('') }}/htmx/tax/rate-modal"
+                    hx-target="#tax-modal-container"
+                    hx-swap="innerHTML">
+                <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>
+                {{ 'add_rate'|trans('tax')|default('Add tax rate') }}
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-secondary"
+                    hx-get="{{ base_path|default('') }}/htmx/tax/rule-modal"
+                    hx-target="#tax-modal-container"
+                    hx-swap="innerHTML">
+                <i class="bi bi-magic me-1" aria-hidden="true"></i>
+                {{ 'add_rule'|trans('tax')|default('Add matrix rule') }}
+            </button>
+        </div>
+    </div>
+
+    {# 2. Main Content Card #}
+    <div class="card w-100">
+        <div class="card-header border-bottom">
+            <ul class="nav nav-tabs card-header-tabs" data-bs-toggle="tabs" role="tablist">
+                <li class="nav-item" role="presentation">
+                    <a href="#tab-rates" class="nav-link active" data-bs-toggle="tab"
+                       aria-selected="true" role="tab"
+                       hx-get="{{ base_path|default('') }}/htmx/tax/tab-rates"
+                       hx-target="#tab-rates" hx-swap="innerHTML">
+                        <i class="bi bi-percent me-2" aria-hidden="true"></i>
+                        {{ 'rates_tab'|trans('tax')|default('Tax Rates') }}
+                        <span class="badge bg-primary-lt ms-2">{{ rates|length }}</span>
+                    </a>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <a href="#tab-groups" class="nav-link" data-bs-toggle="tab"
+                       aria-selected="false" tabindex="-1" role="tab"
+                       hx-get="{{ base_path|default('') }}/htmx/tax/tab-groups"
+                       hx-target="#tab-groups" hx-swap="innerHTML">
+                        <i class="bi bi-collection me-2" aria-hidden="true"></i>
+                        {{ 'groups_tab'|trans('tax')|default('Tax Groups') }}
+                        <span class="badge bg-secondary-lt ms-2">{{ groups|length }}</span>
+                    </a>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <a href="#tab-rules" class="nav-link" data-bs-toggle="tab"
+                       aria-selected="false" tabindex="-1" role="tab"
+                       hx-get="{{ base_path|default('') }}/htmx/tax/tab-rules"
+                       hx-target="#tab-rules" hx-swap="innerHTML">
+                        <i class="bi bi-diagram-3 me-2" aria-hidden="true"></i>
+                        {{ 'rules_tab'|trans('tax')|default('Determination Matrix') }}
+                        <span class="badge bg-info-lt ms-2">{{ rules|length }}</span>
+                    </a>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <a href="#tab-settings" class="nav-link" data-bs-toggle="tab"
+                       aria-selected="false" tabindex="-1" role="tab"
+                       hx-get="{{ base_path|default('') }}/htmx/tax/tab-settings"
+                       hx-target="#tab-settings" hx-swap="innerHTML">
+                        <i class="bi bi-sliders me-2" aria-hidden="true"></i>
+                        {{ 'settings_tab'|trans('tax')|default('Engine Settings') }}
+                    </a>
+                </li>
+                <li class="nav-item ms-auto" role="presentation">
+                    <a href="#tab-simulator" class="nav-link text-success fw-bold" data-bs-toggle="tab"
+                       aria-selected="false" tabindex="-1" role="tab"
+                       hx-get="{{ base_path|default('') }}/htmx/tax/tab-simulator"
+                       hx-target="#tab-simulator" hx-swap="innerHTML">
+                        <i class="bi bi-calculator me-2" aria-hidden="true"></i>
+                        {{ 'simulator_tab'|trans('tax')|default('Live Tax Tester') }}
+                    </a>
+                </li>
+            </ul>
+        </div>
+        <div class="card-body p-0">
+            <div class="tab-content">
+                <div class="tab-pane active show p-3" id="tab-rates" role="tabpanel">
+                    {% include "tax/partials/rates_tab.twig" with { 'rates': rates } %}
+                </div>
+                <div class="tab-pane p-3" id="tab-groups" role="tabpanel">
+                    {% include "tax/partials/groups_tab.twig" with { 'groups': groups, 'rates': rates } %}
+                </div>
+                <div class="tab-pane p-3" id="tab-rules" role="tabpanel">
+                    {% include "tax/partials/rules_tab.twig" with { 'rules': rules, 'rates': rates } %}
+                </div>
+                <div class="tab-pane p-3" id="tab-settings" role="tabpanel">
+                    {% include "tax/partials/settings_tab.twig" %}
+                </div>
+                <div class="tab-pane p-3" id="tab-simulator" role="tabpanel">
+                    {% include "tax/partials/simulator_tab.twig" with { 'rates': rates } %}
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<div id="tax-modal-container"></div>
+{% endblock %}

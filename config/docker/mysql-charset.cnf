@@ -1,0 +1,19 @@
+# For full copyright and license information, please see the LICENSE.md file.
+
+[client]
+default-character-set = utf8mb4
+
+[mariadb-client]
+default-character-set = utf8mb4
+
+[mysql]
+default-character-set = utf8mb4
+
+[mysqld]
+character-set-server = utf8mb4
+collation-server = utf8mb4_unicode_ci
+innodb_snapshot_isolation = OFF
+skip-name-resolve = ON
+log-bin = mysql-bin
+binlog_expire_logs_seconds = 604800
+innodb_flush_log_at_trx_commit = 1

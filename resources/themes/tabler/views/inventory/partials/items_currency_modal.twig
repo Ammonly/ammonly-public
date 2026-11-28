@@ -1,0 +1,47 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/inventory/partials/items_currency_modal.twig
+  @description Currency change recalculation confirmation modal.
+#}
+<div class="modal modal-blur fade modal-currency-confirm"
+     id="modal-currency-recalc-{{ record_id }}"
+     tabindex="-1"
+     role="dialog"
+     aria-hidden="true"
+     data-bs-backdrop="static"
+     data-bs-keyboard="false">
+    <div class="modal-dialog modal-sm modal-dialog-centered" role="document">
+        <div class="modal-content shadow-lg border-secondary-subtle">
+            <div class="modal-header py-2 bg-body-tertiary">
+                <h5 class="modal-title fs-5 d-flex align-items-center gap-2">
+                    <i class="bi bi-currency-exchange text-primary"></i>
+                    <span>{{ 'Currency Change'|trans('inventory')|default('Currency Change') }}</span>
+                </h5>
+                <button type="button" class="btn-close btn-currency-modal-cancel"
+                        aria-label="{{ 'Close'|trans('inventory')|default('Close') }}"></button>
+            </div>
+            <div class="modal-body py-3 text-center">
+                <p class="mb-2">
+                    {{ 'Document currency has changed.'|trans('inventory') }}
+                </p>
+                <p class="text-secondary small mb-0">
+                    {{ 'Would you like to recalculate line item prices using the new exchange rate?'
+                        |trans('inventory') }}
+                </p>
+            </div>
+            <div class="modal-footer p-2 d-flex flex-column gap-2">
+                <button type="button" class="btn btn-primary w-100 btn-currency-modal-recalc">
+                    <i class="bi bi-calculator me-1"></i>
+                    {{ 'Recalculate line item prices'|trans('inventory')|default('Recalculate line item prices') }}
+                </button>
+                <button type="button" class="btn btn-outline-secondary w-100 btn-currency-modal-keep">
+                    {{ 'Keep current prices'|trans('inventory')|default('Keep current prices') }}
+                </button>
+                <button type="button" class="btn btn-link text-secondary w-100 py-1 btn-currency-modal-cancel">
+                    {{ 'Cancel'|trans('inventory')|default('Cancel') }}
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,103 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file Tabler Segmented 6-Digit MFA Verification View
+  @description Renders 6-slot TOTP input with clipboard paste, auto-advance, and 1-click backup recovery code mode.
+  @var string|null error Error message string.
+  @var string mfa_ticket Pending temporary MFA authentication ticket.
+#}
+{% extends 'layouts/guest_auth.twig' %}
+
+{% block content %}
+<div class="text-center mb-4">
+    <div class="mb-3">
+        <span class="avatar avatar-lg bg-primary-lt text-primary rounded-circle">
+            <i class="bi bi-shield-lock-fill fs-2" aria-hidden="true"></i>
+        </span>
+    </div>
+    <h1 class="h2 fw-bold mb-1">{{ 'mfa_heading'|trans('auth') }}</h1>
+    <p class="text-secondary small mb-0">{{ 'mfa_subtitle'|trans('auth') }}</p>
+</div>
+
+{% if error %}
+    <div class="alert alert-danger rounded-3 d-flex align-items-center mb-3" role="alert">
+        <i class="bi bi-exclamation-triangle-fill me-2 fs-5 flex-shrink-0" aria-hidden="true"></i>
+        <div class="small fw-semibold">{{ error|e('html') }}</div>
+    </div>
+{% endif %}
+
+<form action="{{ base_path|default('') }}/mfa/verify"
+      method="POST"
+      id="mfa-verify-form"
+      data-mfa-container
+      data-mfa-mode="totp"
+      novalidate>
+    {{ csrf_field()|raw }}
+    <input type="hidden" name="mfa_ticket" value="{{ mfa_ticket|e('html_attr') }}">
+
+    <div class="auth-otp-totp-pane mb-3">
+        <label for="mfa-slot-1" class="form-label small fw-semibold d-block text-center mb-2">
+            {{ 'mfa_totp_label'|trans('auth') }}
+        </label>
+        <div class="auth-otp-grid" role="group" aria-label="{{ 'mfa_totp_label'|trans('auth')|e('html_attr') }}">
+            {% for idx in 1..6 %}
+                <input type="text"
+                       id="mfa-slot-{{ idx }}"
+                       class="auth-otp-slot"
+                       maxlength="6"
+                       inputmode="numeric"
+                       pattern="[0-9]*"
+                       {% if idx == 1 %}autofocus autocomplete="one-time-code"{% else %}autocomplete="off"{% endif %}
+                       aria-label="{{ ('mfa_digit_aria'|trans('auth')) ~ ' ' ~ idx }}">
+            {% endfor %}
+        </div>
+        <div class="form-text text-secondary small text-center mt-2">
+            <i class="bi bi-clock-history me-1" aria-hidden="true"></i>
+            <span>{{ 'mfa_refresh_hint'|trans('auth') }}</span>
+        </div>
+    </div>
+
+    <div class="auth-otp-backup-pane mb-3">
+        <label for="input-mfa-code" class="form-label small fw-semibold">
+            {{ 'mfa_backup_code_label'|trans('auth') }}
+        </label>
+        <div class="auth-field-shell">
+            <span class="auth-field-shell__icon" aria-hidden="true">
+                <i class="bi bi-key"></i>
+            </span>
+            <input type="text"
+                   id="input-mfa-code"
+                   name="code"
+                   class="form-control text-center fw-bold"
+                   placeholder="{{ 'mfa_backup_code_placeholder'|trans('auth')|e('html_attr') }}"
+                   maxlength="16"
+                   spellcheck="false"
+                   autocapitalize="characters"
+                   autocomplete="off">
+        </div>
+    </div>
+
+    <div class="text-center mb-4">
+        <button type="button"
+                class="btn btn-sm btn-link text-decoration-none fw-semibold"
+                data-mfa-mode-toggle>
+            {{ 'mfa_use_backup'|trans('auth') }}
+        </button>
+    </div>
+
+    <button type="submit"
+            id="btn-mfa-submit"
+            class="btn auth-submit-btn w-100"
+            data-loading-text="{{ 'mfa_verifying'|trans('auth')|e('html_attr') }}">
+        <span data-submit-label>{{ 'mfa_verify_cta'|trans('auth') }}</span>
+        <i class="bi bi-shield-check" aria-hidden="true"></i>
+    </button>
+
+    <div class="text-center mt-3">
+        <a href="{{ base_path|default('') }}/login" class="small text-secondary text-decoration-none">
+            <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>
+            <span>{{ 'mfa_cancel_return'|trans('auth') }}</span>
+        </a>
+    </div>
+</form>
+{% endblock %}

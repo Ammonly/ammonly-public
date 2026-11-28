@@ -1,0 +1,312 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\Shop\Catalog\Application\Service;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Modules\Shop\Catalog\Domain\Model\Category;
+use App\Modules\Shop\Catalog\Domain\Model\Product;
+use App\Modules\Shop\Catalog\Domain\Model\ShopSupplier;
+use App\Modules\Shop\Catalog\Infrastructure\Repository\SqlShopCatalogFacetRepository;
+
+/**
+ * Normalizes storefront catalog query parameters (search, price range, availability, single/multi-value
+ * brands and dynamic attributes, sorting, view mode `grid|list|matrix`, filter pills, and ellipsis pagination).
+ */
+final readonly class ShopCatalogQueryFilterService
+{
+    private const array ALLOWED_SORTS = [
+        'newest', 'price_asc', 'price_desc', 'name_asc',
+        'title_asc', 'title_desc', 'featured_order', 'manual_order',
+    ];
+    private const array ALLOWED_VIEWS = ['grid', 'list', 'matrix'];
+
+    public function __construct(
+        private ShopCatalogService $catalogService,
+        private ?SqlShopCatalogFacetRepository $facetRepository = null
+    ) {
+    }
+
+    /**
+     * @param array<string, mixed> $queryParams
+     * @return array<string, mixed>
+     */
+    public function resolveCatalogViewState(
+        array $queryParams,
+        int $defaultPerPage = 12,
+        string $baseUrl = '/shop/products',
+        string $locale = '*'
+    ): array {
+        $categorySlug = $this->cleanString($queryParams['category'] ?? null);
+        $selectedBrands = ShopCatalogFilterUrlHelper::extractBrandSlugs($queryParams);
+        $singleBrandSlug = count($selectedBrands) === 1 ? $selectedBrands[0] : null;
+        $search = $this->cleanString($queryParams['search'] ?? $queryParams['q'] ?? null);
+        $rawSort = $this->cleanString($queryParams['sort'] ?? null) ?? 'newest';
+        $sort = in_array($rawSort, self::ALLOWED_SORTS, true) ? $rawSort : 'newest';
+        $minPrice = $this->parsePositiveFloat($queryParams['min_price'] ?? null);
+        $maxPrice = $this->parsePositiveFloat($queryParams['max_price'] ?? null);
+        $inStock = !empty($queryParams['in_stock']);
+        $defaultView = strtolower((string) ($queryParams['preset'] ?? '')) === 'industrial-b2b' ? 'matrix' : 'grid';
+        $rawView = strtolower((string) ($queryParams['view'] ?? $defaultView));
+        $viewMode = in_array($rawView, self::ALLOWED_VIEWS, true) ? $rawView : $defaultView;
+        $page = max(1, (int) ($queryParams['page'] ?? 1));
+        $perPage = min(48, max(6, (int) ($queryParams['limit'] ?? $defaultPerPage)));
+        $selectedAttrs = ShopCatalogFilterUrlHelper::extractAttributeFilters($queryParams);
+
+        $rawCategories = $this->catalogService->getAllCategories();
+        $categories = ShopCategoryHierarchyService::buildLocalizedTree($rawCategories, $locale);
+        $suppliers = $this->catalogService->getSuppliers();
+        $currentCategory = $categorySlug !== null
+            ? ($this->findCategoryInList($rawCategories, $categorySlug)
+                ?? $this->catalogService->getCategoryBySlug($categorySlug))
+            : null;
+        [$currentSupplier, $selectedSupplierIds] = $this->resolveSelectedSuppliers($suppliers, $selectedBrands);
+
+        $repoFilters = $this->buildRepoFilters(
+            $currentCategory?->id,
+            $selectedSupplierIds,
+            $search,
+            $sort,
+            $minPrice,
+            $maxPrice,
+            $inStock
+        );
+        $matchedAttrIds = $this->facetRepository?->findProductIdsMatchingAttributes($selectedAttrs);
+        if ($matchedAttrIds !== null) {
+            $repoFilters['product_ids'] = $matchedAttrIds;
+        }
+        $pageData = $this->catalogService->getCatalogPage($repoFilters, $page, $perPage);
+        $products = $pageData['products'];
+        $totalCount = $pageData['total'] > 0 ? $pageData['total'] : count($products);
+        $totalPages = max(1, (int) ceil($totalCount / $perPage));
+        $currentPage = min($page, $totalPages);
+
+        $facetScope = [
+            'query'     => $search ?? '',
+            'min_price' => $minPrice,
+            'max_price' => $maxPrice,
+            'in_stock'  => $inStock,
+        ];
+        $dynamicFacets = $this->facetRepository?->loadDynamicAttributeFacets(
+            $currentCategory?->id,
+            $currentSupplier?->id,
+            $selectedSupplierIds,
+            $facetScope
+        ) ?? [];
+        $priceBounds = $this->facetRepository?->loadPriceRangeBounds(
+            $currentCategory?->id,
+            $selectedSupplierIds
+        ) ?? ['min' => 0.0, 'max' => 0.0];
+
+        $filters = [
+            'category'  => $categorySlug ?? '',
+            'supplier'  => $singleBrandSlug ?? '',
+            'brand'     => $selectedBrands,
+            'search'    => $search ?? '',
+            'q'         => $search ?? '',
+            'sort'      => $sort,
+            'min_price' => $minPrice !== null ? (string) $minPrice : '',
+            'max_price' => $maxPrice !== null ? (string) $maxPrice : '',
+            'in_stock'  => $inStock,
+            'view'      => $viewMode,
+            'attr'      => $selectedAttrs,
+        ];
+        $currencyHint = isset($products[0]) && $products[0] instanceof Product
+            ? $products[0]->currency
+            : trim((string) ($queryParams['currency'] ?? ''));
+        $pills = ShopCatalogFilterUrlHelper::buildRemovableFilterPills(
+            $baseUrl,
+            $filters,
+            $currentCategory,
+            $suppliers,
+            $currencyHint
+        );
+
+        return [
+            'products'            => $products,
+            'categories'          => $categories,
+            'suppliers'           => $suppliers,
+            'current_category'    => $currentCategory,
+            'current_supplier'    => $currentSupplier,
+            'selected_brands'     => $selectedBrands,
+            'dynamic_facets'      => $dynamicFacets,
+            'price_bounds'        => $priceBounds,
+            'filters'             => $filters,
+            'active_filter_pills' => $pills,
+            'active_filter_count' => count($pills),
+            'clear_all_url'       => $this->buildClearAllUrl($baseUrl, $filters),
+            'view_urls'           => [
+                'grid'   => self::buildUrlWithQuery($baseUrl, $filters, ['view' => 'grid']),
+                'list'   => self::buildUrlWithQuery($baseUrl, $filters, ['view' => 'list']),
+                'matrix' => self::buildUrlWithQuery($baseUrl, $filters, ['view' => 'matrix']),
+            ],
+            'search_query'        => $search,
+            'current_sort'        => $sort,
+            'view_mode'           => $viewMode,
+            'total_count'         => $totalCount,
+            'total_pages'         => $totalPages,
+            'current_page'        => $currentPage,
+            'per_page'            => $perPage,
+            'pagination_items'    => ShopCatalogListingEnricher::buildPaginationWindow($currentPage, $totalPages),
+            'prev_page_url'       => $currentPage > 1
+                ? self::buildUrlWithQuery($baseUrl, $filters, ['page' => $currentPage - 1]) : null,
+            'next_page_url'       => $currentPage < $totalPages
+                ? self::buildUrlWithQuery($baseUrl, $filters, ['page' => $currentPage + 1]) : null,
+            'page_title'          => $this->resolveCatalogTitle($currentSupplier, $currentCategory),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $filters
+     * @param array<string, mixed> $overrides
+     */
+    public static function buildUrlWithQuery(string $baseUrl, array $filters, array $overrides = []): string
+    {
+        return ShopCatalogFilterUrlHelper::buildUrlWithQuery($baseUrl, $filters, $overrides);
+    }
+
+    /**
+     * @param array<string, mixed> $filters
+     */
+    private function buildClearAllUrl(string $baseUrl, array $filters): string
+    {
+        $keep = [];
+        if (str_starts_with($baseUrl, '/shop/search') && trim((string) ($filters['q'] ?? '')) !== '') {
+            $keep['q'] = (string) $filters['q'];
+        }
+        if (($filters['view'] ?? 'grid') !== 'grid') {
+            $keep['view'] = (string) $filters['view'];
+        }
+
+        return self::buildUrlWithQuery($baseUrl, $keep);
+    }
+
+    /**
+     * @param list<ShopSupplier> $suppliers
+     * @param list<string>       $selectedBrands
+     * @return array{0: ?ShopSupplier, 1: list<int>}
+     */
+    private function resolveSelectedSuppliers(array $suppliers, array $selectedBrands): array
+    {
+        if ($selectedBrands === []) {
+            return [null, []];
+        }
+        $ids = [];
+        $matched = [];
+        foreach ($selectedBrands as $slug) {
+            $sup = $this->findSupplierInList($suppliers, $slug) ?? $this->catalogService->getSupplier($slug);
+            if ($sup !== null) {
+                $matched[] = $sup;
+                $ids[] = $sup->id;
+            }
+        }
+        $single = count($selectedBrands) === 1 ? ($matched[0] ?? null) : null;
+
+        return [$single, array_values(array_unique($ids))];
+    }
+
+    private function resolveCatalogTitle(?ShopSupplier $supplier, ?Category $category): string
+    {
+        if ($supplier !== null) {
+            return $supplier->name;
+        }
+
+        return $category !== null ? $category->name : 'Product Catalog';
+    }
+
+    /**
+     * @param list<int> $supplierIds
+     * @return array<string, mixed>
+     */
+    private function buildRepoFilters(
+        ?int $categoryId,
+        array $supplierIds,
+        ?string $search,
+        string $sort,
+        ?float $minPrice,
+        ?float $maxPrice,
+        bool $inStock
+    ): array {
+        $filters = ['sort' => $sort];
+        if ($categoryId !== null) {
+            $filters['category_id'] = $categoryId;
+        }
+        if (count($supplierIds) > 1) {
+            $filters['supplier_ids'] = $supplierIds;
+        } elseif ($supplierIds !== []) {
+            $filters['supplier_id'] = $supplierIds[0];
+        }
+        if ($search !== null) {
+            $filters['query'] = $search;
+        }
+        if ($minPrice !== null) {
+            $filters['min_price'] = $minPrice;
+        }
+        if ($maxPrice !== null) {
+            $filters['max_price'] = $maxPrice;
+        }
+        if ($inStock) {
+            $filters['in_stock'] = true;
+        }
+
+        return $filters;
+    }
+
+    private function cleanString(mixed $value): ?string
+    {
+        if (!is_scalar($value)) {
+            return null;
+        }
+        $trimmed = trim((string) $value);
+
+        return $trimmed !== '' ? $trimmed : null;
+    }
+
+    private function parsePositiveFloat(mixed $value): ?float
+    {
+        if (!is_scalar($value)) {
+            return null;
+        }
+        $normalized = str_replace(',', '.', trim((string) $value));
+        if ($normalized === '' || !is_numeric($normalized)) {
+            return null;
+        }
+        $num = (float) $normalized;
+
+        return $num >= 0.0 ? round($num, 2) : null;
+    }
+
+    /** @param list<Category> $categories */
+    private function findCategoryInList(array $categories, string $slug): ?Category
+    {
+        foreach ($categories as $cat) {
+            if ($cat->slug === $slug) {
+                return $cat;
+            }
+            if ($cat->children !== []) {
+                $found = $this->findCategoryInList($cat->children, $slug);
+                if ($found !== null) {
+                    return $found;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /** @param list<ShopSupplier> $suppliers */
+    private function findSupplierInList(array $suppliers, string $slug): ?ShopSupplier
+    {
+        foreach ($suppliers as $sup) {
+            if ($sup->slug === $slug) {
+                return $sup;
+            }
+        }
+
+        return null;
+    }
+}

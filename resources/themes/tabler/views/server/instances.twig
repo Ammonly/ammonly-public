@@ -1,0 +1,360 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/server/instances.twig
+  @description Multi-Tier Architecture Topology, Remote Node Pairing & Application Endpoints Overview.
+#}
+{% extends "layouts/admin_main.twig" %}
+
+{% block workspace_breadcrumbs %}{% endblock %}
+
+{% block content %}
+<section class="w-100 p-0 m-0 engine-module-section"
+         id="server-instances-root"
+         data-module-name="server_instances"
+         data-api-base="/api/v1/panel/server/instances"
+         aria-labelledby="page-title-instances">
+
+    <div class="engine-breadcrumbs-bar d-flex align-items-center justify-content-between flex-wrap gap-2 w-100">
+        <div class="d-flex align-items-center flex-wrap gap-2">
+            <nav aria-label="{{ 'breadcrumb'|trans('app')|default('Breadcrumb') }}"
+                 class="d-inline-flex align-items-center">
+                <ol class="breadcrumb m-0 p-0 d-inline-flex align-items-center small gap-1">
+                    <li class="breadcrumb-item d-inline-flex align-items-center">
+                        <a href="{{ base_path|default('') }}/dashboard"
+                           class="text-secondary text-decoration-none d-inline-flex align-items-center gap-1"
+                           title="{{ 'home'|trans('app')|default('Home') }}"
+                           aria-label="{{ 'home'|trans('app')|default('Home') }}">
+                            <i class="bi bi-house-door" aria-hidden="true"></i>
+                            <span class="visually-hidden">{{ 'home'|trans('app')|default('Home') }}</span>
+                        </a>
+                    </li>
+                    <li class="breadcrumb-item d-inline-flex align-items-center">
+                        <span class="text-secondary">{{ 'Servers'|trans('app')|default('Servers') }}</span>
+                    </li>
+                    <li class="breadcrumb-item active d-inline-flex align-items-center fw-semibold text-body"
+                        aria-current="page">
+                        <i class="bi bi-hdd-network me-1 text-primary" aria-hidden="true"></i>
+                        <span id="page-title-instances">
+                            {{ (page_title|default('Tiers and Instances'))|trans('app') }}
+                        </span>
+                    </li>
+                </ol>
+            </nav>
+        </div>
+
+        <div class="d-flex align-items-center flex-wrap gap-2">
+            {% if last_refresh is defined %}
+            <span class="text-secondary small d-none d-md-inline font-tabular">
+                <i class="bi bi-clock-history me-1" aria-hidden="true"></i>
+                {{ last_refresh }}
+            </span>
+            {% endif %}
+            <button type="button"
+                    class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1"
+                    id="btn-open-pair-modal"
+                    data-bs-toggle="modal"
+                    data-bs-target="#modal-pair-tier">
+                <i class="bi bi-shield-lock" aria-hidden="true"></i>
+                <span>{{ 'cluster.pair_remote_tier'|trans('app')|default('Pair Remote Tier') }}</span>
+            </button>
+            <a href="?force_refresh=1" class="btn btn-sm btn-outline-secondary">
+                <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>
+                {{ 'Refresh'|trans('app')|default('Refresh') }}
+            </a>
+        </div>
+    </div>
+
+    <div id="cluster-action-feedback" class="alert d-none mb-3" role="status" aria-live="polite"></div>
+
+    {% if unpaired_tiers is defined and unpaired_tiers|length > 0 %}
+    <div class="alert alert-info d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3" role="region"
+         aria-label="{{ 'cluster.unpaired_tiers_heading'|trans('app')|default('Available Remote Tiers') }}">
+        <div class="d-flex align-items-center gap-2">
+            <i class="bi bi-hdd-rack fs-3 text-info" aria-hidden="true"></i>
+            <div>
+                <div class="fw-semibold">
+                    {{ 'cluster.unpaired_tiers_heading'|trans('app')|default('Standalone tiers ready for pairing') }}
+                </div>
+                <div class="small text-secondary">
+                    {{ 'cluster.unpaired_tiers_hint'|trans('app') }}
+                </div>
+            </div>
+        </div>
+        <div class="d-flex align-items-center flex-wrap gap-1">
+            {% for ut in unpaired_tiers %}
+            <span class="badge bg-azure-lt text-uppercase">{{ ut.code }}</span>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-header d-flex align-items-center justify-content-between py-3">
+            <h2 class="card-title h4 m-0 d-flex align-items-center gap-2">
+                <i class="bi bi-diagram-3 text-primary" aria-hidden="true"></i>
+                {{ 'Application Tiers and Instances Topology'|trans('app') }}
+            </h2>
+            <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle">
+                {{ instances|length }} {{ 'tiers'|trans('app')|default('tiers') }}
+            </span>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-vcenter card-table table-hover table-striped mb-0"
+                   aria-label="{{ 'Tiers and instances table'|trans('app') }}">
+                <thead>
+                    <tr>
+                        <th scope="col" class="w-1">Tier ID</th>
+                        <th scope="col">{{ 'Tier Level / Name'|trans('app') }}</th>
+                        <th scope="col">{{ 'cluster.col_topology'|trans('app')|default('Topology & Fingerprint') }}</th>
+                        <th scope="col">{{ 'cluster.col_web_app'|trans('app')|default('Web Application') }}</th>
+                        <th scope="col">REST API Endpoint</th>
+                        <th scope="col">{{ 'cluster.col_swagger'|trans('app')|default('Swagger Docs') }}</th>
+                        <th scope="col" class="text-center">{{ 'Status'|trans('app')|default('Status') }}</th>
+                        <th scope="col" class="text-end">{{ 'Actions'|trans('app')|default('Actions') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for inst in instances %}
+                    <tr data-tier-row="{{ inst.tierId }}">
+                        <td class="text-secondary font-tabular fw-bold">#{{ inst.tierId }}</td>
+                        <td>
+                            <div class="d-flex align-items-center gap-2">
+                                {% if inst.tierId == 1 %}
+                                <span class="badge bg-blue text-blue-fg">Tier 1</span>
+                                {% elseif inst.tierId == 2 %}
+                                <span class="badge bg-purple text-purple-fg">Tier 2</span>
+                                {% elseif inst.tierId == 3 %}
+                                <span class="badge bg-green text-green-fg">Tier 3</span>
+                                {% else %}
+                                <span class="badge bg-orange text-orange-fg">Tier 4</span>
+                                {% endif %}
+                                <div>
+                                    <div class="fw-semibold text-body">{{ inst.name }}</div>
+                                    {% if inst.description %}
+                                    <div class="small text-secondary">{{ inst.description }}</div>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </td>
+                        <td>
+                            {% if inst.topologyMode is defined and inst.topologyMode == 'remote' %}
+                            <span class="badge bg-indigo-lt">
+                                <i class="bi bi-cloud-check me-1" aria-hidden="true"></i>
+                                {{ 'cluster.mode_remote'|trans('app')|default('Remote Node') }}
+                            </span>
+                            {% else %}
+                            <span class="badge bg-secondary-lt">
+                                <i class="bi bi-box-seam me-1" aria-hidden="true"></i>
+                                {{ 'cluster.mode_local'|trans('app')|default('Local Host') }}
+                            </span>
+                            {% endif %}
+                            {% if inst.nodeFingerprint is defined and inst.nodeFingerprint %}
+                            <div class="font-monospace small text-secondary mt-1"
+                                 title="{{ inst.nodeFingerprint|e('html_attr') }}">
+                                {{ inst.nodeFingerprint|slice(0, 23) }}&hellip;
+                            </div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <a href="{{ inst.webUrl }}"
+                               target="_blank"
+                               rel="noopener noreferrer"
+                               class="d-inline-flex align-items-center gap-1 text-decoration-none fw-medium">
+                                <i class="bi bi-globe" aria-hidden="true"></i>
+                                <span>{{ inst.webUrl }}</span>
+                                <i class="bi bi-box-arrow-up-right ms-1 small text-secondary" aria-hidden="true"></i>
+                            </a>
+                        </td>
+                        <td>
+                            <a href="{{ admin_tier_api_endpoint_url(inst.code, csrf_token()) }}"
+                               target="_blank"
+                               rel="noopener noreferrer"
+                               title="OpenAPI JSON: {{ inst.name|e('html_attr') }}"
+                               aria-label="OpenAPI JSON: {{ inst.name|e('html_attr') }}"
+                               class="d-inline-flex align-items-center gap-1 font-monospace small text-decoration-none">
+                                <i class="bi bi-code-slash" aria-hidden="true"></i>
+                                <span>{{ inst.apiBaseUrl }}</span>
+                                <i class="bi bi-box-arrow-up-right ms-1 small text-secondary" aria-hidden="true"></i>
+                            </a>
+                        </td>
+                        <td>
+                            {% if inst.apiDocUrl %}
+                            <a href="{{ admin_tier_api_doc_url(inst.code, csrf_token()) }}"
+                               target="_blank"
+                               rel="noopener noreferrer"
+                               title="Swagger UI: {{ inst.name|e('html_attr') }}"
+                               aria-label="Swagger UI: {{ inst.name|e('html_attr') }}"
+                               class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1">
+                                <i class="bi bi-file-earmark-code" aria-hidden="true"></i>
+                                <span>Swagger UI</span>
+                                <i class="bi bi-box-arrow-up-right ms-1 small" aria-hidden="true"></i>
+                            </a>
+                            {% else %}
+                            <span class="text-secondary small">-</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-center">
+                            {% if inst.pairingStatus is defined and inst.pairingStatus == 'unreachable' %}
+                            <span class="badge bg-warning-subtle text-warning-emphasis" data-tier-status-badge>
+                                {{ 'cluster.status_unreachable'|trans('app')|default('Unreachable') }}
+                            </span>
+                            {% elseif inst.status == 'active' and not inst.isSuspended %}
+                            <span class="badge bg-success-subtle text-success-emphasis" data-tier-status-badge>
+                                {{ 'Active'|trans('app')|default('Active') }}
+                            </span>
+                            {% else %}
+                            <span class="badge bg-danger-subtle text-danger-emphasis" data-tier-status-badge>
+                                {{ 'Inactive'|trans('app')|default('Inactive') }}
+                            </span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            <div class="d-inline-flex align-items-center gap-1">
+                                <button type="button"
+                                        class="btn btn-sm btn-icon btn-outline-secondary"
+                                        data-cluster-ping="{{ inst.tierId }}"
+                                        title="{{ 'cluster.ping_node'|trans('app')|default('Test Connection') }}"
+                                        aria-label="{{ 'cluster.ping_node'|trans('app')|default('Test Connection') }}">
+                                    <i class="bi bi-activity" aria-hidden="true"></i>
+                                </button>
+                                {% set is_remote_node = inst.topologyMode is defined
+                                    and inst.topologyMode == 'remote' and inst.tierId != 1 %}
+                                {% if is_remote_node %}
+                                {% set unpair_lbl = 'cluster.unpair_node'|trans('app')|default('Unpair Remote Tier') %}
+                                <button type="button"
+                                        class="btn btn-sm btn-icon btn-outline-danger"
+                                        data-cluster-unpair="{{ inst.tierId }}"
+                                        data-tier-label="{{ inst.name|e('html_attr') }}"
+                                        title="{{ unpair_lbl }}"
+                                        aria-label="{{ unpair_lbl }}">
+                                    <i class="bi bi-link-45deg" aria-hidden="true"></i>
+                                </button>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="8" class="text-center py-4 text-secondary">
+                            {{ 'No tiers configured in the system.'|trans('app') }}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="modal modal-blur fade" id="modal-pair-tier" tabindex="-1" role="dialog"
+         aria-labelledby="modal-pair-tier-title" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h3 class="modal-title d-flex align-items-center gap-2" id="modal-pair-tier-title">
+                        <i class="bi bi-shield-lock text-primary" aria-hidden="true"></i>
+                        <span>{{ 'cluster.pair_modal_title'|trans('app') }}</span>
+                    </h3>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"
+                            title="{{ 'Close'|trans('app')|default('Close') }}"
+                            aria-label="{{ 'Close'|trans('app')|default('Close') }}"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-secondary small mb-3">
+                        {{ 'cluster.pair_modal_intro'|trans('app') }}
+                    </p>
+
+                    {% set suggested_tier = (unpaired_tiers is defined and unpaired_tiers|length > 0)
+                        ? unpaired_tiers[0].code : 'crm' %}
+                    {% set copy_btn_lbl = 'cluster.copy_cmd_btn'|trans('app')|default('Copy CLI Command') %}
+                    <div class="bg-surface-secondary border rounded p-2 mb-3">
+                        <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                            <span class="small fw-medium text-secondary">
+                                {{ 'cluster.quick_cli_label'|trans('app')|default('Generate token on remote server:') }}
+                            </span>
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-secondary py-0 px-2"
+                                    id="btn-copy-join-cmd"
+                                    data-copied-text="{{ 'cluster.copied_feedback'|trans('app')|default('Copied!') }}"
+                                    title="{{ copy_btn_lbl }}"
+                                    aria-label="{{ copy_btn_lbl }}">
+                                <i class="bi bi-clipboard me-1" aria-hidden="true"></i>
+                                <span data-copy-label>{{ copy_btn_lbl }}</span>
+                            </button>
+                        </div>
+                        {% set join_cmd = 'sudo ./install.sh --join-token --tier='
+                            ~ suggested_tier ~ ' --url=https://' ~ suggested_tier ~ '.company.local' %}
+                        <code class="d-block small text-body user-select-all"
+                              id="code-join-token-cmd">{{ join_cmd }}</code>
+                    </div>
+
+                    <div id="cluster-modal-error" class="alert alert-danger d-none" role="alert"></div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold" for="input-cluster-join-token">
+                            {{ 'cluster.join_token_label'|trans('app') }}
+                        </label>
+                        <textarea class="form-control font-monospace small"
+                                  id="input-cluster-join-token"
+                                  rows="3"
+                                  placeholder="AMMONLY-JOIN-v1:eyJ..."
+                                  spellcheck="false"
+                                  autocomplete="off"></textarea>
+                    </div>
+
+                    <div class="d-flex justify-content-end mb-3">
+                        <button type="button" class="btn btn-outline-primary btn-sm" id="btn-preview-join-token">
+                            <i class="bi bi-search me-1" aria-hidden="true"></i>
+                            <span>{{ 'cluster.verify_fingerprint_btn'|trans('app') }}</span>
+                        </button>
+                    </div>
+
+                    <div id="cluster-preview-card" class="card bg-surface-secondary border d-none">
+                        <div class="card-body p-3">
+                            <h4 class="h5 mb-2 d-flex align-items-center gap-2">
+                                <i class="bi bi-patch-check-fill text-success" aria-hidden="true"></i>
+                                <span>{{ 'cluster.fingerprint_preview_title'|trans('app') }}</span>
+                            </h4>
+                            <dl class="row mb-2 small">
+                                <dt class="col-sm-4 text-secondary">Tier</dt>
+                                <dd class="col-sm-8 fw-semibold" id="preview-node-tier">-</dd>
+                                <dt class="col-sm-4 text-secondary">Node UUID</dt>
+                                <dd class="col-sm-8 font-monospace" id="preview-node-uuid">-</dd>
+                                <dt class="col-sm-4 text-secondary">Web URL</dt>
+                                <dd class="col-sm-8 font-monospace" id="preview-node-web">-</dd>
+                                <dt class="col-sm-4 text-secondary">REST API Base</dt>
+                                <dd class="col-sm-8 font-monospace" id="preview-node-api">-</dd>
+                                <dt class="col-sm-4 text-secondary">Node Fingerprint</dt>
+                                <dd class="col-sm-8 font-monospace fw-bold text-primary" id="preview-node-fp">-</dd>
+                                <dt class="col-sm-4 text-secondary">TLS Pinning</dt>
+                                <dd class="col-sm-8 font-monospace" id="preview-node-tls">-</dd>
+                                <dt class="col-sm-4 text-secondary">Expires At</dt>
+                                <dd class="col-sm-8 font-tabular" id="preview-node-exp">-</dd>
+                            </dl>
+                            <div class="form-check mt-2">
+                                <input class="form-check-input" type="checkbox" id="chk-trust-fingerprint">
+                                <label class="form-check-label small fw-medium" for="chk-trust-fingerprint">
+                                    {{ 'cluster.confirm_fingerprint_check'|trans('app') }}
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-link link-secondary" data-bs-dismiss="modal">
+                        {{ 'Cancel'|trans('app')|default('Cancel') }}
+                    </button>
+                    <button type="button" class="btn btn-primary" id="btn-confirm-pair-node" disabled>
+                        <i class="bi bi-link-45deg me-1" aria-hidden="true"></i>
+                        <span>{{ 'cluster.confirm_pair_btn'|trans('app')|default('Confirm & Pair Node') }}</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/js/server-instances-cluster.js') }}" defer></script>
+{% endblock %}

@@ -1,0 +1,122 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/newsletter/preferences.twig
+  @description Scanner-safe GET/POST granular category unsubscribe & global opt-out confirmation page.
+  @var string token Raw verification token.
+  @var array<string, mixed> inspection Active categories & masked email.
+  @var bool submit_done Whether POST mutation completed.
+  @var array<string, mixed>|null result Mutation result (`updated`, `status`, `remaining_categories`).
+#}
+{% extends 'shop/layout.twig' %}
+
+{% block title %}
+    {{- 'newsletter_preferences_page_title'|trans('shop')|default('Newsletter Category Preferences') -}}
+{% endblock %}
+
+{% block content %}
+<div class="container-xl py-4 py-md-5">
+    <div class="row justify-content-center">
+        <div class="col-12 col-md-8 col-lg-6">
+            <div class="shop-surface-card p-4 p-md-5 rounded-4" role="region" aria-live="polite"
+                 aria-label="{{ 'newsletter_preferences_page_title'|trans('shop')
+                     |default('Newsletter Category Preferences')|e('html_attr') }}">
+                {% if submit_done and result.updated|default(false) %}
+                    <div class="text-center">
+                        <i class="bi bi-check-circle-fill fs-1 text-success d-block mb-3" aria-hidden="true"></i>
+                        {% if result.status == 'unsubscribed' %}
+                            <h1 class="h4 fw-bold shop-text-heading mb-2">
+                                {{ 'newsletter_unsubscribed_all_heading'|trans('shop')|default(
+                                    'You have been unsubscribed'
+                                ) }}
+                            </h1>
+                            <p class="shop-text-muted mb-4">
+                                {{ 'newsletter_unsubscribed_all_body'|trans('shop')|default(
+                                    'All newsletter categories for your email address have been deactivated.'
+                                ) }}
+                            </p>
+                        {% else %}
+                            <h1 class="h4 fw-bold shop-text-heading mb-2">
+                                {{ 'newsletter_preferences_saved_heading'|trans('shop')|default(
+                                    'Newsletter preferences updated'
+                                ) }}
+                            </h1>
+                            <p class="shop-text-muted mb-4">
+                                {{ 'newsletter_preferences_saved_body'|trans('shop')|default(
+                                    'Your selected newsletter categories remain active.'
+                                ) }}
+                            </p>
+                        {% endif %}
+                        <a href="/shop" class="btn btn-shop-primary px-4">
+                            {{ 'newsletter_back_to_store'|trans('shop')|default('Back to Store') }}
+                        </a>
+                    </div>
+                {% elseif not submit_done and inspection.valid|default(false) %}
+                    <h1 class="h4 fw-bold shop-text-heading mb-2">
+                        {{ 'newsletter_manage_categories_heading'|trans('shop')|default(
+                            'Manage your newsletter categories'
+                        ) }}
+                    </h1>
+                    <p class="shop-text-muted small mb-3">
+                        {{ 'newsletter_confirm_for_email'|trans('shop')|default('Account:') }}
+                        <strong>{{ inspection.masked_email|e('html') }}</strong>
+                        &mdash;
+                        {{ 'newsletter_manage_categories_hint'|trans('shop')|default(
+                            'Uncheck categories you no longer wish to receive, or unsubscribe from all.'
+                        ) }}
+                    </p>
+
+                    <form action="/shop/newsletter/unsubscribe/confirm" method="POST">
+                        {{ csrf_field() }}
+                        <input type="hidden" name="token" value="{{ token|e('html_attr') }}">
+
+                        <div class="border rounded-3 p-3 mb-4">
+                            {% for cat in inspection.active_categories %}
+                                <div class="form-check mb-2 last:mb-0">
+                                    <input class="form-check-input" type="checkbox" name="categories[]"
+                                           id="nl-pref-{{ cat.code|e('html_attr') }}"
+                                           value="{{ cat.code|e('html_attr') }}" checked>
+                                    <label class="form-check-label" for="nl-pref-{{ cat.code|e('html_attr') }}">
+                                        {{ cat.label|e('html') }}
+                                    </label>
+                                </div>
+                            {% endfor %}
+                        </div>
+
+                        <div class="d-grid gap-2">
+                            <button type="submit" class="btn btn-shop-primary py-2 fw-semibold">
+                                {{ 'newsletter_save_selected_categories_btn'|trans('shop')|default(
+                                    'Save selected categories'
+                                ) }}
+                            </button>
+                            <button type="submit" name="unsubscribe_all" value="1"
+                                    class="btn btn-outline-danger py-2">
+                                <i class="bi bi-x-circle me-1" aria-hidden="true"></i>
+                                {{ 'newsletter_unsubscribe_all_btn'|trans('shop')|default(
+                                    'Unsubscribe from all newsletters'
+                                ) }}
+                            </button>
+                        </div>
+                    </form>
+                {% else %}
+                    <div class="text-center">
+                        <i class="bi bi-clock-history fs-1 text-warning d-block mb-3" aria-hidden="true"></i>
+                        <h1 class="h4 fw-bold shop-text-heading mb-2">
+                            {{ 'newsletter_token_expired_heading'|trans('shop')|default(
+                                'Verification link expired or already used'
+                            ) }}
+                        </h1>
+                        <p class="shop-text-muted mb-4">
+                            {{ 'newsletter_unsub_token_expired_body'|trans('shop')|default(
+                                'Unsubscribe links are valid for 24 hours. Request a fresh link below.'
+                            ) }}
+                        </p>
+                        <a href="/shop/newsletter/unsubscribe" class="btn btn-shop-primary px-4">
+                            {{ 'newsletter_request_new_unsub_link'|trans('shop')|default('Request new link') }}
+                        </a>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

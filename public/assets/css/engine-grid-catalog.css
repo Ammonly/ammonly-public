@@ -1,0 +1,193 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file engine-grid-catalog.css
+ * @description Catalog selection cards, hidden widgets modal cards, list tile scroll, and chart switchers.
+ * @module EngineStyles/GridCatalog
+ */
+
+/* Widget Builder Catalog Selection Cards */
+.widget-catalog-select-item {
+    cursor: pointer;
+    user-select: none;
+}
+
+.widget-catalog-card {
+    cursor: pointer;
+    border: 1.5px solid var(--tblr-border-color, rgba(0, 0, 0, 0.12));
+    border-radius: 8px;
+    background-color: var(--tblr-card-bg, #ffffff);
+    transition: all 0.15s ease-in-out;
+}
+
+.widget-catalog-card:hover {
+    border-color: var(--tblr-primary, #206bc4);
+    background-color: var(--tblr-primary-bg-subtle, rgba(32, 107, 196, 0.05));
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+    transform: translateY(-1px);
+}
+
+.widget-catalog-radio:checked + .widget-catalog-card,
+.widget-catalog-card.widget-catalog-card--selected {
+    border: 2px solid var(--tblr-primary, #206bc4);
+    background-color: var(--tblr-primary-bg-subtle, rgba(32, 107, 196, 0.1));
+    box-shadow: 0 0 0 3px rgba(32, 107, 196, 0.25);
+}
+
+[data-bs-theme="dark"] .widget-catalog-card {
+    border-color: rgba(255, 255, 255, 0.14);
+    background-color: #1e293b;
+}
+
+[data-bs-theme="dark"] .widget-catalog-card:hover {
+    border-color: #70a6ff;
+    background-color: rgba(32, 107, 196, 0.15);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+}
+
+[data-bs-theme="dark"] .widget-catalog-radio:checked + .widget-catalog-card,
+[data-bs-theme="dark"] .widget-catalog-card.widget-catalog-card--selected {
+    border: 2px solid #70a6ff;
+    background-color: rgba(32, 107, 196, 0.25);
+    box-shadow: 0 0 0 3px rgba(112, 166, 255, 0.35);
+}
+
+/* Hidden Widgets Cards (Dashboard Modal) */
+.widget-hidden-card {
+    border: 1px solid var(--tblr-border-color, #cbd5e1);
+    border-radius: 8px;
+    background-color: var(--tblr-card-bg, #ffffff);
+    transition: all 0.15s ease-in-out;
+}
+
+.widget-hidden-card:hover {
+    border-color: #94a3b8;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+
+[data-bs-theme="dark"] .widget-hidden-card {
+    border-color: rgba(255, 255, 255, 0.14);
+    background-color: #1e293b;
+}
+
+[data-bs-theme="dark"] .widget-hidden-card:hover {
+    border-color: rgba(255, 255, 255, 0.3);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+}
+
+/* Widget List Tile Table Scrolling & Sticky Header */
+.widget-list-card {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.widget-list-card .card-body,
+.widget-list-card .table-responsive,
+.widget-list-card__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: 100%;
+    max-height: 100%;
+    overflow-y: auto;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.widget-list-card table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background-color: var(--tblr-bg-surface-tertiary, #f8fafc);
+    box-shadow: inset 0 -1px 0 var(--tblr-border-color, #e2e8f0);
+}
+
+[data-bs-theme="dark"] .widget-list-card table thead th {
+    background-color: var(--tblr-bg-surface-dark, #1e293b);
+    box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.widget-list-card .card-body::-webkit-scrollbar,
+.widget-list-card .table-responsive::-webkit-scrollbar,
+.widget-list-card__body::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+.widget-list-card .card-body::-webkit-scrollbar-track,
+.widget-list-card .table-responsive::-webkit-scrollbar-track,
+.widget-list-card__body::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.widget-list-card .card-body::-webkit-scrollbar-thumb,
+.widget-list-card .table-responsive::-webkit-scrollbar-thumb,
+.widget-list-card__body::-webkit-scrollbar-thumb {
+    background-color: rgba(148, 163, 184, 0.4);
+    border-radius: 4px;
+}
+
+.widget-list-card .card-body::-webkit-scrollbar-thumb:hover,
+.widget-list-card .table-responsive::-webkit-scrollbar-thumb:hover,
+.widget-list-card__body::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(100, 116, 139, 0.7);
+}
+
+/* Quick Chart Type Switcher Dropdown */
+.widget-chart-types-dropdown {
+    min-width: 215px;
+}
+
+.widget-chart-types-dropdown .dropdown-header {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    padding: 0.25rem 0.75rem;
+}
+
+.widget-chart-types-dropdown .btn-switch-chart-type {
+    cursor: pointer;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    padding: 0.4rem 0.75rem;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    width: 100%;
+    color: inherit;
+    text-align: left;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.widget-chart-types-dropdown .btn-switch-chart-type:hover {
+    background-color: rgba(32, 107, 196, 0.08);
+    color: var(--tblr-primary, #206bc4);
+}
+
+.widget-chart-types-dropdown .btn-switch-chart-type.active {
+    background-color: rgba(32, 107, 196, 0.12);
+    color: var(--tblr-primary, #206bc4);
+    font-weight: 600;
+}
+
+.widget-chart-types-dropdown .btn-switch-chart-type .check-icon {
+    font-size: 1rem;
+    font-weight: bold;
+    color: var(--tblr-primary, #206bc4);
+}
+
+[data-bs-theme="dark"] .widget-chart-types-dropdown .btn-switch-chart-type:hover {
+    background-color: #1e293b;
+    color: #93c5fd;
+}
+
+[data-bs-theme="dark"] .widget-chart-types-dropdown .btn-switch-chart-type.active {
+    background-color: #1e3a5f;
+    color: #bfdbfe;
+}
+
+[data-bs-theme="dark"] .widget-chart-types-dropdown .btn-switch-chart-type .check-icon {
+    color: #70a6ff;
+}

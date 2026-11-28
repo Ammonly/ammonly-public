@@ -1,0 +1,199 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file Tabler.io Lockouts Table Partial View Template
+  @description Renders the data table of account lockouts for initial load and HTMX swaps.
+  @var list<array<string, mixed>> items Lockout view records.
+  @var int total_count Total count.
+#}
+<div class="table-responsive">
+    <table class="table table-vcenter card-table table-striped"
+           aria-label="{{ 'security.account_lockouts'|trans('security')|default('Account Lockouts') }}">
+        <thead>
+            <tr>
+                <th scope="col" class="w-1">ID</th>
+                <th scope="col">
+                    {{ 'security.account_identifier'|trans('security')|default('Account / Identifier') }}
+                </th>
+                <th scope="col">{{ 'security.trigger_reason'|trans('security')|default('Trigger / Reason') }}</th>
+                <th scope="col">
+                    {{ 'security.source_ip_addresses'|trans('security')|default('Source IP Addresses') }}
+                </th>
+                <th scope="col">{{ 'security.locked_at'|trans('security')|default('Locked At') }}</th>
+                <th scope="col">{{ 'security.locked_until'|trans('security')|default('Locked Until') }}</th>
+                <th scope="col">{{ 'security.lockout_status'|trans('security')|default('Lockout Status') }}</th>
+                <th scope="col">{{ 'security.user_status'|trans('security')|default('User Status') }}</th>
+                <th scope="col" class="w-1 text-end">{{ 'security.action'|trans('security')|default('Action') }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in items %}
+            <tr id="lockout-row-{{ item.id }}">
+                <td class="text-secondary small">#{{ item.id }}</td>
+                <td>
+                    <div class="d-flex align-items-center">
+                        {% if item.is_active %}
+                            {% set avatarClass = 'bg-danger-lt text-danger' %}
+                        {% else %}
+                            {% set avatarClass = 'bg-secondary-lt text-secondary' %}
+                        {% endif %}
+                        <span class="avatar avatar-xs me-2 {{ avatarClass }}">
+                            <i class="bi {{ item.is_active ? 'bi-shield-slash' : 'bi-shield-check' }}"></i>
+                        </span>
+                        <div>
+                            <div class="fw-semibold text-body">{{ item.login_identifier|e('html') }}</div>
+                            <div class="text-secondary small">
+                                {% if item.subject_type == 'admin' %}
+                                    {% set typeClass = 'bg-purple-lt text-purple' %}
+                                {% else %}
+                                    {% set typeClass = 'bg-blue-lt text-blue' %}
+                                {% endif %}
+                                <span class="badge badge-sm {{ typeClass }}">
+                                    {{ item.subject_type|upper }}
+                                </span>
+                                (ID: {{ item.subject_id }})
+                            </div>
+                        </div>
+                    </div>
+                </td>
+                <td>
+                    <div>
+                        <span class="badge bg-warning-lt text-warning">
+                            {{ item.lockout_type|replace({'_': ' '})|title }}
+                        </span>
+                    </div>
+                    <div class="text-secondary small mt-1">
+                        {{ item.failed_attempts_count }} failed attempts
+                    </div>
+                </td>
+                <td>
+                    {% if item.source_ips|length > 0 %}
+                        <div class="d-flex flex-wrap gap-1">
+                            {% for ip in item.source_ips %}
+                                <code class="text-body-secondary bg-body-tertiary px-1 rounded small">
+                                    {{ ip|e('html') }}
+                                </code>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <span class="text-body-secondary small">N/A</span>
+                    {% endif %}
+                </td>
+                <td class="text-secondary small text-nowrap">
+                    {{ item.locked_at|e('html') }}
+                </td>
+                <td class="text-secondary small text-nowrap">
+                    {% if item.locked_until %}
+                        <div>{{ item.locked_until|e('html') }}</div>
+                        {% if item.is_active %}
+                            <small class="text-danger fw-semibold">
+                                {% if item.remaining_minutes > 1 %}
+                                    ({{ 'security.min_left'|trans('security', {'min': item.remaining_minutes})
+                                        |default(item.remaining_minutes ~ ' min left') }})
+                                {% else %}
+                                    ({{ 'security.less_than_1_min_left'|trans('security')
+                                        |default('< 1 min left') }})
+                                {% endif %}
+                            </small>
+                        {% endif %}
+                    {% else %}
+                        <span class="badge bg-danger-lt text-danger">
+                            {{ 'security.permanent'|trans('security')|default('Permanent') }}
+                        </span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if item.status == 'active' %}
+                        <span class="badge bg-danger text-white">
+                            {{ 'security.active_lock'|trans('security')|default('Active Lock') }}
+                        </span>
+                    {% elseif item.status == 'unlocked_by_admin' %}
+                        <span class="badge bg-success-lt text-success" title="{{ item.unlock_note|e('html_attr') }}">
+                            <i class="bi bi-shield-check me-1"></i>
+                            {{ 'security.by_superuser'|trans('security')|default('By Superuser') }}
+                        </span>
+                    {% elseif item.status == 'unlocked_by_user' %}
+                        <span class="badge bg-info-lt text-info" title="{{ item.unlock_note|e('html_attr') }}">
+                            <i class="bi bi-person-check me-1"></i>
+                            {{ 'security.status_unlocked_by_user'|trans('security')|default('Self-Unlocked') }}
+                        </span>
+                    {% else %}
+                        <span class="badge bg-secondary-lt text-secondary">
+                            {{ 'security.status_expired'|trans('security')|default('Expired') }}
+                        </span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if item.is_user_active %}
+                        <span class="badge bg-success-lt text-success">
+                            {{ 'security.active'|trans('security')|default('Active') }}
+                        </span>
+                    {% else %}
+                        <span class="badge bg-danger-lt text-danger"
+                              title="{{ 'security.cannot_unlock_inactive'|trans('security')
+                                  |default('Account is deactivated') }}">
+                            <i class="bi bi-person-x me-1"></i>
+                            {{ 'security.inactive'|trans('security')|default('Inactive') }}
+                        </span>
+                    {% endif %}
+                </td>
+                <td class="text-end text-nowrap">
+                    {% if item.is_active %}
+                        {% if can_action('unlock', 'security_lockouts') %}
+                            {% if item.is_user_active %}
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-success"
+                                        hx-post="{{ base_path|default('') }}/htmx/security/lockouts/{{
+                                            item.id }}/unlock?tier={{ active_tier|default('panel') }}"
+                                        hx-target="#lockout-row-{{ item.id }}"
+                                        hx-swap="outerHTML"
+                                        hx-confirm="{{ 'security.confirm_unlock'|trans('security',
+                                            {'identifier': item.login_identifier})
+                                            |default('Immediately unlock account ' ~ item.login_identifier ~ '?') }}">
+                                    <i class="bi bi-unlock-fill me-1" aria-hidden="true"></i>
+                                    {{ 'security.unlock'|trans('security')|default('Unlock') }}
+                                </button>
+                            {% else %}
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-secondary"
+                                        disabled
+                                        title="{{ 'security.cannot_unlock_inactive'|trans('security')
+                                            |default('Cannot unlock inactive account. Reactivate the user first.') }}">
+                                    <i class="bi bi-slash-circle me-1" aria-hidden="true"></i>
+                                    {{ 'security.inactive'|trans('security')|default('Inactive') }}
+                                </button>
+                            {% endif %}
+                        {% else %}
+                            <span class="text-body-secondary small">
+                                {{ 'security.superuser_only'|trans('security')|default('Superuser Only') }}
+                            </span>
+                        {% endif %}
+                    {% else %}
+                        <span class="text-body-secondary small">—</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="9" class="text-center py-5 text-secondary">
+                    <i class="bi bi-shield-check text-success fs-1 d-block mb-2"></i>
+                    <div class="h4 text-body mb-1">
+                        {{ 'security.no_lockouts_found'|trans('security')|default('No lockouts found') }}
+                    </div>
+                    <div class="small">
+                        {{ 'security.no_lockouts_criteria'|trans('security')
+                            |default('No accounts currently meet the specified lockout criteria.') }}
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<div class="card-footer d-flex align-items-center justify-content-between py-2">
+    <div class="text-secondary small">
+        {{ 'security.showing_records'|trans('security', {'count': items|length, 'total': total_count})
+            |default('Showing ' ~ items|length ~ ' of ' ~ total_count ~ ' records') }}
+    </div>
+</div>

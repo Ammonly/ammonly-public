@@ -1,0 +1,365 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file engine-grid.css
+ * @description Central Engine DataGrid table styling, action columns, and 3D Coin Flip Toggle.
+ * @module EngineStyles/Grid
+ */
+
+@import url("engine-grid-canvas.css");
+@import url("engine-grid-widgets.css");
+@import url("engine-grid-catalog.css");
+@import url("engine-grid-view-mode.css");
+@import url("engine-grid-actions-toolbar.css");
+@import url("engine-grid-alphabet.css");
+@import url("engine-grid-resize-badge.css");
+@import url("engine-forms/engine-forms-quick-edit.css");
+
+/* Engine DataGrid Row Action Menu & Title Links */
+.engine-action-col {
+    width: 48px;
+    min-width: 48px;
+}
+
+.engine-row-actions {
+    position: relative;
+    display: inline-block;
+}
+
+.engine-row-actions .dropdown-menu {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    z-index: 1050;
+    min-width: 140px;
+    box-shadow: 0 0.5rem 1.25rem rgba(0, 0, 0, 0.15);
+}
+
+.engine-row-actions.show .dropdown-menu {
+    display: block;
+}
+
+.hover-underline:hover {
+    text-decoration: underline;
+    color: var(--tblr-primary);
+}
+
+.engine-code-preview {
+    max-height: 180px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+}
+
+.engine-pre-wrap {
+    white-space: pre-wrap;
+}
+
+.table-responsive {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+}
+
+.card.engine-grid-card,
+.engine-grid-card,
+.engine-tabs-toolbar ~ .card {
+    width: 100%;
+    min-width: 0;
+    margin-top: 0;
+    position: relative;
+    z-index: 10;
+    border-radius: var(--tblr-border-radius, 6px);
+    border: 1px solid var(--tblr-border-color, #e2e8f0);
+    background-color: var(--tblr-card-bg, #ffffff);
+}
+
+.card.engine-grid-card {
+    container-type: inline-size;
+    container-name: engineGrid;
+}
+
+.engine-tabs-toolbar:has(.engine-view-mode-dropdown, .engine-filter-nav-tabs:not(.d-none)) ~ .card {
+    border-top-left-radius: 0;
+}
+
+.engine-tabs-toolbar:has(.engine-tabs-toolbar-actions > :not(.d-none)) ~ .card {
+    border-top-right-radius: 0;
+}
+
+[data-bs-theme="light"] .engine-tabs-toolbar ~ .card:hover {
+    border-color: var(--tblr-border-color, #e2e8f0);
+}
+
+[data-bs-theme="dark"] .card.engine-grid-card,
+[data-bs-theme="dark"] .engine-grid-card,
+[data-bs-theme="dark"] .engine-tabs-toolbar ~ .card,
+[data-bs-theme="dark"] .engine-tabs-toolbar ~ .card:hover {
+    border: 1px solid var(--tblr-border-color, rgba(255, 255, 255, 0.12));
+    background-color: var(--tblr-card-bg, #111a2e);
+}
+
+.card.engine-grid-card .table > thead > tr:first-child > th {
+    background-color: var(--tblr-card-bg, #ffffff);
+}
+
+[data-bs-theme="dark"] .card.engine-grid-card .table > thead > tr:first-child > th {
+    background-color: var(--tblr-card-bg, #111a2e);
+}
+
+.card.engine-grid-card.d-none,
+.engine-grid-card.d-none,
+.table-responsive.d-none {
+    display: none;
+}
+
+/* Record title & link cells */
+.engine-record-link {
+    color: #0369a1;
+    font-weight: 500;
+    text-decoration: none;
+    transition: color 0.15s ease, text-decoration 0.15s ease;
+}
+
+.engine-record-link:hover {
+    color: #0369a1;
+    text-decoration: underline;
+}
+
+[data-bs-theme="dark"] .engine-record-link {
+    color: #38bdf8;
+}
+
+[data-bs-theme="dark"] .engine-record-link:hover {
+    color: #7dd3fc;
+}
+
+/* 3D Coin Flip View Toggle (List View <-> Gridstack Grid View) */
+.coin-toggle-wrapper {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    perspective: 800px;
+    -webkit-perspective: 800px;
+    margin-right: 0.35rem;
+    height: 36px;
+}
+
+.coin-toggle-btn {
+    background: transparent;
+    border: none;
+    padding: 0;
+    margin: 0;
+    cursor: pointer;
+    outline: 2px solid transparent;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 6px;
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.coin-toggle-btn:focus-visible {
+    outline: 2px solid var(--tblr-primary, #0054a6);
+    outline-offset: 2px;
+}
+
+.coin-toggle-btn:hover {
+    transform: scale(1.15);
+}
+
+.coin-toggle-btn:active {
+    transform: scale(0.92);
+}
+
+.coin-toggle {
+    width: 32px;
+    height: 32px;
+    position: relative;
+    transform-style: preserve-3d;
+    transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.coin-toggle.is-flipped {
+    transform: rotateY(180deg);
+}
+
+.coin-face {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    backface-visibility: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.25rem;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    transition: color 0.2s ease, transform 0.2s ease;
+}
+
+/* Front Face: Shown on List View -> Vibrant Emerald / Mint icon without background */
+.coin-face-front {
+    color: #0ca678;
+    transform: rotateY(0deg) translateZ(1px);
+}
+
+[data-bs-theme="dark"] .coin-face-front {
+    color: #20c997;
+}
+
+/* Back Face: Shown on Grid View -> Vibrant Cyan / Sky icon without background */
+.coin-face-back {
+    color: #0284c7;
+    transform: rotateY(180deg) translateZ(1px);
+}
+
+[data-bs-theme="dark"] .coin-face-back {
+    color: #38bdf8;
+}
+
+.coin-toggle-btn:hover .coin-face-front {
+    color: #099268;
+    filter: drop-shadow(0 0 4px rgba(12, 166, 120, 0.4));
+}
+
+[data-bs-theme="dark"] .coin-toggle-btn:hover .coin-face-front {
+    color: #63e6be;
+    filter: drop-shadow(0 0 6px rgba(32, 201, 151, 0.6));
+}
+
+.coin-toggle-btn:hover .coin-face-back {
+    color: #0369a1;
+    filter: drop-shadow(0 0 4px rgba(2, 132, 199, 0.4));
+}
+
+[data-bs-theme="dark"] .coin-toggle-btn:hover .coin-face-back {
+    color: #7dd3fc;
+    filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.6));
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .coin-toggle,
+    .coin-toggle-btn {
+        transition: none;
+    }
+}
+
+/* ==========================================================================
+   Responsive DataGrid & Mobile Touch Optimizations (Bootstrap 5.3+)
+   ========================================================================== */
+
+.engine-select-checkbox {
+    width: 1.5rem;
+    height: 1.5rem;
+    min-width: 24px;
+    min-height: 24px;
+    cursor: pointer;
+}
+
+@media (pointer: coarse) {
+    .engine-action-col,
+    .engine-selection-col {
+        min-width: 44px;
+        min-height: 44px;
+    }
+
+    .engine-row-actions .btn-icon {
+        min-width: 44px;
+        min-height: 44px;
+    }
+
+    .engine-select-checkbox {
+        width: 1.65rem;
+        height: 1.65rem;
+        min-width: 26px;
+        min-height: 26px;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .table-responsive {
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: thin;
+    }
+
+    .engine-bulk-selection-toolbar {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        z-index: 1040;
+        background: var(--tblr-card-bg, #ffffff);
+        padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+        box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.18);
+        border-top: 1px solid var(--tblr-border-color, #e2e8f0);
+    }
+
+    .engine-tabs-toolbar {
+        gap: 0.25rem;
+    }
+
+    .engine-filter-nav-tabs {
+        overflow-x: auto;
+        flex-wrap: nowrap;
+        scrollbar-width: none;
+    }
+
+    .engine-filter-nav-tabs::-webkit-scrollbar {
+        display: none;
+    }
+}
+
+/* ==========================================================================
+   Table Cell Avatar & Thumbnail Sizing (~20px Row Line-Height)
+   ========================================================================== */
+
+.table td .avatar,
+.table td .avatar-xs,
+.table td img.avatar,
+.card-table td .avatar,
+.card-table td .avatar-xs,
+.card-table td img.avatar,
+.engine-grid-card .table td .avatar,
+.engine-grid-card .table td .avatar-xs,
+.engine-grid-card .table td img.avatar {
+    --tblr-avatar-size: 20px;
+    width: 20px;
+    height: 20px;
+    min-width: 20px;
+    min-height: 20px;
+    max-width: 20px;
+    max-height: 20px;
+    line-height: 20px;
+    font-size: 10px;
+    object-fit: cover;
+    vertical-align: middle;
+}
+
+.table td .avatar img,
+.card-table td .avatar img,
+.engine-grid-card .table td .avatar img {
+    width: 20px;
+    height: 20px;
+    min-width: 20px;
+    min-height: 20px;
+    max-width: 20px;
+    max-height: 20px;
+    object-fit: cover;
+}
+
+.table td .avatar-list-stacked .avatar,
+.card-table td .avatar-list-stacked .avatar,
+.engine-grid-card .table td .avatar-list-stacked .avatar {
+    margin-right: -0.35rem;
+}
+

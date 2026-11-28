@@ -1,0 +1,54 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/*
+ * Ammonly Tier 4 Storefront — Theme Studio Runtime Token Modifiers.
+ * Harmonizes container width (`--shop-container-max`), density scaling (`--shop-density-scale`),
+ * corner radii (`--shop-radius-*`, `--shop-btn-radius`), and typography stacks compiled by
+ * `StorefrontStyleTokenCompiler` across all 4 storefront presets, Light/Dark, and WCAG 2.2 AAA.
+ */
+
+:root {
+    --shop-density-scale: 1;
+}
+
+/* 1. Container width driven globally by Theme Studio `--shop-container-max` */
+.container-xl,
+.container-xxl,
+.shop-container {
+    max-width: var(--shop-container-max, 1360px);
+}
+
+/* 2. Density-aware spacing hooks for primary storefront containers */
+.shop-home-section {
+    margin-block-end: calc(var(--shop-space-8, 2.5rem) * var(--shop-density-scale, 1));
+}
+
+.shop-section-head {
+    margin-block-end: calc(var(--shop-space-5, 1.25rem) * var(--shop-density-scale, 1));
+}
+
+.shop-card {
+    border-radius: var(--shop-radius-card, var(--shop-radius-lg, 14px));
+}
+
+/* 3. Custom font stacks propagated to Tabler & form controls */
+body.shop-body-light,
+body.shop-body-dark,
+body.shop-body-auto {
+    font-family: var(--shop-font-body);
+}
+
+:is(h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .shop-section-head__title) {
+    font-family: var(--shop-font-heading);
+}
+
+/* 4. WCAG 2.2 AAA guard: always preserve strict sharp geometry, 2px borders & high contrast */
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-card {
+    border-radius: 2px;
+    border-width: 2px;
+    box-shadow: none;
+}
+
+:is(:root[data-theme="wcag"], body.theme-wcag, :root[data-shop-preset="wcag-aaa"]) .shop-btn {
+    border-radius: 2px;
+}

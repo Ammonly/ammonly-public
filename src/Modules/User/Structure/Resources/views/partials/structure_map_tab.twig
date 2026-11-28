@@ -1,0 +1,121 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/structure/partials/structure_map_tab.twig
+  @description Interactive Leaflet map displaying all organizational structure nodes.
+               Highlights the currently active structure record with a distinct marker and pulse.
+  @var ModuleMetadata module     Active module metadata.
+  @var array          record     Current structure record data.
+  @var int            record_id  Current structure node primary key.
+#}
+<section class="d-flex flex-column h-100 border-0 shadow-none bg-transparent rounded-0 structure-map-panel"
+         id="structure-map-panel"
+         data-module-name="{{ module_name|default('system_structure')|e('html_attr') }}"
+         data-record-id="{{ record_id|default('0')|e('html_attr') }}"
+         aria-label="{{ 'structure_map'|trans('app')|default('Structure units map') }}">
+
+    {# Header toolbar #}
+    <header class="record-subtoolbar extension-card-header px-3 border-bottom d-flex align-items-center
+                   justify-content-between gap-2 flex-wrap">
+        <div class="d-flex align-items-center gap-2">
+            <i class="bi bi-geo-alt-fill text-primary fs-4" aria-hidden="true"></i>
+            <h3 class="card-title m-0 fs-5 fw-semibold text-body">
+                {{ 'structure_map_title'|trans('app')|default('Lokalizacje jednostek struktury') }}
+            </h3>
+            <span class="badge bg-primary-subtle text-primary-emphasis fw-medium rounded-pill px-2"
+                  id="structure-map-counter-badge"
+                  title="{{ 'nodes_count'|trans('app')|default('Liczba jednostek z koordynatami GPS') }}">
+                0
+            </span>
+        </div>
+
+        <div class="d-flex align-items-center gap-1">
+            <button type="button"
+                    class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
+                    id="btn-structure-map-center-current"
+                    title="{{ 'center_current'|trans('app')|default('Center on current unit') }}">
+                <i class="bi bi-geo-fill text-danger" aria-hidden="true"></i>
+                <span class="d-none d-sm-inline">{{ 'current_unit'|trans('app')
+                    |default('Current unit') }}</span>
+            </button>
+            <button type="button"
+                    class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
+                    id="btn-structure-map-fit-all"
+                    title="{{ 'fit_all_units'|trans('app')|default('Show all units') }}">
+                <i class="bi bi-aspect-ratio" aria-hidden="true"></i>
+                <span class="d-none d-sm-inline">{{ 'show_all'|trans('app')|default('All') }}</span>
+            </button>
+        </div>
+    </header>
+
+    {# Map canvas and side info container #}
+    <div class="structure-map-wrapper flex-grow-1 position-relative">
+        <div id="structure-map-canvas"
+             class="structure-map-canvas w-100 h-100"
+             role="region"
+             aria-label="{{ 'interactive_map'|trans('app')|default('Interactive unit map') }}">
+        </div>
+
+        {# Loading spinner overlay #}
+        <div class="structure-map-loading" id="structure-map-loading">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">{{ 'loading'|trans('app')|default('Loading...') }}</span>
+            </div>
+        </div>
+
+        {# Empty state banner (when map is configured but no units have GPS coordinates) #}
+        <div class="structure-map-empty d-none" id="structure-map-empty">
+            <i class="bi bi-geo-alt fs-1 text-secondary opacity-50 mb-2" aria-hidden="true"></i>
+            <p class="m-0 text-secondary fw-medium">
+                {{ 'no_structure_coordinates'|trans('app')
+                    |default('No structure units with defined GPS coordinates.') }}
+            </p>
+        </div>
+
+        {# Cartographic Map Mockup Overlay (rendered when map provider is not configured) #}
+        {% set can_configure_map = can_view('module', 'integrations')
+            or can_view('module', 'settings_parameters')
+            or can_tool('settings') %}
+        <div class="structure-map-mockup d-none"
+             id="structure-map-unconfigured"
+             role="region"
+             aria-label="{{ 'map_unconfigured_title'|trans('app')|default('Map is not configured') }}">
+            <div class="structure-map-mockup__backdrop" aria-hidden="true">
+                <span class="structure-map-mockup__pin structure-map-mockup__pin--primary">
+                    <i class="bi bi-geo-alt-fill"></i>
+                </span>
+                <span class="structure-map-mockup__pin structure-map-mockup__pin--secondary">
+                    <i class="bi bi-building"></i>
+                </span>
+                <span class="structure-map-mockup__pin structure-map-mockup__pin--tertiary">
+                    <i class="bi bi-diagram-3"></i>
+                </span>
+            </div>
+            <div class="card shadow-sm border-secondary-subtle structure-map-mockup__card text-center p-4">
+                <div class="mb-3">
+                    <span class="avatar avatar-lg rounded-circle bg-warning-lt text-warning">
+                        <i class="bi bi-map fs-2" aria-hidden="true"></i>
+                    </span>
+                </div>
+                <h4 class="card-title h3 mb-2 text-body">
+                    {{ 'map_unconfigured_title'|trans('app')|default('Map is not configured') }}
+                </h4>
+                <p class="text-secondary small mb-3">
+                    {{ 'map_unconfigured_structure_desc'|trans('app')
+                        |default('Map preview of organizational units requires a configured map tile server '
+                            ~ 'or map provider in the system configurator.') }}
+                </p>
+                {% if can_configure_map %}
+                    <div>
+                        <a href="{{ base_path|default('') }}/settings/parameters"
+                           class="btn btn-primary btn-sm d-inline-flex align-items-center gap-1.5"
+                           id="btn-structure-map-configure">
+                            <i class="bi bi-sliders2" aria-hidden="true"></i>
+                            <span>{{ 'go_to_configurator'|trans('app')|default('Go to configurator') }}</span>
+                        </a>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</section>

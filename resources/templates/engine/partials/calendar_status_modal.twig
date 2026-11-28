@@ -1,0 +1,369 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/calendar_status_modal.twig
+  @description Interactive quick status management and rescheduling modal for calendar events.
+  @var object $module Active calendar module definition.
+#}
+<div class="modal fade engine-calendar-status-modal"
+     id="calendar-status-modal-{{ module.name|e('html_attr') }}"
+     tabindex="-1"
+     aria-labelledby="calendar-status-modal-title-{{ module.name|e('html_attr') }}"
+     aria-hidden="true"
+     data-module="{{ module.name|e('html_attr') }}">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content shadow-lg border-secondary-subtle">
+            <div class="modal-header bg-body-tertiary py-2.5 px-3 border-bottom justify-content-between">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-calendar-event text-primary fs-4" aria-hidden="true"></i>
+                    <h2 class="modal-title fs-5 fw-semibold mb-0"
+                        id="calendar-status-modal-title-{{ module.name|e('html_attr') }}">
+                        {{ 'event_details'|trans('calendar')|default('Event Details') }}
+                    </h2>
+                </div>
+                <div class="d-flex align-items-center gap-1.5">
+                    <button type="button"
+                            class="btn btn-sm btn-outline-primary d-inline-flex align-items-center
+                                   gap-1 btn-cal-status-send-invite"
+                            id="btn-cal-status-header-invite-{{ module.name|e('html_attr') }}"
+                            title="{{ 'Send invitation'|trans('calendar')|default('Send invitation') }}">
+                        <i class="bi bi-calendar-plus text-primary" aria-hidden="true"></i>
+                        <span>{{ 'Send invitation'|trans('calendar')|default('Send invitation') }}</span>
+                    </button>
+                    <button type="button"
+                            class="btn btn-icon btn-sm btn-ghost-secondary btn-cal-status-view-detail"
+                            id="btn-cal-status-view-detail-{{ module.name|e('html_attr') }}"
+                            data-action="view-detail"
+                            title="{{ 'app.view_details'|trans|default('View Details') }}"
+                            aria-label="{{ 'app.view_details'|trans|default('View Details') }}">
+                        <i class="bi bi-card-text fs-4" aria-hidden="true"></i>
+                    </button>
+                    <button type="button"
+                            class="btn btn-icon btn-sm btn-ghost-secondary btn-cal-status-edit-drawer"
+                            id="btn-cal-status-edit-drawer-{{ module.name|e('html_attr') }}"
+                            title="{{ 'edit'|trans('action')|default('Edit') }}"
+                            aria-label="{{ 'edit'|trans('action')|default('Edit') }}">
+                        <i class="bi bi-pencil fs-4" aria-hidden="true"></i>
+                    </button>
+                    <button type="button"
+                            class="btn-close ms-1"
+                            data-bs-dismiss="modal"
+                            title="{{ 'close'|trans('action')|default('Close') }}"
+                            aria-label="{{ 'close'|trans('action')|default('Close') }}">
+                    </button>
+                </div>
+            </div>
+
+            <div class="modal-body p-3">
+                <div class="container-fluid p-0">
+                    {# Unified Record Detail Grid Layout (Ammonly Engine Standard) #}
+                    <div class="row g-2 mb-2">
+                        {# Left Column: Dates, Location, Meeting URL #}
+                        <div class="col-12 col-md-6">
+                            <div class="input-group input-group-sm engine-form-field-group mb-2 has-validation">
+                                <span class="input-group-text engine-field-icon-addon">
+                                    <i class="bi bi-calendar-event opacity-75" aria-hidden="true"></i>
+                                </span>
+                                <span class="input-group-text engine-field-label-addon">
+                                    <span class="mb-0 fw-medium text-truncate engine-field-label-text">
+                                        {{ 'start_date'|trans('field')|default('Start Date') }}:
+                                    </span>
+                                </span>
+                                <div class="form-control form-control-sm d-flex align-items-center"
+                                     id="cal-status-field-start-{{ module.name|e('html_attr') }}">
+                                    <span class="text-truncate">—</span>
+                                </div>
+                            </div>
+
+                            <div class="input-group input-group-sm engine-form-field-group mb-2 has-validation">
+                                <span class="input-group-text engine-field-icon-addon">
+                                    <i class="bi bi-calendar-check opacity-75" aria-hidden="true"></i>
+                                </span>
+                                <span class="input-group-text engine-field-label-addon">
+                                    <span class="mb-0 fw-medium text-truncate engine-field-label-text">
+                                        {{ 'end_date'|trans('field')|default('End Date') }}:
+                                    </span>
+                                </span>
+                                <div class="form-control form-control-sm d-flex align-items-center"
+                                     id="cal-status-field-end-{{ module.name|e('html_attr') }}">
+                                    <span class="text-truncate">—</span>
+                                </div>
+                            </div>
+
+                            <div class="input-group input-group-sm engine-form-field-group mb-2 has-validation">
+                                <span class="input-group-text engine-field-icon-addon">
+                                    <i class="bi bi-geo-alt opacity-75" aria-hidden="true"></i>
+                                </span>
+                                <span class="input-group-text engine-field-label-addon">
+                                    <span class="mb-0 fw-medium text-truncate engine-field-label-text">
+                                        {{ 'location'|trans('field')|default('Location') }}:
+                                    </span>
+                                </span>
+                                <div class="form-control form-control-sm d-flex align-items-center"
+                                     id="cal-status-field-location-{{ module.name|e('html_attr') }}">
+                                    <span class="text-truncate text-secondary fst-italic">—</span>
+                                </div>
+                            </div>
+
+                            <div class="input-group input-group-sm engine-form-field-group mb-2 has-validation">
+                                <span class="input-group-text engine-field-icon-addon">
+                                    <i class="bi bi-camera-video opacity-75" aria-hidden="true"></i>
+                                </span>
+                                <span class="input-group-text engine-field-label-addon">
+                                    <span class="mb-0 fw-medium text-truncate engine-field-label-text">
+                                        {{ 'meeting_url'|trans('field')|default('Meeting URL') }}:
+                                    </span>
+                                </span>
+                                <div class="form-control form-control-sm d-flex align-items-center"
+                                     id="cal-status-field-meeting-url-{{ module.name|e('html_attr') }}">
+                                    <span class="text-truncate text-secondary fst-italic">—</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {# Right Column: Status, Company, Contact, Process #}
+                        <div class="col-12 col-md-6">
+                            <div class="input-group input-group-sm engine-form-field-group mb-2 has-validation">
+                                <span class="input-group-text engine-field-icon-addon">
+                                    <i class="bi bi-tag opacity-75" aria-hidden="true"></i>
+                                </span>
+                                <span class="input-group-text engine-field-label-addon">
+                                    <span class="mb-0 fw-medium text-truncate engine-field-label-text">
+                                        {{ 'status'|trans('field')|default('Status') }}:
+                                    </span>
+                                </span>
+                                <div class="form-control form-control-sm d-flex align-items-center"
+                                     id="cal-status-field-status-{{ module.name|e('html_attr') }}">
+                                    <span class="badge bg-secondary-subtle text-secondary-emphasis">—</span>
+                                </div>
+                            </div>
+
+                            <div class="input-group input-group-sm engine-form-field-group mb-2 has-validation">
+                                <span class="input-group-text engine-field-icon-addon">
+                                    <i class="bi bi-building opacity-75" aria-hidden="true"></i>
+                                </span>
+                                <span class="input-group-text engine-field-label-addon">
+                                    <span class="mb-0 fw-medium text-truncate engine-field-label-text">
+                                        {{ 'company'|trans('field')|default('Company') }}:
+                                    </span>
+                                </span>
+                                <div class="form-control form-control-sm d-flex align-items-center"
+                                     id="cal-status-field-company-{{ module.name|e('html_attr') }}">
+                                    <span class="text-truncate text-secondary fst-italic">—</span>
+                                </div>
+                            </div>
+
+                            <div class="input-group input-group-sm engine-form-field-group mb-2 has-validation">
+                                <span class="input-group-text engine-field-icon-addon">
+                                    <i class="bi bi-person opacity-75" aria-hidden="true"></i>
+                                </span>
+                                <span class="input-group-text engine-field-label-addon">
+                                    <span class="mb-0 fw-medium text-truncate engine-field-label-text">
+                                        {{ 'contact'|trans('field')|default('Contact') }}:
+                                    </span>
+                                </span>
+                                <div class="form-control form-control-sm d-flex align-items-center"
+                                     id="cal-status-field-contact-{{ module.name|e('html_attr') }}">
+                                    <span class="text-truncate text-secondary fst-italic">—</span>
+                                </div>
+                            </div>
+
+                            <div class="input-group input-group-sm engine-form-field-group mb-2 has-validation">
+                                <span class="input-group-text engine-field-icon-addon">
+                                    <i class="bi bi-folder2-open opacity-75" aria-hidden="true"></i>
+                                </span>
+                                <span class="input-group-text engine-field-label-addon">
+                                    <span class="mb-0 fw-medium text-truncate engine-field-label-text">
+                                        {{ 'process'|trans('field')|default('Process') }}:
+                                    </span>
+                                </span>
+                                <div class="form-control form-control-sm d-flex align-items-center"
+                                     id="cal-status-field-process-{{ module.name|e('html_attr') }}">
+                                    <span class="text-truncate text-secondary fst-italic">—</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {# Attendees Descriptive Card #}
+                    <div class="engine-descriptive-field-card mb-2"
+                         id="cal-status-group-attendees-{{ module.name|e('html_attr') }}">
+                        <div class="engine-descriptive-field-header d-flex justify-content-between align-items-center">
+                            <div class="d-flex align-items-center gap-1">
+                                <i class="bi bi-people opacity-75" aria-hidden="true"></i>
+                                <span class="mb-0 fw-medium text-truncate engine-field-label-text">
+                                    {{ 'attendees'|trans('field')|default('Guests & Attendees') }}:
+                                </span>
+                            </div>
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1
+                                           btn-cal-status-send-invite py-0.5 px-2"
+                                    id="btn-cal-status-attendees-invite-{{ module.name|e('html_attr') }}"
+                                    title="{{ 'Send invitation'|trans('calendar')|default('Send invitation') }}">
+                                <i class="bi bi-calendar-plus text-primary" aria-hidden="true"></i>
+                                <span>{{ 'Send invitation'|trans('calendar')|default('Send invitation') }}</span>
+                            </button>
+                        </div>
+                        <div class="engine-descriptive-field-body p-2"
+                             id="cal-status-field-attendees-{{ module.name|e('html_attr') }}">
+                            <span class="text-secondary small fst-italic">
+                                {{ 'no_attendees_invited'|trans('calendar')|default('No attendees invited') }}
+                            </span>
+                        </div>
+                    </div>
+
+                    {# Description Descriptive Card #}
+                    <div class="engine-descriptive-field-card mb-0"
+                         id="cal-status-group-description-{{ module.name|e('html_attr') }}">
+                        <div class="engine-descriptive-field-header">
+                            <i class="bi bi-text-paragraph opacity-75" aria-hidden="true"></i>
+                            <span class="mb-0 fw-medium text-truncate engine-field-label-text flex-grow-1">
+                                {{ 'description'|trans('field')|default('Description') }}:
+                            </span>
+                        </div>
+                        <div class="engine-descriptive-field-body p-3 text-body small"
+                             id="cal-status-field-description-{{ module.name|e('html_attr') }}">
+                            —
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {# Footer: "Send Invitation" & "Reschedule" on Left, "Completed", "Cancelled", "Close" on Right #}
+            <div class="modal-footer bg-body-tertiary py-2.5 px-3 border-top
+                        justify-content-between align-items-center flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button"
+                            class="btn btn-outline-primary d-inline-flex align-items-center gap-2
+                                   btn-cal-status-send-invite"
+                            id="btn-cal-status-send-invite-{{ module.name|e('html_attr') }}"
+                            title="{{ 'Send invitation'|trans('calendar')|default('Send invitation') }}">
+                        <i class="bi bi-calendar-plus text-primary" aria-hidden="true"></i>
+                        <span class="fw-medium">
+                            {{ 'Send invitation'|trans('calendar')|default('Send invitation') }}
+                        </span>
+                    </button>
+
+                    <div class="dropdown dropup d-inline-block">
+                        <button type="button"
+                                class="btn btn-outline-warning text-body dropdown-toggle d-inline-flex
+                                       align-items-center gap-2 btn-cal-action-postpone"
+                                id="btn-cal-postpone-dropdown-{{ module.name|e('html_attr') }}"
+                                data-bs-toggle="dropdown"
+                                aria-expanded="false">
+                            <i class="bi bi-clock-history fs-5 text-warning" aria-hidden="true"></i>
+                            <span class="fw-medium">{{ 'reschedule'|trans('calendar')|default('Reschedule') }}</span>
+                        </button>
+                        <ul class="dropdown-menu shadow-lg border"
+                            aria-labelledby="btn-cal-postpone-dropdown-{{ module.name|e('html_attr') }}">
+                            <li>
+                                <button type="button"
+                                        class="dropdown-item py-1.5 btn-cal-postpone-option"
+                                        data-offset-minutes="30">
+                                    <i class="bi bi-clock me-2 text-secondary"></i>
+                                    {{ 'postpone_30_min'|trans('calendar')|default('+30 minutes') }}
+                                </button>
+                            </li>
+                            <li>
+                                <button type="button"
+                                        class="dropdown-item py-1.5 btn-cal-postpone-option"
+                                        data-offset-minutes="60">
+                                    <i class="bi bi-clock-history me-2 text-secondary"></i>
+                                    {{ 'postpone_60_min'|trans('calendar')|default('+60 minutes (1 hour)') }}
+                                </button>
+                            </li>
+                            <li>
+                                <button type="button"
+                                        class="dropdown-item py-1.5 btn-cal-postpone-option"
+                                        data-offset-minutes="90">
+                                    <i class="bi bi-clock-history me-2 text-secondary"></i>
+                                    {{ 'postpone_90_min'|trans('calendar')|default('+90 minutes (1.5 hours)') }}
+                                </button>
+                            </li>
+                            <li>
+                                <button type="button"
+                                        class="dropdown-item py-1.5 btn-cal-postpone-option"
+                                        data-offset-minutes="120">
+                                    <i class="bi bi-clock-history me-2 text-secondary"></i>
+                                    {{ 'postpone_120_min'|trans('calendar')|default('+120 minutes (2 hours)') }}
+                                </button>
+                            </li>
+                            <li>
+                                <button type="button"
+                                        class="dropdown-item py-1.5 btn-cal-postpone-option"
+                                        data-offset-minutes="240">
+                                    <i class="bi bi-clock-history me-2 text-secondary"></i>
+                                    {{ 'postpone_240_min'|trans('calendar')|default('+240 minutes (4 hours)') }}
+                                </button>
+                            </li>
+                            <li>
+                                <button type="button"
+                                        class="dropdown-item py-1.5 btn-cal-postpone-option"
+                                        data-offset-minutes="1440">
+                                    <i class="bi bi-calendar-plus me-2 text-secondary"></i>
+                                    {{ 'postpone_1_day'|trans('calendar')|default('+1 day (tomorrow)') }}
+                                </button>
+                            </li>
+                            <li>
+                                <button type="button"
+                                        class="dropdown-item py-1.5 btn-cal-postpone-option"
+                                        data-offset-minutes="4320">
+                                    <i class="bi bi-calendar-range me-2 text-secondary"></i>
+                                    {{ 'postpone_3_days'|trans('calendar')|default('+3 days') }}
+                                </button>
+                            </li>
+                            <li>
+                                <button type="button"
+                                        class="dropdown-item py-1.5 btn-cal-postpone-option"
+                                        data-offset-minutes="10080">
+                                    <i class="bi bi-calendar-week me-2 text-secondary"></i>
+                                    {{ 'postpone_7_days'|trans('calendar')|default('+7 days (1 week)') }}
+                                </button>
+                            </li>
+                            <li>
+                                <button type="button"
+                                        class="dropdown-item py-1.5 btn-cal-postpone-option"
+                                        data-offset-minutes="43200">
+                                    <i class="bi bi-calendar-month me-2 text-secondary"></i>
+                                    {{ 'postpone_30_days'|trans('calendar')|default('+30 days (1 month)') }}
+                                </button>
+                            </li>
+                            <li><hr class="dropdown-divider my-1"></li>
+                            <li>
+                                <button type="button"
+                                        class="dropdown-item py-1.5 text-primary fw-medium btn-cal-postpone-custom"
+                                        id="btn-cal-postpone-custom-{{ module.name|e('html_attr') }}">
+                                    <i class="bi bi-calendar-check me-2"></i>
+                                    {{ 'select_custom_date'|trans('calendar')|default('Select custom date...') }}
+                                </button>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+
+                <div class="d-flex align-items-center gap-2 ms-auto">
+                    <button type="button"
+                            class="btn btn-success d-inline-flex align-items-center gap-2 btn-cal-action-complete"
+                            id="btn-cal-action-complete-{{ module.name|e('html_attr') }}">
+                        <i class="bi bi-check2-circle fs-5 me-1" aria-hidden="true"></i>
+                        <span>{{ 'completed'|trans('calendar')|default('Completed') }}</span>
+                    </button>
+
+                    <button type="button"
+                            class="btn btn-outline-danger d-inline-flex align-items-center gap-2 btn-cal-action-cancel"
+                            id="btn-cal-action-cancel-{{ module.name|e('html_attr') }}">
+                        <i class="bi bi-slash-circle fs-5 me-1" aria-hidden="true"></i>
+                        <span>{{ 'cancelled'|trans('calendar')|default('Cancelled') }}</span>
+                    </button>
+
+                    <button type="button"
+                            class="btn btn-outline-secondary d-inline-flex align-items-center gap-2"
+                            data-bs-dismiss="modal">
+                        <i class="bi bi-x fs-5 me-1" aria-hidden="true"></i>
+                        <span>{{ 'close'|trans('action')|default('Close') }}</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

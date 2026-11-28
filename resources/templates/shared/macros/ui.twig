@@ -1,0 +1,163 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/shared/macros/ui.twig
+  @description Standardized Bootstrap 5.3.9 & WCAG 2.2 Twig macro library for Ammonly views:
+               modal chrome, high-contrast `-emphasis` badges, zero-CLS `.placeholder-glow` skeletons,
+               empty states, and choice cards.
+#}
+
+{#
+  Renders standardized modal header with title, optional icon, subtitle, and accessible close button.
+#}
+{% macro modal_header(title, icon = null, subtitle = null, title_id = null) %}
+    {% set close_lbl = 'close'|trans('action')|default('Close') %}
+    <header class="modal-header border-bottom py-3 px-4 bg-body-tertiary">
+        <div>
+            <h3 class="modal-title h5 hstack gap-2 m-0"
+                {% if title_id %}id="{{ title_id|e('html_attr') }}"{% endif %}>
+                {% if icon %}
+                    <i class="bi {{ icon|e('html_attr') }} text-primary" aria-hidden="true"></i>
+                {% endif %}
+                <span>{{ title|e('html') }}</span>
+            </h3>
+            {% if subtitle %}
+                <p class="text-body-secondary small mb-0 mt-1">{{ subtitle|e('html') }}</p>
+            {% endif %}
+        </div>
+        <button type="button"
+                class="btn-close"
+                data-bs-dismiss="modal"
+                title="{{ close_lbl|e('html_attr') }}"
+                aria-label="{{ close_lbl|e('html_attr') }}"></button>
+    </header>
+{% endmacro %}
+
+{#
+  Renders standardized modal footer with Cancel and Save / Submit buttons.
+#}
+{% macro modal_footer(save_label = null, cancel_label = null, save_id = null, form_id = null) %}
+    <footer class="modal-footer border-top py-2 px-4 bg-body-tertiary d-flex justify-content-between">
+        <button type="button"
+                class="btn btn-outline-secondary btn-sm"
+                data-bs-dismiss="modal">
+            {{ cancel_label|default('cancel'|trans('action')|default('Cancel')) }}
+        </button>
+        <button type="{% if form_id %}submit{% else %}button{% endif %}"
+                class="btn btn-primary btn-sm hstack gap-1 shadow-sm"
+                {% if save_id %}id="{{ save_id|e('html_attr') }}"{% endif %}
+                {% if form_id %}form="{{ form_id|e('html_attr') }}"{% endif %}>
+            <i class="bi bi-check2" aria-hidden="true"></i>
+            <span>{{ save_label|default('save'|trans('action')|default('Save')) }}</span>
+        </button>
+    </footer>
+{% endmacro %}
+
+{#
+  Renders accessible WCAG 2.2 AA status badge pill using Bootstrap 5.3 `-emphasis` + `-subtle` tokens.
+#}
+{% macro badge_pill(text, variant = 'primary', icon = null) %}
+    {% set v = variant|e('html_attr') %}
+    <span class="badge bg-{{ v }}-subtle text-{{ v }}-emphasis border border-{{ v }}-subtle rounded-pill">
+        {% if icon %}
+            <i class="bi {{ icon|e('html_attr') }} me-1" aria-hidden="true"></i>
+        {% endif %}
+        {{ text|e('html') }}
+    </span>
+{% endmacro %}
+
+{#
+  Renders zero-CLS Bootstrap 5.3.9 `.placeholder-glow` skeleton rows (`prefers-reduced-motion` ready).
+#}
+{% macro skeleton_rows(rows = 3, cols = 3, label = null) %}
+    {% set status_lbl = label|default('loading'|trans('app')|default('Loading...')) %}
+    <div class="vstack gap-2 py-2" role="status" aria-live="polite" aria-busy="true"
+         aria-label="{{ status_lbl|e('html_attr') }}">
+        {% for r in 1..rows %}
+            <div class="placeholder-glow d-flex align-items-center gap-2">
+                {% for c in 1..cols %}
+                    {% set col_w = (c == 1) ? 'col-5' : ((c == cols) ? 'col-2 ms-auto' : 'col-3') %}
+                    <span class="placeholder rounded-1 {{ col_w }}"></span>
+                {% endfor %}
+            </div>
+        {% endfor %}
+        <span class="visually-hidden">{{ status_lbl|e('html') }}</span>
+    </div>
+{% endmacro %}
+
+{#
+  Renders zero-CLS Bootstrap 5.3.9 `.placeholder-glow` skeleton cards for lazy HTMX widget/grid regions.
+#}
+{% macro skeleton_cards(count = 3, col_class = 'col-12 col-md-4') %}
+    {% set status_lbl = 'loading'|trans('app')|default('Loading...') %}
+    <div class="row g-3" role="status" aria-live="polite" aria-busy="true"
+         aria-label="{{ status_lbl|e('html_attr') }}">
+        {% for idx in 1..count %}
+            <div class="{{ col_class|e('html_attr') }}">
+                <div class="card p-3 border-secondary-subtle placeholder-glow">
+                    <div class="hstack justify-content-between gap-2 mb-2">
+                        <span class="placeholder rounded-1 col-6"></span>
+                        <span class="placeholder rounded-pill col-2"></span>
+                    </div>
+                    <span class="placeholder rounded-1 col-10 mb-1"></span>
+                    <span class="placeholder rounded-1 col-7"></span>
+                </div>
+            </div>
+        {% endfor %}
+        <span class="visually-hidden">{{ status_lbl|e('html') }}</span>
+    </div>
+{% endmacro %}
+
+{#
+  Renders empty state placeholder with icon, heading, description, and optional primary action link.
+#}
+{% macro empty_state(title, message, icon = 'bi-inbox', action_url = null, action_label = null) %}
+    <div class="text-center py-5 px-4 my-auto">
+        <div class="avatar avatar-xl rounded-circle bg-primary-subtle text-primary-emphasis
+                    border border-primary-subtle mb-3 mx-auto">
+            <i class="bi {{ icon|e('html_attr') }} fs-1" aria-hidden="true"></i>
+        </div>
+        <h3 class="h4 fw-bold mb-2">{{ title|e('html') }}</h3>
+        <p class="text-body-secondary mb-3 email-preview-desc mx-auto">{{ message|e('html') }}</p>
+        {% if action_url and action_label %}
+            <a href="{{ action_url|e('html_attr') }}"
+               class="btn btn-primary hstack d-inline-flex gap-1">
+                <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                <span>{{ action_label|e('html') }}</span>
+            </a>
+        {% endif %}
+    </div>
+{% endmacro %}
+
+{#
+  Renders widget type selection card radio item with `.focus-ring` keyboard support.
+#}
+{% macro widget_choice_card(
+    title,
+    description = null,
+    icon = null,
+    icon_color = 'primary',
+    value = '',
+    input_name = 'widget_type_choice',
+    checked = false
+) %}
+    <label class="form-selectgroup-item flex-fill w-100">
+        <input type="radio"
+               name="{{ input_name|e('html_attr') }}"
+               value="{{ value|e('html_attr') }}"
+               class="form-selectgroup-input"
+               {% if checked %}checked{% endif %}>
+        <div class="form-selectgroup-label focus-ring hstack gap-2 px-3 py-2 text-start">
+            {% if icon %}
+                <i class="bi {{ icon|e('html_attr') }} fs-3 text-{{ icon_color|e('html_attr') }}"
+                   aria-hidden="true"></i>
+            {% endif %}
+            <div class="vstack min-w-0">
+                <span class="fw-semibold small text-truncate">{{ title|e('html') }}</span>
+                {% if description %}
+                    <span class="text-body-secondary small">{{ description|e('html') }}</span>
+                {% endif %}
+            </div>
+        </div>
+    </label>
+{% endmacro %}

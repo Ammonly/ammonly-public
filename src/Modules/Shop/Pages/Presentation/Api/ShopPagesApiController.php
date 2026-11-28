@@ -1,0 +1,129 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\Shop\Pages\Presentation\Api;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
+use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
+use App\Modules\Shop\Customer\Application\Service\ShopCustomerSessionManager;
+use App\Modules\Shop\Pages\Application\Service\ShopPageService;
+use App\Modules\Shop\Pages\Domain\Model\ShopPage;
+use App\Shared\Infrastructure\Http\ApiResponseTrait;
+use Psr\Http\Message\ResponseFactoryInterface;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Yiisoft\Session\SessionInterface;
+
+/**
+ * REST API controller exposing public storefront CMS pages and policy data with view_access filtering.
+ *
+ * @package App\Modules\Shop\Pages\Presentation\Api
+ */
+final readonly class ShopPagesApiController
+{
+    use ApiResponseTrait;
+
+    private StorefrontViewAccessPolicy $viewAccessPolicy;
+
+    public function __construct(
+        private ShopPageService $pageService,
+        private ResponseFactoryInterface $responseFactory,
+        ?StorefrontViewAccessPolicy $viewAccessPolicy = null,
+        private ?ShopCustomerSessionManager $sessionManager = null,
+        private ?SessionInterface $session = null,
+        private ?ShopCatalogService $catalogService = null
+    ) {
+        $this->viewAccessPolicy = $viewAccessPolicy ?? new StorefrontViewAccessPolicy();
+    }
+
+    /**
+     * Retrieves all active pages accessible to the caller for storefront navigation or mobile clients.
+     */
+    public function list(?ServerRequestInterface $request = null): ResponseInterface
+    {
+        $visitorCtx = $this->resolveVisitorContext($request);
+        $allCategories = $this->catalogService?->getAllCategories() ?? [];
+        $pages = array_values(array_filter(
+            $this->pageService->getNavigationPages(),
+            fn(ShopPage $p): bool => $this->isPageAccessible($p, $allCategories, $visitorCtx)
+        ));
+        $payload = [
+            'success' => true,
+            'count'   => count($pages),
+            'data'    => array_map(static fn(ShopPage $p): array => $p->toArray(), $pages),
+        ];
+
+        return $this->createJsonResponse($payload, 200);
+    }
+
+    /**
+     * Retrieves details and HTML content of a single page by slug when permitted by view_access.
+     */
+    public function detail(string $slug, ?ServerRequestInterface $request = null): ResponseInterface
+    {
+        $page = $this->pageService->getPageBySlug($slug);
+        $visitorCtx = $this->resolveVisitorContext($request);
+        $allCategories = $this->catalogService?->getAllCategories() ?? [];
+        if ($page === null || !$this->isPageAccessible($page, $allCategories, $visitorCtx)) {
+            return $this->createJsonResponse([
+                'success' => false,
+                'error'   => ['code' => 'NOT_FOUND', 'message' => 'Page not found.'],
+                'slug'    => $slug,
+            ], 404);
+        }
+
+        return $this->createJsonResponse([
+            'success' => true,
+            'data'    => $page->toArray(),
+        ], 200);
+    }
+
+    /**
+     * @param list<\App\Modules\Shop\Catalog\Domain\Model\Category> $allCategories
+     * @param array{is_authenticated: bool, user_id: ?int}          $visitorCtx
+     */
+    private function isPageAccessible(ShopPage $page, array $allCategories, array $visitorCtx): bool
+    {
+        if (!$this->viewAccessPolicy->canAccess($page->viewAccess, $visitorCtx, $page->toArray())) {
+            return false;
+        }
+        if ($this->catalogService === null) {
+            return true;
+        }
+
+        return $this->catalogService->isCategoryIdAccessible(
+            $page->categoryId,
+            $allCategories,
+            $this->viewAccessPolicy,
+            $visitorCtx
+        );
+    }
+
+    /**
+     * @return array{is_authenticated: bool, user_id: ?int}
+     */
+    private function resolveVisitorContext(?ServerRequestInterface $request): array
+    {
+        if ($request === null) {
+            return ['is_authenticated' => false, 'user_id' => null];
+        }
+        $customerId = ($this->sessionManager ?? new ShopCustomerSessionManager())
+            ->getAuthenticatedCustomerId($request, $this->session);
+
+        return ['is_authenticated' => $customerId !== null, 'user_id' => $customerId];
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private function createJsonResponse(array $data, int $statusCode): ResponseInterface
+    {
+        return $this->buildJsonResponse($this->responseFactory, $data, $statusCode)
+            ->withHeader('Content-Type', 'application/json; charset=utf-8');
+    }
+}

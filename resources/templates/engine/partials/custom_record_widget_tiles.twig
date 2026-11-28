@@ -1,0 +1,223 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/custom_record_widget_tiles.twig
+  @description Renders dynamic non-structural Record Widgets (`timeline`, `kpi_metric`, `kanban`, `calendar`)
+               assigned in `*_core_relation_record_widget_records` onto the 12-column GridStack canvas.
+  @var array  custom_record_widgets Hydrated custom widget descriptors.
+  @var object module                Active ModuleMetadata.
+  @var int    record_id             Active record primary key.
+#}
+{% for tile in custom_record_widgets|default([]) %}
+    <div class="grid-stack-item engine-record-widget-item {% if tile.is_hidden|default(false) %}d-none{% endif %}"
+         id="item-{{ tile.dom_id|e('html_attr') }}"
+         gs-id="{{ tile.dom_id|e('html_attr') }}"
+         gs-x="{{ tile.x|default(0) }}"
+         gs-y="{{ tile.y|default(12) }}"
+         gs-w="{{ tile.w|default(6) }}"
+         gs-h="{{ tile.h|default(6) }}"
+         gs-min-w="3" gs-min-h="3">
+        <div class="grid-stack-item-content h-100 overflow-hidden">
+            {% if tile.widget_type == 'timeline' %}
+                <div class="card h-100 shadow-sm border-secondary-subtle d-flex flex-column"
+                     data-timeline-widget="1"
+                     data-module="{{ module.name|e('html_attr') }}"
+                     data-record-id="{{ record_id|e('html_attr') }}">
+                    <div class="card-header py-2 px-3 bg-transparent border-bottom d-flex align-items-center
+                                justify-content-between gap-2">
+                        <span class="fw-semibold text-body d-inline-flex align-items-center gap-2">
+                            <i class="bi bi-clock-history text-warning" aria-hidden="true"></i>
+                            {{ tile.label|e('html') }}
+                        </span>
+                        <div class="btn-group btn-group-sm" role="group" aria-label="Filter timeline">
+                            <button type="button" class="btn btn-outline-secondary active"
+                                    data-timeline-filter="all">{{ __t('All') }}</button>
+                            <button type="button" class="btn btn-outline-secondary"
+                                    data-timeline-filter="comment">{{ __t('Notes') }}</button>
+                            <button type="button" class="btn btn-outline-secondary"
+                                    data-timeline-filter="calendar">{{ __t('Tasks') }}</button>
+                        </div>
+                    </div>
+                    <div class="p-2 border-bottom bg-body-tertiary position-relative" data-timeline-role="composer">
+                        <div class="input-group input-group-sm">
+                            <input type="text" class="form-control" data-timeline-role="note-input"
+                                   placeholder="{{ __t('Add note or @mention teammate...') }}"
+                                   aria-label="{{ __t('Add note or @mention teammate...') }}">
+                            <button type="button" class="btn btn-primary"
+                                    data-timeline-role="note-submit">{{ __t('Post') }}</button>
+                        </div>
+                        <div class="list-group position-absolute start-0 end-0 mx-2 mt-1 shadow-sm z-3 d-none"
+                             data-timeline-role="mention-dropdown"></div>
+                    </div>
+                    <div class="card-body p-3 overflow-auto flex-grow-1" data-timeline-role="feed">
+                        {% for item in tile.timeline|default([]) %}
+                            {% set bc = item.badge_color|default('secondary')|e('html_attr') %}
+                            <div class="d-flex align-items-start gap-2 mb-2 pb-2 border-bottom"
+                                 data-timeline-item-type="{{ item.type|default('note')|e('html_attr') }}">
+                                <span class="avatar avatar-xs bg-{{ bc }}-lt text-{{ bc }}
+                                             rounded-circle flex-shrink-0">
+                                    <i class="bi {{ item.icon|default('bi-dot')|e('html_attr') }}"
+                                       aria-hidden="true"></i>
+                                </span>
+                                <div class="flex-grow-1 min-w-0">
+                                    <div class="d-flex align-items-center justify-content-between small text-secondary">
+                                        <span class="fw-semibold text-body text-truncate">
+                                            {{ item.title|default('Activity')|e('html') }} ·
+                                            {{ item.author_name|default('System')|e('html') }}
+                                        </span>
+                                        <span class="ms-2 flex-shrink-0">
+                                            {{ item.occurred_at|default('')|e('html') }}
+                                        </span>
+                                    </div>
+                                    <div class="small text-body mt-1 text-break">
+                                        {{ item.summary|default('')|e('html') }}
+                                    </div>
+                                </div>
+                            </div>
+                        {% else %}
+                            <div class="text-secondary small text-center py-3" data-timeline-empty="1">
+                                {{ __t('No activity logged yet.') }}
+                            </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            {% elseif tile.widget_type == 'kpi_metric' and tile.health is not null %}
+                {% set hc = tile.health.badge_color|default('secondary') %}
+                <div class="card h-100 shadow-sm border-secondary-subtle" data-kpi-health-widget="1">
+                    <div class="card-header py-2 px-3 bg-transparent border-bottom d-flex align-items-center
+                                justify-content-between gap-2">
+                        <span class="fw-semibold text-body d-inline-flex align-items-center gap-2">
+                            <i class="bi bi-heart-pulse text-{{ hc|e('html_attr') }}" aria-hidden="true"></i>
+                            {{ tile.label|e('html') }}
+                        </span>
+                        <span class="badge bg-{{ hc|e('html_attr') }}-subtle text-{{ hc|e('html_attr') }} border">
+                            {{ tile.health.grade|default('healthy')|capitalize|e('html') }}
+                        </span>
+                    </div>
+                    <div class="card-body p-3 d-flex align-items-center justify-content-around flex-wrap gap-2">
+                        <div class="text-center px-2 border-end">
+                            <div class="text-secondary small">{{ __t('Health Score') }}</div>
+                            <div class="fs-3 fw-bold text-{{ hc|e('html_attr') }}" data-health-role="score">
+                                {{ tile.health.score|default(100) }}/100
+                            </div>
+                        </div>
+                        <div class="text-center px-2">
+                            <div class="text-secondary small">{{ __t('Cadence') }}</div>
+                            <span class="badge bg-{{ tile.health.has_planned_followup ? 'success' : 'warning' }}-subtle
+                                         text-{{ tile.health.has_planned_followup ? 'success' : 'warning' }} mt-1">
+                                {{ tile.health.has_planned_followup ? __t('Scheduled') : __t('Missing Next Step') }}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            {% elseif tile.widget_type == 'kanban' %}
+                {% set kb_api = (base_path|default('')) ~ '/api/v1/engine/' ~ tile.target_module ~ '/kanban' %}
+                <div class="card h-100 shadow-sm border-secondary-subtle d-flex flex-column"
+                     data-kanban-engine="1"
+                     data-module="{{ tile.target_module|e('html_attr') }}"
+                     data-parent-module="{{ module.name|e('html_attr') }}"
+                     data-parent-record-id="{{ record_id|e('html_attr') }}"
+                     data-density="widget"
+                     data-api-endpoint="{{ kb_api|e('html_attr') }}">
+                    <div class="card-header py-2 px-3 bg-transparent border-bottom d-flex align-items-center
+                                justify-content-between gap-2">
+                        <span class="fw-semibold text-body">{{ tile.label|e('html') }}</span>
+                        <div class="d-inline-flex align-items-center gap-1">
+                            <span class="badge bg-primary-subtle text-primary-emphasis"
+                                  data-kanban-role="total-count">0</span>
+                            <button type="button" class="btn btn-icon btn-sm btn-ghost-secondary"
+                                    data-kanban-role="collapse-all"
+                                    title="{{ __t('Collapse / expand all') }}"
+                                    aria-label="{{ __t('Collapse / expand all') }}">
+                                <i class="bi bi-arrows-collapse-vertical" aria-hidden="true"></i>
+                            </button>
+                            <button type="button" class="btn btn-icon btn-sm btn-ghost-secondary"
+                                    data-kanban-role="refresh"
+                                    title="{{ __t('Refresh') }}"
+                                    aria-label="{{ __t('Refresh') }}">
+                                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="card-body p-2 overflow-x-auto flex-grow-1" data-kanban-role="viewport">
+                        <output class="d-none small text-secondary" data-kanban-role="loader">
+                            {{ __t('Loading...') }}
+                        </output>
+                        <div class="d-flex gap-2 align-items-start" data-kanban-role="columns">
+                            <span class="text-secondary small">{{ __t('Loading board...') }}</span>
+                        </div>
+                        <section class="d-flex gap-2 flex-wrap mt-2 d-none" data-kanban-role="dock-zones"
+                                 aria-label="{{ __t('Stage outcome drop zones') }}">
+                            <span class="visually-hidden">{{ __t('Outcome zones') }}</span>
+                        </section>
+                    </div>
+                    <section class="d-none border-top p-2" data-kanban-role="reason-modal"
+                             aria-label="{{ __t('Transition reason') }}">
+                        <span class="visually-hidden">{{ __t('Reason') }}</span>
+                    </section>
+                    <aside class="d-none border-top p-2" data-kanban-role="quick-peek"
+                           aria-label="{{ __t('Quick preview') }}">
+                        <span class="visually-hidden">{{ __t('Preview') }}</span>
+                    </aside>
+                    <span class="visually-hidden" data-kanban-role="live-announcer" aria-live="polite"></span>
+                </div>
+            {% elseif tile.widget_type == 'calendar' %}
+                <div class="card h-100 shadow-sm border-secondary-subtle d-flex flex-column"
+                     data-calendar-engine="1"
+                     data-target-module="{{ tile.target_module|e('html_attr') }}"
+                     data-parent-module="{{ module.name|e('html_attr') }}"
+                     data-parent-record-id="{{ record_id|e('html_attr') }}"
+                     data-density="widget">
+                    <div class="card-header py-2 px-3 bg-transparent border-bottom d-flex align-items-center
+                                justify-content-between gap-2">
+                        <span class="fw-semibold text-body">{{ tile.label|e('html') }}</span>
+                        <div class="d-inline-flex align-items-center gap-2">
+                            <span class="small text-secondary" data-calendar-role="period-label"></span>
+                            <div class="btn-group btn-group-sm">
+                                <button type="button" class="btn btn-outline-secondary btn-icon"
+                                        data-calendar-role="prev" aria-label="{{ __t('Previous') }}">
+                                    <i class="bi bi-chevron-left" aria-hidden="true"></i>
+                                </button>
+                                <button type="button" class="btn btn-outline-secondary"
+                                        data-calendar-role="today">{{ __t('Today') }}</button>
+                                <button type="button" class="btn btn-outline-secondary btn-icon"
+                                        data-calendar-role="next" aria-label="{{ __t('Next') }}">
+                                    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card-body p-2 overflow-y-auto flex-grow-1" data-calendar-role="body"></div>
+                </div>
+            {% elseif tile.widget_type == 'chart' %}
+                <div class="card h-100 shadow-sm border-secondary-subtle d-flex flex-column"
+                     data-process-analytics-widget="1"
+                     data-chart-mode="{{ tile.chart_mode|default('stage_funnel_velocity')|e('html_attr') }}"
+                     data-echarts-option="{{ tile.chart_option|default({})|json_encode(15)|e('html_attr') }}">
+                    <div class="card-header py-2 px-3 bg-transparent border-bottom d-flex align-items-center
+                                justify-content-between gap-2">
+                        <span class="fw-semibold text-body">{{ tile.label|e('html') }}</span>
+                    </div>
+                    <div class="card-body p-2 flex-grow-1" data-analytics-role="canvas"></div>
+                </div>
+            {% elseif tile.widget_type == 'quick_actions' %}
+                <div class="card h-100 shadow-sm border-secondary-subtle d-flex flex-column"
+                     data-quick-actions-widget="1">
+                    <div class="card-header py-2 px-3 bg-transparent border-bottom">
+                        <span class="fw-semibold text-body">{{ tile.label|e('html') }}</span>
+                    </div>
+                    <div class="card-body p-3 d-flex flex-wrap gap-2 align-items-start">
+                        {% for act in tile.actions|default([]) %}
+                            <a href="{{ (base_path|default('')) ~ (act.href|default('#')) }}"
+                               class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1">
+                                <i class="bi {{ act.icon|default('bi-lightning')|e('html_attr') }}"
+                                   aria-hidden="true"></i>
+                                <span>{{ act.label|default('Action')|e('html') }}</span>
+                            </a>
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+{% endfor %}

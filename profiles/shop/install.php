@@ -1,0 +1,38 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+/**
+ * Declarative installation configuration for Shop (Tier 4).
+ *
+ * @return array<string, mixed>
+ */
+return [
+    'id'             => 4,
+    'name'           => 'shop',
+    'label'          => 'Storefront & E-commerce',
+    'prefix'         => 's_',
+    'users_table'    => 's_mod_users_records',
+    'users_module'   => 'users',
+    'session_table'  => 's_mod_user_sessions',
+    'session_cookie' => 'ammonly_shop_sess',
+    'default_user'   => [
+        'first_name' => 'Shop',
+        'last_name'  => 'Manager',
+        'title'      => 'Storefront Operations Specialist',
+        'color'      => 'teal',
+    ],
+    'sql_dir'        => 'profiles/shop/sql',
+    'seeds'          => [],
+    'post_install'   => [
+        \App\Core\Installer\PostInstall\TierApiMethodsPostInstallHook::class,
+        \App\Core\Installer\PostInstall\ProfilePermissionsPostInstallHook::class,
+        \App\Core\Installer\PostInstall\StorefrontBaselinePostInstallHook::class,
+        \App\Core\Installer\PostInstall\BuiltInApiAccountsPostInstallHook::class,
+        \App\Core\Installer\PostInstall\TierUiPluginsBaselineSeeder::class,
+    ],
+];

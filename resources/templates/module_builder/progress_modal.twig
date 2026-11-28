@@ -1,0 +1,212 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/module_builder/progress_modal.twig
+  @description Interactive Real-time Progress Modal displayed during atomic module creation.
+#}
+{% set current_base = base_path|default('') %}
+<div class="modal fade builder-progress-modal"
+     id="module-creation-modal"
+     data-bs-backdrop="static"
+     data-bs-keyboard="false"
+     tabindex="-1"
+     aria-labelledby="modal-creation-title"
+     aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content shadow-lg border-secondary-subtle">
+            <header class="modal-header border-bottom py-3 px-4">
+                <h3 class="modal-title h5 d-flex align-items-center gap-2 m-0" id="modal-creation-title">
+                    <i class="bi bi-magic text-primary" aria-hidden="true"></i>
+                    <span>{{ 'Creating New Module'|trans('builder')|default('Creating New Module') }}</span>
+                </h3>
+            </header>
+
+            <div class="modal-body p-4">
+                {# Section 1: Active Progress Section #}
+                <div id="creation-active-section">
+                    <div class="progress progress-lg mb-3 builder-progress-bar">
+                        <div class="progress-bar progress-bar-striped progress-bar-animated bg-primary w-0"
+                             id="creation-progress-bar"
+                             role="progressbar"
+                             aria-valuenow="0"
+                             aria-valuemin="0"
+                             aria-valuemax="100">
+                            <span id="creation-progress-percent" class="fw-bold small">0%</span>
+                        </div>
+                    </div>
+
+                    <div class="text-center text-body fw-semibold small mb-4" id="creation-current-action">
+                        {{ 'Initializing builder...'|trans('builder')|default('Initializing builder...') }}
+                    </div>
+
+                    <ol class="list-unstyled mb-0" id="creation-steps-list">
+                        <li class="creation-step-item" id="step-status-1">
+                            <span class="creation-step-icon pending" aria-hidden="true">
+                                <i class="bi bi-1-circle"></i>
+                            </span>
+                            <span class="small text-body flex-grow-1">
+                                {{ 'Validating module definition and schema'
+                                    |trans('builder')
+                                    |default('Validating module definition and schema') }}
+                            </span>
+                            <span class="badge bg-secondary-subtle text-secondary-emphasis small status-badge">
+                                {{ 'Waiting'|trans('builder')|default('Waiting') }}
+                            </span>
+                        </li>
+                        <li class="creation-step-item" id="step-status-2">
+                            <span class="creation-step-icon pending" aria-hidden="true">
+                                <i class="bi bi-2-circle"></i>
+                            </span>
+                            <span class="small text-body flex-grow-1">
+                                {{ 'Creating physical SQL database table'
+                                    |trans('builder')
+                                    |default('Creating physical SQL database table') }}
+                            </span>
+                            <span class="badge bg-secondary-subtle text-secondary-emphasis small status-badge">
+                                {{ 'Waiting'|trans('builder')|default('Waiting') }}
+                            </span>
+                        </li>
+                        <li class="creation-step-item" id="step-status-3">
+                            <span class="creation-step-icon pending" aria-hidden="true">
+                                <i class="bi bi-3-circle"></i>
+                            </span>
+                            <span class="small text-body flex-grow-1">
+                                {{ 'Registering module, sections, and UiType fields'
+                                    |trans('builder')
+                                    |default('Registering module, sections, and UiType fields') }}
+                            </span>
+                            <span class="badge bg-secondary-subtle text-secondary-emphasis small status-badge">
+                                {{ 'Waiting'|trans('builder')|default('Waiting') }}
+                            </span>
+                        </li>
+                        <li class="creation-step-item" id="step-status-4">
+                            <span class="creation-step-icon pending" aria-hidden="true">
+                                <i class="bi bi-4-circle"></i>
+                            </span>
+                            <span class="small text-body flex-grow-1">
+                                {{ 'Configuring DataGrid filters and relations'
+                                    |trans('builder')
+                                    |default('Configuring DataGrid filters and relations') }}
+                            </span>
+                            <span class="badge bg-secondary-subtle text-secondary-emphasis small status-badge">
+                                {{ 'Waiting'|trans('builder')|default('Waiting') }}
+                            </span>
+                        </li>
+                        <li class="creation-step-item" id="step-status-5">
+                            <span class="creation-step-icon pending" aria-hidden="true">
+                                <i class="bi bi-5-circle"></i>
+                            </span>
+                            <span class="small text-body flex-grow-1">
+                                {{ 'Registering navigation menu entry and permissions'
+                                    |trans('builder')
+                                    |default('Registering navigation menu entry and permissions') }}
+                            </span>
+                            <span class="badge bg-secondary-subtle text-secondary-emphasis small status-badge">
+                                {{ 'Waiting'|trans('builder')|default('Waiting') }}
+                            </span>
+                        </li>
+                    </ol>
+                </div>
+
+                {# Section 2: Success State (initially hidden) #}
+                <div id="creation-success-section" class="text-center d-none py-2">
+                    <div class="mb-3 text-success">
+                        <i class="bi bi-check-circle-fill display-4" aria-hidden="true"></i>
+                    </div>
+                    <h4 class="h4 mb-2 text-body">
+                        {{ 'Module successfully created!'
+                            |trans('builder')
+                            |default('Module successfully created!') }}
+                    </h4>
+                    <p class="text-secondary small mb-4" id="creation-success-subtitle">
+                        {{ 'The new functionality is immediately available in the system.'
+                            |trans('builder')
+                            |default('The new functionality is immediately available in the system.') }}
+                    </p>
+
+                    <div class="card bg-body-tertiary border-secondary-subtle text-start p-3 mb-4">
+                        <dl class="row small mb-0">
+                            <dt class="col-sm-5 text-secondary">
+                                {{ 'Label:'|trans('builder')|default('Label:') }}
+                            </dt>
+                            <dd class="col-sm-7 fw-semibold text-body" id="created-module-label">-</dd>
+
+                            <dt class="col-sm-5 text-secondary">
+                                {{ 'Technical key:'|trans('builder')|default('Technical key:') }}
+                            </dt>
+                            <dd class="col-sm-7 font-monospace text-body" id="created-module-name">-</dd>
+
+                            <dt class="col-sm-5 text-secondary">
+                                {{ 'SQL table:'|trans('builder')|default('SQL table:') }}
+                            </dt>
+                            <dd class="col-sm-7 font-monospace text-body" id="created-module-table">-</dd>
+
+                            <dt class="col-sm-5 text-secondary">
+                                {{ 'Route URL:'|trans('builder')|default('Route URL:') }}
+                            </dt>
+                            <dd class="col-sm-7 font-monospace text-body" id="created-module-route">-</dd>
+                        </dl>
+                    </div>
+
+                    <div class="d-flex flex-wrap gap-2 justify-content-center">
+                        <a href="{{ current_base }}/system/modules"
+                           class="btn btn-primary btn-sm d-flex align-items-center gap-1"
+                           id="btn-go-to-new-module">
+                            <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                            <span>{{ 'Go to Module'|trans('action')|default('Go to Module') }}</span>
+                        </a>
+                        <a href="{{ current_base }}/system/modules"
+                           class="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1">
+                            <i class="bi bi-list" aria-hidden="true"></i>
+                            <span>{{ 'Modules List'|trans('action')|default('Modules List') }}</span>
+                        </a>
+                    </div>
+                </div>
+
+                {# Section 3: Error State (initially hidden) #}
+                <div id="creation-error-section" class="text-center d-none py-2">
+                    <div class="mb-3 text-danger">
+                        <i class="bi bi-exclamation-triangle-fill display-4" aria-hidden="true"></i>
+                    </div>
+                    <h4 class="h4 mb-2 text-body">
+                        {{ 'Error occurred while creating module'
+                            |trans('builder')
+                            |default('Error occurred while creating module') }}
+                    </h4>
+                    <div class="alert alert-danger small text-start mb-3" id="creation-error-message">
+                        {{ 'Unknown server error.'|trans('builder')|default('Unknown server error.') }}
+                    </div>
+                    <div class="alert alert-info small text-start mb-4 d-flex align-items-center gap-2"
+                         id="creation-rollback-info">
+                        <i class="bi bi-arrow-counterclockwise fs-5 text-info flex-shrink-0" aria-hidden="true"></i>
+                        <div>
+                            <strong class="d-block text-body">
+                                {{ 'Safe database transaction rollback'
+                                    |trans('builder')
+                                    |default('Safe database transaction rollback') }}
+                            </strong>
+                            <span class="text-secondary smaller">
+                                {{ 'rollback_safe_desc'|trans('builder')
+                                    |default('All database operations were automatically rolled back. No '
+                                    ~ 'orphaned records or tables remain in the system. You can safely fix '
+                                    ~ 'the form and try again.') }}
+                            </span>
+                        </div>
+                    </div>
+                    <div class="d-flex justify-content-center gap-2">
+                        <button type="button" class="btn btn-primary btn-sm px-3" id="btn-dismiss-creation-modal">
+                            <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>
+                            <span>{{ 'Back & Edit Wizard'
+                                |trans('action')
+                                |default('Back & Edit Wizard') }}</span>
+                        </button>
+                        <a href="{{ current_base }}/system/modules" class="btn btn-outline-secondary btn-sm">
+                            <i class="bi bi-x-lg me-1" aria-hidden="true"></i>
+                            <span>{{ 'Cancel'|trans('action')|default('Cancel') }}</span>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

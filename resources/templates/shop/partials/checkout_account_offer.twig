@@ -1,0 +1,53 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/checkout_account_offer.twig
+  @description Guest account creation password box with live counter, visibility toggle & inline error alert.
+#}
+{% set msg_short = 'checkout_account_password_too_short'|trans('shop', {'min': pwd_min, 'current': '__LEN__'}) %}
+{% set msg_empty = 'checkout_account_password_required'|trans('shop', {'min': pwd_min}) %}
+{% set pwd_vis_lbl = 'checkout_toggle_password_visibility'|trans('shop') %}
+<div id="create-account-fields" class="mt-2{{ create_acc_on ? '' : ' d-none' }}">
+    <div class="d-flex align-items-center justify-content-between mb-1">
+        <label class="form-label extra-small fw-bold shop-text-heading m-0" for="account-password-input">
+            {{ 'checkout_account_password_label'|trans('shop') }}
+            <span class="text-danger" aria-hidden="true">*</span>
+        </label>
+        <span id="account-password-counter"
+              class="checkout-password-counter extra-small tabular-nums shop-text-muted">
+            0 / {{ pwd_min }}
+        </span>
+    </div>
+    <div class="input-group">
+        <input type="password"
+               id="account-password-input"
+               name="account_password"
+               class="form-control shop-input{{ pwd_err != '' ? ' is-invalid' : '' }}"
+               minlength="{{ pwd_min }}"
+               autocomplete="new-password"
+               {% if create_acc_on %}required{% endif %}
+               {% if pwd_err != '' %}aria-invalid="true"{% endif %}
+               aria-describedby="account-password-hint account-password-feedback"
+               data-min-length="{{ pwd_min }}"
+               data-msg-short="{{ msg_short|e('html_attr') }}"
+               data-msg-empty="{{ msg_empty|e('html_attr') }}"
+               placeholder="{{ 'checkout_account_pass_hint'|trans('shop', {'min': pwd_min})
+                   |default('Create a password (min. ' ~ pwd_min ~ ' characters)')|e('html_attr') }}">
+        <button type="button"
+                class="shop-btn shop-btn--secondary shop-btn--sm"
+                id="account-password-toggle-btn"
+                aria-label="{{ pwd_vis_lbl|e('html_attr') }}"
+                title="{{ pwd_vis_lbl|e('html_attr') }}">
+            <i class="bi bi-eye" aria-hidden="true"></i>
+        </button>
+    </div>
+    <div id="account-password-hint" class="extra-small shop-text-muted mt-1">
+        <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
+        <span>{{ 'checkout_account_password_req'|trans('shop', {'min': pwd_min}) }}</span>
+    </div>
+    <div id="account-password-feedback"
+         class="checkout-field-error{{ pwd_err != '' ? '' : ' d-none' }}"
+         role="alert">
+        <i class="bi bi-exclamation-circle-fill flex-shrink-0" aria-hidden="true"></i>
+        <span id="account-password-feedback-text">{{ pwd_err|e('html') }}</span>
+    </div>
+</div>

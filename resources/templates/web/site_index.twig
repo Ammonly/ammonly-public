@@ -1,0 +1,38 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file web/site_index.twig
+  @description Home page template for Ammonly Platform.
+#}
+<!DOCTYPE html>
+<html lang="{{ current_locale|default('pl')|e('html_attr') }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
+    <meta name="description" content="Ammonly Platform Enterprise Web Platform">
+    <title>Ammonly Platform</title>
+    <link rel="stylesheet" href="/assets/vendor/tabler/tabler.min.css">
+</head>
+<body class="bg-dark text-light min-vh-100 d-flex flex-column justify-content-center align-items-center">
+    <main class="container text-center p-4">
+        <div class="card bg-dark border border-secondary text-light p-5 shadow-lg mx-auto">
+            <h1 class="display-5 fw-bold text-white mb-3">Ammonly Platform</h1>
+            <p class="lead text-secondary mb-4">
+                {{ 'Modern enterprise administration platform powered by Yii3, Twig, HTMX, and Tabler.'|trans }}
+            </p>
+            <div class="d-flex justify-content-center gap-3">
+                <a href="/panel" class="btn btn-primary px-4">
+                    Panel
+                </a>
+                <a href="/portal.html" class="btn btn-outline-light px-4">
+                    Ecosystem Gateway
+                </a>
+                <a href="{{ docs_url|default('/docs')|e('html_attr') }}"
+                   class="btn btn-outline-secondary px-4">
+                    {{ 'Documentation'|trans }}
+                </a>
+            </div>
+        </div>
+    </main>
+</body>
+</html>

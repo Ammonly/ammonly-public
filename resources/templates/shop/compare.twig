@@ -1,0 +1,240 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/compare.twig
+  @description Side-by-side Product Comparison v2 (up to 4 products) with product images,
+               sticky product header row, "Highlight differences only" toggle, ratings, and availability guards.
+#}
+{% extends "shop/layout.twig" %}
+{% import 'shop/macros/ui.twig' as ui %}
+
+{% block title %}
+    {{ 'compare_page_title'|trans('shop')|default('Product Comparison') }}
+{% endblock %}
+
+{% block content %}
+{% set shop_base = base_path|default('/shop') %}
+{% set cmp_placeholder = '/assets/images/shop/placeholder-product.webp' %}
+<div class="container-xl py-3 py-md-4">
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb mb-0">
+            <li class="breadcrumb-item">
+                <a href="{{ shop_base|e('html_attr') }}">{{ 'breadcrumb_store'|trans('shop')|default('Store') }}</a>
+            </li>
+            <li class="breadcrumb-item">
+                <a href="{{ shop_base|e('html_attr') }}/products">
+                    {{ 'breadcrumb_catalog'|trans('shop')|default('Product catalog') }}
+                </a>
+            </li>
+            <li class="breadcrumb-item active" aria-current="page">
+                {{ 'compare_page_title'|trans('shop')|default('Product Comparison') }}
+            </li>
+        </ol>
+    </nav>
+
+    <header class="shop-catalog-hero mb-4">
+        <div class="shop-catalog-hero__main">
+            <h1 class="shop-catalog-hero__title">
+                {{ 'compare_page_title'|trans('shop')|default('Product Comparison') }}
+                <span class="shop-badge shop-badge--neutral tabular-nums ms-2">
+                    {{ compare_count|default(products|length) }}/4
+                </span>
+            </h1>
+            <p class="shop-catalog-hero__desc">
+                {{ 'compare_subtitle'|trans('shop')|default(
+                    'Compare prices, availability, and technical specifications side by side.'
+                ) }}
+            </p>
+        </div>
+        {% if products is not empty %}
+            <div class="shop-catalog-hero__meta">
+                <label class="shop-compare-diff-toggle" for="compare-diff-only">
+                    <input type="checkbox" id="compare-diff-only" class="form-check-input"
+                           data-compare-diff-toggle="1">
+                    <span>{{ 'compare_diff_only'|trans('shop')|default('Highlight differences only') }}</span>
+                </label>
+                <form action="{{ shop_base|e('html_attr') }}/compare/toggle" method="post" class="m-0">
+                    {{ csrf_field() }}
+                    <input type="hidden" name="clear" value="1">
+                    {{ ui.button('compare_clear_btn'|trans('shop')|default('Clear comparison'), {
+                        'type': 'submit', 'variant': 'ghost', 'size': 'sm', 'icon': 'trash3'
+                    }) }}
+                </form>
+            </div>
+        {% endif %}
+    </header>
+
+    {% if products is not empty %}
+        <div class="shop-card shop-compare-card" data-compare-table-root="1">
+            <div class="shop-compare-scroll">
+                <table class="table align-middle mb-0 shop-compare-table">
+                    <thead>
+                        <tr>
+                            <th scope="col" class="shop-compare-table__label-col">
+                                {{ 'tab_specification'|trans('shop')|default('Specifications') }}
+                            </th>
+                            {% for p in products %}
+                                {% set p_url = shop_base ~ '/p/' ~ (p.slug|e('url')) %}
+                                {% set p_img = p.primaryImageUrl|default(cmp_placeholder) ?: cmp_placeholder %}
+                                {% set p_meta = listing_meta_map[p.id]|default({}) %}
+                                {% set p_omni = omnibus_map[p.id]|default(null) %}
+                                <th scope="col" class="shop-compare-table__prod-col">
+                                    <div class="shop-compare-prod-head">
+                                        <form action="{{ shop_base|e('html_attr') }}/compare/toggle" method="post"
+                                              class="shop-compare-prod-head__remove m-0">
+                                            {{ csrf_field() }}
+                                            <input type="hidden" name="product_id" value="{{ p.id }}">
+                                            {{ ui.icon_button('x-lg', 'remove'|trans('shop')|default('Remove'), {
+                                                'type': 'submit', 'variant': 'ghost', 'size': 'sm'
+                                            }) }}
+                                        </form>
+                                        <a href="{{ p_url|e('html_attr') }}" class="shop-compare-prod-head__media">
+                                            <img src="{{ p_img|safe_storefront_url(cmp_placeholder)|e('html_attr') }}"
+                                                 alt="{{ p.productName|e('html_attr') }}"
+                                                 width="120" height="120" loading="lazy" decoding="async"
+                                                 class="shop-compare-prod-head__img">
+                                        </a>
+                                        <a href="{{ p_url|e('html_attr') }}" class="shop-compare-prod-head__title">
+                                            {{ p.productName|e('html') }}
+                                        </a>
+                                        {{ ui.price({
+                                            'gross': p.salesPriceGross,
+                                            'regular': p_meta.regular_price_gross|default(null),
+                                            'net': p.salesPriceNet,
+                                            'currency': p.currency|default(base_currency|default('')),
+                                            'omnibus': (p_omni and p_omni.isDiscounted)
+                                                ? p_omni.lowestPrice30DaysGross : null,
+                                            'show_net': false,
+                                            'size': 'sm'
+                                        }) }}
+                                        <div class="shop-compare-prod-head__cta w-100">
+                                            {% if not p.isAvailableForSale() %}
+                                                {% set ntf_lbl = 'notify_when_available'|trans('shop')
+                                                    |default('Notify me') %}
+                                                <a href="{{ p_url }}#notify-available"
+                                                   class="shop-btn shop-btn--secondary shop-btn--sm shop-btn--block">
+                                                    <i class="bi bi-bell" aria-hidden="true"></i>
+                                                    <span>{{ ntf_lbl }}</span>
+                                                </a>
+                                            {% elseif p.hasVariants|default(false) %}
+                                                {% set var_lbl = 'select_variant_btn'|trans('shop')
+                                                    |default('Choose options') %}
+                                                <a href="{{ p_url }}"
+                                                   class="shop-btn shop-btn--primary shop-btn--sm shop-btn--block">
+                                                    <span>{{ var_lbl }}</span>
+                                                </a>
+                                            {% else %}
+                                                {% set atc_lbl = 'add_to_cart_btn'|trans('shop')
+                                                    |default('Add to cart') %}
+                                                <form action="{{ shop_base }}/cart/add" method="POST"
+                                                      hx-post="{{ shop_base }}/cart/add" hx-swap="none"
+                                                      class="m-0 w-100">
+                                                    {{ csrf_field() }}
+                                                    <input type="hidden" name="product_id" value="{{ p.id }}">
+                                                    <input type="hidden" name="quantity" value="1">
+                                                    {{ ui.button(atc_lbl, {
+                                                        'type': 'submit', 'variant': 'primary', 'size': 'sm',
+                                                        'block': true, 'icon': 'cart-plus'
+                                                    }) }}
+                                                </form>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+                                </th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody class="small">
+                        {% if ratings_map is defined and ratings_map is not empty %}
+                            <tr data-compare-row="rating">
+                                <th scope="row">{{ 'compare_rating_row'|trans('shop')|default('Customer rating') }}</th>
+                                {% for p in products %}
+                                    {% set p_rat = ratings_map[p.id]|default(null) %}
+                                    <td class="text-center" data-compare-val="{{ p_rat ? p_rat.avg : '-' }}">
+                                        {% if p_rat and p_rat.count|default(0) > 0 %}
+                                            {{ ui.stars(p_rat.avg, p_rat.count, {'show_value': true}) }}
+                                        {% else %}
+                                            <span class="shop-text-muted">&ndash;</span>
+                                        {% endif %}
+                                    </td>
+                                {% endfor %}
+                            </tr>
+                        {% endif %}
+                        <tr data-compare-row="sku">
+                            <th scope="row">{{ 'compare_sku_column'|trans('shop')|default('SKU') }}</th>
+                            {% for p in products %}
+                                <td class="text-center tabular-nums"
+                                    data-compare-val="{{ p.sku|default('-')|e('html_attr') }}">
+                                    {{- p.sku|default('-')|e('html') -}}
+                                </td>
+                            {% endfor %}
+                        </tr>
+                        <tr data-compare-row="brand">
+                            <th scope="row">{{ 'brand_label'|trans('shop')|default('Manufacturer / Brand') }}</th>
+                            {% for p in products %}
+                                {% set b_name = p.brand() ?: '-' %}
+                                <td class="text-center" data-compare-val="{{ b_name|e('html_attr') }}">
+                                    {{- b_name|e('html') -}}
+                                </td>
+                            {% endfor %}
+                        </tr>
+                        <tr data-compare-row="availability">
+                            <th scope="row">{{ 'spec_availability'|trans('shop')|default('Availability') }}</th>
+                            {% for p in products %}
+                                <td class="text-center"
+                                    data-compare-val="{{ p.isAvailableForSale() ? 'available' : 'unavailable' }}">
+                                    {% if p.isAvailableForSale() %}
+                                        {{ ui.badge('neutral', 'available_label'|trans('shop')|default('Available'), {
+                                            'icon': 'check-circle'
+                                        }) }}
+                                    {% else %}
+                                        {% set u_lbl = 'unavailable_label'|trans('shop')|default('Unavailable') %}
+                                        {{ ui.badge('low-stock', u_lbl) }}
+                                    {% endif %}
+                                </td>
+                            {% endfor %}
+                        </tr>
+                        <tr data-compare-row="unit">
+                            <th scope="row">{{ 'spec_unit'|trans('shop')|default('Unit') }}</th>
+                            {% for p in products %}
+                                <td class="text-center" data-compare-val="{{ p.unit|e('html_attr') }}">
+                                    {{- p.unit|e('html') -}}
+                                </td>
+                            {% endfor %}
+                        </tr>
+                        {% for attr in attribute_rows|default([]) %}
+                            <tr data-compare-row="attr-{{ loop.index }}">
+                                <th scope="row">{{ attr.label|e('html') }}</th>
+                                {% for p in products %}
+                                    {% set a_val = attr.values[p.id]|default('-') %}
+                                    <td class="text-center" data-compare-val="{{ a_val|e('html_attr') }}">
+                                        {{- a_val|e('html') -}}
+                                    </td>
+                                {% endfor %}
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div class="p-4 text-center small shop-text-muted d-none" data-compare-diff-empty="1">
+                {{ 'compare_diff_empty'|trans('shop')|default('All compared specifications are identical.') }}
+            </div>
+        </div>
+    {% else %}
+        <div class="shop-card">
+            {{ ui.empty_state({
+                'icon': 'arrow-left-right',
+                'title': 'compare_empty_heading'|trans('shop')|default('No products selected for comparison'),
+                'text': 'compare_empty_desc'|trans('shop')|default(
+                    'Select up to 4 products from the catalog to compare specifications side by side.'
+                ),
+                'cta_label': 'breadcrumb_catalog'|trans('shop')|default('Browse catalog'),
+                'cta_href': shop_base ~ '/products'
+            }) }}
+        </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script {{ csp_script_attr() }} src="{{ asset('/assets/js/shop-catalog-v2.js') }}" defer></script>
+{% endblock %}

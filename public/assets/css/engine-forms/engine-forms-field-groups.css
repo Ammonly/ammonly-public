@@ -1,0 +1,356 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file engine-forms-field-groups.css
+ * @description Unified form field groups, input groups, and relation dropdowns.
+ * @module EngineStyles/Forms
+ */
+
+.engine-form-field-group .form-control .btn-icon {
+    width: 24px; height: 24px; min-height: 24px; min-width: 24px;
+    padding: 0; line-height: 1; display: inline-flex;
+    align-items: center; justify-content: center; flex-shrink: 0;
+}
+
+.engine-form-field-group .form-control .btn-icon i {
+    font-size: 1rem; line-height: 1;
+}
+
+.engine-form-field-group .form-control,
+.engine-form-field-group .form-select {
+    flex: 1 1 0%; width: 1%; min-width: 0; height: 28px; min-height: 28px;
+    padding: 0.15rem 0.5rem; border-top-left-radius: 0; border-bottom-left-radius: 0;
+    border-top-right-radius: 6px; border-bottom-right-radius: 6px;
+    border-color: var(--tblr-border-color, #e2e8f0); background-color: var(--tblr-card-bg, #ffffff);
+}
+
+.engine-form-field-group .form-control:disabled,
+.engine-form-field-group .form-control[readonly],
+.engine-form-field-group .form-select:disabled,
+.engine-form-field-group .ts-wrapper.disabled .ts-control {
+    background-color: var(--tblr-card-bg, #ffffff);
+    color: #334155; -webkit-text-fill-color: #334155; opacity: 1; cursor: default;
+}
+
+/* TomSelect Integration Inside Grouped Field */
+.engine-form-field-group .ts-wrapper,
+.engine-form-field-group .ts-wrapper.form-control,
+.engine-form-field-group .ts-wrapper.form-select {
+    flex: 1 1 auto; width: auto; min-width: 140px; max-width: 100%;
+    height: 28px; min-height: 28px; max-height: 28px;
+    margin: 0; padding: 0; border: none; border-radius: 0;
+    background: transparent; box-shadow: none; box-sizing: border-box;
+}
+.engine-form-field-group .ts-wrapper.multi,
+.engine-form-field-group .ts-wrapper.multi.form-control,
+.engine-form-field-group .ts-wrapper.multi.form-select {
+    height: auto; min-height: 28px; max-height: none;
+}
+.engine-form-field-group .ts-wrapper .ts-control {
+    width: 100%; max-width: 100%; height: 28px; min-height: 28px;
+    max-height: 28px; line-height: 26px; margin: 0; padding: 0 8px;
+    padding-right: 22px; border: 1px solid var(--tblr-border-color, #e2e8f0);
+    border-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0;
+    border-top-right-radius: 6px; border-bottom-right-radius: 6px;
+    background-color: var(--tblr-card-bg, #ffffff); color: #334155;
+    box-sizing: border-box; overflow: hidden; display: flex;
+    align-items: center;
+}
+.engine-form-field-group .ts-wrapper.single .ts-control > .item {
+    line-height: 26px; margin: 0; padding: 0;
+}
+.engine-form-field-group .ts-wrapper .ts-control input,
+.engine-form-field-group .ts-wrapper .ts-control > input {
+    height: 26px; min-height: 26px; max-height: 26px;
+    line-height: 26px; margin: 0; padding: 0; border: none;
+    background: transparent; box-shadow: none; vertical-align: middle;
+    box-sizing: border-box;
+}
+.engine-form-field-group .ts-wrapper.multi .ts-control {
+    height: auto; min-height: 28px; max-height: none; overflow: visible; display: flex;
+    flex-wrap: wrap; align-items: center; gap: 4px; padding: 2px 6px;
+}
+.engine-form-field-group .ts-wrapper.multi .ts-control > .item {
+    display: inline-flex; align-items: center; gap: 4px; margin: 0;
+    padding: 1px 6px; font-size: 0.75rem; font-weight: 500; line-height: 1.35;
+    border-radius: 4px; background-color: rgba(32, 107, 196, 0.1);
+    color: var(--tblr-primary, #206bc4); border: 1px solid rgba(32, 107, 196, 0.25);
+}
+.engine-form-field-group .badge,
+.engine-form-field-group .form-control .badge {
+    display: inline-flex; align-items: center; height: 20px;
+    max-height: 20px; padding: 0 6px; font-size: 0.75rem; line-height: 1;
+}
+
+.engine-form-field-group .ts-wrapper:not(:last-child) .ts-control,
+.engine-form-field-group:has(.btn-relation-actions-dropdown) .ts-control,
+.engine-form-field-group:has(.btn-relation-actions-dropdown) .form-control {
+    border-top-right-radius: 0; border-bottom-right-radius: 0;
+    border-right: 1px solid var(--tblr-border-color, #e2e8f0);
+}
+
+[data-bs-theme="dark"] .engine-form-field-group .ts-wrapper:not(:last-child) .ts-control,
+[data-bs-theme="dark"] .engine-form-field-group:has(.btn-relation-actions-dropdown) .ts-control,
+[data-bs-theme="dark"] .engine-form-field-group:has(.btn-relation-actions-dropdown) .form-control {
+    border-right: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.engine-form-field-group .dropdown.engine-relation-actions-dropdown,
+.engine-form-field-group .dropdown:has(.btn-relation-actions-dropdown) {
+    flex: 0 0 32px; width: 32px; min-width: 32px; max-width: 32px;
+    height: 28px; min-height: 28px; max-height: 28px; display: flex;
+    align-items: stretch; position: relative; margin: 0; padding: 0;
+}
+
+.engine-form-field-group .dropdown.engine-relation-actions-dropdown .btn-relation-actions-dropdown,
+.engine-form-field-group .dropdown:has(.btn-relation-actions-dropdown) .btn-relation-actions-dropdown {
+    width: 32px; min-width: 32px; max-width: 32px; height: 28px;
+    min-height: 28px; max-height: 28px; line-height: 26px; padding: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    border-top-left-radius: 0; border-bottom-left-radius: 0;
+    border-top-right-radius: 6px; border-bottom-right-radius: 6px;
+    border: 1px solid var(--tblr-border-color, #e2e8f0); border-left: 0;
+    background-color: var(--tblr-bg-surface-secondary, #f8fafc);
+    color: var(--tblr-secondary-color, #64748b); box-sizing: border-box;
+}
+
+[data-bs-theme="dark"] .engine-form-field-group
+    .dropdown.engine-relation-actions-dropdown .btn-relation-actions-dropdown,
+[data-bs-theme="dark"] .engine-form-field-group
+    .dropdown:has(.btn-relation-actions-dropdown) .btn-relation-actions-dropdown {
+    border-color: rgba(255, 255, 255, 0.12); background-color: #1a2234;
+    color: #94a3b8;
+}
+
+/* Dark Mode Theme: Accessible Text & Contrast (WCAG 2.1 AA Compliant) */
+[data-bs-theme="dark"] .engine-field-icon-addon,
+[data-bs-theme="dark"] .engine-field-label-addon {
+    background-color: #1a2234;
+    border-color: rgba(255, 255, 255, 0.16);
+    color: #cbd5e1;
+}
+
+[data-bs-theme="dark"] .engine-form-field-group .form-control,
+[data-bs-theme="dark"] .engine-form-field-group .form-select,
+[data-bs-theme="dark"] .engine-form-field-group .engine-field-value-text,
+[data-bs-theme="dark"] .engine-form-field-group .form-check-label,
+[data-bs-theme="dark"] .engine-form-field-group .ts-wrapper .ts-control {
+    background-color: #111827;
+    border-color: rgba(255, 255, 255, 0.16);
+    color: #f8fafc;
+    -webkit-text-fill-color: #f8fafc;
+    opacity: 1;
+}
+
+[data-bs-theme="dark"] .engine-form-field-group .form-control:focus,
+[data-bs-theme="dark"] .engine-form-field-group .form-select:focus,
+[data-bs-theme="dark"] .engine-form-field-group .ts-wrapper.focus .ts-control {
+    background-color: #0b1120;
+    border-color: var(--tblr-primary);
+    box-shadow: 0 0 0 2px rgba(var(--tblr-primary-rgb), 0.35);
+    color: #ffffff;
+    -webkit-text-fill-color: #ffffff;
+}
+
+[data-bs-theme="dark"] .engine-form-field-group .form-control::placeholder,
+[data-bs-theme="dark"] .engine-form-field-group .ts-wrapper .ts-control input::placeholder {
+    color: #94a3b8;
+    -webkit-text-fill-color: #94a3b8;
+    opacity: 1;
+}
+
+[data-bs-theme="dark"] .engine-form-field-group .form-control:disabled,
+[data-bs-theme="dark"] .engine-form-field-group .form-control[readonly],
+[data-bs-theme="dark"] .engine-form-field-group .form-select:disabled,
+[data-bs-theme="dark"] .engine-form-field-group .ts-wrapper.disabled .ts-control {
+    background-color: #161f30;
+    color: #94a3b8;
+    -webkit-text-fill-color: #94a3b8;
+    opacity: 1;
+    cursor: default;
+}
+
+[data-bs-theme="dark"] .engine-form-field-group .form-check-input:disabled { opacity: 0.75; }
+[data-bs-theme="dark"] .engine-form-field-group .form-control *,
+[data-bs-theme="dark"] .engine-form-field-group .form-control span {
+    color: #f8fafc;
+    -webkit-text-fill-color: #f8fafc;
+}
+[data-bs-theme="dark"] .engine-form-field-group .form-control a.engine-relation-link {
+    color: #60a5fa;
+    -webkit-text-fill-color: #60a5fa;
+}
+
+/* ==========================================================================
+   1:M Entity & Picklist Relation Actions Dropdown (3 Vertical Dots)
+   ========================================================================== */
+
+.btn-relation-actions-dropdown {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 32px; height: 100%; min-height: 28px; padding: 0;
+    margin: 0; color: var(--tblr-secondary-color, #64748b);
+    transition: color 0.15s ease, background-color 0.15s ease;
+}
+.btn-relation-actions-dropdown::after { display: none; content: none; }
+.btn-relation-actions-dropdown:hover,
+.btn-relation-actions-dropdown:focus,
+.btn-relation-actions-dropdown[aria-expanded="true"] {
+    color: var(--tblr-primary, #206bc4); background-color: rgba(32, 107, 196, 0.08);
+}
+[data-bs-theme="dark"] .btn-relation-actions-dropdown { color: #94a3b8; }
+[data-bs-theme="dark"] .btn-relation-actions-dropdown:hover,
+[data-bs-theme="dark"] .btn-relation-actions-dropdown:focus,
+[data-bs-theme="dark"] .btn-relation-actions-dropdown[aria-expanded="true"] {
+    color: #ffffff; background-color: #1e3a8a;
+}
+
+.relation-actions-dropdown-menu {
+    min-width: 175px; font-size: 0.8125rem; padding: 0.25rem; border-radius: 6px;
+    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1); z-index: 1065;
+}
+.relation-actions-dropdown-menu .dropdown-item { border-radius: 4px; padding: 0.35rem 0.6rem; font-weight: 500; }
+
+/* Engine Descriptive Field Cards (Header on Top + Full-Width Textarea Below) */
+.engine-descriptive-field-card {
+    width: 100%; display: flex; flex-direction: column;
+    border: 1px solid var(--tblr-border-color, #e2e8f0); border-radius: 6px;
+    overflow: hidden; transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    background-color: var(--tblr-card-bg, #ffffff);
+}
+.engine-descriptive-field-card:focus-within {
+    border-color: var(--tblr-primary); box-shadow: 0 0 0 3px rgba(var(--tblr-primary-rgb), 0.15);
+}
+.engine-descriptive-field-header {
+    display: flex; align-items: center; gap: 0.35rem; padding: 0.25rem 0.5rem;
+    background-color: var(--tblr-bg-surface-secondary, #f8fafc);
+    border-bottom: 1px solid var(--tblr-border-color, #e2e8f0);
+    color: var(--tblr-secondary-color, #64748b); font-size: 0.78125rem; font-weight: 500; user-select: none;
+}
+.engine-descriptive-field-header i {
+    background: transparent; border: none; box-shadow: none; font-size: 0.875rem;
+    line-height: 1; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.engine-descriptive-field-body { width: 100%; }
+
+.engine-descriptive-field-body textarea.form-control {
+    width: 100%;
+    border: none;
+    border-radius: 0;
+    padding: 0.35rem 0.5rem;
+    min-height: 58px;
+    resize: vertical;
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    color: #334155;
+    background-color: transparent;
+    box-shadow: none;
+}
+
+.engine-descriptive-field-body textarea.form-control:disabled,
+.engine-descriptive-field-body textarea.form-control[readonly] {
+    background-color: var(--tblr-card-bg, #ffffff);
+    color: #334155;
+    -webkit-text-fill-color: #334155;
+    opacity: 1;
+    cursor: default;
+}
+
+/* Dark Mode Theme Support for Descriptive Field Cards */
+[data-bs-theme="dark"] .engine-descriptive-field-card {
+    background-color: #111827;
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+[data-bs-theme="dark"] .engine-descriptive-field-header {
+    background-color: #1a2234;
+    border-bottom-color: rgba(255, 255, 255, 0.12);
+    color: #94a3b8;
+}
+
+[data-bs-theme="dark"] .engine-descriptive-field-body textarea.form-control {
+    color: #f8fafc;
+    -webkit-text-fill-color: #f8fafc;
+}
+
+/* Seamless end-of-field icon wrapper (removes outer button borders and paddings) */
+.engine-form-field-group .engine-field-input-wrapper {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    position: relative;
+    min-width: 140px;
+    height: 28px;
+    margin: 0;
+    padding: 0;
+}
+
+.engine-form-field-group .engine-field-input-wrapper .form-control {
+    width: 100%;
+    height: 28px;
+    min-height: 28px;
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+    border-top-right-radius: 6px;
+    border-bottom-right-radius: 6px;
+}
+
+.engine-form-field-group .engine-field-input-wrapper .btn-icon {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 4;
+    width: 20px;
+    height: 20px;
+    min-height: 20px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* Virtual Composite Field Segmented Controls (2-Row Layout) */
+.engine-composite-segmented-container {
+    display: flex; flex-direction: column; gap: 4px;
+    flex: 1 1 auto; width: auto; min-width: 140px; min-height: 28px; height: auto;
+    padding: 4px 6px; border: 1px solid var(--tblr-border-color, #e2e8f0); border-left: 0;
+    border-top-right-radius: 6px; border-bottom-right-radius: 6px;
+    background-color: var(--tblr-card-bg, #ffffff);
+}
+[data-bs-theme="dark"] .engine-composite-segmented-container {
+    background-color: #111827; border-color: rgba(255, 255, 255, 0.16);
+}
+.engine-composite-row { display: flex; align-items: center; gap: 4px; width: 100%; }
+.engine-composite-sep {
+    color: var(--tblr-secondary-color, #64748b); font-size: 0.78125rem;
+    font-weight: 600; user-select: none; padding: 0 1px; flex-shrink: 0;
+}
+.engine-composite-segment-item { display: flex; align-items: center; }
+.engine-form-field-group .engine-composite-segmented-container .form-control,
+.engine-form-field-group.engine-detail-editable .engine-composite-segmented-container .form-control {
+    border-radius: var(--tblr-border-radius-sm, 4px);
+    min-width: 0; width: 100%;
+    height: 24px; min-height: 24px;
+    padding: 0.1rem 0.35rem; font-size: 0.78125rem;
+}
+.engine-composite-segment-item--street { flex: 2 1 120px; min-width: 90px; }
+.engine-composite-segment-item--number { flex: 0 0 60px; min-width: 45px; }
+.engine-composite-segment-item--postal { flex: 0 0 75px; min-width: 60px; }
+.engine-composite-segment-item--city { flex: 1.5 1 100px; min-width: 80px; }
+.engine-composite-segment-item--country { flex: 1 1 95px; min-width: 75px; }
+.engine-composite-segment-item--default { flex: 1 1 80px; min-width: 60px; }
+
+.engine-logo-thumbnail, .engine-field-logo-thumbnail {
+    max-height: 20px; max-width: 140px; width: auto;
+    object-fit: contain; display: inline-block; vertical-align: middle;
+}
+.engine-logo-thumbnail--preview { max-width: 48px; }
+.engine-logo-preview-addon {
+    display: inline-flex; align-items: center; justify-content: center;
+    height: 28px; min-height: 28px; max-height: 28px;
+    padding: 2px 6px; background-color: var(--tblr-bg-surface-secondary, #f8fafc);
+}
+.engine-field-logo-control { height: 28px; min-height: 28px; max-height: 28px; line-height: 1; }

@@ -1,0 +1,25 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/_order_status_badge.twig
+  @description Localized storefront fulfillment status badge synchronized with CRM order lifecycle.
+  @var string status
+#}
+{% set rawStatus = status|default('new')|lower|trim %}
+{% set statusVariant = {
+    'new': 'new',
+    'pending': 'new',
+    'placed': 'new',
+    'confirmed': 'confirmed',
+    'paid': 'paid',
+    'processing': 'processing',
+    'shipped': 'shipped',
+    'delivered': 'delivered',
+    'completed': 'delivered',
+    'cancelled': 'cancelled',
+    'refunded': 'cancelled'
+}[rawStatus]|default('new') %}
+{% set statusKey = 'order_status_' ~ rawStatus %}
+{% set translatedStatus = statusKey|trans('shop') %}
+<span class="shop-status-pill shop-status-pill--{{ statusVariant }}">
+    {{- (translatedStatus != statusKey ? translatedStatus : rawStatus|upper)|e('html') -}}
+</span>

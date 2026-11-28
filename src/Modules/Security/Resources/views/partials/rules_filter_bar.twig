@@ -1,0 +1,72 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file access/partials/rules_filter_bar.twig
+  @description Rules search, type filter, subject filter, and pagination size bar.
+#}
+<!-- Rules Search, Filters & Controls Bar -->
+<div class="p-3 border-bottom border-secondary-subtle bg-body">
+    <div class="row g-2 align-items-center">
+        <!-- Live Search -->
+        <div class="col-12 col-md-5">
+            <div class="input-icon">
+                <span class="input-icon-addon">
+                    <i class="bi bi-search text-secondary"></i>
+                </span>
+                <input type="search" id="ruleSearchInput" class="form-control form-control-sm"
+                       placeholder="{{ 'search_rules_placeholder'|trans('access')
+                           |default('Search rules (user, unit, description)...') }}"
+                       aria-label="{{ 'search_rules_placeholder'|trans('access')
+                           |default('Search rules (user, unit, description)...') }}"
+                       autocomplete="off">
+            </div>
+        </div>
+
+        <!-- Filter: Type (All / Grant / Deny) -->
+        <div class="col-6 col-md-3">
+            <select id="ruleTypeFilter" class="form-select form-select-sm"
+                    aria-label="{{ 'rule_type'|trans('access')|default('Rule type:') }}">
+                <option value="all">
+                    {{ 'all_rule_types'|trans('access')|default('All rule types') }}
+                </option>
+                <option value="0">
+                    {{ 'only_grant'|trans('access')|default('Only Allow (GRANT)') }}
+                </option>
+                <option value="1">
+                    {{ 'only_deny'|trans('access')|default('Only Deny (DENY)') }}
+                </option>
+            </select>
+        </div>
+
+        <!-- Filter: Subject (All / User / Structure) -->
+        <div class="col-6 col-md-2">
+            <select id="ruleSubjectFilter" class="form-select form-select-sm"
+                    aria-label="{{ 'subject_who'|trans('access')|default('Subject (Who):') }}">
+                <option value="all">
+                    {{ 'any_subject'|trans('access')|default('Any subject') }}
+                </option>
+                <option value="user">
+                    {{ 'users'|trans('access')|default('Users') }}
+                </option>
+                <option value="structure">
+                    {{ 'structure_units'|trans('access')|default('Structure units') }}
+                </option>
+            </select>
+        </div>
+
+        <!-- Page Size -->
+        <div class="col-12 col-md-2">
+            <div class="d-flex align-items-center justify-content-end gap-1">
+                <label for="rulePerPageSelect" class="small text-secondary mb-0">
+                    {{ 'per_page'|trans('access')|default('Per page:') }}
+                </label>
+                <select id="rulePerPageSelect" class="form-select form-select-sm w-auto">
+                    <option value="10" selected>10</option>
+                    <option value="25">25</option>
+                    <option value="50">50</option>
+                    <option value="100">100</option>
+                </select>
+            </div>
+        </div>
+    </div>
+</div>

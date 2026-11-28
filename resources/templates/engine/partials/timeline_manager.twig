@@ -1,0 +1,132 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/timeline_manager.twig
+  @description Audit Timeline component for the 8/12 extension panel across all modules.
+                Displays chronological stream of create, update, and delete audit log events.
+  @var string module_name Current module machine name.
+  @var int    record_id   Current record primary key.
+  @var int    tab_limit   Limit of events to fetch per page.
+#}
+{% import 'shared/macros/ui.twig' as ui %}
+{% set field_labels_map = ((fields|default([]))|index_by('fieldKey'))|map(f =>
+    (f.fieldKey|trans('field') is not empty and f.fieldKey|trans('field') != f.fieldKey)
+        ? (f.fieldKey|trans('field'))
+        : ((f.label|trans('field') is not empty and f.label|trans('field') != f.label)
+            ? (f.label|trans('field'))
+            : f.label)
+) %}
+<section class="d-flex flex-column h-100 border-0 shadow-none bg-transparent rounded-0"
+         id="timeline-manager-card"
+         data-module-name="{{ module_name|default('')|e('html_attr') }}"
+         data-record-id="{{ record_id|default('0')|e('html_attr') }}"
+         data-limit="{{ tab_limit|default(20)|e('html_attr') }}"
+         data-field-labels="{{ field_labels_map|json_encode(15)|e('html_attr') }}"
+         aria-label="{{ 'timeline'|trans('app')|default('Timeline') }}">
+
+    {# Single Unified Header Row #}
+    <div class="record-subtoolbar extension-card-header px-3 border-bottom d-flex align-items-center
+                justify-content-between gap-2">
+        <div class="hstack gap-2">
+            <i class="bi bi-clock-history text-primary fs-4" aria-hidden="true"></i>
+            <h3 class="card-title m-0 fs-5 fw-semibold text-body">
+                {{ 'audit_timeline'|trans('app')|default('Audit Timeline') }}
+            </h3>
+            <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle
+                         fw-medium rounded-pill px-2"
+                  id="timeline-counter-badge">
+                0
+            </span>
+        </div>
+
+        {# Inline Stepper Controller (Single Row, Unified Color Palette) #}
+        <div class="timeline-stepper d-none d-flex align-items-center gap-1" id="timeline-stepper-bar">
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary"
+                    id="btn-timeline-older"
+                    title="{{ 'older_revision'|trans('action')|default('Older version') }}"
+                    aria-label="{{ 'older_revision'|trans('action')|default('Older version') }}">
+                <i class="bi bi-chevron-left fs-5" aria-hidden="true"></i>
+            </button>
+
+            <div class="d-flex align-items-center gap-1.5 px-1">
+                <span class="badge bg-secondary-subtle text-body fw-medium" id="timeline-stepper-counter">
+                    {{ 'Version'|trans('app')|default('Version') }} 1 {{ 'of'|trans('app')|default('of') }} 1
+                </span>
+                <span class="text-secondary small d-none d-xl-inline text-truncate engine-max-w-150"
+                      id="timeline-stepper-desc">
+                    {{ 'Record creation'|trans('app')|default('Record creation') }}
+                </span>
+            </div>
+
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary"
+                    id="btn-timeline-newer"
+                    title="{{ 'newer_revision'|trans('action')|default('Newer version') }}"
+                    aria-label="{{ 'newer_revision'|trans('action')|default('Newer version') }}">
+                <i class="bi bi-chevron-right fs-5" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary"
+                    id="btn-timeline-refresh"
+                    title="{{ 'refresh'|trans('action')|default('Refresh') }}"
+                    aria-label="{{ 'refresh_timeline'|trans('action')|default('Refresh timeline') }}">
+                <i class="bi bi-arrow-clockwise fs-5" aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+
+    {# Card Body: Timeline Stream Container #}
+    <div class="card-body p-3 flex-grow-1 overflow-auto bg-body-tertiary" id="timeline-scroll-container">
+        {# 1. Loading Skeleton #}
+        <div class="py-2" id="timeline-loading-state">
+            {{ ui.skeleton_rows(
+                4,
+                3,
+                'loading_audit_trail'|trans('app')|default('Loading change history from audit log...')
+            ) }}
+        </div>
+
+        {# 2. Empty State #}
+        <div class="d-none text-center py-5" id="timeline-empty-state">
+            <i class="bi bi-clock-history fs-1 text-secondary opacity-50 mb-2 d-block" aria-hidden="true"></i>
+            <div class="fw-medium text-body mb-1">
+                {{ 'no_audit_events'|trans('app')|default('No audit events found') }}
+            </div>
+            <div class="small text-secondary">
+                {{ 'no_audit_events_desc'|trans('app')
+                    |default('This record has no recorded changes yet.') }}
+            </div>
+        </div>
+
+        {# 3. Error State #}
+        <div class="d-none alert alert-danger alert-dismissible m-3" id="timeline-error-state" role="alert">
+            <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-exclamation-octagon fs-4" aria-hidden="true"></i>
+                <div id="timeline-error-message">
+                    {{ 'audit_load_error'|trans('app')|default('An error occurred while loading timeline.') }}
+                </div>
+            </div>
+        </div>
+
+        {# 4. Interactive Timeline Stream #}
+        <div class="timeline-container d-none" id="timeline-stream"></div>
+
+        {# 5. Load More Button Container #}
+        <div class="text-center pt-2 pb-3 d-none" id="timeline-load-more-container">
+            <button type="button"
+                    class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1.5 px-3 py-1.5"
+                    id="btn-timeline-load-more">
+                <i class="bi bi-arrow-down-circle fs-5" id="timeline-load-more-icon" aria-hidden="true"></i>
+                <output class="spinner-border spinner-border-sm d-none"
+                        id="timeline-load-more-spinner"></output>
+                <span id="timeline-load-more-text">
+                    {{ 'load_more_changes'|trans('app')|default('Load more changes') }}
+                </span>
+            </button>
+        </div>
+    </div>
+</section>

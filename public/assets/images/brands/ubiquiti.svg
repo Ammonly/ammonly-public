@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 60" fill="none">
+  <rect width="200" height="60" rx="8" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.12)" stroke-width="1.5"/>
+  <circle cx="36" cy="30" r="14" fill="#005B94"/>
+  <text x="36" y="37" font-family="'Plus Jakarta Sans', Inter, sans-serif" font-size="20" font-weight="900" fill="#FFFFFF" text-anchor="middle">U</text>
+  <text x="118" y="38" font-family="'Plus Jakarta Sans', Inter, sans-serif" font-size="22" font-weight="700" fill="#FFFFFF" text-anchor="middle" letter-spacing="1">UBIQUITI</text>
+</svg>

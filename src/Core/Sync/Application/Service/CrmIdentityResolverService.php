@@ -1,0 +1,204 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\Sync\Application\Service;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Sync\Domain\DTO\SyncIdentityMapPayloadDto;
+use App\Core\Sync\Domain\Repository\SyncIdentityMapRepositoryInterface;
+use App\Core\Sync\Infrastructure\Client\CrmIdentityRemoteClient;
+use App\Core\Sync\Infrastructure\Client\TierRestApiClientInterface;
+use App\Core\Sync\Infrastructure\Repository\CrmIdentityPdoStore;
+use PDO;
+
+/**
+ * Canonical CRM Contact & Company Identity Resolver for Shop <-> CRM Synchronization.
+ *
+ * Coordinates normalized exact matching, SQLSTATE 23000 race recovery, configurable default
+ * CRM owner resolution (`sync.default_crm_owner_id`), sensitive token stripping (`session_token`),
+ * and persistent `p_core_sync_identity_map` linkage (`shop_contacts <-> contacts`, `shop_companies <-> companies`).
+ *
+ * @package App\Core\Sync\Application\Service
+ */
+final readonly class CrmIdentityResolverService
+{
+    private const array SENSITIVE_KEYS = [
+        'session_token',
+        'recovery_token',
+        'password_hash',
+        'activation_token',
+        'reset_token',
+    ];
+
+    private ?CrmIdentityPdoStore $pdoStore;
+    private ?CrmIdentityRemoteClient $remoteClient;
+
+    public function __construct(
+        ?PDO $pdo = null,
+        ?TierRestApiClientInterface $crmClient = null,
+        private ?SyncIdentityMapRepositoryInterface $identityMap = null,
+        private int $fallbackOwnerId = 1,
+        private int $defaultProfileId = 2,
+    ) {
+        $this->pdoStore = $pdo !== null ? new CrmIdentityPdoStore($pdo, $fallbackOwnerId) : null;
+        $this->remoteClient = $crmClient !== null ? new CrmIdentityRemoteClient($crmClient) : null;
+    }
+
+    public static function normalizeEmail(string $email): string
+    {
+        return mb_strtolower(trim($email));
+    }
+
+    public static function normalizeVat(string $vat): string
+    {
+        return strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', trim($vat)));
+    }
+
+    public static function normalizeCompanyName(string $name): string
+    {
+        return mb_strtolower(trim((string) preg_replace('/\s+/', ' ', $name)));
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     * @return array<string, mixed>
+     */
+    public static function stripSensitiveKeys(array $payload): array
+    {
+        foreach (self::SENSITIVE_KEYS as $key) {
+            unset($payload[$key]);
+        }
+
+        return $payload;
+    }
+
+    public function resolveDefaultOwnerId(): int
+    {
+        return $this->pdoStore !== null
+            ? $this->pdoStore->resolveDefaultOwnerId()
+            : max(1, $this->fallbackOwnerId);
+    }
+
+    /** @param array<string, mixed> $cleanData */
+    public function resolveOrCreateCompany(
+        string $name,
+        string $vatId,
+        array $cleanData = [],
+        ?int $shopCompanyId = null
+    ): ?int {
+        $mapped = $this->resolveMappedCrmId('shop_companies', $shopCompanyId, 'c_mod_companies_records', 'companies');
+        if ($mapped !== null) {
+            return $mapped;
+        }
+
+        $cleanName = trim($name);
+        $normVat = self::normalizeVat($vatId);
+        if ($cleanName === '' && $normVat === '') {
+            return null;
+        }
+
+        $sanitized = self::stripSensitiveKeys($cleanData);
+        $crmId = $this->pdoStore !== null && $this->pdoStore->canResolveCompanies()
+            ? $this->pdoStore->resolveOrCreateCompany($cleanName, $vatId, $normVat, $sanitized)
+            : $this->remoteClient?->resolveOrCreateCompany(
+                $cleanName,
+                $vatId,
+                $normVat,
+                $this->resolveDefaultOwnerId(),
+                $sanitized
+            );
+
+        if ($crmId !== null && $shopCompanyId !== null && $shopCompanyId > 0) {
+            $this->persistMapping('shop_companies', $shopCompanyId, 'companies', $crmId);
+        }
+
+        return $crmId;
+    }
+
+    /** @param array<string, mixed> $cleanData */
+    public function resolveOrCreateContact(
+        string $firstName,
+        string $lastName,
+        string $email,
+        ?string $phone = null,
+        ?int $crmCompanyId = null,
+        array $cleanData = [],
+        ?int $shopContactId = null
+    ): ?int {
+        $mapped = $this->resolveMappedCrmId('shop_contacts', $shopContactId, 'c_mod_contacts_records', 'contacts');
+        if ($mapped !== null) {
+            $this->pdoStore?->linkCompanyAndContact($crmCompanyId, $mapped);
+            return $mapped;
+        }
+
+        $normEmail = self::normalizeEmail($email);
+        if ($normEmail === '') {
+            return null;
+        }
+
+        $sanitized = self::stripSensitiveKeys($cleanData);
+        $crmId = $this->pdoStore !== null && $this->pdoStore->canResolveContacts()
+            ? $this->pdoStore->resolveOrCreateContact(
+                $firstName,
+                $lastName,
+                $normEmail,
+                $phone,
+                $crmCompanyId,
+                $sanitized
+            )
+            : $this->remoteClient?->resolveOrCreateContact(
+                $firstName,
+                $lastName,
+                $normEmail,
+                $phone,
+                $crmCompanyId,
+                $this->resolveDefaultOwnerId(),
+                $sanitized
+            );
+
+        if ($crmId !== null) {
+            $this->pdoStore?->linkCompanyAndContact($crmCompanyId, $crmId);
+            if ($shopContactId !== null && $shopContactId > 0) {
+                $this->persistMapping('shop_contacts', $shopContactId, 'contacts', $crmId);
+            }
+        }
+
+        return $crmId;
+    }
+
+    private function resolveMappedCrmId(
+        string $shopModule,
+        ?int $shopRecordId,
+        string $crmTable,
+        string $crmModule
+    ): ?int {
+        if ($shopRecordId === null || $shopRecordId <= 0 || $this->identityMap === null) {
+            return null;
+        }
+        $mapped = $this->identityMap->resolveTargetId('shop', $shopModule, $shopRecordId, 'crm', $crmModule);
+        $valid = $mapped !== null && $mapped > 0
+            && ($this->pdoStore === null || $this->pdoStore->recordExists($crmTable, $mapped));
+
+        return $valid ? $mapped : null;
+    }
+
+    private function persistMapping(string $shopModule, int $shopId, string $crmModule, int $crmId): void
+    {
+        if ($this->identityMap === null || $shopId <= 0 || $crmId <= 0) {
+            return;
+        }
+        $this->identityMap->recordMapping(new SyncIdentityMapPayloadDto(
+            profileId: $this->defaultProfileId,
+            sourceTier: 'shop',
+            sourceModule: $shopModule,
+            sourceRecordId: $shopId,
+            targetTier: 'crm',
+            targetModule: $crmModule,
+            targetRecordId: $crmId,
+        ));
+    }
+}

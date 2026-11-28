@@ -1,0 +1,52 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/picklist_values_manager.twig
+  @description Picklist Values Manager component for initial picklist setup (`create` view).
+  @var int     picklist_id Current picklist record primary key.
+  @var boolean is_system   Whether picklist is a protected system dictionary.
+  @var boolean readonly    Whether values are in readonly mode.
+#}
+<section class="card shadow-sm h-100 border-secondary-subtle border-top-0 rounded-top-0 d-flex flex-column"
+         id="picklist-values-card"
+         data-picklist-id="{{ picklist_id|default(0) }}"
+         data-is-system="{{ is_system ? '1' : '0' }}"
+         aria-label="{{ 'Picklist Values'|trans }}">
+
+    <div class="card-body p-0 flex-grow-1 overflow-auto">
+        <div class="table-responsive">
+            <table class="table table-vcenter table-hover table-nowrap card-table mb-0"
+                   id="picklist-values-table">
+                <thead>
+                    <tr class="text-secondary small text-uppercase border-bottom">
+                        <th scope="col" class="text-center py-2 engine-col-w-40" aria-label="{{ 'Sorting'|trans }}">
+                            <i class="bi bi-grip-vertical opacity-50" aria-hidden="true"></i>
+                        </th>
+                        <th scope="col" class="py-2">{{ 'label'|trans('field')|default('Label & Code') }}</th>
+                        <th scope="col" class="py-2">{{ 'color'|trans('field')|default('Color') }}</th>
+                        <th scope="col" class="py-2">{{ 'icon'|trans('field')|default('Icon') }}</th>
+                        <th scope="col" class="text-center py-2">{{ 'default'|trans('field')|default('Default') }}</th>
+                        <th scope="col" class="text-center py-2">{{ 'status'|trans('field')|default('Status') }}</th>
+                        <th scope="col" class="text-end py-2 px-3 engine-col-w-100">
+                            {{ 'actions'|trans('field')|default('Actions') }}
+                        </th>
+                    </tr>
+                </thead>
+                <tbody id="picklist-values-tbody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <footer class="card-footer bg-body-tertiary py-2 px-3 border-top text-secondary small
+                   d-flex align-items-center justify-content-between">
+        <div id="picklist-val-count-info" class="fw-medium">
+            <span id="picklist-val-count-text">0 {{ 'positions'|trans }}</span>
+        </div>
+        <div class="d-flex align-items-center gap-1 opacity-75">
+            <i class="bi bi-grip-vertical" aria-hidden="true"></i>
+            <span>{{ 'Drag rows to reorder'|trans }}</span>
+        </div>
+    </footer>
+</section>
+
+{% include 'engine/partials/picklist_values_modals.twig' %}

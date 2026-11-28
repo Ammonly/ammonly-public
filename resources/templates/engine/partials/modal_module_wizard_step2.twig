@@ -1,0 +1,58 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/modal_module_wizard_step2.twig
+  @description Step 2 of the Module Builder Wizard: Quick Start Templates & Clone Existing Module Structure.
+#}
+<div class="builder-step" id="mw-step-2" data-mw-step-pane="2">
+    {# Quick Start Templates Card #}
+    <div class="card border-secondary-subtle shadow-sm mb-3" id="mw-presets-card">
+        <div class="card-header bg-body-tertiary py-2.5 px-3 fw-semibold small
+                    d-flex align-items-center justify-content-between flex-wrap gap-2">
+            <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-lightning-charge-fill text-warning fs-5" aria-hidden="true"></i>
+                <span>{{ 'Quick Start Industry Templates'|trans('module')
+                    |default('Quick Start Industry Templates') }}</span>
+            </div>
+            <span class="text-secondary fs-7">
+                {{ 'Click a template to pre-fill name, icon, sections, and starter fields'|trans('module')
+                    |default('Click a template to pre-fill name, icon, sections, and starter fields') }}
+            </span>
+        </div>
+        <div class="card-body p-3">
+            <div class="row g-2.5" id="mw-presets-grid">
+                {# Populated by module-wizard-structure.js #}
+            </div>
+        </div>
+    </div>
+
+    {# Clone Existing Module Structure Card #}
+    <div class="card border-secondary-subtle shadow-sm">
+        <div class="card-header bg-body-tertiary py-2 px-3 fw-semibold small d-flex align-items-center gap-2">
+            <i class="bi bi-copy text-primary" aria-hidden="true"></i>
+            <span>{{ 'Or Copy Structure from an Existing Module'|trans('module')
+                |default('Or Copy Structure from an Existing Module') }}</span>
+        </div>
+        <div class="card-body p-3">
+            <label for="mw-clone-module-id" class="form-label small text-secondary mb-1.5">
+                {{ 'Copies all form sections and field definitions from the selected module into Step 4:'
+                    |trans('module')
+                    |default('Copies all form sections and field definitions from the selected module into Step 4:') }}
+            </label>
+            <div class="input-group">
+                <select class="form-select" id="mw-clone-module-id">
+                    <option value="">
+                        {{ 'Choose source module to copy structure from...'|trans('module')
+                            |default('Choose source module to copy structure from...') }}
+                    </option>
+                </select>
+                <button type="button"
+                        class="btn btn-outline-primary d-inline-flex align-items-center gap-1.5 px-3"
+                        id="btn-mw-apply-clone">
+                    <i class="bi bi-clipboard-check" aria-hidden="true"></i>
+                    <span>{{ 'Copy structure'|trans('module')|default('Copy structure') }}</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

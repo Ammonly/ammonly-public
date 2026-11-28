@@ -1,0 +1,70 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/engine/partials/cms_menu_plugins_tab.twig
+  @description Joomla 6-grade 8/12 "Assigned Plugins" tab on Menu Items (`system_menu`),
+               mirroring Joomla 6 `com_menus` Module Assignment view with "Hide unassigned"
+               toggle, position filter, and 1-click Show/Hide per plugin.
+#}
+{% set tier_map = {'1': 'panel', '2': 'helpdesk', '3': 'crm', '4': 'shop'} %}
+{% set tier_labels = {'1': 'Panel', '2': 'Helpdesk', '3': 'CRM', '4': 'Shop'} %}
+{% set tier_key = (record.target_tier_id|default('1')) ~ '' %}
+{% set target_tier_slug = tier_map[tier_key]|default('panel') %}
+{% set target_tier_label = tier_labels[tier_key]|default('Panel') %}
+{% set can_edit_plugins = can_action('edit', 'layout_widgets') %}
+
+<section class="p-3 overflow-auto h-100 d-flex flex-column gap-3 js-cms-menu-plugins-panel"
+         data-menu-id="{{ record_id|default(0)|e('html_attr') }}"
+         data-target-tier="{{ target_tier_slug|e('html_attr') }}"
+         data-base-path="{{ base_path|default('')|e('html_attr') }}"
+         data-can-edit="{{ can_edit_plugins ? '1' : '0' }}"
+         aria-label="{{ 'Assigned Plugins'|trans('app')|default('Assigned Plugins') }}">
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div class="min-w-0">
+            <h3 class="h5 mb-0 fw-semibold d-flex align-items-center gap-2">
+                <i class="bi bi-plug text-primary" aria-hidden="true"></i>
+                <span>{{ 'Assigned Plugins'|trans('app')|default('Assigned Plugins') }}</span>
+                <span class="badge bg-info-lt text-info">{{ target_tier_label }}</span>
+                <span class="badge bg-secondary-lt text-secondary tabular-nums js-mp-summary">0</span>
+            </h3>
+            <div class="extra-small text-secondary mt-1">
+                {{ 'Control which plugins render when this menu item is active.'|trans('app')
+                    |default('Control which plugins render when this menu item is active.') }}
+            </div>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-secondary js-mp-refresh">
+            <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>
+            <span>{{ 'Refresh'|trans('action')|default('Refresh') }}</span>
+        </button>
+    </div>
+
+    <div class="card flex-grow-1 d-flex flex-column min-h-0">
+        <div class="card-header py-2 px-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+            <div class="d-flex align-items-center flex-wrap gap-2 flex-grow-1">
+                <div class="input-icon cms-ma-search-box flex-grow-1">
+                    <span class="input-icon-addon"><i class="bi bi-search" aria-hidden="true"></i></span>
+                    <input type="search" class="form-control form-control-sm js-mp-search"
+                           placeholder="{{ 'Filter plugins by title or position...'|trans('app')
+                               |default('Filter plugins by title or position...') }}"
+                           aria-label="{{ 'Filter plugins'|trans('app')|default('Filter plugins') }}">
+                </div>
+                <select class="form-select form-select-sm w-auto js-mp-position"
+                        aria-label="{{ 'Filter by position'|trans('app')|default('Filter by position') }}">
+                    <option value="">{{ 'All positions'|trans('app')|default('All positions') }}</option>
+                </select>
+            </div>
+            <label class="form-check form-switch mb-0 d-flex align-items-center gap-2 small">
+                <input type="checkbox" class="form-check-input m-0 js-mp-hide-unassigned">
+                <span>{{ 'Hide unassigned'|trans('app')|default('Hide unassigned') }}</span>
+            </label>
+        </div>
+
+        <div class="card-body p-0 overflow-auto js-mp-list">
+            <div class="text-center text-secondary py-4 small">
+                <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                <span>{{ 'Loading plugins...'|trans('app')|default('Loading plugins...') }}</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="extra-small text-secondary js-mp-status" role="status" aria-live="polite"></div>
+</section>

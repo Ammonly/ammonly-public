@@ -1,0 +1,93 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+return [
+    'sf_studio_primary_dark_label'      => 'Kolor główny w trybie ciemnym',
+    'sf_studio_primary_dark_hint'       => 'Opcjonalne nadpisanie koloru marki dla trybu ciemnego '
+        . '(puste = automatyczny dobór).',
+    'sf_studio_canvas_label'            => 'Kolor tła strony (Canvas)',
+    'sf_studio_canvas_hint'             => 'Tło pod sekcjami sklepu (opcjonalne nadpisanie).',
+    'sf_studio_surface_label'           => 'Kolor powierzchni i kart (Surface)',
+    'sf_studio_surface_hint'            => 'Tło kart, paneli i nagłówka (opcjonalne nadpisanie).',
+    'sf_studio_reset_default'           => 'Przywróć domyślny',
+    'sf_studio_mode_auto'               => 'Auto (preferencja systemu)',
+    'sf_studio_font_heading_label'      => 'Font nagłówków (lokalny)',
+    'sf_studio_font_body_label'         => 'Font treści (lokalny)',
+    'sf_studio_font_sans'               => 'Roboto (lokalny bezszeryfowy)',
+    'sf_studio_font_display'            => 'Plus Jakarta Sans (lokalny Display)',
+    'sf_studio_font_serif'              => 'Cormorant Garamond (lokalny szeryfowy)',
+    'sf_studio_font_system'             => 'System UI (natywny)',
+    'sf_studio_font_mono'               => 'Monospace (techniczny)',
+    'sf_studio_radius_label'            => 'Zaokrąglenie narożników',
+    'sf_studio_radius_sharp'            => 'Ostre (2–4 px)',
+    'sf_studio_radius_soft'             => 'Delikatne (6–12 px)',
+    'sf_studio_radius_rounded'          => 'Zaokrąglone (8–22 px)',
+    'sf_studio_radius_pill'             => 'Pigułka (12–28 px / pełne CTA)',
+    'sf_studio_density_label'           => 'Gęstość układu',
+    'sf_studio_density_compact'         => 'Kompaktowa (B2B / duża gęstość)',
+    'sf_studio_density_comfortable'     => 'Komfortowa (zbalansowana)',
+    'sf_studio_density_spacious'        => 'Przestronna (edytorska)',
+    'sf_studio_btn_style_label'         => 'Styl przycisków',
+    'sf_studio_btn_solid'               => 'Wypełniony (Solid)',
+    'sf_studio_btn_outline'             => 'Obrysowany (Outline)',
+    'sf_studio_btn_pill'                => 'Pigułka (Pill)',
+    'sf_studio_container_label'         => 'Szerokość kontenera',
+    'sf_studio_container_hint'          => 'Maksymalna szerokość treści stosowana globalnie przez '
+        . '--shop-container-max.',
+    'sf_studio_container_standard'      => 'Standardowy (1200 px)',
+    'sf_studio_container_wide'          => 'Szeroki (1360 px)',
+    'sf_studio_container_full'          => 'Pełna szerokość (1520 px)',
+    'sf_studio_header_sticky'           => 'Przyklejony czysty pasek',
+    'sf_studio_header_editorial'        => 'Edytorski dzielony',
+    'sf_studio_header_floating'         => 'Pływająca pigułka',
+    'sf_studio_header_standard'         => 'Standardowy pasek',
+    'sf_studio_hero_clean'              => 'Clean Commerce',
+    'sf_studio_hero_editorial'          => 'Edytorski Lookbook 50/50',
+    'sf_studio_hero_bento'              => 'Mozaika Bento',
+    'sf_studio_hero_wcag'               => 'WCAG Clean (AAA)',
+    'sf_studio_card_clean'              => 'Clean Commerce (1:1)',
+    'sf_studio_card_gallery'            => 'Minimalna galeria (3:4)',
+    'sf_studio_card_bento'              => 'Kafelek Bento (1:1)',
+    'sf_studio_card_wcag'               => 'WCAG Wysoki kontrast',
+    'sf_studio_footer_columns'          => 'Kolumny + karta',
+    'sf_studio_footer_editorial'        => 'Edytorska minimalna',
+    'sf_studio_footer_bento'            => 'Siatka Bento',
+    'sf_studio_footer_wcag'             => 'WCAG Clean',
+    'sf_studio_chrome_label'            => 'Domyślna ramka widgetów (Chrome)',
+    'sf_studio_chrome_hint'             => 'Domyślny kontener dla widgetów w pozycjach układu.',
+    'sf_studio_chrome_inherited'        => 'Dziedziczona z motywu',
+    'sf_studio_chrome_card'             => 'Karta (Card)',
+    'sf_studio_chrome_editorial'        => 'Ramka edytorska',
+    'sf_studio_chrome_bento'            => 'Kafelek Bento',
+    'sf_studio_chrome_wcag'             => 'Ramka WCAG AAA',
+    'sf_studio_home_order_label'        => 'Kolejność i widoczność sekcji strony głównej',
+    'sf_studio_home_order_hint'         => 'Zmieniaj kolejność sekcji przyciskami W górę / W dół '
+        . 'lub przełączaj ich widoczność.',
+    'sf_studio_sec_hero'                => 'Baner Hero',
+    'sf_studio_sec_pillars'             => 'Pasek wartości / USP',
+    'sf_studio_sec_quick_categories'    => 'Szybkie kategorie',
+    'sf_studio_sec_merchandising_tabs'  => 'Zakładki produktów',
+    'sf_studio_sec_categories'          => 'Siatka kategorii',
+    'sf_studio_sec_services'            => 'Usługi i wdrożenia',
+    'sf_studio_sec_brands'              => 'Marki i producenci',
+    'sf_studio_sec_articles'            => 'Artykuły i poradniki',
+    'sf_studio_sec_newsletter'          => 'Baner newslettera',
+    'sf_studio_move_up'                 => 'Przesuń w górę',
+    'sf_studio_move_down'               => 'Przesuń w dół',
+    'sf_studio_moved_status'            => 'Zmieniono kolejność sekcji strony głównej.',
+    'sf_studio_identity_title'          => 'Tożsamość i logo sklepu',
+    'sf_studio_identity_desc'           => 'Logo sklepu, nazwa firmy, adres oraz dane rejestrowe '
+        . '(NIP / KRS / REGON / IBAN) są pobierane dynamicznie z rekordu Struktury oznaczonego jako '
+        . 'Domyślny dla sklepu (is_storefront_default = 1) lub z głównego węzła Struktury Shop.',
+    'sf_studio_identity_link'           => 'Zarządzaj w Strukturze organizacji',
+    'sf_studio_favicon_label'           => 'Lokalna ścieżka favicon',
+    'sf_studio_favicon_hint'            => 'Wyłącznie lokalna ścieżka względna (np. /assets/images/brand/favicon.ico). '
+        . 'Zewnętrzne adresy URL są blokowane.',
+    'sf_studio_favicon_invalid'         => 'Favicon musi być lokalną ścieżką zaczynającą się od / '
+        . 'i zakończoną .ico, .png, .svg lub .webp.',
+];

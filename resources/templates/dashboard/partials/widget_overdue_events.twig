@@ -1,0 +1,277 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file dashboard/partials/widget_overdue_events.twig
+  @description Overdue calendar affairs dashboard widget.
+  @var array events List of overdue events.
+#}
+<div class="card h-100 shadow-sm border border-danger-subtle widget-calendar-card"
+     id="widget-tile-{{ relation.id|default('overdue_calendar_events') }}"
+     data-relation-id="{{ relation.id|default(0) }}"
+     data-widget-key="overdue_calendar_events"
+     data-widget-type="calendar">
+    <header class="card-header py-1 px-3 bg-danger-subtle bg-opacity-25 d-flex align-items-center
+                   justify-content-between gap-2 border-bottom user-select-none widget-drag-handle">
+        <div class="d-flex align-items-center gap-2 overflow-hidden">
+            <span class="text-danger d-inline-flex align-items-center">
+                <i class="bi bi-exclamation-triangle-fill widget-title-icon" aria-hidden="true"></i>
+            </span>
+            {% set widget_label = relation.label|default('overdue_events'|trans('app')|default('Overdue Events')) %}
+            <h4 class="card-title widget-title m-0 text-truncate fw-semibold"
+                title="{{ widget_label|e('html_attr') }}">
+                {{ widget_label|e('html') }}
+            </h4>
+            {% set count_val = total_count|default(events|length) %}
+            <span class="badge bg-danger text-white rounded-pill widget-counter-badge ms-1"
+                  id="widget-counter-overdue_events">
+                {{ count_val }}
+            </span>
+        </div>
+        <div class="d-flex align-items-center gap-1">
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary widget-header-btn btn-add-widget-event"
+                    data-module="calendar"
+                    title="{{ 'add_event'|trans('calendar')|default('Add Event') }}"
+                    aria-label="{{ 'add_event'|trans('calendar')|default('Add Event') }}">
+                <i class="bi bi-plus-lg" aria-hidden="true"></i>
+            </button>
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary widget-header-btn btn-refresh-single-widget"
+                    data-widget-key="overdue_calendar_events"
+                    data-relation-id="{{ relation.id|default(0) }}"
+                    title="{{ 'refresh'|trans('action')|default('Refresh') }}"
+                    aria-label="{{ 'refresh'|trans('action')|default('Refresh') }}">
+                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+            </button>
+            <div class="dropdown d-inline-flex align-items-center">
+                <button type="button"
+                        class="btn btn-icon btn-sm btn-ghost-secondary widget-header-btn"
+                        data-bs-toggle="dropdown"
+                        aria-expanded="false"
+                        title="{{ 'actions'|trans('action')|default('Actions') }}"
+                        aria-label="{{ 'actions'|trans('action')|default('Actions') }}">
+                    <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end widget-actions-dropdown shadow-lg">
+                    {% if relation.id is defined and relation.id %}
+                        <li>
+                            <button type="button"
+                                    class="dropdown-item widget-action-item widget-action-item--reset
+                                           d-flex align-items-center gap-2 btn-reset-single-widget"
+                                    data-relation-id="{{ relation.id }}"
+                                    title="{{ 'reset_widget'|trans('action')|default('Reset widget') }}">
+                                <i class="bi bi-arrow-counterclockwise widget-action-item__icon"
+                                   aria-hidden="true"></i>
+                                <span class="widget-action-item__label">
+                                    {{ 'reset_widget'|trans('action')|default('Reset widget') }}
+                                </span>
+                            </button>
+                        </li>
+                    {% endif %}
+                    {% include 'engine/partials/widget_entrance_effect_menu.twig' with {
+                        'widget_id': relation.id|default('overdue_calendar_events'),
+                        'show_divider': (relation.id is defined and relation.id)
+                    } %}
+                    {% if relation.id is defined and relation.id %}
+                        <li><hr class="dropdown-divider my-1"></li>
+                        <li>
+                            <button type="button"
+                                    class="dropdown-item widget-action-item widget-action-item--warning
+                                           d-flex align-items-center gap-2 btn-hide-grid-widget"
+                                    data-relation-id="{{ relation.id }}">
+                                <i class="bi bi-eye-slash widget-action-item__icon" aria-hidden="true"></i>
+                                <span class="widget-action-item__label">
+                                    {{ 'hide_widget'|trans('action')|default('Hide widget') }}
+                                </span>
+                            </button>
+                        </li>
+                        <li><hr class="dropdown-divider my-1"></li>
+                        <li>
+                            <button type="button"
+                                    class="dropdown-item widget-action-item widget-action-item--danger
+                                           d-flex align-items-center gap-2 btn-remove-grid-widget"
+                                    data-relation-id="{{ relation.id }}">
+                                <i class="bi bi-trash widget-action-item__icon" aria-hidden="true"></i>
+                                <span class="widget-action-item__label">
+                                    {{ 'remove_widget'|trans('action')|default('Remove widget') }}
+                                </span>
+                            </button>
+                        </li>
+                    {% endif %}
+                </ul>
+            </div>
+        </div>
+    </header>
+
+    <div class="card-body p-0 position-relative dashboard-widget__body">
+        {% if events is empty %}
+        <div class="text-center py-5 px-3">
+            <div class="dashboard-empty-icon mb-3">
+                <i class="bi bi-shield-check text-success fs-1 opacity-75" aria-hidden="true"></i>
+            </div>
+            <h4 class="h5 fw-semibold text-success mb-1">
+                {{ 'no_overdue_events'|trans('app')|default('No overdue events') }}
+            </h4>
+            <p class="text-secondary small mb-0">
+                {{ 'all_events_on_time'|trans('app')
+                   |default('Great! All scheduled affairs are handled on time.') }}
+            </p>
+        </div>
+        {% else %}
+        <div class="list-group list-group-flush">
+            {% for event in events %}
+            <div class="list-group-item list-group-item-action py-2 px-2 border-bottom dashboard-calendar-item"
+                 data-event-id="{{ event.id|e('html_attr') }}"
+                 id="event-item-{{ event.id|e('html_attr') }}">
+                <div class="w-100 position-relative">
+                    <div class="min-w-0">
+                        {# Row 1: Subject on left, date on right #}
+                        <div class="d-flex align-items-center justify-content-between gap-2 w-100">
+                            <span class="fw-semibold text-body text-truncate dashboard-calendar-item__title min-w-0"
+                                  title="{{ event.subject|e('html') }}">
+                                {{ event.subject|e('html') }}
+                            </span>
+                            <span class="text-danger small flex-shrink-0 fw-medium ms-auto text-end
+                                         text-nowrap dashboard-calendar-item__date"
+                                  title="{{ event.end_date|default(event.start_date)|e('html') }}">
+                                <span>{{ event.simplified_date|default(event.end_date|slice(0, 16)) }}</span>
+                                <i class="bi bi-alarm ms-1" aria-hidden="true"></i>
+                            </span>
+                        </div>
+
+                        {# Row 2: First available relation on left + actions on right #}
+                        <div class="d-flex align-items-center justify-content-between gap-2 mt-1 w-100">
+                            <div class="text-secondary small text-truncate dashboard-calendar-item__meta min-w-0">
+                                {% if event.company_name %}
+                                    <i class="bi bi-building me-1 text-secondary opacity-75" aria-hidden="true"></i>
+                                    {% if event.company_url %}
+                                    <a href="{{ event.company_url }}"
+                                       class="event-entity-link text-body-secondary text-decoration-none"
+                                       title="{{ event.company_name|e('html') }}">
+                                        {{ event.company_name|e('html') }}
+                                    </a>
+                                    {% else %}
+                                    <span class="text-body-secondary">{{ event.company_name|e('html') }}</span>
+                                    {% endif %}
+                                {% elseif event.process_name %}
+                                    <i class="bi bi-folder2-open me-1 text-secondary opacity-75" aria-hidden="true"></i>
+                                    {% if event.process_url %}
+                                    <a href="{{ event.process_url }}"
+                                       class="event-entity-link text-body-secondary text-decoration-none"
+                                       title="{{ event.process_name|e('html') }}">
+                                        {{ event.process_name|e('html') }}
+                                    </a>
+                                    {% else %}
+                                    <span class="text-body-secondary">{{ event.process_name|e('html') }}</span>
+                                    {% endif %}
+                                {% elseif event.subprocess_name %}
+                                    <i class="bi bi-diagram-3 me-1 text-secondary opacity-75" aria-hidden="true"></i>
+                                    {% if event.subprocess_url %}
+                                    <a href="{{ event.subprocess_url }}"
+                                       class="event-entity-link text-body-secondary text-decoration-none"
+                                       title="{{ event.subprocess_name|e('html') }}">
+                                        {{ event.subprocess_name|e('html') }}
+                                    </a>
+                                    {% else %}
+                                    <span class="text-body-secondary">{{ event.subprocess_name|e('html') }}</span>
+                                    {% endif %}
+                                {% else %}
+                                    <span class="opacity-0 user-select-none" aria-hidden="true">&nbsp;</span>
+                                {% endif %}
+                            </div>
+
+                            {# Quick actions #}
+                            <div class="dashboard-calendar-item__actions flex-shrink-0 ms-auto
+                                        d-flex align-items-center gap-1"
+                                 role="group"
+                                 aria-label="{{ 'quick_actions'|trans('app')|default('Quick actions') }}">
+                                <button type="button"
+                                        class="dashboard-calendar-item__action-btn btn-open-event-modal"
+                                        data-event-id="{{ event.id|e('html_attr') }}"
+                                        title="{{ 'edit'|trans('action')|default('Edit') }}"
+                                        aria-label="{{ 'edit'|trans('action')|default('Edit') }}">
+                                    <i class="bi bi-pencil" aria-hidden="true"></i>
+                                </button>
+                                {% if app_profile == 'crm' %}
+                                <a href="{{ base_path|default('') }}/calendar?edit_event={{ event.id|e('html_attr') }}"
+                                   class="dashboard-calendar-item__action-btn btn-quick-reschedule-event"
+                                   title="{{ 'reschedule'|trans('calendar')|default('Reschedule') }}"
+                                   aria-label="{{ 'reschedule'|trans('calendar')|default('Reschedule') }}">
+                                    <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+                                </a>
+                                {% endif %}
+                                <button type="button"
+                                        class="dashboard-calendar-item__action-btn btn-quick-complete-event"
+                                        data-event-id="{{ event.id|e('html_attr') }}"
+                                        title="{{ 'mark_as_completed'|trans('calendar')|default('Completed') }}"
+                                        aria-label="{{ 'mark_as_completed'|trans('calendar')|default('Completed') }}">
+                                    <i class="bi bi-check2-circle" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        {# Extra relation rows #}
+                        {% if event.company_name and event.process_name %}
+                        <div class="text-secondary small text-truncate mt-0.5 dashboard-calendar-item__meta"
+                             title="{{ event.process_name|e('html') }}">
+                            <i class="bi bi-folder2-open me-1 text-secondary opacity-75" aria-hidden="true"></i>
+                            {% if event.process_url %}
+                            <a href="{{ event.process_url }}"
+                               class="event-entity-link text-body-secondary text-decoration-none"
+                               title="{{ event.process_name|e('html') }}">
+                                {{ event.process_name|e('html') }}
+                            </a>
+                            {% else %}
+                            <span class="text-body-secondary">{{ event.process_name|e('html') }}</span>
+                            {% endif %}
+                        </div>
+                        {% endif %}
+
+                        {% if (event.company_name or event.process_name) and event.subprocess_name %}
+                        <div class="text-secondary small text-truncate mt-0.5 dashboard-calendar-item__meta"
+                             title="{{ event.subprocess_name|e('html') }}">
+                            <i class="bi bi-diagram-3 me-1 text-secondary opacity-75" aria-hidden="true"></i>
+                            {% if event.subprocess_url %}
+                            <a href="{{ event.subprocess_url }}"
+                               class="event-entity-link text-body-secondary text-decoration-none"
+                               title="{{ event.subprocess_name|e('html') }}">
+                                {{ event.subprocess_name|e('html') }}
+                            </a>
+                            {% else %}
+                            <span class="text-body-secondary">{{ event.subprocess_name|e('html') }}</span>
+                            {% endif %}
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+    </div>
+    <div class="card-footer bg-body-tertiary d-flex align-items-center justify-content-between
+                py-1.5 px-3 dashboard-widget__footer"
+         id="dashboard-widget-footer-overdue_calendar_events">
+        <div class="text-secondary small d-flex align-items-center gap-1">
+            <span>{{ 'showing'|trans('app')|default('Showing') }}</span>
+            <span class="fw-semibold text-body widget-visible-count">{{ events|length }}</span>
+            <span>{{ 'of'|trans('app')|default('of') }}</span>
+            <span class="fw-semibold text-body widget-total-count">{{ total_count|default(events|length) }}</span>
+        </div>
+        <div class="d-flex align-items-center gap-1">
+            {% set is_all_loaded = events|length >= total_count|default(events|length) %}
+            <button type="button"
+                    class="btn btn-sm btn-ghost-secondary p-1 border-0 rounded btn-load-more-widget"
+                    data-widget-key="overdue_calendar_events"
+                    data-step="5"
+                    data-current-limit="{{ limit|default(events|length) }}"
+                    title="{{ is_all_loaded ? 'all_loaded'|trans('app')|default('All loaded')
+                                            : 'load_more'|trans('app')|default('Load more') }}"
+                    aria-label="{{ is_all_loaded ? 'all_loaded'|trans('app')|default('All loaded')
+                                                 : 'load_more'|trans('app')|default('Load more') }}"
+                    {% if is_all_loaded %}disabled{% endif %}>
+                <i class="bi bi-arrow-down-circle fs-5" aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+</div>

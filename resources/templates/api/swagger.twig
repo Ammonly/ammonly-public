@@ -1,0 +1,70 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file api/swagger.twig
+  @description Interactive REST API Documentation Page using Swagger UI with multi-tier navigation.
+  @var string specUrl OpenAPI spec JSON endpoint URL.
+  @var string definitionsJson JSON serialized list of available tier definitions.
+  @var string activeTier Machine-readable code of currently selected tier.
+  @var string activeTierName Human-readable display label for selected tier.
+#}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Ammonly Interactive REST API OpenAPI 3.1 Specification and Documentation">
+    <title>Ammonly REST API Documentation | {{ activeTierName|default('Enterprise API') }}</title>
+    <link rel="stylesheet" href="/assets/vendor/bootstrap-icons/bootstrap-icons.css">
+    <link rel="stylesheet" href="/assets/vendor/swagger-ui/swagger-ui.css">
+    <link rel="stylesheet" href="/assets/css/swagger-custom.css">
+</head>
+<body>
+    <header class="ammonly-api-header">
+        <div class="ammonly-api-brand">
+            <div>
+                <h1 class="ammonly-api-title">
+                    Ammonly Enterprise REST API
+                </h1>
+                <p class="ammonly-api-subtitle">
+                    Multi-Tier Architectural Specification &bull; OpenAPI 3.1 &bull; Active:
+                    <strong>{{ activeTierName|default('Panel') }}</strong>
+                </p>
+            </div>
+        </div>
+        {% set is_panel_actor = isPanelActor|default(false) %}
+        {% set tier_defs = definitions|default([]) %}
+        {% if is_panel_actor and tier_defs is not empty %}
+            {% set tier_icons = {
+                'panel': 'bi-hdd-rack',
+                'helpdesk': 'bi-headset',
+                'crm': 'bi-building',
+                'shop': 'bi-shop',
+                'all': 'bi-diagram-3'
+            } %}
+            {% set doc_suffix = docQuerySuffix|default('') %}
+            <nav class="ammonly-tier-nav" aria-label="API Tier Scope">
+                {% for def in tier_defs %}
+                    {% set def_code = def.code|default('panel') %}
+                    {% set def_icon = tier_icons[def_code]|default('bi-diagram-3') %}
+                    <a href="/panel/api/{{ def_code|e('url') }}{{ doc_suffix|e('html_attr') }}"
+                       class="ammonly-tier-btn {% if activeTier == def_code %}active{% endif %}"
+                       title="{{ def.description|default(def.name|default(def_code))|e('html_attr') }}">
+                        <i class="bi {{ def_icon|e('html_attr') }}" aria-hidden="true"></i>
+                        <span>{{ def.name|default(def_code) }}</span>
+                    </a>
+                {% endfor %}
+            </nav>
+        {% endif %}
+    </header>
+
+    <div id="swagger-ui"
+         data-spec-url="{{ specUrl|e('html_attr') }}"
+         data-definitions="{{ definitionsJson|default('[]')|e('html_attr') }}"
+         data-active-tier="{{ activeTier|default('panel')|e('html_attr') }}"></div>
+
+    <script src="/assets/vendor/swagger-ui/swagger-ui-bundle.js" charset="UTF-8"></script>
+    <script src="/assets/vendor/swagger-ui/swagger-ui-standalone-preset.js" charset="UTF-8"></script>
+    <script src="/assets/js/swagger-init.js" defer></script>
+</body>
+</html>

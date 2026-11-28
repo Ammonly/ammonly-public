@@ -1,0 +1,152 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/form/shared_emails.twig
+  @description UIType 7009 (shared_emails) multi-person external email sharing selector and detail chips.
+  @var \App\Core\Engine\Domain\Model\FieldMetadata $field
+  @var array<string, mixed>                        $record
+  @var bool                                        $is_readonly_mode
+  @var string                                      $view_mode
+#}
+{% set raw_shared = record[field.fieldKey]|default([]) %}
+{% if raw_shared is iterable %}
+    {% set shared_items = raw_shared %}
+{% elseif raw_shared is not empty and (raw_shared ~ '')|slice(0, 1) == '[' %}
+    {% set shared_items = raw_shared|json_decode|default([]) %}
+{% else %}
+    {% set shared_items = [] %}
+{% endif %}
+{% set normalized_json = shared_items is iterable and shared_items is not empty
+    ? shared_items|json_encode(15)
+    : '' %}
+
+{% if view_mode is defined and view_mode == 'detail' %}
+    <div class="form-control form-control-sm d-flex flex-wrap gap-1 align-items-center py-1 js-detail-display-box">
+        {% set has_entries = false %}
+        {% for item in shared_items %}
+            {% set entry_email = item.email|default('')|trim %}
+            {% if entry_email is not empty %}
+                {% set has_entries = true %}
+                {% set full_name = ((item.first_name|default('')) ~ ' ' ~ (item.last_name|default('')))|trim %}
+                {% set display_label = full_name is not empty
+                    ? (full_name ~ ' <' ~ entry_email ~ '>')
+                    : entry_email %}
+                <a href="mailto:{{ entry_email|e('html_attr') }}"
+                   class="badge bg-info-subtle text-info-emphasis border border-info-subtle text-decoration-none
+                          d-inline-flex align-items-center gap-1 js-trigger-email-compose"
+                   data-email="{{ entry_email|e('html_attr') }}"
+                   data-action="compose-email"
+                   title="{{ display_label|e('html_attr') }}"
+                   aria-label="{{ display_label|e('html_attr') }}">
+                    <i class="bi bi-person-lines-fill small" aria-hidden="true"></i>
+                    <span>{{ full_name is not empty ? full_name|e('html') : entry_email|e('html') }}</span>
+                </a>
+            {% endif %}
+        {% endfor %}
+        {% if not has_entries %}
+            <span class="engine-field-value-text text-secondary">-</span>
+        {% endif %}
+    </div>
+    <input type="hidden"
+           class="js-detail-inline-input"
+           id="field-{{ field.fieldKey|e('html_attr') }}"
+           name="{{ field.fieldKey|e('html_attr') }}"
+           value="{{ normalized_json|e('html_attr') }}">
+{% else %}
+    <div class="form-control form-control-sm p-2 d-flex flex-column gap-2 js-shared-emails-widget"
+         data-shared-emails-widget="1"
+         data-readonly="{{ is_readonly_mode ? '1' : '0' }}"
+         data-autocomplete-url="/api/v1/engine/shared-emails/autocomplete">
+        <input type="hidden"
+               class="js-shared-emails-hidden"
+               id="field-{{ field.fieldKey|e('html_attr') }}"
+               name="{{ field.fieldKey|e('html_attr') }}"
+               value="{{ normalized_json|e('html_attr') }}">
+
+        <div class="d-flex flex-wrap gap-1 align-items-center js-shared-emails-chips"
+             aria-live="polite">
+            {% set rendered_any = false %}
+            {% for item in shared_items %}
+                {% set entry_email = item.email|default('')|trim %}
+                {% if entry_email is not empty %}
+                    {% set rendered_any = true %}
+                    {% set fname = item.first_name|default('')|trim %}
+                    {% set lname = item.last_name|default('')|trim %}
+                    {% set full_name = (fname ~ ' ' ~ lname)|trim %}
+                    <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle
+                                 d-inline-flex align-items-center gap-1 py-1 px-2 js-shared-email-chip"
+                          data-email="{{ entry_email|e('html_attr') }}"
+                          data-first-name="{{ fname|e('html_attr') }}"
+                          data-last-name="{{ lname|e('html_attr') }}">
+                        <i class="bi bi-envelope-check small" aria-hidden="true"></i>
+                        <span>{{ full_name is not empty
+                            ? (full_name ~ ' (' ~ entry_email ~ ')')|e('html')
+                            : entry_email|e('html') }}</span>
+                        {% if not is_readonly_mode %}
+                            <button type="button"
+                                    class="btn-close btn-close-sm ms-1 p-0 js-shared-email-remove"
+                                    data-email="{{ entry_email|e('html_attr') }}"
+                                    title="{{ 'shared_emails_remove_person'|trans('app')
+                                        |default('Remove person')|e('html_attr') }}"
+                                    aria-label="{{ 'shared_emails_remove_person'|trans('app')
+                                        |default('Remove person')|e('html_attr') }}: {{ entry_email|e('html_attr') }}">
+                            </button>
+                        {% endif %}
+                    </span>
+                {% endif %}
+            {% endfor %}
+            {% if not rendered_any %}
+                <span class="text-secondary small js-shared-emails-placeholder">
+                    {{ 'shared_emails_empty'|trans('app')|default('No external email recipients assigned.') }}
+                </span>
+            {% endif %}
+        </div>
+
+        {% if not is_readonly_mode %}
+            <div class="position-relative">
+                <input type="search"
+                       class="form-control form-control-sm js-shared-emails-search"
+                       placeholder="{{ 'shared_emails_search_placeholder'|trans('app')
+                           |default('Search contact or user by name or email...')|e('html_attr') }}"
+                       aria-label="{{ 'shared_emails_search_placeholder'|trans('app')
+                           |default('Search contact or user by name or email...')|e('html_attr') }}"
+                       autocomplete="off">
+                <div class="dropdown-menu w-100 shadow-sm py-1 js-shared-emails-results" role="listbox"></div>
+            </div>
+
+            <div class="row g-1 align-items-center">
+                <div class="col-sm-3">
+                    <input type="text"
+                           class="form-control form-control-sm js-shared-email-fname"
+                           placeholder="{{ 'first_name'|trans('field')|default('First Name')|e('html_attr') }}"
+                           aria-label="{{ 'first_name'|trans('field')|default('First Name')|e('html_attr') }}"
+                           maxlength="128">
+                </div>
+                <div class="col-sm-3">
+                    <input type="text"
+                           class="form-control form-control-sm js-shared-email-lname"
+                           placeholder="{{ 'last_name'|trans('field')|default('Last Name')|e('html_attr') }}"
+                           aria-label="{{ 'last_name'|trans('field')|default('Last Name')|e('html_attr') }}"
+                           maxlength="128">
+                </div>
+                <div class="col-sm-4">
+                    <input type="email"
+                           inputmode="email"
+                           class="form-control form-control-sm js-shared-email-addr"
+                           placeholder="user@example.com"
+                           aria-label="{{ 'email'|trans('field')|default('Email')|e('html_attr') }}"
+                           maxlength="190">
+                </div>
+                <div class="col-sm-2 d-grid">
+                    <button type="button"
+                            class="btn btn-sm btn-outline-primary js-shared-email-add"
+                            title="{{ 'shared_emails_add_person'|trans('app')|default('Add person')|e('html_attr') }}"
+                            aria-label="{{ 'shared_emails_add_person'|trans('app')
+                                |default('Add person')|e('html_attr') }}">
+                        <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                    </button>
+                </div>
+            </div>
+        {% endif %}
+    </div>
+{% endif %}

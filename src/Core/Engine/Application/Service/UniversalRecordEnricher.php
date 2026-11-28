@@ -1,0 +1,347 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\Engine\Application\Service;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Service\Support\PicklistBadgeMetadataResolver;
+use App\Core\Engine\Application\Transformer\PolymorphicRelationTransformer;
+use App\Core\Engine\Application\Transformer\UiTypeTransformerPipeline;
+use App\Core\Engine\Application\Transformer\VirtualCompositeTransformer;
+use App\Core\Engine\Domain\Model\FieldMetadata;
+use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
+use App\Core\Grid\GridResult;
+use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
+use App\Core\Settings\Domain\Service\SettingsSecretMasker;
+use Exception;
+use PDO;
+
+/**
+ * Enriches field metadata configurations and transforms raw database query records to display models
+ * with batch-loaded, tenant- and lifecycle-scoped relation label resolution.
+ */
+final class UniversalRecordEnricher implements ResettableCacheInterface
+{
+    private const string UITYPE_RELATION_POLYMORPHIC = 'relation_polymorphic';
+
+    private readonly PolymorphicRelationLabelResolver $polyResolver;
+    private readonly StandardRelationBatchEnricher $standardRelationEnricher;
+
+    public function __construct(
+        private readonly ?MetadataRepositoryInterface $metadata = null,
+        private readonly ?UiTypeTransformerPipeline $transformers = null,
+        ?PolymorphicRelationLabelResolver $polyResolver = null,
+        private readonly ?PermissionGuard $guard = null,
+        ?ScopedRecordLabelBatchLoader $labelBatchLoader = null,
+    ) {
+        $loader = $labelBatchLoader ?? new ScopedRecordLabelBatchLoader($this->guard);
+        $this->standardRelationEnricher = new StandardRelationBatchEnricher($loader);
+        $this->polyResolver = $polyResolver ?? new PolymorphicRelationLabelResolver($this->guard, $loader);
+    }
+
+    public static function clearRelationLabelCache(): void
+    {
+        ScopedRecordLabelBatchLoader::clearCache();
+        PolymorphicRelationLabelResolver::clearCache();
+    }
+
+    public static function resetMemoryState(): void
+    {
+        self::clearRelationLabelCache();
+    }
+
+    /** @param array<int, FieldMetadata> $fields */
+    public function transformRecords(
+        GridResult $result,
+        array $fields,
+        ?PDO $pdo = null,
+        ?PermissionContext $context = null,
+    ): GridResult {
+        [$fieldMap, $polyFields, $relationFields] = $this->partitionFields($fields);
+        $rows = $result->rows;
+        if ($pdo !== null && $rows !== []) {
+            $rows = $this->hydrateBatchLabels($pdo, $rows, $polyFields, $relationFields, $context);
+            $rows = (new AuditLogRecordEnricher($this->metadata, $this->polyResolver, $this->guard))
+                ->enrichRows($rows, $pdo, $context);
+        }
+
+        $transformed = [];
+        foreach ($rows as $row) {
+            $transformed[] = $this->transformRow($row, $fieldMap);
+        }
+
+        return new GridResult(
+            $transformed,
+            $result->totalRecords,
+            $result->gridRequest,
+            $result->columns,
+            $result->statusCounts,
+            $result->availableLetters
+        );
+    }
+
+    /**
+     * @param array<string, mixed>      $record
+     * @param array<int, FieldMetadata> $fields
+     * @return array<string, mixed>
+     */
+    public function enrichSingleRecord(
+        array $record,
+        array $fields,
+        ?PDO $pdo = null,
+        ?PermissionContext $context = null,
+    ): array {
+        $enriched = $record;
+        [$fieldMap, $polyFields, $relationFields] = $this->partitionFields($fields);
+
+        if ($pdo !== null) {
+            (new AuditLogRecordEnricher($this->metadata, $this->polyResolver, $this->guard))
+                ->enrichSingleRow($enriched, $pdo, $context);
+            $hydrated = $this->hydrateBatchLabels($pdo, [$enriched], $polyFields, $relationFields, $context);
+            $enriched = $hydrated[0];
+        }
+
+        foreach ($fields as $field) {
+            $this->applySingleRecordFieldFormatting($enriched, $field);
+        }
+        $this->maskSecretSettingFields($enriched, $record, $fieldMap);
+
+        return $enriched;
+    }
+
+    /** Resolves display label for a polymorphic relation value. */
+    public function resolvePolymorphicRelationLabel(
+        PDO $pdo,
+        mixed $val,
+        ?PermissionContext $context = null,
+    ): ?string {
+        if ($this->metadata === null) {
+            return null;
+        }
+
+        return $this->polyResolver->resolve($pdo, $val, $this->metadata, $context);
+    }
+
+    public function getMetadataRepository(): ?MetadataRepositoryInterface
+    {
+        return $this->metadata;
+    }
+
+    /**
+     * Auto-derives missing technical and relational attributes for system_fields records.
+     *
+     * @param array<string, mixed> $data Field input data modified in-place.
+     */
+    public function enrichFieldRecordData(array &$data): void
+    {
+        if (isset($data['module_id'], $data['field_key']) && empty($data['column_expression'])) {
+            try {
+                $target = $this->metadata?->findModuleById((int) $data['module_id']);
+                $data['column_expression'] = ($target !== null ? $target->tableAlias : 'c') . '.' . $data['field_key'];
+            } catch (Exception) {
+                $data['column_expression'] = 'c.' . $data['field_key'];
+            }
+        }
+        if (!empty($data['relation_module']) && empty($data['relation_table'])) {
+            try {
+                $rel = $this->metadata?->findModule((string) $data['relation_module']);
+                if ($rel !== null) {
+                    $data['relation_table'] = $rel->tableName;
+                    $data['relation_key'] = $rel->primaryKey ?: 'id';
+                }
+            } catch (Exception $e) {
+                error_log($e->getMessage());
+            }
+        }
+        $data['is_sortable'] = $data['is_sortable'] ?? 1;
+        $data['is_filterable'] = $data['is_filterable'] ?? 1;
+        $data['is_system'] = $data['is_system'] ?? 0;
+    }
+
+    /**
+     * @param array<int, FieldMetadata> $fields
+     * @return array{0: array<string, FieldMetadata>, 1: list<FieldMetadata>, 2: list<FieldMetadata>}
+     */
+    private function partitionFields(array $fields): array
+    {
+        $fieldMap = [];
+        $polyFields = [];
+        $relationFields = [];
+        foreach ($fields as $field) {
+            $fieldMap[$field->fieldKey] = $field;
+            if ($field->uitypeName === self::UITYPE_RELATION_POLYMORPHIC) {
+                $polyFields[] = $field;
+            } elseif (
+                $field->hasRelation()
+                && $field->relationTable !== ''
+                && trim((string) $field->relationLabel) !== ''
+            ) {
+                $relationFields[] = $field;
+            }
+        }
+
+        return [$fieldMap, $polyFields, $relationFields];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows
+     * @param list<FieldMetadata>        $polyFields
+     * @param list<FieldMetadata>        $relationFields
+     * @return list<array<string, mixed>>
+     */
+    private function hydrateBatchLabels(
+        PDO $pdo,
+        array $rows,
+        array $polyFields,
+        array $relationFields,
+        ?PermissionContext $context,
+    ): array {
+        if ($polyFields !== [] && $this->metadata !== null) {
+            $rows = $this->polyResolver->batchEnrich($pdo, $rows, $polyFields, $this->metadata, $context);
+        }
+        if ($relationFields !== []) {
+            $rows = $this->standardRelationEnricher->batchEnrich($pdo, $rows, $relationFields, $context);
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param array<string, mixed>         $row
+     * @param array<string, FieldMetadata> $fieldMap
+     * @return array<string, mixed>
+     */
+    private function transformRow(array $row, array $fieldMap): array
+    {
+        $newRow = [];
+        foreach ($row as $key => $value) {
+            if ($key === 'id' || !isset($fieldMap[$key])) {
+                $newRow[$key] = $value;
+                continue;
+            }
+            $this->transformFieldEntry($newRow, $row, $key, $value, $fieldMap[$key]);
+        }
+        $this->maskSecretSettingFields($newRow, $row, $fieldMap);
+
+        return $newRow;
+    }
+
+    /**
+     * @param array<string, mixed> $newRow
+     * @param array<string, mixed> $row
+     */
+    private function transformFieldEntry(
+        array &$newRow,
+        array $row,
+        string $key,
+        mixed $value,
+        FieldMetadata $field,
+    ): void {
+        if ($field->isVirtual()) {
+            $composed = VirtualCompositeTransformer::formatCompositeRecord($row, $field);
+            $newRow[$key] = $composed !== ''
+                ? $composed
+                : (string) ($this->transformers?->transformRead($value, $field) ?? $value);
+            return;
+        }
+        $labelKey = $key . '_label';
+        $scalarFallback = is_scalar($value) ? (string) $value : '';
+        $fallback = $this->transformers !== null
+            ? $this->transformers->transformRead($value, $field)
+            : $scalarFallback;
+        $displayValue = isset($row[$labelKey]) ? (string) $row[$labelKey] : $fallback;
+        $newRow[$key] = $displayValue;
+        PicklistBadgeMetadataResolver::attachBadge($newRow, $row, $key, $value, $field);
+
+        if ($field->hasRelation() && !empty($field->relationModule)) {
+            $newRow[$key . '_id'] = $value;
+            $newRow[$key . '_module'] = $field->relationModule;
+            $newRow[$labelKey] = $displayValue;
+            if (isset($row[$key . '_avatar'])) {
+                $newRow[$key . '_avatar'] = (string) $row[$key . '_avatar'];
+            }
+            return;
+        }
+        if ($field->uitypeName === self::UITYPE_RELATION_POLYMORPHIC) {
+            $this->appendPolymorphicRelationMetadata($newRow, $row, $key, $value, $labelKey);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $newRow
+     * @param array<string, mixed> $row
+     */
+    private function appendPolymorphicRelationMetadata(
+        array &$newRow,
+        array $row,
+        string $key,
+        mixed $value,
+        string $labelKey,
+    ): void {
+        $parsed = PolymorphicRelationTransformer::parse($value);
+        if ($parsed !== null) {
+            $newRow[$key . '_id'] = (string) $parsed['id'];
+            $newRow[$key . '_module'] = $parsed['module'];
+        }
+        if (isset($row[$labelKey])) {
+            $newRow[$labelKey] = (string) $row[$labelKey];
+        }
+    }
+
+    /** @param array<string, mixed> $enriched */
+    private function applySingleRecordFieldFormatting(array &$enriched, FieldMetadata $field): void
+    {
+        $key = $field->fieldKey;
+        if ($field->isVirtual()) {
+            $enriched[$key] = VirtualCompositeTransformer::formatCompositeRecord($enriched, $field);
+            return;
+        }
+
+        $val = $enriched[$key] ?? null;
+        PicklistBadgeMetadataResolver::attachBadge($enriched, $enriched, $key, $val, $field);
+
+        if ($this->shouldTransformSingleRecordField($field, $key, $val) && array_key_exists($key, $enriched)) {
+            $enriched[$key] = $this->transformers?->transformRead($val, $field) ?? $val;
+        }
+    }
+
+    private function shouldTransformSingleRecordField(FieldMetadata $field, string $key, mixed $val): bool
+    {
+        return $this->transformers !== null
+            && $this->transformers->hasTransformer($field->uitypeName)
+            && !in_array($key, ['id', 'special_access', 'record_status', 'is_superuser'], true)
+            && !$field->hasRelation()
+            && $field->uitypeName !== self::UITYPE_RELATION_POLYMORPHIC
+            && !is_array($val);
+    }
+
+    /**
+     * @param array<string, mixed>         $targetRow
+     * @param array<string, mixed>         $rawRow
+     * @param array<string, FieldMetadata> $fieldMap
+     */
+    private function maskSecretSettingFields(array &$targetRow, array $rawRow, array $fieldMap): void
+    {
+        foreach ($fieldMap as $key => $field) {
+            $secretKeyField = $field->validationRules['secret_key_field'] ?? null;
+            if (is_string($secretKeyField) && isset($rawRow[$secretKeyField], $targetRow[$key])) {
+                $targetRow[$key] = SettingsSecretMasker::maskIfSecret(
+                    (string) $rawRow[$secretKeyField],
+                    (string) $targetRow[$key]
+                );
+            }
+        }
+        if (isset($rawRow['setting_key'], $targetRow['setting_value'])) {
+            $targetRow['setting_value'] = SettingsSecretMasker::maskIfSecret(
+                (string) $rawRow['setting_key'],
+                (string) $targetRow['setting_value']
+            );
+        }
+    }
+}

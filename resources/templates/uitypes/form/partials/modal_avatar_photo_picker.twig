@@ -1,0 +1,226 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/form/partials/modal_avatar_photo_picker.twig
+  @description Modal dialog for selecting an avatar from library or uploading a photo.
+#}
+<div class="modal modal-blur fade"
+     id="modal-avatar-photo-picker"
+     tabindex="-1"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="modal-avatar-picker-title">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable" role="document">
+        <div class="modal-content shadow-lg border-0">
+            <div class="modal-header border-bottom py-2 px-3">
+                <h5 class="modal-title d-flex align-items-center gap-2" id="modal-avatar-picker-title">
+                    <i class="bi bi-person-bounding-box text-primary fs-4" aria-hidden="true"></i>
+                    <span>{{ 'choose_avatar_or_photo'|trans('app')|default('Select avatar or upload photo') }}</span>
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="
+                {{ 'Close'|trans }}"></button>
+            </div>
+
+            <div class="modal-body p-3">
+                <!-- Navigation Tabs: Library vs Photo Upload -->
+                <ul class="nav nav-tabs nav-fill mb-3" id="avatar-picker-tabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active d-inline-flex align-items-center justify-content-center gap-2"
+                                id="tab-avatar-library-btn"
+                                data-bs-toggle="tab"
+                                data-bs-target="#tab-avatar-library-pane"
+                                type="button"
+                                role="tab"
+                                aria-controls="tab-avatar-library-pane"
+                                aria-selected="true">
+                            <i class="bi bi-grid-3x3-gap-fill text-primary" aria-hidden="true"></i>
+                            <span>{{ 'avatar_library'|trans('app')|default('Avatar library') }}</span>
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link d-inline-flex align-items-center justify-content-center gap-2"
+                                id="tab-photo-upload-btn"
+                                data-bs-toggle="tab"
+                                data-bs-target="#tab-photo-upload-pane"
+                                type="button"
+                                role="tab"
+                                aria-controls="tab-photo-upload-pane"
+                                aria-selected="false">
+                            <i class="bi bi-cloud-arrow-up-fill text-success" aria-hidden="true"></i>
+                            <span>{{ 'upload_photo'|trans('app')|default('Upload custom photo') }}</span>
+                        </button>
+                    </li>
+                </ul>
+
+                <div class="tab-content" id="avatar-picker-tab-content">
+                    <!-- Tab 1: Avatar Library -->
+                    <div class="tab-pane fade show active"
+                         id="tab-avatar-library-pane"
+                         role="tabpanel"
+                         aria-labelledby="tab-avatar-library-btn">
+
+                        <!-- 1. Dedicated Search Bar Row -->
+                        <div class="mb-2">
+                            <div class="input-icon">
+                                <span class="input-icon-addon">
+                                    <i class="bi bi-search text-secondary" aria-hidden="true"></i>
+                                </span>
+                                <input type="search"
+                                       class="form-control form-control-sm"
+                                       id="avatar-search-filter"
+                                       placeholder="{{ 'filter_avatars'|trans('app')|default('Filter avatars...') }}"
+                                       autocomplete="off">
+                            </div>
+                        </div>
+
+                        <!-- 2. Compact Category Icon Toolbar Row -->
+                        <div class="d-flex align-items-center gap-1 mb-3 p-1 rounded bg-body-tertiary"
+                             id="avatar-category-pills"
+                             role="toolbar"
+                             aria-label="{{ 'Avatar categories'|trans }}">
+                            <button type="button"
+                                    class="avatar-cat-btn active"
+                                    data-category="all"
+                                    title="{{ 'All'|trans }}"
+                                    aria-label="{{ 'All'|trans }}">
+                                <i class="bi bi-grid-fill" aria-hidden="true"></i>
+                            </button>
+                            <button type="button"
+                                    class="avatar-cat-btn"
+                                    data-category="animals"
+                                    title="{{ 'Animals (Forest & Pets)'|trans }}"
+                                    aria-label="{{ 'Animals (Forest & Pets)'|trans }}">
+                                <i class="bi bi-heart-fill" aria-hidden="true"></i>
+                            </button>
+                            <button type="button"
+                                    class="avatar-cat-btn"
+                                    data-category="wildlife"
+                                    title="{{ 'Wildlife & Birds'|trans }}"
+                                    aria-label="{{ 'Wildlife & Birds'|trans }}">
+                                <i class="bi bi-feather" aria-hidden="true"></i>
+                            </button>
+                            <button type="button"
+                                    class="avatar-cat-btn"
+                                    data-category="mascots"
+                                    title="{{ 'Cute Mascots'|trans }}"
+                                    aria-label="{{ 'Cute Mascots'|trans }}">
+                                <i class="bi bi-emoji-smile-fill" aria-hidden="true"></i>
+                            </button>
+                            <button type="button"
+                                    class="avatar-cat-btn"
+                                    data-category="bottts"
+                                    title="{{ 'Robots (Bottts)'|trans }}"
+                                    aria-label="{{ 'Robots (Bottts)'|trans }}">
+                                <i class="bi bi-robot" aria-hidden="true"></i>
+                            </button>
+                            <button type="button"
+                                    class="avatar-cat-btn"
+                                    data-category="logos"
+                                    title="{{ 'Company & Team Logos'|trans }}"
+                                    aria-label="{{ 'Company & Team Logos'|trans }}">
+                                <i class="bi bi-hexagon-fill" aria-hidden="true"></i>
+                            </button>
+
+                            <div class="ms-auto d-flex align-items-center gap-2">
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-primary d-inline-flex align-items-center
+                                               gap-1 py-1 px-2"
+                                        id="btn-generate-avatar"
+                                        title="{{ 'Generate new unique avatar'|trans }}">
+                                    <i class="bi bi-magic" aria-hidden="true"></i>
+                                    <span class="d-none d-sm-inline">{{ 'Generate new'|trans }}</span>
+                                </button>
+                                <span class="small text-secondary px-1" id="avatar-catalog-count-badge">
+                                    {{ '54 avatars'|trans }}
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- 3. Avatar Catalog Scrollable Grid -->
+                        <div class="avatar-catalog-grid border rounded p-2" id="avatar-catalog-grid">
+                            <div class="p-4 text-center text-secondary">
+                                <div>
+                                    {{ 'loading_avatars'|trans('app')|default('Loading library...') }}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Tab 2: Upload Own Photo -->
+                    <div class="tab-pane fade"
+                         id="tab-photo-upload-pane"
+                         role="tabpanel"
+                         aria-labelledby="tab-photo-upload-btn">
+                        <div class="avatar-photo-upload-wrapper p-3 text-center">
+                            <!-- Dropzone container -->
+                            <div class="avatar-photo-dropzone border rounded-3 p-4 mb-3" id="avatar-photo-dropzone">
+                                <div class="mb-3">
+                                    <i class="bi bi-cloud-arrow-up display-5 text-primary" aria-hidden="true"></i>
+                                </div>
+                                <h6 class="mb-1">
+                                    {{ 'drag_photo_here'|trans('app')|default('Drag and drop photo here') }}
+                                </h6>
+                                <p class="text-secondary small mb-3">
+                                    {{ 'or_browse_files'|trans('app')|default('or click to browse from disk') }}
+                                </p>
+                                <span class="badge bg-secondary-lt text-secondary">
+                                    JPG, PNG, WebP, GIF &bull; Max 5 MB &bull; Auto crop &bull; EXIF strip
+                                </span>
+                                <input type="file"
+                                       id="avatar-file-input"
+                                       class="d-none"
+                                       accept="image/jpeg,image/png,image/webp,image/gif">
+                            </div>
+
+                            <!-- Preview of uploaded photo before confirmation -->
+                            <div class="avatar-upload-preview-area d-none" id="avatar-upload-preview-area">
+                                <div class="avatar-crop-preview-circle mb-3">
+                                    <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E"
+                                         id="avatar-upload-crop-img"
+                                         alt="Crop preview">
+                                </div>
+                                <div class="small text-secondary mb-3" id="avatar-upload-file-name"></div>
+                                <div class="d-flex justify-content-center gap-2">
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-secondary"
+                                            id="btn-cancel-photo-upload">
+                                        {{ 'cancel'|trans('app')|default('Cancel') }}
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-success" id="btn-confirm-photo-upload">
+                                        <i class="bi bi-check2 me-1" aria-hidden="true"></i>
+                                        {{ 'save_and_crop'|trans('app')|default('Save photo') }}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer border-top py-2 px-3 d-flex align-items-center">
+                <!-- Active selection indicator -->
+                <div class="d-flex align-items-center gap-2 me-auto">
+                    <span class="avatar avatar-sm rounded-circle border shadow-sm"
+                          id="modal-active-selection-thumb">
+                        <i class="bi bi-person text-secondary" aria-hidden="true"></i>
+                    </span>
+                    <span class="small text-secondary text-truncate modal-active-selection-label"
+                          id="modal-active-selection-label">
+                        {{ 'No avatar selected'|trans }}
+                    </span>
+                </div>
+
+                <button type="button" class="btn btn-link link-secondary" data-bs-dismiss="modal">
+                    {{ 'Cancel'|trans }}
+                </button>
+                <button type="button"
+                        class="btn btn-primary d-inline-flex align-items-center gap-1"
+                        id="btn-apply-avatar-selection"
+                        disabled>
+                    <i class="bi bi-check-lg" aria-hidden="true"></i>
+                    <span>{{ 'Apply'|trans }}</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

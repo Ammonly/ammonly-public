@@ -1,0 +1,78 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/modal_message_source.twig
+  @description Modal dialog displaying raw RFC 822 / MIME message source with EML download option.
+#}
+<div class="modal modal-blur fade show d-block"
+     id="webmail-message-source-modal"
+     tabindex="-1"
+     aria-modal="true"
+     aria-labelledby="webmail-source-modal-title">
+    <div class="modal-dialog modal-dialog-centered modal-xxl modal-dialog-scrollable">
+        <div class="modal-content shadow-lg">
+            <div class="modal-header">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-file-earmark-code fs-3 text-primary" aria-hidden="true"></i>
+                    <div>
+                        <h5 class="modal-title mb-0" id="webmail-source-modal-title">
+                            {{ 'Original message'|trans }}
+                        </h5>
+                        <div class="text-body-secondary small">
+                            {{ 'Folder:'|trans }} <code>{{ folder|e('html') }}</code> &bull;
+                            UID: <code>{{ uid|e('html') }}</code> &bull;
+                            {{ 'Size:'|trans }} {{ (size_bytes / 1024)|number_format(1) }} KB
+                        </div>
+                    </div>
+                </div>
+                <button type="button"
+                        class="btn-close"
+                        aria-label="{{ 'Close'|trans }}"
+                        data-action="close-source-modal"></button>
+            </div>
+
+            <div class="modal-body p-3">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="text-body-secondary small">
+                        {{ 'Below is the complete raw header and MIME body of the message (RFC 822).'|trans }}
+                    </span>
+                    <div class="d-flex gap-2">
+                        <button type="button"
+                                class="btn btn-sm btn-ghost-secondary"
+                                id="btn-copy-source"
+                                data-action="copy-source">
+                            <i class="bi bi-clipboard me-1" aria-hidden="true"></i>
+                            <span class="btn-copy-label">{{ 'Copy to clipboard'|trans }}</span>
+                        </button>
+                        <a href="{{ download_url }}"
+                           class="btn btn-sm btn-primary"
+                           download="message-{{ uid }}.eml">
+                            <i class="bi bi-download me-1" aria-hidden="true"></i>
+                            {{ 'Download original (.eml)'|trans }}
+                        </a>
+                    </div>
+                </div>
+
+                <div class="position-relative">
+                    <pre class="webmail-raw-source-pre p-3 bg-body-tertiary border rounded font-monospace small mb-0"
+                         id="webmail-raw-source-text"><code>{{ source|e('html') }}</code></pre>
+                </div>
+            </div>
+
+            <div class="modal-footer d-flex justify-content-between">
+                <a href="{{ download_url }}"
+                   class="btn btn-outline-primary"
+                   download="message-{{ uid }}.eml">
+                    <i class="bi bi-download me-1" aria-hidden="true"></i>
+                    {{ 'Download original (.eml)'|trans }}
+                </a>
+                <button type="button"
+                        class="btn btn-secondary"
+                        data-action="close-source-modal">
+                    {{ 'Close'|trans }}
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="modal-backdrop fade show" id="webmail-source-backdrop"></div>

@@ -1,0 +1,304 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/*
+ * Ammonly Tier 4 Storefront — High-Contrast Form Controls, Selectable Cards & Status Badges.
+ * Full parity across Deep-Space Dark (shop-body-dark) and Orbital Daylight (shop-body-light).
+ */
+
+/* 1. Form Inputs, Selects & Textareas */
+.form-control,
+.form-select,
+input[type="text"],
+input[type="email"],
+input[type="password"],
+input[type="tel"],
+input[type="number"],
+input[type="search"],
+textarea {
+    background-color: var(--shop-bg-inset);
+    border-color: var(--shop-border-strong);
+    border-radius: 10px;
+    color: var(--shop-text-primary);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.form-control:focus,
+.form-select:focus,
+input[type="text"]:focus,
+input[type="email"]:focus,
+input[type="password"]:focus,
+input[type="tel"]:focus,
+input[type="number"]:focus,
+input[type="search"]:focus,
+textarea:focus {
+    background-color: var(--shop-bg-surface-solid);
+    border-color: var(--shop-accent-azure);
+    color: var(--shop-text-primary);
+    box-shadow: 0 0 0 3px color-mix(in oklch, var(--shop-accent-azure) 22%, transparent);
+}
+
+.form-control:disabled,
+.form-control[readonly],
+.form-select:disabled {
+    background-color: var(--shop-bg-inset);
+    border-color: var(--shop-border);
+    color: var(--shop-text-muted);
+    opacity: 0.78;
+}
+
+.form-control::placeholder { color: var(--shop-text-muted); }
+
+.form-label {
+    color: var(--shop-text-primary);
+    font-weight: 600;
+    font-size: 0.85rem;
+}
+
+.input-group-text {
+    background-color: var(--shop-bg-inset);
+    border-color: var(--shop-border-strong);
+    color: var(--shop-text-secondary);
+}
+
+body.shop-body-dark select option {
+    background-color: #0b1120;
+    color: #f8fafc;
+}
+
+body.shop-body-light select option {
+    background-color: #ffffff;
+    color: #0f172a;
+}
+
+/* 2. Autofill Protection */
+body.shop-body-dark input:-webkit-autofill,
+body.shop-body-dark input:-webkit-autofill:hover,
+body.shop-body-dark input:-webkit-autofill:focus,
+body.shop-body-dark select:-webkit-autofill,
+body.shop-body-dark textarea:-webkit-autofill {
+    -webkit-box-shadow: 0 0 0 1000px #0b1120 inset;
+    box-shadow: 0 0 0 1000px #0b1120 inset;
+    -webkit-text-fill-color: #f8fafc;
+    caret-color: #f8fafc;
+}
+
+body.shop-body-light input:-webkit-autofill,
+body.shop-body-light input:-webkit-autofill:hover,
+body.shop-body-light input:-webkit-autofill:focus {
+    -webkit-box-shadow: 0 0 0 1000px #ffffff inset;
+    box-shadow: 0 0 0 1000px #ffffff inset;
+    -webkit-text-fill-color: #0f172a;
+    caret-color: #0f172a;
+}
+
+/* 3. Radios, Checkboxes & Switches */
+.form-check-input {
+    background-color: var(--shop-bg-inset);
+    border: 1.5px solid var(--shop-border-strong);
+    cursor: pointer;
+    transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.form-check-input:hover {
+    border-color: var(--shop-accent-azure);
+}
+
+.form-check-input:focus {
+    border-color: var(--shop-accent-azure);
+    outline: 0;
+    box-shadow: 0 0 0 3px color-mix(in oklch, var(--shop-accent-azure) 24%, transparent);
+}
+
+.form-check-input[type="radio"]:checked {
+    background-color: var(--shop-accent-azure);
+    border-color: var(--shop-accent-azure);
+    background-image: radial-gradient(circle at center, #ffffff 0%, #ffffff 38%, var(--shop-accent-azure) 42%);
+}
+
+.form-check-input[type="checkbox"]:checked {
+    background-color: var(--shop-accent-azure);
+    border-color: var(--shop-accent-azure);
+    background-image: url("/assets/images/shop/check-white.svg");
+    background-size: 70% 70%;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.form-switch {
+    --tblr-form-switch-width: 2.35rem;
+    --tblr-form-switch-height: 1.3rem;
+}
+
+.form-switch .form-check-input {
+    width: 2.35rem;
+    height: 1.3rem;
+    border-radius: 2rem;
+    background-image: none;
+}
+
+.form-switch .form-check-input:checked {
+    background-color: var(--shop-accent-azure);
+    border-color: var(--shop-accent-azure);
+    background-image: none;
+}
+
+.form-check.d-flex .form-check-input,
+.form-check.d-inline-flex .form-check-input,
+.form-check .form-check-input.m-0,
+.form-check .form-check-input.ms-0 {
+    float: none;
+    margin-inline-start: 0;
+}
+
+.form-switch.shop-switch-card {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    margin-bottom: 0;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: border-color var(--shop-transition-fast), background-color var(--shop-transition-fast);
+}
+
+.form-switch.shop-switch-card:hover {
+    border-color: var(--shop-border-hover);
+}
+
+.form-switch.shop-switch-card:has(.form-check-input:checked) {
+    border-color: var(--shop-accent-azure);
+    background: color-mix(in oklch, var(--shop-accent-azure) 9%, var(--shop-bg-surface-solid));
+}
+
+.form-switch.shop-switch-card .form-check-input {
+    float: none;
+    margin: 0;
+    margin-inline-start: 0;
+    flex-shrink: 0;
+}
+
+.form-switch.shop-switch-card .form-check-label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    font-size: 0.875rem;
+    line-height: 1.35;
+}
+
+.form-switch.shop-switch-card .form-check-label > i {
+    flex-shrink: 0;
+    font-size: 1rem;
+}
+
+/* 4. Selectable Shipping & Payment Option Cards */
+label.card.cursor-pointer {
+    background: var(--shop-bg-inset);
+    border: 1px solid var(--shop-border-strong);
+    border-radius: 14px;
+    color: var(--shop-text-primary);
+    box-shadow: none;
+    transition: all var(--shop-transition-fast);
+    user-select: none;
+}
+
+label.card.cursor-pointer:hover {
+    border-color: var(--shop-border-hover);
+    transform: translateY(-1px);
+}
+
+label.card.cursor-pointer:has(.form-check-input:checked),
+label.card.cursor-pointer.is-selected {
+    border-color: var(--shop-accent-azure);
+    background: color-mix(in oklch, var(--shop-accent-azure) 11%, var(--shop-bg-surface-solid));
+    box-shadow: 0 0 0 1px var(--shop-accent-azure), 0 8px 20px -8px rgba(2, 132, 199, 0.28);
+}
+
+/* 5. Adaptive Status Subtle Badges & Promo Banner */
+.shop-b2b-box {
+    background-color: var(--shop-bg-inset);
+    border: 1px solid var(--shop-border-strong);
+    color: var(--shop-text-primary);
+}
+
+body.shop-body-dark .bg-primary-subtle { background-color: #0c4a6e; color: #bae6fd; }
+body.shop-body-dark .bg-success-subtle { background-color: #064e3b; color: #a7f3d0; }
+body.shop-body-dark .bg-info-subtle { background-color: #164e63; color: #a5f3fc; }
+body.shop-body-dark .bg-warning-subtle { background-color: #451a03; color: #fde68a; }
+body.shop-body-dark .bg-danger-subtle { background-color: #450a0a; color: #fecaca; }
+body.shop-body-dark .bg-secondary-subtle { background-color: #1e293b; color: #cbd5e1; }
+
+body.shop-body-light .bg-primary-subtle { background-color: #e0f2fe; color: #0369a1; }
+body.shop-body-light .bg-success-subtle { background-color: #d1fae5; color: #047857; }
+body.shop-body-light .bg-info-subtle { background-color: #cffafe; color: #0e7490; }
+body.shop-body-light .bg-warning-subtle { background-color: #fef3c7; color: #b45309; }
+body.shop-body-light .bg-danger-subtle { background-color: #ffe4e6; color: #be123c; }
+body.shop-body-light .bg-secondary-subtle { background-color: #e2e8f0; color: #334155; }
+
+.shop-services-banner {
+    background: linear-gradient(135deg, #0b132b 0%, #172554 52%, #0369a1 100%);
+    border: 1px solid rgba(56, 189, 248, 0.34);
+    box-shadow: 0 20px 45px -14px rgba(2, 132, 199, 0.35);
+    color: #ffffff;
+}
+
+body.shop-body-light:not(.theme-wcag)[data-shop-preset="atelier-editorial"] .shop-services-banner {
+    background: linear-gradient(135deg, #1c1917 0%, #292524 62%, #7c2d12 100%);
+    border-color: rgba(154, 91, 50, 0.42);
+    box-shadow: 0 18px 40px -16px rgba(28, 25, 23, 0.32);
+}
+
+body.shop-body-light:not(.theme-wcag)[data-shop-preset="pulse-bento"] .shop-services-banner {
+    background: linear-gradient(135deg, #064e3b 0%, #065f46 58%, #047857 100%);
+    border-color: rgba(16, 185, 129, 0.42);
+    box-shadow: 0 18px 40px -16px rgba(4, 120, 87, 0.28);
+}
+
+.z-index-2 { z-index: 2; }
+
+/* 6. High-Contrast Inline Field Validation Feedback (Checkout & Account Forms) */
+.form-control.is-invalid,
+.form-select.is-invalid,
+.shop-input.is-invalid {
+    border-color: #ef4444;
+    border-width: 1.5px;
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.22);
+}
+
+.form-control.is-valid,
+.shop-input.is-valid {
+    border-color: #10b981;
+}
+
+.checkout-field-error {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.45rem;
+    margin-top: 0.45rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 10px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1.35;
+    background: #3b1219;
+    border: 1px solid rgba(239, 68, 68, 0.45);
+    color: #fca5a5;
+}
+
+body.shop-body-light .checkout-field-error {
+    background: #fef2f2;
+    border-color: #fca5a5;
+    color: #b91c1c;
+}
+
+.checkout-password-counter.is-short {
+    color: #ef4444;
+    font-weight: 700;
+}
+
+.checkout-password-counter.is-ok {
+    color: var(--shop-accent-emerald);
+    font-weight: 700;
+}

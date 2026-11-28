@@ -1,0 +1,64 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/plugins/testimonials.twig
+  @description Accessible Customer Testimonials widget (`default`|`carousel`|`grid`|`compact`) with `.shop-stars`.
+  @var string variant Display variant (`default`|`carousel`|`grid`|`compact`).
+  @var string eyebrow Optional eyebrow label.
+  @var string title Section title.
+  @var list<array{author: string, role: string, quote: string, rating: float, verified: bool}> items Testimonials.
+#}
+{% import 'shop/macros/ui.twig' as ui %}
+{% set var_cls = variant|default('default') %}
+{% set is_carousel = var_cls in ['default', 'carousel'] and items|length > 1 %}
+
+<section class="shop-testimonials shop-testimonials--{{ var_cls|e('html_attr') }}"
+         {%- if is_carousel %} data-testimonials-carousel="1"{% endif %}>
+    <div class="shop-testimonials__head">
+        {% if title|default('') != '' %}
+            {{ ui.section_head({
+                'eyebrow': eyebrow|default(''),
+                'title': title,
+                'level': 3
+            }) }}
+        {% endif %}
+        {% if is_carousel %}
+            <div class="shop-testimonials__nav">
+                {% set prev_lbl = 'testimonials_prev'|trans('shop')|default('Previous testimonial') %}
+                {% set next_lbl = 'testimonials_next'|trans('shop')|default('Next testimonial') %}
+                {{ ui.icon_button('chevron-left', prev_lbl, {
+                    'variant': 'secondary',
+                    'size': 'sm',
+                    'attrs': {'data-testimonial-prev': '1'}
+                }) }}
+                {{ ui.icon_button('chevron-right', next_lbl, {
+                    'variant': 'secondary',
+                    'size': 'sm',
+                    'attrs': {'data-testimonial-next': '1'}
+                }) }}
+            </div>
+        {% endif %}
+    </div>
+
+    <div class="shop-testimonials__track{{ is_carousel ? ' shop-scroller__track' : '' }}" data-testimonial-track>
+        {% for item in items %}
+            <article class="shop-card shop-testimonial-card" data-testimonial-item="{{ loop.index0 }}">
+                <div class="shop-testimonial-card__rating">
+                    {{ ui.stars(item.rating, null, {'show_value': true}) }}
+                    {% if item.verified %}
+                        <span class="shop-testimonial-card__verified">
+                            <i class="bi bi-patch-check-fill" aria-hidden="true"></i>
+                            <span>{{ 'testimonials_verified'|trans('shop')|default('Verified buyer') }}</span>
+                        </span>
+                    {% endif %}
+                </div>
+                <blockquote class="shop-testimonial-card__quote">{{ item.quote }}</blockquote>
+                <footer class="shop-testimonial-card__author">
+                    <strong>{{ item.author }}</strong>
+                    {% if item.role != '' %}
+                        <span>{{ item.role }}</span>
+                    {% endif %}
+                </footer>
+            </article>
+        {% endfor %}
+    </div>
+</section>

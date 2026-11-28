@@ -1,0 +1,289 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/*
+ * @file tom-select-custom.css
+ * @description Standard Bootstrap 5 TomSelect styling for Modern SaaS Dark & Light modes.
+ *              Compact single-line alignment and clean dropdown styling.
+ */
+
+.ts-wrapper {
+    width: 100%;
+    min-width: 0;
+}
+
+.input-group > .ts-wrapper,
+.input-group > .ts-wrapper.form-control,
+.input-group > .ts-wrapper.form-select {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 140px;
+    height: 28px;
+    min-height: 28px;
+    max-height: 28px;
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    box-sizing: border-box;
+}
+
+.ts-wrapper.form-select {
+    background-image: none;
+}
+
+.input-group > .ts-wrapper .ts-control {
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+}
+
+.engine-filter-input,
+.ts-wrapper.single .ts-control,
+.form-select-sm.engine-tom-select + .ts-wrapper.single .ts-control {
+    height: 28px;
+    min-height: 28px;
+    max-height: 28px;
+    margin: 0;
+    padding: 0 8px;
+    padding-right: 22px;
+    font-size: 0.8125rem;
+    border-radius: 6px;
+    line-height: 26px;
+    box-sizing: border-box;
+    overflow: hidden;
+}
+
+.ts-wrapper.multi .ts-control {
+    min-height: 28px;
+    height: auto;
+    max-height: none;
+    padding: 1px 4px;
+    font-size: 0.8125rem;
+    border-radius: 6px;
+    line-height: 1.5;
+    box-sizing: border-box;
+    overflow: visible;
+    flex-wrap: wrap;
+    gap: 3px;
+}
+
+.ts-wrapper.multi .ts-control .item {
+    background-color: #1e40af;
+    color: #ffffff;
+    border: 1px solid #1d4ed8;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.75rem;
+    cursor: default;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin: 1px 2px;
+    width: auto;
+    flex: 0 0 auto;
+}
+
+[data-bs-theme="light"] .ts-wrapper.multi .ts-control .item {
+    background-color: #eff6ff;
+    color: #1d4ed8;
+    border-color: #bfdbfe;
+}
+
+[data-bs-theme="dark"] .ts-wrapper.multi .ts-control .item {
+    background-color: #1e293b;
+    color: #70a6ff;
+    border-color: #334155;
+}
+
+.ts-wrapper.multi .ts-control .item .remove {
+    color: #ef4444;
+    font-weight: bold;
+    margin-left: 2px;
+    padding: 0 3px;
+    border-left: 1px solid rgba(255, 255, 255, 0.2);
+    text-decoration: none;
+    cursor: pointer;
+    line-height: 1;
+}
+
+.ts-wrapper.multi .ts-control .item .remove:hover {
+    background-color: #dc2626;
+    color: #ffffff;
+}
+
+.ts-wrapper .ts-control {
+    background-color: #111827;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #f1f5f9;
+    display: flex;
+    align-items: center;
+    box-shadow: none;
+    overflow: hidden;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    background-image: none;
+    padding-right: 8px;
+    --ts-pr-caret: 0px;
+    --ts-pr-min: 8px;
+}
+
+.ts-wrapper .ts-control::after,
+.ts-wrapper.single .ts-control::after {
+    display: none;
+    content: none;
+}
+
+.ts-wrapper.focus .ts-control {
+    border-color: var(--tblr-primary);
+    box-shadow: 0 0 0 3px rgba(var(--tblr-primary-rgb), 0.15);
+}
+
+.ts-wrapper.is-invalid,
+.ts-wrapper.is-invalid.single,
+.ts-wrapper.is-invalid:not(.single) {
+    background-image: none;
+}
+
+.ts-wrapper.is-invalid .ts-control {
+    border-color: var(--tblr-danger, #dc2626);
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.15);
+    background-image: none;
+}
+
+.ts-wrapper.is-invalid.focus .ts-control {
+    border-color: var(--tblr-danger, #dc2626);
+    box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.25);
+}
+
+.ts-wrapper .ts-control input {
+    color: inherit;
+    font-size: 0.8125rem;
+}
+
+[data-bs-theme="dark"] .ts-wrapper .ts-control input {
+    color: #f8fafc;
+    -webkit-text-fill-color: #f8fafc;
+}
+
+[data-bs-theme="light"] .ts-wrapper .ts-control {
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    color: #0f172a;
+}
+
+.ts-wrapper.multi .ts-control > div {
+    background-color: #1d4ed8;
+    color: #ffffff;
+    border: 1px solid #1e40af;
+    border-radius: 6px;
+    padding: 1px 6px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    margin: 0;
+    display: inline-flex;
+    align-items: center;
+}
+
+[data-bs-theme="light"] .ts-wrapper.multi .ts-control > div {
+    background-color: var(--tblr-primary);
+    color: #ffffff;
+    border: 1px solid #1d4ed8;
+}
+
+.ts-wrapper.multi .ts-control > div .remove {
+    margin-left: 4px;
+    color: #ffffff;
+    text-decoration: none;
+    opacity: 0.85;
+}
+
+.ts-wrapper.multi .ts-control > div .remove:hover {
+    opacity: 1;
+}
+
+/* Ensure selected items and options never wrap text lines */
+.ts-wrapper .ts-control > div,
+.ts-wrapper .item {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Single-select: When item is selected, completely eliminate search input */
+.ts-wrapper.single.has-items .ts-control > input,
+.ts-wrapper.single.full .ts-control > input {
+    display: none;
+    width: 0;
+    min-width: 0;
+    max-width: 0;
+    padding: 0;
+    margin: 0;
+    border: none;
+    pointer-events: none;
+    position: absolute;
+    left: -9999px;
+    opacity: 0;
+}
+
+/* Single-select: When NO item is selected, ensure search input is fully visible and clickable */
+.ts-wrapper.single:not(.has-items) .ts-control > input,
+.ts-wrapper:not(.has-items) .ts-control > input {
+    display: inline-block;
+    width: 100%;
+    min-width: 60px;
+    opacity: 1;
+    pointer-events: auto;
+    cursor: text;
+    position: static;
+}
+
+.ts-wrapper .ts-control input::placeholder {
+    color: var(--tblr-secondary-color, #94a3b8);
+    opacity: 0.8;
+}
+
+[data-bs-theme="dark"] .ts-wrapper .ts-control input::placeholder {
+    color: #94a3b8;
+    -webkit-text-fill-color: #94a3b8;
+    opacity: 1;
+}
+
+/* Ensure selected item in single select occupies full width with clean truncation */
+.ts-wrapper.single.has-items .ts-control > .item {
+    flex: 1 1 auto;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: default;
+    user-select: none;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+}
+
+/* Multi-select item badges: fit content width, allow multiple inline tags with remove button */
+.ts-wrapper.multi .ts-control > .item {
+    flex: 0 0 auto;
+    width: auto;
+    max-width: 100%;
+    min-width: 0;
+    white-space: nowrap;
+    cursor: default;
+    user-select: none;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    padding: 1px 6px;
+    border-radius: 4px;
+}
+
+.ts-wrapper.has-items .ts-control {
+    cursor: default;
+}
+
+/* Ensure active dropdown is always above following form rows and siblings */
+.input-group:has(.ts-wrapper.dropdown-active),
+.engine-form-field-group:has(.ts-wrapper.dropdown-active) {
+    z-index: 1050;
+}

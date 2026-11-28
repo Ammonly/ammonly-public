@@ -1,0 +1,91 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/related_work_time_tab.twig
+  @description Related work time records tab for 8 core business modules.
+#}
+{% set target_record_id = record_id|default(record.id|default('')) %}
+{% set active_module = module_name|default(module.name|default('')) %}
+
+<div class="card shadow-sm border-secondary-subtle h-100 d-flex flex-column related-work-time-tab-card"
+     id="related-work-time-card-{{ target_record_id|e('html_attr') }}"
+     data-module="{{ active_module|e('html_attr') }}"
+     data-record-id="{{ target_record_id|e('html_attr') }}">
+
+    {% set prefill_param = '' %}
+    {% if active_module in ['companies', 'partners', 'contacts'] %}
+        {% set prefill_param = 'related_party_ref=' ~ active_module ~ ':' ~ target_record_id %}
+    {% elseif active_module in ['projects', 'contracts'] %}
+        {% set prefill_param = 'process_ref=' ~ active_module ~ ':' ~ target_record_id %}
+    {% elseif active_module in ['project_tasks', 'tickets', 'project_stages'] %}
+        {% set prefill_param = 'subprocess_ref=' ~ active_module ~ ':' ~ target_record_id %}
+    {% endif %}
+
+    {% set wt_actions = allowed_actions|default(['create', 'refresh']) %}
+    {% include 'engine/partials/related_tab_header.twig' with {
+        'title': 'work_time'|trans('app')|default('Time pracy'),
+        'icon': 'bi bi-stopwatch',
+        'allowed_actions': wt_actions,
+        'badges': [
+            {
+                'text': '0.00h',
+                'class': 'bg-primary text-white fs-6 fw-bold',
+                'id': 'related-wt-total-hours-' ~ target_record_id
+            },
+            {
+                'text': 'Paid: 0.00h',
+                'class': 'bg-success-subtle text-success-emphasis border border-success-subtle fs-7',
+                'id': 'related-wt-billable-hours-' ~ target_record_id
+            },
+            {
+                'text': '0 entries',
+                'class': 'bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle fs-7',
+                'id': 'related-wt-count-' ~ target_record_id
+            }
+        ],
+        'actions_config': {
+            'refresh_class': 'btn-refresh-related-wt',
+            'refresh_id': 'btn-refresh-wt-' ~ target_record_id,
+            'create_class': 'btn-add-related-wt-record',
+            'create_id': 'btn-add-wt-record-' ~ target_record_id,
+            'create_title': 'log_work_time'|trans('action')|default('Zarejestruj czas'),
+            'create_data': {'prefill': prefill_param}
+        }
+    } %}
+
+    {# Card Body: Work Time Table Container #}
+    <div class="card-body p-0 flex-grow-1 overflow-y-auto engine-related-tab-body"
+         id="related-wt-body-{{ target_record_id|e('html_attr') }}">
+        <div class="d-flex justify-content-center align-items-center py-5 text-secondary"
+             id="related-wt-loader-{{ target_record_id|e('html_attr') }}">
+            <output class="spinner-border spinner-border-sm text-primary me-2"></output>
+            <span>{{ 'loading'|trans('action')|default('Loading entries czasu pracy...') }}</span>
+        </div>
+        <div class="table-responsive m-0 d-none" id="related-wt-table-wrap-{{ target_record_id|e('html_attr') }}">
+            <table class="table table-vcenter table-hover table-striped card-table table-sm m-0">
+                <thead>
+                    <tr>
+                        <th class="py-2 px-3">{{ 'subject'|trans('app')|default('Activity / Subject') }}</th>
+                        <th class="py-2 px-3">{{ 'duration'|trans('app')|default('Time') }}</th>
+                        <th class="py-2 px-3">{{ 'date'|trans('app')|default('Date') }}</th>
+                        <th class="py-2 px-3">{{ 'employee'|trans('app')|default('Pracownik') }}</th>
+                        <th class="py-2 px-3">{{ 'billable'|trans('app')|default('Paid') }}</th>
+                        <th class="py-2 px-3 text-end">{{ 'actions'|trans('app')|default('Actions') }}</th>
+                    </tr>
+                </thead>
+                <tbody id="related-wt-tbody-{{ target_record_id|e('html_attr') }}"></tbody>
+            </table>
+        </div>
+        <div class="related-wt-empty d-none text-center py-5"
+             id="related-wt-empty-{{ target_record_id|e('html_attr') }}">
+            <i class="bi bi-clock-history fs-1 text-secondary opacity-50 mb-2 d-block" aria-hidden="true"></i>
+            <div class="fw-medium text-body mb-1">
+                {{ 'no_work_time_records'|trans('app')|default('None zarejestrowanego czasu pracy') }}
+            </div>
+            <p class="text-secondary small mb-3">
+                {{ 'no_wt_linked_hint'|trans('app')
+                    |default('No zarejestrowano jeszcze nonego czasu pracy dla tego record.') }}
+            </p>
+        </div>
+    </div>
+</div>

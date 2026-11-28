@@ -1,0 +1,170 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/engine/partials/cms_plugin_menu_assignment_tab.twig
+  @description Joomla 6-grade 8/12 Menu Assignment studio for Plugins (`layout_widgets`).
+               Supports 4 modes (`all`, `none`, `selected`, `except`) and an interactive
+               multi-location expandable Menu Tree with search and bulk selection tools.
+#}
+{% set active_tier_slug = current_level|default(active_tier|default('panel')) %}
+{% set tier_id_map = {'panel': '1', 'helpdesk': '2', 'crm': '3', 'shop': '4'} %}
+{% set target_tier_id = tier_id_map[active_tier_slug]|default('1') %}
+{% set current_view_mode = view_mode|default('detail') %}
+{% set can_edit_ma = (current_view_mode in ['create', 'edit'])
+    or (module is defined and module.isWritable() and can_action('edit', module.name)) %}
+{% set initial_mode = record.menu_assignment|default('all')|lower %}
+{% if initial_mode not in ['all', 'none', 'selected', 'except'] %}
+    {% set initial_mode = 'all' %}
+{% endif %}
+{% set initial_ids = record.assigned_menu_ids|default('') %}
+
+{% set ma_modes = [
+    {
+        'value': 'all',
+        'icon': 'bi bi-globe2',
+        'tone': 'success',
+        'title': 'On all pages',
+        'desc': 'Plugin renders on every menu page of this tier.'
+    },
+    {
+        'value': 'none',
+        'icon': 'bi bi-eye-slash',
+        'tone': 'secondary',
+        'title': 'No pages',
+        'desc': 'Hidden everywhere while keeping plugin configuration intact.'
+    },
+    {
+        'value': 'selected',
+        'icon': 'bi bi-check2-square',
+        'tone': 'primary',
+        'title': 'Only on selected pages',
+        'desc': 'Visible exclusively on the checked menu items below.'
+    },
+    {
+        'value': 'except',
+        'icon': 'bi bi-dash-square',
+        'tone': 'warning',
+        'title': 'All pages except selected',
+        'desc': 'Visible everywhere except the checked menu items below.'
+    }
+] %}
+
+<section class="p-3 overflow-auto h-100 d-flex flex-column gap-3 js-cms-plugin-menu-assignment"
+         data-module="{{ module.name|default('layout_widgets')|e('html_attr') }}"
+         data-record-id="{{ record_id|default(0)|e('html_attr') }}"
+         data-view-mode="{{ current_view_mode|e('html_attr') }}"
+         data-tier="{{ active_tier_slug|e('html_attr') }}"
+         data-tier-id="{{ target_tier_id|e('html_attr') }}"
+         data-base-path="{{ base_path|default('')|e('html_attr') }}"
+         data-can-edit="{{ can_edit_ma ? '1' : '0' }}"
+         data-initial-mode="{{ initial_mode|e('html_attr') }}"
+         data-initial-ids="{{ initial_ids|e('html_attr') }}"
+         aria-label="{{ 'Menu Assignment'|trans('app')|default('Menu Assignment') }}">
+    {# Header Bar #}
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div class="min-w-0">
+            <h3 class="h5 mb-0 fw-semibold d-flex align-items-center gap-2">
+                <i class="bi bi-diagram-3 text-primary" aria-hidden="true"></i>
+                <span>{{ 'Menu Assignment'|trans('app')|default('Menu Assignment') }}</span>
+                <span class="badge bg-primary-lt text-primary js-ma-summary-badge">
+                    {{ 'On all pages'|trans('app')|default('On all pages') }}
+                </span>
+            </h3>
+            <div class="extra-small text-secondary mt-1">
+                {{ 'Choose which menu items display this plugin across the active tier.'|trans('app')
+                    |default('Choose which menu items display this plugin across the active tier.') }}
+            </div>
+        </div>
+        {% if can_edit_ma and current_view_mode == 'detail' and record_id|default(0) > 0 %}
+            <button type="button" class="btn btn-sm btn-primary js-ma-save-btn">
+                <i class="bi bi-check2-circle me-1" aria-hidden="true"></i>
+                <span>{{ 'Save Assignment'|trans('app')|default('Save Assignment') }}</span>
+            </button>
+        {% endif %}
+    </div>
+
+    {# 4-Card Joomla 6 Assignment Mode Picker #}
+    <div class="row g-2" role="radiogroup"
+         aria-label="{{ 'Module Assignment Mode'|trans('app')|default('Module Assignment Mode') }}">
+        {% for opt in ma_modes %}
+            {% set is_sel = (initial_mode == opt.value) %}
+            <div class="col-12 col-sm-6 col-xl-3">
+                <button type="button"
+                        class="w-100 h-100 text-start p-2 rounded border cms-ma-mode-card js-ma-mode-btn
+                               {{ is_sel ? 'is-active border-primary bg-primary-lt' : 'bg-body' }}"
+                        role="radio"
+                        aria-checked="{{ is_sel ? 'true' : 'false' }}"
+                        data-mode="{{ opt.value|e('html_attr') }}"
+                        {% if not can_edit_ma %}disabled{% endif %}>
+                    <div class="d-flex align-items-center gap-2 mb-1">
+                        <span class="badge bg-{{ opt.tone }}-lt text-{{ opt.tone }} p-1">
+                            <i class="{{ opt.icon|e('html_attr') }}" aria-hidden="true"></i>
+                        </span>
+                        <span class="small fw-semibold lh-sm">
+                            {{ opt.title|trans('app')|default(opt.title) }}
+                        </span>
+                    </div>
+                    <div class="extra-small text-secondary lh-sm">
+                        {{ opt.desc|trans('app')|default(opt.desc) }}
+                    </div>
+                </button>
+            </div>
+        {% endfor %}
+    </div>
+
+    {# Static Mode Callout (visible when mode is 'all' or 'none') #}
+    <div class="alert alert-info mb-0 py-2 px-3 small d-flex align-items-center gap-2 js-ma-static-notice
+                {{ initial_mode in ['selected', 'except'] ? 'd-none' : '' }}">
+        <i class="bi bi-info-circle-fill flex-shrink-0" aria-hidden="true"></i>
+        <span class="js-ma-static-notice-text">
+            {{ 'Switch to "Only on selected pages" or "All pages except selected" to pick individual menu items.'
+                |trans('app')
+                |default('Switch to "Only on selected pages" or "All pages except selected" to pick menu items.') }}
+        </span>
+    </div>
+
+    {# Interactive Expandable Menu Tree #}
+    <div class="card flex-grow-1 d-flex flex-column min-h-0 js-ma-tree-card
+                {{ initial_mode in ['selected', 'except'] ? '' : 'cms-ma-tree-muted' }}">
+        <div class="card-header py-2 px-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+            <div class="input-icon flex-grow-1 cms-ma-search-box">
+                <span class="input-icon-addon"><i class="bi bi-search" aria-hidden="true"></i></span>
+                <input type="search" class="form-control form-control-sm js-ma-search"
+                       placeholder="{{ 'Filter menu items by name or URL...'|trans('app')
+                           |default('Filter menu items by name or URL...') }}"
+                       aria-label="{{ 'Filter menu items'|trans('app')|default('Filter menu items') }}">
+            </div>
+            <div class="d-flex align-items-center flex-wrap gap-1">
+                <span class="badge bg-secondary-lt text-secondary tabular-nums me-1 js-ma-count">0 / 0</span>
+                {% if can_edit_ma %}
+                    <button type="button" class="btn btn-xs btn-outline-secondary js-ma-select-all">
+                        {{ 'Select All'|trans('app')|default('Select All') }}
+                    </button>
+                    <button type="button" class="btn btn-xs btn-outline-secondary js-ma-select-none">
+                        {{ 'None'|trans('app')|default('None') }}
+                    </button>
+                    <button type="button" class="btn btn-xs btn-outline-secondary js-ma-invert">
+                        {{ 'Invert'|trans('app')|default('Invert') }}
+                    </button>
+                {% endif %}
+                <button type="button" class="btn btn-xs btn-ghost-secondary js-ma-expand-all"
+                        title="{{ 'Expand All'|trans('app')|default('Expand All') }}"
+                        aria-label="{{ 'Expand All'|trans('app')|default('Expand All') }}">
+                    <i class="bi bi-arrows-expand" aria-hidden="true"></i>
+                </button>
+                <button type="button" class="btn btn-xs btn-ghost-secondary js-ma-collapse-all"
+                        title="{{ 'Collapse All'|trans('app')|default('Collapse All') }}"
+                        aria-label="{{ 'Collapse All'|trans('app')|default('Collapse All') }}">
+                    <i class="bi bi-arrows-collapse" aria-hidden="true"></i>
+                </button>
+            </div>
+        </div>
+        <div class="card-body p-3 overflow-auto js-ma-tree-body">
+            <div class="text-center text-secondary py-4 small">
+                <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                <span>{{ 'Loading menu tree...'|trans('app')|default('Loading menu tree...') }}</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="extra-small text-secondary js-ma-status" role="status" aria-live="polite"></div>
+</section>

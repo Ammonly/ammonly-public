@@ -1,0 +1,129 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/form_field_descriptive_card.twig
+  @description Full-width descriptive/stacked card renderer for filter conditions, textareas,
+               WYSIWYG editors, galleries, and multi-line form fields.
+#}
+{% if field.fieldKey == 'conditions' or field.uitypeName == 'filter_conditions' %}
+    <div class="engine-descriptive-field-card js-engine-field-row mb-1{{ summary_hide_cls }}"
+         id="field-group-{{ field.fieldKey|e('html_attr') }}"
+         data-summary-field="{{ is_summary_mode_visible }}">
+        <div class="engine-descriptive-field-header">
+            <i class="{{ field.getIconClass()|e('html_attr') }} opacity-75 fs-4" aria-hidden="true"></i>
+            {% if view_mode is defined and view_mode == 'detail' %}
+                <span class="mb-0 fw-medium text-truncate engine-field-label-text flex-grow-1"
+                      title="{{ field_trans_label|e('html_attr') }}">
+                    {{ field_trans_label|e('html') }}:
+                </span>
+            {% else %}
+                <label for="field-{{ field.fieldKey|e('html_attr') }}"
+                       class="mb-0 fw-medium text-truncate engine-field-label-text flex-grow-1"
+                       title="{{ field_trans_label|e('html_attr') }}">
+                    {{ field_trans_label|e('html') }}:
+                </label>
+            {% endif %}
+            {% if field.isMandatory and not is_readonly_mode %}
+                <span class="text-danger fw-bold ms-1"
+                      title="{{ 'mandatory'|trans('app')|default('Required') }}">*</span>
+            {% endif %}
+            {% if field.hasDescription() %}
+                <span class="engine-field-help-icon ms-1" data-bs-toggle="tooltip"
+                      data-bs-custom-class="engine-field-tooltip" tabindex="0" role="button"
+                      data-bs-title="{{ field.description|trans('field')
+                          |default(field.description)|e('html_attr') }}"
+                      aria-label="{{ 'field_help'|trans('app')
+                          |default('Field information') }}: {{ field_trans_label|e('html_attr') }}">
+                    <i class="bi bi-info-circle" aria-hidden="true"></i>
+                </span>
+            {% endif %}
+            <div class="engine-field-pointer-hint me-2"
+                 id="hint-{{ field.fieldKey|e('html_attr') }}" aria-hidden="true">
+                <i class="bi bi-arrow-left-circle-fill engine-pointer-arrow"></i>
+                <span class="engine-pointer-text">
+                    {{ 'Required field'|trans('app')|default('Required field') }}
+                </span>
+            </div>
+        </div>
+        <div class="engine-descriptive-field-body">
+            {% include 'engine/partials/form_field_filter_builder.twig' %}
+            <div class="invalid-feedback" id="error-{{ field.fieldKey|e('html_attr') }}"></div>
+        </div>
+    </div>
+{% else %}
+    {% set desc_edit_cls = is_detail_editable ? ' engine-detail-editable' : '' %}
+    {% set desc_detail_cls = (view_mode is defined and view_mode == 'detail')
+        ? ' engine-descriptive-field--detail' : '' %}
+    <div class="engine-descriptive-field-card js-engine-field-row mb-1{{
+        desc_edit_cls }}{{ desc_detail_cls }}{{ summary_hide_cls }}"
+         id="field-group-{{ field.fieldKey|e('html_attr') }}"
+         data-summary-field="{{ is_summary_mode_visible }}"
+         {% if is_detail_editable %}
+         data-editable="true"
+         data-record-id="{{ record_id|default(record.id|default('')) }}"
+         data-module="{{ module.name|default('') }}"
+         data-route-base="{{ contextual_route|e('html_attr') }}"
+         data-field-key="{{ field.fieldKey|e('html_attr') }}"
+         data-uitype="{{ field.uitypeName|e('html_attr') }}"
+         data-label="{{ field_trans_label|e('html_attr') }}"
+         data-relation-module="{{ field.relationModule|default('')|e('html_attr') }}"
+         {% endif %}>
+        <div class="engine-descriptive-field-header">
+            <i class="{{ field.getIconClass()|e('html_attr') }} opacity-75 fs-4" aria-hidden="true"></i>
+            {% if view_mode is defined and view_mode == 'detail' %}
+                <span class="mb-0 fw-medium text-truncate engine-field-label-text flex-grow-1"
+                      title="{{ field_trans_label|e('html_attr') }}">{{ field_trans_label|e('html') }}:</span>
+            {% else %}
+                <label for="field-{{ field.fieldKey|e('html_attr') }}"
+                       class="mb-0 fw-medium text-truncate engine-field-label-text flex-grow-1"
+                       title="{{ field_trans_label|e('html_attr') }}">{{ field_trans_label|e('html') }}:</label>
+            {% endif %}
+            {% if field.isMandatory and not is_readonly_mode %}
+                <span class="text-danger fw-bold ms-1"
+                      title="{{ 'mandatory'|trans('app')|default('Required') }}">*</span>
+            {% endif %}
+            {% if field.hasDescription() %}
+                <span class="engine-field-help-icon ms-1" data-bs-toggle="tooltip"
+                      data-bs-custom-class="engine-field-tooltip"
+                      data-bs-title="{{ field.description|trans('field')
+                          |default(field.description)|e('html_attr') }}"
+                      tabindex="0" role="button"
+                      aria-label="{{ 'field_help'|trans('app')
+                          |default('Field information') }}: {{ field_trans_label|e('html_attr') }}">
+                    <i class="bi bi-info-circle" aria-hidden="true"></i>
+                </span>
+            {% endif %}
+            {% if is_readonly_mode and not (view_mode is defined and view_mode == 'detail') %}
+                <i class="bi bi-lock-fill text-secondary opacity-75 ms-1"
+                   title="{{ 'readonly'|trans('app')|default('Read-only') }}" aria-hidden="true"></i>
+            {% endif %}
+            <div class="engine-field-pointer-hint me-2"
+                 id="hint-{{ field.fieldKey|e('html_attr') }}" aria-hidden="true">
+                <i class="bi bi-arrow-left-circle-fill engine-pointer-arrow"></i>
+                <span class="engine-pointer-text">
+                    {{ 'Required field'|trans('app')|default('Required field') }}
+                </span>
+            </div>
+            {% if is_detail_editable %}
+                <button type="button"
+                        class="btn btn-icon engine-detail-quick-edit-btn me-2"
+                        data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                        data-record-id="{{ record_id|default(record.id|default('')) }}"
+                        data-module="{{ module.name|default('') }}"
+                        data-route-base="{{ contextual_route|e('html_attr') }}"
+                        data-uitype="{{ field.uitypeName|e('html_attr') }}"
+                        data-label="{{ field_trans_label|e('html_attr') }}"
+                        title="{{ 'edit'|trans('action')|default('Edit') }} {{ field_trans_label|e('html_attr') }}"
+                        aria-label="{{ 'edit'|trans('action')|default('Edit') }} {{
+                            field_trans_label|e('html_attr') }}">
+                    <i class="bi bi-pencil-fill" aria-hidden="true"></i>
+                </button>
+            {% endif %}
+        </div>
+
+        <div class="engine-descriptive-field-body">
+            {% include 'engine/partials/form_field_input.twig' %}
+            <div class="invalid-feedback" id="error-{{ field.fieldKey|e('html_attr') }}"></div>
+        </div>
+    </div>
+{% endif %}

@@ -1,0 +1,110 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/plugins/checkout_trust.twig
+  @description Transactional trust badges, configurable payment method badges, post-order help & cross-sell cards.
+  @var string variant Display variant (`trust_badges`|`default`|`compact_ssl`|`post_order_help`|`cross_sell`).
+  @var string support_phone Optional configured hotline phone.
+  @var int return_days Configured return window in days.
+  @var list<array{code: string, label: string, icon: string}> payment_methods Configurable local payment badges.
+  @var list<array<string, string>> cross_sell_items Optional cross-sell product cards.
+  @var string shop_base Storefront base path.
+#}
+{% import 'shop/macros/ui.twig' as ui %}
+{% set base = shop_base|default('/shop') %}
+{% set var_cls = variant|default('trust_badges') %}
+
+{% if var_cls == 'compact_ssl' %}
+    <div class="shop-trust-compact">
+        <span class="shop-trust-compact__item">
+            <i class="bi bi-shield-lock-fill" aria-hidden="true"></i>
+            <span>{{ labels.ssl }}</span>
+        </span>
+        <span class="shop-trust-compact__item">
+            <i class="bi bi-receipt-cutoff" aria-hidden="true"></i>
+            <span>{{ labels.vat }}</span>
+        </span>
+        <span class="shop-trust-compact__item">
+            <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+            <span>{{ labels.returns }}</span>
+        </span>
+    </div>
+{% elseif var_cls == 'post_order_help' %}
+    <div class="shop-card shop-post-order-help">
+        <div class="shop-post-order-help__copy">
+            <strong class="shop-post-order-help__title">
+                <i class="bi bi-headset" aria-hidden="true"></i>
+                <span>{{ labels.post_title }}</span>
+            </strong>
+            <span class="shop-post-order-help__sub">{{ labels.post_subtitle }}</span>
+        </div>
+        {{ ui.button(labels.track_btn, {
+            'variant': 'secondary',
+            'size': 'sm',
+            'href': base ~ '/account/orders'
+        }) }}
+    </div>
+{% else %}
+    <div class="shop-trust-panel">
+        <div class="shop-trust-list">
+            <div class="shop-trust-list__row">
+                <i class="bi bi-shield-check" aria-hidden="true"></i>
+                <span>{{ labels.safe }}</span>
+            </div>
+            <div class="shop-trust-list__row">
+                <i class="bi bi-lightning-charge" aria-hidden="true"></i>
+                <span>{{ labels.fast }}</span>
+            </div>
+            {% if support_phone|default('') != '' %}
+                <div class="shop-trust-list__row">
+                    <i class="bi bi-telephone" aria-hidden="true"></i>
+                    <span>{{ labels.hotline }} <strong>{{ support_phone }}</strong></span>
+                </div>
+            {% endif %}
+        </div>
+
+        {% if payment_methods is defined and payment_methods is not empty %}
+            <div class="shop-payment-badges"
+                 role="list"
+                 aria-label="{{ 'checkout_payment_methods_label'|trans('shop')
+                     |default('Accepted payment methods')|e('html_attr') }}">
+                {% for pm in payment_methods %}
+                    <span class="shop-payment-badge" role="listitem">
+                        <i class="{{ pm.icon|e('html_attr') }}" aria-hidden="true"></i>
+                        <span>{{ pm.label }}</span>
+                    </span>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        {% if cross_sell_items is defined and cross_sell_items is not empty %}
+            <div class="shop-cross-sell">
+                <h4 class="shop-cross-sell__title">
+                    {{- 'checkout_cross_sell_title'|trans('shop')|default('Frequently added together') -}}
+                </h4>
+                <div class="shop-cross-sell__grid">
+                    {% for item in cross_sell_items %}
+                        <article class="shop-card shop-cross-sell__card">
+                            {% if item.image_url|default('') != '' %}
+                                <img src="{{ item.image_url|e('html_attr') }}"
+                                     alt="{{ item.name|e('html_attr') }}"
+                                     width="64" height="64"
+                                     loading="lazy" decoding="async"
+                                     class="shop-cross-sell__img">
+                            {% endif %}
+                            <div class="shop-cross-sell__info">
+                                <a href="{{ item.url|safe_storefront_url(base ~ '/products')|e('html_attr') }}"
+                                   class="shop-cross-sell__name">{{ item.name }}</a>
+                                <span class="shop-cross-sell__price tabular-nums">{{ item.price }}</span>
+                            </div>
+                            {{ ui.button('checkout_cross_sell_add'|trans('shop')|default('View'), {
+                                'variant': 'secondary',
+                                'size': 'sm',
+                                'href': item.url|default(base ~ '/products')
+                            }) }}
+                        </article>
+                    {% endfor %}
+                </div>
+            </div>
+        {% endif %}
+    </div>
+{% endif %}

@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="48" viewBox="0 0 200 48" fill="none">
+  <defs>
+    <!-- Brand Gradients -->
+    <linearGradient id="ammonly-grad-left" x1="6" y1="42" x2="24" y2="6" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1d4ed8"/>
+      <stop offset="60%" stop-color="#2563eb"/>
+      <stop offset="100%" stop-color="#3b82f6"/>
+    </linearGradient>
+    <linearGradient id="ammonly-grad-right" x1="24" y1="6" x2="42" y2="42" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3b82f6"/>
+      <stop offset="50%" stop-color="#0284c7"/>
+      <stop offset="100%" stop-color="#06b6d4"/>
+    </linearGradient>
+    <linearGradient id="ammonly-grad-cross" x1="10" y1="28" x2="38" y2="28" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563eb"/>
+      <stop offset="50%" stop-color="#06b6d4"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+
+    <!-- Subtle Glow for Dark Mode -->
+    <filter id="ammonly-glow" x="0" y="0" width="50" height="50" filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="1.5" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+  </defs>
+
+  <!-- Ammonly Modern Geometric Monogram (Left: 4-44, Top: 4-44) -->
+  <g class="ammonly-symbol">
+    <!-- Left Ascending Wing -->
+    <path d="M 24 6.5 C 24.8 6.5 25.6 6.9 26.1 7.6 L 37.8 24.2 C 38.3 24.9 38.2 25.9 37.5 26.5 L 34.2 29.2 C 33.4 29.8 32.3 29.7 31.7 28.9 L 24 18 L 16.3 28.9 C 15.7 29.7 14.6 29.8 13.8 29.2 L 10.5 26.5 C 9.8 25.9 9.7 24.9 10.2 24.2 L 21.9 7.6 C 22.4 6.9 23.2 6.5 24 6.5 Z" 
+          fill="url(#ammonly-grad-left)"/>
+    
+    <!-- Left Bottom Pillar -->
+    <path d="M 8.5 29.5 L 14.2 25 C 15 24.4 16.1 24.5 16.7 25.3 L 23.5 35 C 24 35.7 23.9 36.7 23.2 37.3 L 19.5 40.2 C 18.7 40.8 17.6 40.7 17 39.9 L 7.5 32 C 6.8 31.3 6.9 30.2 7.6 29.6 L 8.5 29.5 Z" 
+          fill="url(#ammonly-grad-left)" opacity="0.95"/>
+
+    <!-- Right Bottom Pillar -->
+    <path d="M 39.5 29.5 L 33.8 25 C 33 24.4 31.9 24.5 31.3 25.3 L 24.5 35 C 24 35.7 24.1 36.7 24.8 37.3 L 28.5 40.2 C 29.3 40.8 30.4 40.7 31 39.9 L 40.5 32 C 41.2 31.3 41.1 30.2 40.4 29.6 L 39.5 29.5 Z" 
+          fill="url(#ammonly-grad-right)"/>
+
+    <!-- Dynamic Central Energy Bridge / Cross Ribbon -->
+    <path d="M 12 31 C 12 30.2 12.5 29.5 13.3 29.2 L 23.2 25.2 C 23.7 25 24.3 25 24.8 25.2 L 34.7 29.2 C 35.5 29.5 36 30.2 36 31 C 36 32 35.1 32.8 34.1 32.6 L 24 30.5 L 13.9 32.6 C 12.9 32.8 12 32 12 31 Z" 
+          fill="url(#ammonly-grad-cross)"/>
+  </g>
+
+  <!-- Typography Wordmark: Ammonly -->
+  <text x="50" y="33" 
+        font-family="-apple-system, BlinkMacSystemFont, 'Plus Jakarta Sans', 'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" 
+        font-size="28" 
+        font-weight="800" 
+        letter-spacing="-0.03em" 
+        fill="#0f172a">Ammonly</text>
+</svg>

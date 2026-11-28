@@ -1,0 +1,60 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/grid_alphabet_bar.twig
+  @description Locale-aware first-letter toggle toolbar (Bootstrap btn-group) for the Engine DataGrid.
+  @var ModuleMetadata module              Active module metadata.
+  @var FilterMetadata filter              Active filter metadata.
+  @var FieldMetadata|null letter_filter_field Active field configured for first-letter filtering.
+  @var array<string, list<string>> alphabet_by_locale Map of locale codes to uppercase letter arrays.
+#}
+{% if letter_filter_field is defined and letter_filter_field is not null %}
+    {% set active_lang = (current_locale|default('pl')|split('_'))[0]|lower %}
+    {% set fallback_en = [
+        'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P',
+        'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z'
+    ] %}
+    {% set alphabet_letters = (alphabet_by_locale is defined and alphabet_by_locale[active_lang] is defined)
+        ? alphabet_by_locale[active_lang]
+        : fallback_en %}
+    {% set field_label = letter_filter_field.label|trans('field')|default(letter_filter_field.label) %}
+    {% set letter_filter_title = ('letter_filter'|trans('app')|default('Filter by first letter'))
+        ~ ': ' ~ field_label %}
+
+    <div class="engine-alphabet-bar px-2 py-1 border-bottom"
+         id="grid-alphabet-bar-{{ module.name|e('html_attr') }}"
+         data-module="{{ module.name|e('html_attr') }}"
+         data-letter-field="{{ letter_filter_field.fieldKey|e('html_attr') }}"
+         role="toolbar"
+         aria-label="{{ letter_filter_title|e('html_attr') }}">
+
+        <div class="w-100 engine-alphabet-btn-group"
+             role="group"
+             aria-label="{{ letter_filter_title|e('html_attr') }}">
+            {% set reset_title = 'show_all'|trans('action')|default('Show all') %}
+            <button type="button"
+                    class="btn btn-grid-alphabet-reset active"
+                    data-module="{{ module.name|e('html_attr') }}"
+                    data-field="{{ letter_filter_field.fieldKey|e('html_attr') }}"
+                    aria-pressed="true"
+                    title="{{ reset_title|e('html_attr') }}"
+                    aria-label="{{ reset_title|e('html_attr') }}">
+                <i class="bi bi-infinity" aria-hidden="true"></i>
+            </button>
+            {% for letter in alphabet_letters %}
+                <button type="button"
+                        class="btn btn-grid-alphabet-letter disabled"
+                        data-module="{{ module.name|e('html_attr') }}"
+                        data-field="{{ letter_filter_field.fieldKey|e('html_attr') }}"
+                        data-letter="{{ letter|e('html_attr') }}"
+                        disabled
+                        aria-disabled="true"
+                        aria-pressed="false"
+                        title="{{ field_label|e('html_attr') }}: {{ letter|e('html_attr') }}"
+                        aria-label="{{ field_label|e('html_attr') }}: {{ letter|e('html_attr') }}">
+                    {{ letter|e('html') }}
+                </button>
+            {% endfor %}
+        </div>
+    </div>
+{% endif %}

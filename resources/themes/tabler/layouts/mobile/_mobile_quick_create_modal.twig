@@ -1,0 +1,107 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/layouts/mobile/_mobile_quick_create_modal.twig
+  @description Mobile modal bottom sheet for 1-tap quick entity creation.
+  @package Ammonly\User\Layouts\Mobile
+#}
+{% if app_profile == 'crm' %}
+<div class="modal fade mobile-action-sheet"
+     id="modal-mobile-quick-create"
+     tabindex="-1"
+     aria-labelledby="modal-mobile-quick-create-title"
+     aria-modal="true"
+     role="dialog">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
+        <div class="modal-content shadow-lg border-0 rounded-4">
+            <div class="modal-header border-bottom py-2.5 px-3">
+                <h5 class="modal-title fw-bold fs-4" id="modal-mobile-quick-create-title">
+                    <i class="bi bi-plus-circle-fill text-primary me-2" aria-hidden="true"></i>
+                    {{ 'action.quick_add'|trans('action')|default('Quick Add') }}
+                </h5>
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        title="{{ 'action.close'|trans('action')|default('Close')|e('html_attr') }}"
+                        aria-label="{{ 'action.close'|trans('action')|default('Close')|e('html_attr') }}"></button>
+            </div>
+            <div class="modal-body p-3">
+                <div class="row g-2">
+                    {% if can_action('contacts', 'create') %}
+                    <div class="col-6">
+                        <a href="{{ base_path|default('') }}/contacts/create"
+                           class="btn btn-outline-primary w-100 py-3 d-flex flex-column align-items-center
+                                  gap-1 rounded-3">
+                            <i class="bi bi-person-plus-fill fs-2" aria-hidden="true"></i>
+                            <span class="small fw-semibold">
+                                {{ 'module.contacts.add'|trans|default('Contact') }}
+                            </span>
+                        </a>
+                    </div>
+                    {% endif %}
+                    {% if can_action('companies', 'create') %}
+                    <div class="col-6">
+                        <a href="{{ base_path|default('') }}/companies/create"
+                           class="btn btn-outline-info w-100 py-3 d-flex flex-column align-items-center
+                                  gap-1 rounded-3">
+                            <i class="bi bi-building-fill-add fs-2" aria-hidden="true"></i>
+                            <span class="small fw-semibold">
+                                {{ 'module.companies.add'|trans|default('Company') }}
+                            </span>
+                        </a>
+                    </div>
+                    {% endif %}
+                    {% if can_action('opportunities', 'create') %}
+                    <div class="col-6">
+                        <a href="{{ base_path|default('') }}/opportunities/create"
+                           class="btn btn-outline-warning w-100 py-3 d-flex flex-column align-items-center
+                                  gap-1 rounded-3">
+                            <i class="bi bi-lightning-charge-fill fs-2" aria-hidden="true"></i>
+                            <span class="small fw-semibold">
+                                {{ 'module.opportunities.add'|trans|default('Opportunity') }}
+                            </span>
+                        </a>
+                    </div>
+                    {% endif %}
+                    {% if can_action('products', 'create') %}
+                    <div class="col-6">
+                        <a href="{{ base_path|default('') }}/products/create"
+                           class="btn btn-outline-purple w-100 py-3 d-flex flex-column align-items-center
+                                  gap-1 rounded-3">
+                            <i class="bi bi-box-seam fs-2" aria-hidden="true"></i>
+                            <span class="small fw-semibold">
+                                {{ 'module.products.add'|trans|default('Product') }}
+                            </span>
+                        </a>
+                    </div>
+                    {% endif %}
+                    {% if can_action('project_tasks', 'create') %}
+                    <div class="col-6">
+                        <a href="{{ base_path|default('') }}/project-tasks/create"
+                           class="btn btn-outline-success w-100 py-3 d-flex flex-column align-items-center
+                                  gap-1 rounded-3">
+                            <i class="bi bi-check2-circle fs-2" aria-hidden="true"></i>
+                            <span class="small fw-semibold">
+                                {{ 'module.project_tasks.add'|trans|default('Task') }}
+                            </span>
+                        </a>
+                    </div>
+                    {% endif %}
+                    {% if can_action('tickets', 'create') %}
+                    <div class="col-6">
+                        <a href="{{ base_path|default('') }}/tickets/create"
+                           class="btn btn-outline-danger w-100 py-3 d-flex flex-column align-items-center
+                                  gap-1 rounded-3">
+                            <i class="bi bi-ticket-detailed-fill fs-2" aria-hidden="true"></i>
+                            <span class="small fw-semibold">
+                                {{ 'module.tickets.add'|trans|default('Ticket') }}
+                            </span>
+                        </a>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}

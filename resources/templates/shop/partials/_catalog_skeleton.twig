@@ -1,0 +1,24 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/_catalog_skeleton.twig
+  @description Delayed HTMX skeleton loader grid (`.shop-skeleton--card` + `.htmx-indicator`)
+               shown while catalog filters or sort updates are in flight.
+#}
+<div id="catalog-loading-indicator"
+     class="htmx-indicator shop-catalog-skeleton-overlay"
+     role="status" aria-live="polite">
+    <span class="visually-hidden">
+        {{ 'catalog_loading_label'|trans('shop')|default('Updating products...') }}
+    </span>
+    <div class="row g-3 g-md-4" aria-hidden="true">
+        {% for idx in 1..6 %}
+            <div class="col-6 col-md-4">
+                <div class="shop-skeleton--card">
+                    <span class="shop-skeleton shop-skeleton--img">&nbsp;</span>
+                    <span class="shop-skeleton shop-skeleton--text">&nbsp;</span>
+                    <span class="shop-skeleton shop-skeleton--text">&nbsp;</span>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+</div>

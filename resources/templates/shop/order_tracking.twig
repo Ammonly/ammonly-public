@@ -1,0 +1,311 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/order_tracking.twig
+  @description Cookie-independent Order Tracking & Grace Window with shared `.shop-order-timeline`,
+               translated status badges, autocomplete tokens, and guest-safe surcharge settlement.
+#}
+{% extends "shop/layout.twig" %}
+{% import 'shop/macros/ui.twig' as ui %}
+
+{% block title %}
+    {{- 'order_tracking_title'|trans('shop')|default('Order Status & Tracking') -}}
+{% endblock %}
+
+{% block content %}
+{% set ot_base = shop_base|default('/shop') %}
+{% set sf_cfg = storefront_config|default({}) %}
+{% set copied_lbl = 'confirmation_copied_msg'|trans('shop')|default('Copied!') %}
+
+<div class="container-xl py-4 py-lg-5">
+    <div class="row justify-content-center">
+        <div class="col-12 col-lg-8">
+            <div class="shop-surface-card p-4 p-lg-5 mb-4">
+                <span class="shop-section-eyebrow">
+                    <i class="bi bi-truck" aria-hidden="true"></i>
+                    <span>{{ 'order_tracking_title'|trans('shop')|default('Live Order Tracking') }}</span>
+                </span>
+                <h1 class="h3 fw-extrabold shop-text-heading mb-3">
+                    {{- 'order_tracking_heading'|trans('shop')|default('Check order status without signing in') -}}
+                </h1>
+
+                <form action="{{ ot_base|e('html_attr') }}/order-tracking" method="GET" class="row g-2 mb-3">
+                    {% set ord_ph = 'tracking_order_number_placeholder'|trans('shop')|default('e.g. ORD-2026-0001') %}
+                    {% set em_ph = 'tracking_email_placeholder'|trans('shop')|default('name@example.com') %}
+                    <div class="col-12 col-md-5">
+                        <label class="visually-hidden" for="tracking-order-number-input">
+                            {{ 'order_number_label'|trans('shop')|default('Order Number') }}
+                        </label>
+                        <input type="text"
+                               id="tracking-order-number-input"
+                               name="order_number"
+                               value="{{ query_order_no|default('')|e('html_attr') }}"
+                               class="form-control shop-input font-monospace text-uppercase"
+                               autocomplete="off"
+                               required
+                               placeholder="{{ ord_ph|e('html_attr') }}">
+                    </div>
+                    <div class="col-12 col-md-5">
+                        <label class="visually-hidden" for="tracking-email-input">
+                            {{ 'email_label'|trans('shop')|default('Email') }}
+                        </label>
+                        <input type="email"
+                               id="tracking-email-input"
+                               name="email"
+                               class="form-control shop-input"
+                               inputmode="email"
+                               autocomplete="email"
+                               placeholder="{{ em_ph|e('html_attr') }}">
+                    </div>
+                    <div class="col-12 col-md-2">
+                        {{ ui.button('Search'|trans|default('Track'), {
+                            'variant': 'primary',
+                            'type': 'submit',
+                            'block': true
+                        }) }}
+                    </div>
+                </form>
+
+                {% if grace_updated|default(false) %}
+                    <div class="alert alert-success py-2 small rounded-3" role="status">
+                        {{- 'grace_window_updated_msg'|trans('shop')|default('Order details updated successfully.') -}}
+                    </div>
+                {% endif %}
+                {% if grace_error|default('') != '' %}
+                    <div class="alert alert-danger py-2 small rounded-3" role="alert">{{ grace_error|e('html') }}</div>
+                {% endif %}
+                {% if query_order_no|default('') != '' and not tracked_order %}
+                    <div class="alert alert-warning py-2 small rounded-3" role="status">
+                        {{- 'tracking_order_not_found'|trans('shop')
+                            |default('No matching order was found. Check the order number and email address.') -}}
+                    </div>
+                {% endif %}
+
+                {% if tracked_order %}
+                    {% set pay_st = tracked_order.payment_status|default('pending')|lower|trim %}
+                    {% set pay_key = 'tracking_payment_status_' ~ pay_st %}
+                    {% set pay_tr = pay_key|trans('shop') %}
+                    {% set pay_lbl = pay_tr != pay_key
+                        ? pay_tr
+                        : ('tracking_payment_status_pending'|trans('shop')|default('Awaiting payment')) %}
+                    {% set pay_badge_kind = pay_st == 'paid' ? 'featured'
+                        : (pay_st in ['failed', 'refunded'] ? 'sale' : 'low-stock') %}
+
+                    <div class="border-top pt-4 mt-3">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <strong class="font-monospace fs-5 shop-text-heading">
+                                    {{- tracked_order.order_number|e('html') -}}
+                                </strong>
+                                {% include 'shop/partials/_order_status_badge.twig' with {
+                                    'status': tracked_order.status
+                                } only %}
+                                {{ ui.badge(pay_badge_kind, pay_lbl) }}
+                            </div>
+                            <strong class="fs-5 shop-text-heading tabular-nums">
+                                {{- tracked_order.total_gross|user_number(2) }}
+                                {{ tracked_order.currency|e('html') -}}
+                            </strong>
+                        </div>
+
+                        <div class="mb-4">
+                            {% include 'shop/partials/_order_timeline.twig' with {
+                                'status': tracked_order.status
+                            } only %}
+                        </div>
+
+                        {% if tracked_order.surcharge_due_gross|default(0) > 0
+                              and tracked_order.paid_amount_gross|default(0) > 0 %}
+                            {% set sur_iban = sf_cfg.bank_iban|default('') %}
+                            <div class="alert alert-warning p-3 small rounded-3 mb-3" role="alert">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                    <span>
+                                        <i class="bi bi-exclamation-triangle-fill me-1" aria-hidden="true"></i>
+                                        {{ 'grace_surcharge_due_notice'|trans('shop')|default(
+                                            'Additional item added - surcharge payment required before dispatch:'
+                                        ) }}
+                                        <strong class="tabular-nums">
+                                            {{- tracked_order.surcharge_due_gross|user_number(2) }}
+                                            {{ tracked_order.currency|e('html') -}}
+                                        </strong>
+                                    </span>
+                                    {% if customer is defined and customer %}
+                                        {{ ui.button('pay_surcharge_cta'|trans('shop')|default('Pay Surcharge'), {
+                                            'variant': 'primary',
+                                            'size': 'sm',
+                                            'href': ot_base ~ '/account/orders/' ~ tracked_order.id
+                                        }) }}
+                                    {% else %}
+                                        {% set ret_order_url = (ot_base ~ '/account/orders/'
+                                            ~ tracked_order.id)|url_encode %}
+                                        {{ ui.button(
+                                            'tracking_surcharge_login_hint'|trans('shop')
+                                                |default('Sign in to pay online'),
+                                            {
+                                                'variant': 'secondary',
+                                                'size': 'sm',
+                                                'href': ot_base ~ '/login?return_url=' ~ ret_order_url,
+                                                'icon': 'box-arrow-in-right'
+                                            }
+                                        ) }}
+                                    {% endif %}
+                                </div>
+                                {% if not (customer is defined and customer) and sur_iban != '' %}
+                                    <div class="mt-2 pt-2 border-top d-flex flex-wrap align-items-center
+                                                justify-content-between gap-2 extra-small">
+                                        <div>
+                                            <span>
+                                                {{- 'tracking_surcharge_transfer_hint'|trans('shop')
+                                                    |default('Transfer surcharge to IBAN with reference:') -}}
+                                            </span>
+                                            <strong class="font-monospace ms-1">{{ sur_iban|e('html') }}</strong>
+                                            <span class="mx-1">&middot;</span>
+                                            <strong class="font-monospace">
+                                                {{- tracked_order.order_number|e('html') -}}
+                                            </strong>
+                                        </div>
+                                        <button type="button"
+                                                class="shop-btn shop-btn--secondary shop-btn--sm"
+                                                data-copy-clip="{{ sur_iban|e('html_attr') }}"
+                                                data-copied-label="{{ copied_lbl|e('html_attr') }}">
+                                            <i class="bi bi-clipboard" aria-hidden="true"></i>
+                                            <span data-copy-label>
+                                                {{- 'confirmation_copy_iban_btn'|trans('shop')|default('Copy IBAN') -}}
+                                            </span>
+                                        </button>
+                                    </div>
+                                {% endif %}
+                            </div>
+                        {% endif %}
+
+                        {% if tracked_order.tracking_number|default('') != '' %}
+                            <div class="extra-small shop-text-muted mb-3">
+                                <i class="bi bi-box-seam me-1" aria-hidden="true"></i>
+                                {{ 'tracking_number_label'|trans('shop')|default('Tracking No:') }}
+                                {% if tracked_order.carrier_url|default('') starts with 'https://' %}
+                                    <a href="{{ tracked_order.carrier_url|e('html_attr') }}"
+                                       target="_blank"
+                                       rel="noopener noreferrer"
+                                       class="font-monospace fw-bold">
+                                        {{- tracked_order.tracking_number|e('html') -}}
+                                    </a>
+                                {% else %}
+                                    <span class="font-monospace fw-bold shop-text-heading">
+                                        {{- tracked_order.tracking_number|e('html') -}}
+                                    </span>
+                                {% endif %}
+                            </div>
+                        {% endif %}
+
+                        <ul class="list-group list-group-flush mb-3 small">
+                            {% for it in tracked_order.items|default([]) %}
+                                <li class="list-group-item bg-transparent px-0 d-flex justify-content-between gap-2">
+                                    <span>{{ it.name|e('html') }} (&times;{{ it.quantity }})</span>
+                                    <strong class="tabular-nums text-nowrap">
+                                        {{- it.total_gross|user_number(2) }} {{ tracked_order.currency|e('html') -}}
+                                    </strong>
+                                </li>
+                            {% endfor %}
+                        </ul>
+
+                        {% if tracked_order.grace_eligible %}
+                            {% set grace_mins = tracked_order.grace_window_minutes|default(
+                                storefront_config.order_grace_window_minutes|default(20)
+                            ) %}
+                            <div class="shop-surface-inset p-3.5 rounded-3 mt-3">
+                                <h2 class="h6 fw-bold shop-text-heading mb-2">
+                                    <i class="bi bi-clock-history text-success me-1" aria-hidden="true"></i>
+                                    <span>
+                                        {{- 'grace_window_heading'|trans('shop', {'minutes': grace_mins})|default(
+                                            grace_mins ~ '-Minute Self-Service Modification Window Active'
+                                        ) -}}
+                                    </span>
+                                </h2>
+                                <form action="{{ ot_base|e('html_attr') }}/order-tracking/update-address"
+                                      method="POST"
+                                      class="row g-2 mb-3">
+                                    {{ csrf_field() }}
+                                    <input type="hidden"
+                                           name="order_number"
+                                           value="{{ tracked_order.order_number|e('html_attr') }}">
+                                    <input type="hidden"
+                                           name="token"
+                                           value="{{ tracked_order.tracking_token|e('html_attr') }}">
+                                    {% set st_lbl = 'tracking_street_label'|trans('shop')
+                                        |default('Street and number') %}
+                                    {% set st_ph = 'tracking_street_placeholder'|trans('shop')
+                                        |default('New street and number') %}
+                                    {% set pc_lbl = 'tracking_postal_code_label'|trans('shop')|default('Postal code') %}
+                                    {% set pc_ph = 'tracking_postal_code_placeholder'|trans('shop')|default('00-001') %}
+                                    {% set ct_lbl = 'tracking_city_label'|trans('shop')|default('City') %}
+                                    {% set ct_ph = 'tracking_city_placeholder'|trans('shop')|default('City') %}
+                                    <div class="col-md-4">
+                                        <input type="text"
+                                               name="street"
+                                               class="form-control form-control-sm shop-input"
+                                               autocomplete="section-shipping street-address"
+                                               aria-label="{{ st_lbl|e('html_attr') }}"
+                                               placeholder="{{ st_ph|e('html_attr') }}">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <input type="text"
+                                               name="postal_code"
+                                               class="form-control form-control-sm shop-input"
+                                               inputmode="numeric"
+                                               autocomplete="section-shipping postal-code"
+                                               aria-label="{{ pc_lbl|e('html_attr') }}"
+                                               placeholder="{{ pc_ph|e('html_attr') }}">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <input type="text"
+                                               name="city"
+                                               class="form-control form-control-sm shop-input"
+                                               autocomplete="section-shipping address-level2"
+                                               aria-label="{{ ct_lbl|e('html_attr') }}"
+                                               placeholder="{{ ct_ph|e('html_attr') }}">
+                                    </div>
+                                    <div class="col-md-2">
+                                        {{ ui.button('Save'|trans|default('Save'), {
+                                            'variant': 'primary',
+                                            'size': 'sm',
+                                            'type': 'submit',
+                                            'block': true
+                                        }) }}
+                                    </div>
+                                </form>
+
+                                {% if accessories|default([]) is not empty %}
+                                    <div class="extra-small fw-bold text-uppercase shop-text-muted mb-2">
+                                        {{- 'grace_addon_heading'|trans('shop', {'currency': tracked_order.currency})
+                                            |default('Add forgotten item to same parcel:') -}}
+                                    </div>
+                                    <div class="d-flex flex-wrap gap-2">
+                                        {% for acc in accessories %}
+                                            <form action="{{ ot_base|e('html_attr') }}/order-tracking/add-accessory"
+                                                  method="POST"
+                                                  class="m-0">
+                                                {{ csrf_field() }}
+                                                <input type="hidden"
+                                                       name="order_number"
+                                                       value="{{ tracked_order.order_number|e('html_attr') }}">
+                                                <input type="hidden"
+                                                       name="token"
+                                                       value="{{ tracked_order.tracking_token|e('html_attr') }}">
+                                                <input type="hidden" name="product_id" value="{{ acc.id }}">
+                                                <button type="submit" class="shop-btn shop-btn--secondary shop-btn--sm">
+                                                    + {{ acc.productName|e('html') }}
+                                                    ({{ acc.salesPriceGross|user_number(2) }}
+                                                    {{ acc.currency|e('html') }})
+                                                </button>
+                                            </form>
+                                        {% endfor %}
+                                    </div>
+                                {% endif %}
+                            </div>
+                        {% endif %}
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

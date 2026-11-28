@@ -1,0 +1,59 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/modal_bulk_confirm.twig
+  @description Tabler modal confirmation dialog for DateGrid bulk actions (archive, restore, delete).
+#}
+<div class="modal modal-blur fade engine-bulk-confirm-modal"
+     id="modal-bulk-confirm-{{ module.name|e('html_attr') }}"
+     tabindex="-1"
+     aria-modal="true"
+     aria-hidden="true"
+     data-module="{{ module.name|e('html_attr') }}">
+    <div class="modal-dialog modal-sm modal-dialog-centered">
+        <div class="modal-content shadow-lg border-0">
+            <button type="button"
+                    class="btn-close"
+                    data-bs-dismiss="modal"
+                    aria-label="{{ 'close'|trans('action')|default('Close') }}"></button>
+            <div class="modal-status bg-warning" id="bulk-confirm-status-{{ module.name|e('html_attr') }}"></div>
+            <div class="modal-body text-center py-4">
+                <i class="bi bi-exclamation-triangle fs-1 mb-2 d-inline-block"
+                   id="bulk-confirm-icon-{{ module.name|e('html_attr') }}"
+                   aria-hidden="true"></i>
+                <h3 class="mb-2" id="bulk-confirm-title-{{ module.name|e('html_attr') }}">
+                    {{ 'confirm_title'|trans('app')|default('Confirm operation') }}
+                </h3>
+                <div class="text-secondary mb-3 small" id="bulk-confirm-text-{{ module.name|e('html_attr') }}">
+                    {{ 'confirm_action_prompt'|trans('app')|default('Are you sure you want to execute t action?') }}
+                </div>
+                <div class="badge bg-secondary-subtle text-secondary-emphasis py-1 px-2.5 fs-6 fw-normal">
+                    {{ 'selected_records'|trans('app')|default('Selected records') }}:
+                    <strong class="font-monospace ms-1 text-primary"
+                            id="bulk-confirm-count-{{ module.name|e('html_attr') }}">0</strong>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <div class="w-100">
+                    <div class="row g-2">
+                        <div class="col">
+                            <button type="button"
+                                    class="btn btn-outline-secondary w-100"
+                                    data-bs-dismiss="modal">
+                                {{ 'cancel'|trans('action')|default('Cancel') }}
+                            </button>
+                        </div>
+                        <div class="col">
+                            <button type="button"
+                                    class="btn btn-warning w-100 btn-submit-bulk-confirm"
+                                    id="btn-bulk-confirm-submit-{{ module.name|e('html_attr') }}"
+                                    data-action="submit-bulk-confirm">
+                                {{ 'confirm'|trans('action')|default('Confirm') }}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,210 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/engine/partials/cms_html_studio_core.twig
+  @description Shared 8/12 Visual HTML Studio (WYSIWYG + Snippets + Store/Plugin Tokens + Live Preview + Direct Save).
+  @var ModuleMetadata module          Active module metadata.
+  @var array          record          Record data payload.
+  @var int|null       record_id       Record primary key ID.
+  @var string         view_mode       'detail' | 'edit' | 'create'.
+  @var string         studio_field    Backing field key ('content', 'content_html', 'description').
+  @var string         initial_html    Initial HTML string to hydrate safely client-side.
+  @var string         studio_kind     'plugin_html' | 'page_html' | 'category_html'.
+  @var string         preview_url     Optional live storefront preview URL for iframe preview.
+  @var bool           sync_params_html Whether to also sync params_json.html on save.
+#}
+{% set studio_uid = (studio_kind|default('html')) ~ '-' ~ (record_id|default('new')) %}
+{% set can_edit_studio = (view_mode|default('detail') in ['create', 'edit'])
+    or (module is defined and module.isWritable() and can_action('edit', module.name)) %}
+{% set active_tier_slug = current_level|default(active_tier|default('panel')) %}
+{% set safe_preview_url = preview_url|default('') %}
+{% set preview_tok = safe_preview_url != '' ? storefront_preview_token(record_id|default(0), '') : '' %}
+<section class="cms-visual-studio d-flex flex-column h-100 js-cms-visual-studio"
+         id="cms-studio-{{ studio_uid|e('html_attr') }}"
+         data-studio-kind="{{ studio_kind|default('page_html')|e('html_attr') }}"
+         data-module="{{ module.name|e('html_attr') }}"
+         data-record-id="{{ record_id|default(0)|e('html_attr') }}"
+         data-view-mode="{{ view_mode|default('detail')|e('html_attr') }}"
+         data-field-key="{{ studio_field|default('content')|e('html_attr') }}"
+         data-tier="{{ active_tier_slug|e('html_attr') }}"
+         data-base-path="{{ base_path|default('')|e('html_attr') }}"
+         data-can-edit="{{ can_edit_studio ? '1' : '0' }}"
+         data-sync-params-html="{{ sync_params_html|default(false) ? '1' : '0' }}"
+         data-preview-url="{{ safe_preview_url|e('html_attr') }}"
+         data-preview-token="{{ preview_tok|e('html_attr') }}"
+         aria-label="{{ 'Visual HTML Studio'|trans('app')|default('Visual HTML Studio') }}">
+
+    {# 1. Studio Action & Mode Toolbar #}
+    <header class="cms-studio-topbar px-3 py-2 border-bottom bg-body-tertiary d-flex align-items-center
+                   justify-content-between flex-wrap gap-2">
+        <div class="d-flex align-items-center flex-wrap gap-2">
+            <div class="btn-group btn-group-sm" role="group"
+                 aria-label="{{ 'Editor display mode'|trans('app')|default('Editor display mode') }}">
+                <button type="button" class="btn btn-outline-primary active js-studio-mode-btn"
+                        data-studio-mode="visual">
+                    <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>
+                    <span>{{ 'Visual Editor'|trans('app')|default('Visual Editor') }}</span>
+                </button>
+                <button type="button" class="btn btn-outline-primary js-studio-mode-btn"
+                        data-studio-mode="preview">
+                    <i class="bi bi-eye me-1" aria-hidden="true"></i>
+                    <span>{{ 'Live Preview'|trans('app')|default('Live Preview') }}</span>
+                </button>
+                <button type="button" class="btn btn-outline-primary js-studio-mode-btn"
+                        data-studio-mode="source">
+                    <i class="bi bi-code-slash me-1" aria-hidden="true"></i>
+                    <span>{{ 'HTML Code'|trans('app')|default('HTML Code') }}</span>
+                </button>
+            </div>
+
+            {% if can_edit_studio %}
+                {# Snippets Insert Dropdown #}
+                <div class="dropdown">
+                    <button type="button"
+                            class="btn btn-sm btn-outline-secondary dropdown-toggle d-inline-flex
+                                   align-items-center gap-1"
+                            data-bs-toggle="dropdown"
+                            aria-expanded="false">
+                        <i class="bi bi-bricks text-primary" aria-hidden="true"></i>
+                        <span>{{ 'Insert Block'|trans('app')|default('Insert Block') }}</span>
+                    </button>
+                    <div class="dropdown-menu shadow-sm cms-studio-insert-menu js-studio-snippets-menu">
+                        <h6 class="dropdown-header">
+                            {{ 'HTML Layout Blocks'|trans('app')|default('HTML Layout Blocks') }}
+                        </h6>
+                    </div>
+                </div>
+
+                {# Dynamic Store Tokens & CMS Plugins Insert Dropdown #}
+                <div class="dropdown">
+                    <button type="button"
+                            class="btn btn-sm btn-outline-secondary dropdown-toggle d-inline-flex
+                                   align-items-center gap-1"
+                            data-bs-toggle="dropdown"
+                            aria-expanded="false">
+                        <i class="bi bi-braces text-info" aria-hidden="true"></i>
+                        <span>{{ 'Insert Token / Plugin'|trans('app')|default('Insert Token / Plugin') }}</span>
+                    </button>
+                    <div class="dropdown-menu shadow-sm cms-studio-insert-menu js-studio-tokens-menu">
+                        <h6 class="dropdown-header">
+                            {{ 'Live Store Data & Plugins'|trans('app')|default('Live Store Data & Plugins') }}
+                        </h6>
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+
+        <div class="d-flex align-items-center flex-wrap gap-2 ms-auto">
+            {# Preview Viewport Switcher (visible in preview mode) #}
+            <div class="btn-group btn-group-sm d-none js-studio-viewport-group" role="group"
+                 aria-label="{{ 'Preview viewport'|trans('app')|default('Preview viewport') }}">
+                <button type="button" class="btn btn-outline-secondary active js-studio-viewport-btn"
+                        data-viewport="desktop" title="Desktop" aria-label="Desktop">
+                    <i class="bi bi-laptop" aria-hidden="true"></i>
+                </button>
+                <button type="button" class="btn btn-outline-secondary js-studio-viewport-btn"
+                        data-viewport="tablet" title="Tablet" aria-label="Tablet">
+                    <i class="bi bi-tablet" aria-hidden="true"></i>
+                </button>
+                <button type="button" class="btn btn-outline-secondary js-studio-viewport-btn"
+                        data-viewport="mobile" title="Mobile" aria-label="Mobile">
+                    <i class="bi bi-phone" aria-hidden="true"></i>
+                </button>
+            </div>
+
+            <span class="badge bg-secondary-lt text-secondary tabular-nums js-studio-metrics">
+                0 {{ 'words'|trans('app')|default('words') }}
+            </span>
+
+            {% if can_edit_studio and view_mode|default('detail') == 'detail' and record_id|default(0) > 0 %}
+                <button type="button"
+                        class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1 js-studio-save-btn"
+                        title="{{ 'Save changes (Ctrl+S)'|trans('app')|default('Save changes (Ctrl+S)') }}">
+                    <i class="bi bi-check2-circle" aria-hidden="true"></i>
+                    <span>{{ 'Save Content'|trans('app')|default('Save Content') }}</span>
+                </button>
+            {% endif %}
+        </div>
+    </header>
+
+    {# 2. Formatting Toolbar (Visual mode only) #}
+    {% if can_edit_studio %}
+        <div class="cms-studio-format-bar px-3 py-1.5 border-bottom bg-body d-flex align-items-center
+                    flex-wrap gap-1 js-studio-format-bar">
+            {% include 'uitypes/form/partials/editor_toolbar.twig' with {
+                'field': {'fieldKey': studio_uid, 'label': studio_field|default('content')},
+                'is_lead': false
+            } %}
+        </div>
+    {% endif %}
+
+    {# 3. Visual Editable Surface #}
+    <div class="cms-studio-pane cms-studio-pane--visual flex-grow-1 overflow-auto p-3 js-studio-pane"
+         data-pane="visual">
+        <div class="cms-studio-paper mx-auto">
+            <div class="cms-studio-surface js-studio-surface"
+                 id="cms-studio-surface-{{ studio_uid|e('html_attr') }}"
+                 contenteditable="{{ can_edit_studio ? 'true' : 'false' }}"
+                 data-placeholder="{{ 'Start typing content or insert a ready-made HTML block above...'|trans('app')
+                     |default('Start typing content or insert a ready-made HTML block above...')|e('html_attr') }}"
+                 aria-label="{{ 'Visual HTML Content Editor'|trans('app')
+                     |default('Visual HTML Content Editor') }}"></div>
+        </div>
+    </div>
+
+    {# 4. Live Preview Surface (HTML Sandboxed Render + Optional Storefront Iframe) #}
+    <div class="cms-studio-pane cms-studio-pane--preview flex-grow-1 overflow-auto p-3 d-none js-studio-pane"
+         data-pane="preview">
+        <div class="cms-studio-preview-stage mx-auto cms-viewport--desktop js-studio-preview-stage">
+            {% if safe_preview_url != '' %}
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <span class="extra-small text-secondary font-monospace">{{ safe_preview_url|e('html') }}</span>
+                    <a href="{{ safe_preview_url|e('html_attr') }}" target="_blank" rel="noopener noreferrer"
+                       class="btn btn-xs btn-outline-primary">
+                        <i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>
+                        <span>{{ 'Open live tab'|trans('app')|default('Open live tab') }}</span>
+                    </a>
+                </div>
+            {% endif %}
+            <div class="cms-studio-live-render card border-secondary-subtle p-4 bg-body js-studio-preview-box"></div>
+            {% if safe_preview_url != '' %}
+                <iframe class="cms-studio-iframe w-100 rounded border bg-body mt-3 d-none js-studio-preview-iframe"
+                        sandbox="allow-same-origin"
+                        title="{{ 'Live Theme Preview'|trans('app')|default('Live Theme Preview') }}"
+                        src="about:blank"></iframe>
+            {% endif %}
+        </div>
+    </div>
+
+    {# 5. HTML Source Surface #}
+    <div class="cms-studio-pane cms-studio-pane--source flex-grow-1 d-flex flex-column p-3 d-none js-studio-pane"
+         data-pane="source">
+        <textarea class="form-control font-monospace flex-grow-1 cms-studio-source js-studio-source"
+                  rows="16"
+                  {% if not can_edit_studio %}readonly{% endif %}
+                  aria-label="{{ 'HTML Source Code'|trans('app')|default('HTML Source Code') }}"
+        >{{ initial_html|default('')|e('html') }}</textarea>
+    </div>
+
+    {# 6. Status Strip & Escaped Backing Payload #}
+    <footer class="px-3 py-1.5 border-top bg-body-tertiary d-flex align-items-center
+                   justify-content-between extra-small text-secondary">
+        <span class="js-studio-status" role="status" aria-live="polite">
+            {% if can_edit_studio %}
+                {{ 'Ready to edit. Press Ctrl+S to save.'|trans('app')
+                    |default('Ready to edit. Press Ctrl+S to save.') }}
+            {% else %}
+                {{ 'Read-only preview mode.'|trans('app')|default('Read-only preview mode.') }}
+            {% endif %}
+        </span>
+        <span class="font-monospace opacity-75">
+            {{ studio_field|default('content')|e('html') }}
+        </span>
+    </footer>
+
+    <textarea class="d-none js-studio-initial-html"
+              aria-hidden="true">{{ initial_html|default('')|e('html') }}</textarea>
+    {% if sync_params_html|default(false) %}
+        <textarea class="d-none js-studio-initial-params"
+                  aria-hidden="true">{{ record.params_json|default('{}')|e('html') }}</textarea>
+    {% endif %}
+</section>

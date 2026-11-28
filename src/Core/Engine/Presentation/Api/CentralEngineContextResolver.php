@@ -1,0 +1,258 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\Engine\Presentation\Api;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
+use App\Core\Engine\Application\Service\BulkActionService;
+use App\Core\Engine\Application\Service\CardViewConfigResolver;
+use App\Core\Engine\Application\Service\RecordModuleContextBuilder;
+use App\Core\Engine\Application\Service\SystemLevelResolver;
+use App\Core\Engine\Application\Service\UniversalCrudService;
+use App\Core\Engine\Domain\Model\FieldMetadata;
+use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Model\RecordNavigationResult;
+use App\Core\Grid\AlphabetFilterProvider;
+use App\Core\Engine\Infrastructure\Factory\EnginePresentationWiringFactory;
+use App\Core\Grid\GridRequest;
+use App\Core\Grid\Widget\Application\Service\GridTabsQueryServiceInterface;
+use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
+use App\Core\Instance\Application\Service\RemoteInstanceEngineGateway;
+use App\Core\Instance\Application\Service\RemoteInstanceEngineGatewayInterface;
+use App\Core\Instance\Domain\Model\UserInstance;
+use App\Core\Instance\Infrastructure\Client\RemoteInstanceApiClient;
+use App\Core\Security\Sanitizer\HtmlSanitizerService;
+use Exception;
+
+/**
+ * Resolves module metadata, grid context, record snapshots, and navigation states.
+ *
+ * @package App\Core\Engine\Presentation\Api
+ */
+final readonly class CentralEngineContextResolver
+{
+    private GridTabsQueryServiceInterface $gridTabsQueryService;
+
+    public function __construct(
+        private UniversalCrudService $crudService,
+        private RecordModuleContextBuilder $moduleContextBuilder,
+        private ?InstanceContextManagerInterface $instanceContextManager = null,
+        private ?RemoteInstanceEngineGatewayInterface $remoteGateway = null,
+        private ?BulkActionService $bulkActionService = null,
+        ?GridTabsQueryServiceInterface $gridTabsQueryService = null,
+    ) {
+        $this->gridTabsQueryService = $gridTabsQueryService
+            ?? EnginePresentationWiringFactory::createGridTabsQueryServiceFromCrud($this->crudService);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function fetchModuleContext(
+        string $moduleName,
+        PermissionContext $context,
+        bool $requireWritable = false,
+        ?string $level = null
+    ): array {
+        CrossTierBoundaryGuard::assertModuleTierBoundary($moduleName, $context);
+        $safeLevel = Support\RemoteCrudAccessGuard::normalizeEffectiveModuleLevel(
+            $moduleName,
+            $level,
+            CrossTierBoundaryGuard::assertAndResolveLevel($level, $context)
+        );
+        $contextData = $this->moduleContextBuilder->buildModuleContext(
+            $moduleName,
+            $context,
+            $requireWritable,
+            $safeLevel
+        );
+        $activeInstance = $this->resolveRemoteInstance($safeLevel);
+        if ($activeInstance !== null) {
+            $remoteUsers = $this->resolveGateway()->fetchRemoteUsers($activeInstance);
+            if (!empty($remoteUsers)) {
+                $contextData['user_options'] = $remoteUsers;
+            }
+        }
+        $contextData['bulk_edit_limit'] = $this->bulkActionService?->getBulkEditLimit() ?? 100;
+
+        $levelResolver = $this->crudService->getSystemLevelResolver();
+        $moduleObj = $contextData['module'] ?? null;
+        $isScoped = ($moduleObj instanceof \App\Core\Engine\Domain\Model\ModuleMetadata && $moduleObj->isPanelManaged())
+            || $levelResolver->isLevelScopedModule($moduleName);
+        if ($isScoped) {
+            $contextData['system_levels'] = $levelResolver->getAvailableLevels();
+            $defaultLevel = match ($levelResolver->resolvePrefix('')) {
+                'h_' => 'helpdesk',
+                'c_' => 'crm',
+                's_' => 'shop',
+                default => SystemLevelResolver::DEFAULT_LEVEL,
+            };
+            $contextData['current_level'] = $safeLevel ?? $defaultLevel;
+        }
+
+        return $contextData;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function fetchGridContext(
+        string $moduleName,
+        ?int $filterId,
+        PermissionContext $context,
+        ?string $level = null
+    ): array {
+        $safeLevel   = CrossTierBoundaryGuard::assertAndResolveLevel($level, $context);
+        $contextData = $this->fetchModuleContext($moduleName, $context, false, $safeLevel);
+        $meta        = $this->crudService->getMetadataRepository();
+        $module      = $contextData['module'];
+        $fields      = $contextData['fields'];
+
+        $contextData['grid_tabs']      = $this->gridTabsQueryService->getGridTabs($moduleName, $context, 'grid');
+        $contextData['grid_relations'] = $meta->findGridRelationsByModule($module->id);
+
+        $contextData['module_filters'] = $meta->findModuleFilters($module->id, $context);
+        $contextData['filter']         = $meta->findFilter($module->id, $filterId, $context->actorUserId);
+        $fieldList = is_array($fields) ? $fields : [];
+        if ($module instanceof \App\Core\Engine\Domain\Model\ModuleMetadata && $module->supportsCards()) {
+            $contextData['card_config'] = (new CardViewConfigResolver())
+                ->resolve($module, $contextData['filter'], $fieldList)
+                ->toArray();
+            $contextData['has_custom_cards'] = $contextData['filter']->cardConfig !== null;
+        }
+
+        $alphabetProvider = new AlphabetFilterProvider();
+        $contextData['letter_filter_field'] = $alphabetProvider->resolveActiveLetterField(
+            $contextData['filter'],
+            $fieldList
+        );
+        $contextData['alphabet_by_locale'] = [
+            'pl' => $alphabetProvider->getAlphabetForLocale('pl'),
+            'en' => $alphabetProvider->getAlphabetForLocale('en'),
+        ];
+
+        if ($this->resolveRemoteInstance($safeLevel) !== null) {
+            $contextData['faceted_filter_options'] = [];
+        } elseif ($module->tableName !== null && $module->tableName !== '') {
+            $contextData['faceted_filter_options'] = $meta->findFacetedFilterOptions($module, $fields, $context);
+        } else {
+            $provider = $this->crudService->getDataProviderRegistry()?->findProvider($moduleName);
+            $contextData['faceted_filter_options'] = $provider !== null
+                ? $provider->fetchFacetedFilterOptions($module, $context)
+                : [];
+        }
+
+        return $contextData;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function fetchRecord(
+        string $moduleName,
+        int $id,
+        PermissionContext $context,
+        ?string $level = null
+    ): array {
+        $safeLevel = Support\RemoteCrudAccessGuard::guardModuleAndLevel(
+            $this->crudService, $moduleName, $level, $context
+        );
+        $activeInstance = $this->resolveRemoteInstance($safeLevel);
+        if ($activeInstance !== null) {
+            Support\RemoteCrudAccessGuard::authorizeOperation($this->crudService, $moduleName, $context, 'read');
+            $remoteRes = $this->resolveGateway()->fetchRecord($activeInstance, $moduleName, $id);
+            $rawRecord = $remoteRes['data']['record'] ?? $remoteRes['record'] ?? $remoteRes['data'] ?? $remoteRes;
+
+            return is_array($rawRecord)
+                ? $this->sanitizeRemoteRichTextFields($moduleName, $rawRecord)
+                : [];
+        }
+
+        return $this->crudService->read($moduleName, $id, $context, $safeLevel);
+    }
+
+    /**
+     * @param array<string, mixed> $record
+     * @return array<string, mixed>
+     */
+    private function sanitizeRemoteRichTextFields(string $moduleName, array $record): array
+    {
+        $richKeys = [];
+        try {
+            $meta = $this->crudService->getMetadataRepository();
+            $mod = $meta->findModule($moduleName);
+            foreach ($meta->findFields($mod->id) as $field) {
+                if (
+                    $field instanceof FieldMetadata
+                    && in_array($field->uitypeName, ['editor_fullscreen', 'editor', 'rich_text'], true)
+                ) {
+                    $richKeys[$field->fieldKey] = true;
+                }
+            }
+        } catch (Exception) {
+            $richKeys = [];
+        }
+
+        foreach ($record as $key => $val) {
+            if (!is_string($val) || $val === '' || !str_contains($val, '<')) {
+                continue;
+            }
+            if (isset($richKeys[$key]) || $richKeys === []) {
+                $record[$key] = HtmlSanitizerService::sanitizeRichText($val);
+            }
+        }
+
+        return $record;
+    }
+
+    public function fetchNavigation(
+        string $moduleName,
+        int $id,
+        GridRequest $request,
+        PermissionContext $context,
+        ?int $filterId = null,
+    ): RecordNavigationResult {
+        $safeLevel = Support\RemoteCrudAccessGuard::guardModuleAndLevel(
+            $this->crudService, $moduleName, $request->level, $context
+        );
+        $activeInstance = $this->resolveRemoteInstance($safeLevel);
+        if ($activeInstance !== null) {
+            Support\RemoteCrudAccessGuard::authorizeOperation($this->crudService, $moduleName, $context, 'read');
+            $remoteRes = $this->resolveGateway()->fetchNavigation(
+                $activeInstance,
+                $moduleName,
+                $id,
+                $request,
+                $filterId
+            );
+            $data = $remoteRes['data'] ?? $remoteRes;
+            if (is_array($data)) {
+                return RecordNavigationResult::fromArray($data);
+            }
+        }
+
+        return $this->crudService->getNavigation($moduleName, $id, $request, $context, $filterId);
+    }
+
+    private function resolveRemoteInstance(?string $level = null): ?UserInstance
+    {
+        if ($this->instanceContextManager?->isRemote()) {
+            $active = $this->instanceContextManager->getActiveInstance();
+            if ($active !== null) {
+                return $active;
+            }
+        }
+
+        return SystemLevelResolver::resolveCrossTierInstance($level);
+    }
+
+    private function resolveGateway(): RemoteInstanceEngineGatewayInterface
+    {
+        return $this->remoteGateway ?? new RemoteInstanceEngineGateway(new RemoteInstanceApiClient());
+    }
+}

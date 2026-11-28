@@ -1,0 +1,259 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\Admin\SystemApi\Application\Service;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Api\Domain\Model\ApiPlane;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Admin\SystemApi\Application\DTO\ProvisionApiAccountDto;
+use App\Modules\Admin\SystemApi\Domain\Exception\ApiAccountProvisioningException;
+use App\Modules\Admin\SystemApi\Domain\Model\ProvisionedApiAccountResult;
+use App\Modules\Admin\SystemApi\Domain\Repository\ApiAccountAdminRepositoryInterface;
+use App\Modules\Admin\SystemApi\Domain\Repository\SecurityConfigVersionRepositoryInterface;
+use Closure;
+
+/**
+ * Provisions, updates, and rotates tier-scoped API accounts with Joomla 6 non-superuser enforcement,
+ * one-time secret generation, and immutable configuration version snapshots.
+ */
+final readonly class ApiAccountProvisioningService
+{
+    private const string ENTITY_TYPE = 'system_api';
+
+    /** @var Closure|null Optional callback triggered after account mutation (e.g. actor manifest cache bump). */
+    private ?Closure $onConfigChanged;
+
+    public function __construct(
+        private ApiAccountAdminRepositoryInterface $accountRepo,
+        private SecurityConfigVersionRepositoryInterface $versionRepo,
+        ?callable $onConfigChanged = null,
+    ) {
+        $this->onConfigChanged = $onConfigChanged !== null ? Closure::fromCallable($onConfigChanged) : null;
+    }
+
+    /**
+     * Creates a new external User-plane API account and returns its raw key/secret strictly once.
+     */
+    public function provisionAccount(
+        ProvisionApiAccountDto $dto,
+        int $actorUserId = 1,
+        ?string $requestId = null,
+    ): ProvisionedApiAccountResult {
+        $this->assertValidProvisioningPolicy($dto);
+        $tier = AppTier::tryFromTierId($dto->tierId) ?? AppTier::Panel;
+        [$keyPrefix, $rawApiKey, $keyHash, $rawSecret, $secretHash] = $this->generateCredentials(
+            $tier,
+            $dto->apiPlane,
+            $dto->generateClientSecret
+        );
+
+        $accountId = $this->accountRepo->insert($tier->tierId(), [
+            'name'                 => trim($dto->name),
+            'api_plane'            => $dto->apiPlane->value,
+            'bound_user_id'        => $dto->boundUserId,
+            'profile_id'           => $dto->profileId,
+            'access_id'            => $dto->accessId,
+            'ownership_mode'       => $dto->ownershipMode->value,
+            'key_prefix'           => $keyPrefix,
+            'key_hash'             => $keyHash,
+            'secret_hash'          => $secretHash,
+            'mtls_fingerprint'     => $dto->mtlsFingerprint !== null ? trim($dto->mtlsFingerprint) : null,
+            'allowed_ips_json'     => (string) json_encode(array_values($dto->allowedIps), JSON_UNESCAPED_SLASHES),
+            'scopes'               => (string) json_encode(array_values($dto->scopes), JSON_UNESCAPED_SLASHES),
+            'rate_limit'           => $dto->rateLimitPerMinute,
+            'max_records_per_hour' => $dto->maxRecordsPerHour,
+            'expires_at'           => $dto->expiresAt,
+            'is_system_account'    => false,
+            'is_active'            => $dto->specialAccess === 1,
+            'description'          => $dto->description,
+            'special_access'       => $dto->specialAccess,
+            'created_by'           => max(1, $actorUserId),
+            'owner'                => max(1, $actorUserId),
+        ]);
+
+        $afterSnapshot = $this->accountRepo->findById($tier->tierId(), $accountId) ?? ['id' => $accountId];
+        if ($requestId !== null) {
+            $afterSnapshot['_request_id'] = $requestId;
+        }
+        $versionNo = $this->versionRepo->recordVersion(
+            self::ENTITY_TYPE,
+            $accountId,
+            $tier->tierId(),
+            null,
+            $afterSnapshot,
+            $actorUserId,
+            'account_provisioned'
+        );
+        $this->notifyConfigChanged($tier->tierId(), $accountId);
+
+        return new ProvisionedApiAccountResult(
+            accountId: $accountId,
+            tierId: $tier->tierId(),
+            apiPlane: $dto->apiPlane,
+            keyPrefix: $keyPrefix,
+            rawApiKey: $rawApiKey,
+            rawClientSecret: $rawSecret,
+            configVersionNo: $versionNo,
+        );
+    }
+
+    /**
+     * Updates identity bindings, profile/access rules, IP allowlist, or quotas (recording a version diff).
+     */
+    public function updateAccountBindings(
+        int $accountId,
+        ProvisionApiAccountDto $dto,
+        int $actorUserId = 1,
+        ?string $requestId = null,
+    ): int {
+        $existing = $this->accountRepo->findById($dto->tierId, $accountId);
+        if ($existing === null) {
+            throw ApiAccountProvisioningException::accountNotFound($accountId);
+        }
+        $isSystem = !empty($existing['is_system_account']);
+        if ($isSystem && $dto->specialAccess === 3) {
+            throw ApiAccountProvisioningException::builtInSystemAccountProtected('deletion');
+        }
+        if (!$isSystem) {
+            $this->assertValidProvisioningPolicy($dto);
+        }
+
+        $this->accountRepo->updateBindings($dto->tierId, $accountId, [
+            'name'                 => trim($dto->name),
+            'bound_user_id'        => $dto->boundUserId,
+            'profile_id'           => $dto->profileId,
+            'access_id'            => $dto->accessId,
+            'ownership_mode'       => $dto->ownershipMode->value,
+            'mtls_fingerprint'     => $dto->mtlsFingerprint !== null ? trim($dto->mtlsFingerprint) : null,
+            'allowed_ips_json'     => (string) json_encode(array_values($dto->allowedIps), JSON_UNESCAPED_SLASHES),
+            'scopes'               => (string) json_encode(array_values($dto->scopes), JSON_UNESCAPED_SLASHES),
+            'rate_limit'           => $dto->rateLimitPerMinute,
+            'max_records_per_hour' => $dto->maxRecordsPerHour,
+            'expires_at'           => $dto->expiresAt,
+            'description'          => $dto->description,
+            'special_access'       => $dto->specialAccess,
+        ]);
+
+        $afterSnapshot = $this->accountRepo->findById($dto->tierId, $accountId) ?? ['id' => $accountId];
+        if ($requestId !== null) {
+            $afterSnapshot['_request_id'] = $requestId;
+        }
+        $versionNo = $this->versionRepo->recordVersion(
+            self::ENTITY_TYPE,
+            $accountId,
+            $dto->tierId,
+            $existing,
+            $afterSnapshot,
+            $actorUserId,
+            'bindings_updated'
+        );
+        $this->notifyConfigChanged($dto->tierId, $accountId);
+
+        return $versionNo;
+    }
+
+    /**
+     * Rotates API key and optional client secret (existing raw key is never readable, only replaceable).
+     */
+    public function rotateCredentials(
+        int $tierId,
+        int $accountId,
+        bool $rotateClientSecret = false,
+        int $actorUserId = 1,
+        ?string $requestId = null,
+    ): ProvisionedApiAccountResult {
+        $existing = $this->accountRepo->findById($tierId, $accountId);
+        if ($existing === null) {
+            throw ApiAccountProvisioningException::accountNotFound($accountId);
+        }
+        $plane = ApiPlane::tryFromSegment((string) ($existing['api_plane'] ?? 'user')) ?? ApiPlane::User;
+        if (!empty($existing['is_system_account']) && !$plane->isUser()) {
+            throw ApiAccountProvisioningException::builtInSystemAccountProtected('credential_rotation');
+        }
+
+        $tier = AppTier::tryFromTierId($tierId) ?? AppTier::Panel;
+        [$keyPrefix, $rawApiKey, $keyHash, $rawSecret, $secretHash] = $this->generateCredentials(
+            $tier,
+            $plane,
+            $rotateClientSecret
+        );
+        $this->accountRepo->updateCredentials($tierId, $accountId, $keyPrefix, $keyHash, $secretHash);
+
+        $afterSnapshot = $this->accountRepo->findById($tierId, $accountId) ?? ['id' => $accountId];
+        if ($requestId !== null) {
+            $afterSnapshot['_request_id'] = $requestId;
+        }
+        $versionNo = $this->versionRepo->recordVersion(
+            self::ENTITY_TYPE,
+            $accountId,
+            $tierId,
+            $existing,
+            $afterSnapshot,
+            $actorUserId,
+            'credentials_rotated'
+        );
+        $this->notifyConfigChanged($tierId, $accountId);
+
+        return new ProvisionedApiAccountResult(
+            accountId: $accountId,
+            tierId: $tierId,
+            apiPlane: $plane,
+            keyPrefix: $keyPrefix,
+            rawApiKey: $rawApiKey,
+            rawClientSecret: $rawSecret,
+            configVersionNo: $versionNo,
+        );
+    }
+
+    private function assertValidProvisioningPolicy(ProvisionApiAccountDto $dto): void
+    {
+        if (trim($dto->name) === '' || $dto->profileId <= 0 || $dto->accessId <= 0) {
+            throw ApiAccountProvisioningException::invalidIdentityBinding(
+                'Name, positive profile_id, and positive access_id are mandatory.'
+            );
+        }
+        if ($dto->apiPlane === ApiPlane::System) {
+            throw ApiAccountProvisioningException::invalidIdentityBinding(
+                'Manual creation of System-plane accounts is forbidden; System plane uses Panel Ed25519 pairing.'
+            );
+        }
+        if ($dto->apiPlane === ApiPlane::User) {
+            if ($dto->boundUserId === null || $dto->boundUserId <= 0) {
+                throw ApiAccountProvisioningException::invalidIdentityBinding(
+                    'User-plane API account requires a positive bound_user_id on the target tier.'
+                );
+            }
+            if ($this->accountRepo->isTierUserSuperuser($dto->tierId, $dto->boundUserId)) {
+                throw ApiAccountProvisioningException::superuserForbiddenForExternalKey();
+            }
+        }
+    }
+
+    /**
+     * @return array{0: string, 1: string, 2: string, 3: string|null, 4: string|null}
+     */
+    private function generateCredentials(AppTier $tier, ApiPlane $plane, bool $withSecret): array
+    {
+        $shortId = bin2hex(random_bytes(4));
+        $keyPrefix = sprintf('amk_%s_%s_%s', $tier->value, $plane->value, $shortId);
+        $rawApiKey = $keyPrefix . '_' . bin2hex(random_bytes(24));
+        $keyHash = hash('sha256', $rawApiKey);
+
+        $rawSecret = $withSecret ? 'ams_' . bin2hex(random_bytes(24)) : null;
+        $secretHash = $rawSecret !== null ? password_hash($rawSecret, PASSWORD_ARGON2ID) : null;
+
+        return [$keyPrefix, $rawApiKey, $keyHash, $rawSecret, $secretHash];
+    }
+
+    private function notifyConfigChanged(int $tierId, int $accountId): void
+    {
+        if ($this->onConfigChanged !== null) {
+            ($this->onConfigChanged)($tierId, $accountId);
+        }
+    }
+}

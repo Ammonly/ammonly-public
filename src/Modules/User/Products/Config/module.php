@@ -1,0 +1,48 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+return [
+    'name' => 'products',
+    'label' => 'Products',
+    'type' => 'crud',
+    'version' => '1.0.0',
+    'table_name' => 'c_mod_products_records',
+    'table_alias' => 'prd',
+    'route_url' => '/products',
+    'api_endpoint' => '/htmx/engine/products/list',
+    'icon_class' => 'bi bi-box-seam',
+    'description' => 'Product and merchandise catalog management module',
+    'tier' => 'crm',
+    'allowed_profiles' => array(0 => 'crm'),
+    'prefix' => array (
+      'code' => 'PRD',
+      'field_key' => 'product_name',
+      'pattern' => 'PRD/{YYYY}/{NR}',
+      'leading_zeros' => 5,
+    ),
+    'menu' => [
+        'parent' => 'inventory',
+        'parent_label' => 'Inventory',
+        'parent_icon' => 'bi bi-boxes',
+        'sort_order' => 10,
+        'label' => 'Products',
+        'icon' => 'bi bi-box-seam',
+    ],
+    'dependencies' => array (
+    ),
+    'permissions' => array (
+      'access' => 'Access products module',
+      'create' => 'Create new product',
+      'edit' => 'Edit existing product',
+      'delete' => 'Delete product',
+    ),
+    'settings' => array (
+    ),
+    'cron' => array (
+    ),
+];

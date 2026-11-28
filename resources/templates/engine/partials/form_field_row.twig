@@ -1,0 +1,270 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/form_field_row.twig
+  @description Universal single field row renderer for detail, edit, and create forms.
+               Combines icon, label, and input control into a unified Bootstrap Input Group.
+#}
+{% set is_field_visible = (view_mode is defined and view_mode == 'detail')
+    ? field.isVisibleInDetail()
+    : ((view_mode is defined and view_mode == 'edit')
+        ? field.isVisibleInEdit()
+        : field.isVisibleInCreate()) %}
+{% set is_create_mode = view_mode is not defined or view_mode in ['create', 'modal_create'] %}
+{% set is_password_field = field.uitypeName in ['password', 'password_input']
+    or field.fieldKey in ['password', 'password_hash'] %}
+{% set builder_prefix = (module is defined and module) ? module.getBuilderUrlPrefix() : '' %}
+{% set is_template_builder_field = builder_prefix is not empty
+    and field.fieldKey in ['body_html', 'content'] %}
+{% set can_write_field = (module is defined and module and module.name is defined and module.name is not empty)
+    ? can_field(module.name, field.fieldKey, 'write')
+    : false %}
+{% set is_readonly_mode = (view_mode is defined and view_mode == 'detail')
+    or not can_write_field
+    or (field.isReadonly or (field.isSystem and not (is_create_mode and is_password_field))) %}
+{% set is_detail_editable = (view_mode is defined and view_mode == 'detail')
+    and can_write_field
+    and not field.isReadonly and not field.isSystem and not is_template_builder_field
+    and field.fieldKey not in ['id', 'created_at', 'created_by', 'updated_at', 'updated_by', 'is_system'] %}
+{% set is_calendar_status = (field.fieldKey == 'status')
+    and ((module is defined and module and module.isCalendarModule())
+        or (record.start_date is defined and record.end_date is defined)) %}
+{% set raw_route = module is defined and module ? module.routeUrl|default('') : '' %}
+{% set cur_base = base_path|default('') %}
+{% set contextual_route = (cur_base and raw_route and not (raw_route starts with cur_base))
+    ? (cur_base ~ (raw_route starts with '/' ? raw_route : ('/' ~ raw_route))) : raw_route %}
+{% set raw_field_val = record[field.fieldKey]|default('') %}
+{% set field_trans_label = field.label is not empty ? field.label|trans('field') : field.fieldKey|trans('field') %}
+{% if (field_trans_label is null or field_trans_label == field.label)
+    and field.fieldKey is defined and field.fieldKey is not empty %}
+    {% set key_trans = field.fieldKey|trans('field') %}
+    {% if key_trans is not empty and key_trans != field.fieldKey %}
+        {% set field_trans_label = key_trans %}
+    {% endif %}
+{% endif %}
+{% if field_trans_label is null or field_trans_label == '' %}
+    {% set field_trans_label = field.label|default(field.fieldKey) %}
+{% endif %}
+{% set is_summary_mode_visible = (field.isVisibleInSummaryMode is defined ? field.isVisibleInSummaryMode() : true)
+    ? '1' : '0' %}
+{% set summary_hide_cls = (initial_fields_mode is defined and initial_fields_mode == 'summary'
+    and is_summary_mode_visible == '0') ? ' engine-summary-hidden d-none' : '' %}
+
+{% if is_field_visible %}
+    {% if field.fieldKey in ['body_html', 'email_content'] and (view_mode is defined and view_mode == 'detail')
+        and (module is defined and module and module.supportsSandboxedEmailPreview()) %}
+        {% include 'engine/partials/email_viewer_detail_preview.twig' with {
+            'field': field,
+            'record': record,
+            'record_id': record_id,
+            'module': module|default(null)
+        } %}
+    {% elseif field.fieldKey == 'conditions' or field.uitypeName == 'filter_conditions'
+        or (not is_template_builder_field and (field.getFormDisplayMode() == 'stacked_card'
+            or field.uitypeName in ['text_area', 'textarea', 'json_display', 'json', 'wysiwyg',
+                                    'code', 'editor_fullscreen', 'reminder_builder', 'event_attendees',
+                                    'event_recurrence', 'multi_image', 'images_gallery']
+            or field.fieldKey in ['description', 'lead_in', 'notes', 'comment', 'content',
+                                  'sql_query', 'custom_css', 'custom_js', 'output_log', 'reminders',
+                                  'attendees', 'images', 'photos', 'gallery'])) %}
+        {% include 'engine/partials/form_field_descriptive_card.twig' %}
+    {% elseif field.isHeroDisplay() and (create_mode is defined and create_mode == 'quick') %}
+        {# Hero Title / Value Only Google-Style Input #}
+        <div class="engine-hero-title-group js-engine-field-row mb-2{{ summary_hide_cls }}"
+             id="field-group-{{ field.fieldKey|e('html_attr') }}"
+             data-summary-field="{{ is_summary_mode_visible }}">
+            <label for="field-{{ field.fieldKey|e('html_attr') }}" class="visually-hidden">
+                {{ field_trans_label|e('html') }}
+            </label>
+            <input type="text"
+                   class="form-control form-control-lg engine-hero-title-input border-0 border-bottom
+                          rounded-0 px-0 fs-3 fw-semibold text-body bg-transparent shadow-none"
+                   id="field-{{ field.fieldKey|e('html_attr') }}"
+                   name="{{ field.fieldKey|e('html_attr') }}"
+                   value="{{ record[field.fieldKey]|default(field.defaultValue|default(''))|e('html_attr') }}"
+                   placeholder="{{ field.placeholder|default(field.label)|trans('field')|e('html_attr') }}"
+                   {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+                   {% if is_readonly_mode %}readonly disabled{% endif %}
+                   autocomplete="off">
+            <div class="engine-field-pointer-hint"
+                 id="hint-{{ field.fieldKey|e('html_attr') }}"
+                 aria-hidden="true">
+                <i class="bi bi-arrow-left-circle-fill engine-pointer-arrow"></i>
+                <span class="engine-pointer-text">{{ 'Required field'|trans('app')|default('Required field') }}</span>
+            </div>
+            <div class="invalid-feedback" id="error-{{ field.fieldKey|e('html_attr') }}"></div>
+        </div>
+    {% else %}
+        {% set is_1m_picklist = field.uitypeName in ['relation_1m_picklist', '1M_picklist']
+            or field.fieldKey == 'picklist_id' %}
+        {% set is_poly = field.uitypeName == 'relation_polymorphic' %}
+        {% set show_icon_addon = field.getFormDisplayMode() != 'label_value' %}
+        {% set grp_extra_cls = is_1m_picklist ? ' relation-1m-picklist-group' : '' %}
+        {% set poly_cls = is_poly ? ' engine-polymorphic-group' : '' %}
+        {% set edit_cls = is_detail_editable ? ' engine-detail-editable' : '' %}
+        <div class="input-group input-group-sm engine-form-field-group js-engine-field-row mb-0 has-validation{{
+            grp_extra_cls }}{{ poly_cls }}{{ edit_cls }}{{ summary_hide_cls }}"
+             id="field-group-{{ field.fieldKey|e('html_attr') }}"
+             data-field-key="{{ field.fieldKey|e('html_attr') }}"
+             data-summary-field="{{ is_summary_mode_visible }}"
+             {% if is_detail_editable %}
+             data-editable="true"
+             data-record-id="{{ record_id|default(record.id|default('')) }}"
+             data-module="{{ module.name|default('') }}"
+             data-route-base="{{ contextual_route|e('html_attr') }}"
+             data-uitype="{{ field.uitypeName|e('html_attr') }}"
+             data-label="{{ field_trans_label|e('html_attr') }}"
+             data-relation-module="{{ field.relationModule|default('')|e('html_attr') }}"
+             {% endif %}
+             {% if is_1m_picklist %}
+                 data-module-id="{{ record.module_id|default('') }}"
+             {% endif %}>
+            {# 1. Far Left Addon: Icon Segment (Square block with border line) #}
+            {% if show_icon_addon %}
+                <span class="input-group-text engine-field-icon-addon{%
+                    if is_poly %} engine-poly-icon-addon{% endif %}"
+                      {% if is_poly
+                          %}id="poly-icon-addon-{{ field.fieldKey|e('html_attr') }}"{% endif %}>
+                    <i class="{{ field.getIconClass()|e('html_attr') }} opacity-75 fs-4"
+                       {% if is_poly
+                           %}id="poly-icon-{{ field.fieldKey|e('html_attr') }}"{% endif %}
+                       aria-hidden="true"></i>
+                </span>
+            {% endif %}
+
+            {% if not is_poly %}
+                {# 2. Label Addon: Field Name (Uniform Width & Vertical Alignment) #}
+                <span class="input-group-text engine-field-label-addon">
+                    {% if view_mode is defined and view_mode == 'detail' %}
+                        <span class="mb-0 fw-medium text-truncate engine-field-label-text"
+                              title="{{ field_trans_label|e('html_attr') }}">
+                            {{ field_trans_label|e('html') }}:
+                        </span>
+                    {% else %}
+                        {% set target_id = 'field-' ~ field.fieldKey %}
+                        {% set is_user_or_mod_ref = field.fieldKey in ['co_owners', 'structures']
+                            or field.uitypeName in ['user_reference', 'multi_user_reference', 'module_reference']
+                            or (field.relationTable is not empty
+                                and ((field.relationTable ends with 'core_module_records')
+                                    or (field.relationTable ends with 'mod_users_records')
+                                    or (field.relationTable ends with 'mod_structure_records'))
+                                and field.fieldKey != 'parent_id') %}
+                        {% if field.uitypeName in ['relation_1m_picklist', '1M_picklist']
+                            or field.fieldKey == 'picklist_id' %}
+                            {% set target_id = 'display-' ~ field.fieldKey %}
+                        {% elseif (field.hasRelation() or field.uitypeName in ['relation_1m', 'entity_reference'])
+                            and not is_user_or_mod_ref %}
+                            {% set target_id = 'select-' ~ field.fieldKey %}
+                        {% endif %}
+                        <label for="{{ target_id|e('html_attr') }}"
+                               class="mb-0 fw-medium text-truncate engine-field-label-text"
+                               title="{{ field_trans_label|e('html_attr') }}">
+                            {{ field_trans_label|e('html') }}:
+                        </label>
+                    {% endif %}
+                    {% if field.isMandatory and not is_readonly_mode %}
+                        <span class="text-danger fw-bold ms-0.5"
+                              title="{{ 'mandatory'|trans('app')|default('Required') }}">*</span>
+                    {% endif %}
+                    {% if field.hasDescription() %}
+                        <span class="engine-field-help-icon ms-1" data-bs-toggle="tooltip"
+                              data-bs-custom-class="engine-field-tooltip" tabindex="0" role="button"
+                              data-bs-title="{{ field.description|trans('field')
+                                  |default(field.description)|e('html_attr') }}"
+                              aria-label="{{ 'field_help'|trans('app')
+                                  |default('Field information') }}: {{ field_trans_label|e('html_attr') }}">
+                            <i class="bi bi-info-circle" aria-hidden="true"></i>
+                        </span>
+                    {% endif %}
+                    {% if is_readonly_mode and not (view_mode is defined and view_mode == 'detail') %}
+                        <i class="bi bi-lock-fill text-secondary opacity-75 ms-1"
+                           title="{{ 'readonly'|trans('app')|default('Read-only') }}" aria-hidden="true"></i>
+                    {% endif %}
+                </span>
+            {% endif %}
+
+            {# 2. Right Field Control driven by uitypeName #}
+            {% if is_template_builder_field %}
+                {% set current_record_id = record_id|default(record.id|default('')) %}
+                {% set current_base = base_path|default('') %}
+                {% set builder_url = current_base ~ builder_prefix ~ current_record_id %}
+                <input type="hidden"
+                       id="field-{{ field.fieldKey|e('html_attr') }}"
+                       name="{{ field.fieldKey|e('html_attr') }}"
+                       value="{{ record[field.fieldKey]|default(field.defaultValue|default(''))|e('html_attr') }}">
+                <div class="form-control form-control-sm d-flex align-items-center justify-content-between">
+                    {% if current_record_id %}
+                        <a href="{{ builder_url }}"
+                           class="engine-relation-link text-decoration-none text-truncate
+                                  d-flex align-items-center flex-grow-1 me-2"
+                           title="{{ 'go_to_builder'|trans('action')
+                               |default('Go to builder')|e('html_attr') }}">
+                            <span class="engine-field-value-text text-truncate">
+                                {{ 'visual_template'|trans('app')|default('Visual template') }}
+                            </span>
+                        </a>
+                    {% else %}
+                        <span class="engine-field-value-text text-secondary text-truncate">
+                            {{ 'visual_template'|trans('app')|default('Visual template') }}
+                        </span>
+                        <span class="badge bg-secondary-subtle text-secondary-emphasis border ms-1">
+                            {{ 'available_after_save'|trans('app')|default('Available after saving') }}
+                        </span>
+                    {% endif %}
+                </div>
+            {% elseif is_calendar_status %}
+                {% include 'engine/partials/form_field_calendar_status.twig' %}
+            {% elseif field.uitypeName in ['color_picker', 'color']
+                or field.fieldKey in ['color', 'badge_color', 'event_color'] %}
+                {% include 'engine/partials/form_field_color_picker.twig' %}
+            {% elseif field.fieldKey == 'event_type' %}
+                {% include 'engine/partials/form_field_icon_group.twig' %}
+            {% elseif field.uitypeName in ['virtual_composite', 'composite_field'] or field.uitypeId == 1010 %}
+                {% include 'uitypes/form/virtual_composite.twig' %}
+            {% elseif field.uitypeName in ['special_access', '6010'] or field.fieldKey == 'special_access' %}
+                {% include 'uitypes/form/special_access.twig' %}
+            {% elseif field.uitypeName in [
+                'boolean', 'toggle', 'boolean_toggle', 'superuser_toggle',
+                'module_reference', 'user_reference', 'multi_user_reference',
+                'entity_reference', 'autocomplete', 'relation_1m',
+                'relation_1m_picklist', '1M_picklist', 'icon_picker',
+                'fields_selector', 'field_sort_selector', 'relation_polymorphic',
+                'single_select', 'multi_select', 'picklist', 'tags',
+                'multi_domain', 'domains_input', 'badge_status', 'shared_emails'
+            ] or field.uitypeId in [6013, 7009] or field.hasRelation()
+              or (field.picklistId is defined and field.picklistId > 0)
+              or (field.filterOptions is defined and field.filterOptions is not empty)
+              or field.fieldKey in ['source_module_ids', 'target_module_ids', 'picklist_id',
+                                    'icon_class', 'visible_fields', 'default_sort', 'hidden_views'] %}
+                {% include 'engine/partials/form_field_select.twig' %}
+            {% else %}
+                {% include 'engine/partials/form_field_input.twig' %}
+            {% endif %}
+
+            {% if is_detail_editable %}
+                <button type="button"
+                        class="btn btn-icon engine-detail-quick-edit-btn"
+                        data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                        data-record-id="{{ record_id|default(record.id|default('')) }}"
+                        data-module="{{ module.name|default('') }}"
+                        data-route-base="{{ contextual_route|e('html_attr') }}"
+                        data-uitype="{{ field.uitypeName|e('html_attr') }}"
+                        data-label="{{ field_trans_label|e('html_attr') }}"
+                        title="{{ 'edit'|trans('action')|default('Edit') }} {{ field_trans_label|e('html_attr') }}"
+                        aria-label="{{ 'edit'|trans('action')|default('Edit') }} {{
+                            field_trans_label|e('html_attr') }}">
+                    <i class="bi bi-pencil-fill" aria-hidden="true"></i>
+                </button>
+            {% elseif view_mode is defined and view_mode == 'detail' %}
+                <span class="engine-detail-quick-edit-spacer" aria-hidden="true"></span>
+            {% endif %}
+            <div class="engine-field-pointer-hint"
+                 id="hint-{{ field.fieldKey|e('html_attr') }}"
+                 aria-hidden="true">
+                <i class="bi bi-arrow-left-circle-fill engine-pointer-arrow"></i>
+                <span class="engine-pointer-text">{{ 'Required field'|trans('app')|default('Required field') }}</span>
+            </div>
+            <div class="invalid-feedback visually-hidden" id="error-{{ field.fieldKey|e('html_attr') }}"></div>
+        </div>
+    {% endif %}
+{% endif %}

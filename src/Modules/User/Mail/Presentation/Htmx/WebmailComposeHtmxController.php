@@ -1,0 +1,398 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\Mail\Presentation\Htmx;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Engine\Application\Security\PermissionContextFactory;
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Security\Sanitizer\HtmlSanitizerService;
+use App\Modules\Mail\Application\Service\WebmailAuthService;
+use App\Modules\Mail\Application\Service\WebmailMessageService;
+use App\Modules\Mail\Domain\Contract\WebmailSenderServiceInterface;
+use App\Modules\Mail\Domain\Model\MailOutgoingMessageDto;
+use App\Modules\Mail\Domain\Model\UserMailbox;
+use App\Modules\Mail\Domain\Repository\MailRepositoryInterface;
+use App\Modules\Mail\Domain\Repository\WebmailRecipientLookupRepositoryInterface;
+use App\Modules\Mail\Presentation\DTO\WebmailQuickTemplateSaveDto;
+use App\Modules\Pdf\Application\Service\PdfGeneratorServiceInterface;
+use App\Modules\Pdf\Domain\Repository\PdfTemplateRepositoryInterface;
+use App\Shared\Infrastructure\Validation\RequestValidationService;
+use InvalidArgumentException;
+use Psr\Http\Message\ResponseFactoryInterface;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Twig\Environment as TwigEnvironment;
+use Yiisoft\User\CurrentUser;
+
+/** Handles Webmail HTMX interactions for email drafting and composing. */
+final readonly class WebmailComposeHtmxController
+{
+    private const string TEMPLATE_ALERT = 'mail/webmail/partials/alert.twig';
+
+    private WebmailAttachmentStagingService $stagingService;
+    private WebmailCalendarInviteEnricher $calendarEnricher;
+    private WebmailComposePrefillResolver $prefillResolver;
+    private WebmailTemplateLookupService $templateLookupService;
+
+    public function __construct(
+        private TwigEnvironment $twig,
+        private CurrentUser $currentUser,
+        private ResponseFactoryInterface $responseFactory,
+        private WebmailAuthService $authService,
+        private WebmailMessageService $messageService,
+        private WebmailSenderServiceInterface $senderService,
+        private MailRepositoryInterface $mailRepo,
+        private ?PdfGeneratorServiceInterface $pdfGenerator = null,
+        private ?PdfTemplateRepositoryInterface $pdfTemplateRepo = null,
+        ?WebmailAttachmentStagingService $stagingService = null,
+        ?WebmailCalendarInviteEnricher $calendarEnricher = null,
+        ?WebmailComposePrefillResolver $prefillResolver = null,
+        ?WebmailTemplateLookupService $templateLookupService = null,
+        private ?PermissionGuard $permissionGuard = null,
+        private ?PermissionContextFactory $contextFactory = null,
+        ?WebmailRecipientLookupRepositoryInterface $recipientRepo = null,
+    ) {
+        $this->stagingService = $stagingService ?? new WebmailAttachmentStagingService(
+            $this->mailRepo, $this->pdfGenerator, $this->pdfTemplateRepo,
+            $recipientRepo, null, null, $this->permissionGuard
+        );
+        $this->calendarEnricher = $calendarEnricher ?? new WebmailCalendarInviteEnricher(
+            $this->twig, $this->currentUser, $this->stagingService, null, $this->permissionGuard
+        );
+        $this->prefillResolver = $prefillResolver ?? new WebmailComposePrefillResolver(
+            $this->messageService, $this->stagingService
+        );
+        $this->templateLookupService = $templateLookupService
+            ?? new WebmailTemplateLookupService(null, null, $this->permissionGuard);
+    }
+
+    /** Renders compose drawer partial with sanitized rich-text body and record authorization. */
+    public function composeModal(ServerRequestInterface $request): ResponseInterface
+    {
+        $userId = (int) $this->currentUser->getId();
+        $mailboxes = $this->authService->getUserMailboxes($userId);
+        $permContext = $this->resolvePermissionContext($request);
+
+        $params = $request->getQueryParams();
+        $module = trim((string) ($params['module'] ?? ''));
+        $recordId = isset($params['record_id']) ? (int) $params['record_id'] : 0;
+        $templateId = isset($params['template_id']) ? (int) $params['template_id'] : 0;
+
+        if ($module !== '' && !$this->canViewModule($permContext, $module)) {
+            $module = '';
+            $recordId = 0;
+            $templateId = 0;
+        }
+
+        $templateModal = $this->tryRenderTemplateSelectionModal($module, $recordId, $templateId, $params, $permContext);
+        if ($templateModal !== null) {
+            return $templateModal;
+        }
+
+        $ticketId = isset($params['ticket_id']) ? (int) $params['ticket_id'] : 0;
+        $defaultMboxId = $this->prefillResolver->resolveDefaultMailboxId($mailboxes);
+        $mailboxId = isset($params['mailbox_id']) ? (int) $params['mailbox_id'] : $defaultMboxId;
+
+        $prefillCtx = $this->prefillResolver->resolveComposePrefillContext($mailboxes, $mailboxId, $userId, $params);
+        if (!empty($prefillCtx['matched_mailbox_id'])) {
+            $mailboxId = (int) $prefillCtx['matched_mailbox_id'];
+        }
+        $subject = (string) $prefillCtx['subject'];
+        $to = (string) $prefillCtx['to'];
+        $cc = (string) $prefillCtx['cc'];
+        $bcc = (string) $prefillCtx['bcc'];
+        $replyBody = (string) $prefillCtx['body'];
+
+        [$to, $subject, $replyBody, $recordPreloaded, $bcc] = $this->enrichWithRecordAndPdf(
+            $params,
+            $module,
+            $recordId,
+            ['to' => $to, 'subject' => $subject, 'body' => $replyBody, 'bcc' => $bcc],
+            $permContext
+        );
+        $preloadedAttachments = array_merge($prefillCtx['preloaded_attachments'], $recordPreloaded);
+
+        $this->appendBulkRecipients((string) ($params['record_ids'] ?? ''), $module, $to, $bcc, $permContext);
+
+        if ($templateId > 0) {
+            [$subject, $replyBody] = $this->templateLookupService->compileTemplate(
+                $templateId, $module, $recordId, $subject, $replyBody, $permContext
+            );
+        }
+
+        $safeBody = $replyBody !== '' ? HtmlSanitizerService::sanitizeOutgoingEmail($replyBody) : '';
+        $availableTemplates = $this->templateLookupService->findAvailableComposeTemplates($permContext);
+
+        return $this->htmlResponse($this->twig->render('mail/webmail/partials/compose_drawer.twig', [
+            'mailboxes' => $mailboxes, 'mailbox_id' => $mailboxId, 'subject' => $subject,
+            'to' => $to, 'cc' => $cc, 'bcc' => $bcc, 'body' => $safeBody,
+            'ticket_id' => $ticketId > 0 ? $ticketId : null,
+            'in_reply_to' => $prefillCtx['in_reply_to'], 'references' => $prefillCtx['references'],
+            'replied_folder' => $prefillCtx['replied_folder'], 'replied_uid' => $prefillCtx['replied_uid'],
+            'existing_draft_uid' => $prefillCtx['existing_draft_uid'],
+            'reply_to_email' => $prefillCtx['reply_to_email'] ?? '',
+            'priority' => $prefillCtx['priority'] ?? 3,
+            'request_read_receipt' => !empty($prefillCtx['request_read_receipt']),
+            'preloaded_attachments' => $preloadedAttachments, 'available_templates' => $availableTemplates,
+        ]));
+    }
+
+    /** Persists an authored compose snippet as a `#22 mail_templates` quick response. */
+    public function quickSaveTemplate(ServerRequestInterface $request): ResponseInterface
+    {
+        $validation = (new RequestValidationService())->validateRequest($request, WebmailQuickTemplateSaveDto::class);
+        $dto = $validation->dto;
+        if (!$validation->isValid || !$dto instanceof WebmailQuickTemplateSaveDto) {
+            return $this->renderAlertResponse('danger', 'Invalid quick response template payload.', 422);
+        }
+
+        $userId = (int) $this->currentUser->getId();
+        $permContext = $this->resolvePermissionContext($request);
+        $saved = $this->templateLookupService->saveQuickComposeTemplate(
+            $dto->name, $dto->subject, $dto->bodyHtml, $userId, $permContext
+        );
+        if ($saved === null) {
+            return $this->renderAlertResponse('danger', 'Access denied or empty quick response content.', 403);
+        }
+
+        $escCode = htmlspecialchars($saved['code'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $escSubj = htmlspecialchars($saved['subject'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $escHtml = htmlspecialchars($saved['body_html'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $escName = htmlspecialchars($saved['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $btn = '<button type="button" class="dropdown-item py-1 px-2 rounded btn-insert-email-template" '
+            . 'data-template-code="' . $escCode . '" data-template-subject="' . $escSubj . '" '
+            . 'data-template-html="' . $escHtml . '"><div class="fw-semibold extra-small text-truncate">'
+            . $escName . '</div></button>';
+
+        return $this->htmlResponse($btn, 201);
+    }
+
+    /** @param array<string, mixed> $params */
+    private function tryRenderTemplateSelectionModal(
+        string $module,
+        int $recordId,
+        int $templateId,
+        array $params,
+        ?PermissionContext $permContext
+    ): ?ResponseInterface {
+        $skipTemplateCheck = (bool) ($params['skip_template_check'] ?? false);
+        if ($module === '' || $recordId <= 0 || $templateId > 0 || $skipTemplateCheck) {
+            return null;
+        }
+
+        $templates = $permContext !== null
+            ? $this->templateLookupService->findActiveMailTemplatesForModule($module, $permContext)
+            : $this->templateLookupService->findActiveMailTemplatesForModule($module);
+        if ($templates === []) {
+            return null;
+        }
+
+        return $this->htmlResponse($this->twig->render('mail/webmail/partials/modal_select_mail_template.twig', [
+            'module' => $module, 'record_id' => $recordId,
+            'attach_pdf' => (bool) ($params['attach_pdf'] ?? false), 'templates' => $templates,
+        ]));
+    }
+
+    private function appendBulkRecipients(
+        string $rawRecordIds,
+        string $module,
+        string &$to,
+        string &$bcc,
+        ?PermissionContext $permContext
+    ): void {
+        if ($rawRecordIds === '' || $module === '') {
+            return;
+        }
+
+        $recordIds = array_values(array_filter(array_map('intval', explode(',', $rawRecordIds))));
+        if ($recordIds === []) {
+            return;
+        }
+
+        $bulkEmails = $this->stagingService->resolveBulkModuleEmails($module, $recordIds, $permContext);
+        if ($bulkEmails === []) {
+            return;
+        }
+
+        if (count($bulkEmails) === 1) {
+            $to = $to !== '' ? $to . ', ' . $bulkEmails[0] : $bulkEmails[0];
+        } else {
+            $bulkList = implode(', ', $bulkEmails);
+            $bcc = $bcc !== '' ? $bcc . ', ' . $bulkList : $bulkList;
+        }
+    }
+
+    /** Sends message drafted in compose drawer. */
+    public function sendMessage(ServerRequestInterface $request): ResponseInterface
+    {
+        $userId = (int) $this->currentUser->getId();
+        $body = (array) $request->getParsedBody();
+        $mailboxId = (int) ($body['mailbox_id'] ?? 0);
+
+        $mailboxes = $this->authService->getUserMailboxes($userId);
+        $activeMbox = $this->findActiveMailbox($mailboxes, $mailboxId);
+
+        if ($activeMbox === null) {
+            return $this->renderAlertResponse('danger', 'No valid sender mailbox selected.', 400);
+        }
+
+        try {
+            $msg = $this->buildOutgoingMessage($mailboxId, $activeMbox, $body, $request, true);
+        } catch (InvalidArgumentException $e) {
+            error_log('[WebmailComposeHtmxController] sendMessage validation failed: ' . $e->getMessage());
+            return $this->renderAlertResponse('danger', 'Invalid outgoing email parameters or attachment.', 422);
+        }
+
+        $result = $this->senderService->sendMessage($userId, $msg);
+        if ($result->isSuccess) {
+            $this->stagingService->purgePreloadedAttachments($body, $userId);
+            $this->stagingService->saveOutboundEmailRecord(
+                $userId, $mailboxId, $activeMbox, $body, $result->messageId
+            );
+        } else {
+            error_log('[WebmailComposeHtmxController] sendMessage failed: ' . $result->message);
+        }
+
+        return $result->isSuccess
+            ? $this->renderAlertResponse('success', 'Message sent successfully!')
+                ->withHeader('HX-Trigger', 'mailMessageSent')
+            : $this->renderAlertResponse('danger', 'Failed to send email message.', 500);
+    }
+
+    /** Saves or updates message draft in mailbox Drafts folder via IMAP APPEND. */
+    public function saveDraft(ServerRequestInterface $request): ResponseInterface
+    {
+        $userId = (int) $this->currentUser->getId();
+        $body = (array) $request->getParsedBody();
+        $mailboxId = (int) ($body['mailbox_id'] ?? 0);
+
+        $mailboxes = $this->authService->getUserMailboxes($userId);
+        $activeMbox = $this->findActiveMailbox($mailboxes, $mailboxId);
+        if ($activeMbox === null) {
+            return $this->htmlResponse(
+                '<span class="text-danger extra-small"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>'
+                . 'Select a sender mailbox to save draft.</span>'
+            );
+        }
+
+        try {
+            $msg = $this->buildOutgoingMessage($mailboxId, $activeMbox, $body, $request, true);
+            $draftUid = $this->senderService->saveDraft($userId, $msg);
+            $safeUid = htmlspecialchars($draftUid, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $badgeHtml = '<span class="text-success extra-small d-inline-flex align-items-center gap-1">'
+                . '<i class="bi bi-cloud-check" aria-hidden="true"></i>Draft saved (#' . $safeUid . ')</span>'
+                . '<input type="hidden" id="compose-existing-draft-uid" name="existing_draft_uid" '
+                . 'value="' . $safeUid . '" hx-swap-oob="true">';
+            $trigger = json_encode(['webmailDraftSaved' => ['uid' => $draftUid]], JSON_THROW_ON_ERROR);
+
+            return $this->htmlResponse($badgeHtml)->withHeader('HX-Trigger', $trigger);
+        } catch (\Exception $e) {
+            error_log('[WebmailComposeHtmxController] saveDraft failed: ' . $e->getMessage());
+            return $this->htmlResponse(
+                '<span class="text-danger extra-small"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>'
+                . 'Draft save failed.</span>'
+            );
+        }
+    }
+
+    /**
+     * @param array<string, mixed>                                          $params
+     * @param array{to: string, subject: string, body: string, bcc: string} $draft
+     * @return array{0: string, 1: string, 2: string, 3: array<int, array<string, string>>, 4: string}
+     */
+    private function enrichWithRecordAndPdf(
+        array $params,
+        string $module,
+        int $recordId,
+        array $draft,
+        ?PermissionContext $permContext
+    ): array {
+        if ($module === '' || $recordId <= 0) {
+            return [$draft['to'], $draft['subject'], $draft['body'], [], $draft['bcc']];
+        }
+        if (in_array(strtolower($module), ['calendar', 'calendar_records'], true)) {
+            return $this->calendarEnricher->enrichWithCalendarInvite(
+                $recordId, $params, $draft['to'], $draft['subject'], $draft['body'], $draft['bcc'], $permContext
+            );
+        }
+
+        $recordPrefill = $this->stagingService->resolveModuleRecordPrefill($module, $recordId, $permContext);
+        $to = ($draft['to'] === '' && $recordPrefill['to'] !== '') ? $recordPrefill['to'] : $draft['to'];
+        $subject = ($draft['subject'] === '' && $recordPrefill['subject'] !== '')
+            ? $recordPrefill['subject']
+            : $draft['subject'];
+        $replyBody = $recordPrefill['body'] !== '' ? $recordPrefill['body'] . $draft['body'] : $draft['body'];
+        $attachPdf = (string) ($params['attach_pdf'] ?? '') === '1';
+        $preloaded = ($attachPdf && $this->pdfGenerator !== null && $this->pdfTemplateRepo !== null)
+            ? $this->stagingService->generatePreloadedPdfAttachment($module, $recordId, $permContext)
+            : null;
+
+        return [$to, $subject, $replyBody, $preloaded !== null ? [$preloaded] : [], $draft['bcc']];
+    }
+
+    private function resolvePermissionContext(ServerRequestInterface $request): ?PermissionContext
+    {
+        $attr = $request->getAttribute('permission_context');
+        if ($attr instanceof PermissionContext) {
+            return $attr;
+        }
+        $canCreate = $this->permissionGuard !== null
+            || $this->contextFactory !== null
+            || is_array($request->getAttribute('user'));
+
+        return $canCreate
+            ? ($this->contextFactory ?? new PermissionContextFactory())->createFromRequest($request)
+            : null;
+    }
+
+    private function canViewModule(?PermissionContext $permContext, string $module): bool
+    {
+        if ($permContext === null || !$permContext->isAuthenticated() || $this->permissionGuard === null) {
+            return false;
+        }
+        $normalized = strtolower($module) === 'calendar_records' ? 'calendar' : $module;
+
+        return $this->permissionGuard->canView($permContext, $normalized, $normalized);
+    }
+
+    /** @param array<string, mixed> $body */
+    private function buildOutgoingMessage(
+        int $mailboxId,
+        UserMailbox $activeMbox,
+        array $body,
+        ServerRequestInterface $request,
+        bool $keepStagedTokens = false
+    ): MailOutgoingMessageDto {
+        $uid = (int) $this->currentUser->getId();
+        return (new WebmailOutgoingPayloadMapper($this->stagingService))
+            ->mapToOutgoingDto($mailboxId, $activeMbox, $body, $request, $keepStagedTokens, $uid);
+    }
+
+    /** @param array<int, UserMailbox> $mailboxes */
+    private function findActiveMailbox(array $mailboxes, int $mailboxId): ?UserMailbox
+    {
+        return array_find($mailboxes, static fn(UserMailbox $m): bool => $m->id === $mailboxId);
+    }
+
+    private function renderAlertResponse(string $type, string $message, int $status = 200): ResponseInterface
+    {
+        return $this->htmlResponse(
+            $this->twig->render(self::TEMPLATE_ALERT, ['type' => $type, 'message' => $message]),
+            $status
+        );
+    }
+
+    private function htmlResponse(string $html, int $status = 200): ResponseInterface
+    {
+        $response = $this->responseFactory->createResponse($status)
+            ->withHeader('Content-Type', 'text/html; charset=utf-8');
+        $response->getBody()->write($html);
+        return $response;
+    }
+}

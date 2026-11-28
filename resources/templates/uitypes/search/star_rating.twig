@@ -1,0 +1,23 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/search/star_rating.twig
+  @description UiType Search / Grid Filter Template for Star Rating.
+  @var FieldMetadata field  The active field metadata.
+  @var array         params Active query/filter parameters.
+#}
+{% set current_filter = params[field.fieldKey]|default('') %}
+
+<label for="filter-{{ field.fieldKey|e('html_attr') }}" class="visually-hidden">
+    {{ field.label|trans('field')|default(field.label) }}
+</label>
+<select class="form-select form-select-sm"
+        name="{{ field.fieldKey|e('html_attr') }}"
+        id="filter-{{ field.fieldKey|e('html_attr') }}">
+    <option value="">-- {{ 'All ratings'|trans('app') }} --</option>
+    {% for r in 5..1 %}
+        <option value="{{ r }}" {{ current_filter == r ? 'selected' : '' }}>
+            {{ r }} ★ ({{ r }} / 5)
+        </option>
+    {% endfor %}
+</select>

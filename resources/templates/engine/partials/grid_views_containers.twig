@@ -1,0 +1,103 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/grid_views_containers.twig
+  @description Alternative module view containers: Gridstack workspace, Calendar, Kanban, and Gantt.
+#}
+
+    {# 3B. Gridstack Workspace Card: Grid View Container (12/12 Columns) #}
+    <article class="card shadow-sm border-secondary-subtle engine-grid-card
+                    {{ (module.hasGrid and (not module.hasList or module.defaultView == 'grid')) ? '' : 'd-none' }}
+                    gridstack-workspace-card"
+             id="view-grid-container-{{ module.name|e('html_attr') }}"
+             aria-label="{{ module.label|trans('module')|e('html') }} Gridstack Workspace">
+        <div class="card-body p-0 position-relative">
+            <div class="grid-stack grid-stack-12" id="gridstack-{{ module.name|e('html_attr') }}"
+                 data-module-name="{{ module.name|e('html_attr') }}">
+                {# Empty 12/12 Canvas placeholder ready for widgets #}
+                <div class="gridstack-placeholder-banner my-4 text-center py-5"
+                     id="gridstack-empty-{{ module.name|e('html_attr') }}">
+                    <i class="bi bi-grid-3x3-gap text-primary fs-1 mb-2 d-inline-block"></i>
+                    <h3 class="h4 mb-1">
+                        {{ 'gridstack_workspace'|trans('app')
+                            |default('Gridstack Workspace (12/12 Layout)') }}
+                    </h3>
+                    <p class="text-secondary small mb-3">
+                        {{ 'gridstack_ready_desc'|trans('app')|default(
+                            '12-column grid is ready.'
+                        ) }}
+                    </p>
+                    <button type="button"
+                            class="btn btn-primary btn-sm btn-open-widget-builder"
+                            data-bs-toggle="modal"
+                            data-bs-target="#modal-add-widget"
+                            data-module="{{ module.name|e('html_attr') }}">
+                        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>
+                        {{ 'add_widget_to_grid'|trans('action')|default('Add widget to grid') }}
+                    </button>
+                </div>
+            </div>
+        </div>
+    </article>
+
+    {# 3C. Calendar View Container #}
+    {% if module.hasCalendar %}
+    <article id="view-calendar-container-{{ module.name|e('html_attr') }}"
+             class="card shadow-sm border border-secondary-subtle engine-view-calendar-card mb-0 {{
+                 module.defaultView != 'calendar' ? 'd-none' : '' }}"
+             aria-label="{{ 'calendar_view'|trans('app')|default('Calendar view') }}">
+        <div class="card-body p-3">
+            <div class="row gx-3 gy-0 m-0 p-0 engine-calendar-layout-row"
+                 id="calendar-layout-row-{{ module.name|e('html_attr') }}">
+                <div class="col engine-calendar-main-col"
+                     id="calendar-main-col-{{ module.name|e('html_attr') }}">
+                    <div class="d-flex justify-content-end d-lg-none mb-2">
+                        <button type="button"
+                                class="btn btn-sm btn-outline-secondary hstack gap-1"
+                                data-bs-toggle="offcanvas"
+                                data-bs-target="#calendar-filter-plugin-{{ module.name|e('html_attr') }}"
+                                aria-controls="calendar-filter-plugin-{{ module.name|e('html_attr') }}">
+                            <i class="bi bi-funnel" aria-hidden="true"></i>
+                            <span>{{ 'calendar_filters_title'|trans('calendar')|default('Calendar Filters') }}</span>
+                        </button>
+                    </div>
+                    <div id="calendar-workspace-{{ module.name|e('html_attr') }}"
+                         class="engine-calendar-workspace"
+                         data-module="{{ module.name|e('html_attr') }}"
+                         data-route-url="{{ module.routeUrl|default(
+                             '/' ~ module.name|replace({'_': '-'})
+                         )|e('html_attr') }}">
+                    </div>
+                </div>
+                <div class="col-12 col-lg-5 col-xl-4 col-xxl-3 engine-calendar-side-col d-none"
+                     id="calendar-side-col-{{ module.name|e('html_attr') }}">
+                    <div id="calendar-side-form-container-{{ module.name|e('html_attr') }}"
+                         class="engine-calendar-side-form-container h-100">
+                    </div>
+                </div>
+                {% if not has_configured_plugins() %}
+                    {% include 'engine/partials/calendar_filter_plugin.twig' %}
+                {% endif %}
+            </div>
+        </div>
+    </article>
+
+    {# Calendar Settings Offcanvas & Quick Status Modal #}
+    {% include 'engine/partials/calendar_settings_offcanvas.twig' %}
+    {% include 'engine/partials/calendar_status_modal.twig' %}
+    {% endif %}
+
+    {# 3D. Kanban View Container #}
+    {% if module.hasKanban %}
+    {% include 'engine/partials/kanban_board.twig' %}
+    {% endif %}
+
+    {# 3E. Gantt View Container #}
+    {% if module.hasGantt %}
+    {% include 'engine/partials/gantt_board.twig' %}
+    {% endif %}
+
+    {# 3F. Tree / Management View Container #}
+    {% if module.hasTree and module.workspacePartial %}
+        {% include module.workspacePartial %}
+    {% endif %}

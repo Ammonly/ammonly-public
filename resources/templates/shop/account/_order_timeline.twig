@@ -1,0 +1,41 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/account/_order_timeline.twig
+  @description Order fulfillment timeline partial for customer portal order detail view.
+  @var bool isCancelledOrder
+  @var int statusRank
+#}
+{% set timelineSteps = [
+    {'rank': 1, 'icon': 'bi-receipt', 'label': 'order_step_placed'|trans('shop')|default('Placed')},
+    {
+        'rank': 2,
+        'icon': 'bi-patch-check',
+        'label': 'order_step_confirmed'|trans('shop')|default('Confirmed')
+    },
+    {
+        'rank': 3,
+        'icon': 'bi-gear-wide-connected',
+        'label': 'order_step_processing'|trans('shop')|default('In Preparation')
+    },
+    {'rank': 4, 'icon': 'bi-truck', 'label': 'order_step_shipped'|trans('shop')|default('Dispatched')},
+    {
+        'rank': 5,
+        'icon': 'bi-box2-heart',
+        'label': 'order_step_delivered'|trans('shop')|default('Delivered')
+    }
+] %}
+{% if not isCancelledOrder %}
+    <div class="shop-order-timeline">
+        {% for step in timelineSteps %}
+            {% set stepCls = statusRank > step.rank
+                ? 'is-done'
+                : (statusRank == step.rank ? 'is-current' : '') %}
+            <div class="shop-timeline-step {{ stepCls }}">
+                <div class="d-flex align-items-center gap-2 fw-bold">
+                    <i class="bi {{ step.icon }}" aria-hidden="true"></i>
+                    <span>{{ step.label }}</span>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+{% endif %}

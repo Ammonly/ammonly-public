@@ -1,0 +1,381 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\Shop\Checkout\Presentation\Api;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Modules\Shop\Application\Security\StorefrontCapabilityGateService;
+use App\Modules\Shop\Application\Service\StorefrontConfigService;
+use App\Modules\Shop\Cart\Application\DTO\ShopAddToCartRequestDto;
+use App\Modules\Shop\Cart\Application\Service\ShopCartService;
+use App\Modules\Shop\Cart\Domain\Exception\ShopCartException;
+use App\Modules\Shop\Cart\Domain\Model\Cart;
+use App\Modules\Shop\Cart\Domain\Model\CartItem;
+use App\Modules\Shop\Checkout\Application\DTO\ShopOrderRequestDto;
+use App\Modules\Shop\Checkout\Application\DTO\ShopPaymentWebhookDto;
+use App\Modules\Shop\Checkout\Application\Service\ShopCheckoutService;
+use App\Modules\Shop\Checkout\Application\Service\ShopShippingMatrixAndPaymentService;
+use App\Modules\Shop\Checkout\Domain\Exception\ShopCheckoutException;
+use App\Modules\Shop\Checkout\Domain\Model\Order;
+use App\Modules\Shop\Checkout\Domain\Model\OrderItem;
+use App\Modules\Shop\Customer\Application\Service\ShopCustomerSessionManager;
+use App\Shared\Infrastructure\Http\ApiResponseTrait;
+use App\Shared\Infrastructure\Validation\RequestValidationService;
+use InvalidArgumentException;
+use Psr\Http\Message\ResponseFactoryInterface;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use RuntimeException;
+use Yiisoft\Session\SessionInterface;
+
+/**
+ * REST API controller serving session cart items, cart additions, checkout submission, and anti-IDOR order tracking.
+ *
+ * @package App\Modules\Shop\Checkout\Presentation\Api
+ */
+final readonly class ShopCartCheckoutApiController
+{
+    use ApiResponseTrait;
+
+    private RequestValidationService $validationService;
+
+    public function __construct(
+        private ShopCartService $cartService,
+        private ShopCheckoutService $checkoutService,
+        private ResponseFactoryInterface $responseFactory,
+        private ?ShopCustomerSessionManager $sessionManager = null,
+        private ?SessionInterface $session = null,
+        ?RequestValidationService $validationService = null,
+        private ?StorefrontConfigService $configService = null,
+        private ?ShopShippingMatrixAndPaymentService $paymentService = null,
+        private ?StorefrontCapabilityGateService $capabilityGate = null
+    ) {
+        $this->validationService = $validationService ?? new RequestValidationService();
+    }
+
+    /** POST /api/v1/shop/webhooks/payment */
+    public function paymentWebhook(ServerRequestInterface $request): ResponseInterface
+    {
+        $val = $this->validationService->validateRequest($request, ShopPaymentWebhookDto::class);
+        if ($this->paymentService === null || !$val->isValid || !$val->dto instanceof ShopPaymentWebhookDto) {
+            return $this->paymentService === null
+                ? $this->envelopeError('WEBHOOK_UNAVAILABLE', 'Payment webhook processor is unavailable.', 503)
+                : $this->envelopeError('VALIDATION_FAILED', 'Invalid payment webhook payload.', 422, $val->errors);
+        }
+        $sig = trim($request->getHeaderLine('X-Shop-Webhook-Signature'));
+        $dto = $val->dto;
+        try {
+            $result = $this->paymentService->processPaymentWebhook(
+                $dto->orderNumber, $dto->paymentStatus, $dto->transactionId, $dto->amountGross, $sig
+            );
+            return $this->envelopeResponse(['success' => true, 'data' => $result], 200);
+        } catch (InvalidArgumentException $e) {
+            return $this->envelopeError('WEBHOOK_REJECTED', $e->getMessage(), 401);
+        }
+    }
+
+    /** GET /api/v1/shop/cart/items */
+    public function getCartItems(ServerRequestInterface $request): ResponseInterface
+    {
+        [$token, ] = $this->resolveCartCookieToken($request);
+        $cart = $this->cartService->resolveSafeViewCart($token, $this->resolveCustomerId($request));
+        return $this->envelopeResponse(['success' => true, 'data' => $this->serializeCart($cart)], 200);
+    }
+
+    /**
+     * POST /api/v1/shop/cart/items
+     */
+    public function addCartItem(ServerRequestInterface $request): ResponseInterface
+    {
+        $customerId = $this->resolveCustomerId($request);
+        if ($this->capabilityGate !== null
+            && !$this->capabilityGate->isActionPermitted($request, $customerId, 'shop.manage_cart', 'carts')) {
+            return $this->envelopeError('FORBIDDEN', 'Profile lacks permission to manage cart items.', 403);
+        }
+
+        $dto = ShopAddToCartRequestDto::fromArray((array) $request->getParsedBody());
+        [$token, $isNewToken] = $this->resolveCartCookieToken($request);
+
+        try {
+            if ($dto->getItemId() <= 0) {
+                throw new InvalidArgumentException('Valid product_id or service_id is required.');
+            }
+            $cart = $this->cartService->addItem(
+                $token,
+                $customerId,
+                $dto->itemType,
+                $dto->getItemId(),
+                $dto->variantId,
+                $dto->quantity,
+                $dto->cpqOptions
+            );
+        } catch (ShopCartException | InvalidArgumentException $e) {
+            $errCode = $dto->getItemId() <= 0 ? 'VALIDATION_FAILED' : 'CART_ITEM_REJECTED';
+
+            return $this->envelopeError($errCode, $e->getMessage(), 422);
+        }
+
+        $res = $this->envelopeResponse([
+            'success' => true,
+            'data'    => $this->serializeCart($cart),
+        ], 200);
+
+        $setCookie = $isNewToken || $cart->sessionToken !== $token;
+
+        return $this->attachCartCookie($res, $cart->sessionToken, $setCookie, $request);
+    }
+
+    /**
+     * POST /api/v1/shop/cart/checkout
+     */
+    public function checkout(ServerRequestInterface $request): ResponseInterface
+    {
+        [$token, ] = $this->resolveCartCookieToken($request);
+        $customerId = $this->resolveCustomerId($request);
+        if ($this->capabilityGate !== null
+            && !$this->capabilityGate->isActionPermitted($request, $customerId, 'shop.place_order', 'orders')) {
+            return $this->envelopeError('FORBIDDEN', 'Profile lacks permission to place orders.', 403);
+        }
+        $cart = $this->cartService->getOrCreateCart($token, $customerId);
+        [$errRes, $formData] = $this->validateCheckoutSubmission($request, $cart);
+        if ($errRes !== null) {
+            return $errRes;
+        }
+
+        try {
+            $order = $this->checkoutService->placeOrder($token, $formData, $customerId);
+            $accessKey = $this->checkoutService->generateAccessKey($order->orderNumber, $token);
+            $response = $this->envelopeResponse(
+                ['success' => true, 'data' => $this->serializeOrder($order, $accessKey)],
+                201
+            );
+        } catch (InvalidArgumentException | ShopCheckoutException $e) {
+            $response = $this->envelopeError('CHECKOUT_FAILED', $e->getMessage(), 400);
+        } catch (RuntimeException $e) {
+            error_log('[ShopCartCheckoutApiController] checkout failed: ' . $e->getMessage());
+            $response = $this->envelopeError('CHECKOUT_ERROR', 'Order could not be completed.', 500);
+        }
+
+        return $response;
+    }
+
+    /** @return array{0: ?ResponseInterface, 1: array<string, mixed>} */
+    private function validateCheckoutSubmission(ServerRequestInterface $request, Cart $cart): array
+    {
+        if ($cart->isEmpty()) {
+            return [$this->envelopeError('EMPTY_CART', 'Cannot submit checkout for an empty cart.', 400), []];
+        }
+        $rawBody = (array) $request->getParsedBody();
+        $rawBody['requires_physical_shipping'] = $cart->hasPhysicalItems();
+        $formData = ShopOrderRequestDto::normalizeRequestData($rawBody);
+        $valResult = $this->validationService->validateRequest(
+            $request->withParsedBody($formData),
+            ShopOrderRequestDto::class
+        );
+        $err = null;
+        if (!$valResult->isValid) {
+            $err = $this->envelopeError('VALIDATION_FAILED', 'Checkout validation failed.', 400, $valResult->errors);
+        } elseif (($this->configService?->requireTermsAcceptance() ?? true) && empty($formData['termsAccepted'])) {
+            $err = $this->envelopeError('TERMS_REQUIRED', 'Terms of Service acceptance is required.', 400);
+        }
+
+        return [$err, $err === null ? $formData : []];
+    }
+
+    /**
+     * GET /api/v1/shop/orders/{orderNumber}
+     */
+    public function trackOrder(ServerRequestInterface $request, string $orderNumber): ResponseInterface
+    {
+        $cleanNo = trim(urldecode($orderNumber));
+        $customerId = $this->resolveCustomerId($request);
+        $proofKey = $this->extractOrderProofKey($request);
+        if (
+            $this->capabilityGate !== null
+            && !$this->capabilityGate->isViewPermitted($request, $customerId, 'shop_orders', $proofKey)
+        ) {
+            return $this->envelopeError('NOT_FOUND', 'Order not found.', 404);
+        }
+        $order = $cleanNo !== '' ? $this->checkoutService->getOrderByNumber($cleanNo) : null;
+        if ($order === null || !$this->canViewOrder($request, $order)) {
+            return $this->envelopeError('NOT_FOUND', 'Order not found.', 404);
+        }
+
+        $manifest = $request->getAttribute('actor_compiled_manifest');
+        $projected = (new \App\Core\Api\Application\Security\ApiFieldProjectionGuard())->projectRecord(
+            'shop_orders',
+            $this->serializeOrder($order),
+            $manifest instanceof \App\Core\Api\Domain\Model\ActorCompiledManifest ? $manifest : null
+        );
+
+        return $this->envelopeResponse([
+            'success' => true,
+            'data'    => $projected,
+        ], 200);
+    }
+
+    /** PUT /api/v1/shop/orders/{orderNumber} — Governed dynamically by `guest_shop` / customer profile `can_edit`. */
+    public function updateOrder(ServerRequestInterface $request, string $orderNumber): ResponseInterface
+    {
+        unset($orderNumber);
+        if (!$this->isOrderMutationPermitted($request, 'edit')) {
+            return $this->envelopeError('FORBIDDEN', 'Profile lacks edit permission on shop_orders.', 403);
+        }
+
+        return $this->envelopeError(
+            'METHOD_NOT_ALLOWED',
+            'Direct order updates via REST API are not supported; use grace-window endpoints.',
+            405
+        );
+    }
+
+    /** DELETE /api/v1/shop/orders/{orderNumber} — Governed dynamically by profile `can_delete`. */
+    public function deleteOrder(ServerRequestInterface $request, string $orderNumber): ResponseInterface
+    {
+        unset($orderNumber);
+        if (!$this->isOrderMutationPermitted($request, 'delete')) {
+            return $this->envelopeError('FORBIDDEN', 'Profile lacks delete permission on shop_orders.', 403);
+        }
+
+        return $this->envelopeError(
+            'METHOD_NOT_ALLOWED',
+            'Direct order deletion via REST API is not supported; use customer cancellation.',
+            405
+        );
+    }
+
+    private function isOrderMutationPermitted(ServerRequestInterface $request, string $action): bool
+    {
+        return $this->capabilityGate !== null && $this->capabilityGate->isRecordMutationPermitted(
+            $request, $this->resolveCustomerId($request), $action, 'shop_orders', $this->extractOrderProofKey($request)
+        );
+    }
+
+    private function canViewOrder(ServerRequestInterface $request, Order $order): bool
+    {
+        $customerId = $this->resolveCustomerId($request);
+        if ($customerId !== null && $order->userId !== null && $order->userId === $customerId) {
+            return true;
+        }
+        [$token, ] = $this->resolveCartCookieToken($request);
+        $key = $this->extractOrderProofKey($request);
+
+        return $key !== '' && $this->checkoutService->validateAccessKey($order->orderNumber, $token, $key);
+    }
+
+    private function extractOrderProofKey(ServerRequestInterface $request): string
+    {
+        $headerToken = trim($request->getHeaderLine('X-Order-Token'));
+        if ($headerToken !== '') {
+            return $headerToken;
+        }
+
+        return trim((string) ($request->getQueryParams()['key'] ?? ''));
+    }
+
+    private function resolveCustomerId(ServerRequestInterface $request): ?int
+    {
+        return ($this->sessionManager ?? new ShopCustomerSessionManager())
+            ->getAuthenticatedCustomerId($request, $this->session);
+    }
+
+    /** @return array{0: string, 1: bool} */
+    private function resolveCartCookieToken(ServerRequestInterface $request): array
+    {
+        return \App\Modules\Shop\Cart\Application\Support\ShopCartCookieToken::resolveFromRequest($request);
+    }
+
+    private function attachCartCookie(
+        ResponseInterface $res, string $token, bool $shouldSet, ServerRequestInterface $req
+    ): ResponseInterface {
+        if (!$shouldSet) {
+            return $res;
+        }
+
+        return $res->withAddedHeader(
+            'Set-Cookie',
+            \App\Modules\Shop\Cart\Application\Support\ShopCartCookieToken::buildSetCookieHeader($req, $token)
+        );
+    }
+
+    /** @return array<string, mixed> */
+    private function serializeCart(Cart $cart): array
+    {
+        return [
+            'items_count'                => $cart->totalQuantity(),
+            'total_net'                  => $cart->totalNet,
+            'total_gross'                => $cart->totalGross,
+            'total_tax'                  => round($cart->totalGross - $cart->totalNet, 2),
+            'currency'                   => $cart->currency,
+            'requires_physical_shipping' => $cart->hasPhysicalItems(),
+            'items'                      => array_map(static fn(CartItem $i): array => [
+                'id'               => $i->id,
+                'item_type'        => $i->itemType,
+                'product_id'       => $i->productId,
+                'variant_id'       => $i->variantId,
+                'service_id'       => $i->serviceId,
+                'name'             => $i->itemName,
+                'sku'              => $i->sku,
+                'quantity'         => $i->quantity,
+                'unit_price_net'   => $i->unitPriceNet,
+                'unit_price_gross' => $i->unitPriceGross,
+                'tax_rate'         => $i->taxRate,
+                'total_gross'      => $i->totalGross,
+                'attributes'       => $i->attributesSnapshot,
+            ], $cart->items),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function serializeOrder(Order $order, ?string $accessKey = null): array
+    {
+        $payload = [
+            'order_number'        => $order->orderNumber,
+            'order_type'          => $order->orderType,
+            'status'              => $order->status,
+            'payment_status'      => $order->paymentStatus,
+            'payment_method'      => $order->paymentMethod,
+            'shipping_method'     => $order->shippingMethod,
+            'shipping_cost_gross' => $order->shippingCostGross,
+            'total_net'           => $order->totalNet,
+            'total_tax'           => $order->totalTax,
+            'total_gross'         => $order->totalGross,
+            'currency'            => $order->currency,
+            'created_at'          => $order->createdAt->format('c'),
+            'items'               => array_map(static fn(OrderItem $i): array => [
+                'name'             => $i->name,
+                'sku'              => $i->sku,
+                'quantity'         => $i->quantity,
+                'unit_price_gross' => $i->unitPriceGross,
+                'total_gross'      => $i->totalGross,
+            ], $order->items),
+        ];
+        if ($accessKey !== null) {
+            $payload['access_key'] = $accessKey;
+        }
+
+        return $payload;
+    }
+
+    /** @param array<string, mixed> $details */
+    private function envelopeError(
+        string $code, string $message, int $status, array $details = []
+    ): ResponseInterface {
+        $err = ['code' => $code, 'message' => $message];
+        if ($details !== []) {
+            $err['details'] = $details;
+        }
+
+        return $this->envelopeResponse(['success' => false, 'error' => $err], $status);
+    }
+
+    /** @param array<string, mixed> $payload */
+    private function envelopeResponse(array $payload, int $status): ResponseInterface
+    {
+        return $this->buildJsonResponse($this->responseFactory, $payload, $status);
+    }
+}

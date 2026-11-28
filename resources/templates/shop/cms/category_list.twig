@@ -1,0 +1,117 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/cms/category_list.twig
+  @description Compact tabular Category List view for technical documentation and knowledge bases.
+  @var object|array|null category
+  @var array articles
+  @var array style_config
+#}
+{% extends "shop/layout.twig" %}
+
+{% set allowed_heading_tags = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] %}
+{% set catTitle = category.categoryName|default(category.name|default('Knowledge Base & Documentation')) %}
+{% set rawCatHtag = (category.headingTag|default('h1'))|lower %}
+{% set catHeadingTag = rawCatHtag == 'hidden'
+    ? 'hidden'
+    : (rawCatHtag in allowed_heading_tags ? rawCatHtag : 'h1') %}
+{% set descPos = category.descriptionPosition|default('above') %}
+{% set containerClass = style_config.container_size|default('container-xl') %}
+
+{% block title %}{{ (page_title|default(catTitle))|e('html') }}{% endblock %}
+
+{% block content %}
+<div class="{{ containerClass|e('html_attr') }} py-4 py-md-5">
+    {% if style_config.show_breadcrumbs|default(true) %}
+        <nav aria-label="breadcrumb" class="mb-4">
+            <ol class="breadcrumb mb-0">
+                <li class="breadcrumb-item">
+                    <a href="/shop">{{ 'breadcrumb_store'|trans('shop')|default('Store') }}</a>
+                </li>
+                <li class="breadcrumb-item active" aria-current="page">{{ catTitle|e('html') }}</li>
+            </ol>
+        </nav>
+    {% endif %}
+
+    <section class="shop-surface-card rounded-4 overflow-hidden">
+        <header class="p-4 border-bottom shop-border-subtle d-flex flex-wrap
+                       justify-content-between align-items-center gap-3">
+            <div>
+                {% if catHeadingTag != 'hidden' %}
+                    <{{ catHeadingTag }} class="h3 fw-extrabold shop-text-heading mb-1">
+                        {{- catTitle|e('html') -}}
+                    </{{ catHeadingTag }}>
+                {% endif %}
+                {% if descPos == 'above' and category.description is defined and category.description %}
+                    <p class="shop-text-muted mb-0 small">{{ category.description|e('html') }}</p>
+                {% endif %}
+            </div>
+            <span class="shop-hud-chip tabular-nums">
+                {{ articles|default([])|length }}
+            </span>
+        </header>
+
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr class="shop-text-muted small text-uppercase">
+                        <th scope="col" class="ps-4">
+                            {{ 'cms_title_col'|trans('shop')|default('Article Title') }}
+                        </th>
+                        <th scope="col">{{ 'cms_published_at'|trans('shop')|default('Published') }}</th>
+                        {% if style_config.show_hits|default(true) %}
+                            <th scope="col" class="text-end pe-4">
+                                <i class="bi bi-eye" aria-hidden="true"></i>
+                                <span class="visually-hidden">
+                                    {{- 'cms_views_col'|trans('shop')|default('Views') -}}
+                                </span>
+                            </th>
+                        {% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for article in articles|default([]) %}
+                        <tr>
+                            <td class="ps-4 py-3">
+                                <a href="/shop/{{ article.slug|e('url') }}"
+                                   class="fw-bold shop-text-heading text-decoration-none d-block">
+                                    {{ article.title|e('html') }}
+                                </a>
+                                {% set itemIntroMode = article.introDisplayMode|default('both') %}
+                                {% if article.excerpt and itemIntroMode in ['both', 'list_only'] %}
+                                    <span class="small shop-text-muted d-block mt-1">
+                                        {{ article.excerpt|e('html') }}
+                                    </span>
+                                {% endif %}
+                            </td>
+                            <td class="shop-text-muted small tabular-nums">
+                                {% if article.publishUp or article.createdAt %}
+                                    {{ (article.publishUp|default(article.createdAt))|date('d.m.Y') }}
+                                {% else %}
+                                    -
+                                {% endif %}
+                            </td>
+                            {% if style_config.show_hits|default(true) %}
+                                <td class="text-end pe-4 small tabular-nums">
+                                    <span class="shop-hud-chip">{{ article.hits|default(0) }}</span>
+                                </td>
+                            {% endif %}
+                        </tr>
+                    {% else %}
+                        <tr>
+                            <td colspan="3" class="text-center py-5 shop-text-muted">
+                                {{ 'blog_empty_title'|trans('shop')|default('No articles in this category yet') }}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if descPos == 'below' and category.description is defined and category.description %}
+            <footer class="border-top shop-border-subtle p-4">
+                <p class="shop-text-muted mb-0 small">{{ category.description|e('html') }}</p>
+            </footer>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

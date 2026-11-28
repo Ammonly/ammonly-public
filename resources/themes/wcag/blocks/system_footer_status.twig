@@ -1,0 +1,24 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/wcag/blocks/system_footer_status.twig
+  @description WCAG 2.2 AAA override for `SystemFooterStatusPluginBlock` (`footer` position).
+#}
+<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 w-100 ammonly-plugin-footer-status">
+    <div class="d-flex align-items-center gap-2 small fw-bold">
+        <span>&copy; 2026 Ammonly</span>
+        {% if variant != 'minimal' %}
+        <span class="border border-2 px-2 py-0">{{ tier_label }}</span>
+        <span class="border border-2 px-2 py-0">{{ env_label }}</span>
+        {% endif %}
+    </div>
+    <div class="d-flex align-items-center gap-3 small fw-bold">
+        {% if variant != 'minimal' %}
+        <div>{{ load_time_label }}:
+            <span id="footer-load-time" class="font-monospace">{{ execution_time_ms }} ms</span>
+        </div>
+        <span aria-hidden="true">|</span>
+        {% endif %}
+        <div>{{ version_label }}: <span class="font-monospace">{{ system_version }}</span></div>
+    </div>
+</div>

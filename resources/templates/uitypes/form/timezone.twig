@@ -1,0 +1,43 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/form/timezone.twig
+  @description UiType Form Template for Timezone Selection (IANA timezones).
+  @var FieldMetadata field            The active field metadata.
+  @var array         record           The active record payload.
+  @var bool          is_readonly_mode Whether the field is in read-only mode.
+  @var string        view_mode        Current view mode ('create', 'edit', 'detail', 'modal_create').
+#}
+{% set current_tz = record[field.fieldKey]|default(field.defaultValue|default('Europe/Warsaw')) %}
+{% set common_timezones = [
+    'Europe/Warsaw', 'Europe/London', 'Europe/Berlin', 'Europe/Paris',
+    'Europe/Rome', 'Europe/Madrid', 'Europe/Kyiv', 'UTC',
+    'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles',
+    'America/Sao_Paulo', 'Asia/Tokyo', 'Asia/Shanghai', 'Asia/Singapore',
+    'Asia/Dubai', 'Australia/Sydney'
+] %}
+
+{% if view_mode is defined and view_mode == 'detail' %}
+    <input type="text"
+           class="form-control form-control-sm"
+           id="field-{{ field.fieldKey|e('html_attr') }}"
+           value="{{ current_tz|e('html_attr') }}"
+           readonly disabled>
+{% else %}
+    <select class="form-select form-select-sm engine-timezone-select"
+            id="field-{{ field.fieldKey|e('html_attr') }}"
+            name="{{ field.fieldKey|e('html_attr') }}"
+            {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+            {% if is_readonly_mode %}disabled readonly{% endif %}>
+        {% if current_tz is not empty and current_tz not in common_timezones %}
+            <option value="{{ current_tz|e('html_attr') }}" selected>
+                {{ current_tz }}
+            </option>
+        {% endif %}
+        {% for tz in common_timezones %}
+            <option value="{{ tz|e('html_attr') }}" {% if current_tz == tz %}selected{% endif %}>
+                {{ tz }}
+            </option>
+        {% endfor %}
+    </select>
+{% endif %}

@@ -1,0 +1,66 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/wcag/layouts/error.twig
+  @description Architectural WCAG 2.2 AAA error shell (`error.php` Joomla 6 equivalent).
+#}
+<!DOCTYPE html>
+<html lang="{{ current_locale|default('pl')|e('html_attr') }}"
+      data-tier="{{ active_tier|default('panel')|e('html_attr') }}"
+      data-theme="wcag"
+      data-bs-theme="{{ active_theme_mode|default('light')|e('html_attr') }}"
+      {% if active_theme_mode|default('light') == 'dark' %}data-wcag-contrast="high"{% endif %}
+      data-shell-template-id="{{ active_shell_template.template_id|default(0)|e('html_attr') }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/trusted-types-policy.js') }}"></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/theme-init.js') }}"></script>
+    <title>{{ pageTitle|default('Error'|trans('app')) }} | {{ app_name|default('Ammonly') }}</title>
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <link rel="stylesheet" href="/assets/vendor/bootstrap/bootstrap.min.css">
+    <link rel="stylesheet" href="/assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="{{ asset('/assets/vendor/ammonly/ammonly.min.css') }}">
+    {% set safeUserMode = user_ui_mode()|default('desktop')|e('html_attr') %}
+    <link rel="stylesheet" href="{{ asset('/assets/themes/wcag/shared/base.css') }}">
+    <link rel="stylesheet" href="{{ asset('/assets/themes/wcag/' ~ safeUserMode ~ '/theme.css') }}">
+    {% block styles %}{% endblock %}
+</head>
+<body id="wcag-app" class="theme-wcag ui-mode-{{ safeUserMode }} d-flex flex-column min-vh-100">
+    <a href="#main-content"
+       class="visually-hidden-focusable btn btn-primary position-absolute top-0 start-0 m-2 z-3">
+        {{ 'Skip to content'|trans('app')|default('Skip to content') }}
+    </a>
+    {% if count_position('customtop', 'wcag') > 0 %}
+    <div class="ammonly-customtop-region" role="region"
+         aria-label="{{ 'Top announcements'|trans('app')|default('Top announcements')|e('html_attr') }}">
+        {{ render_position('customtop', 'wcag', {'chrome': 'alert_bar'}) }}
+    </div>
+    {% endif %}
+    <main class="container py-5 my-auto" id="main-content" aria-label="{{ 'Error'|trans('app')|default('Error') }}">
+        {% block content %}
+        <section class="card p-4">
+            <h1 class="display-5 fw-bold mb-2">
+                {{ statusCode|default(404) }} — {{ errorTitle|default('Page not found'|trans('app')) }}
+            </h1>
+            <p class="lead mb-4">
+                {{ errorMessage|default('The requested resource could not be found.'|trans('app')) }}
+            </p>
+            <div>
+                <a href="{{ base_path|default('') }}/dashboard" class="btn btn-primary btn-lg">
+                    <i class="bi bi-arrow-left me-2" aria-hidden="true"></i>
+                    {{ 'ui_error_return_dashboard'|trans('app')|default('Back to dashboard') }}
+                </a>
+            </div>
+        </section>
+        {% endblock %}
+    </main>
+    {% if count_position('footer', 'wcag') > 0 %}
+    <footer class="wcag-footer p-3 small fw-bold" role="contentinfo">
+        {{ render_position('footer', 'wcag') }}
+    </footer>
+    {% endif %}
+    {{ render_position_companions() }}
+</body>
+</html>

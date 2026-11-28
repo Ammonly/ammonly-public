@@ -1,0 +1,105 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/plugins/home_merchandising_tabs.twig
+  @description Modular Home Merchandising Tabs widget (Featured / New / Bestsellers / Promotions) with `.shop-btn`
+               tabs and responsive `.shop-scroller` / grid layout.
+  @var string variant Display variant (`default`|`carousel`|`grid`).
+  @var string widget_id Unique widget DOM prefix.
+  @var string eyebrow Optional eyebrow label.
+  @var string title Section title.
+  @var list<array{key: string, label: string, products: list<object>}> tabs Non-empty tab definitions.
+  @var string shop_base Storefront base path.
+  @var string card_template Optional theme product card template path.
+#}
+{% import 'shop/macros/ui.twig' as ui %}
+{% set base = shop_base|default('/shop') %}
+{% set var_cls = variant|default('default') %}
+{% set use_theme_card = card_template|default('') != '' %}
+{% set wid = widget_id|default('homeMerchWidget') %}
+
+<section class="shop-home-section shop-merch-widget shop-merch-widget--{{ var_cls|e('html_attr') }}">
+    <div class="shop-home-merch-head">
+        <div class="shop-section-head__text">
+            {% if eyebrow|default('') != '' %}
+                <span class="shop-section-head__eyebrow">{{ eyebrow }}</span>
+            {% endif %}
+            {% if title|default('') != '' %}
+                <h2 class="shop-section-head__title">{{ title }}</h2>
+            {% endif %}
+        </div>
+
+        <div class="shop-home-merch-controls">
+            {% if tabs|length > 1 %}
+                <ul class="nav shop-merch-tabs" id="{{ wid|e('html_attr') }}-tabs" data-merch-tabs role="tablist">
+                    {% for tab in tabs %}
+                        {% set tab_id = wid ~ '-tab-' ~ tab.key %}
+                        {% set pane_id = wid ~ '-pane-' ~ tab.key %}
+                        {% set tab_btn_cls = loop.first
+                            ? 'shop-btn shop-btn--sm shop-btn--primary active'
+                            : 'shop-btn shop-btn--sm shop-btn--ghost' %}
+                        <li class="nav-item" role="presentation">
+                            <button class="{{ tab_btn_cls }}"
+                                    id="{{ tab_id|e('html_attr') }}"
+                                    data-bs-toggle="tab"
+                                    data-bs-target="#{{ pane_id|e('html_attr') }}"
+                                    type="button"
+                                    role="tab"
+                                    aria-selected="{{ loop.first ? 'true' : 'false' }}"
+                                    aria-controls="{{ pane_id|e('html_attr') }}">
+                                {{- tab.label -}}
+                            </button>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% endif %}
+
+            <a href="{{ (base ~ '/products')|e('html_attr') }}" class="shop-section-head__action">
+                <span>{{ 'home_merch_view_all'|trans('shop')|default('View full catalog') }}</span>
+                <i class="bi bi-arrow-right" aria-hidden="true"></i>
+            </a>
+        </div>
+    </div>
+
+    <div class="tab-content">
+        {% for tab in tabs %}
+            {% set tab_id = wid ~ '-tab-' ~ tab.key %}
+            {% set pane_id = wid ~ '-pane-' ~ tab.key %}
+            <div class="tab-pane fade {{ loop.first ? 'show active' : '' }}"
+                 id="{{ pane_id|e('html_attr') }}"
+                 role="tabpanel"
+                 aria-labelledby="{{ tab_id|e('html_attr') }}">
+                {% if var_cls == 'carousel' %}
+                    <div class="shop-scroller" data-shop-scroller>
+                        <div class="shop-scroller__track" data-scroller-track>
+                            {% for prod in tab.products %}
+                                <div class="product-card-slot">
+                                    {% if use_theme_card %}
+                                        {% include card_template with { 'prod': prod } %}
+                                    {% else %}
+                                        {% include 'shop/plugins/_product_mini_card.twig' with {
+                                            'prod': prod, 'shop_base': base
+                                        } %}
+                                    {% endif %}
+                                </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                {% else %}
+                    <div class="shop-merch-grid">
+                        {% for prod in tab.products %}
+                            <div class="product-card-slot">
+                                {% if use_theme_card %}
+                                    {% include card_template with { 'prod': prod } %}
+                                {% else %}
+                                    {% include 'shop/plugins/_product_mini_card.twig' with {
+                                        'prod': prod, 'shop_base': base
+                                    } %}
+                                {% endif %}
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            </div>
+        {% endfor %}
+    </div>
+</section>

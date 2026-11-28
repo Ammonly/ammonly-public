@@ -1,0 +1,74 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/layouts/_header.twig
+  @description Pure position-driven workspace topbar (`brand` in top_nav, `search`, `menu`, `status`).
+#}
+{% set is_sticky_header = active_shell_template.sticky_header|default(true) %}
+{% set is_top_nav = (shell_layout_mode|default('sidebar_left')) == 'top_nav' %}
+<header class="page-header-topbar {{ is_sticky_header ? 'sticky-top' : '' }} d-print-none w-100"
+        id="page-header-topbar"
+        aria-label="{{ 'ui_panel_console'|trans('app')|default('Application Header')|e('html_attr') }}">
+    <div class="d-flex align-items-center justify-content-between w-100 h-100 gap-2">
+        <div class="d-flex align-items-center gap-2 min-w-0">
+            {% if not is_top_nav and admin_show_sidebar|default(true) %}
+            <button class="btn btn-icon btn-ghost-secondary rounded-circle d-lg-none"
+                    type="button"
+                    data-bs-toggle="offcanvas"
+                    data-bs-target="#sidebar-menu-offcanvas"
+                    aria-controls="sidebar-menu-offcanvas"
+                    title="{{ 'ui_toggle_navigation'|trans('app')|default('Toggle navigation')|e('html_attr') }}"
+                    aria-label="{{ 'ui_toggle_navigation'|trans('app')|default('Toggle navigation')|e('html_attr') }}">
+                <i class="bi bi-list fs-1 text-body" aria-hidden="true"></i>
+            </button>
+            {% endif %}
+
+            {% if is_top_nav %}
+            <div class="d-flex align-items-center me-2 flex-shrink-0">
+                {% if has_configured_plugins() %}
+                    {{ render_position('brand', 'tabler', {'display_variant': 'horizontal_bar'}) }}
+                {% else %}
+                    {{ render_plugin(
+                        'ui_brand_identity',
+                        {'display_variant': 'horizontal_bar'},
+                        'App\\Modules\\Admin\\ViewTemplates\\Presentation\\Block\\BrandIdentityPluginBlock'
+                    ) }}
+                {% endif %}
+            </div>
+            {% endif %}
+
+            {% if has_configured_plugins() %}
+                {{ render_position('search', 'tabler') }}
+                {{ render_position('menu', 'tabler') }}
+            {% else %}
+                {{ render_plugin(
+                    'ui_global_search',
+                    {},
+                    'App\\Core\\Search\\Presentation\\Block\\GlobalSearchPluginBlock'
+                ) }}
+            {% endif %}
+        </div>
+
+        <div class="ammonly-topbar-status ms-auto">
+            {% if has_configured_plugins() %}
+                {{ render_position('status', 'tabler', {'chrome': 'dock_pill'}) }}
+            {% else %}
+                {{ render_plugin(
+                    'ui_shell_ai_copilot',
+                    {},
+                    'App\\Core\\Assistant\\Presentation\\Block\\AiCopilotLauncherPluginBlock'
+                ) }}
+                {{ render_plugin(
+                    'ui_user_profile_launcher',
+                    {},
+                    'App\\Modules\\User\\Presentation\\Block\\UserProfileLauncherPluginBlock'
+                ) }}
+                {{ render_plugin(
+                    'ui_logout_action',
+                    {},
+                    'App\\Modules\\User\\Presentation\\Block\\LogoutActionPluginBlock'
+                ) }}
+            {% endif %}
+        </div>
+    </div>
+</header>

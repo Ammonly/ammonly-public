@@ -1,0 +1,94 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/inventory/partials/field_modal.twig
+  @description Modal dialog for adding custom dynamic inventory field.
+#}
+<div class="modal modal-blur fade show d-block" id="modal-inventory-field"
+     tabindex="-1" role="dialog" aria-modal="true" aria-hidden="false"
+     aria-labelledby="modal-inventory-field-title">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content">
+            <form method="POST"
+                  action="{{ base_path|default('') }}/htmx/inventory-fields/{{ module.id }}/save"
+                  hx-post="{{ base_path|default('') }}/htmx/inventory-fields/{{ module.id }}/save"
+                  hx-target="#inventory-fields-table-container"
+                  hx-swap="innerHTML"
+                  data-close-modal-target="#inventory-modal-container">
+                {{ csrf_field()|raw }}
+                <div class="modal-header">
+                    <h5 class="modal-title" id="modal-inventory-field-title">
+                        <i class="bi bi-plus-circle me-2 text-primary" aria-hidden="true"></i>
+                        {{ 'Add Inventory Field'|trans('inventory')|default('Add Inventory Field') }}
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"
+                            title="{{ 'Close'|trans('app')|default('Close')|e('html_attr') }}"
+                            aria-label="{{ 'Close'|trans('app')|default('Close')|e('html_attr') }}"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label required" for="field_key">
+                            {{ 'Column Key (Database identifier)'|trans('inventory')|default('Column Key') }}
+                        </label>
+                        <input type="text" class="form-control" id="field_key" name="field_key"
+                               placeholder="e.g. warranty_period, unit_measure"
+                               pattern="[a-z0-9_]+" required>
+                        <small class="form-hint">
+                            {{ 'Lowercase alphanumeric characters and underscores only'|trans('inventory') }}
+                        </small>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label required" for="label">
+                            {{ 'Display Label'|trans('inventory')|default('Display Label') }}
+                        </label>
+                        <input type="text" class="form-control" id="label" name="label"
+                               placeholder="e.g. Warranty Period, Unit of Measure" required>
+                    </div>
+
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label" for="uitype_id">
+                                {{ 'Field Type'|trans('inventory')|default('Field Type') }}
+                            </label>
+                            <select class="form-select" id="uitype_id" name="uitype_id">
+                                <option value="1">Text (Single Line)</option>
+                                <option value="7">Number (Quantity / Count)</option>
+                                <option value="71">Currency (Amount)</option>
+                                <option value="9">Percentage (%)</option>
+                                <option value="19">Textarea (Multi-line Note)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="sort_order">
+                                {{ 'Sort Order'|trans('inventory')|default('Sort Order') }}
+                            </label>
+                            <input type="number" class="form-control" id="sort_order"
+                                   name="sort_order" value="50" min="1" step="5">
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-check">
+                            <input type="checkbox" class="form-check-input"
+                                   name="is_mandatory" value="1">
+                            <span class="form-check-label">
+                                {{ 'Field is required during item entry'|trans('inventory') }}
+                            </span>
+                        </label>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-link link-secondary" data-bs-dismiss="modal">
+                        {{ 'Cancel'|trans('app')|default('Cancel') }}
+                    </button>
+                    <button type="submit" class="btn btn-primary ms-auto">
+                        <i class="bi bi-check-lg me-1"></i>
+                        {{ 'Create Field'|trans('inventory')|default('Create Field') }}
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<div class="modal-backdrop fade show"></div>

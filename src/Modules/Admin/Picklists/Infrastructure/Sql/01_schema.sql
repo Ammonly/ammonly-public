@@ -1,0 +1,93 @@
+-- For full copyright and license information, please see the LICENSE.md file.
+
+-- ============================================================================
+-- Table Structure: p_core_picklist_records
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS `p_core_picklist_records` (
+    `id`          INT UNSIGNED  NOT NULL AUTO_INCREMENT,
+    `module_id`   INT UNSIGNED  NOT NULL,
+    `name`        VARCHAR(64)   NOT NULL,
+    `label`       VARCHAR(128)  NOT NULL,
+    `description` VARCHAR(255)  NULL DEFAULT NULL,
+    `is_active`   TINYINT(1)    NOT NULL DEFAULT 1,
+    `is_system`   TINYINT(1)    NOT NULL DEFAULT 0,
+    `status`      VARCHAR(32)   NOT NULL DEFAULT 'active' COMMENT 'Picklist lifecycle status',
+    `special_access` TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '0=Hidden/System, 1=Available, 2=Archived, 3=Deleted',
+    `created_at`  DATETIME(6)   NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    `updated_at`  DATETIME(6)   NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+    `created_by`  INT UNSIGNED  NOT NULL,
+    `owner`       INT UNSIGNED  NOT NULL,
+    `co_owners`   JSON          NULL DEFAULT NULL,
+    `shared_with` JSON DEFAULT NULL,
+    `is_shared` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_picklist_module_name` (`module_id`, `name`),
+    KEY `idx_picklist_module_id`        (`module_id`),
+    KEY `idx_picklist_is_active`        (`is_active`),
+    KEY `idx_picklist_status`           (`status`),
+    KEY `idx_picklist_special_access` (`special_access`),
+    KEY `idx_picklist_created_by`       (`created_by`),
+    KEY `idx_picklist_owner`            (`owner`),
+    CONSTRAINT `fk_picklist_module`     FOREIGN KEY (`module_id`)
+        REFERENCES `p_core_module_records` (`id`) ON DELETE CASCADE,
+    KEY `idx_p_core_picklist_records_shared` (`is_shared`)
+) ENGINE=InnoDB AUTO_INCREMENT=1000 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Physical Per-Tier Tables for Multi-Tier Architecture
+CREATE TABLE IF NOT EXISTS `h_core_picklist_records` LIKE `p_core_picklist_records`;
+CREATE TABLE IF NOT EXISTS `c_core_picklist_records` LIKE `p_core_picklist_records`;
+CREATE TABLE IF NOT EXISTS `s_core_picklist_records` LIKE `p_core_picklist_records`;
+
+-- ============================================================================
+-- Table Structure: p_core_picklist_value_records
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS `p_core_picklist_value_records` (
+    `id`          INT UNSIGNED  NOT NULL AUTO_INCREMENT,
+    `picklist_id` INT UNSIGNED  NOT NULL,
+    `value`       VARCHAR(64)   NOT NULL,
+    `short_code`  VARCHAR(32)   NULL DEFAULT NULL,
+    `label`       VARCHAR(128)  NOT NULL,
+    `sort_order`  INT           NOT NULL DEFAULT 0,
+    `color`       VARCHAR(32)   NULL DEFAULT NULL,
+    `icon_class`  VARCHAR(64)   NULL DEFAULT NULL,
+    `stage_category` VARCHAR(16) NOT NULL DEFAULT 'open'
+        COMMENT 'open | won | lost | cancelled | on_hold',
+    `default_probability` TINYINT UNSIGNED NULL DEFAULT NULL
+        COMMENT 'Default stage win/completion probability 0..100',
+    `sla_max_hours` INT UNSIGNED NULL DEFAULT NULL
+        COMMENT 'Maximum dwell time in hours before SLA stagnation warning',
+    `requires_reason_picklist_id` INT UNSIGNED NULL DEFAULT NULL
+        COMMENT 'Optional picklist ID required when transitioning into this stage',
+    `followup_preset_json` LONGTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL DEFAULT NULL
+        CHECK (json_valid(`followup_preset_json`)),
+    `meta_json` LONGTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL DEFAULT NULL
+        CHECK (json_valid(`meta_json`)),
+    `stage_hint`  VARCHAR(500)  NULL DEFAULT NULL,
+    `is_default`        TINYINT(1)    NOT NULL DEFAULT 0,
+    `is_editable`       TINYINT(1)    NOT NULL DEFAULT 1,
+    `is_active`         TINYINT(1)    NOT NULL DEFAULT 1,
+    `is_pending_delete` TINYINT(1)    NOT NULL DEFAULT 0,
+    `created_at`        DATETIME(6)   NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    `updated_at`  DATETIME(6)   NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+    `created_by`  INT UNSIGNED  NOT NULL,
+    `owner`       INT UNSIGNED  NOT NULL,
+    `co_owners`   JSON          NULL DEFAULT NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_picklist_val_code`   (`picklist_id`, `value`),
+    KEY `idx_picklist_val_sort`         (`picklist_id`, `sort_order`),
+    KEY `idx_picklist_val_active_sort`  (`picklist_id`, `is_active`, `sort_order`),
+    KEY `idx_picklist_val_stage_cat`    (`picklist_id`, `stage_category`),
+    KEY `idx_picklist_val_editable`     (`picklist_id`, `is_editable`),
+    KEY `idx_picklist_val_active`       (`picklist_id`, `is_active`),
+    KEY `idx_picklist_val_created_by`   (`created_by`),
+    KEY `idx_picklist_val_owner`        (`owner`),
+    CONSTRAINT `fk_picklist_val_parent` FOREIGN KEY (`picklist_id`)
+        REFERENCES `p_core_picklist_records` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB AUTO_INCREMENT=50000 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Physical Per-Tier Tables for Multi-Tier Architecture
+CREATE TABLE IF NOT EXISTS `h_core_picklist_value_records` LIKE `p_core_picklist_value_records`;
+CREATE TABLE IF NOT EXISTS `c_core_picklist_value_records` LIKE `p_core_picklist_value_records`;
+CREATE TABLE IF NOT EXISTS `s_core_picklist_value_records` LIKE `p_core_picklist_value_records`;

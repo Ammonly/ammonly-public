@@ -1,0 +1,387 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file Webmail Filter Tabs, Raw RFC822 & Mobile Drill-Down
+ */
+
+/* Webmail panes are flex columns by default; responsive rules below may hide them */
+.webmail-folders-pane,
+.webmail-list-pane,
+.webmail-preview-pane {
+    display: flex;
+}
+
+/* Webmail Filter Tabs (styled like engine 8/12 extension-nav-tabs) */
+.webmail-filter-nav-tabs {
+    border-bottom: none;
+    gap: 4px;
+    position: relative;
+    bottom: -1px;
+    z-index: 10;
+    display: flex;
+    align-items: flex-end;
+}
+
+.webmail-filter-nav-tabs .nav-item {
+    display: inline-flex;
+    align-items: center;
+}
+
+.webmail-filter-nav-tabs .nav-link.webmail-filter-tab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 32px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-top-left-radius: 6px;
+    border-top-right-radius: 6px;
+    color: var(--tblr-secondary-color, #64748b);
+    background: transparent;
+    text-decoration: none;
+    cursor: pointer;
+    user-select: none;
+    transition: color 0.15s ease-in-out, border-color 0.15s ease-in-out, background-color 0.15s ease-in-out;
+}
+
+.webmail-filter-nav-tabs .nav-link.webmail-filter-tab:hover {
+    color: var(--tblr-body-color, #1e293b);
+    border-color: var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.15))
+                 var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.15)) transparent;
+}
+
+.webmail-filter-nav-tabs .nav-link.webmail-filter-tab.active {
+    color: var(--tblr-primary, #206bc4);
+    font-weight: 600;
+    background-color: var(--tblr-card-bg, #ffffff);
+    border-color: var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.175))
+                 var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.175)) transparent;
+    border-bottom: 1px solid var(--tblr-card-bg, #ffffff);
+    position: relative;
+    z-index: 11;
+}
+
+[data-bs-theme="dark"] .webmail-filter-nav-tabs .nav-link.webmail-filter-tab.active {
+    background-color: #1a2234;
+    border-color: rgba(255, 255, 255, 0.14) rgba(255, 255, 255, 0.14) transparent;
+    border-bottom: 1px solid #1a2234;
+}
+
+[data-bs-theme="dark"] .webmail-filter-nav-tabs .nav-link.webmail-filter-tab:hover {
+    color: #f8fafc;
+    border-color: rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) transparent;
+}
+
+/* Compact Tooltip for Filter Tabs */
+.webmail-tooltip-sm .tooltip-inner,
+.tooltip.webmail-tooltip-sm .tooltip-inner {
+    font-size: 0.72rem;
+    padding: 0.2rem 0.45rem;
+    line-height: 1.25;
+    border-radius: 4px;
+}
+
+.webmail-bulk-toolbar {
+    min-height: 38px;
+    box-sizing: border-box;
+    padding-inline-end: calc(0.5rem + var(--webmail-scroll-offset, 0px));
+}
+
+#webmail-bulk-actions-group {
+    animation: webmailFadeIn 0.15s ease-in-out;
+}
+
+.webmail-bulk-toolbar .btn-icon {
+    width: 1.6rem;
+    height: 1.6rem;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.webmail-message-row.selected {
+    background-color: rgba(32, 107, 196, 0.15);
+}
+
+[data-bs-theme="dark"] .webmail-message-row.selected {
+    background-color: rgba(66, 153, 225, 0.22);
+}
+
+.webmail-folder-item.drag-source {
+    opacity: 0.45;
+}
+
+.webmail-folder-row.drag-over,
+.webmail-folder-row.drop-target-into {
+    outline: 2px dashed var(--tblr-primary, #206bc4);
+    outline-offset: -2px;
+    background-color: rgba(32, 107, 196, 0.12);
+    border-radius: 4px;
+}
+
+.webmail-folder-row.drop-target-before::before {
+    content: "";
+    position: absolute;
+    top: -2px;
+    left: 4px;
+    right: 4px;
+    height: 3px;
+    background-color: var(--tblr-primary, #206bc4);
+    border-radius: 2px;
+    box-shadow: 0 0 5px rgba(32, 107, 196, 0.7);
+    z-index: 10;
+    pointer-events: none;
+}
+
+.webmail-folder-row.drop-target-after::after {
+    content: "";
+    position: absolute;
+    bottom: -2px;
+    left: 4px;
+    right: 4px;
+    height: 3px;
+    background-color: var(--tblr-primary, #206bc4);
+    border-radius: 2px;
+    box-shadow: 0 0 5px rgba(32, 107, 196, 0.7);
+    z-index: 10;
+    pointer-events: none;
+}
+
+#webmail-drag-ghost {
+    position: fixed;
+    top: -1000px;
+    left: -1000px;
+    z-index: 99999;
+    padding: 6px 12px;
+    background: var(--tblr-primary, #206bc4);
+    color: #ffffff;
+    border-radius: 20px;
+    font-size: 0.825rem;
+    font-weight: 600;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    pointer-events: none;
+}
+
+#btn-webmail-refresh-messages.htmx-request i,
+.spin-animation {
+    animation: webmail-spin 0.8s linear infinite;
+    display: inline-block;
+}
+
+@keyframes webmail-spin {
+    from {
+        transform: rotate(0deg);
+    }
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* Raw RFC 822 Message Source Preview Box */
+.webmail-raw-source-pre {
+    max-height: 520px;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-all;
+}
+
+/* Compose Drawer Offcanvas Width */
+.webmail-compose-offcanvas {
+    --bs-offcanvas-width: min(760px, 94vw);
+}
+
+/* ==========================================================================
+   Responsive Multi-Device & Mobile Drill-Down Architecture (Bootstrap 5.3+)
+   ========================================================================== */
+
+@media (max-width: 1199.98px) {
+    /* Tablet Tier: 2-Column mode with folders in collapsible drawer */
+    .webmail-folders-pane.is-collapsed {
+        width: 0;
+        min-width: 0;
+        display: none;
+    }
+
+    .webmail-list-pane {
+        width: 360px;
+        min-width: 280px;
+    }
+
+    .webmail-preview-pane {
+        flex: 1 1 auto;
+        min-width: 340px;
+    }
+}
+
+@media (max-width: 991.98px) and (min-width: 768px) {
+    .webmail-workspace:not(.is-folders-visible) .webmail-folders-pane {
+        width: 0;
+        min-width: 0;
+        opacity: 0;
+        display: none;
+    }
+    .webmail-workspace:not(.is-folders-visible) .webmail-folders-pane + .webmail-resizer {
+        display: none;
+    }
+    .webmail-list-pane {
+        width: 320px;
+        min-width: 260px;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .webmail-root-container {
+        height: auto;
+        min-height: calc(100dvh - 70px);
+    }
+
+    .webmail-workspace {
+        flex-direction: column;
+        position: relative;
+        height: 100%;
+        min-height: calc(100dvh - 70px);
+    }
+
+    .webmail-resizer {
+        display: none;
+    }
+
+    /* Mobile Folders Drawer */
+    .webmail-folders-pane {
+        position: fixed;
+        top: 0;
+        inset-inline-start: 0;
+        bottom: 0;
+        z-index: 1055;
+        width: 280px;
+        min-width: 280px;
+        max-width: 85vw;
+        transform: translateX(-100%);
+        transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        box-shadow: 0 0 25px rgba(0, 0, 0, 0.45);
+    }
+
+    :dir(rtl) .webmail-folders-pane {
+        transform: translateX(100%);
+    }
+
+    .webmail-workspace.is-mobile-folders-open .webmail-folders-pane {
+        transform: translateX(0);
+    }
+
+    .webmail-workspace.is-mobile-folders-open::after {
+        content: "";
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background-color: rgba(0, 0, 0, 0.5);
+        z-index: 1050;
+        pointer-events: auto;
+    }
+
+    /* Mobile Message List */
+    .webmail-list-pane {
+        width: 100%;
+        min-width: 100%;
+        max-width: 100%;
+        flex: 1 1 100%;
+        display: flex;
+        border-inline-end: none;
+    }
+
+    /* Mobile Message Preview: drill-down single-pane */
+    .webmail-preview-pane {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        width: 100%;
+        min-width: 100%;
+        z-index: 20;
+        display: none;
+        background-color: var(--tblr-bg-surface, #ffffff);
+    }
+
+    .webmail-workspace.is-viewing-message .webmail-list-pane {
+        display: none;
+    }
+
+    .webmail-workspace.is-viewing-message .webmail-preview-pane {
+        display: flex;
+    }
+
+    /* Mobile Preview Toolbar: sticky at top with horizontal scroll */
+    .webmail-preview-toolbar {
+        position: sticky;
+        top: 0;
+        z-index: 15;
+        height: auto;
+        min-height: 48px;
+        padding: 0.35rem 0.5rem;
+        background-color: var(--tblr-bg-surface, #ffffff);
+        border-bottom: 1px solid var(--tblr-border-color, #e2e8f0);
+        display: flex;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 0.35rem;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        white-space: nowrap;
+    }
+
+    .webmail-preview-toolbar .webmail-actions-group {
+        display: flex;
+        align-items: center;
+        flex-wrap: nowrap;
+        gap: 0.35rem;
+    }
+
+    /* Full-screen Compose on Phone */
+    .webmail-compose-offcanvas {
+        --bs-offcanvas-width: 100vw;
+        width: 100%;
+        max-width: 100%;
+    }
+
+    .webmail-compose-header {
+        padding-top: max(0.5rem, env(safe-area-inset-top, 0px));
+    }
+
+    /* Floating Action Button (FAB) for Compose on Phone */
+    .webmail-fab-compose {
+        position: fixed;
+        inset-inline-end: 1.25rem;
+        bottom: calc(var(--mobile-nav-height, 64px) + 1rem + env(safe-area-inset-bottom, 0px));
+        width: 54px;
+        height: 54px;
+        border-radius: 50%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 1040;
+        box-shadow: 0 4px 16px rgba(32, 107, 196, 0.45);
+        transition: transform 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+    }
+
+    .webmail-fab-compose:hover,
+    .webmail-fab-compose:focus {
+        transform: scale(1.08);
+        box-shadow: 0 6px 20px rgba(32, 107, 196, 0.6);
+    }
+
+    .webmail-fab-compose:active {
+        transform: scale(0.95);
+    }
+
+    .webmail-workspace.is-viewing-message ~ .webmail-fab-compose {
+        display: none;
+    }
+}

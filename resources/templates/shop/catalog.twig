@@ -1,0 +1,149 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/catalog.twig
+  @description Clean Commerce 2026 storefront catalog view with atomic HTMX facet filters,
+               top sort toolbar, 2-col mobile grid, skeleton loaders, ellipsis pagination, and Compare Tray.
+#}
+{% extends "shop/layout.twig" %}
+{% import 'shop/macros/ui.twig' as ui %}
+{% import 'shop/partials/_catalog_plural.twig' as plural %}
+
+{% block title %}{{ page_title|default('catalog_title'|trans('shop')|default('Product Catalog')) }}{% endblock %}
+
+{% block meta_description %}{{
+    'seo_default_desc'|trans('shop')|default(
+        'Modern B2B and B2C online store with live inventory, engineering services, and instant VAT invoices.'
+    )
+}}{% endblock %}
+
+{% block content %}
+{% set shop_base = base_path|default('/shop') %}
+{% set schema_ctx = storefront_config.seo_schema_context_url|default('') %}
+{% if schema_ctx != '' %}
+<script type="application/ld+json">
+{
+  "@context": "{{ schema_ctx|e('js') }}",
+  "@graph": [
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        { "@type": "ListItem", "position": 1, "name": "{{ 'breadcrumb_store'|trans('shop')
+            |default('Store')|e('js') }}", "item": "{{ shop_base|e('js') }}" },
+        { "@type": "ListItem", "position": 2, "name": "{{ 'breadcrumb_catalog'|trans('shop')
+            |default('Product catalog')|e('js') }}", "item": "{{ (shop_base ~ '/products')|e('js') }}" }
+      ]
+    },
+    {
+      "@type": "ItemList",
+      "name": "{{ page_title|default('Product Catalog')|e('js') }}",
+      "numberOfItems": {{ products|length }},
+      "itemListElement": [
+        {% for prod in products %}
+        {
+          "@type": "ListItem",
+          "position": {{ loop.index }},
+          "name": "{{ prod.productName|e('js') }}",
+          "url": "{{ (shop_base ~ '/p/' ~ prod.slug)|e('js') }}",
+          "image": "{{ prod.primaryImageUrl|e('js') }}"
+        }{% if not loop.last %},{% endif %}
+        {% endfor %}
+      ]
+    }
+  ]
+}
+</script>
+{% endif %}
+
+<div class="container-xl py-3 py-md-4">
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb mb-0">
+            <li class="breadcrumb-item">
+                <a href="{{ shop_base|e('html_attr') }}">{{ 'breadcrumb_store'|trans('shop')|default('Store') }}</a>
+            </li>
+            <li class="breadcrumb-item active" aria-current="page">
+                {{ page_title|default('breadcrumb_catalog'|trans('shop')|default('Product catalog')) }}
+            </li>
+        </ol>
+    </nav>
+
+    <header class="shop-catalog-hero mb-4">
+        <div class="shop-catalog-hero__main">
+            {% if current_supplier is defined and current_supplier %}
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    {% if current_supplier.logoUrl %}
+                        <span class="shop-supplier-hero-crest">
+                            <img src="{{ current_supplier.logoUrl|e('html_attr') }}"
+                                 alt="{{ current_supplier.name|e('html_attr') }}" height="28">
+                        </span>
+                    {% endif %}
+                    {% set sup_badge_lbl = 'supplier_verified_badge'|trans('shop')
+                        |default('Authorized Brand Partner') %}
+                    {{ ui.badge('featured', sup_badge_lbl, {'icon': 'patch-check-fill'}) }}
+                </div>
+            {% endif %}
+            <h1 class="shop-catalog-hero__title">
+                {{ page_title|default('catalog_title'|trans('shop')|default('Product Catalog'))|e('html') }}
+            </h1>
+            {% set hero_desc = (current_supplier is defined and current_supplier and current_supplier.description)
+                ? current_supplier.description
+                : ((current_category is defined and current_category and current_category.description)
+                    ? current_category.description : '') %}
+            {% if hero_desc != '' %}
+                <p class="shop-catalog-hero__desc">{{ hero_desc|e('html') }}</p>
+            {% endif %}
+        </div>
+        <div class="shop-catalog-hero__meta">
+            <span class="shop-badge shop-badge--neutral tabular-nums">
+                <i class="bi bi-box-seam" aria-hidden="true"></i>
+                <span>{{ plural.plural_count(total_count|default(products|length), 'products') }}</span>
+            </span>
+            {% if current_supplier is defined and current_supplier %}
+                {{ ui.button('supplier_all_catalog'|trans('shop')|default('Show all products'), {
+                    'variant': 'ghost', 'size': 'sm', 'icon': 'arrow-left', 'href': shop_base ~ '/products'
+                }) }}
+            {% endif %}
+        </div>
+    </header>
+
+    <div id="catalog-workspace" class="row g-4">
+        <aside class="col-12 col-lg-3">
+            {% include 'shop/partials/_catalog_filters.twig' %}
+        </aside>
+
+        <section class="col-12 col-lg-9 position-relative" id="catalog-products-container">
+            {% include 'shop/partials/_catalog_toolbar.twig' %}
+            {% include 'shop/partials/_catalog_skeleton.twig' %}
+
+            <div class="row g-3 g-md-4 mb-4 shop-products-grid" id="catalog-grid-items">
+                {% for prod in products %}
+                    <div class="col-6 col-md-4 col-xl-3 product-card-slot">
+                        {% include shop_theme_template('partials/_product_card.twig') with { 'prod': prod } %}
+                    </div>
+                {% else %}
+                    <div class="col-12">
+                        <div class="shop-card">
+                            {{ ui.empty_state({
+                                'icon': 'search',
+                                'title': 'no_products_found'|trans('shop')|default('No products found'),
+                                'text': 'no_products_hint'|trans('shop')|default(
+                                    'Try changing filter parameters or your search query.'
+                                ),
+                                'cta_label': 'catalog_clear_all_filters'|trans('shop')|default('Clear all'),
+                                'cta_href': clear_all_url|default(shop_base ~ '/products'),
+                                'cta_icon': 'arrow-counterclockwise'
+                            }) }}
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+
+            {% include 'shop/partials/_catalog_pagination.twig' %}
+        </section>
+    </div>
+</div>
+{% include 'shop/partials/_compare_tray.twig' %}
+{% endblock %}
+
+{% block scripts %}
+<script {{ csp_script_attr() }} src="{{ asset('/assets/js/shop-catalog-v2.js') }}" defer></script>
+{% endblock %}

@@ -1,0 +1,235 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/calendar_filter_plugin.twig
+  @description Unified right-hand calendar filter plugin (1000+ user async search, scopes, types, status, entity).
+  @var object $module Active calendar-enabled module metadata.
+#}
+{% set cal_mod = module.name|e('html_attr') %}
+{% set regarding_candidates = [
+    {'key': 'companies', 'label': 'Companies'},
+    {'key': 'contacts', 'label': 'Contacts'},
+    {'key': 'opportunities', 'label': 'Opportunities'},
+    {'key': 'projects', 'label': 'Projects'},
+    {'key': 'tickets', 'label': 'Tickets'}
+] %}
+{% set authorized_regarding = regarding_candidates
+    |filter(cand => tier_has_module(cand.key) and can_view('module', cand.key))
+    |map(cand => {'key': cand.key, 'label': cand.label|trans('module')|default(cand.label)})
+    |values %}
+
+<aside class="engine-calendar-filter-col"
+       id="calendar-filter-col-{{ cal_mod }}"
+       aria-label="{{ 'calendar_filters_title'|trans('calendar')|default('Calendar Filters') }}">
+    {# Collapsed rail button (visible on desktop when plugin is collapsed) #}
+    <div class="engine-calendar-plugin-rail d-none"
+         id="calendar-plugin-rail-{{ cal_mod }}">
+        <button type="button"
+                class="btn btn-sm btn-ghost-secondary engine-calendar-rail-expand-btn"
+                id="btn-calendar-expand-plugin-{{ cal_mod }}"
+                data-action="expand-calendar-plugin"
+                data-module="{{ cal_mod }}"
+                title="{{ 'expand_filters'|trans('calendar')|default('Expand filter panel') }}"
+                aria-label="{{ 'expand_filters'|trans('calendar')|default('Expand filter panel') }}">
+            <i class="bi bi-layout-sidebar-inset-reverse" aria-hidden="true"></i>
+            <span class="badge bg-primary text-white rounded-pill d-none engine-calendar-rail-badge"
+                  id="calendar-rail-filter-badge-{{ cal_mod }}">0</span>
+        </button>
+    </div>
+
+    {# Unified Single Right Filter Card (Responsive offcanvas-lg drawer below 992px) #}
+    <div class="engine-calendar-filter-plugin offcanvas-lg offcanvas-end"
+         id="calendar-filter-plugin-{{ cal_mod }}"
+         tabindex="-1"
+         data-module="{{ cal_mod }}"
+         data-regarding-modules="{{ authorized_regarding|json_encode(15)|e('html_attr') }}">
+        {# Header #}
+        <div class="engine-calendar-plugin-header">
+            <div class="d-flex align-items-center gap-2 min-w-0">
+                <span class="engine-calendar-plugin-icon" aria-hidden="true">
+                    <i class="bi bi-funnel"></i>
+                </span>
+                <span class="fw-semibold small text-truncate">
+                    {{ 'calendar_filters_title'|trans('calendar')|default('Calendar Filters') }}
+                </span>
+                <span class="badge bg-primary-lt text-primary rounded-pill d-none"
+                      id="calendar-plugin-active-badge-{{ cal_mod }}">0</span>
+            </div>
+            <div class="d-flex align-items-center gap-1">
+                <button type="button"
+                        class="btn btn-sm btn-ghost-secondary p-1 engine-calendar-plugin-icon-btn d-none"
+                        id="btn-calendar-clear-all-{{ cal_mod }}"
+                        data-action="reset-calendar-filters"
+                        title="{{ 'clear_calendar_filters'|trans('calendar')|default('Clear all filters') }}"
+                        aria-label="{{ 'clear_calendar_filters'|trans('calendar')|default('Clear all filters') }}">
+                    <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                </button>
+                <button type="button"
+                        class="btn btn-sm btn-ghost-secondary p-1 engine-calendar-plugin-icon-btn
+                               d-none d-lg-inline-flex"
+                        id="btn-calendar-collapse-plugin-{{ cal_mod }}"
+                        data-action="collapse-calendar-plugin"
+                        title="{{ 'collapse_filters'|trans('calendar')|default('Collapse filter panel') }}"
+                        aria-label="{{ 'collapse_filters'|trans('calendar')|default('Collapse filter panel') }}">
+                    <i class="bi bi-chevron-double-right" aria-hidden="true"></i>
+                </button>
+                <button type="button"
+                        class="btn-close d-lg-none ms-1"
+                        data-bs-dismiss="offcanvas"
+                        data-bs-target="#calendar-filter-plugin-{{ cal_mod }}"
+                        aria-label="{{ 'close'|trans('action')|default('Close') }}"></button>
+            </div>
+        </div>
+
+        <div class="engine-calendar-plugin-body">
+            {# 1. Users & Team Scope (Scalable to 1000+ Users) #}
+            <section class="engine-calendar-plugin-section">
+                <div class="d-flex align-items-center justify-content-between mb-1.5">
+                    <label for="calendar-plugin-users-{{ cal_mod }}"
+                           class="engine-calendar-plugin-label mb-0">
+                        <i class="bi bi-people me-1 text-primary" aria-hidden="true"></i>
+                        {{ 'filter_by_users'|trans('calendar')|default('Filter by Users') }}
+                    </label>
+                    <span class="badge bg-secondary-subtle text-secondary-emphasis font-monospace"
+                          id="calendar-plugin-users-badge-{{ cal_mod }}">1</span>
+                </div>
+                <div class="engine-calendar-scope-pills mb-2"
+                     role="group"
+                     aria-label="{{ 'calendar_filter_scope'|trans('calendar')|default('Filter Scope') }}">
+                    <button type="button"
+                            class="engine-calendar-scope-btn active"
+                            data-user-scope="me"
+                            aria-pressed="true">
+                        {{ 'scope_my'|trans('calendar')|default('Mine') }}
+                    </button>
+                    <button type="button"
+                            class="engine-calendar-scope-btn"
+                            data-user-scope="team"
+                            aria-pressed="false">
+                        {{ 'scope_team'|trans('calendar')|default('My Team') }}
+                    </button>
+                    <button type="button"
+                            class="engine-calendar-scope-btn"
+                            data-user-scope="all"
+                            aria-pressed="false">
+                        {{ 'scope_all'|trans('calendar')|default('Everyone') }}
+                    </button>
+                </div>
+                <select id="calendar-plugin-users-{{ cal_mod }}"
+                        class="form-select form-select-sm"
+                        multiple
+                        data-label-active="{{ 'active'|trans('app')|default('Active')|e('html_attr') }}"
+                        data-label-inactive="{{ 'inactive'|trans('app')|default('Inactive / System')|e('html_attr') }}"
+                        placeholder="{{ 'search_users_1000_placeholder'|trans('calendar')
+                            |default('Search user (name or email)...')|e('html_attr') }}"
+                        aria-label="{{ 'filter_by_users'|trans('calendar')|default('Filter by Users') }}">
+                </select>
+                <button type="button"
+                        class="btn btn-sm btn-link w-100 py-1 mt-1 small text-decoration-none d-none"
+                        id="btn-calendar-load-more-users-{{ cal_mod }}"
+                        data-action="load-more-calendar-users">
+                    <i class="bi bi-chevron-down me-1" aria-hidden="true"></i>
+                    {{ 'load_more_users'|trans('calendar')|default('Load more users...') }}
+                </button>
+            </section>
+
+            {# 2. Activity Types (Dynamic Picklist Facets) #}
+            <section class="engine-calendar-plugin-section">
+                <div class="engine-calendar-plugin-label mb-1.5">
+                    <i class="bi bi-tags me-1 text-primary" aria-hidden="true"></i>
+                    {{ 'activity_types'|trans('calendar')|default('Activity Type') }}
+                </div>
+                <div class="engine-calendar-type-chips"
+                     id="calendar-plugin-types-{{ cal_mod }}"
+                     role="group"
+                     aria-label="{{ 'activity_types'|trans('calendar')|default('Activity Type') }}">
+                </div>
+            </section>
+
+            {# 3. Activity Status #}
+            <section class="engine-calendar-plugin-section">
+                <div class="engine-calendar-plugin-label mb-1.5">
+                    <i class="bi bi-check2-circle me-1 text-primary" aria-hidden="true"></i>
+                    {{ 'activity_status'|trans('calendar')|default('Status') }}
+                </div>
+                <div class="engine-calendar-status-pills"
+                     id="calendar-plugin-statuses-{{ cal_mod }}"
+                     role="group"
+                     aria-label="{{ 'activity_status'|trans('calendar')|default('Status') }}">
+                    <button type="button"
+                            class="engine-calendar-status-btn active"
+                            data-status-filter=""
+                            aria-pressed="true">
+                        {{ 'status_all'|trans('calendar')|default('All') }}
+                    </button>
+                    <button type="button"
+                            class="engine-calendar-status-btn"
+                            data-status-filter="open"
+                            aria-pressed="false">
+                        {{ 'status_open'|trans('calendar')|default('Open') }}
+                    </button>
+                    <button type="button"
+                            class="engine-calendar-status-btn"
+                            data-status-filter="completed"
+                            aria-pressed="false">
+                        {{ 'status_completed'|trans('calendar')|default('Done') }}
+                    </button>
+                    <button type="button"
+                            class="engine-calendar-status-btn"
+                            data-status-filter="cancelled"
+                            aria-pressed="false">
+                        {{ 'status_cancelled'|trans('calendar')|default('Cancelled') }}
+                    </button>
+                </div>
+            </section>
+
+            {# 4. Related Entity ("Czego dotyczy") #}
+            {% if authorized_regarding|length > 0 %}
+            <section class="engine-calendar-plugin-section">
+                <label for="calendar-plugin-regarding-record-{{ cal_mod }}"
+                       class="engine-calendar-plugin-label mb-1.5">
+                    <i class="bi bi-link-45deg me-1 text-primary" aria-hidden="true"></i>
+                    {{ 'regarding_entity'|trans('calendar')|default('Related Record') }}
+                </label>
+                <select id="calendar-plugin-regarding-mod-{{ cal_mod }}"
+                        class="form-select form-select-sm mb-1.5"
+                        aria-label="{{ 'regarding_module_label'|trans('calendar')|default('Related module') }}">
+                    {% for rel_mod in authorized_regarding %}
+                        <option value="{{ rel_mod.key|e('html_attr') }}">{{ rel_mod.label|e('html') }}</option>
+                    {% endfor %}
+                </select>
+                <select id="calendar-plugin-regarding-record-{{ cal_mod }}"
+                        class="form-select form-select-sm"
+                        placeholder="{{ 'regarding_placeholder'|trans('calendar')
+                            |default('Search record...')|e('html_attr') }}"
+                        aria-label="{{ 'regarding_entity'|trans('calendar')|default('Related Record') }}">
+                </select>
+            </section>
+            {% endif %}
+
+            {# 5. Week Days Mode (5 vs 7 days) #}
+            <section class="engine-calendar-plugin-section border-bottom-0 pb-1">
+                <div class="engine-calendar-plugin-label mb-1.5">
+                    <i class="bi bi-calendar-range me-1 text-primary" aria-hidden="true"></i>
+                    {{ 'calendar_days_mode_title'|trans('calendar')|default('Displayed Days') }}
+                </div>
+                <div class="engine-calendar-scope-pills"
+                     role="group"
+                     aria-label="{{ 'calendar_days_mode_title'|trans('calendar')|default('Displayed Days') }}">
+                    <button type="button"
+                            class="engine-calendar-days-btn"
+                            data-days-mode="5"
+                            aria-pressed="false">
+                        {{ 'calendar_days_mode_5_short'|trans('calendar')|default('Mon-Fri (5)') }}
+                    </button>
+                    <button type="button"
+                            class="engine-calendar-days-btn active"
+                            data-days-mode="7"
+                            aria-pressed="true">
+                        {{ 'calendar_days_mode_7_short'|trans('calendar')|default('Full (7)') }}
+                    </button>
+                </div>
+            </section>
+        </div>
+    </div>
+</aside>

@@ -1,0 +1,137 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/modal_ticket_email_picker.twig
+  @description Modal picker dialog for searching and linking available emails to a ticket.
+  @var array  candidates List of candidate email records.
+  @var int    ticket_id  Target ticket record primary key.
+  @var string query      Active search query string.
+#}
+<div class="modal-header py-2.5 px-3 border-bottom d-flex align-items-center justify-content-between bg-body-tertiary"
+     id="ticket-email-picker-header"
+     data-ticket-id="{{ ticket_id }}">
+    <div class="d-flex align-items-center gap-2">
+        <i class="bi bi-envelope-paper text-primary fs-3" aria-hidden="true"></i>
+        <h3 class="modal-title fs-5 fw-semibold m-0 text-body" id="ticket-email-picker-modal-title">
+            Link message e-mail ze ticket
+        </h3>
+        <span class="badge bg-primary-subtle text-primary-emphasis rounded-pill px-2 py-1 ms-1"
+              id="badge-ticket-email-candidates-count"
+              title="Number available messages">
+            {{ candidates|length }}
+        </span>
+    </div>
+    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+</div>
+
+<div class="modal-body p-0 position-relative">
+    {# Search toolbar #}
+    <div class="p-2 border-bottom bg-body-tertiary">
+        <div class="input-group input-group-sm">
+            <span class="input-group-text bg-body border-end-0">
+                <i class="bi bi-search text-secondary" aria-hidden="true"></i>
+            </span>
+            <input type="search"
+                   class="form-control border-start-0 input-ticket-email-picker-search"
+                   id="input-ticket-email-picker-search"
+                   placeholder="Search po temacie, sender..."
+                   value="{{ query|e('html_attr') }}"
+                   autocomplete="off"
+                   aria-label="Search messages e-mail">
+            {% if query is not empty %}
+                <button type="button"
+                        class="btn btn-outline-secondary btn-clear-email-picker-search"
+                        id="btn-clear-email-picker-search"
+                        title="Clear filtr wyszukiwania">
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                </button>
+            {% endif %}
+        </div>
+    </div>
+
+    {# Candidates Date Table #}
+    <div class="table-responsive ticket-email-picker-table-wrapper">
+        <table class="table table-vcenter table-hover table-nowrap card-table mb-0"
+               id="table-ticket-email-picker"
+               aria-label="Available messages e-mail">
+            <thead class="sticky-top bg-body-tertiary z-2 border-bottom">
+                <tr class="text-secondary small text-uppercase">
+                    <th scope="col" class="text-center py-2 px-2 engine-action-col">
+                        Akcja
+                    </th>
+                    <th scope="col" class="py-2 px-2">Date</th>
+                    <th scope="col" class="py-2 px-2">Nadawca</th>
+                    <th scope="col" class="py-2 px-2">Subject messages</th>
+                    <th scope="col" class="py-2 px-2">Odbiorca</th>
+                </tr>
+            </thead>
+            <tbody id="tbody-ticket-email-candidates">
+                {% if candidates is empty %}
+                    <tr>
+                        <td colspan="5" class="text-center py-5 text-secondary">
+                            <i class="bi bi-envelope-slash fs-1 d-block mb-2 opacity-50" aria-hidden="true"></i>
+                            <div class="fw-semibold text-body mb-1">None available messages e-mail</div>
+                            <div class="small">
+                                {% if query is not empty %}
+                                    No found messages matching do zapytania "{{ query|e('html') }}".
+                                {% else %}
+                                    All messages e-mail s already linked ze tickets.
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                {% else %}
+                    {% for item in candidates %}
+                        <tr id="ticket-email-candidate-row-{{ item.id }}">
+                            <td class="text-center py-1.5 px-2">
+                                <button type="button"
+                                        class="btn btn-sm btn-primary d-inline-flex
+                                               align-items-center gap-1 btn-link-email-to-ticket"
+                                        data-ticket-id="{{ ticket_id }}"
+                                        data-email-id="{{ item.id }}"
+                                        data-email-subject="{{ item.subject|e('html_attr') }}">
+                                    <i class="bi bi-link-45deg fs-5" aria-hidden="true"></i>
+                                    <span>Link</span>
+                                </button>
+                            </td>
+                            <td class="py-1.5 px-2 text-secondary small text-nowrap">
+                                <i class="bi bi-clock me-1" aria-hidden="true"></i>
+                                {{ item.received_at ? item.received_at|slice(0, 16) : '-' }}
+                            </td>
+                            <td class="py-1.5 px-2">
+                                <div class="d-flex align-items-center gap-1.5">
+                                    <span class="avatar avatar-xs rounded-circle
+                                                 bg-primary-subtle text-primary-emphasis fw-bold">
+                                        {{ item.from_name
+                                            ? item.from_name|slice(0, 2)|upper
+                                            : (item.from_email ? item.from_email|slice(0, 2)|upper : 'EM') }}
+                                    </span>
+                                    <span class="text-body fw-medium text-truncate">
+                                        {{ item.from_name|default(item.from_email)|e('html') }}
+                                    </span>
+                                </div>
+                            </td>
+                            <td class="py-1.5 px-2">
+                                <span class="fw-semibold text-body text-truncate d-inline-block">
+                                    {{ item.subject|default('(None tematu)')|e('html') }}
+                                </span>
+                            </td>
+                            <td class="py-1.5 px-2 text-secondary small text-truncate">
+                                {{ item.to_email|default('-')|e('html') }}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="modal-footer py-2 px-3 bg-body-tertiary border-top d-flex align-items-center justify-content-between">
+    <span class="small text-secondary">
+        Available do relations: <strong>{{ candidates|length }}</strong>
+    </span>
+    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">
+        Close
+    </button>
+</div>

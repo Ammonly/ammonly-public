@@ -1,0 +1,301 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\Tier\Infrastructure\Repository;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Database\MultiDbRouter;
+use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Repository\ClusterTierRegistryRepositoryInterface;
+use App\Shared\Infrastructure\Config\InstallerConfigLoader;
+use App\Shared\Infrastructure\Config\InstanceConfigPaths;
+use Exception;
+use PDO;
+use PDOException;
+
+/**
+ * SQL repository managing `p_core_tiers` topology state and `<prefix>core_api_key_records` cluster tokens.
+ *
+ * @package App\Core\Tier\Infrastructure\Repository
+ */
+final readonly class SqlClusterTierRegistryRepository implements ClusterTierRegistryRepositoryInterface
+{
+    private const string UPDATE_TIERS_PREFIX = 'UPDATE `p_core_tiers` ';
+    private const string WHERE_ID_CLAUSE = 'WHERE `id` = :id';
+
+    public function __construct(
+        private ?PDO $pdo = null,
+    ) {
+    }
+
+    /**
+     * Resolves a tier-scoped repository using `InstallerConfigLoader` when local installation markers exist.
+     */
+    public static function createDefault(?string $basePath = null, AppTier $defaultTier = AppTier::Panel): self
+    {
+        $root = rtrim($basePath ?? dirname(__DIR__, 5), '/\\');
+        $isInstalled = InstanceConfigPaths::isInstalled($root)
+            || is_file(InstanceConfigPaths::databaseFile($root))
+            || is_file($root . '/storage/installed.lock')
+            || is_file($root . '/storage/installer.local.php')
+            || is_file($root . '/storage/installer.local.' . $defaultTier->value . '.php');
+
+        if (!$isInstalled) {
+            return new self(null);
+        }
+
+        try {
+            $dbParams = InstallerConfigLoader::resolveTierDbConfig($defaultTier);
+            $pdo = (new MultiDbRouter(['default' => $dbParams]))->getConnection('default');
+
+            return new self($pdo);
+        } catch (Exception) {
+            return new self(null);
+        }
+    }
+
+    public function fetchTierRows(?AppTier $targetTier = null): array
+    {
+        if (!$this->pdo instanceof PDO) {
+            return [];
+        }
+
+        $tables = $targetTier !== null
+            ? [$targetTier->prefix() . 'core_tiers', 'p_core_tiers']
+            : ['p_core_tiers', 'h_core_tiers', 'c_core_tiers', 's_core_tiers'];
+
+        foreach ($tables as $table) {
+            $rows = $this->trySelectFromTable($table);
+            if ($rows !== []) {
+                return $rows;
+            }
+        }
+
+        return [];
+    }
+
+    public function upsertClusterApiKey(
+        string $keyName,
+        string $rawBearerToken,
+        AppTier $storageTier,
+        array $scopes = ['*'],
+        ?int $actorTierId = null,
+        ?int $ownerId = null,
+    ): void {
+        if (!$this->pdo instanceof PDO || trim($rawBearerToken) === '') {
+            return;
+        }
+
+        $table = SqlIdentifierValidator::quote($storageTier->prefix() . 'core_api_key_records');
+        $keyPrefix = substr($rawBearerToken, 0, 12);
+        $keyHash = hash('sha256', $rawBearerToken);
+        $normalizedScopes = $scopes !== [] ? array_values($scopes) : ['*'];
+        $effectiveTierId = $actorTierId ?? $storageTier->tierId();
+        $safeOwner = ($ownerId !== null && $ownerId > 0) ? $ownerId : null;
+
+        $startedTx = !$this->pdo->inTransaction();
+        if ($startedTx) {
+            $this->pdo->beginTransaction();
+        }
+
+        try {
+            $delStmt = $this->pdo->prepare("DELETE FROM {$table} WHERE `name` = :name");
+            $delStmt->execute([':name' => $keyName]);
+
+            $insStmt = $this->pdo->prepare(
+                "INSERT INTO {$table} "
+                . '(`name`, `key_prefix`, `key_hash`, `scopes`, `rate_limit`, `is_active`, '
+                . '`tier_id`, `created_by`, `owner`) '
+                . 'VALUES (:name, :prefix, :hash, :scopes, 1000, 1, :tier_id, :created_by, :owner)'
+            );
+            $insStmt->execute([
+                ':name'       => $keyName,
+                ':prefix'     => $keyPrefix,
+                ':hash'       => $keyHash,
+                ':scopes'     => json_encode($normalizedScopes, JSON_THROW_ON_ERROR),
+                ':tier_id'    => $effectiveTierId,
+                ':created_by' => $safeOwner,
+                ':owner'      => $safeOwner,
+            ]);
+            if ($startedTx) {
+                $this->pdo->commit();
+            }
+        } catch (PDOException $e) {
+            if ($startedTx && $this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    public function revokeClusterApiKey(string $keyName, AppTier $storageTier): void
+    {
+        if (!$this->pdo instanceof PDO || trim($keyName) === '') {
+            return;
+        }
+
+        $table = SqlIdentifierValidator::quote($storageTier->prefix() . 'core_api_key_records');
+        $del = $this->pdo->prepare("DELETE FROM {$table} WHERE `name` = :name");
+        $del->execute([':name' => $keyName]);
+    }
+
+    public function savePairedRemoteTier(AppTier $tier, array $attributes): void
+    {
+        if (!$this->pdo instanceof PDO) {
+            return;
+        }
+
+        $stmt = $this->pdo->prepare(
+            self::UPDATE_TIERS_PREFIX
+            . 'SET `environment` = :env, `topology_mode` = :mode, `pairing_status` = :status, '
+            . '`web_url` = :web, `api_base_url` = :api, `api_doc_url` = :doc, '
+            . '`node_uuid` = :uuid, `node_fingerprint` = :fp, `node_public_key` = :pub, '
+            . '`tls_cert_fingerprint` = :tls, `paired_at` = :paired, `last_heartbeat_at` = :hb, '
+            . '`is_active` = 1, `special_access` = 1 '
+            . self::WHERE_ID_CLAUSE
+        );
+        $stmt->execute([
+            ':env'    => (string) ($attributes['environment'] ?? 'production'),
+            ':mode'   => 'remote',
+            ':status' => 'paired',
+            ':web'    => (string) ($attributes['web_url'] ?? ''),
+            ':api'    => (string) ($attributes['api_base_url'] ?? ''),
+            ':doc'    => (string) ($attributes['api_doc_url'] ?? ''),
+            ':uuid'   => $attributes['node_uuid'] ?? null,
+            ':fp'     => $attributes['node_fingerprint'] ?? null,
+            ':pub'    => $attributes['node_public_key'] ?? null,
+            ':tls'    => $attributes['tls_cert_fingerprint'] ?? null,
+            ':paired' => $attributes['paired_at'] ?? null,
+            ':hb'     => $attributes['last_heartbeat_at'] ?? null,
+            ':id'     => $tier->tierId(),
+        ]);
+    }
+
+    public function updateHeartbeatStatus(AppTier $tier, string $pairingStatus, ?string $heartbeatAt): void
+    {
+        if (!$this->pdo instanceof PDO) {
+            return;
+        }
+
+        if ($heartbeatAt !== null) {
+            $stmt = $this->pdo->prepare(
+                self::UPDATE_TIERS_PREFIX
+                . 'SET `pairing_status` = :status, `last_heartbeat_at` = :hb '
+                . self::WHERE_ID_CLAUSE
+            );
+            $stmt->execute([':status' => $pairingStatus, ':hb' => $heartbeatAt, ':id' => $tier->tierId()]);
+
+            return;
+        }
+
+        $stmt = $this->pdo->prepare(
+            self::UPDATE_TIERS_PREFIX . 'SET `pairing_status` = :status ' . self::WHERE_ID_CLAUSE
+        );
+        $stmt->execute([':status' => $pairingStatus, ':id' => $tier->tierId()]);
+    }
+
+    public function markTierUninstalled(AppTier $tier): void
+    {
+        if (!$this->pdo instanceof PDO) {
+            return;
+        }
+
+        $stmt = $this->pdo->prepare(
+            self::UPDATE_TIERS_PREFIX
+            . "SET `topology_mode` = 'local', `pairing_status` = 'uninstalled', `is_active` = 0, `special_access` = 0, "
+            . "`node_uuid` = NULL, `node_fingerprint` = NULL, `node_public_key` = NULL, "
+            . "`tls_cert_fingerprint` = NULL, `paired_at` = NULL, `last_heartbeat_at` = NULL "
+            . self::WHERE_ID_CLAUSE
+        );
+        $stmt->execute([':id' => $tier->tierId()]);
+
+        $this->revokeClusterApiKey('cluster_peer_' . $tier->value, AppTier::Panel);
+    }
+
+    public function syncInstalledTiersTopology(
+        array $enabledTiers,
+        array $tierUrls = [],
+        string $environment = 'production',
+    ): void {
+        if (!$this->pdo instanceof PDO) {
+            return;
+        }
+
+        $enabledMap = [];
+        foreach ($enabledTiers as $enabledTier) {
+            $enabledMap[$enabledTier->value] = true;
+        }
+
+        foreach (AppTier::allTiers() as $tier) {
+            $isEnabled = isset($enabledMap[$tier->value]);
+            $urls = $tierUrls[$tier->value] ?? [
+                'web_url'      => '/' . $tier->folderName(),
+                'api_base_url' => '/api/v1/' . $tier->folderName(),
+                'api_doc_url'  => '/' . $tier->folderName() . '/api',
+            ];
+
+            $stmt = $this->pdo->prepare(
+                self::UPDATE_TIERS_PREFIX
+                . 'SET `environment` = :env, `topology_mode` = :mode, `pairing_status` = :status, '
+                . '`web_url` = :web, `api_base_url` = :api, `api_doc_url` = :doc, '
+                . '`is_active` = :active, `special_access` = :sa '
+                . self::WHERE_ID_CLAUSE
+            );
+            $stmt->execute([
+                ':env'    => $environment,
+                ':mode'   => 'local',
+                ':status' => $isEnabled ? 'local_active' : 'uninstalled',
+                ':web'    => $urls['web_url'],
+                ':api'    => $urls['api_base_url'],
+                ':doc'    => $urls['api_doc_url'],
+                ':active' => $isEnabled ? 1 : 0,
+                ':sa'     => $isEnabled ? 1 : 0,
+                ':id'     => $tier->tierId(),
+            ]);
+        }
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function trySelectFromTable(string $table): array
+    {
+        if (!$this->pdo instanceof PDO) {
+            return [];
+        }
+
+        $quotedTable = SqlIdentifierValidator::quote($table);
+        $extendedSql = 'SELECT `id`, `code`, `name`, `prefix`, `subdomain_prefix`, `environment`, '
+            . '`topology_mode`, `pairing_status`, `web_url`, `api_base_url`, `api_doc_url`, '
+            . '`node_uuid`, `node_fingerprint`, `tls_cert_fingerprint`, `paired_at`, `last_heartbeat_at`, '
+            . '`description`, `sort_order`, `is_active`, `special_access` '
+            . "FROM {$quotedTable} ORDER BY `sort_order` ASC, `id` ASC";
+
+        $legacySql = 'SELECT `id`, `code`, `name`, `prefix`, `subdomain_prefix`, `environment`, '
+            . '`web_url`, `api_base_url`, `api_doc_url`, `description`, `sort_order`, `is_active` '
+            . "FROM {$quotedTable} ORDER BY `sort_order` ASC, `id` ASC";
+
+        foreach ([$extendedSql, $legacySql] as $sql) {
+            try {
+                $stmt = $this->pdo->query($sql);
+                if ($stmt === false) {
+                    continue;
+                }
+                /** @var list<array<string, mixed>> $rows */
+                $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+                if ($rows !== []) {
+                    return $rows;
+                }
+            } catch (Exception) {
+                continue;
+            }
+        }
+
+        return [];
+    }
+}

@@ -1,0 +1,256 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/plugins/hero/clean_commerce.twig
+  @description Clean Commerce 2026 Storefront Hero slide with responsive media, optional video, countdown & tax toggle.
+  @var array<string, mixed> slide Normalized slide payload.
+  @var int slide_index Zero-based slide index (0 renders <h1> + fetchpriority="high").
+  @var bool is_in_slider True when wrapped inside slider.twig.
+  @var string hero_id Unique DOM ID.
+  @var string variant_attr Value for `data-hero-variant`.
+#}
+{% import 'shop/macros/ui.twig' as ui %}
+{% set is_first = slide_index|default(0) == 0 %}
+{% set heading_tag = is_first ? 'h1' : 'h2' %}
+{% set has_video = slide.video_url|default('') != '' %}
+{% set has_showcase = slide.prod_name|default('') != '' or slide.prod_img|default('') != '' %}
+{% set tag_name = is_in_slider|default(false) ? 'div' : 'section' %}
+
+<{{ tag_name }} class="ammonly-hero shop-hero-clean{{ has_video ? ' shop-hero--has-video' : '' }}"
+    {%- if not is_in_slider|default(false) %}
+    id="{{ hero_id|default('ammonlyHero')|e('html_attr') }}"
+    data-hero-variant="{{ variant_attr|default('clean_commerce')|e('html_attr') }}"
+    {%- endif %}>
+    {% if has_video %}
+        <div class="shop-hero-video-wrap" aria-hidden="true">
+            <video class="shop-hero-video"
+                   autoplay
+                   muted
+                   playsinline
+                   loop
+                   preload="metadata"
+                   data-hero-video
+                   {%- if slide.prod_img|default('') != '' %} poster="{{ slide.prod_img|e('html_attr') }}"{% endif %}>
+                <source src="{{ slide.video_url|e('html_attr') }}">
+            </video>
+            <div class="shop-hero-video-scrim"></div>
+        </div>
+        {% set vid_pause_lbl = 'hero_video_pause'|trans('shop')|default('Pause background video') %}
+        {% set vid_play_lbl = 'hero_video_play'|trans('shop')|default('Play background video') %}
+        <button type="button"
+                class="shop-btn shop-btn--icon shop-btn--secondary shop-hero-video-toggle"
+                data-hero-video-toggle
+                aria-pressed="false"
+                aria-label="{{ vid_pause_lbl|e('html_attr') }}"
+                title="{{ vid_pause_lbl|e('html_attr') }}"
+                data-label-pause="{{ vid_pause_lbl|e('html_attr') }}"
+                data-label-play="{{ vid_play_lbl|e('html_attr') }}">
+            <i class="bi bi-pause-fill" aria-hidden="true"></i>
+        </button>
+    {% endif %}
+
+    <div class="hero-container">
+        <div class="hero-content">
+            {% if slide.badge_lead|default('') != '' or slide.badge_tag|default('') != '' %}
+                <div class="hero-badge">
+                    <span class="status-dot" aria-hidden="true"></span>
+                    {% if slide.badge_lead|default('') != '' %}
+                        <span class="badge-text">{{ slide.badge_lead }}</span>
+                    {% endif %}
+                    {% if slide.badge_tag|default('') != '' %}
+                        <span class="badge-tag">{{ slide.badge_tag }}</span>
+                    {% endif %}
+                </div>
+            {% endif %}
+
+            {% if slide.countdown_until|default('') != '' %}
+                <div class="shop-hero-countdown"
+                     data-countdown-until="{{ slide.countdown_until|e('html_attr') }}"
+                     data-label-d="{{ 'countdown_days'|trans('shop')|default('d')|e('html_attr') }}"
+                     data-label-h="{{ 'countdown_hours'|trans('shop')|default('h')|e('html_attr') }}"
+                     data-label-m="{{ 'countdown_minutes'|trans('shop')|default('m')|e('html_attr') }}"
+                     data-label-s="{{ 'countdown_seconds'|trans('shop')|default('s')|e('html_attr') }}"
+                     data-label-ended="{{ 'countdown_ended'|trans('shop')|default('Offer ended')|e('html_attr') }}">
+                    <i class="bi bi-clock" aria-hidden="true"></i>
+                    <span class="shop-hero-countdown__label">
+                        {{- 'flash_sale_ends_in'|trans('shop')|default('Ends in') -}}
+                    </span>
+                    <span class="shop-hero-countdown__timer tabular-nums" data-countdown-display>--:--:--</span>
+                </div>
+            {% endif %}
+
+            <{{ heading_tag }} class="hero-title">
+                {{- slide.title_lead -}}
+                {%- if slide.title_accent|default('') != '' %}
+                    <span class="shop-hero-accent">{{ slide.title_accent }}</span>
+                {%- endif -%}
+            </{{ heading_tag }}>
+
+            {% if slide.subtitle|default('') != '' %}
+                <p class="hero-subtitle">{{ slide.subtitle }}</p>
+            {% endif %}
+
+            <div class="hero-actions">
+                {% if slide.primary_label|default('') != '' %}
+                    {{ ui.button(slide.primary_label, {
+                        'variant': 'primary',
+                        'size': 'lg',
+                        'href': slide.primary_url|default('#categories'),
+                        'icon_after': 'arrow-right'
+                    }) }}
+                {% endif %}
+                {% if slide.secondary_label|default('') != '' %}
+                    {{ ui.button(slide.secondary_label, {
+                        'variant': 'secondary',
+                        'size': 'lg',
+                        'href': slide.secondary_url|default('/shop/services')
+                    }) }}
+                {% endif %}
+            </div>
+
+            {% if slide.metrics is defined and slide.metrics is not empty %}
+                <div class="hero-metrics">
+                    {% for m in slide.metrics %}
+                        {% if not loop.first %}
+                            <div class="metric-divider" aria-hidden="true"></div>
+                        {% endif %}
+                        <div class="metric-item">
+                            <strong class="tabular-nums">{{ m.value }}</strong>
+                            <span>{{ m.label }}</span>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            {% if not has_showcase and slide.suppliers_summary|default('') != '' %}
+                <div class="showcase-partner-strip">
+                    <i class="bi bi-shield-check" aria-hidden="true"></i>
+                    <span>{{ slide.partner_title }}: {{ slide.suppliers_summary }}</span>
+                </div>
+            {% endif %}
+        </div>
+
+        {% if has_showcase %}
+            <div class="hero-visual-stage" id="{{ is_first ? 'heroStage' : (hero_id ~ '-stage')|e('html_attr') }}">
+                <article class="shop-hero-showcase-card main-showcase-card">
+                    <div class="showcase-header">
+                        {% if slide.card_tag|default('') != '' %}
+                            <div class="brand-pill">
+                                <span class="dot-blue" aria-hidden="true"></span>
+                                <span>{{ slide.card_tag }}</span>
+                            </div>
+                        {% endif %}
+                        {% if slide.net_str|default('') != '' and slide.gross_str|default('') != '' %}
+                            {% set toggle_aria = 'hero_tax_toggle_aria'|trans('shop')
+                                |default('Toggle net and gross price display') %}
+                            <button type="button"
+                                    class="tax-toggle"
+                                    {%- if is_first %} id="taxToggle"{% endif %}
+                                    data-hero-tax-toggle
+                                    role="switch"
+                                    aria-checked="false"
+                                    aria-label="{{ toggle_aria|e('html_attr') }}"
+                                    title="{{ toggle_aria|e('html_attr') }}">
+                                <span class="tax-option active" data-mode="net">{{ slide.net_label }}</span>
+                                <span class="tax-option" data-mode="gross">{{ slide.gross_label }}</span>
+                            </button>
+                        {% endif %}
+                    </div>
+
+                    {% set safe_prod_url = slide.prod_url|default('/shop/products')
+                        |safe_storefront_url('/shop/products') %}
+                    {% if slide.prod_img|default('') != '' %}
+                        <a href="{{ safe_prod_url|e('html_attr') }}"
+                           class="showcase-image-wrapper d-block">
+                            {% if slide.mobile_image|default('') != '' %}
+                                <picture>
+                                    <source media="(max-width: 767.98px)"
+                                            srcset="{{ slide.mobile_image|e('html_attr') }}">
+                                    <img src="{{ slide.prod_img|e('html_attr') }}"
+                                         alt="{{ slide.prod_name|default(slide.title_lead)|e('html_attr') }}"
+                                         width="800"
+                                         height="600"
+                                         loading="{{ is_first ? 'eager' : 'lazy' }}"
+                                         {%- if is_first %} fetchpriority="high"{% endif %}
+                                         decoding="async"
+                                         class="showcase-img">
+                                </picture>
+                            {% else %}
+                                <img src="{{ slide.prod_img|e('html_attr') }}"
+                                     alt="{{ slide.prod_name|default(slide.title_lead)|e('html_attr') }}"
+                                     width="800"
+                                     height="600"
+                                     loading="{{ is_first ? 'eager' : 'lazy' }}"
+                                     {%- if is_first %} fetchpriority="high"{% endif %}
+                                     decoding="async"
+                                     class="showcase-img">
+                            {% endif %}
+                        </a>
+                    {% endif %}
+
+                    <div class="showcase-body">
+                        {% if slide.stock_label|default('') != '' or slide.prod_sku|default('') != '' %}
+                            <div class="showcase-meta">
+                                {% if slide.stock_label|default('') != '' %}
+                                    <span class="stock-status">
+                                        <i class="bi bi-check-circle-fill" aria-hidden="true"></i>
+                                        <span>{{ slide.stock_label }}</span>
+                                    </span>
+                                {% endif %}
+                                {% if slide.prod_sku|default('') != '' %}
+                                    <span class="sku-tag">{{ slide.prod_sku }}</span>
+                                {% endif %}
+                            </div>
+                        {% endif %}
+
+                        {% if slide.prod_name|default('') != '' %}
+                            <h3 class="showcase-title">
+                                <a href="{{ safe_prod_url|e('html_attr') }}"
+                                   class="shop-hero-showcase-link">
+                                    {{- slide.prod_name -}}
+                                </a>
+                            </h3>
+                        {% endif %}
+
+                        {% if slide.net_str|default('') != '' or slide.gross_str|default('') != '' %}
+                            <div class="showcase-footer">
+                                <div class="price-block">
+                                    <span class="price-value tabular-nums"
+                                          {%- if is_first %} id="showcasePrice"{% endif %}
+                                          data-hero-price
+                                          data-net="{{ slide.net_str|e('html_attr') }}"
+                                          data-gross="{{ slide.gross_str|e('html_attr') }}">
+                                        {{- slide.net_str|default(slide.gross_str) -}}
+                                    </span>
+                                    {% if slide.tax_label|default('') != '' %}
+                                        {% set gross_lbl = slide.gross_tax_label|default(
+                                            'hero_gross_price_label'|trans('shop')|default('gross price (incl. VAT)')
+                                        ) %}
+                                        <span class="price-label"
+                                              {%- if is_first %} id="showcaseTaxLabel"{% endif %}
+                                              data-hero-tax-label
+                                              data-net-label="{{ slide.tax_label|e('html_attr') }}"
+                                              data-gross-label="{{ gross_lbl|e('html_attr') }}">
+                                            {{- slide.tax_label -}}
+                                        </span>
+                                    {% endif %}
+                                </div>
+                                {% set view_lbl = 'hero_view_product'|trans('shop')|default('View product') %}
+                                {{ ui.icon_button('arrow-right', view_lbl, {
+                                    'variant': 'secondary',
+                                    'href': slide.prod_url|default('/shop/products')
+                                }) }}
+                            </div>
+                        {% endif %}
+
+                        {% if slide.suppliers_summary|default('') != '' %}
+                            <div class="showcase-partner-strip">
+                                <i class="bi bi-shield-check" aria-hidden="true"></i>
+                                <span>{{ slide.partner_title }}: {{ slide.suppliers_summary }}</span>
+                            </div>
+                        {% endif %}
+                    </div>
+                </article>
+            </div>
+        {% endif %}
+    </div>
+</{{ tag_name }}>

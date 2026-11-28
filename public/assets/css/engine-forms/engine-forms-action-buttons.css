@@ -1,0 +1,346 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file engine-forms-action-buttons.css
+ * @description Action icon buttons, floating buttons, and section toggles.
+ * @module EngineStyles/Forms
+ */
+
+.filter-selected-fields-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    min-height: 48px;
+    padding: 0.5rem;
+    border-radius: 0.375rem;
+    background-color: var(--tblr-bg-surface, #ffffff);
+    border: 1px solid var(--tblr-border-color, #e2e8f0);
+}
+
+[data-bs-theme="dark"] .filter-available-fields-list {
+    background-color: rgba(15, 23, 42, 0.45);
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+[data-bs-theme="dark"] .filter-selected-fields-list {
+    background-color: rgba(15, 23, 42, 0.6);
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+.filter-condition-row {
+    background-color: var(--tblr-bg-surface-secondary, #f8fafc);
+    border: 1px solid var(--tblr-border-color, #e2e8f0);
+    border-radius: 0.375rem;
+    padding: 0.5rem;
+    margin-bottom: 0.5rem;
+    transition: border-color 0.15s ease;
+}
+
+[data-bs-theme="dark"] .filter-condition-row {
+    background-color: rgba(15, 23, 42, 0.6);
+    border-color: rgba(255, 255, 255, 0.1);
+}
+
+.filter-condition-row:hover {
+    border-color: var(--tblr-primary, #206bc4);
+}
+
+/* Extension Block 8/12 Tabs & Picklist Table Hover / Filters */
+.picklist-row-actions {
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.15s ease-in-out, visibility 0.15s ease-in-out;
+}
+
+tr:hover .picklist-row-actions,
+tr:focus-within .picklist-row-actions {
+    opacity: 1;
+    visibility: visible;
+}
+
+@media (hover: none) and (pointer: coarse) {
+    .picklist-row-actions {
+        opacity: 1;
+        visibility: visible;
+    }
+}
+
+#picklist-values-table thead tr {
+    background-color: transparent;
+}
+
+.picklist-col-filter {
+    font-size: 0.75rem;
+    padding: 0.2rem 0.5rem;
+    height: auto;
+    min-height: 28px;
+    border-radius: 4px;
+    background-color: var(--tblr-card-bg, #ffffff);
+    border-color: var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.15));
+}
+
+[data-bs-theme="dark"] .picklist-col-filter {
+    background-color: #182433;
+    border-color: rgba(255, 255, 255, 0.12);
+    color: #e6edf8;
+}
+
+.extension-main-card {
+    overflow: hidden;
+}
+
+.extension-main-card .tab-content {
+    min-height: 0;
+}
+
+.extension-main-card .tab-pane {
+    height: 100%;
+}
+
+.extension-main-card .tab-pane > .card,
+.extension-main-card .tab-pane > div > .card,
+.extension-main-card .tab-pane > section.card,
+.extension-main-card .tab-pane > div > section.card,
+.extension-main-card #timeline-manager-card,
+.extension-main-card #ticket-linked-emails-panel {
+    border: none;
+    box-shadow: none;
+    border-radius: 0;
+    background: transparent;
+}
+
+.extension-tabs-toolbar {
+    min-height: 48px;
+    height: 48px;
+    max-height: 48px;
+    margin-bottom: 0;
+    padding: 0 0.75rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.extension-tabs-toolbar > div {
+    height: 100%;
+    display: flex;
+    align-items: center;
+}
+
+.extension-nav-tabs {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    border-bottom: none;
+    height: 100%;
+    padding: 0;
+    margin: 0;
+    gap: 0.35rem;
+    background: transparent;
+    background-color: transparent;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+}
+
+.extension-nav-tabs .nav-item {
+    display: flex;
+    align-items: center;
+    height: 100%;
+}
+
+.extension-nav-tabs .nav-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    height: 32px;
+    padding: 0.25rem 0.75rem;
+    margin: 0;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    color: var(--tblr-secondary, #64748b);
+    background: transparent;
+    background-color: transparent;
+    box-shadow: none;
+    font-size: 0.875rem;
+    font-weight: 500;
+    transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.extension-nav-tabs .nav-link:hover {
+    color: var(--tblr-primary, #0054a6);
+    border-color: var(--tblr-primary, #0054a6);
+    background-color: rgba(0, 84, 166, 0.04);
+}
+
+.extension-nav-tabs .nav-link i {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    font-size: 1.15rem;
+    margin: 0;
+}
+
+.extension-nav-tabs .nav-link .extension-tab-label {
+    display: inline-flex;
+    align-items: center;
+    line-height: 1;
+    margin: 0;
+}
+
+.extension-nav-tabs .nav-link.active {
+    color: var(--tblr-primary, #0054a6);
+    border: 1px solid var(--tblr-primary, #0054a6);
+    border-radius: 6px;
+    background: transparent;
+    background-color: transparent;
+    box-shadow: none;
+    font-weight: 600;
+}
+
+[data-bs-theme="dark"] .extension-nav-tabs .nav-link {
+    border-color: rgba(255, 255, 255, 0.18);
+    color: #94a3b8;
+    background: transparent;
+    background-color: transparent;
+}
+
+[data-bs-theme="dark"] .extension-nav-tabs .nav-link:hover {
+    color: #60a5fa;
+    border-color: #60a5fa;
+    background-color: #172a46;
+}
+
+[data-bs-theme="dark"] .extension-nav-tabs .nav-link.active {
+    color: #60a5fa;
+    border: 1px solid #60a5fa;
+    background: transparent;
+    background-color: transparent;
+    box-shadow: none;
+}
+
+/* Settings Gear Mode Toggle Button for Extension and Section Tabs */
+.btn-tab-mode-toggle,
+.section-tabs-toggle-btn {
+    width: 32px;
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    border: 1px solid #cbd5e1;
+    background: transparent;
+    background-color: transparent;
+    color: var(--tblr-secondary, #64748b);
+    transition: color 0.15s ease, background-color 0.15s ease,
+                border-color 0.15s ease, transform 0.25s ease;
+}
+
+.btn-tab-mode-toggle:hover,
+.section-tabs-toggle-btn:hover {
+    color: var(--tblr-primary, #0054a6);
+    border-color: var(--tblr-primary, #0054a6);
+    background-color: rgba(0, 84, 166, 0.04);
+}
+
+.btn-tab-mode-toggle i,
+.section-tabs-toggle-btn i {
+    display: inline-block;
+    transform: rotate(90deg);
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.btn-tab-mode-toggle:hover i,
+.section-tabs-toggle-btn:hover i {
+    transform: rotate(90deg) scale(1.15);
+}
+
+[data-bs-theme="dark"] .btn-tab-mode-toggle,
+[data-bs-theme="dark"] .section-tabs-toggle-btn {
+    border-color: rgba(255, 255, 255, 0.18);
+    color: #94a3b8;
+    background: transparent;
+    background-color: transparent;
+}
+
+[data-bs-theme="dark"] .btn-tab-mode-toggle:hover,
+[data-bs-theme="dark"] .section-tabs-toggle-btn:hover {
+    color: #60a5fa;
+    border-color: #60a5fa;
+    background-color: #172a46;
+}
+
+/* Option 2: Record Form Section Nav-Tabs with continuous horizontal baseline */
+.engine-section-tabs-wrapper {
+    background: transparent;
+    background-color: transparent;
+    overflow: hidden;
+    scrollbar-width: none;
+    border-bottom: 1px solid var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.15));
+}
+
+[data-bs-theme="dark"] .engine-section-tabs-wrapper {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.engine-section-tabs-wrapper::-webkit-scrollbar {
+    display: none;
+}
+
+.engine-section-mode-toggle-wrapper {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: -8px;
+    margin-right: 0.15rem;
+    margin-bottom: 2px;
+    flex-shrink: 0;
+}
+
+.engine-section-nav-tabs {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 0.25rem;
+    margin-bottom: -1px;
+    border-bottom: none;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    -webkit-overflow-scrolling: touch;
+}
+
+.engine-section-nav-tabs::-webkit-scrollbar {
+    display: none;
+}
+
+/* -------------------------------------------------------------------------
+ * Widget Auto-Height Active State (Toggle ON: highlighted icon)
+ * ------------------------------------------------------------------------- */
+.js-widget-auto-height.is-active,
+.js-widget-auto-height.active {
+    color: #0b4991;
+    background-color: #dbeafe;
+    border-color: #93c5fd;
+    box-shadow: 0 0 0 1px #93c5fd inset;
+}
+
+.js-widget-auto-height.is-active i,
+.js-widget-auto-height.active i {
+    color: #0b4991;
+    transform: scale(1.1);
+}
+
+[data-bs-theme="dark"] .js-widget-auto-height.is-active,
+[data-bs-theme="dark"] .js-widget-auto-height.active {
+    color: #bfdbfe;
+    background-color: #172554;
+    border-color: var(--tblr-primary);
+    box-shadow: 0 0 0 1px #1d4ed8 inset;
+}
+
+[data-bs-theme="dark"] .js-widget-auto-height.is-active i,
+[data-bs-theme="dark"] .js-widget-auto-height.active i {
+    color: #bfdbfe;
+}

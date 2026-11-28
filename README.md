@@ -4,7 +4,7 @@
 [![PHP 8.6 (8.4+ Ready)][php-badge]](https://www.php.net/)
 [![Database: MariaDB 12.3 LTS][db-badge]](https://mariadb.org/)
 [![Framework: Yii3 + DDD][yii-badge]](https://yiiframework.com/)
-[![API: OpenAPI 3.1][oas-badge]](#complete-business-capabilities-121-modules-out-of-the-box)
+[![API: OpenAPI 3.1][oas-badge]](resources/openapi/openapi.json)
 [![UI Themes: Light · Dark · High-Contrast 7:1][ui-badge]](#defense-in-depth-security--inclusive-ui-themes)
 [![Security: Zero-Trust Tiers · CBAC · Ed25519][sec-badge]](#defense-in-depth-security--inclusive-ui-themes)
 [![License: BUSL-1.1 → GPL-3.0][lic-badge]](LICENSE)
@@ -22,8 +22,6 @@
 > [!WARNING]
 > **Early Public Preview (`v0.0.1`) — Testing & Evaluation Only (NOT for Production):**
 > This is the **first public preview** of Ammonly, released specifically for **testing, community feedback, and early security & architectural review** — **do not deploy `v0.0.1` in live production environments**. While core multi-tier isolation, CBAC/BOLA security, the metadata engine, installer, and signed updater are in place for inspection, many UI/UX surfaces (such as **polished 360° record workspace views** and visual refinements) are **not yet implemented**.
->
-> **Pre-Release Hub Note:** The `v0.0.1` source tree and signed `.zip` archive have not been uploaded yet — click **Watch -> Custom -> Releases** above to get notified when `v0.0.1` drops!
 
 ---
 

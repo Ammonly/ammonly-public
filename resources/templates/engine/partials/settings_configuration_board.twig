@@ -1,0 +1,132 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/settings_configuration_board.twig
+  @description Category-grouped dynamic configuration workspace for system parameters (/settings/parameters).
+  @var \App\Core\Engine\Domain\Model\ModuleMetadata module Active module metadata.
+#}
+{% set api_base_url = (base_path|default('') ~ '/api/v1/settings') %}
+<article id="view-tree-container-{{ module.name|e('html_attr') }}"
+         class="card shadow-sm border border-secondary-subtle engine-view-tree-card settings-config-card mb-3 {{
+             module.defaultView != 'tree' ? 'd-none' : '' }}"
+         data-api-base="{{ api_base_url|e('html_attr') }}"
+         data-initial-tier="{{ current_level|default('panel')|e('html_attr') }}"
+         aria-label="{{ 'config_board_aria'|trans('settings')|default('System parameters configuration workspace') }}">
+
+    {# 1. Top Search, Quick Filters & Tier Toolbar #}
+    <header class="card-header bg-body-tertiary py-3 px-3 border-bottom settings-config-header">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 w-100">
+            {# Live Search Input #}
+            <div class="settings-config-search-wrap position-relative flex-grow-1">
+                <i class="bi bi-search settings-config-search-icon text-secondary" aria-hidden="true"></i>
+                <input type="search"
+                       id="settings-config-search"
+                       class="form-control form-control-sm settings-config-search-input"
+                       placeholder="{{ 'search_placeholder'|trans('settings')
+                           |default('Search parameter by name, key, category, or description (press /)...') }}"
+                       aria-label="{{ 'search_placeholder'|trans('settings')
+                           |default('Search parameter by name, key, category, or description') }}"
+                       autocomplete="off">
+                <kbd id="settings-config-search-kbd"
+                     class="settings-config-kbd d-none d-md-inline-flex"
+                     aria-hidden="true">/</kbd>
+                <button type="button"
+                        id="settings-config-search-clear"
+                        class="btn btn-sm btn-link text-secondary settings-config-search-clear d-none"
+                        aria-label="{{ 'search_clear'|trans('settings')|default('Clear search') }}"
+                        title="{{ 'search_clear'|trans('settings')|default('Clear search') }}">
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                </button>
+            </div>
+
+            {# Quick Filter Pills #}
+            <div class="btn-group btn-group-sm settings-config-quick-filters"
+                 role="group"
+                 aria-label="{{ 'Filter'|trans('app')|default('Filter') }}">
+                <button type="button"
+                        class="btn btn-outline-secondary active"
+                        data-quick-filter="all">
+                    {{ 'filter_all'|trans('settings')|default('All') }}
+                </button>
+                <button type="button"
+                        class="btn btn-outline-secondary"
+                        data-quick-filter="toggles">
+                    <i class="bi bi-toggle-on me-1" aria-hidden="true"></i>
+                    <span>{{ 'filter_toggles'|trans('settings')|default('On / Off Toggles') }}</span>
+                </button>
+                <button type="button"
+                        class="btn btn-outline-secondary"
+                        data-quick-filter="editable">
+                    <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>
+                    <span>{{ 'filter_editable'|trans('settings')|default('Editable') }}</span>
+                </button>
+                <button type="button"
+                        class="btn btn-outline-secondary"
+                        data-quick-filter="readonly">
+                    <i class="bi bi-lock me-1" aria-hidden="true"></i>
+                    <span>{{ 'filter_readonly'|trans('settings')|default('Read-Only') }}</span>
+                </button>
+            </div>
+
+            {# Counter + Refresh #}
+            <div class="d-flex align-items-center flex-wrap gap-2">
+                <span id="settings-config-counter"
+                      class="badge bg-secondary-lt text-secondary settings-config-counter"
+                      role="status"
+                      aria-live="polite">0</span>
+
+                <button type="button"
+                        id="settings-config-refresh"
+                        class="btn btn-sm btn-outline-secondary settings-config-icon-btn"
+                        aria-label="{{ 'refresh_catalog'|trans('settings')|default('Refresh parameters') }}"
+                        title="{{ 'refresh_catalog'|trans('settings')|default('Refresh parameters') }}">
+                    <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    {# 2. Main Category Sidebar + Parameter Cards Workspace #}
+    <div class="card-body p-3 settings-config-body">
+        <div class="settings-config-layout">
+            {# Left Category Rail #}
+            <aside class="settings-config-sidebar"
+                   aria-label="{{ 'categories_heading'|trans('settings')|default('Categories') }}">
+                <div class="settings-config-sidebar-title text-secondary small fw-semibold text-uppercase mb-2 px-1">
+                    <i class="bi bi-collection me-1 text-primary" aria-hidden="true"></i>
+                    <span>{{ 'categories_heading'|trans('settings')|default('Categories') }}</span>
+                </div>
+                <nav id="settings-config-category-nav" class="settings-config-nav" role="navigation"></nav>
+            </aside>
+
+            {# Right Category Cards Stream #}
+            <div class="settings-config-main">
+                <div id="settings-config-loading" class="text-center py-5">
+                    <div class="spinner-border text-primary mb-2" role="status" aria-hidden="true"></div>
+                    <div class="text-secondary small">
+                        {{ 'loading_parameters'|trans('settings')|default('Loading system parameters...') }}
+                    </div>
+                </div>
+
+                <div id="settings-config-empty" class="settings-config-empty text-center py-5 d-none">
+                    <div class="mb-2">
+                        <i class="bi bi-sliders2-vertical fs-1 text-secondary opacity-50" aria-hidden="true"></i>
+                    </div>
+                    <h3 class="h4 mb-1">
+                        {{ 'empty_search_title'|trans('settings')|default('No matching parameters found') }}
+                    </h3>
+                    <p class="text-secondary small mb-3">
+                        {{ 'empty_search_hint'|trans('settings')
+                            |default('Try adjusting your search phrase or switching the active filter.') }}
+                    </p>
+                    <button type="button" id="settings-config-reset-btn" class="btn btn-sm btn-outline-primary">
+                        <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>
+                        <span>{{ 'reset_filters_btn'|trans('settings')|default('Show all parameters') }}</span>
+                    </button>
+                </div>
+
+                <div id="settings-config-sections" class="settings-config-sections d-none"></div>
+            </div>
+        </div>
+    </div>
+</article>

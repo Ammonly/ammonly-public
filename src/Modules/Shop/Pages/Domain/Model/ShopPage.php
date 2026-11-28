@@ -1,0 +1,323 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\Shop\Pages\Domain\Model;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Security\Sanitizer\HtmlSanitizerService;
+use DateTimeImmutable;
+
+/**
+ * Domain entity representing an informational, blog, or policy CMS article.
+ *
+ * Enforces `HtmlSanitizerService::sanitizeRichText()` on untrusted article HTML and whitelists
+ * semantic heading tags (`h1`..`h6`), intro display modes, info block placement, and sidebar options.
+ *
+ * @package App\Modules\Shop\Pages\Domain\Model
+ */
+final readonly class ShopPage
+{
+    private const ALLOWED_TITLE_TAGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'];
+    private const ALLOWED_INTRO_MODES = ['both', 'list_only', 'article_only', 'hidden'];
+    private const ALLOWED_INTRO_TAGS = ['callout', 'p_lead', 'blockquote', 'h2_lead'];
+    private const ALLOWED_INFO_POSITIONS = ['above', 'below', 'both', 'hidden'];
+    private const ALLOWED_SIDEBAR_POSITIONS = ['default', 'left', 'right', 'both', 'none'];
+
+    public string $content;
+    public string $titleTag;
+
+    public function __construct(
+        public int $id,
+        public string $title,
+        public string $slug,
+        string $content,
+        public ?string $excerpt = null,
+        public ?string $metaTitle = null,
+        public ?string $metaDescription = null,
+        public bool $isActive = true,
+        public int $sortOrder = 0,
+        public ?string $createdAt = null,
+        public ?string $updatedAt = null,
+        public ?int $categoryId = null,
+        public string $languageCode = '*',
+        public ?string $associationKey = null,
+        public ?int $templateId = null,
+        public string $viewAccess = 'guest',
+        public ?string $imageUrl = null,
+        public ?string $authorName = null,
+        public int $hits = 0,
+        public int $version = 1,
+        public bool $isFeatured = false,
+        public int $featuredOrder = 0,
+        public ?string $featuredUp = null,
+        public ?string $featuredDown = null,
+        public ?string $publishUp = null,
+        public ?string $publishDown = null,
+        public string $schemaType = 'Article',
+        public int $owner = 1,
+        public ?string $coOwners = null,
+        public ?string $subtitle = null,
+        string $titleTag = 'h1',
+        public string $introDisplayMode = 'both',
+        public string $introTag = 'callout',
+        public string $infoBlockPosition = 'above',
+        public bool $showToc = false,
+        public string $sidebarPosition = 'default',
+        public ?string $imageAlt = null,
+        public string $metaRobots = 'index, follow',
+        public ?string $canonicalUrl = null,
+        public ?string $layoutConfigJson = null,
+        bool $alreadySanitized = false
+    ) {
+        $this->content = $alreadySanitized ? $content : HtmlSanitizerService::sanitizeRichText($content);
+        $this->titleTag = self::allowedChoice($titleTag, self::ALLOWED_TITLE_TAGS, 'h1');
+    }
+
+    /**
+     * Returns a copy with server-enriched HTML (e.g. after TOC anchor injection and trusted plugin expansion)
+     * built from already-sanitized article content.
+     */
+    public function withProcessedContent(string $processedHtml): self
+    {
+        return new self(
+            id: $this->id,
+            title: $this->title,
+            slug: $this->slug,
+            content: $processedHtml,
+            excerpt: $this->excerpt,
+            metaTitle: $this->metaTitle,
+            metaDescription: $this->metaDescription,
+            isActive: $this->isActive,
+            sortOrder: $this->sortOrder,
+            createdAt: $this->createdAt,
+            updatedAt: $this->updatedAt,
+            categoryId: $this->categoryId,
+            languageCode: $this->languageCode,
+            associationKey: $this->associationKey,
+            templateId: $this->templateId,
+            viewAccess: $this->viewAccess,
+            imageUrl: $this->imageUrl,
+            authorName: $this->authorName,
+            hits: $this->hits,
+            version: $this->version,
+            isFeatured: $this->isFeatured,
+            featuredOrder: $this->featuredOrder,
+            featuredUp: $this->featuredUp,
+            featuredDown: $this->featuredDown,
+            publishUp: $this->publishUp,
+            publishDown: $this->publishDown,
+            schemaType: $this->schemaType,
+            owner: $this->owner,
+            coOwners: $this->coOwners,
+            subtitle: $this->subtitle,
+            titleTag: $this->titleTag,
+            introDisplayMode: $this->introDisplayMode,
+            introTag: $this->introTag,
+            infoBlockPosition: $this->infoBlockPosition,
+            showToc: $this->showToc,
+            sidebarPosition: $this->sidebarPosition,
+            imageAlt: $this->imageAlt,
+            metaRobots: $this->metaRobots,
+            canonicalUrl: $this->canonicalUrl,
+            layoutConfigJson: $this->layoutConfigJson,
+            alreadySanitized: true
+        );
+    }
+
+    /**
+     * Hydrates a ShopPage instance from a database row.
+     *
+     * @param array<string, mixed> $row
+     */
+    public static function fromRow(array $row): self
+    {
+        $specialAccess = isset($row['special_access']) ? (int) $row['special_access'] : 1;
+        $isActive = array_key_exists('is_active', $row)
+            ? ((bool) $row['is_active'] && $specialAccess === 1)
+            : ($specialAccess === 1);
+
+        return new self(
+            id: (int) ($row['id'] ?? 0),
+            title: (string) ($row['title'] ?? ''),
+            slug: (string) ($row['slug'] ?? ''),
+            content: HtmlSanitizerService::sanitizeRichText((string) ($row['content'] ?? '')),
+            excerpt: self::nullableString($row['excerpt'] ?? null),
+            metaTitle: self::nullableString($row['meta_title'] ?? null),
+            metaDescription: self::nullableString($row['meta_description'] ?? null),
+            isActive: $isActive,
+            sortOrder: (int) ($row['sort_order'] ?? 0),
+            createdAt: self::nullableString($row['created_at'] ?? null),
+            updatedAt: self::nullableString($row['updated_at'] ?? null),
+            categoryId: self::positiveIntOrNull($row['category_id'] ?? null),
+            languageCode: self::nullableString($row['language_code'] ?? null) ?? '*',
+            associationKey: self::nullableString($row['association_key'] ?? null),
+            templateId: self::positiveIntOrNull($row['template_id'] ?? null),
+            viewAccess: self::nullableString($row['view_access'] ?? null) ?? 'guest',
+            imageUrl: self::nullableString($row['image_url'] ?? null),
+            authorName: self::nullableString($row['author_name'] ?? null),
+            hits: (int) ($row['hits'] ?? 0),
+            version: max(1, (int) ($row['version'] ?? 1)),
+            isFeatured: (bool) ($row['is_featured'] ?? false),
+            featuredOrder: (int) ($row['featured_order'] ?? 0),
+            featuredUp: self::nullableString($row['featured_up'] ?? null),
+            featuredDown: self::nullableString($row['featured_down'] ?? null),
+            publishUp: self::nullableString($row['publish_up'] ?? null),
+            publishDown: self::nullableString($row['publish_down'] ?? null),
+            schemaType: self::nullableString($row['schema_type'] ?? null) ?? 'Article',
+            owner: (int) ($row['owner'] ?? 1),
+            coOwners: self::nullableString($row['co_owners'] ?? null),
+            subtitle: self::nullableString($row['subtitle'] ?? null),
+            titleTag: self::allowedChoice($row['title_tag'] ?? 'h1', self::ALLOWED_TITLE_TAGS, 'h1'),
+            introDisplayMode: self::allowedChoice(
+                $row['intro_display_mode'] ?? 'both',
+                self::ALLOWED_INTRO_MODES,
+                'both'
+            ),
+            introTag: self::allowedChoice($row['intro_tag'] ?? 'callout', self::ALLOWED_INTRO_TAGS, 'callout'),
+            infoBlockPosition: self::allowedChoice(
+                $row['info_block_position'] ?? 'above',
+                self::ALLOWED_INFO_POSITIONS,
+                'above'
+            ),
+            showToc: !empty($row['show_toc']),
+            sidebarPosition: self::allowedChoice(
+                $row['sidebar_position'] ?? 'default',
+                self::ALLOWED_SIDEBAR_POSITIONS,
+                'default'
+            ),
+            imageAlt: self::nullableString($row['image_alt'] ?? null),
+            metaRobots: self::nullableString($row['meta_robots'] ?? null) ?? 'index, follow',
+            canonicalUrl: self::nullableString($row['canonical_url'] ?? null),
+            layoutConfigJson: self::nullableString($row['layout_config_json'] ?? null),
+            alreadySanitized: true
+        );
+    }
+
+    public function isCurrentlyPublished(?DateTimeImmutable $now = null): bool
+    {
+        if (!$this->isActive) {
+            return false;
+        }
+
+        return $this->isWithinWindow($this->publishUp, $this->publishDown, $now ?? new DateTimeImmutable());
+    }
+
+    public function isCurrentlyFeatured(?DateTimeImmutable $now = null): bool
+    {
+        if (!$this->isFeatured || !$this->isCurrentlyPublished($now)) {
+            return false;
+        }
+
+        return $this->isWithinWindow($this->featuredUp, $this->featuredDown, $now ?? new DateTimeImmutable());
+    }
+
+    public function shouldShowIntroInArticle(): bool
+    {
+        return $this->excerpt !== null
+            && $this->excerpt !== ''
+            && in_array($this->introDisplayMode, ['both', 'article_only'], true);
+    }
+
+    public function shouldShowIntroInList(): bool
+    {
+        return $this->excerpt !== null
+            && $this->excerpt !== ''
+            && in_array($this->introDisplayMode, ['both', 'list_only'], true);
+    }
+
+    public function effectiveSidebarPosition(string $fallback = 'left'): string
+    {
+        return $this->sidebarPosition !== 'default' ? $this->sidebarPosition : $fallback;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function toArray(): array
+    {
+        return [
+            'id'                  => $this->id,
+            'title'               => $this->title,
+            'subtitle'            => $this->subtitle,
+            'slug'                => $this->slug,
+            'content'             => $this->content,
+            'excerpt'             => $this->excerpt,
+            'meta_title'          => $this->metaTitle,
+            'meta_description'    => $this->metaDescription,
+            'meta_robots'         => $this->metaRobots,
+            'canonical_url'       => $this->canonicalUrl,
+            'is_active'           => $this->isActive,
+            'sort_order'          => $this->sortOrder,
+            'created_at'          => $this->createdAt,
+            'updated_at'          => $this->updatedAt,
+            'category_id'         => $this->categoryId,
+            'language_code'       => $this->languageCode,
+            'association_key'     => $this->associationKey,
+            'template_id'         => $this->templateId,
+            'sidebar_position'    => $this->sidebarPosition,
+            'view_access'         => $this->viewAccess,
+            'title_tag'           => $this->titleTag,
+            'intro_display_mode'  => $this->introDisplayMode,
+            'intro_tag'           => $this->introTag,
+            'info_block_position' => $this->infoBlockPosition,
+            'show_toc'            => $this->showToc,
+            'image_url'           => $this->imageUrl,
+            'image_alt'           => $this->imageAlt,
+            'author_name'         => $this->authorName,
+            'hits'                => $this->hits,
+            'version'             => $this->version,
+            'is_featured'         => $this->isFeatured,
+            'featured_order'      => $this->featuredOrder,
+            'featured_up'         => $this->featuredUp,
+            'featured_down'       => $this->featuredDown,
+            'publish_up'          => $this->publishUp,
+            'publish_down'        => $this->publishDown,
+            'schema_type'         => $this->schemaType,
+            'layout_config_json'  => $this->layoutConfigJson,
+            'owner'               => $this->owner,
+            'co_owners'           => $this->coOwners,
+        ];
+    }
+
+    private function isWithinWindow(?string $start, ?string $end, DateTimeImmutable $ref): bool
+    {
+        if ($start !== null && strtotime($start) !== false && $ref < new DateTimeImmutable($start)) {
+            return false;
+        }
+
+        if ($end !== null && strtotime($end) !== false && $ref > new DateTimeImmutable($end)) {
+            return false;
+        }
+
+        return true;
+    }
+
+    private static function positiveIntOrNull(mixed $value): ?int
+    {
+        $intVal = (int) ($value ?? 0);
+        return $intVal > 0 ? $intVal : null;
+    }
+
+    /**
+     * @param list<string> $allowed
+     */
+    private static function allowedChoice(mixed $value, array $allowed, string $default): string
+    {
+        $clean = strtolower(trim((string) ($value ?? '')));
+        return in_array($clean, $allowed, true) ? $clean : $default;
+    }
+
+    private static function nullableString(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $trimmed = trim((string) $value);
+        return $trimmed !== '' ? $trimmed : null;
+    }
+}

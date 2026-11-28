@@ -1,0 +1,302 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/_mobile_nav_drawer.twig
+  @description Offcanvas mobile navigation drawer with hierarchical category tree, customer account shortcuts,
+               and full storefront preferences (language, currency, B2B net/gross, dark mode, WCAG AAA).
+  @var array  storefront_header_menu Hierarchical storefront menu tree
+  @var string shop_base              Storefront base URI (default '/shop')
+  @var object|null customer          Authenticated customer entity or null for guest
+  @var string current_locale         Active locale code
+  @var array  available_languages    Configured storefront languages
+  @var array  language_switcher_urls Localized association URLs map
+  @var array  storefront_currencies  Configured NBP currencies list
+  @var string theme_mode             Active color mode ('light'|'dark'|'auto')
+  @var string ui_theme               Active UI theme ('tabler'|'wcag')
+#}
+{% set base_url = shop_base|default(base_path|default('/shop')) %}
+{% set active_url = current_path|default('') %}
+{% set active_locale = current_locale|default('pl') %}
+{% set is_dark_active = (theme_mode|default('light')) == 'dark' %}
+{% set is_wcag_active = (ui_theme|default('tabler')) == 'wcag' %}
+{% set drawer_title = 'hdr_nav_drawer_title'|trans('shop')|default('Menu & Categories') %}
+{% set drawer_aria = 'hdr_nav_drawer_aria'|trans('shop')|default('Mobile navigation menu') %}
+{% set close_lbl = 'close'|trans('action')|default('Close') %}
+
+{% set nav_items = [] %}
+{% for root_item in storefront_header_menu|default([]) %}
+    {% if root_item.type|default('') in ['header', 'category']
+        and root_item.children is defined and root_item.children is not empty %}
+        {% for sub_item in root_item.children %}
+            {% set nav_items = nav_items|merge([sub_item]) %}
+        {% endfor %}
+    {% else %}
+        {% set nav_items = nav_items|merge([root_item]) %}
+    {% endif %}
+{% endfor %}
+
+<div class="offcanvas offcanvas-start shop-sheet shop-sheet--side shop-mobile-drawer"
+     tabindex="-1"
+     id="shopMobileNavDrawer"
+     aria-labelledby="shopMobileNavDrawerLabel"
+     aria-label="{{ drawer_aria|e('html_attr') }}">
+    <div class="shop-sheet__header">
+        <h2 class="shop-sheet__title" id="shopMobileNavDrawerLabel">{{ drawer_title }}</h2>
+        <button type="button"
+                class="shop-btn shop-btn--icon shop-btn--ghost shop-btn--sm"
+                data-bs-dismiss="offcanvas"
+                aria-label="{{ close_lbl|e('html_attr') }}"
+                title="{{ close_lbl|e('html_attr') }}">
+            <i class="bi bi-x-lg" aria-hidden="true"></i>
+        </button>
+    </div>
+
+    <div class="shop-sheet__body shop-mobile-drawer__body">
+        {% if nav_items is not empty %}
+        <section class="shop-drawer-section" aria-labelledby="shopDrawerCatHeading">
+            <h3 class="shop-drawer-section__title" id="shopDrawerCatHeading">
+                {{ 'hdr_categories_heading'|trans('shop')|default('Categories') }}
+            </h3>
+            <nav aria-label="{{ 'hdr_categories_heading'|trans('shop')|default('Categories')|e('html_attr') }}">
+                <ul class="shop-drawer-nav" role="list">
+                    {% for item in nav_items %}
+                        {% if item.type|default('link') not in ['separator', 'divider'] %}
+                            {% set raw_lbl = item.label|default('') %}
+                            {% set item_lbl = (raw_lbl|trans('menu'))|default(raw_lbl) %}
+                            {% set raw_u = item.route_url|default(item.routeUrl|default(''))|trim %}
+                            {% set item_url = '' %}
+                            {% if raw_u != '' and raw_u != '#' %}
+                                {% set pref_u = (raw_u starts with 'http' or raw_u starts with base_url)
+                                    ? raw_u
+                                    : (base_url ~ (raw_u starts with '/' ? raw_u : ('/' ~ raw_u))) %}
+                                {% set item_url = pref_u|safe_storefront_url(base_url) %}
+                            {% endif %}
+                            {% set children = item.children|default([]) %}
+                            {% set is_act = item_url != '' and active_url == item_url %}
+                            <li class="shop-drawer-nav__item">
+                                {% if children is not empty %}
+                                    <details class="shop-drawer-group">
+                                        <summary class="shop-drawer-group__summary">
+                                            <span>{{ item_lbl }}</span>
+                                            <i class="bi bi-chevron-down shop-drawer-group__chevron"
+                                               aria-hidden="true"></i>
+                                        </summary>
+                                        <ul class="shop-drawer-sublist" role="list">
+                                            {% if item_url != '' %}
+                                            <li>
+                                                <a href="{{ item_url|e('html_attr') }}"
+                                                   class="shop-drawer-sublink shop-drawer-sublink--all">
+                                                    {{ 'hdr_view_all_category'|trans('shop', {'name': item_lbl})
+                                                        |default('View all in ' ~ item_lbl) }}
+                                                </a>
+                                            </li>
+                                            {% endif %}
+                                            {% for child in children %}
+                                                {% if child.type|default('link') not in ['separator', 'divider'] %}
+                                                    {% set c_raw = child.label|default('') %}
+                                                    {% set c_lbl = (c_raw|trans('menu'))|default(c_raw) %}
+                                                    {% set c_u = child.route_url|default(child.routeUrl|default(''))
+                                                        |trim %}
+                                                    {% if c_u != '' and c_u != '#' %}
+                                                        {% set c_pref = (c_u starts with 'http'
+                                                            or c_u starts with base_url)
+                                                            ? c_u
+                                                            : (base_url ~ (c_u starts with '/' ? c_u : ('/' ~ c_u))) %}
+                                                        {% set c_safe = c_pref|safe_storefront_url(base_url) %}
+                                                        <li>
+                                                            <a href="{{ c_safe|e('html_attr') }}"
+                                                               class="shop-drawer-sublink
+                                                                      {{ active_url == c_safe ? 'is-active' : '' }}"
+                                                               {% if active_url == c_safe %}
+                                                               aria-current="page"
+                                                               {% endif %}>
+                                                                {{- c_lbl -}}
+                                                            </a>
+                                                        </li>
+                                                    {% endif %}
+                                                {% endif %}
+                                            {% endfor %}
+                                        </ul>
+                                    </details>
+                                {% elseif item_url != '' %}
+                                    <a href="{{ item_url|e('html_attr') }}"
+                                       class="shop-drawer-link{{ is_act ? ' is-active' : '' }}"
+                                       {% if is_act %}aria-current="page"{% endif %}>
+                                        <span>{{ item_lbl }}</span>
+                                        <i class="bi bi-chevron-right shop-drawer-link__arrow" aria-hidden="true"></i>
+                                    </a>
+                                {% endif %}
+                            </li>
+                        {% endif %}
+                    {% endfor %}
+                </ul>
+            </nav>
+        </section>
+        {% endif %}
+
+        {% if show_account|default(true) %}
+        <section class="shop-drawer-section" aria-labelledby="shopDrawerAcctHeading">
+            <h3 class="shop-drawer-section__title" id="shopDrawerAcctHeading">
+                {{ 'hdr_account_section'|trans('shop')|default('Account') }}
+            </h3>
+            {% if customer %}
+                <p class="shop-drawer-account-email text-truncate">{{ customer.email }}</p>
+                <div class="shop-drawer-links-grid">
+                    <a class="shop-drawer-link" href="{{ base_url|e('html_attr') }}/account">
+                        <i class="bi bi-person-circle" aria-hidden="true"></i>
+                        <span>{{ 'account'|trans('shop')|default('Account') }}</span>
+                    </a>
+                    <a class="shop-drawer-link" href="{{ base_url|e('html_attr') }}/account/orders">
+                        <i class="bi bi-box-seam" aria-hidden="true"></i>
+                        <span>{{ 'account_orders_kpi'|trans('shop')|default('Orders') }}</span>
+                    </a>
+                    <a class="shop-drawer-link" href="{{ base_url|e('html_attr') }}/account/wishlist">
+                        <i class="bi bi-heart" aria-hidden="true"></i>
+                        <span>{{ 'wishlist_nav'|trans('shop')|default('Wishlist') }}</span>
+                        <span class="shop-wishlist-badge ms-auto tabular-nums
+                                     {{ wishlist_count|default(0) == 0 ? 'is-empty' : '' }}"
+                              data-shop-wishlist-badge="1"
+                              {% if wishlist_count|default(0) == 0 %}hidden{% endif %}>
+                            {{- wishlist_count|default(0) -}}
+                        </span>
+                    </a>
+                    <a class="shop-drawer-link" href="{{ base_url|e('html_attr') }}/account/tickets">
+                        <i class="bi bi-life-preserver" aria-hidden="true"></i>
+                        <span>{{ 'account_tickets_nav'|trans('shop')|default('Tickets, Returns & Claims') }}</span>
+                        {% if customer_tickets_count|default(0) > 0 %}
+                            <span class="shop-badge shop-badge--featured ms-auto tabular-nums">
+                                {{ customer_tickets_count }}
+                            </span>
+                        {% endif %}
+                    </a>
+                    <a class="shop-drawer-link" href="{{ base_url|e('html_attr') }}/account/inquiries">
+                        <i class="bi bi-chat-left-text" aria-hidden="true"></i>
+                        <span>{{ 'account_inquiries_nav'|trans('shop')|default('My inquiries') }}</span>
+                        {% if customer_inquiries_count|default(0) > 0 %}
+                            <span class="shop-badge shop-badge--featured ms-auto tabular-nums">
+                                {{ customer_inquiries_count }}
+                            </span>
+                        {% endif %}
+                    </a>
+                    <a class="shop-drawer-link" href="{{ base_url|e('html_attr') }}/account/privacy">
+                        <i class="bi bi-shield-lock" aria-hidden="true"></i>
+                        <span>{{ 'account_privacy_nav'|trans('shop')|default('Privacy & Cookies') }}</span>
+                    </a>
+                </div>
+                <form action="{{ base_url|e('html_attr') }}/logout" method="POST" class="mt-2">
+                    {{ csrf_field()|raw }}
+                    <button type="submit" class="shop-btn shop-btn--secondary shop-btn--sm shop-btn--block">
+                        <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
+                        <span>{{ 'account_sign_out'|trans('shop')|default('Sign out') }}</span>
+                    </button>
+                </form>
+            {% else %}
+                <div class="shop-drawer-auth-actions">
+                    <a href="{{ (base_url ~ '/login')|safe_storefront_url(base_url)|e('html_attr') }}"
+                       class="shop-btn shop-btn--primary shop-btn--block">
+                        <i class="bi bi-person-circle" aria-hidden="true"></i>
+                        <span>{{ 'login'|trans('shop')|default('Sign in') }}</span>
+                    </a>
+                    <a href="{{ (base_url ~ '/register')|safe_storefront_url(base_url)|e('html_attr') }}"
+                       class="shop-btn shop-btn--secondary shop-btn--block">
+                        <span>{{ 'register'|trans('shop')|default('Register') }}</span>
+                    </a>
+                </div>
+                <a class="shop-drawer-link mt-2" href="{{ base_url|e('html_attr') }}/account/wishlist">
+                    <i class="bi bi-heart" aria-hidden="true"></i>
+                    <span>{{ 'wishlist_nav'|trans('shop')|default('Wishlist') }}</span>
+                    <span class="shop-wishlist-badge ms-auto tabular-nums is-empty"
+                          data-shop-wishlist-badge="1"
+                          hidden>0</span>
+                </a>
+                <a class="shop-drawer-link mt-2" href="{{ base_url|e('html_attr') }}/guest/privacy">
+                    <i class="bi bi-shield-check" aria-hidden="true"></i>
+                    <span>{{ 'footer_privacy_guest'|trans('shop')|default('Guest Privacy Data') }}</span>
+                </a>
+            {% endif %}
+        </section>
+        {% endif %}
+
+        <section class="shop-drawer-section" aria-labelledby="shopDrawerPrefsHeading">
+            <h3 class="shop-drawer-section__title" id="shopDrawerPrefsHeading">
+                {{ 'hdr_preferences_section'|trans('shop')|default('Preferences') }}
+            </h3>
+            <div class="shop-drawer-prefs">
+                {% if show_lang|default(true) %}
+                <div class="shop-drawer-pref-row">
+                    <span class="shop-drawer-pref-label">
+                        {{ 'hdr_language_label'|trans('shop')|default('Language') }}
+                    </span>
+                    <div class="shop-drawer-lang-list">
+                        {% if language_switcher_urls is defined and language_switcher_urls is not empty %}
+                            {% for lang_code, lang_item in language_switcher_urls %}
+                                {% set is_cur_l = active_locale == lang_code %}
+                                <a href="{{ lang_item.url|safe_storefront_url('?lang=' ~ lang_code)|e('html_attr') }}"
+                                   class="shop-chip{{ is_cur_l ? ' is-active' : '' }}"
+                                   {% if is_cur_l %}aria-current="true"{% endif %}>
+                                    {{ lang_code|upper }}
+                                </a>
+                            {% endfor %}
+                        {% elseif available_languages is defined and available_languages is not empty %}
+                            {% for lang in available_languages %}
+                                {% set l_code = lang.code|default('') %}
+                                {% if l_code != '' %}
+                                    {% set is_cur_l = active_locale == l_code %}
+                                    <a href="?lang={{ l_code|e('url') }}"
+                                       class="shop-chip{{ is_cur_l ? ' is-active' : '' }}"
+                                       {% if is_cur_l %}aria-current="true"{% endif %}>
+                                        {{ l_code|upper }}
+                                    </a>
+                                {% endif %}
+                            {% endfor %}
+                        {% else %}
+                            <a href="?lang=pl"
+                               class="shop-chip{{ active_locale == 'pl' ? ' is-active' : '' }}"
+                               {% if active_locale == 'pl' %}aria-current="true"{% endif %}>PL</a>
+                            <a href="?lang=en"
+                               class="shop-chip{{ active_locale == 'en' ? ' is-active' : '' }}"
+                               {% if active_locale == 'en' %}aria-current="true"{% endif %}>EN</a>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endif %}
+
+                {% set drawer_curr_base = base_currency|default(storefront_config.currency|default('PLN')) %}
+                {% set drawer_currencies = storefront_currencies|default(
+                    [{'code': drawer_curr_base, 'exchange_rate': 1.0}]
+                ) %}
+                {% if drawer_currencies is not empty %}
+                <div class="shop-drawer-pref-row">
+                    <label class="shop-drawer-pref-label" for="shopDrawerCurrencySelect">
+                        {{ 'hdr_currency_label'|trans('shop')|default('Currency') }}
+                    </label>
+                    <select id="shopDrawerCurrencySelect"
+                            class="form-select form-select-sm shop-drawer-select"
+                            data-shop-currency-select="1">
+                        {% for cur_opt in drawer_currencies %}
+                            <option value="{{ cur_opt.code|e('html_attr') }}"
+                                    data-rate="{{ cur_opt.exchange_rate|default(1.0) }}">
+                                {{ cur_opt.code }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                {% endif %}
+
+                <div class="shop-drawer-pref-row">
+                    <span class="shop-drawer-pref-label">
+                        {{ 'hdr_appearance_label'|trans('shop')|default('Appearance') }}
+                    </span>
+                    <div class="shop-drawer-appearance-btns">
+                        <button type="button"
+                                class="shop-btn shop-btn--secondary shop-btn--sm"
+                                data-shop-theme-toggle="1"
+                                aria-pressed="{{ is_dark_active ? 'true' : 'false' }}">
+                            <i class="bi {{ is_dark_active ? 'bi-sun' : 'bi-moon-stars' }}" aria-hidden="true"></i>
+                            <span>{{ 'hdr_dark_mode_label'|trans('shop')|default('Dark mode') }}</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>

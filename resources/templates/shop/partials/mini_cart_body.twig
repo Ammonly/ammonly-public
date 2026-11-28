@@ -1,0 +1,303 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/mini_cart_body.twig
+  @description Swappable Mini-Cart v2 body with just-added highlight, exact <progress> free-shipping bar,
+               qty-1 trash affordance, 6-second Undo banner, and subtle cross-sell suggestions.
+#}
+{% set mc_base = shop_base|default('/shop') %}
+{% set active_cart = mini_cart|default(cart|default(null)) %}
+{% set mc_curr = active_cart and active_cart.currency is defined and active_cart.currency
+    ? active_cart.currency
+    : base_currency|default(storefront_config.currency|default('')) %}
+
+<div class="offcanvas-body shop-sheet__body d-flex flex-column justify-content-between"
+     id="shop-mini-cart-body"{% if is_oob|default(false) %} hx-swap-oob="true"{% endif %}>
+    <div>
+        {% if last_added_item is defined and last_added_item %}
+            <div class="shop-mini-added-banner mb-3" role="status" aria-live="polite">
+                <div class="shop-mini-added-banner__head">
+                    <i class="bi bi-check-circle-fill text-success" aria-hidden="true"></i>
+                    <span>{{ 'cart_just_added_badge'|trans('shop')|default('Added to cart') }}</span>
+                </div>
+                <div class="shop-mini-added-banner__item">
+                    {% if last_added_item.thumbnail_url|default('') != '' %}
+                        <img src="{{ last_added_item.thumbnail_url|e('html_attr') }}"
+                             alt="{{ last_added_item.name|e('html_attr') }}"
+                             width="44"
+                             height="44"
+                             class="shop-mini-cart-thumb">
+                    {% endif %}
+                    <div class="min-w-0 flex-grow-1">
+                        <div class="extra-small fw-bold shop-text-heading text-truncate">
+                            {{- last_added_item.name|e('html') -}}
+                        </div>
+                        <div class="extra-small shop-text-muted tabular-nums">
+                            {{- last_added_item.unit_price_gross|number_format(2, ',', ' ') }} {{ mc_curr|e('html') -}}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+
+        {% if undo_item is defined and undo_item %}
+            <div id="shop-cart-undo-banner"
+                 class="shop-undo-banner mb-3"
+                 role="status"
+                 aria-live="polite">
+                <span class="shop-undo-banner__text text-truncate">{{ undo_item.name|e('html') }}</span>
+                <form action="{{ mc_base|e('html_attr') }}/cart/add"
+                      method="POST"
+                      hx-post="{{ mc_base|e('html_attr') }}/cart/add"
+                      hx-swap="none"
+                      class="m-0">
+                    {{ csrf_field() }}
+                    <input type="hidden" name="item_type" value="{{ undo_item.item_type|e('html_attr') }}">
+                    {% if undo_item.product_id %}
+                        <input type="hidden" name="product_id" value="{{ undo_item.product_id }}">
+                    {% endif %}
+                    {% if undo_item.variant_id %}
+                        <input type="hidden" name="variant_id" value="{{ undo_item.variant_id }}">
+                    {% endif %}
+                    {% if undo_item.service_id %}
+                        <input type="hidden" name="service_id" value="{{ undo_item.service_id }}">
+                    {% endif %}
+                    {% if undo_item.cpq_options is defined and undo_item.cpq_options is iterable %}
+                        {% for cpq_k, cpq_v in undo_item.cpq_options %}
+                            <input type="hidden"
+                                   name="cpq_options[{{ cpq_k|e('html_attr') }}]"
+                                   value="{{ cpq_v|e('html_attr') }}">
+                        {% endfor %}
+                    {% endif %}
+                    <input type="hidden" name="quantity" value="{{ undo_item.quantity|default(1) }}">
+                    <button type="submit" class="shop-btn shop-btn--primary shop-btn--sm">
+                        {{ 'undo_btn'|trans('shop')|default('Undo') }}
+                    </button>
+                </form>
+            </div>
+        {% endif %}
+
+        {% if active_cart and active_cart.items is defined and active_cart.items is not empty %}
+            {% set free_ship_min = storefront_config.free_shipping_threshold|default(0) %}
+            {% set c_gross = active_cart.totalGross %}
+            {% if free_ship_min > 0 %}
+                {% set ship_pct = min(100, ((c_gross / free_ship_min) * 100)|round(0, 'common')) %}
+                {% set prog_aria = 'cart_free_shipping_progress_aria'|trans('shop', {'percent': ship_pct}) %}
+                <div class="shop-shipping-meter mb-3">
+                    <div class="d-flex align-items-center justify-content-between gap-2 extra-small mb-1.5">
+                        <span class="shop-text-heading fw-semibold">
+                            <i class="bi bi-truck me-1" aria-hidden="true"></i>
+                            {% if c_gross < free_ship_min %}
+                                {% set rem_fmt = (free_ship_min - c_gross)|number_format(2, ',', ' ') %}
+                                {{ 'cart_free_shipping_amount_left'|trans(
+                                    'shop',
+                                    {'amount': rem_fmt, 'currency': mc_curr}
+                                )|default('Add ' ~ rem_fmt ~ ' ' ~ mc_curr ~ ' for free shipping') }}
+                            {% else %}
+                                <span class="text-success fw-bold">
+                                    {{- 'cart_free_shipping_reached'|trans('shop')
+                                        |default('Free shipping unlocked!') -}}
+                                </span>
+                            {% endif %}
+                        </span>
+                        <span class="shop-badge shop-badge--neutral tabular-nums">{{ ship_pct }}%</span>
+                    </div>
+                    <progress class="shop-shipping-progress shop-shipping-meter-track"
+                              value="{{ ship_pct }}"
+                              max="100"
+                              aria-label="{{ prog_aria|e('html_attr') }}">{{ ship_pct }}%</progress>
+                </div>
+            {% endif %}
+
+            <div class="shop-mini-cart-scroll d-flex flex-column gap-2 pe-1">
+                {% for item in active_cart.items %}
+                    {% set item_href = '' %}
+                    {% if item.itemType == 'service' and item.serviceId|default(0) > 0 %}
+                        {% set item_href = mc_base ~ '/service/' ~ item.serviceId %}
+                    {% elseif item.productId|default(0) > 0 %}
+                        {% set item_href = mc_base ~ '/product/' ~ item.productId %}
+                    {% endif %}
+                    {% set is_qty_one = item.quantity <= 1 %}
+                    {% set dec_lbl = is_qty_one
+                        ? ('cart_remove_qty_one_aria'|trans('shop')|default('Remove item from cart'))
+                        : ('pdp_decrease_qty'|trans('shop')|default('Decrease quantity')) %}
+                    {% set inc_lbl = 'pdp_increase_qty'|trans('shop')|default('Increase quantity') %}
+                    <div class="shop-mini-cart-row">
+                        {% if item_href != '' %}
+                            <a href="{{ item_href|e('html_attr') }}"
+                               class="shop-mini-cart-row__thumb"
+                               aria-label="{{ ('cart_view_product_aria'|trans('shop', {
+                                   'name': item.itemName
+                               }))|e('html_attr') }}">
+                        {% endif %}
+                        {% if item.thumbnailUrl %}
+                            <img src="{{ item.thumbnailUrl|e('html_attr') }}"
+                                 alt="{{ item.itemName|e('html_attr') }}"
+                                 width="56"
+                                 height="56"
+                                 loading="lazy"
+                                 class="shop-mini-cart-thumb">
+                        {% else %}
+                            <span class="shop-cart-item-card__placeholder shop-cart-item-card__placeholder--sm"
+                                  aria-hidden="true">
+                                <i class="bi {{ item.itemType == 'service' ? 'bi-tools' : 'bi-box-seam' }}"></i>
+                            </span>
+                        {% endif %}
+                        {% if item_href != '' %}</a>{% endif %}
+
+                        <div class="flex-grow-1 min-w-0">
+                            {% if item_href != '' %}
+                                <a href="{{ item_href|e('html_attr') }}"
+                                   class="small fw-semibold shop-text-heading text-truncate d-block
+                                          text-decoration-none">
+                                    {{- item.itemName|e('html') -}}
+                                </a>
+                            {% else %}
+                                <div class="small fw-semibold shop-text-heading text-truncate">
+                                    {{- item.itemName|e('html') -}}
+                                </div>
+                            {% endif %}
+                            <div class="d-flex align-items-center justify-content-between gap-2 mt-1.5">
+                                <div class="shop-qty shop-qty--sm">
+                                    <form action="{{ mc_base|e('html_attr') }}/cart/update"
+                                          method="POST"
+                                          hx-post="{{ mc_base|e('html_attr') }}/cart/update"
+                                          hx-swap="none"
+                                          class="m-0 d-flex">
+                                        {{ csrf_field() }}
+                                        <input type="hidden" name="item_id" value="{{ item.id }}">
+                                        <input type="hidden" name="quantity" value="{{ max(0, item.quantity - 1) }}">
+                                        <button type="submit"
+                                                class="shop-qty__btn"
+                                                aria-label="{{ dec_lbl|e('html_attr') }}"
+                                                title="{{ dec_lbl|e('html_attr') }}">
+                                            {% if is_qty_one %}
+                                                <i class="bi bi-trash3 text-danger" aria-hidden="true"></i>
+                                            {% else %}
+                                                &minus;
+                                            {% endif %}
+                                        </button>
+                                    </form>
+                                    <span class="shop-qty__input d-inline-flex align-items-center
+                                                 justify-content-center">
+                                        {{- item.quantity -}}
+                                    </span>
+                                    <form action="{{ mc_base|e('html_attr') }}/cart/update"
+                                          method="POST"
+                                          hx-post="{{ mc_base|e('html_attr') }}/cart/update"
+                                          hx-swap="none"
+                                          class="m-0 d-flex">
+                                        {{ csrf_field() }}
+                                        <input type="hidden" name="item_id" value="{{ item.id }}">
+                                        <input type="hidden" name="quantity" value="{{ min(99, item.quantity + 1) }}">
+                                        <button type="submit"
+                                                class="shop-qty__btn"
+                                                aria-label="{{ inc_lbl|e('html_attr') }}"
+                                                title="{{ inc_lbl|e('html_attr') }}">+</button>
+                                    </form>
+                                </div>
+                                <span class="small fw-bold shop-text-heading tabular-nums text-nowrap">
+                                    {{- item.totalGross|number_format(2, ',', ' ') }} {{ mc_curr|e('html') -}}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+
+            {% if cross_sell_products|default([]) is not empty %}
+                <div class="shop-mini-cross-sell mt-3 pt-3 border-top">
+                    <div class="extra-small fw-bold text-uppercase shop-text-muted mb-2">
+                        {{- 'cart_cross_sell_heading'|trans('shop')|default('Frequently bought together') -}}
+                    </div>
+                    <div class="d-flex flex-column gap-2">
+                        {% for cs in cross_sell_products|slice(0, 3) %}
+                            <div class="shop-mini-cross-sell__item">
+                                <div class="min-w-0 flex-grow-1">
+                                    <a href="{{ mc_base|e('html_attr') }}/product/{{ cs.id }}"
+                                       class="extra-small fw-semibold shop-text-heading text-truncate d-block
+                                              text-decoration-none">
+                                        {{- cs.productName|e('html') -}}
+                                    </a>
+                                    <span class="extra-small shop-text-muted tabular-nums">
+                                        {{- cs.salesPriceGross|number_format(2, ',', ' ') }}
+                                        {{ cs.currency|default(mc_curr)|e('html') -}}
+                                    </span>
+                                </div>
+                                {% if not cs.hasVariants|default(false) %}
+                                    <form action="{{ mc_base|e('html_attr') }}/cart/add"
+                                          method="POST"
+                                          hx-post="{{ mc_base|e('html_attr') }}/cart/add"
+                                          hx-swap="none"
+                                          class="m-0">
+                                        {{ csrf_field() }}
+                                        <input type="hidden" name="product_id" value="{{ cs.id }}">
+                                        <input type="hidden" name="quantity" value="1">
+                                        <button type="submit"
+                                                class="shop-btn shop-btn--secondary shop-btn--sm shop-btn--icon"
+                                                aria-label="{{ ('add_to_cart'|trans('shop')
+                                                    |default('Add to cart'))|e('html_attr') }}">
+                                            <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                                        </button>
+                                    </form>
+                                {% else %}
+                                    <a href="{{ mc_base|e('html_attr') }}/product/{{ cs.id }}"
+                                       class="shop-btn shop-btn--ghost shop-btn--sm">
+                                        {{- 'choose_options'|trans('shop')|default('Options') -}}
+                                    </a>
+                                {% endif %}
+                            </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endif %}
+        {% else %}
+            <div class="shop-empty text-center py-4">
+                <div class="shop-empty__icon mb-2" aria-hidden="true">
+                    <i class="bi bi-cart-x fs-2"></i>
+                </div>
+                <div class="fw-bold shop-text-heading mb-1">
+                    {{- 'cart_empty_title'|trans('shop')|default('Your cart is empty') -}}
+                </div>
+                <p class="small shop-text-muted mb-3">
+                    {{- 'cart_empty_desc'|trans('shop')|default('You have not added any products yet.') -}}
+                </p>
+                <a href="{{ mc_base|e('html_attr') }}/products" class="shop-btn shop-btn--primary">
+                    {{- 'go_to_catalog'|trans('shop')|default('Go to catalog') -}}
+                </a>
+            </div>
+        {% endif %}
+    </div>
+
+    {% if active_cart and active_cart.items is defined and active_cart.items is not empty %}
+        <div class="border-top pt-3 mt-3">
+            <div class="d-flex justify-content-between extra-small shop-text-muted mb-1">
+                <span>{{ 'total_net_label'|trans('shop')|default('Net total:') }}</span>
+                <span class="tabular-nums shop-text-heading">
+                    {{- active_cart.totalNet|number_format(2, ',', ' ') }} {{ mc_curr|e('html') -}}
+                </span>
+            </div>
+            <div class="d-flex justify-content-between align-items-baseline mb-3">
+                <span class="fw-bold shop-text-heading">
+                    {{- 'total_to_pay'|trans('shop')|default('Total to pay:') -}}
+                </span>
+                <span class="h4 fw-extrabold shop-text-heading tabular-nums m-0"
+                      data-price-gross="{{ active_cart.totalGross }}"
+                      data-price-net="{{ active_cart.totalNet }}">
+                    {{- active_cart.totalGross|number_format(2, ',', ' ') }} {{ mc_curr|e('html') -}}
+                </span>
+            </div>
+            <div class="d-grid gap-2">
+                <a href="{{ mc_base|e('html_attr') }}/checkout"
+                   class="shop-btn shop-btn--primary shop-btn--lg shop-btn--block"
+                   data-checkout-cta="1">
+                    <i class="bi bi-shield-lock" aria-hidden="true"></i>
+                    <span>{{ 'proceed_to_checkout'|trans('shop')|default('Proceed to checkout') }}</span>
+                </a>
+                <a href="{{ mc_base|e('html_attr') }}/cart"
+                   class="shop-btn shop-btn--secondary shop-btn--block">
+                    {{- 'cart_page_title'|trans('shop')|default('Your Shopping Cart') -}}
+                </a>
+            </div>
+        </div>
+    {% endif %}
+</div>

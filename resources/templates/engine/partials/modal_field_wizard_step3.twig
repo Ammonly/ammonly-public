@@ -1,0 +1,205 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/modal_field_wizard_step3.twig
+  @description Step 3 of the Field Builder Wizard: UIType-Specific Data Options (Picklists, Relations, Composite).
+#}
+<div class="builder-step" id="fw-step-3" data-wizard-step-pane="3">
+    {# Panel 0: Standard Scalar Field Info (Shown when field is not a picklist, relation, or composite) #}
+    <div class="card border-secondary-subtle shadow-sm" id="fw-panel-scalar-info">
+        <div class="card-body p-4">
+            <div class="d-flex align-items-start gap-3">
+                <span class="uitype-tile-icon-box">
+                    <i class="bi bi-check2-circle fs-4" aria-hidden="true"></i>
+                </span>
+                <div>
+                    <div class="fw-bold small mb-1" id="fw-scalar-info-title">
+                        {{ 'Standard Scalar Field — Ready for Step 4'|trans('field')
+                            |default('Standard Scalar Field — Ready for Step 4') }}
+                    </div>
+                    <div class="text-secondary small" id="fw-scalar-info-desc">
+                        {% set scalar_msg = 'This field type stores values directly in the module SQL column.' %}
+                        {{ scalar_msg|trans('field')|default(scalar_msg) }}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {# Panel A: Picklist & Interactive Values Manager (for UITypes 6001, 7005, 6009, 8001, 6010) #}
+    <div class="card border-primary-subtle shadow-sm d-none" id="fw-panel-picklist">
+        <div class="card-header bg-primary-subtle text-primary-emphasis py-2 px-3 fw-semibold small
+                    d-flex align-items-center justify-content-between flex-wrap gap-2">
+            <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-list-check fs-5" aria-hidden="true"></i>
+                <span>
+                    {{ 'Dictionary & Picklist Values Configuration'|trans('field')
+                        |default('Dictionary & Picklist Values Configuration') }}
+                </span>
+            </div>
+            <div class="btn-group btn-group-sm" role="group" aria-label="Picklist source mode">
+                <input type="radio" class="btn-check" name="fw_picklist_mode"
+                       id="fw-picklist-mode-create" value="create" autocomplete="off" checked>
+                <label class="btn btn-outline-primary py-0.5 px-2 fs-7" for="fw-picklist-mode-create">
+                    <i class="bi bi-plus-circle me-1" aria-hidden="true"></i>
+                    <span>{{ 'Create new picklist'|trans('field')|default('Create new picklist') }}</span>
+                </label>
+                <input type="radio" class="btn-check" name="fw_picklist_mode"
+                       id="fw-picklist-mode-select" value="select" autocomplete="off">
+                <label class="btn btn-outline-primary py-0.5 px-2 fs-7" for="fw-picklist-mode-select">
+                    <i class="bi bi-collection me-1" aria-hidden="true"></i>
+                    <span>{{ 'Use existing picklist'|trans('field')|default('Use existing picklist') }}</span>
+                </label>
+            </div>
+        </div>
+        <div class="card-body p-3">
+            {# Subpanel 1: Select Existing Picklist #}
+            <div id="fw-subpanel-picklist-select" class="d-none mb-3">
+                <label for="fw-picklist-id" class="form-label small fw-semibold mb-1">
+                    {{ 'Select dictionary from catalog'|trans('field')
+                        |default('Select dictionary from catalog') }}
+                    <span class="text-danger">*</span>
+                </label>
+                <select class="form-select" id="fw-picklist-id" name="picklist_id">
+                    <option value="">
+                        {{ 'Choose existing picklist...'|trans('field')|default('Choose existing picklist...') }}
+                    </option>
+                </select>
+            </div>
+
+            {# Subpanel 2: New Picklist Name #}
+            <div id="fw-subpanel-picklist-create" class="mb-3">
+                <label for="fw-new-picklist-name" class="form-label small fw-semibold mb-1">
+                    {{ 'New Dictionary Name (optional — defaults to field label)'|trans('field')
+                        |default('New Dictionary Name (optional — defaults to field label)') }}
+                </label>
+                <input type="text"
+                       class="form-control form-control-sm"
+                       id="fw-new-picklist-name"
+                       name="new_picklist_name"
+                       placeholder="{{ 'e.g. Lead Statuses'|trans('field')|default('e.g. Lead Statuses') }}">
+            </div>
+
+            {# Interactive Values Editor Table #}
+            <div class="border rounded bg-body-tertiary p-2.5">
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                    <span class="small fw-semibold d-flex align-items-center gap-1.5">
+                        <i class="bi bi-tags text-primary" aria-hidden="true"></i>
+                        <span>{{ 'Picklist Values'|trans('field')|default('Picklist Values') }}</span>
+                        <span class="badge bg-secondary-subtle text-secondary-emphasis rounded-pill"
+                              id="fw-picklist-values-count">0</span>
+                    </span>
+                    <div class="d-flex align-items-center gap-1.5">
+                        <button type="button"
+                                class="btn btn-sm btn-outline-secondary py-0.5 px-2 fs-7"
+                                id="btn-fw-toggle-smart-paste">
+                            <i class="bi bi-clipboard-plus me-1" aria-hidden="true"></i>
+                            <span>{{ 'Quick bulk paste'|trans('field')|default('Quick bulk paste') }}</span>
+                        </button>
+                        <button type="button"
+                                class="btn btn-sm btn-primary py-0.5 px-2 fs-7"
+                                id="btn-fw-add-picklist-row">
+                            <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>
+                            <span>{{ 'Add value'|trans('field')|default('Add value') }}</span>
+                        </button>
+                    </div>
+                </div>
+
+                {# Smart Bulk Paste Box (Collapsible) #}
+                <div class="d-none mb-2 p-2 border rounded bg-body" id="fw-smart-paste-box">
+                    <label for="fw-smart-paste-textarea" class="form-label fs-7 fw-semibold mb-1">
+                        {{ 'Paste values (one per line or comma-separated):'|trans('field')
+                            |default('Paste values (one per line or comma-separated):') }}
+                    </label>
+                    <textarea class="form-control form-control-sm mb-1.5"
+                              id="fw-smart-paste-textarea"
+                              rows="3"
+                              placeholder="New&#10;In Progress&#10;Completed"></textarea>
+                    <div class="d-flex justify-content-end gap-1">
+                        <button type="button"
+                                class="btn btn-sm btn-primary py-0.5 px-2 fs-7"
+                                id="btn-fw-apply-smart-paste">
+                            <i class="bi bi-check2-all me-1" aria-hidden="true"></i>
+                            <span>{{ 'Add to list'|trans('field')|default('Add to list') }}</span>
+                        </button>
+                    </div>
+                </div>
+
+                {# Values Rows List #}
+                <div class="table-responsive">
+                    <table class="table table-sm table-borderless align-middle mb-0">
+                        <thead>
+                            <tr class="text-secondary fs-7 border-bottom">
+                                <th class="w-50">{{ 'Value Label'|trans('field')|default('Value Label') }}</th>
+                                <th class="w-25">{{ 'Badge Color'|trans('field')|default('Badge Color') }}</th>
+                                <th class="text-center">
+                                    {{ 'Default'|trans('field')|default('Default') }}
+                                </th>
+                                <th class="text-end"></th>
+                            </tr>
+                        </thead>
+                        <tbody id="fw-picklist-rows-tbody">
+                            {# Populated by field-wizard-picklist.js #}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {# Panel B: Relational Target Module Configuration (for UITypes 7001, 7002, 7003, 7004, 7007, 7008) #}
+    <div class="card border-primary-subtle shadow-sm d-none" id="fw-panel-relation">
+        <div class="card-header bg-primary-subtle text-primary-emphasis py-2 px-3 fw-semibold small
+                    d-flex align-items-center gap-2">
+            <i class="bi bi-diagram-3 fs-5" aria-hidden="true"></i>
+            <span>{{ 'Module Relation Configuration'|trans('field')|default('Module Relation Configuration') }}</span>
+        </div>
+        <div class="card-body p-3">
+            <label for="fw-relation-module" class="form-label small fw-semibold mb-1">
+                {{ 'Target Related Module (relation_module)'|trans('field')
+                    |default('Target Related Module (relation_module)') }}
+                <span class="text-danger">*</span>
+            </label>
+            <select class="form-select" id="fw-relation-module" name="relation_module">
+                <option value="">
+                    {{ 'Select related module...'|trans('field')|default('Select related module...') }}
+                </option>
+            </select>
+            <div class="form-text small text-secondary mt-1">
+                {{ 'Physical table and primary key are resolved automatically from the selected module.'|trans('field')
+                    |default('Physical table and primary key are resolved automatically from the selected module.') }}
+            </div>
+        </div>
+    </div>
+
+    {# Panel C: Virtual Composite Field Configuration (for UIType 1010) #}
+    <div class="card border-primary-subtle shadow-sm d-none" id="fw-panel-composite">
+        <div class="card-header bg-primary-subtle text-primary-emphasis py-2 px-3 fw-semibold small
+                    d-flex align-items-center gap-2">
+            <i class="bi bi-layers fs-5" aria-hidden="true"></i>
+            <span>{{ 'Virtual Composite Field Components'|trans('field')
+                |default('Virtual Composite Field Components') }}</span>
+        </div>
+        <div class="card-body p-3">
+            <label for="fw-composite-fields" class="form-label small fw-semibold mb-1">
+                {{ 'Select source fields to combine (at least 2):'|trans('field')
+                    |default('Select source fields to combine (at least 2):') }}
+                <span class="text-danger">*</span>
+            </label>
+            <select class="form-select" id="fw-composite-fields" name="composite_fields[]" multiple size="5">
+            </select>
+            <div class="form-check form-switch mt-2">
+                <input class="form-check-input"
+                       type="checkbox"
+                       id="fw-hide-subfields"
+                       name="hide_subfields"
+                       value="1"
+                       checked>
+                <label class="form-check-label small" for="fw-hide-subfields">
+                    {{ 'Hide component subfields on forms and lists'|trans('field')
+                        |default('Hide component subfields on forms and lists') }}
+                </label>
+            </div>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,326 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * Modular Template 2D Grid & A4 Sheet Builder Styling.
+ *
+ * Implements styling for builder shell, toolbars, block palette,
+ * search, inspector, live preview, and Zen Fullscreen mode.
+ *
+ * @package public/assets/engine/template-builder
+ */
+
+@import url("./template-builder-paper.css");
+
+.template-builder {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-height: 680px;
+    background-color: var(--tblr-bg-surface, #ffffff);
+    border: 1px solid var(--tblr-border-color, #e2e8f0);
+    border-radius: 8px;
+    overflow: hidden;
+    transition: all 0.2s ease-in-out;
+}
+
+/* Fullscreen / Zen Mode */
+.template-builder.is-fullscreen {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    max-width: 100vw;
+    max-height: 100vh;
+    max-height: 100dvh;
+    z-index: 100050;
+    border-radius: 0;
+    margin: 0;
+    box-shadow: 0 0 40px rgba(0, 0, 0, 0.3);
+}
+
+/* Modals & Backdrop in Fullscreen Mode */
+body.has-template-builder-fullscreen .modal,
+body:has(.template-builder.is-fullscreen) .modal,
+#modal-template-variables,
+#modal-variable-picker,
+#modal-block-properties,
+#modal-template-live-preview {
+    z-index: 100070;
+}
+
+body.has-template-builder-fullscreen .modal-backdrop,
+body:has(.template-builder.is-fullscreen) .modal-backdrop {
+    z-index: 100060;
+}
+
+.template-builder__toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 16px;
+    background-color: var(--tblr-bg-surface-secondary, #f8fafc);
+    border-bottom: 1px solid var(--tblr-border-color, #e2e8f0);
+}
+
+.template-builder__workspace {
+    display: flex;
+    flex: 1;
+    min-height: 620px;
+    overflow: hidden;
+}
+
+.template-builder.is-fullscreen .template-builder__workspace {
+    height: calc(100vh - 58px);
+    height: calc(100dvh - 58px);
+    min-height: calc(100vh - 58px);
+    min-height: calc(100dvh - 58px);
+}
+
+/* Left: Block Palette */
+.template-builder__palette {
+    width: 250px;
+    background-color: var(--tblr-bg-surface-tertiary, var(--tblr-bg-surface, #f8fafc));
+    border-right: 1px solid var(--tblr-border-color, #e2e8f0);
+    padding: 12px;
+    overflow-y: auto;
+    flex-shrink: 0;
+}
+
+.template-builder.is-fullscreen .template-builder__palette {
+    width: 280px;
+}
+
+.template-builder__palette-search .form-control {
+    background-color: var(--tblr-bg-forms, var(--tblr-bg-surface, #ffffff));
+    border-color: var(--tblr-border-color, #dce1e7);
+    color: var(--tblr-body-color, #1e293b);
+}
+
+.template-builder__palette-search .form-control:focus {
+    border-color: var(--tblr-primary, #206bc4);
+    box-shadow: 0 0 0 2px rgba(32, 107, 196, 0.15);
+}
+
+.template-builder__palette-group {
+    margin-bottom: 12px;
+    transition: opacity 0.2s ease-in-out;
+}
+
+.template-builder__palette-group.is-hidden {
+    display: none;
+}
+
+.template-builder__palette-group-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 5px 6px;
+    margin-bottom: 6px;
+    cursor: pointer;
+    user-select: none;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--tblr-muted, #94a3b8);
+    border-radius: 4px;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.template-builder__palette-group-header:hover {
+    background-color: var(--tblr-hover-bg, rgba(255, 255, 255, 0.04));
+    color: var(--tblr-body-color, #e2e8f0);
+}
+
+.template-builder__group-arrow {
+    font-size: 0.75rem;
+    transition: transform 0.2s ease;
+}
+
+.template-builder__palette-group.is-collapsed .template-builder__group-arrow {
+    transform: rotate(-90deg);
+}
+
+.template-builder__palette-group-body {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.template-builder__palette-group.is-collapsed .template-builder__palette-group-body {
+    display: none;
+}
+
+.template-builder__block-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 9px;
+    background-color: var(--tblr-bg-surface, #ffffff);
+    border: 1px solid var(--tblr-border-color, #e2e8f0);
+    border-radius: 6px;
+    cursor: grab;
+    font-size: 0.81rem;
+    font-weight: 500;
+    color: var(--tblr-body-color, #1e293b);
+    box-shadow: var(--tblr-box-shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.05));
+    transition: all 0.15s ease-in-out;
+    user-select: none;
+}
+
+.template-builder__block-item:active {
+    cursor: grabbing;
+}
+
+.template-builder__block-item:hover {
+    border-color: var(--tblr-primary, #206bc4);
+    background-color: var(--tblr-bg-surface-secondary, rgba(255, 255, 255, 0.04));
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12);
+    transform: translateY(-1px);
+    color: var(--tblr-primary, #206bc4);
+}
+
+.template-builder__block-item.is-hidden {
+    display: none;
+}
+
+.template-builder__block-icon-wrap {
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: 0.84rem;
+}
+
+.template-builder__block-icon-wrap.is-primary {
+    background-color: rgba(32, 107, 196, 0.12);
+    color: var(--tblr-primary, #206bc4);
+}
+
+.template-builder__block-icon-wrap.is-success {
+    background-color: rgba(47, 179, 68, 0.12);
+    color: var(--tblr-success, #2fb344);
+}
+
+.template-builder__block-icon-wrap.is-warning {
+    background-color: rgba(245, 159, 0, 0.12);
+    color: var(--tblr-warning, #f59f00);
+}
+
+.template-builder__block-icon-wrap.is-info {
+    background-color: rgba(66, 153, 225, 0.12);
+    color: var(--tblr-info, #4299e1);
+}
+
+.template-builder__block-icon-wrap.is-danger {
+    background-color: rgba(214, 57, 57, 0.12);
+    color: var(--tblr-danger, #d63939);
+}
+
+.template-builder__block-icon-wrap.is-purple {
+    background-color: var(--tblr-purple-lt, rgba(174, 62, 201, 0.12));
+    color: var(--tblr-purple, #702685);
+}
+
+.template-builder__block-icon-wrap.is-secondary {
+    background-color: rgba(100, 116, 139, 0.12);
+    color: var(--tblr-muted, #94a3b8);
+}
+
+.template-builder__block-name {
+    font-size: 0.81rem;
+    font-weight: 500;
+}
+
+.template-builder__block-badge {
+    font-size: 0.66rem;
+    font-weight: 600;
+    padding: 2px 5px;
+    border-radius: 4px;
+    background-color: var(--tblr-bg-surface-secondary, rgba(0, 0, 0, 0.05));
+    color: var(--tblr-muted, #94a3b8);
+    border: 1px solid var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.06));
+    flex-shrink: 0;
+}
+
+/* Center: Drafting Desk */
+.template-builder__canvas-area {
+    flex: 1;
+    padding: 24px;
+    background-color: var(--tblr-bg-surface-secondary, #f1f5f9);
+    background-image: radial-gradient(var(--tblr-border-color, rgba(255, 255, 255, 0.12)) 1px, transparent 1px);
+    background-size: 24px 24px;
+    overflow-y: auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+/* Live Preview Modal Frame */
+#modal-template-live-preview .modal-dialog {
+    max-width: 960px;
+}
+
+#modal-template-live-preview .template-builder__preview-modal-body {
+    min-height: 650px;
+}
+
+#modal-template-live-preview .template-builder__preview-frame {
+    width: 100%;
+    min-height: 700px;
+    height: 78vh;
+    border: 0;
+    background-color: #ffffff;
+    display: block;
+}
+
+.template-builder__variable-code {
+    cursor: pointer;
+    padding: 4px 8px;
+    border-radius: 4px;
+    display: inline-block;
+    transition: background-color 0.2s ease;
+}
+
+.template-builder__variable-code:hover {
+    background-color: rgba(32, 107, 196, 0.15);
+    color: var(--tblr-primary, #206bc4);
+}
+
+.template-builder__palette-section {
+    transition: opacity 0.2s ease-in-out;
+}
+
+.template-builder__palette-section.is-hidden {
+    display: none;
+}
+
+/* Dark Mode Overrides */
+[data-bs-theme="dark"] .template-builder__palette {
+    background-color: var(--tblr-bg-surface-tertiary, #1b2434);
+    border-right-color: #334155;
+}
+
+[data-bs-theme="dark"] .template-builder__palette-search .form-control {
+    background-color: #182433;
+    border-color: #334155;
+    color: #e2e8f0;
+}
+
+[data-bs-theme="dark"] .template-builder__block-item {
+    background-color: #1e293b;
+    border-color: #334155;
+    color: #e2e8f0;
+}
+
+[data-bs-theme="dark"] .template-builder__canvas-area {
+    background-color: #0f172a;
+    background-image: radial-gradient(rgba(255, 255, 255, 0.12) 1px, transparent 1px);
+}

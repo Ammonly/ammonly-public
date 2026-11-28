@@ -1,0 +1,15 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/layouts/mobile/_mobile_bottom_nav.twig
+  @description Pure position-driven mobile bottom navigation dock (`mobile-nav` -> `MobileBottomNavPluginBlock`).
+#}
+{% if has_configured_plugins() and count_position('mobile-nav', 'tabler') > 0 %}
+    {{ render_position('mobile-nav', 'tabler') }}
+{% else %}
+    {{ render_plugin(
+        'ui_mobile_bottom_nav',
+        {},
+        'App\\Modules\\Menu\\Presentation\\Block\\MobileBottomNavPluginBlock'
+    ) }}
+{% endif %}

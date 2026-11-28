@@ -1,0 +1,385 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/account/register.twig
+  @description Progressive storefront customer registration: essential email + password first,
+               with optional personal and B2B company details neatly expandable.
+  @var string|null error_msg Validation or registration error message.
+  @var array form_data Submitted form values preserved on validation error.
+  @var string return_url Validated post-registration destination URL.
+#}
+{% extends 'shop/layout.twig' %}
+
+{% block title %}{{ 'auth_register_page_title'|trans('shop') }}{% endblock %}
+
+{% block content %}
+{% set auth_base = shop_base|default('/shop') %}
+{% set safe_return_url = return_url|default(auth_base ~ '/account') %}
+{% set login_href = safe_return_url != (auth_base ~ '/account')
+    ? (auth_base ~ '/login?return_url=' ~ (safe_return_url|url_encode))
+    : (auth_base ~ '/login') %}
+{% set is_b2b_prefilled = (form_data.company_name|default('') != '')
+    or (form_data.vat_id|default('') != '')
+    or (form_data.account_type|default('') == 'b2b') %}
+{% set has_optional_prefilled = is_b2b_prefilled
+    or (form_data.first_name|default('') != '')
+    or (form_data.last_name|default('') != '')
+    or (form_data.phone|default('') != '') %}
+{% set sf_cfg = storefront_config|default({}) %}
+{% set pwd_min = sf_cfg.password_min_length|default(12) %}
+{% set req_terms = sf_cfg.require_terms_acceptance|default(true) %}
+{% set terms_href = sf_cfg.terms_url|default(auth_base ~ '/regulamin') %}
+{% set privacy_href = sf_cfg.privacy_url|default(auth_base ~ '/polityka-prywatnosci') %}
+{% set terms_modal = sf_cfg.terms_modal_url|default(auth_base ~ '/legal/regulamin') %}
+
+<section class="shop-auth-section" aria-labelledby="shop-register-heading">
+    <div class="container-xl">
+        <div class="shop-auth-grid">
+            <aside class="shop-auth-showcase"
+                   aria-label="{{ 'auth_create_account_title'|trans('shop')|e('html_attr') }}">
+                <div>
+                    <span class="shop-auth-eyebrow mb-3">
+                        <i class="bi bi-person-plus-fill" aria-hidden="true"></i>
+                        <span>{{ 'auth_create_account_eyebrow'|trans('shop') }}</span>
+                    </span>
+                    <h2 class="h2 shop-auth-heading mb-2">{{ 'auth_login_showcase_title'|trans('shop') }}</h2>
+                    <p class="shop-auth-subtitle mb-0">{{ 'auth_login_showcase_subtitle'|trans('shop') }}</p>
+
+                    <ul class="shop-auth-benefits">
+                        {% for idx, icon in {1: 'truck', 2: 'building-check', 3: 'arrow-repeat'} %}
+                            <li class="shop-auth-benefit">
+                                <span class="shop-auth-benefit__icon" aria-hidden="true">
+                                    <i class="bi bi-{{ icon }}"></i>
+                                </span>
+                                <div>
+                                    <div class="fw-bold small">
+                                        {{- ('auth_benefit_' ~ idx ~ '_title')|trans('shop') -}}
+                                    </div>
+                                    <div class="shop-auth-subtitle extra-small">
+                                        {{ ('auth_benefit_' ~ idx ~ '_desc')|trans('shop') }}
+                                    </div>
+                                </div>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+
+                <div class="small shop-auth-subtitle d-flex align-items-center gap-2">
+                    <i class="bi bi-shield-lock-fill" aria-hidden="true"></i>
+                    <span>{{ 'security_notice'|trans('auth') }}</span>
+                </div>
+            </aside>
+
+            <div class="shop-auth-card shop-auth-card--compact">
+                <div class="mb-3">
+                    <span class="shop-auth-eyebrow mb-1">
+                        <i class="bi bi-person-plus-fill" aria-hidden="true"></i>
+                        <span>{{ 'auth_create_account_eyebrow'|trans('shop') }}</span>
+                    </span>
+                    <h1 id="shop-register-heading" class="h3 shop-auth-heading mt-2 mb-1">
+                        {{ 'auth_create_account_title'|trans('shop') }}
+                    </h1>
+                    <p class="shop-auth-subtitle extra-small mb-0">
+                        {{ 'auth_register_quick_hint'|trans('shop')
+                            |default('You can complete your delivery address during your first checkout.') }}
+                    </p>
+                </div>
+
+                <form action="{{ auth_base|e('html_attr') }}/register"
+                      method="POST"
+                      id="shop-register-form"
+                      novalidate
+                      data-msg-required="{{ 'auth_val_required'|trans('shop')|e('html_attr') }}"
+                      data-msg-terms="{{ 'auth_val_terms'|trans('shop')|e('html_attr') }}"
+                      data-msg-email="{{ 'auth_val_email'|trans('shop')|e('html_attr') }}"
+                      data-msg-minlength="{{ 'auth_val_minlength'|trans('shop')|e('html_attr') }}"
+                      data-msg-mismatch="{{ 'auth_val_mismatch'|trans('shop')|e('html_attr') }}">
+                    {{ csrf_field()|raw }}
+                    <input type="hidden" name="return_url" value="{{ safe_return_url|e('html_attr') }}">
+
+                    {# Step 1 (essential): Email + Password #}
+                    <div class="mb-2.5">
+                        <label for="reg-email" class="form-label small fw-bold mb-1">
+                            {{ 'auth_email_label'|trans('shop') }}
+                            <span class="text-danger" aria-hidden="true">*</span>
+                        </label>
+                        <input type="email"
+                               id="reg-email"
+                               name="email"
+                               class="form-control shop-auth-email-input"
+                               placeholder="{{ 'auth_email_placeholder'|trans('shop')|e('html_attr') }}"
+                               value="{{ form_data.email|default('')|e('html_attr') }}"
+                               inputmode="email"
+                               required
+                               autofocus
+                               spellcheck="false"
+                               autocapitalize="none"
+                               autocomplete="username email">
+                    </div>
+
+                    <div class="row g-2 mb-2">
+                        <div class="col-sm-6">
+                            <label for="reg-password" class="form-label small fw-bold mb-1">
+                                {{ 'auth_password_label'|trans('shop') }}
+                                <span class="text-danger" aria-hidden="true">*</span>
+                            </label>
+                            <div class="input-group">
+                                <input type="password"
+                                       id="reg-password"
+                                       name="password"
+                                       class="form-control"
+                                       placeholder="{{ ('auth_min_n_chars'|trans('shop', {'min': pwd_min})
+                                           |default('Min. ' ~ pwd_min ~ ' characters'))|e('html_attr') }}"
+                                       data-capslock-badge="shop-reg-capslock"
+                                       minlength="{{ pwd_min }}"
+                                       required
+                                       autocomplete="new-password">
+                                <button type="button"
+                                        class="btn auth-password-toggle"
+                                        data-target="reg-password"
+                                        title="{{ 'toggle_password'|trans('auth')|e('html_attr') }}"
+                                        aria-label="{{ 'toggle_password'|trans('auth')|e('html_attr') }}">
+                                    <i class="bi bi-eye" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="col-sm-6">
+                            <label for="reg-password-confirm" class="form-label small fw-bold mb-1">
+                                {{ 'auth_password_confirm_label'|trans('shop') }}
+                                <span class="text-danger" aria-hidden="true">*</span>
+                            </label>
+                            <div class="input-group">
+                                <input type="password"
+                                       id="reg-password-confirm"
+                                       name="password_confirm"
+                                       class="form-control"
+                                       placeholder="{{
+                                           'auth_password_confirm_placeholder'|trans('shop')|e('html_attr')
+                                       }}"
+                                       data-capslock-badge="shop-reg-capslock"
+                                       data-match-target="reg-password"
+                                       minlength="{{ pwd_min }}"
+                                       required
+                                       autocomplete="new-password">
+                                <button type="button"
+                                        class="btn auth-password-toggle"
+                                        data-target="reg-password-confirm"
+                                        title="{{ 'toggle_password'|trans('auth')|e('html_attr') }}"
+                                        aria-label="{{ 'toggle_password'|trans('auth')|e('html_attr') }}">
+                                    <i class="bi bi-eye" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="shop-reg-capslock"
+                         class="auth-capslock-badge mb-2"
+                         role="status"
+                         aria-live="polite"
+                         hidden>
+                        <i class="bi bi-capslock-fill" aria-hidden="true"></i>
+                        <span>{{ 'caps_lock_on'|trans('auth') }}</span>
+                    </div>
+
+                    <div class="auth-strength-meter mb-3">
+                        <div class="auth-strength-meter__track">
+                            <div id="auth-strength-bar" class="auth-strength-meter__bar"></div>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center extra-small">
+                            <span class="shop-auth-subtitle">{{ 'password_strength'|trans('auth') }}:</span>
+                            <span id="auth-strength-label" class="fw-semibold"></span>
+                        </div>
+                    </div>
+
+                    {# Step 2 (optional, expandable): Name, Phone, B2B Company & VAT #}
+                    <details class="shop-register-optional mb-3" {% if has_optional_prefilled %}open{% endif %}>
+                        <summary class="shop-register-optional__summary">
+                            <span class="d-inline-flex align-items-center gap-2">
+                                <i class="bi bi-building-add" aria-hidden="true"></i>
+                                <span>
+                                    {{- 'auth_register_optional_details'|trans('shop')
+                                        |default('Add name, phone or company details (optional)') -}}
+                                </span>
+                            </span>
+                            <i class="bi bi-chevron-down shop-coupon-box__chevron" aria-hidden="true"></i>
+                        </summary>
+                        <div class="shop-register-optional__body">
+                            <div class="row g-2 mb-2.5">
+                                <div class="col-sm-6">
+                                    <label for="reg-first-name" class="form-label small fw-bold mb-1">
+                                        {{ 'auth_first_name'|trans('shop') }}
+                                    </label>
+                                    <input type="text"
+                                           id="reg-first-name"
+                                           name="first_name"
+                                           class="form-control"
+                                           value="{{ form_data.first_name|default('')|e('html_attr') }}"
+                                           autocomplete="given-name">
+                                </div>
+                                <div class="col-sm-6">
+                                    <label for="reg-last-name" class="form-label small fw-bold mb-1">
+                                        {{ 'auth_last_name'|trans('shop') }}
+                                    </label>
+                                    <input type="text"
+                                           id="reg-last-name"
+                                           name="last_name"
+                                           class="form-control"
+                                           value="{{ form_data.last_name|default('')|e('html_attr') }}"
+                                           autocomplete="family-name">
+                                </div>
+                                <div class="col-12">
+                                    <label for="reg-phone" class="form-label small fw-bold mb-1">
+                                        {{ 'auth_contact_phone'|trans('shop') }}
+                                    </label>
+                                    <input type="tel"
+                                           id="reg-phone"
+                                           name="phone"
+                                           class="form-control"
+                                           inputmode="tel"
+                                           placeholder="+48 500 000 000"
+                                           value="{{ form_data.phone|default('')|e('html_attr') }}"
+                                           autocomplete="tel">
+                                </div>
+                            </div>
+
+                            <div class="shop-account-segment mb-2"
+                                 role="radiogroup"
+                                 aria-label="{{ 'auth_account_type_label'|trans('shop')|e('html_attr') }}">
+                                <input type="radio"
+                                       class="btn-check"
+                                       name="account_type"
+                                       id="shop-account-type-b2c"
+                                       value="b2c"
+                                       autocomplete="off"
+                                       {{ not is_b2b_prefilled ? 'checked' : '' }}>
+                                <label class="shop-account-segment__label" for="shop-account-type-b2c">
+                                    <i class="bi bi-person" aria-hidden="true"></i>
+                                    <span>{{ 'auth_account_type_b2c'|trans('shop') }}</span>
+                                </label>
+
+                                <input type="radio"
+                                       class="btn-check"
+                                       name="account_type"
+                                       id="shop-account-type-b2b"
+                                       value="b2b"
+                                       autocomplete="off"
+                                       {{ is_b2b_prefilled ? 'checked' : '' }}>
+                                <label class="shop-account-segment__label" for="shop-account-type-b2b">
+                                    <i class="bi bi-building" aria-hidden="true"></i>
+                                    <span>{{ 'auth_account_type_b2b'|trans('shop') }}</span>
+                                </label>
+                            </div>
+
+                            <div class="shop-b2b-collapse">
+                                <div class="shop-b2b-collapse__inner">
+                                    <div class="row g-2 pt-1">
+                                        {% set b2b_comp_ph = 'auth_b2b_company_placeholder'|trans('shop') %}
+                                        {% set b2b_vat_ph = 'auth_b2b_vat_placeholder'|trans('shop') %}
+                                        <div class="col-sm-7">
+                                            <label for="reg-company-name" class="form-label small fw-bold mb-1">
+                                                {{ 'auth_b2b_company_label'|trans('shop') }}
+                                            </label>
+                                            <input type="text"
+                                                   id="reg-company-name"
+                                                   name="company_name"
+                                                   class="form-control"
+                                                   placeholder="{{ b2b_comp_ph|e('html_attr') }}"
+                                                   value="{{ form_data.company_name|default('')|e('html_attr') }}"
+                                                   autocomplete="organization">
+                                        </div>
+                                        <div class="col-sm-5">
+                                            <label for="reg-vat-id" class="form-label small fw-bold mb-1">
+                                                {{ 'auth_b2b_vat_label'|trans('shop') }}
+                                            </label>
+                                            <input type="text"
+                                                   id="reg-vat-id"
+                                                   name="vat_id"
+                                                   class="form-control"
+                                                   inputmode="numeric"
+                                                   placeholder="{{ b2b_vat_ph|e('html_attr') }}"
+                                                   value="{{ form_data.vat_id|default('')|e('html_attr') }}">
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </details>
+
+                    <div class="mb-3 p-2.5 px-3 rounded-3 shop-surface-inset">
+                        {% if req_terms %}
+                            <div class="form-check mb-1.5">
+                                <input class="form-check-input cursor-pointer"
+                                       type="checkbox"
+                                       id="reg-terms-accepted"
+                                       name="terms_accepted"
+                                       value="1"
+                                       required
+                                       {% if form_data.terms_accepted|default(false) %}checked{% endif %}>
+                                <label class="form-check-label extra-small" for="reg-terms-accepted">
+                                    {{ 'checkout_terms_prefix'|trans('shop')|default('I have read and accept the') }}
+                                    <a href="{{ terms_href|e('html_attr') }}"
+                                       target="_blank"
+                                       rel="noopener noreferrer"
+                                       class="fw-bold text-decoration-underline">
+                                        {{- 'footer_terms'|trans('shop')|default('Terms of Service') -}}
+                                    </a>
+                                    {{ 'and'|trans('shop')|default('and') }}
+                                    <a href="{{ privacy_href|e('html_attr') }}"
+                                       target="_blank"
+                                       rel="noopener noreferrer"
+                                       class="fw-semibold text-decoration-underline">
+                                        {{- 'footer_privacy'|trans('shop')|default('Privacy Policy') -}}
+                                    </a>
+                                    <span class="text-danger" aria-hidden="true">*</span>
+                                    <button type="button"
+                                            class="shop-btn shop-btn--link extra-small ms-1"
+                                            hx-get="{{ terms_modal|e('html_attr') }}"
+                                            hx-target="#shop-legal-modal-body"
+                                            hx-swap="innerHTML"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#shop-legal-modal">
+                                        ({{ 'legal_preview_terms'|trans('shop')|default('Preview Terms') }})
+                                    </button>
+                                </label>
+                            </div>
+                        {% endif %}
+                        <div class="form-check m-0">
+                            <input class="form-check-input cursor-pointer"
+                                   type="checkbox"
+                                   id="reg-newsletter-opt-in"
+                                   name="newsletter_opt_in"
+                                   value="1"
+                                   {% if form_data.newsletter_opt_in|default(false) %}checked{% endif %}>
+                            <label class="form-check-label extra-small shop-auth-subtitle" for="reg-newsletter-opt-in">
+                                {{ 'register_newsletter_opt_in'|trans('shop')|default(
+                                    'Subscribe to product updates and B2B promotions (optional)'
+                                ) }}
+                            </label>
+                        </div>
+                    </div>
+
+                    <button type="submit"
+                            id="btn-register-submit"
+                            class="shop-btn shop-btn--primary shop-btn--lg shop-btn--block"
+                            data-loading-text="{{ 'auth_creating_account'|trans('shop')|e('html_attr') }}">
+                        <i class="bi bi-person-check" aria-hidden="true"></i>
+                        <span data-submit-label>{{ 'auth_create_account_cta'|trans('shop') }}</span>
+                    </button>
+                </form>
+
+                <div class="mt-3 pt-2 border-top text-center small shop-auth-subtitle">
+                    <span>{{ 'auth_already_registered'|trans('shop') }}</span>
+                    <a href="{{ login_href|e('html_attr') }}" class="shop-btn shop-btn--link ms-1">
+                        {{ 'auth_sign_in_here'|trans('shop') }}
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% include 'shop/partials/legal_modal_shell.twig' %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/auth-ux.js') }}" defer></script>
+{% endblock %}

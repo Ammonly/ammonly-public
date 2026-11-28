@@ -1,0 +1,57 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/shared/components/section_card.twig
+  @description Standardized Bootstrap 5.3.9 card component shell for `{% embed ... only %}` with
+               optional icon, emphasis badge counter, `toolbar`, `body`, and `footer` slots.
+#}
+{% types {
+    id?: 'string|null',
+    title: 'string',
+    subtitle?: 'string|null',
+    icon?: 'string|null',
+    badge?: 'string|int|null',
+    badge_variant?: 'string',
+    card_class?: 'string',
+    body_class?: 'string',
+    has_footer?: 'bool'
+} %}
+{% set b_var = badge_variant|default('primary') %}
+
+<section class="card shadow-sm border-secondary-subtle {{ card_class|default('')|e('html_attr') }}"
+         {% if id|default(null) %}id="{{ id|e('html_attr') }}"{% endif %}>
+    <header class="card-header bg-body-tertiary py-2 px-3 border-bottom
+                   d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="min-w-0">
+            <h3 class="card-title h5 mb-0 hstack gap-2">
+                {% if icon|default(null) %}
+                    <i class="bi {{ icon|e('html_attr') }} text-primary" aria-hidden="true"></i>
+                {% endif %}
+                <span class="text-truncate">{{ title|e('html') }}</span>
+                {% if badge is defined and badge is not null and badge != '' %}
+                    <span class="badge bg-{{ b_var|e('html_attr') }}-subtle text-{{ b_var|e('html_attr') }}-emphasis
+                                 border border-{{ b_var|e('html_attr') }}-subtle rounded-pill tabular-nums">
+                        {{ badge|e('html') }}
+                    </span>
+                {% endif %}
+            </h3>
+            {% if subtitle|default(null) %}
+                <p class="text-body-secondary small mb-0 mt-1">{{ subtitle|e('html') }}</p>
+            {% endif %}
+        </div>
+        <div class="hstack gap-2 flex-wrap">
+            {% block toolbar %}{% endblock %}
+        </div>
+    </header>
+
+    <div class="card-body {{ body_class|default('p-3')|e('html_attr') }}">
+        {% block body %}{% endblock %}
+    </div>
+
+    {% if has_footer ?? false %}
+        <footer class="card-footer bg-body-tertiary py-2 px-3 border-top
+                       d-flex align-items-center justify-content-between gap-2">
+            {% block footer %}{% endblock %}
+        </footer>
+    {% endif %}
+</section>

@@ -1,0 +1,267 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file engine-forms-spotlight-validation.css
+ * @description Spotlight walkthrough mode, right-side pointer arrow hints, and tour banner for form validation.
+ * @module EngineStyles/Forms/Validation
+ */
+
+/* 1. Base Field Group & Card Positioning */
+.engine-form-field-group,
+.engine-descriptive-field-card,
+.engine-hero-title-group {
+    position: relative;
+}
+
+/* 2. Spotlight Right Gutter (Reserves space for outside pointer hint on desktop) */
+@media (min-width: 768px) {
+    .engine-form-spotlight-active:not(.modal-content):not(.engine-modal-content) .engine-form-field-group,
+    .engine-form-spotlight-active:not(.modal-content):not(.engine-modal-content) .engine-descriptive-field-card,
+    .engine-form-spotlight-active:not(.modal-content):not(.engine-modal-content) .engine-hero-title-group {
+        width: calc(100% - 155px);
+        max-width: calc(100% - 155px);
+        transition: width 0.3s cubic-bezier(0.16, 1, 0.3, 1), max-width 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+}
+
+/* 3. Modern Right-Side Pointer Arrow Hint (Positioned OUTSIDE the field to the right) */
+.engine-field-pointer-hint {
+    position: absolute;
+    left: calc(100% + 14px);
+    top: 50%;
+    transform: translateY(-50%);
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 14px;
+    background: linear-gradient(135deg, #d63939 0%, #b02a2a 100%);
+    color: #ffffff;
+    font-size: 0.78rem;
+    font-weight: 600;
+    line-height: 1.25;
+    border-radius: 20px;
+    box-shadow: 0 4px 14px rgba(214, 57, 57, 0.45);
+    z-index: 100;
+    pointer-events: none;
+    white-space: nowrap;
+    animation: engine-pointer-nudge 1.8s ease-in-out infinite;
+}
+
+/* Speech-bubble arrow pointing LEFT towards the invalid field */
+.engine-field-pointer-hint::before {
+    content: "";
+    position: absolute;
+    right: 100%;
+    top: 50%;
+    transform: translateY(-50%);
+    border-width: 6px 8px 6px 0;
+    border-style: solid;
+    border-color: transparent #d63939 transparent transparent;
+}
+
+[data-bs-theme="dark"] .engine-field-pointer-hint {
+    background: linear-gradient(135deg, #e03131 0%, #c92a2a 100%);
+    color: #ffffff;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6), 0 0 12px rgba(224, 49, 49, 0.5);
+}
+
+[data-bs-theme="dark"] .engine-field-pointer-hint::before {
+    border-right-color: #e03131;
+}
+
+.engine-field-pointer-hint .engine-pointer-arrow {
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.95rem;
+}
+
+/* Subtle gentle pulsing animation pointing towards the field */
+@keyframes engine-pointer-nudge {
+    0%, 100% {
+        transform: translateY(-50%) translateX(0);
+    }
+    50% {
+        transform: translateY(-50%) translateX(-4px);
+    }
+}
+
+/* Mobile Adaptation: Float above the field on small screens to prevent clipping */
+@media (max-width: 767.98px) {
+    .engine-field-pointer-hint {
+        left: auto;
+        right: 8px;
+        top: -12px;
+        transform: translateY(0);
+    }
+    .engine-field-pointer-hint::before {
+        right: 16px;
+        top: 100%;
+        transform: none;
+        border-width: 6px 6px 0 6px;
+        border-color: #d63939 transparent transparent transparent;
+    }
+    [data-bs-theme="dark"] .engine-field-pointer-hint::before {
+        border-top-color: #e03131;
+    }
+    @keyframes engine-pointer-nudge {
+        0%, 100% {
+            transform: translateY(0);
+        }
+        50% {
+            transform: translateY(-3px);
+        }
+    }
+}
+
+/* 4. Display Pointer Hint on Invalid Fields and Ensure Parent Overflow Visible */
+.engine-form-field-group.is-invalid,
+.engine-form-field-group:has(.is-invalid),
+.engine-descriptive-field-card.is-invalid,
+.engine-descriptive-field-card:has(.is-invalid),
+.engine-hero-title-group.is-invalid,
+.engine-hero-title-group:has(.is-invalid) {
+    overflow: visible;
+}
+
+.engine-form-spotlight-active .engine-form-field-group.is-invalid .engine-field-pointer-hint,
+.engine-form-spotlight-active .engine-form-field-group:has(.is-invalid) .engine-field-pointer-hint,
+.engine-form-spotlight-active .engine-descriptive-field-card.is-invalid .engine-field-pointer-hint,
+.engine-form-spotlight-active .engine-descriptive-field-card:has(.is-invalid) .engine-field-pointer-hint,
+.engine-form-spotlight-active .engine-hero-title-group.is-invalid .engine-field-pointer-hint,
+.engine-form-spotlight-active .engine-hero-title-group:has(.is-invalid) .engine-field-pointer-hint {
+    display: inline-flex;
+}
+
+/* Allow overflow on containers during spotlight mode so hints are fully visible */
+.engine-form-spotlight-active,
+.engine-form-spotlight-active .card,
+.engine-form-spotlight-active .card-body,
+.engine-form-spotlight-active .modal-dialog,
+.engine-form-spotlight-active .modal-content,
+.engine-form-spotlight-active .tab-content,
+.engine-form-spotlight-active .tab-pane,
+.engine-form-spotlight-active .engine-form-unified-container,
+.engine-form-spotlight-active .engine-quick-view-wrapper,
+.engine-form-spotlight-active .engine-full-view-wrapper,
+.engine-form-spotlight-active .engine-section-accordion,
+.engine-form-spotlight-active .engine-section-accordion__item,
+.engine-form-spotlight-active .engine-section-accordion__collapse,
+.engine-form-spotlight-active .engine-section-accordion__body,
+.engine-form-spotlight-active .accordion,
+.engine-form-spotlight-active .accordion-item,
+.engine-form-spotlight-active .accordion-collapse,
+.engine-form-spotlight-active .accordion-body,
+.engine-section-accordion__item:has(.is-invalid),
+.engine-section-accordion__collapse:has(.is-invalid) {
+    overflow: visible;
+}
+
+/* Fade out hint gently when field is focused */
+.engine-form-field-group:focus-within .engine-field-pointer-hint,
+.engine-descriptive-field-card:focus-within .engine-field-pointer-hint,
+.engine-hero-title-group:focus-within .engine-field-pointer-hint {
+    opacity: 0.3;
+    transition: opacity 0.2s ease;
+}
+
+/* 5. Spotlight Walkthrough Mode (Dims non-essential fields to spotlight required empty fields) */
+.engine-form-spotlight-active
+.engine-form-field-group:not(.is-invalid):not(:has(.is-invalid)):not(:focus-within),
+.engine-form-spotlight-active
+.engine-descriptive-field-card:not(.is-invalid):not(:has(.is-invalid)):not(:focus-within),
+.engine-form-spotlight-active
+.engine-hero-title-group:not(.is-invalid):not(:has(.is-invalid)):not(:focus-within) {
+    opacity: 0.25;
+    filter: grayscale(60%) blur(0.3px);
+    transition: opacity 0.35s ease, filter 0.35s ease;
+}
+
+.engine-form-spotlight-active
+.engine-form-field-group:not(.is-invalid):not(:has(.is-invalid)):hover,
+.engine-form-spotlight-active
+.engine-descriptive-field-card:not(.is-invalid):not(:has(.is-invalid)):hover,
+.engine-form-spotlight-active
+.engine-hero-title-group:not(.is-invalid):not(:has(.is-invalid)):hover {
+    opacity: 0.8;
+    filter: none;
+}
+
+/* Spotlighted Invalid Field Elevation & Focus Glow */
+.engine-form-spotlight-active .engine-form-field-group.is-invalid,
+.engine-form-spotlight-active .engine-form-field-group:has(.is-invalid),
+.engine-form-spotlight-active .engine-descriptive-field-card.is-invalid,
+.engine-form-spotlight-active .engine-descriptive-field-card:has(.is-invalid),
+.engine-form-spotlight-active .engine-hero-title-group.is-invalid,
+.engine-form-spotlight-active .engine-hero-title-group:has(.is-invalid) {
+    position: relative;
+    z-index: 10;
+    opacity: 1;
+    filter: none;
+    box-shadow: 0 0 0 3px rgba(214, 57, 57, 0.35), 0 8px 24px rgba(214, 57, 57, 0.15);
+    border-color: #d63939;
+    transition: box-shadow 0.25s ease, opacity 0.25s ease;
+}
+
+/* 6. Eliminate Non-Functional Validation Background Icons (Red "X" Overlap Bug) */
+.form-control.is-invalid,
+.was-validated .form-control:invalid,
+.form-control.is-valid,
+.was-validated .form-control:valid,
+input.form-control.is-invalid,
+textarea.form-control.is-invalid {
+    background-image: none;
+    padding-right: var(--density-input-padding-x, 0.75rem);
+}
+
+.form-select.is-invalid,
+.was-validated .form-select:invalid {
+    background-image: var(--tblr-form-select-bg-img);
+    background-position: right 0.75rem center;
+    background-size: 16px 12px;
+    padding-right: 2.25rem;
+}
+
+.ts-wrapper.is-invalid,
+.ts-wrapper.is-invalid:not(.single),
+.ts-wrapper.is-invalid.single,
+.was-validated .invalid,
+.was-validated :invalid + .ts-wrapper,
+.was-validated :invalid + .ts-wrapper.single,
+.ts-wrapper.is-invalid .ts-control,
+.was-validated .invalid .ts-control {
+    background-image: none;
+}
+
+/* 8. Dynamic Modal Expansion for Spotlight Pointer Hints */
+.modal-dialog {
+    transition: max-width 0.35s cubic-bezier(0.16, 1, 0.3, 1), width 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.modal-dialog .modal-body {
+    transition: padding-right 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (min-width: 768px) {
+    .modal-dialog.modal-dialog-spotlight,
+    .modal-dialog:has(.engine-form-spotlight-active) {
+        --bs-modal-width: min(990px, calc(100vw - 32px));
+        max-width: min(990px, calc(100vw - 32px));
+    }
+
+    .modal-dialog.modal-dialog-spotlight .modal-body,
+    .modal-dialog:has(.engine-form-spotlight-active) .modal-body {
+        padding-right: 175px;
+        overflow-x: hidden;
+        overflow-y: auto;
+    }
+
+    .modal-dialog.modal-dialog-spotlight .engine-form-field-group,
+    .modal-dialog.modal-dialog-spotlight .engine-descriptive-field-card,
+    .modal-dialog.modal-dialog-spotlight .engine-hero-title-group,
+    .modal-dialog:has(.engine-form-spotlight-active) .engine-form-field-group,
+    .modal-dialog:has(.engine-form-spotlight-active) .engine-descriptive-field-card,
+    .modal-dialog:has(.engine-form-spotlight-active) .engine-hero-title-group {
+        width: 100%;
+        max-width: 100%;
+    }
+}

@@ -1,0 +1,112 @@
+/**
+ * Module Builder Wizard Styling
+ *
+ * @license For full copyright and license information, please see the LICENSE.md file.
+ */
+
+@import url('module-builder-stepper.css');
+@import url('module-builder-tiles.css');
+
+.builder-field-item {
+    border: 1px solid var(--tblr-border-color, #dce1e7);
+    border-radius: var(--tblr-border-radius, 0.375rem);
+    background: var(--tblr-bg-surface, #ffffff);
+    padding: 0.75rem 1rem;
+    margin-bottom: 0.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.builder-field-item:hover {
+    border-color: var(--tblr-primary-light, #90b5e2);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+}
+
+.builder-field-item--highlight {
+    animation: builder-pulse 1s ease 2;
+}
+
+@keyframes builder-pulse {
+    0% { background-color: rgba(32, 107, 196, 0.15); }
+    100% { background-color: var(--tblr-bg-surface, #ffffff); }
+}
+
+.builder-section-card {
+    border: 1px solid var(--tblr-border-color, #dce1e7);
+    border-radius: var(--tblr-border-radius, 0.5rem);
+    background: var(--tblr-bg-surface, #ffffff);
+    margin-bottom: 1rem;
+    overflow: hidden;
+}
+
+.builder-section-card__header {
+    background: var(--tblr-bg-surface-secondary, #f8fafc);
+    border-bottom: 1px solid var(--tblr-border-color, #e6e7e9);
+    padding: 0.625rem 1rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-weight: 600;
+}
+
+.live-preview-box {
+    border: 2px dashed var(--tblr-border-color, #dce1e7);
+    border-radius: var(--tblr-border-radius, 0.5rem);
+    background: var(--tblr-bg-surface-secondary, #fcfdfe);
+    padding: 1.25rem;
+    min-height: 240px;
+}
+
+/* Full Width Layout overrides */
+#module-builder-app {
+    width: 100%;
+    max-width: 100%;
+}
+
+.builder-steps-container {
+    width: 100%;
+}
+
+/* Live Grid Preview Mock */
+.mock-datagrid-container {
+    border: 1px solid var(--tblr-border-color, #e6e7e9);
+    border-radius: var(--tblr-border-radius, 0.375rem);
+    background: var(--tblr-bg-surface, #ffffff);
+}
+
+[data-bs-theme="dark"] .mock-datagrid-container,
+.theme-dark .mock-datagrid-container {
+    border-color: #334155;
+    background: #1e293b;
+}
+
+.icon-picker-grid-scroll {
+    max-height: 380px;
+}
+
+.builder-progress-bar {
+    height: 1.25rem;
+}
+
+.builder-logo-preview {
+    width: 120px;
+}
+
+.builder-col-seq {
+    width: 40px;
+}
+
+.builder-col-actions {
+    width: 60px;
+}
+
+.w-0 {
+    width: 0%;
+}
+
+.builder-select-prefix {
+    width: 120px;
+}

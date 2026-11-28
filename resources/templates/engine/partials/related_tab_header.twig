@@ -1,0 +1,128 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/related_tab_header.twig
+  @description Unified related tab header toolbar with dynamic allowed actions and metrics.
+  @var string        title          Tab display title.
+  @var string        icon           Bootstrap icon CSS class.
+  @var array<string> allowed_actions Permitted action keys: 'create', 'select', 'refresh', 'pdf'.
+  @var array|null    badges         Metric badges: [{'text': '0.00h', 'class': 'bg-primary text-white', 'id': '...'}].
+  @var array|null    actions_config Attributes and classes for action buttons.
+#}
+<div class="record-subtoolbar extension-card-header engine-related-tab-header px-3 border-bottom
+            d-flex align-items-center justify-content-between gap-2">
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        <i class="{{ icon|default('bi bi-folder')|e('html_attr') }} text-primary fs-4" aria-hidden="true"></i>
+        <h3 class="card-title m-0 fs-5 fw-semibold text-body">
+            {{ title|e('html') }}
+        </h3>
+        {% for badge in badges|default([]) %}
+            {% set default_badge_cls = 'bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle' %}
+            <span class="badge {{ badge.class|default(default_badge_cls)|e('html_attr') }}"
+                  {% if badge.id is defined and badge.id %}id="{{ badge.id|e('html_attr') }}"{% endif %}>
+                {{ badge.text|e('html') }}
+            </span>
+        {% endfor %}
+    </div>
+
+    <div class="d-flex align-items-center gap-1 engine-related-tab-actions">
+        {% if relation_view_switcher is defined and relation_view_switcher.enabled|default(false) %}
+            <div class="d-inline-flex align-items-center gap-1 engine-record-view-mode-group me-1"
+                 role="group"
+                 data-relation-switcher="1"
+                 data-target-module="{{ relation_view_switcher.target_module|e('html_attr') }}"
+                 data-parent-module="{{ relation_view_switcher.parent_module|e('html_attr') }}"
+                 data-parent-record-id="{{ relation_view_switcher.parent_record_id|e('html_attr') }}"
+                 aria-label="Relation display mode">
+                <button type="button"
+                        class="js-btn-record-layout js-rel-view-mode-btn active small"
+                        data-rel-mode="table"
+                        title="{{ 'list'|trans('app')|default('Table') }}"
+                        aria-label="{{ 'list'|trans('app')|default('Table') }}">
+                    <i class="bi bi-table" aria-hidden="true"></i>
+                </button>
+                {% if relation_view_switcher.supports_kanban|default(false) %}
+                <button type="button"
+                        class="js-btn-record-layout js-rel-view-mode-btn small"
+                        data-rel-mode="kanban"
+                        title="Kanban"
+                        aria-label="Kanban">
+                    <i class="bi bi-kanban" aria-hidden="true"></i>
+                </button>
+                {% endif %}
+                {% if relation_view_switcher.supports_calendar|default(false) %}
+                <button type="button"
+                        class="js-btn-record-layout js-rel-view-mode-btn small"
+                        data-rel-mode="calendar"
+                        title="{{ 'Calendar'|trans('module')|default('Calendar') }}"
+                        aria-label="{{ 'Calendar'|trans('module')|default('Calendar') }}">
+                    <i class="bi bi-calendar3" aria-hidden="true"></i>
+                </button>
+                {% endif %}
+            </div>
+        {% endif %}
+        {% if 'refresh' in allowed_actions %}
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary
+                           {{ actions_config.refresh_class|default('btn-refresh-related') }}"
+                    {% if actions_config.refresh_id is defined and actions_config.refresh_id %}
+                        id="{{ actions_config.refresh_id|e('html_attr') }}"
+                    {% endif %}
+                    {% for k, v in actions_config.refresh_data|default({}) %}
+                        data-{{ k|e('html_attr') }}="{{ v|e('html_attr') }}"
+                    {% endfor %}
+                    title="{{ 'refresh'|trans('action')|default('Refresh') }}"
+                    aria-label="{{ 'refresh'|trans('action')|default('Refresh') }}">
+                <i class="bi bi-arrow-clockwise fs-4" aria-hidden="true"></i>
+            </button>
+        {% endif %}
+
+        {% if 'pdf' in allowed_actions %}
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-danger
+                           {{ actions_config.pdf_class|default('btn-related-pdf') }}"
+                    {% if actions_config.pdf_id is defined and actions_config.pdf_id %}
+                        id="{{ actions_config.pdf_id|e('html_attr') }}"
+                    {% endif %}
+                    {% for k, v in actions_config.pdf_data|default({}) %}
+                        data-{{ k|e('html_attr') }}="{{ v|e('html_attr') }}"
+                    {% endfor %}
+                    title="PDF"
+                    aria-label="PDF">
+                <i class="bi bi-file-earmark-pdf fs-4" aria-hidden="true"></i>
+            </button>
+        {% endif %}
+
+        {% if 'select' in allowed_actions %}
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-primary
+                           {{ actions_config.select_class|default('btn-open-mm-picker') }}"
+                    {% if actions_config.select_id is defined and actions_config.select_id %}
+                        id="{{ actions_config.select_id|e('html_attr') }}"
+                    {% endif %}
+                    {% for k, v in actions_config.select_data|default({}) %}
+                        data-{{ k|e('html_attr') }}="{{ v|e('html_attr') }}"
+                    {% endfor %}
+                    title="{{ actions_config.select_title|default('Link')|e('html_attr') }}"
+                    aria-label="{{ actions_config.select_title|default('Link')|e('html_attr') }}">
+                <i class="bi bi-search fs-4" aria-hidden="true"></i>
+            </button>
+        {% endif %}
+
+        {% if 'create' in allowed_actions %}
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-primary
+                           {{ actions_config.create_class|default('btn-add-related-record') }}"
+                    {% if actions_config.create_id is defined and actions_config.create_id %}
+                        id="{{ actions_config.create_id|e('html_attr') }}"
+                    {% endif %}
+                    {% for k, v in actions_config.create_data|default({}) %}
+                        data-{{ k|e('html_attr') }}="{{ v|e('html_attr') }}"
+                    {% endfor %}
+                    title="{{ actions_config.create_title|default('Add')|e('html_attr') }}"
+                    aria-label="{{ actions_config.create_title|default('Add')|e('html_attr') }}">
+                <i class="bi bi-plus-lg fs-4" aria-hidden="true"></i>
+            </button>
+        {% endif %}
+    </div>
+</div>

@@ -1,0 +1,322 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file src/Modules/Automation/Resources/views/partials/workflows_manager_board.twig
+  @description Dedicated Workflow Configuration Board (Command Picker, Execution Mode, Live Run/Abort, Sub-Views).
+  @var ModuleMetadata module Current module metadata.
+#}
+{% set current_base = base_path|default('') %}
+{% set contextual_route = module.routeUrl|default('/automation/workflows') %}
+{% set is_rec_view = record_view_mode|default(false) %}
+{% if current_base and not (contextual_route starts with current_base) %}
+    {% set route_suffix = contextual_route starts with '/' ? contextual_route : ('/' ~ contextual_route) %}
+    {% set contextual_route = current_base ~ route_suffix %}
+{% endif %}
+<article id="view-tree-container-{{ module.name|e('html_attr') }}"
+         class="card shadow-sm border border-secondary-subtle engine-view-tree-card mb-0 {{
+             (not is_rec_view and module.defaultView != 'tree') ? 'd-none' : '' }}"
+         data-module-name="{{ module.name|e('html_attr') }}"
+         data-base-path="{{ current_base|e('html_attr') }}"
+         data-route-url="{{ contextual_route|e('html_attr') }}"
+         data-record-view-mode="{{ is_rec_view ? '1' : '0' }}"
+         data-record-id="{{ workflow_record_id|default(record_id|default(0)) }}"
+         aria-label="{{ 'workflows_manager'|trans('app')|default('Workflow Configuration') }}">
+
+    {# 1. Header Toolbar: Async Command Picker, Sub-View Tabs, Execution Mode & Live Run/Abort #}
+    <header class="card-header bg-body-tertiary py-2 px-3 border-bottom d-flex align-items-center
+                   justify-content-between flex-wrap gap-1 engine-tree-toolbar workflow-manager-toolbar">
+        <div class="d-flex align-items-center gap-1 flex-wrap">
+            {% if not is_rec_view %}
+            {# Scalable Async Workflow Command Picker (1000+ records) #}
+            <div class="dropdown wf-cmd-picker" id="wf-cmd-picker">
+                <button type="button"
+                        id="btn-wf-cmd-picker-toggle"
+                        class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center
+                               justify-content-between gap-2 shadow-none wf-cmd-picker-trigger"
+                        data-bs-toggle="dropdown"
+                        data-bs-auto-close="outside"
+                        aria-expanded="false"
+                        aria-haspopup="listbox"
+                        title="{{ 'select_workflow'|trans('app')|default('Select workflow') }}">
+                    <span class="d-inline-flex align-items-center gap-2 text-truncate">
+                        <span id="wf-cmd-picker-dot" class="wf-mode-dot wf-mode-dot--automatic"
+                              aria-hidden="true"></span>
+                        <span id="wf-cmd-picker-label" class="fw-semibold text-body text-truncate">
+                            {{ 'loading'|trans('app')|default('Loading workflows...') }}
+                        </span>
+                    </span>
+                    <span class="d-inline-flex align-items-center gap-1 flex-shrink-0">
+                        <span id="wf-cmd-picker-meta"
+                              class="badge bg-secondary-lt text-secondary d-none"></span>
+                        <i class="bi bi-chevron-expand text-secondary small" aria-hidden="true"></i>
+                    </span>
+                </button>
+
+                <div class="dropdown-menu p-2 shadow border-secondary-subtle wf-cmd-picker-dropdown"
+                     id="wf-cmd-picker-panel"
+                     aria-label="{{ 'select_workflow'|trans('app')|default('Select workflow') }}">
+                    <div class="input-icon mb-2">
+                        <span class="input-icon-addon"><i class="bi bi-search" aria-hidden="true"></i></span>
+                        <input type="search"
+                               id="wf-cmd-picker-search"
+                               class="form-control form-control-sm"
+                               placeholder="{{ 'search_workflows'|trans('app')
+                                   |default('Search #ID or workflow name...') }}"
+                               aria-label="{{ 'search_workflows'|trans('app')|default('Search workflows') }}"
+                               autocomplete="off">
+                    </div>
+                    <div class="d-flex align-items-center gap-1 mb-2 flex-wrap"
+                         role="group"
+                         aria-label="Filter workflows by execution mode">
+                        <button type="button"
+                                class="btn btn-xs btn-primary js-wf-picker-mode-pill"
+                                data-mode="">{{ 'all'|trans('app')|default('All') }}</button>
+                        <button type="button"
+                                class="btn btn-xs btn-ghost-secondary js-wf-picker-mode-pill"
+                                data-mode="automatic">{{ 'wf_mode_auto'|trans('app')|default('Auto') }}</button>
+                        <button type="button"
+                                class="btn btn-xs btn-ghost-secondary js-wf-picker-mode-pill"
+                                data-mode="manual">{{ 'wf_mode_manual'|trans('app')|default('Manual') }}</button>
+                        <button type="button"
+                                class="btn btn-xs btn-ghost-secondary js-wf-picker-mode-pill"
+                                data-mode="disabled">{{ 'wf_mode_disabled'|trans('app')|default('Disabled') }}</button>
+                    </div>
+                    <div id="wf-cmd-picker-list"
+                         class="list-group list-group-flush border rounded wf-cmd-picker-list"
+                         role="listbox"
+                         tabindex="0"
+                         aria-label="{{ 'workflows'|trans('module')|default('Workflows') }}">
+                    </div>
+                    <div id="wf-cmd-picker-footer"
+                         class="small text-secondary pt-1 px-1 d-flex justify-content-between">
+                        <span id="wf-cmd-picker-count">0</span>
+                        <span id="wf-cmd-picker-loading" class="d-none">Loading...</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="vr mx-1 d-none d-xl-block"></div>
+            {% endif %}
+
+            {# Sub-View Navigation Tabs #}
+            <div class="d-flex align-items-center gap-1 flex-wrap"
+                 id="workflows-manager-tabs"
+                 role="tablist"
+                 aria-label="Workflow management sections">
+                <button type="button"
+                        class="btn btn-sm btn-primary js-wf-mgr-tab"
+                        data-wf-pane="summary"
+                        role="tab"
+                        aria-selected="true">
+                    <i class="bi bi-card-checklist me-1" aria-hidden="true"></i>
+                    {{ 'summary'|trans('app')|default('Summary') }}
+                </button>
+                <button type="button"
+                        class="btn btn-sm btn-ghost-secondary js-wf-mgr-tab"
+                        data-wf-pane="canvas"
+                        role="tab"
+                        aria-selected="false">
+                    <i class="bi bi-diagram-3-fill me-1" aria-hidden="true"></i>
+                    {{ 'diagram_editor'|trans('app')|default('Diagram (DAG)') }}
+                </button>
+                <button type="button"
+                        class="btn btn-sm btn-ghost-secondary js-wf-mgr-tab"
+                        data-wf-pane="monitor"
+                        role="tab"
+                        aria-selected="false">
+                    <i class="bi bi-activity me-1" aria-hidden="true"></i>
+                    {{ 'monitor_replay'|trans('app')|default('Monitor & Replay') }}
+                </button>
+                <button type="button"
+                        class="btn btn-sm btn-ghost-secondary js-wf-mgr-tab"
+                        data-wf-pane="wizard"
+                        role="tab"
+                        aria-selected="false">
+                    <i class="bi bi-magic me-1" aria-hidden="true"></i>
+                    {{ 'wizard'|trans('app')|default('Wizard') }}
+                </button>
+            </div>
+        </div>
+
+        {# Right Toolbar: 3-State Execution Mode + Run/Abort + Record/List Navigation #}
+        <div class="d-flex align-items-center gap-1 flex-wrap">
+            {# 5a: 3-State Execution Mode Segmented Control (CBAC gated) #}
+            <div class="btn-group btn-group-sm wf-exec-mode-group"
+                 id="wf-exec-mode-group"
+                 role="group"
+                 aria-label="{{ 'workflow_execution_mode'|trans('app')|default('Execution mode') }}">
+                <button type="button"
+                        class="btn btn-outline-secondary js-wf-exec-mode-btn"
+                        data-mode="disabled"
+                        title="{{ 'wf_mode_disabled_hint'|trans('app')
+                            |default('Disabled: neither automatic triggers nor manual runs execute') }}">
+                    <i class="bi bi-slash-circle me-1" aria-hidden="true"></i>
+                    <span>{{ 'wf_mode_disabled'|trans('app')|default('Disabled') }}</span>
+                </button>
+                <button type="button"
+                        class="btn btn-outline-secondary js-wf-exec-mode-btn"
+                        data-mode="manual"
+                        title="{{ 'wf_mode_manual_hint'|trans('app')
+                            |default('Manual: automatic triggers paused; on-demand manual execution enabled') }}">
+                    <i class="bi bi-hand-index-thumb me-1" aria-hidden="true"></i>
+                    <span>{{ 'wf_mode_manual'|trans('app')|default('Manual') }}</span>
+                </button>
+                <button type="button"
+                        class="btn btn-outline-secondary js-wf-exec-mode-btn"
+                        data-mode="automatic"
+                        title="{{ 'wf_mode_auto_hint'|trans('app')
+                            |default('Automatic: executes on configured events/schedule and manual trigger') }}">
+                    <i class="bi bi-lightning-charge-fill me-1" aria-hidden="true"></i>
+                    <span>{{ 'wf_mode_auto'|trans('app')|default('Auto') }}</span>
+                </button>
+            </div>
+
+            {# 5b: Live Run Indicator + Run Now Split Button + Cooperative/Forced Abort #}
+            <span id="wf-active-run-badge"
+                  class="badge bg-azure-lt text-azure d-none align-items-center gap-1 py-1 px-2"
+                  role="status"
+                  aria-live="polite">
+                <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                <span id="wf-active-run-text">Running...</span>
+            </span>
+
+            <div class="btn-group btn-group-sm" id="wf-run-split-group">
+                <button type="button"
+                        id="btn-wf-run-now"
+                        class="btn btn-success d-inline-flex align-items-center gap-1 shadow-none"
+                        title="{{ 'wf_run_now'|trans('action')|default('Run workflow now') }}"
+                        aria-label="{{ 'wf_run_now'|trans('action')|default('Run workflow now') }}">
+                    <i class="bi bi-play-fill" aria-hidden="true"></i>
+                    <span>{{ 'wf_run_now_short'|trans('action')|default('Run') }}</span>
+                </button>
+                <button type="button"
+                        id="btn-wf-run-options"
+                        class="btn btn-success dropdown-toggle dropdown-toggle-split shadow-none"
+                        data-bs-toggle="dropdown"
+                        data-bs-auto-close="outside"
+                        aria-expanded="false"
+                        title="{{ 'wf_run_options'|trans('action')|default('Execution options') }}"
+                        aria-label="{{ 'wf_run_options'|trans('action')|default('Execution options') }}">
+                </button>
+                <div class="dropdown-menu dropdown-menu-end p-2 shadow border-secondary-subtle wf-run-options-menu">
+                    <button type="button"
+                            id="btn-wf-run-dry"
+                            class="dropdown-item rounded d-flex align-items-center gap-2 py-1 px-2">
+                        <i class="bi bi-bug text-warning" aria-hidden="true"></i>
+                        <span>{{ 'wf_run_dry'|trans('action')|default('Dry-Run Test (no writes)') }}</span>
+                    </button>
+                    <hr class="dropdown-divider my-1">
+                    <div class="px-1">
+                        <label for="wf-run-target-record-id" class="form-label small text-secondary mb-1">
+                            {{ 'wf_run_record_label'|trans('app')|default('Run for specific Record ID') }}
+                        </label>
+                        <div class="input-group input-group-sm">
+                            <input type="number"
+                                   id="wf-run-target-record-id"
+                                   class="form-control form-control-sm"
+                                   min="1"
+                                   placeholder="#ID">
+                            <button type="button"
+                                    id="btn-wf-run-for-record"
+                                    class="btn btn-primary btn-sm">
+                                {{ 'wf_run_now_short'|trans('action')|default('Run') }}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <button type="button"
+                    id="btn-wf-abort-run"
+                    class="btn btn-sm btn-danger d-none align-items-center gap-1 shadow-none"
+                    title="{{ 'wf_abort_run'|trans('action')|default('Abort active or hung workflow run') }}"
+                    aria-label="{{ 'wf_abort_run'|trans('action')|default('Abort active or hung workflow run') }}">
+                <i class="bi bi-stop-circle-fill" aria-hidden="true"></i>
+                <span id="wf-abort-btn-label">{{ 'wf_abort_short'|trans('action')|default('Abort') }}</span>
+            </button>
+
+            {% if not is_rec_view %}
+            <div class="vr mx-1 d-none d-xl-block"></div>
+
+            {# 6b: Bidirectional Record Detail & List Navigation #}
+            <a href="{{ contextual_route|e('html_attr') }}"
+               id="btn-workflows-open-record"
+               class="btn btn-sm btn-outline-primary d-none align-items-center gap-1 shadow-none"
+               title="{{ 'record_preview'|trans('action')|default('Record Detail') }}"
+               aria-label="{{ 'record_preview'|trans('action')|default('Record Detail') }}">
+                <i class="bi bi-file-earmark-text" aria-hidden="true"></i>
+                <span class="d-none d-xxl-inline">{{ 'details'|trans('action')|default('Record') }}</span>
+            </a>
+            <a href="{{ (contextual_route ~ '?view_mode=list')|e('html_attr') }}"
+               id="btn-workflows-back-to-list"
+               class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1 shadow-none"
+               title="{{ 'record_list'|trans('app')|default('Record List') }}"
+               aria-label="{{ 'record_list'|trans('app')|default('Record List') }}">
+                <i class="bi bi-list-ul" aria-hidden="true"></i>
+                <span class="d-none d-xxl-inline">{{ 'list'|trans('app')|default('List') }}</span>
+            </a>
+            {% endif %}
+            <button type="button"
+                    id="btn-workflows-refresh"
+                    class="btn btn-sm btn-icon btn-outline-secondary shadow-none"
+                    title="{{ 'refresh'|trans('action')|default('Refresh') }}"
+                    aria-label="{{ 'refresh'|trans('action')|default('Refresh') }}">
+                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+            </button>
+        </div>
+    </header>
+
+    {# 2. Full-Width 12/12 Management Workspace #}
+    <div id="workflows-tree-workspace" class="card-body p-3 position-relative">
+        <div id="workflows-loading-spinner"
+             class="text-center py-4 d-none"
+             role="status"
+             aria-live="polite">
+            <div class="spinner-border spinner-border-sm text-primary me-2" role="status">
+                <span class="visually-hidden">Loading workflow configuration...</span>
+            </div>
+            <span class="text-secondary small">Loading workflow configuration...</span>
+        </div>
+
+        <div id="workflows-empty-state" class="text-center py-5 d-none">
+            <i class="bi bi-diagram-3 text-secondary fs-1 mb-2 d-inline-block" aria-hidden="true"></i>
+            <h4 class="fs-4 fw-semibold mb-1">No workflows found</h4>
+            <p class="text-secondary small mb-3">
+                Use the Wizard tab to create a new workflow or import a JSON/XML package from the Record List.
+            </p>
+            <button type="button" class="btn btn-sm btn-primary" id="btn-workflows-empty-open-wizard">
+                <i class="bi bi-magic me-1" aria-hidden="true"></i>Open Workflow Wizard
+            </button>
+        </div>
+
+        <div id="workflows-manager-panes">
+            <div id="wf-mgr-pane-summary" class="js-wf-mgr-pane" role="tabpanel">
+                {% include '@Automation/partials/workflow_summary.twig' with {
+                    'record_id': 0,
+                    'record': {},
+                    'embedded_in_manager': true
+                } %}
+            </div>
+            <div id="wf-mgr-pane-canvas" class="js-wf-mgr-pane d-none" role="tabpanel">
+                {% include '@Automation/partials/workflow_canvas.twig' with {
+                    'record_id': 0,
+                    'record': {},
+                    'embedded_in_manager': true
+                } %}
+            </div>
+            <div id="wf-mgr-pane-monitor" class="js-wf-mgr-pane d-none" role="tabpanel">
+                {% include '@Automation/partials/workflow_sync_monitor.twig' with {
+                    'record_id': 0,
+                    'record': {},
+                    'embedded_in_manager': true
+                } %}
+            </div>
+            <div id="wf-mgr-pane-wizard" class="js-wf-mgr-pane d-none" role="tabpanel">
+                {% include '@Automation/partials/workflow_wizard_board.twig' with {
+                    'module': module,
+                    'embedded_in_manager': true
+                } %}
+            </div>
+        </div>
+    </div>
+</article>

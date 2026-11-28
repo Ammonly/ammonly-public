@@ -1,0 +1,284 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/compose_editor_toolbar.twig
+  @description WYSIWYG editor text styling and formatting toolbar buttons.
+#}
+
+                {# Group 1: Undo & Redo #}
+                <div class="btn-group btn-group-sm">
+                    <button type="button"
+                            class="btn btn-ghost-secondary btn-sm"
+                            data-command="undo"
+                            title="{{ 'Undo (Ctrl+Z)'|trans }}"
+                            aria-label="{{ 'Undo'|trans }}">
+                        <i class="bi bi-arrow-counterclockwise"></i>
+                    </button>
+                    <button type="button"
+                            class="btn btn-ghost-secondary btn-sm"
+                            data-command="redo"
+                            title="{{ 'Redo (Ctrl+Y)'|trans }}"
+                            aria-label="{{ 'Redo'|trans }}">
+                        <i class="bi bi-arrow-clockwise"></i>
+                    </button>
+                </div>
+
+                <div class="vr my-1"></div>
+
+                {# Group 2: Format / Paragraph Headings #}
+                <div class="btn-group btn-group-sm">
+                    <select class="form-select form-select-sm webmail-toolbar-select"
+                            data-select-command="formatBlock"
+                            title="{{ 'Paragraph style / Heading'|trans }}"
+                            aria-label="{{ 'Paragraph style'|trans }}">
+                        <option value="p" selected>{{ 'Normal text'|trans }}</option>
+                        <option value="h1">{{ 'Heading 1'|trans }}</option>
+                        <option value="h2">{{ 'Heading 2'|trans }}</option>
+                        <option value="h3">{{ 'Heading 3'|trans }}</option>
+                        <option value="h4">{{ 'Heading 4'|trans }}</option>
+                        <option value="blockquote">{{ 'Blockquote'|trans }}</option>
+                        <option value="pre">{{ 'Code block'|trans }}</option>
+                    </select>
+                </div>
+
+                {# Group 3: Font Family #}
+                <div class="btn-group btn-group-sm d-none d-md-inline-flex">
+                    <select class="form-select form-select-sm webmail-toolbar-select"
+                            data-select-command="fontName"
+                            title="{{ 'Font family'|trans }}"
+                            aria-label="{{ 'Font family'|trans }}">
+                        <option value="inherit" selected>{{ 'Default'|trans }}</option>
+                        <option value="Inter, sans-serif">Inter</option>
+                        <option value="Arial, sans-serif">Arial</option>
+                        <option value="Georgia, serif">Georgia</option>
+                        <option value="'Times New Roman', serif">Times New Roman</option>
+                        <option value="'Courier New', monospace">Courier New</option>
+                    </select>
+                </div>
+
+                {# Group 4: Font Size #}
+                <div class="btn-group btn-group-sm">
+                    <select class="form-select form-select-sm webmail-toolbar-select"
+                            data-select-command="fontSize"
+                            title="{{ 'Font size'|trans }}"
+                            aria-label="{{ 'Font size'|trans }}">
+                        <option value="1">{{ '10px (Small)'|trans }}</option>
+                        <option value="2">12px</option>
+                        <option value="3" selected>{{ '14px (Default)'|trans }}</option>
+                        <option value="4">{{ '16px (Medium)'|trans }}</option>
+                        <option value="5">{{ '18px (Large)'|trans }}</option>
+                        <option value="6">{{ '24px (Extra large)'|trans }}</option>
+                    </select>
+                </div>
+
+                <div class="vr my-1"></div>
+
+                {# Group 5: Text Styling (Bold, Italic, Underline, Strikethrough, Sub/Sup) #}
+                <div class="btn-group btn-group-sm">
+                    <button type="button"
+                            class="btn btn-ghost-secondary btn-sm"
+                            data-command="bold"
+                            title="{{ 'Bold (Ctrl+B)'|trans }}"
+                            aria-label="{{ 'Bold'|trans }}">
+                        <i class="bi bi-type-bold"></i>
+                    </button>
+                    <button type="button"
+                            class="btn btn-ghost-secondary btn-sm"
+                            data-command="italic"
+                            title="{{ 'Italic (Ctrl+I)'|trans }}"
+                            aria-label="{{ 'Italic'|trans }}">
+                        <i class="bi bi-type-italic"></i>
+                    </button>
+                    <button type="button"
+                            class="btn btn-ghost-secondary btn-sm"
+                            data-command="underline"
+                            title="{{ 'Underline (Ctrl+U)'|trans }}"
+                            aria-label="{{ 'Underline'|trans }}">
+                        <i class="bi bi-type-underline"></i>
+                    </button>
+                    <button type="button"
+                            class="btn btn-ghost-secondary btn-sm"
+                            data-command="strikeThrough"
+                            title="{{ 'Strikethrough'|trans }}"
+                            aria-label="{{ 'Strikethrough'|trans }}">
+                        <i class="bi bi-type-strikethrough"></i>
+                    </button>
+                    <button type="button"
+                            class="btn btn-ghost-secondary btn-sm d-none d-lg-inline-block"
+                            data-command="subscript"
+                            title="{{ 'Subscript'|trans }}"
+                            aria-label="{{ 'Subscript'|trans }}">
+                        <i class="bi bi-subscript"></i>
+                    </button>
+                    <button type="button"
+                            class="btn btn-ghost-secondary btn-sm d-none d-lg-inline-block"
+                            data-command="superscript"
+                            title="{{ 'Superscript'|trans }}"
+                            aria-label="{{ 'Superscript'|trans }}">
+                        <i class="bi bi-superscript"></i>
+                    </button>
+                </div>
+
+                <div class="vr my-1"></div>
+
+                {# Group 6: Colors (Text Color & Highlight) #}
+                <div class="btn-group btn-group-sm">
+                    <div class="dropdown d-inline-block">
+                        <button type="button"
+                                class="btn btn-ghost-secondary btn-sm dropdown-toggle dropdown-toggle-no-caret"
+                                data-bs-toggle="dropdown"
+                                title="{{ 'Text color'|trans }}"
+                                aria-label="{{ 'Text color'|trans }}">
+                            <i class="bi bi-palette text-primary" aria-hidden="true"></i>
+                        </button>
+                        <div class="dropdown-menu p-2 shadow-sm webmail-color-palette engine-min-w-140">
+                            <div class="small fw-semibold text-body-secondary mb-1">{{ 'Text color'|trans }}</div>
+                            <div class="d-flex flex-wrap gap-1 mb-2">
+                                <button type="button" class="webmail-color-dot bg-dark"
+                                        data-command="foreColor" data-value="#212529"
+                                        title="{{ 'Black'|trans }}" aria-label="{{ 'Black'|trans }}"></button>
+                                <button type="button" class="webmail-color-dot bg-secondary"
+                                        data-command="foreColor" data-value="#6c757d"
+                                        title="{{ 'Gray'|trans }}" aria-label="{{ 'Gray'|trans }}"></button>
+                                <button type="button" class="webmail-color-dot bg-danger"
+                                        data-command="foreColor" data-value="#d63939"
+                                        title="{{ 'Red'|trans }}" aria-label="{{ 'Red'|trans }}"></button>
+                                <button type="button" class="webmail-color-dot bg-primary"
+                                        data-command="foreColor" data-value="#206bc4"
+                                        title="{{ 'Blue'|trans }}" aria-label="{{ 'Blue'|trans }}"></button>
+                                <button type="button" class="webmail-color-dot bg-success"
+                                        data-command="foreColor" data-value="#2fb344"
+                                        title="{{ 'Green'|trans }}" aria-label="{{ 'Green'|trans }}"></button>
+                                <button type="button" class="webmail-color-dot bg-warning"
+                                        data-command="foreColor" data-value="#f76707"
+                                        title="{{ 'Orange'|trans }}" aria-label="{{ 'Orange'|trans }}"></button>
+                                <button type="button" class="webmail-color-dot bg-info"
+                                        data-command="foreColor" data-value="#4299e1"
+                                        title="{{ 'Light blue'|trans }}" aria-label="{{ 'Light blue'|trans }}"></button>
+                            </div>
+                            <input type="color"
+                                   id="compose-color-input"
+                                   aria-label="{{ 'Choose custom text color'|trans }}"
+                                   class="form-control form-control-color w-100 p-0 border-0"
+                                   data-color-command="foreColor"
+                                   value="#206bc4"
+                                   title="{{ 'Choose custom text color'|trans }}">
+                        </div>
+                    </div>
+
+                    <div class="dropdown d-inline-block">
+                        <button type="button"
+                                class="btn btn-ghost-secondary btn-sm dropdown-toggle dropdown-toggle-no-caret"
+                                data-bs-toggle="dropdown"
+                                title="{{ 'Highlight / Background color'|trans }}"
+                                aria-label="{{ 'Highlight'|trans }}">
+                            <i class="bi bi-highlighter text-warning" aria-hidden="true"></i>
+                        </button>
+                        <div class="dropdown-menu p-2 shadow-sm webmail-color-palette engine-min-w-140">
+                            <div class="small fw-semibold text-body-secondary mb-1">{{ 'Highlight'|trans }}</div>
+                            <div class="d-flex flex-wrap gap-1">
+                                <button type="button" class="webmail-color-dot bg-warning-subtle"
+                                        data-command="hiliteColor" data-value="#fff3cd"
+                                        title="{{ 'Yellow'|trans }}" aria-label="{{ 'Yellow'|trans }}"></button>
+                                <button type="button" class="webmail-color-dot bg-success-subtle"
+                                        data-command="hiliteColor" data-value="#d1e7dd"
+                                        title="{{ 'Green'|trans }}" aria-label="{{ 'Green'|trans }}"></button>
+                                <button type="button" class="webmail-color-dot bg-info-subtle"
+                                        data-command="hiliteColor" data-value="#cff4fc"
+                                        title="{{ 'Light blue'|trans }}" aria-label="{{ 'Light blue'|trans }}"></button>
+                                <button type="button" class="webmail-color-dot bg-danger-subtle"
+                                        data-command="hiliteColor" data-value="#f8d7da"
+                                        title="{{ 'Pink'|trans }}" aria-label="{{ 'Pink'|trans }}"></button>
+                                <button type="button" class="webmail-color-dot bg-transparent border"
+                                        data-command="hiliteColor" data-value="transparent"
+                                        title="{{ 'None'|trans }}" aria-label="{{ 'None'|trans }}"></button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="vr my-1"></div>
+
+                {# Group 7: Alignments #}
+                <div class="btn-group btn-group-sm">
+                    <button type="button"
+                            class="btn btn-ghost-secondary btn-sm"
+                            data-command="justifyLeft"
+                            title="{{ 'Align left'|trans }}"
+                            aria-label="{{ 'Align left'|trans }}">
+                        <i class="bi bi-text-left"></i>
+                    </button>
+                    <button type="button"
+                            class="btn btn-ghost-secondary btn-sm"
+                            data-command="justifyCenter"
+                            title="{{ 'Align center'|trans }}"
+                            aria-label="{{ 'Align center'|trans }}">
+                        <i class="bi bi-text-center"></i>
+                    </button>
+                    <button type="button"
+                            class="btn btn-ghost-secondary btn-sm"
+                            data-command="justifyRight"
+                            title="{{ 'Align right'|trans }}"
+                            aria-label="{{ 'Align right'|trans }}">
+                        <i class="bi bi-text-right"></i>
+                    </button>
+                    <button type="button"
+                            class="btn btn-ghost-secondary btn-sm d-none d-md-inline-block"
+                            data-command="justifyFull"
+                            title="{{ 'Justify text'|trans }}"
+                            aria-label="{{ 'Justify text'|trans }}">
+                        <i class="bi bi-justify"></i>
+                    </button>
+                    <button type="button"
+                            class="btn btn-ghost-secondary btn-sm"
+                            data-command="dirLtr"
+                            title="{{ 'Left-to-right paragraph (LTR)'|trans }}"
+                            aria-label="{{ 'Left-to-right paragraph (LTR)'|trans }}">
+                        <i class="bi bi-text-indent-left" aria-hidden="true"></i>
+                        <span class="extra-small fw-bold ms-0.5">LTR</span>
+                    </button>
+                    <button type="button"
+                            class="btn btn-ghost-secondary btn-sm"
+                            data-command="dirRtl"
+                            title="{{ 'Right-to-left paragraph (RTL)'|trans }}"
+                            aria-label="{{ 'Right-to-left paragraph (RTL)'|trans }}">
+                        <i class="bi bi-text-indent-right" aria-hidden="true"></i>
+                        <span class="extra-small fw-bold ms-0.5">RTL</span>
+                    </button>
+                </div>
+
+                <div class="vr my-1"></div>
+
+                {# Group 8: Lists & Indentation #}
+                <div class="btn-group btn-group-sm">
+                    <button type="button"
+                            class="btn btn-ghost-secondary btn-sm"
+                            data-command="insertUnorderedList"
+                            title="{{ 'Bulleted list'|trans }}"
+                            aria-label="{{ 'Bulleted list'|trans }}">
+                        <i class="bi bi-list-ul"></i>
+                    </button>
+                    <button type="button"
+                            class="btn btn-ghost-secondary btn-sm"
+                            data-command="insertOrderedList"
+                            title="{{ 'Numbered list'|trans }}"
+                            aria-label="{{ 'Numbered list'|trans }}">
+                        <i class="bi bi-list-ol"></i>
+                    </button>
+                    <button type="button"
+                            class="btn btn-ghost-secondary btn-sm d-none d-sm-inline-block"
+                            data-command="outdent"
+                            title="{{ 'Decrease indent'|trans }}"
+                            aria-label="{{ 'Decrease indent'|trans }}">
+                        <i class="bi bi-text-indent-right"></i>
+                    </button>
+                    <button type="button"
+                            class="btn btn-ghost-secondary btn-sm d-none d-sm-inline-block"
+                            data-command="indent"
+                            title="{{ 'Increase indent'|trans }}"
+                            aria-label="{{ 'Increase indent'|trans }}">
+                        <i class="bi bi-text-indent-left"></i>
+                    </button>
+                </div>
+
+                <div class="vr my-1"></div>

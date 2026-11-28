@@ -1,0 +1,30 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/form/tree_select.twig
+  @description Hierarchical folder and category selection tree with live search and multi-select tags.
+#}
+{% set current_val = record[field.fieldKey]|default(field.defaultValue) %}
+{% if current_val is iterable %}
+    {% set val_str = current_val|json_encode(15) %}
+{% else %}
+    {% set val_str = current_val|default('[]') %}
+{% endif %}
+{% set tree_options_json = (field.filterOptions is not empty) ? (field.filterOptions|json_encode(15)) : '[]' %}
+
+<div class="tree-select-wrapper w-100 js-tree-select-wrapper"
+     id="tree-select-wrapper-{{ field.fieldKey|e('html_attr') }}"
+     data-field-key="{{ field.fieldKey|e('html_attr') }}"
+     data-tree-options="{{ tree_options_json|e('html_attr') }}"
+     data-placeholder="{{ field.placeholder|default('Select product and service categories...')|e('html_attr') }}"
+     data-readonly="{{ is_readonly_mode ? '1' : '0' }}">
+
+    <input type="hidden"
+           id="field-{{ field.fieldKey|e('html_attr') }}"
+           name="{{ field.fieldKey|e('html_attr') }}"
+           value="{{ val_str|e('html_attr') }}"
+           class="js-tree-select-input"
+           {% if field.isMandatory and not is_readonly_mode %}required{% endif %}>
+
+    <div class="js-tree-select-mount w-100"></div>
+</div>

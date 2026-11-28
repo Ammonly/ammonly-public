@@ -1,0 +1,62 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/engine/partials/categories_tree_board.twig
+  @description Drag-and-drop Category Tree Manager workspace for `categories` (#94) and `shop_categories` (#122).
+#}
+{% set active_tier_slug = current_level|default(active_tier|default('panel')) %}
+{% set contextual_route = module.routeUrl|default('/categories') %}
+{% set current_base = base_path|default('') %}
+{% if current_base and not (contextual_route starts with current_base) %}
+    {% set route_suffix = contextual_route starts with '/' ? contextual_route : '/' ~ contextual_route %}
+    {% set contextual_route = current_base ~ route_suffix %}
+{% endif %}
+<article id="view-tree-container-{{ module.name|e('html_attr') }}"
+         class="card shadow-sm border border-secondary-subtle engine-view-tree-card mb-3
+                {{ module.defaultView != 'tree' ? 'd-none' : '' }} js-categories-tree-board"
+         data-module="{{ module.name|e('html_attr') }}"
+         data-tier="{{ active_tier_slug|e('html_attr') }}"
+         data-base-path="{{ current_base|e('html_attr') }}"
+         data-route-url="{{ contextual_route|e('html_attr') }}"
+         aria-label="{{ 'Category Tree Manager'|trans('app')|default('Category Tree Manager') }}">
+    <header class="card-header bg-body-tertiary py-2 px-3 border-bottom d-flex align-items-center
+                   justify-content-between flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <span class="badge bg-primary-lt text-primary px-2 py-1">
+                <i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>
+                <span>{{ 'Category Tree'|trans('app')|default('Category Tree') }}</span>
+            </span>
+            <div class="input-icon">
+                <span class="input-icon-addon"><i class="bi bi-search text-secondary" aria-hidden="true"></i></span>
+                <input type="search" class="form-control form-control-sm js-cat-tree-search"
+                       placeholder="{{ 'Filter categories...'|trans('app')|default('Filter categories...') }}"
+                       aria-label="{{ 'Filter categories'|trans('app')|default('Filter categories') }}">
+            </div>
+            <span class="badge bg-secondary-lt text-secondary tabular-nums js-cat-tree-count">0</span>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-outline-secondary js-cat-tree-refresh"
+                    title="{{ 'Refresh'|trans('action')|default('Refresh') }}"
+                    aria-label="{{ 'Refresh'|trans('action')|default('Refresh') }}">
+                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+            </button>
+            <a href="{{ (contextual_route ~ '/create?tier=' ~ active_tier_slug)|e('html_attr') }}"
+               class="btn btn-sm btn-primary">
+                <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>
+                <span>{{ 'Add Category'|trans('app')|default('Add Category') }}</span>
+            </a>
+        </div>
+    </header>
+    <div class="card-body p-3">
+        <div class="extra-small text-secondary mb-2">
+            {{ 'cms_cat_tree_intro'|trans('app')
+                |default('Drag categories to reorder, toggle visibility, or open Category Studio.') }}
+        </div>
+        <div class="js-cat-tree-root d-flex flex-column gap-2" role="tree"
+             aria-label="{{ 'Categories hierarchy'|trans('app')|default('Categories hierarchy') }}">
+            <div class="text-center text-secondary py-4 small">
+                {{ 'Loading category tree...'|trans('app')|default('Loading category tree...') }}
+            </div>
+        </div>
+        <div class="extra-small text-secondary mt-2 js-cat-tree-status" role="status" aria-live="polite"></div>
+    </div>
+</article>

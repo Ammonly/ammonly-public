@@ -1,0 +1,39 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/plugins/_product_mini_card.twig
+  @description Compact standalone product card partial used by widget blocks when theme card is unavailable.
+  @var object prod Product domain entity.
+  @var string shop_base Storefront base path.
+#}
+{% import 'shop/macros/ui.twig' as ui %}
+{% set base = shop_base|default('/shop') %}
+{% set prod_url = base ~ '/p/' ~ (prod.slug|e('url')) %}
+
+<article class="shop-card shop-mini-product-card">
+    <a href="{{ prod_url }}" class="shop-mini-product-card__media">
+        <img src="{{ prod.primaryImageUrl()|e('html_attr') }}"
+             alt="{{ prod.productName|e('html_attr') }}"
+             width="320" height="320"
+             loading="lazy" decoding="async"
+             class="shop-mini-product-card__img">
+    </a>
+    <div class="shop-mini-product-card__body">
+        {% if prod.sku|default('') != '' %}
+            <span class="shop-mini-product-card__sku">{{ prod.sku }}</span>
+        {% endif %}
+        <h4 class="shop-mini-product-card__title">
+            <a href="{{ prod_url }}" class="shop-mini-product-card__link">{{ prod.productName }}</a>
+        </h4>
+        <div class="shop-mini-product-card__foot">
+            <span class="shop-mini-product-card__price tabular-nums">
+                {{- prod.salesPriceGross|user_currency(prod.currency|default('PLN')) -}}
+            </span>
+            {% set view_lbl = 'hero_view_product'|trans('shop')|default('View product') %}
+            {{ ui.icon_button('arrow-up-right', view_lbl, {
+                'variant': 'ghost',
+                'size': 'sm',
+                'href': prod_url
+            }) }}
+        </div>
+    </div>
+</article>

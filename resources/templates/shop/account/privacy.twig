@@ -1,0 +1,47 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/account/privacy.twig
+  @description Authenticated Customer ("Klient") privacy, session audit, cookie consent & data clearing tab.
+  @var \App\Modules\Shop\Customer\Domain\Model\ShopCustomer customer Authenticated customer entity.
+  @var array<string, mixed> privacy Customer privacy & telemetry snapshot.
+#}
+{% extends 'shop/layout.twig' %}
+
+{% block title %}
+    {{- 'privacy_customer_title'|trans('shop')|default('Customer Privacy & Data Management') -}}
+{% endblock %}
+
+{% block content %}
+<div class="container-xl py-4 py-md-5">
+    <div class="mb-4">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb mb-2">
+                <li class="breadcrumb-item">
+                    <a href="/shop">{{ 'breadcrumb_store'|trans('shop')|default('Store') }}</a>
+                </li>
+                <li class="breadcrumb-item">
+                    <a href="/shop/account">{{ 'account_breadcrumb'|trans('shop')|default('Account') }}</a>
+                </li>
+                <li class="breadcrumb-item active" aria-current="page">
+                    {{ 'account_privacy_breadcrumb'|trans('shop')|default('Privacy & Data') }}
+                </li>
+            </ol>
+        </nav>
+        <h1 class="h2 fw-extrabold shop-text-heading mb-0">
+            {{ 'privacy_customer_title'|trans('shop')|default('Customer Privacy & Data Management') }}
+        </h1>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-12 col-lg-3">
+            {% include 'shop/account/_sidebar.twig' with {
+                'active_nav': active_tab|default('privacy'),
+                'customer': customer
+            } %}
+        </div>
+        <div class="col-12 col-lg-9">
+            {% include 'shop/privacy/_privacy_panel.twig' with {'privacy': privacy, 'customer': customer} %}
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,334 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/* ==========================================================================
+   Settings Configuration Board (/settings/parameters — View: Konfiguracja)
+   BEM + CSS custom properties, responsive 320px -> 4K, Dark & WCAG AAA.
+   ========================================================================== */
+
+.settings-config-card {
+    overflow: visible;
+}
+
+.settings-config-search-wrap {
+    min-width: 240px;
+    max-width: 480px;
+}
+
+.settings-config-search-icon {
+    position: absolute;
+    inset-inline-start: 0.75rem;
+    top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+    font-size: 0.875rem;
+}
+
+.settings-config-search-input {
+    padding-inline-start: 2.2rem;
+    padding-inline-end: 2.4rem;
+    min-height: 2.125rem;
+    border-radius: var(--tblr-border-radius, 6px);
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.settings-config-kbd {
+    position: absolute;
+    inset-inline-end: 0.6rem;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 0.7rem;
+    line-height: 1;
+    padding: 0.2rem 0.4rem;
+    border-radius: 4px;
+    background-color: var(--tblr-bg-surface-secondary, rgba(0, 0, 0, 0.05));
+    color: var(--tblr-secondary, #64748b);
+    border: 1px solid var(--tblr-border-color, #cbd5e1);
+    pointer-events: none;
+}
+
+.settings-config-search-clear {
+    position: absolute;
+    inset-inline-end: 0.35rem;
+    top: 50%;
+    transform: translateY(-50%);
+    padding: 0.15rem 0.4rem;
+    line-height: 1;
+    text-decoration: none;
+}
+
+.settings-config-counter {
+    font-variant-numeric: tabular-nums;
+    padding: 0.45rem 0.65rem;
+}
+
+/* Workspace Layout: Stacked on mobile/tablet, 2-column with sticky rail on >= 992px */
+.settings-config-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.settings-config-sidebar-title {
+    letter-spacing: 0.04em;
+}
+
+.settings-config-nav {
+    display: flex;
+    flex-direction: row;
+    gap: 0.375rem;
+    overflow-x: auto;
+    padding-bottom: 0.25rem;
+}
+
+.settings-cat-nav-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    white-space: nowrap;
+    padding: 0.45rem 0.7rem;
+    border-radius: var(--tblr-border-radius, 6px);
+    border: 1px solid var(--tblr-border-color, #e2e8f0);
+    background-color: var(--tblr-bg-surface, #ffffff);
+    color: var(--tblr-body-color, #1e293b);
+    font-size: 0.825rem;
+    font-weight: 500;
+    cursor: pointer;
+    text-align: start;
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.settings-cat-nav-btn.is-active {
+    background-color: var(--tblr-primary-lt, rgba(32, 107, 196, 0.1));
+    border-color: var(--tblr-primary, #206bc4);
+    color: var(--tblr-primary, #206bc4);
+    font-weight: 600;
+}
+
+.settings-cat-nav-count {
+    font-variant-numeric: tabular-nums;
+    font-size: 0.72rem;
+    padding: 0.1rem 0.42rem;
+    border-radius: 999px;
+    background-color: var(--tblr-bg-surface-secondary, rgba(100, 116, 139, 0.12));
+    color: inherit;
+}
+
+@media (min-width: 992px) {
+    .settings-config-layout {
+        display: grid;
+        grid-template-columns: 248px minmax(0, 1fr);
+        align-items: start;
+        gap: 1.25rem;
+    }
+
+    .settings-config-sidebar {
+        position: sticky;
+        top: 4.5rem;
+    }
+
+    .settings-config-nav {
+        flex-direction: column;
+        overflow-x: visible;
+        padding-bottom: 0;
+    }
+
+    .settings-cat-nav-btn {
+        width: 100%;
+    }
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .settings-cat-nav-btn:hover:not(.is-active) {
+        background-color: var(--tblr-bg-surface-secondary, #f8fafc);
+        border-color: var(--tblr-secondary, #94a3b8);
+    }
+
+    .settings-param-row:hover {
+        background-color: var(--tblr-bg-surface-tertiary, rgba(148, 163, 184, 0.06));
+    }
+}
+
+/* Category Section Cards */
+.settings-config-sections {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.settings-category-card {
+    border-radius: var(--tblr-border-radius-lg, 8px);
+    border: 1px solid var(--tblr-border-color, #e2e8f0);
+    background-color: var(--tblr-bg-surface, #ffffff);
+    scroll-margin-block: 5rem;
+}
+
+.settings-category-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.85rem 1rem;
+    border-bottom: 1px solid var(--tblr-border-color, #e2e8f0);
+    background-color: var(--tblr-bg-surface-tertiary, rgba(248, 250, 252, 0.65));
+    border-top-left-radius: inherit;
+    border-top-right-radius: inherit;
+}
+
+.settings-category-icon {
+    width: 2.15rem;
+    height: 2.15rem;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.05rem;
+    flex-shrink: 0;
+}
+
+/* Parameter Rows */
+.settings-param-list {
+    display: flex;
+    flex-direction: column;
+}
+
+.settings-param-row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    padding: 0.9rem 1rem;
+    border-bottom: 1px solid var(--tblr-border-color-translucent, rgba(148, 163, 184, 0.18));
+    transition: background-color 140ms ease;
+}
+
+.settings-param-row:last-child {
+    border-bottom: 0;
+}
+
+.settings-param-row.is-saving {
+    opacity: 0.82;
+}
+
+@media (min-width: 768px) {
+    .settings-param-row {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1.25rem;
+    }
+
+    .settings-param-meta {
+        flex: 1 1 55%;
+        min-width: 0;
+    }
+
+    .settings-param-control {
+        flex: 0 0 340px;
+        max-width: 360px;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+    }
+}
+
+.settings-key-pill {
+    font-family: var(--tblr-font-monospace, monospace);
+    font-size: 0.72rem;
+    padding: 0.12rem 0.45rem;
+    border-radius: 4px;
+    border: 1px solid var(--tblr-border-color, #cbd5e1);
+    background-color: var(--tblr-bg-surface-secondary, #f1f5f9);
+    color: var(--tblr-secondary, #475569);
+    cursor: pointer;
+}
+
+.settings-inline-editor {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    width: 100%;
+    justify-content: flex-end;
+}
+
+.settings-numeric-input {
+    font-variant-numeric: tabular-nums;
+    max-width: 170px;
+    text-align: end;
+}
+
+.settings-switch-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0;
+    min-height: 2rem;
+}
+
+.settings-switch-wrap .form-check-input {
+    width: 2.55rem;
+    height: 1.35rem;
+    margin-top: 0;
+    cursor: pointer;
+}
+
+.settings-param-feedback {
+    font-size: 0.75rem;
+    margin-top: 0.25rem;
+    text-align: end;
+    width: 100%;
+}
+
+/* Touch Targets >= 44x44px on Coarse Pointers */
+@media (hover: none) and (pointer: coarse) {
+    .settings-cat-nav-btn,
+    .settings-config-icon-btn,
+    .settings-inline-action-btn,
+    .settings-config-search-input {
+        min-height: 44px;
+        min-width: 44px;
+    }
+
+    .settings-switch-wrap {
+        min-height: 44px;
+    }
+}
+
+/* Dark Theme Refinements */
+[data-bs-theme="dark"] .settings-category-header {
+    background-color: rgba(15, 23, 42, 0.45);
+}
+
+[data-bs-theme="dark"] .settings-key-pill {
+    background-color: rgba(30, 41, 59, 0.85);
+    border-color: rgba(148, 163, 184, 0.28);
+    color: #cbd5e1;
+}
+
+/* WCAG 2.2 AAA High-Readability Mode */
+:root[data-theme="wcag"] .settings-config-card,
+:root[data-theme="wcag"] .settings-category-card,
+:root[data-theme="wcag"] .settings-cat-nav-btn,
+:root[data-theme="wcag"] .settings-config-search-input,
+body.theme-wcag .settings-category-card,
+body.theme-wcag .settings-cat-nav-btn {
+    box-shadow: none;
+    backdrop-filter: none;
+    border-width: 2px;
+    border-style: solid;
+    border-color: #000000;
+}
+
+:root[data-theme="wcag"] .settings-cat-nav-btn:focus-visible,
+:root[data-theme="wcag"] .settings-config-search-input:focus-visible,
+:root[data-theme="wcag"] .settings-switch-wrap .form-check-input:focus-visible {
+    outline: 3px solid #0044cc;
+    outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .settings-cat-nav-btn,
+    .settings-param-row,
+    .settings-config-search-input {
+        transition: none;
+    }
+}

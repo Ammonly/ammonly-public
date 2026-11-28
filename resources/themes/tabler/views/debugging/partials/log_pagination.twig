@@ -1,0 +1,184 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file CRUD-Style Log Viewer Pagination & Actions Footer Partial
+  @description Renders bottom-left actions dropup, entry counter, per-page selector, and numbered pagination.
+#}
+{% set cur_offset = filter.offset|default(0) %}
+{% set cur_limit = filter.limit|default(25) %}
+{% set total_count = total_entries|default(entries|length) %}
+{% set total_pages = max(1, (total_count / cur_limit)|round(0, 'ceil')) %}
+{% set current_page = (cur_offset / cur_limit)|round(0, 'floor') + 1 %}
+{% set start_entry = entries|length > 0 ? (cur_offset + 1) : 0 %}
+{% set end_entry = cur_offset + entries|length %}
+
+<footer class="card-footer engine-grid-footer d-flex align-items-center justify-content-between flex-wrap
+               gap-2 py-2 px-3">
+    {# Left Side: Unified Actions Dropup Menu (CRUD style) #}
+    <div class="d-flex align-items-center gap-2 engine-footer-actions-left">
+        <div class="dropup engine-actions-dropdown position-relative">
+            <button type="button"
+                    class="engine-actions-btn"
+                    id="btn-grid-actions-system_debugging"
+                    data-bs-toggle="dropdown"
+                    data-bs-auto-close="true"
+                    aria-expanded="false"
+                    title="{{ 'actions'|trans('app')|default('Actions')|e('html_attr') }}"
+                    aria-label="{{ 'actions'|trans('app')|default('Actions')|e('html_attr') }}">
+                <i class="bi bi-gear-fill text-primary" aria-hidden="true"></i>
+                <span>{{ 'actions'|trans('app')|default('Actions') }}</span>
+                <i class="bi bi-chevron-up opacity-50 ms-0.5" aria-hidden="true"></i>
+            </button>
+            <ul class="dropdown-menu shadow-lg py-1 engine-actions-menu"
+                aria-labelledby="btn-grid-actions-system_debugging">
+                <li class="dropdown-header">
+                    {{ 'general_actions'|trans('app')|default('General actions') }}
+                </li>
+                <li>
+                    <button type="button"
+                            class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-3"
+                            data-log-toggle-all="true"
+                            data-expanded="false">
+                        <i class="bi bi-arrows-expand text-primary fs-5" aria-hidden="true"></i>
+                        <span>{{ 'Expand / Collapse all'|trans }}</span>
+                    </button>
+                </li>
+                <li>
+                    <button type="button"
+                            class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-3"
+                            data-bs-toggle="modal"
+                            data-bs-target="#debuggingDiagnosticsModal">
+                        <i class="bi bi-hdd-network text-success fs-5" aria-hidden="true"></i>
+                        <span>{{ 'Current configuration'|trans }}</span>
+                    </button>
+                </li>
+                {% if can_download_logs and filter.file != 'all' %}
+                    <li><hr class="dropdown-divider my-1 border-secondary opacity-25"></li>
+                    <li>
+                        <a href="{{ base_path|default('') }}/api/v1/debugging/tier/{{
+                               active_tier|e('html_attr') }}/logs/download?file={{ filter.file|e('html_attr') }}"
+                           class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-3"
+                           download>
+                            <i class="bi bi-file-earmark-arrow-down text-azure fs-5" aria-hidden="true"></i>
+                            <span>{{ 'Download file'|trans }} ({{ filter.file|e('html') }})</span>
+                        </a>
+                    </li>
+                {% endif %}
+                {% if can_clear_logs and filter.file != 'all' %}
+                    <li><hr class="dropdown-divider my-1 border-secondary opacity-25"></li>
+                    <li>
+                        <button type="button"
+                                class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-3 text-danger"
+                                hx-post="{{ base_path|default('') }}/htmx/debugging/tier/{{
+                                    active_tier|e('html_attr') }}/logs/clear"
+                                hx-target="#log-viewer-container"
+                                hx-confirm="{{
+                                    'Are you sure you want to permanently clear this log file?'|trans }}"
+                                hx-vals='{{ {"file": filter.file}|json_encode(15)|e('html_attr') }}'>
+                            <i class="bi bi-trash text-danger fs-5" aria-hidden="true"></i>
+                            <span>{{ 'Clear log'|trans }} ({{ filter.file|e('html') }})</span>
+                        </button>
+                    </li>
+                {% endif %}
+            </ul>
+        </div>
+    </div>
+
+    {# Right Side: Entry Counter + Per-Page Limit Selector + Numbered Pagination #}
+    <div class="d-flex align-items-center gap-2 ms-auto engine-footer-pagination-right">
+        <span class="text-secondary small font-monospace d-none d-sm-inline me-1">
+            {{ 'Showing entries'|trans }} {{ start_entry }}&ndash;{{ end_entry }} / {{ total_count }}
+        </span>
+
+        <div class="d-flex align-items-center gap-1">
+            <select class="form-select form-select-sm engine-page-limit-select text-secondary"
+                    id="grid-limit-system_debugging"
+                    data-log-limit-select="true"
+                    aria-label="{{ 'Line limit:'|trans|e('html_attr') }}">
+                {% for lim in [15, 25, 50, 100, 250] %}
+                    <option value="{{ lim }}" {{ cur_limit == lim ? 'selected' : '' }}>
+                        {{ lim }} / {{ 'page'|trans }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <nav aria-label="{{ 'Pagination'|trans|e('html_attr') }}">
+            <ul class="pagination pagination-sm m-0">
+                {% set prev_offset = max(0, cur_offset - cur_limit) %}
+                <li class="page-item {{ current_page <= 1 ? 'disabled' : '' }}">
+                    <button type="button"
+                            class="page-link"
+                            {{ current_page <= 1 ? 'disabled' : '' }}
+                            hx-get="{{ base_path|default('') }}/htmx/debugging/tier/{{
+                                active_tier|e('html_attr') }}/logs"
+                            hx-target="#log-viewer-container"
+                            hx-indicator="#tier-loading-indicator"
+                            hx-vals='{{ {
+                                "file": filter.file,
+                                "level": filter.level|default(''),
+                                "error_id": filter.error_id|default(''),
+                                "session": filter.session|default(''),
+                                "ip": filter.ip|default(''),
+                                "search": filter.search|default(''),
+                                "limit": cur_limit,
+                                "offset": prev_offset
+                            }|json_encode(15)|e('html_attr') }}'
+                            aria-label="{{ 'Previous'|trans|e('html_attr') }}">
+                        <i class="bi bi-chevron-left" aria-hidden="true"></i>
+                    </button>
+                </li>
+
+                {% set start_p = max(1, current_page - 2) %}
+                {% set end_p = min(total_pages, start_p + 4) %}
+                {% for p in start_p..end_p %}
+                    {% set p_offset = (p - 1) * cur_limit %}
+                    <li class="page-item {{ p == current_page ? 'active' : '' }}">
+                        <button type="button"
+                                class="page-link font-tabular"
+                                hx-get="{{ base_path|default('') }}/htmx/debugging/tier/{{
+                                    active_tier|e('html_attr') }}/logs"
+                                hx-target="#log-viewer-container"
+                                hx-indicator="#tier-loading-indicator"
+                                hx-vals='{{ {
+                                    "file": filter.file,
+                                    "level": filter.level|default(''),
+                                    "error_id": filter.error_id|default(''),
+                                    "session": filter.session|default(''),
+                                    "ip": filter.ip|default(''),
+                                    "search": filter.search|default(''),
+                                    "limit": cur_limit,
+                                    "offset": p_offset
+                                }|json_encode(15)|e('html_attr') }}'>
+                            {{ p }}
+                        </button>
+                    </li>
+                {% endfor %}
+
+                {% set next_offset = cur_offset + cur_limit %}
+                <li class="page-item {{ current_page >= total_pages ? 'disabled' : '' }}">
+                    <button type="button"
+                            class="page-link"
+                            {{ current_page >= total_pages ? 'disabled' : '' }}
+                            hx-get="{{ base_path|default('') }}/htmx/debugging/tier/{{
+                                active_tier|e('html_attr') }}/logs"
+                            hx-target="#log-viewer-container"
+                            hx-indicator="#tier-loading-indicator"
+                            hx-vals='{{ {
+                                "file": filter.file,
+                                "level": filter.level|default(''),
+                                "error_id": filter.error_id|default(''),
+                                "session": filter.session|default(''),
+                                "ip": filter.ip|default(''),
+                                "search": filter.search|default(''),
+                                "limit": cur_limit,
+                                "offset": next_offset
+                            }|json_encode(15)|e('html_attr') }}'
+                            aria-label="{{ 'Next'|trans|e('html_attr') }}">
+                        <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                    </button>
+                </li>
+            </ul>
+        </nav>
+    </div>
+</footer>

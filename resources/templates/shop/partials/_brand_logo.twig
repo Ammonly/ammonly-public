@@ -1,0 +1,45 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/shop/partials/_brand_logo.twig
+  @description Renders the Storefront merchant logo from `sf_cfg` (backed by Shop Organizational Structure)
+               with zero hardcoded brand asset literals. Outputs a single proportional `<img>` when light and
+               dark URLs match, a dual-theme pair when distinct variants exist, or clean text fallback if empty.
+  @var array  sf_cfg      StorefrontConfigService Twig export map.
+  @var string brand_label Accessible brand name / alt text.
+  @var string logo_class  Base CSS class (`shop-brand-logo` or `shop-footer-logo`).
+  @var int    logo_width  Intrinsic width for dual-theme SVG pair.
+  @var int    logo_height Target height attribute (`32`, `34`, `38`).
+#}
+{% set logo_cls = logo_class|default('shop-footer-logo') %}
+{% set logo_w = logo_width|default(173) %}
+{% set logo_h = logo_height|default(32) %}
+{% set raw_single = sf_cfg.logo_url|default('') %}
+{% set raw_dark = sf_cfg.logo_dark_url|default('') != ''
+    ? sf_cfg.logo_dark_url
+    : (raw_single != '' ? raw_single : logo_dark|default('')) %}
+{% set raw_light = sf_cfg.logo_light_url|default('') != ''
+    ? sf_cfg.logo_light_url
+    : (raw_single != '' ? raw_single : logo_light|default('')) %}
+{% set safe_dark = raw_dark|safe_storefront_url('') %}
+{% set safe_light = raw_light|safe_storefront_url('') %}
+{% if safe_dark != '' and safe_light != '' and safe_dark != safe_light %}
+    <img src="{{ safe_dark }}"
+         alt="{{ brand_label|e('html_attr') }}"
+         width="{{ logo_w }}"
+         height="{{ logo_h }}"
+         class="{{ logo_cls }} shop-logo-on-dark">
+    <img src="{{ safe_light }}"
+         alt="{{ brand_label|e('html_attr') }}"
+         width="{{ logo_w }}"
+         height="{{ logo_h }}"
+         class="{{ logo_cls }} shop-logo-on-light">
+{% elseif safe_light != '' or safe_dark != '' %}
+    {% set effective_single = safe_light != '' ? safe_light : safe_dark %}
+    <img src="{{ effective_single }}"
+         alt="{{ brand_label|e('html_attr') }}"
+         height="{{ logo_h }}"
+         class="{{ logo_cls }} {{ logo_cls }}--single">
+{% else %}
+    <span class="fw-bold shop-text-heading">{{ brand_label|e('html') }}</span>
+{% endif %}

@@ -1,0 +1,156 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/*
+ * Ammonly Tier 4 Storefront — Editorial CMS Pages, Ship's Log Blog, Sticky TOC & 404 Radar.
+ * Full parity across Deep-Space Dark (shop-body-dark) and Orbital Daylight (shop-body-light).
+ */
+
+.shop-prose {
+    max-width: 72ch;
+    color: var(--shop-text-secondary);
+    font-size: 1.02rem;
+    line-height: 1.78;
+}
+
+.shop-prose h2,
+.shop-prose h3,
+.shop-prose h4 {
+    color: var(--shop-text-primary);
+    font-weight: 800;
+    margin-top: 2rem;
+    margin-bottom: 0.85rem;
+}
+
+.shop-prose p { margin-bottom: 1.15rem; }
+
+.shop-prose a {
+    color: var(--shop-accent-azure);
+    text-underline-offset: 3px;
+}
+
+.shop-prose ul,
+.shop-prose ol {
+    padding-left: 1.35rem;
+    margin-bottom: 1.25rem;
+}
+
+.shop-prose blockquote {
+    padding: 1rem 1.25rem;
+    border-left: 3px solid var(--shop-accent-azure);
+    background: var(--shop-bg-inset);
+    border-radius: 0 12px 12px 0;
+    color: var(--shop-text-primary);
+}
+
+.shop-article-card {
+    border-radius: 18px;
+    background: var(--shop-bg-surface);
+    border: 1px solid var(--shop-border);
+    box-shadow: var(--shop-card-shadow);
+    overflow: hidden;
+    height: 100%;
+    transition: transform var(--shop-transition-fast),
+        border-color var(--shop-transition-fast),
+        box-shadow var(--shop-transition-fast);
+}
+
+.shop-article-card:hover {
+    transform: translateY(-4px);
+    border-color: var(--shop-border-hover);
+    box-shadow: var(--shop-card-shadow-hover);
+}
+
+.shop-article-cover-wrap {
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 40%, rgba(30, 41, 59, 0.8) 0%, #060a14 100%);
+    border-bottom: 1px solid var(--shop-border);
+}
+body.shop-body-light .shop-article-cover-wrap { background: var(--shop-bg-inset); }
+
+.shop-article-cover {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.shop-article-card:hover .shop-article-cover {
+    transform: scale(1.05);
+}
+
+.shop-toc-sticky {
+    position: sticky;
+    top: 94px;
+}
+
+/* 404 Lost Orbital Signal Radar */
+.shop-radar-stage {
+    position: relative;
+    width: 168px;
+    height: 168px;
+    margin-inline: auto;
+    border-radius: 50%;
+    background: radial-gradient(
+        circle,
+        color-mix(in oklch, var(--shop-accent-azure) 18%, transparent) 0%,
+        transparent 72%
+    );
+    border: 1px solid color-mix(in oklch, var(--shop-accent-azure) 36%, transparent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.shop-radar-stage::before,
+.shop-radar-stage::after {
+    content: "";
+    position: absolute;
+    border-radius: 50%;
+    border: 1px dashed color-mix(in oklch, var(--shop-accent-azure) 28%, transparent);
+}
+
+.shop-radar-stage::before { inset: 22px; }
+.shop-radar-stage::after { inset: 46px; }
+
+.shop-radar-code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 2.1rem;
+    font-weight: 800;
+    color: var(--shop-accent-azure);
+    letter-spacing: -0.03em;
+}
+
+/* GDPR / ePrivacy Non-Blocking Cookie Banner */
+.shop-cookie-banner {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 1rem;
+    z-index: 1040;
+    pointer-events: none;
+}
+
+.shop-cookie-card {
+    pointer-events: auto;
+    background: color-mix(in oklch, var(--shop-bg-surface) 94%, transparent);
+    backdrop-filter: blur(14px);
+    border: 1px solid var(--shop-border-hover);
+    box-shadow: var(--shop-card-shadow-hover);
+}
+
+@media (max-width: 767.98px) {
+    .shop-cookie-banner {
+        bottom: 0.5rem;
+    }
+
+    .shop-cookie-card {
+        background: var(--shop-bg-surface-solid);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        border-color: var(--shop-border-strong);
+    }
+}
+
+.shop-legal-modal-content {
+    max-height: 68vh;
+}

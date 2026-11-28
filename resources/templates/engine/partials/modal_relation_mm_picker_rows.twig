@@ -1,0 +1,88 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/modal_relation_mm_picker_rows.twig
+  @description Candidate rows partial for M:M relation DateGrid picker.
+  @var string         source_module_name Source module machine name.
+  @var int            source_record_id   Source record primary key.
+  @var string         target_module_name Target module machine name.
+  @var FieldMetadata[] fields            Target module visible fields.
+  @var array          records            List of candidate records.
+  @var int            total              Total matching records count.
+  @var int            page               Current page number.
+  @var int            total_pages        Total pages count.
+#}
+{% if records is defined and records is not empty %}
+    {% for record in records %}
+        <tr id="mm-picker-row-{{ record.id }}">
+            {# Action Column: Link Button (Ghost icon-only, small without background) #}
+            <td class="text-center py-1 px-1 align-middle engine-action-col">
+                <button type="button"
+                        class="btn btn-icon btn-sm btn-ghost-primary btn-pick-mm-item"
+                        data-source-module="{{ source_module_name|e('html_attr') }}"
+                        data-source-id="{{ source_record_id }}"
+                        data-target-module="{{ target_module_name|e('html_attr') }}"
+                        data-target-id="{{ record.id }}"
+                        title="{{ 'link_this_record'|trans('action')|default('Link ten record') }}"
+                        aria-label="{{ 'link_this_record'|trans('action')|default('Link ten record') }}">
+                    <i class="bi bi-link-45deg fs-4" aria-hidden="true"></i>
+                </button>
+            </td>
+
+            {# Dynamic Field Columns #}
+            {% for field in fields %}
+                <td class="py-2 px-2 align-middle text-body">
+                    {% set val = record[field.fieldKey] is defined ? record[field.fieldKey] : null %}
+                    {% if val is null or val == '' %}
+                        <span class="text-body-secondary small">-</span>
+                    {% elseif field.uitypeName == 'boolean' or field.uitypeName == 'toggle' %}
+                        {% if val == 1 or val == '1' %}
+                            <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">
+                                <i class="bi bi-check-circle me-1"></i>{{ 'yes'|trans('app')|default('Yes') }}
+                            </span>
+                        {% else %}
+                            <span class="badge bg-secondary-subtle text-secondary-emphasis border
+                                         border-secondary-subtle">
+                                <i class="bi bi-x-circle me-1"></i>{{ 'no'|trans('app')|default('No') }}
+                            </span>
+                        {% endif %}
+                    {% elseif field.uitypeName in ['email_input', 'email'] %}
+                        <a href="mailto:{{ val|e('html_attr') }}"
+                           class="text-decoration-none text-primary js-trigger-email-compose"
+                           data-email="{{ val|e('html_attr') }}"
+                           data-action="compose-email"
+                           title="{{ 'Compose message:'|trans }} {{ val|e('html_attr') }}"
+                           aria-label="{{ 'email'|trans('field')|default('Email') }}: {{ val|e('html_attr') }}">
+                            <span><span class="visually-hidden">{{ 'email'|trans('field')
+                                |default('Email') }}: </span>{{ val|e('html') }}</span>
+                        </a>
+                    {% elseif field.uitypeName == 'phone' %}
+                        <a href="tel:{{ val|e('html_attr') }}"
+                           class="text-decoration-none text-primary"
+                           aria-label="{{ 'phone'|trans('field')|default('Phone') }}: {{ val|e('html_attr') }}">
+                            <span><span class="visually-hidden">{{ 'phone'|trans('field')
+                                |default('Phone') }}: </span>{{ val|e('html') }}</span>
+                        </a>
+                    {% elseif field.uitypeName == 'currency_amount' %}
+                        <span class="font-monospace fw-semibold">{{ val|number_format(2, ',', ' ') }} PLN</span>
+                    {% else %}
+                        <span>{{ val|e('html') }}</span>
+                    {% endif %}
+                </td>
+            {% endfor %}
+        </tr>
+    {% endfor %}
+{% else %}
+    <tr>
+        <td colspan="{{ (fields|length) + 1 }}" class="text-center py-5 text-secondary">
+            <i class="bi bi-inbox fs-1 d-block mb-2 text-body-secondary opacity-50" aria-hidden="true"></i>
+            <div class="fw-semibold text-body mb-1">
+                {{ 'no_records_found'|trans('app')|default('None available records do relations') }}
+            </div>
+            <div class="small text-body-secondary">
+                {{ 'all_records_linked_or_filtered'|trans('app')
+                    |default('All matching records s already linked or change kryteria filters.') }}
+            </div>
+        </td>
+    </tr>
+{% endif %}

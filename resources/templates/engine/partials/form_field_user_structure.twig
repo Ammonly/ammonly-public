@@ -1,0 +1,197 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/form_field_user_structure.twig
+  @description User and Organizational Structure reference field controls for dynamic forms.
+  @var FieldMetadata field            Field metadata definition.
+  @var array         record           Current record data.
+  @var bool          is_readonly_mode Read-only view flag.
+  @var array         user_options     Available user reference options.
+  @var array         structure_options Available structure reference options.
+  @var int|null      current_user_id  Logged in user ID.
+  @var string        view_mode        Current mode (create, edit, detail).
+#}
+{% types {
+    field: 'object',
+    record?: 'iterable',
+    is_readonly_mode?: 'bool',
+    user_options?: 'iterable',
+    structure_options?: 'iterable',
+    current_user_id?: 'int|string|null',
+    view_mode?: 'string',
+    base_path?: 'string',
+    current_locale?: 'string'
+} %}
+{% if field.fieldKey == 'co_owners' or field.uitypeName == 'multi_user_reference' %}
+    {% set is_co_owners = (field.fieldKey == 'co_owners') %}
+    {% set raw_co_owners = record[field.fieldKey]|default([]) %}
+    {% set current_co_owners = raw_co_owners is iterable
+        ? raw_co_owners
+        : (raw_co_owners|slice(0, 1) == '['
+            ? (raw_co_owners|json_decode|default([]))
+            : (raw_co_owners ? raw_co_owners|split(',') : [])) %}
+
+    {% if (view_mode is defined and view_mode == 'detail') or is_readonly_mode %}
+        <div class="form-control form-control-sm d-flex flex-wrap align-items-center gap-1 py-0.5">
+            {% set matched_any = false %}
+            {% if user_options is defined and user_options is not empty %}
+                {% for opt in user_options %}
+                    {% if opt.id in current_co_owners or (opt.id ~ '') in current_co_owners %}
+                        {% set matched_any = true %}
+                        <span class="badge bg-blue-lt border d-inline-flex align-items-center gap-1 py-0.5 px-2"
+                              id="badge-coowner-{{ opt.id|e('html_attr') }}"
+                              title="{{ opt.label|e('html_attr') }}">
+                            <i class="bi bi-person fs-5" aria-hidden="true"></i>
+                            <span>{{ opt.label|e('html') }}</span>
+                        </span>
+                    {% endif %}
+                {% endfor %}
+            {% endif %}
+            {% if not matched_any %}
+                {% if current_co_owners is not empty %}
+                    {% for cid in current_co_owners %}
+                        <span class="badge bg-blue-lt border d-inline-flex align-items-center gap-1 py-0.5 px-2"
+                              id="badge-coowner-raw-{{ loop.index }}">
+                            <i class="bi bi-person fs-5" aria-hidden="true"></i>
+                            <span>{{ cid|e('html') }}</span>
+                        </span>
+                    {% endfor %}
+                {% else %}
+                    <span class="text-secondary">—</span>
+                {% endif %}
+            {% endif %}
+        </div>
+    {% else %}
+        {% set autocomplete_endpoint = is_co_owners
+            ? '/api/v1/engine/ownership/autocomplete'
+            : '/api/v1/users/autocomplete' %}
+        <select class="form-select form-select-sm engine-user-tomselect"
+                id="field-{{ field.fieldKey|e('html_attr') }}"
+                name="{{ field.fieldKey|e('html_attr') }}[]"
+                multiple
+                data-autocomplete-url="{{ autocomplete_endpoint|e('html_attr') }}"
+                data-placeholder="{{ field.placeholder|default(field.label)|trans('field')|e('html_attr') }}..."
+                {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+                {% if is_readonly_mode %}disabled{% endif %}>
+            {% if user_options is defined and user_options is not empty %}
+                {% for opt in user_options %}
+                    <option value="{{ opt.id|e('html_attr') }}"
+                            {% if opt.id in current_co_owners or (opt.id ~ '') in current_co_owners %}
+                                selected
+                            {% endif %}
+                            data-username="{{ opt.label|e('html_attr') }}"
+                            data-group="{{ opt.group|default('Users'|trans('app'))|e('html_attr') }}">
+                        {{ opt.label|e('html') }}
+                    </option>
+                {% endfor %}
+            {% endif %}
+        </select>
+    {% endif %}
+
+{% elseif field.uitypeName == 'user_reference'
+    or (field.relationTable is not empty
+        and (field.relationTable ends with 'mod_users_records')
+        and field.fieldKey not in ['co_owners', 'parent_id']) %}
+    {% set is_owner = (field.fieldKey == 'owner') %}
+    {% set autocomplete_endpoint = is_owner
+        ? '/api/v1/engine/ownership/autocomplete'
+        : '/api/v1/users/autocomplete' %}
+    {% set cur_val = (is_owner and record.owner_type is defined and record.owner_type == 'structure')
+        ? ('struct_' ~ record[field.fieldKey])
+        : (record[field.fieldKey] is defined ? record[field.fieldKey] : null) %}
+    {% if is_owner %}
+        <input type="hidden"
+               name="owner_type"
+               id="field-owner-type"
+               value="{{ record.owner_type|default('user')|e('html_attr') }}">
+    {% endif %}
+    <select class="form-select form-select-sm engine-user-tomselect"
+            id="field-{{ field.fieldKey|e('html_attr') }}"
+            name="{{ field.fieldKey|e('html_attr') }}"
+            data-autocomplete-url="{{ autocomplete_endpoint|e('html_attr') }}"
+            data-placeholder="{{ field.label|trans('field')|e('html_attr') }}..."
+            {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+            {% if is_readonly_mode %}disabled{% endif %}>
+        <option value="">{{ 'select'|trans('app')|default('Select...') }}</option>
+        {% if user_options is defined and user_options is not empty %}
+            {% for opt in user_options %}
+                <option value="{{ opt.id|e('html_attr') }}"
+                        {% if (cur_val is not null and (opt.id == cur_val or (opt.id ~ '') == (cur_val ~ '')))
+                            or (cur_val is null
+                                and current_user_id is defined
+                                and opt.id == current_user_id)
+                            or (cur_val is null
+                                and field.defaultValue is not null
+                                and opt.id == field.defaultValue) %}
+                            selected
+                        {% endif %}
+                        data-username="{{ opt.label|e('html_attr') }}"
+                        data-group="{{ opt.group|default('Users'|trans('app'))|e('html_attr') }}">
+                    {{ opt.label|e('html') }}
+                </option>
+            {% endfor %}
+        {% endif %}
+    </select>
+
+{% elseif field.fieldKey == 'structures'
+    or (field.relationTable is not empty and (field.relationTable ends with 'mod_structure_records')) %}
+    {% set raw_struct_ids = record[field.fieldKey]|default([]) %}
+    {% set current_struct_ids = raw_struct_ids is iterable
+        ? raw_struct_ids
+        : (raw_struct_ids|slice(0, 1) == '['
+            ? (raw_struct_ids|json_decode|default([]))
+            : (raw_struct_ids ? raw_struct_ids|split(',') : [])) %}
+
+    {% set sorted_struct_opts = (structure_options is defined and structure_options is not empty)
+        ? (structure_options|locale_sort('label', current_locale|default('pl')))
+        : [] %}
+    {% if (view_mode is defined and view_mode == 'detail') or is_readonly_mode %}
+        <div class="form-control form-control-sm d-flex flex-wrap align-items-center gap-1">
+            {% set matched_any = false %}
+            {% if sorted_struct_opts is not empty %}
+                {% for opt in sorted_struct_opts %}
+                    {% if opt.id in current_struct_ids or (opt.id ~ '') in current_struct_ids %}
+                        {% set matched_any = true %}
+                        <a href="{{ base_path|default('') }}/system/structure/{{ opt.id|e('html_attr') }}"
+                           class="badge bg-primary-subtle text-primary-emphasis border text-decoration-none"
+                           id="badge-structure-{{ opt.id|e('html_attr') }}"
+                           title="{{ opt.label|e('html_attr') }}">
+                            <i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>
+                            {{ opt.label|e('html') }}
+                        </a>
+                    {% endif %}
+                {% endfor %}
+            {% endif %}
+            {% if not matched_any %}
+                {% if current_struct_ids is not empty %}
+                    {% for sid in current_struct_ids %}
+                        <span class="badge bg-secondary-subtle text-secondary-emphasis border">
+                            #{{ sid|e('html') }}
+                        </span>
+                    {% endfor %}
+                {% else %}
+                    <span class="text-body-secondary">-</span>
+                {% endif %}
+            {% endif %}
+        </div>
+    {% else %}
+        <select class="form-select form-select-sm engine-tom-select"
+                id="field-{{ field.fieldKey|e('html_attr') }}"
+                name="{{ field.fieldKey|e('html_attr') }}[]"
+                multiple
+                data-placeholder="{{ field.placeholder|default(field.label)|trans('field')|e('html_attr') }}..."
+                {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+                {% if is_readonly_mode %}disabled{% endif %}>
+            {% if sorted_struct_opts is not empty %}
+                {% for opt in sorted_struct_opts %}
+                    <option value="{{ opt.id|e('html_attr') }}"
+                            {% if opt.id in current_struct_ids or (opt.id ~ '') in current_struct_ids %}
+                                selected
+                            {% endif %}>
+                        {{ opt.label|e('html') }}
+                    </option>
+                {% endfor %}
+            {% endif %}
+        </select>
+    {% endif %}
+{% endif %}

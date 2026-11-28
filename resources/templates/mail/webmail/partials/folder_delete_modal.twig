@@ -1,0 +1,72 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/folder_delete_modal.twig
+  @description Modal prompting user to migrate messages to target folder before folder deletion.
+#}
+<div class="modal modal-blur fade show d-block"
+     id="webmail-folder-delete-modal"
+     tabindex="-1"
+     aria-modal="true"
+     aria-labelledby="folder-delete-title">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content shadow-lg">
+            <div class="modal-header bg-danger-subtle text-danger-emphasis">
+                <h5 class="modal-title d-flex align-items-center gap-2" id="folder-delete-title">
+                    <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+                    <span>{{ 'Delete folder'|trans }}</span>
+                </h5>
+                <button type="button"
+                        class="btn-close"
+                        aria-label="{{ 'Close'|trans }}"
+                        data-action="close-folder-delete"></button>
+            </div>
+
+            <form method="post" hx-post="{{ base_path|default('') }}/htmx/mail/folder/delete-confirm"
+                  hx-target="#webmail-folders-tree"
+                  hx-swap="outerHTML">
+                {{ csrf_field() }}
+                <input type="hidden" name="mailbox_id" value="{{ mailbox_id }}">
+                <input type="hidden" name="folder_path" value="{{ folder_path|e('html_attr') }}">
+
+                <div class="modal-body">
+                    <p class="mb-3">
+                        {{ 'Are you sure you want to delete folder'|trans }}
+                        <strong>{{ folder_name|e('html') }}</strong>?
+                    </p>
+                    <div class="alert alert-warning py-2 px-3 small d-flex align-items-center gap-2 mb-3">
+                        <i class="bi bi-info-circle flex-shrink-0" aria-hidden="true"></i>
+                        <span>{{ 'All messages in this folder must be moved.'|trans }}</span>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="delete-target-folder" class="form-label fw-semibold small">
+                            {{ 'Move all messages to:'|trans }}
+                        </label>
+                        <select class="form-select" id="delete-target-folder" name="target_folder" required>
+                            {% for f in available_folders %}
+                                <option value="{{ f.path|e('html_attr') }}"
+                                        {{ (f.path == default_target or f.specialUse == 'trash') ? 'selected' : '' }}>
+                                    {{ f.displayName|default(f.name)|e('html') }} ({{ f.path|e('html') }})
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <div class="modal-footer d-flex justify-content-between">
+                    <button type="button"
+                            class="btn btn-ghost-secondary"
+                            data-action="close-folder-delete">
+                        {{ 'Cancel'|trans }}
+                    </button>
+                    <button type="submit" class="btn btn-danger d-flex align-items-center gap-2">
+                        <i class="bi bi-trash" aria-hidden="true"></i>
+                        <span>{{ 'Move messages and delete folder'|trans }}</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<div class="modal-backdrop fade show"></div>

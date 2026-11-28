@@ -1,0 +1,62 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/plugins/flash_sale_countdown.twig
+  @description Flash Sale Countdown Banner with live JS ticker and optional featured sale products.
+  @var string variant Display variant (`default`|`banner`|`compact`).
+  @var string eyebrow Optional eyebrow label.
+  @var string title Flash sale title.
+  @var string subtitle Optional supporting copy.
+  @var string deadline ISO-8601 UTC deadline for JS countdown ticker.
+  @var string cta_label CTA button label.
+  @var string cta_url Sanitized CTA href.
+  @var list<object> products Optional sale products to display alongside ticker.
+  @var string shop_base Storefront base path.
+#}
+{% import 'shop/macros/ui.twig' as ui %}
+{% set base = shop_base|default('/shop') %}
+{% set var_cls = variant|default('default') %}
+
+<section class="shop-flash-sale shop-flash-sale--{{ var_cls|e('html_attr') }}">
+    <div class="shop-flash-sale__header">
+        <div class="shop-flash-sale__copy">
+            {% if eyebrow|default('') != '' %}
+                {{ ui.badge('sale', eyebrow, {'icon': 'lightning-charge-fill'}) }}
+            {% endif %}
+            <h3 class="shop-flash-sale__title">{{ title }}</h3>
+            {% if subtitle|default('') != '' %}
+                <p class="shop-flash-sale__sub">{{ subtitle }}</p>
+            {% endif %}
+        </div>
+
+        <div class="shop-flash-sale__ticker"
+             data-countdown-until="{{ deadline|e('html_attr') }}"
+             data-label-d="{{ 'countdown_days'|trans('shop')|default('d')|e('html_attr') }}"
+             data-label-h="{{ 'countdown_hours'|trans('shop')|default('h')|e('html_attr') }}"
+             data-label-m="{{ 'countdown_minutes'|trans('shop')|default('m')|e('html_attr') }}"
+             data-label-s="{{ 'countdown_seconds'|trans('shop')|default('s')|e('html_attr') }}"
+             data-label-ended="{{ 'countdown_ended'|trans('shop')|default('Offer ended')|e('html_attr') }}">
+            <span class="shop-flash-sale__ends-label">
+                {{- 'flash_sale_ends_in'|trans('shop')|default('Ends in') -}}
+            </span>
+            <span class="shop-flash-sale__clock tabular-nums" data-countdown-display>--:--:--</span>
+        </div>
+
+        {% if cta_label|default('') != '' %}
+            <div class="shop-flash-sale__cta">
+                {{ ui.button(cta_label, {
+                    'variant': 'primary',
+                    'href': cta_url|default(base ~ '/products'),
+                    'icon_after': 'arrow-right'
+                }) }}
+            </div>
+        {% endif %}
+    </div>
+
+    {% if products is defined and products is not empty and var_cls != 'compact' %}
+        <div class="shop-flash-sale__products">
+            {% for prod in products %}
+                {% include 'shop/plugins/_product_mini_card.twig' with { 'prod': prod, 'shop_base': base } %}
+            {% endfor %}
+        </div>
+    {% endif %}
+</section>

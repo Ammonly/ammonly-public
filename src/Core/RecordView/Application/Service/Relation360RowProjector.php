@@ -1,0 +1,225 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\RecordView\Application\Service;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Model\PermissionContext;
+
+/**
+ * Projects, formats, and BOLA-filters raw relation rows into uniform 360° summary descriptors.
+ */
+final readonly class Relation360RowProjector
+{
+    public const array TITLE_CANDIDATES = [
+        'name',
+        'subject',
+        'title',
+        'project_name',
+        'stage_name',
+        'task_name',
+        'invoice_number',
+        'quote_number',
+        'order_number',
+        'contract_number',
+        'ticket_no',
+        'full_name',
+        'username',
+    ];
+
+    public const array STATUS_CANDIDATES = [
+        'status',
+        'stage',
+        'ticket_status',
+        'project_status',
+        'stage_status',
+        'task_status',
+        'invoice_status',
+        'payment_status',
+        'quote_status',
+        'order_status',
+    ];
+
+    public const array AMOUNT_CANDIDATES = [
+        'amount',
+        'grand_total',
+        'total_amount',
+        'estimated_budget',
+        'subtotal',
+        'price',
+    ];
+
+    public const array HOURS_CANDIDATES = [
+        'duration_hours',
+        'actual_hours',
+        'spent_hours',
+        'estimated_hours',
+    ];
+
+    public const array DATE_CANDIDATES = [
+        'start_date',
+        'end_date',
+        'target_end_date',
+        'expected_close_date',
+        'payment_due_date',
+        'resolution_due',
+        'issue_date',
+        'created_at',
+    ];
+
+    /**
+     * @param array<string, mixed>       $def
+     * @param list<array<string, mixed>> $rawRows
+     * @return array<string, mixed>
+     */
+    public function packageHydratedRelation(
+        array $def,
+        string $targetMod,
+        string $fkKey,
+        string $relType,
+        array $rawRows,
+        PermissionContext $context,
+        PermissionGuard $guard,
+    ): array {
+        $route = (string) ($def['target_route_url'] ?? ('/' . str_replace('_', '-', $targetMod)));
+        $authorized = [];
+        $totalAmount = 0.0;
+        $hasAmount = false;
+        $totalHours = 0.0;
+        $hasHours = false;
+
+        foreach ($rawRows as $row) {
+            if (!$guard->canRecord($context, $row + ['module_name' => $targetMod], 'read')) {
+                continue;
+            }
+            $amt = $this->extractFirstFloat($row, self::AMOUNT_CANDIDATES);
+            if ($amt !== null) {
+                $totalAmount += $amt;
+                $hasAmount = true;
+            }
+            $hrs = $this->extractFirstFloat($row, self::HOURS_CANDIDATES);
+            if ($hrs !== null) {
+                $totalHours += $hrs;
+                $hasHours = true;
+            }
+            $authorized[] = $this->formatSummaryItem($row, $targetMod, $route, $amt, $hrs);
+        }
+
+        $allowedRaw = json_decode((string) ($def['allowed_actions'] ?? '[]'), true);
+        $allowsCreate = is_array($allowedRaw) && in_array('create', $allowedRaw, true);
+
+        return [
+            'name'             => (string) ($def['name'] ?? $targetMod),
+            'label'            => (string) ($def['label'] ?? ucfirst($targetMod)),
+            'target_module'    => $targetMod,
+            'route_url'        => $route,
+            'icon_class'       => (string) ($def['target_icon'] ?? 'bi bi-folder2-open'),
+            'relation_type'    => $relType,
+            'target_field_key' => $fkKey,
+            'can_create'       => $allowsCreate && $guard->canAction($context, 'create', $targetMod),
+            'total_count'      => count($authorized),
+            'total_amount'     => $hasAmount ? round($totalAmount, 2) : null,
+            'total_hours'      => $hasHours ? round($totalHours, 2) : null,
+            'items'            => array_slice($authorized, 0, 5),
+            'all_items'        => array_slice($authorized, 0, 15),
+        ];
+    }
+
+    /** @param array<string, mixed> $row */
+    public function extractDisplayTitle(array $row): string
+    {
+        $first = trim((string) ($row['first_name'] ?? ''));
+        $last = trim((string) ($row['last_name'] ?? ''));
+        if ($first !== '' || $last !== '') {
+            return trim($first . ' ' . $last);
+        }
+        $val = $this->extractFirstString($row, self::TITLE_CANDIDATES);
+
+        return $val !== '' ? $val : ('#' . (int) ($row['id'] ?? 0));
+    }
+
+    /** @param list<string> $cols */
+    public function buildSafeSelectColumns(array $cols, string $aliasPrefix = ''): string
+    {
+        $wanted = array_values(array_unique(array_merge(
+            ['id', 'first_name', 'last_name', 'email', 'phone', 'mobile', 'job_title', 'position', 'currency'],
+            ['owner', 'owner_type', 'co_owners', 'shared_with', 'company_id', 'special_access'],
+            self::TITLE_CANDIDATES,
+            self::STATUS_CANDIDATES,
+            self::AMOUNT_CANDIDATES,
+            self::HOURS_CANDIDATES,
+            self::DATE_CANDIDATES
+        )));
+        $selected = array_values(array_intersect($wanted, $cols));
+        if ($selected === []) {
+            $selected = ['id'];
+        }
+
+        return implode(', ', array_map(
+            static fn(string $c): string => $aliasPrefix . SqlIdentifierValidator::quote($c),
+            $selected
+        ));
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    private function formatSummaryItem(array $row, string $targetMod, string $route, ?float $amt, ?float $hrs): array
+    {
+        $id = (int) ($row['id'] ?? 0);
+        $status = $this->extractFirstString($row, self::STATUS_CANDIDATES);
+        $date = $this->extractFirstString($row, self::DATE_CANDIDATES);
+
+        return [
+            'id'            => $id,
+            'target_module' => $targetMod,
+            'title'         => $this->extractDisplayTitle($row),
+            'status'        => $status,
+            'amount'        => $amt,
+            'currency'      => (string) ($row['currency'] ?? 'PLN'),
+            'hours'         => $hrs,
+            'date'          => $date,
+            'email'         => (string) ($row['email'] ?? ''),
+            'phone'         => (string) ($row['phone'] ?? $row['mobile'] ?? ''),
+            'job_title'     => (string) ($row['job_title'] ?? $row['position'] ?? ''),
+            'url'           => rtrim($route, '/') . '/' . $id,
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @param list<string>         $keys
+     */
+    private function extractFirstString(array $row, array $keys): string
+    {
+        foreach ($keys as $k) {
+            if (isset($row[$k]) && trim((string) $row[$k]) !== '') {
+                return trim((string) $row[$k]);
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @param list<string>         $keys
+     */
+    private function extractFirstFloat(array $row, array $keys): ?float
+    {
+        foreach ($keys as $k) {
+            if (isset($row[$k]) && is_numeric($row[$k])) {
+                return (float) $row[$k];
+            }
+        }
+
+        return null;
+    }
+}

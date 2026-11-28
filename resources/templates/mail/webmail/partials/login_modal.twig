@@ -1,0 +1,132 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/login_modal.twig
+  @description Mailbox connection dialog with preconfigured mail servers and secure credential storage.
+#}
+<div class="webmail-login-card card border shadow-sm mx-auto">
+    {# Header with Centered Icon Badge and Cohesive Hierarchy #}
+    <div class="webmail-login-card__header border-bottom bg-body-tertiary text-center">
+        <div class="webmail-login-card__badge mx-auto">
+            <i class="bi bi-envelope-check-fill" aria-hidden="true"></i>
+        </div>
+        <h3 class="webmail-login-card__title h3 mb-1 fw-bold text-body">
+            {{ 'mail.connect_mailbox'|trans|default('Connect mailbox') }}
+        </h3>
+        <p class="webmail-login-card__subtitle text-secondary small mb-0">
+            {{ 'mail.connect_mailbox_desc'|trans
+               |default('Select a mail server and enter your account credentials.') }}
+        </p>
+    </div>
+
+    <form id="webmail-login-form"
+          method="post"
+          action="{{ base_path|default('') }}/htmx/mail/login"
+          hx-post="{{ base_path|default('') }}/htmx/mail/login"
+          hx-target="#webmail-login-error"
+          hx-swap="innerHTML"
+          class="webmail-login-card__body p-4">
+        {{ csrf_field() }}
+        <div id="webmail-login-error" class="mb-3"></div>
+
+        {# Server Selection #}
+        <div class="mb-3">
+            <label class="form-label fw-medium text-secondary small mb-1.5 required"
+                   for="mail-server-select">
+                <i class="bi bi-server me-1" aria-hidden="true"></i>
+                {{ 'mail.server'|trans|default('Mail server') }}
+            </label>
+            <select class="form-select" name="mail_server_id" id="mail-server-select" required>
+                {% for srv in public_servers %}
+                    <option value="{{ srv.id }}">
+                        {{ srv.name|e('html') }} ({{ srv.imapHost|e('html') }})
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        {# Email Input #}
+        <div class="mb-3">
+            <label class="form-label fw-medium text-secondary small mb-1.5 required"
+                   for="mail-email-input">
+                <i class="bi bi-envelope me-1" aria-hidden="true"></i>
+                {{ 'mail.email_address'|trans|default('Email address') }}
+            </label>
+            <div class="input-group">
+                <span class="input-group-text bg-body-tertiary border-end-0">
+                    <i class="bi bi-at text-secondary" aria-hidden="true"></i>
+                </span>
+                <input type="email"
+                       class="form-control ps-1"
+                       name="email"
+                       id="mail-email-input"
+                       placeholder="user@example.com"
+                       required
+                       autocomplete="email">
+            </div>
+        </div>
+
+        {# Password Input #}
+        <div class="mb-3">
+            <label class="form-label fw-medium text-secondary small mb-1.5 required"
+                   for="mail-password-input">
+                <i class="bi bi-key me-1" aria-hidden="true"></i>
+                {{ 'mail.password'|trans|default('Password') }}
+            </label>
+            <div class="input-group">
+                <span class="input-group-text bg-body-tertiary border-end-0">
+                    <i class="bi bi-shield-lock text-secondary" aria-hidden="true"></i>
+                </span>
+                <input type="password"
+                       class="form-control ps-1"
+                       name="password"
+                       id="mail-password-input"
+                       placeholder="••••••••"
+                       required
+                       autocomplete="current-password">
+                <button type="button"
+                        class="btn btn-outline-secondary input-group-text btn-toggle-password"
+                        data-target="mail-password-input"
+                        title="{{ 'Show or hide password'|trans }}"
+                        aria-label="{{ 'Show or hide password'|trans }}">
+                    <i class="bi bi-eye" aria-hidden="true"></i>
+                </button>
+            </div>
+        </div>
+
+        {# Remember Credentials Checkbox #}
+        <div class="mb-4">
+            <label class="form-check m-0">
+                <input type="checkbox"
+                       class="form-check-input"
+                       name="remember_credentials"
+                       value="1"
+                       checked>
+                <span class="form-check-label small text-secondary">
+                    <i class="bi bi-lock-fill text-primary me-1" aria-hidden="true"></i>
+                    {{ 'mail.remember_credentials'|trans
+                       |default('Remember credentials encrypted securely (AES-256)') }}
+                </span>
+            </label>
+        </div>
+
+        <button type="submit"
+                class="btn btn-primary w-100 py-2.5 fw-semibold d-flex align-items-center
+                       justify-content-center gap-2 shadow-sm webmail-login-submit-btn">
+            <i class="bi bi-box-arrow-in-right fs-4" aria-hidden="true"></i>
+            <span>{{ 'mail.connect_mailbox_action'|trans|default('Connect mailbox') }}</span>
+            <span class="spinner-border spinner-border-sm htmx-indicator ms-1"
+                  role="status"
+                  aria-hidden="true"></span>
+        </button>
+    </form>
+
+    {# Card Footer: Security assurance note #}
+    <div class="webmail-login-card__footer py-2.5 px-4 bg-body-tertiary text-center border-top">
+        <span class="text-secondary small d-inline-flex align-items-center gap-1.5">
+            <i class="bi bi-shield-check text-success" aria-hidden="true"></i>
+            <span>{{ 'mail.security_notice'|trans
+                     |default('SSL / TLS protection • Secure data encryption') }}</span>
+        </span>
+    </div>
+</div>

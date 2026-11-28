@@ -1,0 +1,164 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/_catalog_pagination.twig
+  @description Ellipsis pagination with Prev/Next (`« 1 … 4 5 6 … 12 »`) plus HTMX "Load more"
+               preserving all single & multi-value catalog filters (`brand[]`, `attr[k][]`).
+#}
+{% if total_pages is defined and total_pages > 1 %}
+    {% set shop_base = base_path|default('/shop') %}
+    {% set base_path_url = pagination_base_url|default(shop_base ~ '/products') %}
+    {% set cur_page = current_page|default(1) + 0 %}
+    {% set q_parts = [] %}
+    {% set p_q = search_query|default(filters.q|default(filters.query|default(''))) %}
+    {% if p_q != '' %}{% set q_parts = q_parts|merge(['q=' ~ (p_q|url_encode)]) %}{% endif %}
+    {% if current_category is defined and current_category and not (base_path_url starts with '/shop/category/')
+        and not (base_path_url starts with (shop_base ~ '/category/')) %}
+        {% set q_parts = q_parts|merge(['category=' ~ (current_category.slug|url_encode)]) %}
+    {% endif %}
+    {% set p_brands = selected_brands|default(filters.brand|default([])) %}
+    {% if p_brands is empty and current_supplier is defined and current_supplier %}
+        {% set p_brands = [current_supplier.slug] %}
+    {% endif %}
+    {% if not (base_path_url starts with '/shop/supplier/')
+        and not (base_path_url starts with (shop_base ~ '/supplier/')) %}
+        {% if p_brands|length == 1 %}
+            {% set q_parts = q_parts|merge(['brand=' ~ (p_brands[0]|url_encode)]) %}
+        {% elseif p_brands|length > 1 %}
+            {% for b_slug in p_brands %}
+                {% set q_parts = q_parts|merge(['brand[]=' ~ (b_slug|url_encode)]) %}
+            {% endfor %}
+        {% endif %}
+    {% endif %}
+    {% if filters.min_price is defined and filters.min_price != '' and filters.min_price is not null %}
+        {% set q_parts = q_parts|merge(['min_price=' ~ (filters.min_price|url_encode)]) %}
+    {% endif %}
+    {% if filters.max_price is defined and filters.max_price != '' and filters.max_price is not null %}
+        {% set q_parts = q_parts|merge(['max_price=' ~ (filters.max_price|url_encode)]) %}
+    {% endif %}
+    {% if filters.in_stock|default(false) %}
+        {% set q_parts = q_parts|merge(['in_stock=1']) %}
+    {% endif %}
+    {% set p_sort = current_sort|default(filters.sort|default('newest')) %}
+    {% if p_sort != 'newest' %}
+        {% set q_parts = q_parts|merge(['sort=' ~ (p_sort|url_encode)]) %}
+    {% endif %}
+    {% if view_mode|default('grid') in ['list', 'matrix'] %}
+        {% set q_parts = q_parts|merge(['view=' ~ (view_mode|url_encode)]) %}
+    {% endif %}
+    {% for attr_code, attr_val in filters.attr|default({}) %}
+        {% if attr_val is iterable %}
+            {% for single_v in attr_val %}
+                {% if single_v != '' %}
+                    {% set q_parts = q_parts|merge([
+                        'attr[' ~ (attr_code|url_encode) ~ '][]=' ~ (single_v|url_encode)
+                    ]) %}
+                {% endif %}
+            {% endfor %}
+        {% elseif attr_val != '' %}
+            {% set q_parts = q_parts|merge(['attr[' ~ (attr_code|url_encode) ~ ']=' ~ (attr_val|url_encode)]) %}
+        {% endif %}
+    {% endfor %}
+    {% set base_qs = q_parts is not empty ? (q_parts|join('&') ~ '&') : '' %}
+    {% set prev_fallback = cur_page > 1 ? (base_path_url ~ '?' ~ base_qs ~ 'page=' ~ (cur_page - 1)) : null %}
+    {% set next_fallback = cur_page < total_pages ? (base_path_url ~ '?' ~ base_qs ~ 'page=' ~ (cur_page + 1)) : null %}
+    {% set prev_href = prev_page_url|default(prev_fallback) %}
+    {% set next_href = next_page_url|default(next_fallback) %}
+    {% set prev_aria = 'catalog_pagination_prev'|trans('shop')|default('Previous page') %}
+    {% set next_aria = 'catalog_pagination_next'|trans('shop')|default('Next page') %}
+
+    {% set page_tokens = pagination_items|default([]) %}
+    {% if page_tokens is empty %}
+        {% if total_pages <= 7 %}
+            {% set page_tokens = range(1, total_pages) %}
+        {% else %}
+            {% set page_tokens = [1] %}
+            {% if cur_page > 3 %}{% set page_tokens = page_tokens|merge(['...']) %}{% endif %}
+            {% for p in max(2, cur_page - 1)..min(total_pages - 1, cur_page + 1) %}
+                {% set page_tokens = page_tokens|merge([p]) %}
+            {% endfor %}
+            {% if cur_page < total_pages - 2 %}{% set page_tokens = page_tokens|merge(['...']) %}{% endif %}
+            {% set page_tokens = page_tokens|merge([total_pages]) %}
+        {% endif %}
+    {% endif %}
+
+    <div class="shop-catalog-pagination-wrap mt-4" id="catalog-pagination-controls">
+        {% if next_href and view_mode|default('grid') != 'matrix' %}
+            <div class="d-flex justify-content-center mb-3">
+                <a href="{{ next_href|e('html_attr') }}"
+                   class="shop-btn shop-btn--secondary"
+                   data-catalog-load-more="1"
+                   hx-get="{{ next_href|e('html_attr') }}"
+                   hx-target="#catalog-grid-items"
+                   hx-select="#catalog-grid-items > *"
+                   hx-swap="beforeend"
+                   hx-push-url="true"
+                   hx-indicator="#catalog-loading-indicator">
+                    <i class="bi bi-plus-circle" aria-hidden="true"></i>
+                    <span>{{ 'catalog_load_more'|trans('shop')|default('Load more products') }}</span>
+                </a>
+            </div>
+        {% endif %}
+
+        <nav aria-label="{{ 'pagination_nav'|trans('shop')|default('Page navigation')|e('html_attr') }}">
+            <ul class="pagination shop-pagination justify-content-center flex-wrap gap-1 mb-0">
+                <li class="page-item{{ prev_href ? '' : ' disabled' }}">
+                    {% if prev_href %}
+                        <a class="page-link"
+                           href="{{ prev_href|e('html_attr') }}"
+                           hx-get="{{ prev_href|e('html_attr') }}"
+                           hx-target="#catalog-workspace" hx-select="#catalog-workspace"
+                           hx-swap="outerHTML" hx-push-url="true"
+                           hx-indicator="#catalog-loading-indicator"
+                           aria-label="{{ prev_aria|e('html_attr') }}">
+                            <span aria-hidden="true">&laquo;</span>
+                        </a>
+                    {% else %}
+                        <span class="page-link" aria-disabled="true">
+                            <span aria-hidden="true">&laquo;</span>
+                        </span>
+                    {% endif %}
+                </li>
+
+                {% for tok in page_tokens %}
+                    {% if tok == '...' %}
+                        <li class="page-item disabled" aria-hidden="true">
+                            <span class="page-link shop-pagination__ellipsis">&hellip;</span>
+                        </li>
+                    {% else %}
+                        {% set is_active = tok == cur_page %}
+                        {% set tok_href = base_path_url ~ '?' ~ base_qs ~ 'page=' ~ tok %}
+                        <li class="page-item{{ is_active ? ' active' : '' }}">
+                            <a class="page-link tabular-nums"
+                               href="{{ tok_href|e('html_attr') }}"
+                               hx-get="{{ tok_href|e('html_attr') }}"
+                               hx-target="#catalog-workspace" hx-select="#catalog-workspace"
+                               hx-swap="outerHTML" hx-push-url="true"
+                               hx-indicator="#catalog-loading-indicator"
+                               {% if is_active %}aria-current="page"{% endif %}>
+                                {{- tok -}}
+                            </a>
+                        </li>
+                    {% endif %}
+                {% endfor %}
+
+                <li class="page-item{{ next_href ? '' : ' disabled' }}">
+                    {% if next_href %}
+                        <a class="page-link"
+                           href="{{ next_href|e('html_attr') }}"
+                           hx-get="{{ next_href|e('html_attr') }}"
+                           hx-target="#catalog-workspace" hx-select="#catalog-workspace"
+                           hx-swap="outerHTML" hx-push-url="true"
+                           hx-indicator="#catalog-loading-indicator"
+                           aria-label="{{ next_aria|e('html_attr') }}">
+                            <span aria-hidden="true">&raquo;</span>
+                        </a>
+                    {% else %}
+                        <span class="page-link" aria-disabled="true">
+                            <span aria-hidden="true">&raquo;</span>
+                        </span>
+                    {% endif %}
+                </li>
+            </ul>
+        </nav>
+    </div>
+{% endif %}

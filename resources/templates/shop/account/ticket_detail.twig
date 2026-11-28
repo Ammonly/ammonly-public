@@ -1,0 +1,205 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/account/ticket_detail.twig
+  @description Customer portal ticket detail, SLA status, CRM resolution banner, and threaded conversation.
+  @var array ticket
+  @var array comments
+  @var bool created_ok
+  @var bool replied_ok
+  @var string|null error_msg
+#}
+{% extends 'shop/layout.twig' %}
+
+{% block title %}
+    {{- ticket.ticket_no ~ ': ' ~ ticket.subject -}}
+{% endblock %}
+
+{% block content %}
+{% set cat = ticket.category|default('other')|lower %}
+{% set st = ticket.ticket_status|default('verification')|lower %}
+{% set catLabel = ('ticket_cat_' ~ cat)|trans('shop')|default(cat|capitalize) %}
+{% set stBadge = st in ['closed', 'resolved', 'awaiting_acceptance']
+    ? 'bg-success-lt text-success'
+    : (st == 'rejected'
+        ? 'bg-danger-lt text-danger'
+        : (st == 'awaiting_response' ? 'bg-warning-lt text-warning' : 'bg-info-lt text-info')) %}
+{% set stLabel = ('ticket_status_' ~ st)|trans('shop')|default(st|replace({'_': ' '})) %}
+
+<div class="container-xl py-4 py-md-5">
+    <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-4">
+        <div>
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-2">
+                    <li class="breadcrumb-item">
+                        <a href="/shop">{{ 'breadcrumb_store'|trans('shop')|default('Store') }}</a>
+                    </li>
+                    <li class="breadcrumb-item">
+                        <a href="/shop/account">{{ 'account_breadcrumb'|trans('shop')|default('Account') }}</a>
+                    </li>
+                    <li class="breadcrumb-item">
+                        <a href="/shop/account/tickets">
+                            {{ 'account_tickets_nav'|trans('shop')|default('Support Tickets') }}
+                        </a>
+                    </li>
+                    <li class="breadcrumb-item active" aria-current="page">{{ ticket.ticket_no|e('html') }}</li>
+                </ol>
+            </nav>
+            <h1 class="h2 fw-extrabold shop-text-heading mb-1">
+                <span class="font-monospace">{{ ticket.ticket_no|e('html') }}</span>:
+                {{ ticket.subject|e('html') }}
+            </h1>
+            <div class="shop-text-muted small tabular-nums d-flex flex-wrap align-items-center gap-2">
+                <span class="badge bg-blue-lt text-blue">{{ catLabel|e('html') }}</span>
+                <span class="badge {{ stBadge }}">{{ stLabel|e('html') }}</span>
+                <time datetime="{{ ticket.created_at|date('c') }}">
+                    {{ 'inquiry_created_on'|trans('shop')|default('Created on') }}
+                    {{ ticket.created_at|date('d.m.Y H:i') }}
+                </time>
+            </div>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+            {% if ticket.order_id %}
+                <a href="{{ shop_base|default('/shop')|e('html_attr') }}/account/orders/{{ ticket.order_id }}"
+                   class="shop-btn shop-btn--secondary shop-btn--sm">
+                    <i class="bi bi-box-seam" aria-hidden="true"></i>
+                    <span>
+                        {{ 'order_col'|trans('shop')|default('Order') }}
+                        {{ ticket.order_number|default('#' ~ ticket.order_id)|e('html') }}
+                    </span>
+                </a>
+            {% endif %}
+            <a href="{{ shop_base|default('/shop')|e('html_attr') }}/account/tickets"
+               class="shop-btn shop-btn--ghost shop-btn--sm">
+                <i class="bi bi-arrow-left" aria-hidden="true"></i>
+                <span>{{ 'back_to_list'|trans('shop')|default('Back to list') }}</span>
+            </a>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-12 col-lg-3">
+            {% include 'shop/account/_sidebar.twig' with {'active_nav': 'tickets'} %}
+        </div>
+
+        <div class="col-12 col-lg-9">
+            {% if created_ok %}
+                <div class="alert alert-success mb-4" role="status">
+                    <i class="bi bi-check-circle me-2" aria-hidden="true"></i>
+                    {{ 'ticket_created_banner'|trans('shop')
+                        |default('Your ticket has been registered and synchronized with our support team.') }}
+                </div>
+            {% endif %}
+            {% if replied_ok %}
+                <div class="alert alert-success mb-4" role="status">
+                    <i class="bi bi-check-circle me-2" aria-hidden="true"></i>
+                    {{ 'inquiry_reply_sent_msg'|trans('shop')
+                        |default('Your message has been sent. Our advisor will respond shortly.') }}
+                </div>
+            {% endif %}
+            {% if error_msg %}
+                <div class="alert alert-danger mb-4" role="alert">
+                    <i class="bi bi-exclamation-triangle me-2" aria-hidden="true"></i>
+                    {{ error_msg|e('html') }}
+                </div>
+            {% endif %}
+
+            {% if ticket.resolution_comment %}
+                <div class="alert alert-info mb-4" role="region"
+                     aria-label="{{ 'ticket_resolution_heading'|trans('shop')|default('Resolution') }}">
+                    <div class="fw-bold mb-1">
+                        <i class="bi bi-patch-check me-1" aria-hidden="true"></i>
+                        {{ 'ticket_resolution_heading'|trans('shop')|default('Resolution Summary') }}
+                    </div>
+                    <div class="small">{{ ticket.resolution_comment|e('html')|nl2br }}</div>
+                </div>
+            {% endif %}
+
+            <section class="shop-surface-card p-4 mb-4">
+                <h2 class="h6 fw-bold shop-text-heading text-uppercase mb-2">
+                    {{ 'ticket_description_label'|trans('shop')|default('Detailed description') }}
+                </h2>
+                <div class="shop-text-heading small mb-3">
+                    {{ ticket.description|default('')|e('html')|nl2br }}
+                </div>
+                <div class="d-flex flex-wrap gap-3 pt-3 border-top shop-border-subtle extra-small shop-text-muted">
+                    {% if ticket.preferred_resolution %}
+                        <span>
+                            <strong>{{ 'ticket_preferred_resolution_label'|trans('shop')
+                                |default('Preferred resolution') }}:</strong>
+                            {{ ('ticket_res_' ~ ticket.preferred_resolution)|trans('shop')
+                                |default(ticket.preferred_resolution)|e('html') }}
+                        </span>
+                    {% endif %}
+                    {% if ticket.resolution_due %}
+                        <span class="tabular-nums">
+                            <strong>SLA:</strong> {{ ticket.resolution_due|date('d.m.Y H:i') }}
+                        </span>
+                    {% endif %}
+                </div>
+            </section>
+
+            <section class="shop-surface-card rounded-4 p-4 mb-4">
+                <h2 class="h5 fw-bold shop-text-heading mb-3 d-flex align-items-center gap-2">
+                    <i class="bi bi-chat-dots text-info" aria-hidden="true"></i>
+                    <span>{{ 'inquiry_conversation_title'|trans('shop')|default('Conversation History') }}</span>
+                </h2>
+                {% if comments is empty %}
+                    <p class="shop-text-muted small mb-0">
+                        {{ 'ticket_no_comments'|trans('shop')
+                            |default('No replies yet. You can add additional details below at any time.') }}
+                    </p>
+                {% else %}
+                    <div class="d-flex flex-column gap-3">
+                        {% for cm in comments %}
+                        {% set isCust = cm.author_origin_type|default('shop_customer') == 'shop_customer' %}
+                        <article class="p-3 rounded-3 border shop-border-subtle {{ isCust
+                            ? 'shop-surface-elevated' : 'bg-info-lt' }}">
+                            <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                                <div class="d-flex align-items-center gap-2">
+                                    {% set badgeCls = isCust ? 'bg-primary-lt text-primary' : 'bg-info text-white' %}
+                                    <span class="badge {{ badgeCls }}">
+                                        {{ isCust
+                                            ? ('inquiry_sender_you'|trans('shop')|default('You'))
+                                            : ('inquiry_sender_advisor'|trans('shop')|default('Support')) }}
+                                    </span>
+                                    <strong class="shop-text-heading small">
+                                        {{ cm.author_display_name|default('Customer')|e('html') }}
+                                    </strong>
+                                </div>
+                                <time class="extra-small shop-text-muted tabular-nums">
+                                    {{ cm.created_at|date('d.m.Y H:i') }}
+                                </time>
+                            </div>
+                            <div class="shop-text-heading small">{{ cm.content|e('html')|nl2br }}</div>
+                        </article>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            </section>
+
+            <section class="shop-surface-card rounded-4 p-4">
+                <h2 class="h5 fw-bold shop-text-heading mb-3">
+                    {{ 'inquiry_reply_heading'|trans('shop')|default('Send a reply') }}
+                </h2>
+                <form action="/shop/account/tickets/{{ ticket.id }}/reply" method="POST">
+                    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                    <div class="mb-3">
+                        <label for="customer-ticket-reply" class="form-label fw-semibold">
+                            {{ 'inquiry_reply_label'|trans('shop')|default('Your message') }}
+                        </label>
+                        <textarea id="customer-ticket-reply" name="message" rows="4" required
+                                  minlength="2" maxlength="6000" class="form-control"
+                                  placeholder="{{ ('inquiry_reply_placeholder'|trans('shop')
+                                      |default('Write a follow-up message...'))|e('html_attr') }}"></textarea>
+                    </div>
+                    <button type="submit" class="shop-btn shop-btn--primary">
+                        <i class="bi bi-send" aria-hidden="true"></i>
+                        <span>{{ 'inquiry_reply_submit'|trans('shop')|default('Send reply') }}</span>
+                    </button>
+                </form>
+            </section>
+        </div>
+    </div>
+</div>
+{% endblock %}

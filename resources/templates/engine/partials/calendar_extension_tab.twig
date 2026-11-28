@@ -1,0 +1,23 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/calendar_extension_tab.twig
+  @description Embedded interactive calendar workspace in 8/12 extension panel.
+               Provides real-time visual scheduling and synchronizes clicked slots with form fields.
+  @var ModuleMetadata module The active module metadata.
+#}
+<div class="card shadow-sm border-secondary-subtle h-100 d-flex flex-column engine-calendar-tab-card"
+     id="calendar-tab-card-{{ module.name|e('html_attr') }}">
+    <div class="card-body p-2 flex-grow-1 position-relative engine-calendar-embedded-tab-body">
+        <div id="calendar-workspace-{{ module.name|e('html_attr') }}"
+             class="engine-calendar-workspace engine-calendar-embedded-workspace h-100"
+             data-module="{{ module.name|e('html_attr') }}"
+             data-embedded="true"
+             data-route-url="{{ module.routeUrl|default('/' ~ module.name|replace({'_': '-'}))|e('html_attr') }}">
+        </div>
+    </div>
+</div>
+
+{# Include calendar settings offcanvas and quick status modal for embedded mode #}
+{% include 'engine/partials/calendar_settings_offcanvas.twig' with {'module': module} %}
+{% include 'engine/partials/calendar_status_modal.twig' with {'module': module} %}

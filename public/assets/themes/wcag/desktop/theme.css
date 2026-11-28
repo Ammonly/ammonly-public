@@ -1,0 +1,42 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/* WCAG 2.2 AAA — Desktop Modality Overrides (Fine Pointer, >= 38px controls) */
+
+body#wcag-app.ui-mode-desktop .wcag-sidebar {
+    width: 268px;
+    min-width: 268px;
+}
+
+body#wcag-app.ui-mode-desktop.sidebar-collapsed .wcag-sidebar {
+    width: 72px;
+    min-width: 72px;
+}
+
+body#wcag-app.ui-mode-desktop.sidebar-collapsed .ammonly-brand-text,
+body#wcag-app.ui-mode-desktop.sidebar-collapsed .nav-link-title,
+body#wcag-app.ui-mode-desktop.sidebar-collapsed .nav-link-badge-text,
+body#wcag-app.ui-mode-desktop.sidebar-collapsed .sidebar-tier-select {
+    display: none;
+}
+
+body#wcag-app.ui-mode-desktop .btn,
+body#wcag-app.ui-mode-desktop .wcag-a11y-btn,
+body#wcag-app.ui-mode-desktop .form-control,
+body#wcag-app.ui-mode-desktop .form-select {
+    min-height: 40px;
+}
+
+body#wcag-app.ui-mode-desktop .nav-link,
+body#wcag-app.ui-mode-desktop .sidebar-subitem-link {
+    min-height: 40px;
+    padding: 0.45rem 0.75rem;
+    margin-bottom: 0.2rem;
+}
+
+body#wcag-app.ui-mode-desktop .ammonly-brand-logo-img {
+    height: 30px;
+    max-height: 30px;
+    width: auto;
+    max-width: 132px;
+    object-fit: contain;
+}

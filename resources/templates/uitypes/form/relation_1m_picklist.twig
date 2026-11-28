@@ -1,0 +1,77 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/form/relation_1m_picklist.twig
+  @description 1:M Picklist Relation selector with live search text input,
+               Search Modal trigger button, and Clear button in a single input-group.
+  @var FieldMetadata field
+  @var mixed         field_value
+  @var array         picklist_options
+  @var bool          is_readonly_mode
+#}
+{% set current_val = record[field.fieldKey]|default(field_value|default('')) %}
+{% set current_val_scalar = current_val is iterable ? (current_val|first|default('')) : current_val %}
+{% set selected_picklist_label = '' %}
+{% if current_val_scalar and picklist_options is defined %}
+    {% for opt in picklist_options %}
+        {% if opt.id == current_val_scalar %}
+            {% set selected_picklist_label = opt.label ~ ' (' ~ opt.name ~ ')' %}
+        {% endif %}
+    {% endfor %}
+{% endif %}
+
+<div class="input-group input-group-sm relation-1m-picklist-group"
+     id="relation-group-{{ field.fieldKey|e('html_attr') }}"
+     data-field-key="{{ field.fieldKey|e('html_attr') }}"
+     data-module-id="{{ record.module_id|default('') }}">
+    <input type="hidden"
+           id="field-{{ field.fieldKey|e('html_attr') }}"
+           name="{{ field.fieldKey|e('html_attr') }}"
+           value="{{ current_val_scalar|e('html_attr') }}"
+           {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+           {% if is_readonly_mode %}disabled{% endif %}>
+
+    <input type="text"
+           class="form-control form-control-sm relation-1m-display-input"
+           id="display-{{ field.fieldKey|e('html_attr') }}"
+           placeholder="{{ 'select_picklist'|trans('app')|default('Select picklist...')|e('html_attr') }}"
+           value="{{ selected_picklist_label|e('html_attr') }}"
+           readonly
+           {% if is_readonly_mode %}disabled{% endif %}>
+
+    {% if not is_readonly_mode %}
+        <div class="dropdown engine-relation-actions-dropdown d-flex align-items-stretch">
+            <button type="button"
+                    class="btn btn-sm btn-relation-actions-dropdown"
+                    id="btn-dropdown-{{ field.fieldKey|e('html_attr') }}"
+                    data-bs-toggle="dropdown"
+                    data-bs-popper-config='{"strategy":"fixed"}'
+                    data-bs-auto-close="true"
+                    aria-expanded="false"
+                    title="{{ 'actions'|trans('action')|default('Actions')|e('html_attr') }}"
+                    aria-label="{{ 'actions'|trans('action')|default('Actions')|e('html_attr') }}">
+                <i class="bi bi-three-dots-vertical fs-5" aria-hidden="true"></i>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end shadow-sm relation-actions-dropdown-menu"
+                aria-labelledby="btn-dropdown-{{ field.fieldKey|e('html_attr') }}">
+                <li>
+                    <button type="button"
+                            class="dropdown-item d-flex align-items-center gap-2 btn-relation-pick"
+                            id="btn-pick-{{ field.fieldKey|e('html_attr') }}">
+                        <i class="bi bi-search text-primary" aria-hidden="true"></i>
+                        <span>{{ 'select_picklist'|trans('app')|default('Select picklist')|e('html') }}</span>
+                    </button>
+                </li>
+                <li><hr class="dropdown-divider my-1"></li>
+                <li>
+                    <button type="button"
+                            class="dropdown-item d-flex align-items-center gap-2 text-danger btn-relation-clear"
+                            id="btn-clear-{{ field.fieldKey|e('html_attr') }}">
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                        <span>{{ 'cancel_relation'|trans('action')|default('Cancel relation')|e('html') }}</span>
+                    </button>
+                </li>
+            </ul>
+        </div>
+    {% endif %}
+</div>

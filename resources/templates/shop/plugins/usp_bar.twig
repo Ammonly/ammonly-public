@@ -1,0 +1,42 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/plugins/usp_bar.twig
+  @description Horizontal Storefront USP / Trust Bar widget (`default`|`compact`|`card`).
+  @var string variant Display variant (`default`|`compact`|`card`).
+  @var list<array{icon: string, title: string, subtitle: string, url: string}> items Normalized USP entries.
+#}
+{% set var_cls = variant|default('default') %}
+<section class="shop-usp-bar shop-usp-bar--{{ var_cls|e('html_attr') }}"
+         aria-label="{{ 'usp_bar_aria'|trans('shop')|default('Store benefits')|e('html_attr') }}">
+    <ul class="shop-usp-bar__list">
+        {% for item in items %}
+            <li class="shop-usp-bar__item">
+                {% if item.url != '' %}
+                    <a href="{{ item.url|safe_storefront_url('#')|e('html_attr') }}" class="shop-usp-bar__link">
+                        <span class="shop-usp-bar__icon" aria-hidden="true">
+                            <i class="{{ item.icon|e('html_attr') }}"></i>
+                        </span>
+                        <span class="shop-usp-bar__text">
+                            <strong class="shop-usp-bar__title">{{ item.title }}</strong>
+                            {% if item.subtitle != '' %}
+                                <span class="shop-usp-bar__sub">{{ item.subtitle }}</span>
+                            {% endif %}
+                        </span>
+                    </a>
+                {% else %}
+                    <div class="shop-usp-bar__content">
+                        <span class="shop-usp-bar__icon" aria-hidden="true">
+                            <i class="{{ item.icon|e('html_attr') }}"></i>
+                        </span>
+                        <span class="shop-usp-bar__text">
+                            <strong class="shop-usp-bar__title">{{ item.title }}</strong>
+                            {% if item.subtitle != '' %}
+                                <span class="shop-usp-bar__sub">{{ item.subtitle }}</span>
+                            {% endif %}
+                        </span>
+                    </div>
+                {% endif %}
+            </li>
+        {% endfor %}
+    </ul>
+</section>

@@ -1,0 +1,97 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file Tabler.io System Debugging & Log Inspection Dashboard
+  @description Tier-isolated debugging configuration, safety timers, and live log examination.
+#}
+{% extends 'layouts/admin_main.twig' %}
+
+{% block title %}
+    {{ (page_title|default('Debugging & Logs'))|trans('app')|default('Debugging & Logs')|e('html') }}
+{% endblock %}
+
+{% block workspace_breadcrumbs %}{% endblock %}
+
+{% block content %}
+<section class="w-100 p-0 m-0 engine-module-section"
+         data-module-name="system_debugging"
+         aria-labelledby="page-title-debugging">
+
+    <div class="engine-breadcrumbs-bar d-flex align-items-center justify-content-between w-100">
+        <div class="d-flex align-items-center flex-wrap gap-2">
+            <nav aria-label="{{ 'breadcrumb'|trans('app')|default('Navigation') }}"
+                 class="d-inline-flex align-items-center">
+                <ol class="breadcrumb m-0 p-0 d-inline-flex align-items-center small gap-1">
+                    <li class="breadcrumb-item d-inline-flex align-items-center">
+                        <a href="{{ base_path|default('') }}/dashboard"
+                           class="text-secondary text-decoration-none d-inline-flex align-items-center gap-1"
+                           title="{{ 'home'|trans('app')|default('Home') }}">
+                            <i class="bi bi-house-door" aria-hidden="true"></i>
+                            <span class="visually-hidden">{{ 'home'|trans('app')|default('Home') }}</span>
+                        </a>
+                    </li>
+                    <li class="breadcrumb-item d-inline-flex align-items-center">
+                        <span class="text-secondary">{{ 'server'|trans('app')|default('Server') }}</span>
+                    </li>
+                    <li class="breadcrumb-item active d-inline-flex align-items-center fw-semibold text-body"
+                        aria-current="page">
+                        <i class="bi bi-bug me-1 text-danger" aria-hidden="true"></i>
+                        <span id="page-title-debugging">
+                            {{ (page_title|default('Debugging & Logs'))
+                                |trans('app')|default('Debugging & Logs')|e('html') }}
+                        </span>
+                    </li>
+                </ol>
+            </nav>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+            <button type="button"
+                    class="btn btn-sm btn-outline-secondary"
+                    hx-get="{{ base_path|default('') }}/htmx/debugging/tier/{{
+                        active_tier|default('panel')|e('html_attr') }}"
+                    hx-target="#tier-content-container"
+                    hx-indicator="#tier-loading-indicator"
+                    title="{{ 'Refresh'|trans('app')|default('Refresh') }}"
+                    aria-label="{{ 'Refresh'|trans('app')|default('Refresh') }}">
+                <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>
+                {{ 'Refresh'|trans('app')|default('Refresh') }}
+            </button>
+            <a href="{{ base_path|default('') }}/settings/parameters?tier={{ active_tier|default('panel') }}"
+               class="btn btn-sm btn-outline-secondary">
+                <i class="bi bi-sliders2 me-1" aria-hidden="true"></i>
+                {{ 'Log parameters'|trans }}
+            </a>
+        </div>
+    </div>
+
+    <div class="container-fluid py-2 px-3">
+        <div id="tier-loading-indicator" class="htmx-indicator py-1 text-center text-body-secondary small">
+            <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+            {{ 'Loading tier data...'|trans }}
+        </div>
+
+        {# Main Tier Content Container Swapped by HTMX #}
+        <div id="tier-content-container">
+            {% include 'debugging/partials/tier_panel.twig' with {
+                'active_tier': active_tier,
+                'active_tier_name': active_tier_name,
+                'active_config': active_config,
+                'active_diagnostic': active_diagnostic,
+                'entries': entries,
+                'total_entries': total_entries|default(entries|length),
+                'filter': filter,
+                'levels': levels,
+                'allowed_files': allowed_files,
+                'can_change_level': can_change_level,
+                'can_clear_logs': can_clear_logs,
+                'can_download_logs': can_download_logs
+            } %}
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script {{ csp_script_attr() }} src="{{ asset('/assets/modules/debugging/debugging-log-explorer.js') }}" defer></script>
+{% endblock %}

@@ -1,0 +1,139 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+ # Knowledge Base & Canned Responses Quick Search Modal Template
+ #
+ # @var array<int, array<string, mixed>> articles
+ # @var array<int, array<string, mixed>> canned_responses
+ # @var string                           target_textarea
+ # @var string                           query
+ #}
+<div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable" role="document">
+    <div class="modal-content border">
+        <div class="modal-header">
+            <h5 class="modal-title d-flex align-items-center gap-2">
+                <i class="bi bi-journal-bookmark text-azure" aria-hidden="true"></i>
+                <span>{{ __t('Knowledge Base & Canned Responses') }}</span>
+            </h5>
+            <button type="button"
+                    class="btn-close"
+                    data-bs-dismiss="modal"
+                    title="{{ __t('Close') }}"
+                    aria-label="{{ __t('Close') }}"></button>
+        </div>
+
+        <div class="modal-body">
+            <div class="mb-3">
+                <form hx-get="{{ base_path|default('') }}/htmx/engine/knowledge_base/quick-search"
+                      hx-target="#modal-universal-record-merge"
+                      hx-swap="innerHTML"
+                      class="d-flex gap-2">
+                    <input type="hidden" name="target" value="{{ target_textarea|default('')|e('html_attr') }}">
+                    <input type="search"
+                           name="q"
+                           class="form-control"
+                           value="{{ query|default('')|e('html_attr') }}"
+                           placeholder="{{ __t('Search Knowledge Base articles or canned templates...') }}"
+                           aria-label="{{ __t('Search Knowledge Base') }}">
+                    <button type="submit" class="btn btn-outline-primary">
+                        <i class="bi bi-search me-1" aria-hidden="true"></i>
+                        {{ __t('Search') }}
+                    </button>
+                </form>
+            </div>
+
+            <div class="mb-3">
+                <div class="small fw-semibold text-uppercase text-secondary mb-2">
+                    {{ __t('Published Knowledge Base Articles') }}
+                </div>
+                {% if articles|default([]) is empty %}
+                    <div class="text-secondary small p-2 border rounded">
+                        {{ __t('No matching Knowledge Base articles found.') }}
+                    </div>
+                {% else %}
+                    <div class="list-group list-group-flush border rounded">
+                        {% for art in articles %}
+                            <div class="list-group-item d-flex align-items-start justify-content-between gap-3">
+                                <div class="min-w-0">
+                                    <div class="fw-semibold text-body">
+                                        <span class="badge bg-azure-lt font-monospace me-1">
+                                            {{ art.article_no|default('#' ~ art.id) }}
+                                        </span>
+                                        {{ art.title|default('') }}
+                                    </div>
+                                    <div class="small text-secondary text-truncate">
+                                        {{ art.summary|default(art.solution_content|default(''))|slice(0, 120) }}
+                                    </div>
+                                </div>
+                                <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                                    <button type="button"
+                                            class="btn btn-sm btn-ghost-success"
+                                            data-action="vote-kb-article"
+                                            data-article-id="{{ art.id }}"
+                                            data-helpful="1"
+                                            title="{{ __t('Helpful') }}"
+                                            aria-label="{{ __t('Helpful') }}">
+                                        <i class="bi bi-hand-thumbs-up" aria-hidden="true"></i>
+                                        <span class="ms-1">{{ art.helpful_yes_count|default(0) }}</span>
+                                    </button>
+                                    <button type="button"
+                                            class="btn btn-sm btn-primary"
+                                            data-action="insert-kb-snippet"
+                                            data-target-textarea="{{ target_textarea|default('')|e('html_attr') }}"
+                                            data-snippet="{{ (
+                                                '[' ~ art.article_no|default('KB') ~ '] '
+                                                ~ art.title|default('') ~ ":\n"
+                                                ~ art.solution_content|default('')
+                                            )|e('html_attr') }}">
+                                        <i class="bi bi-plus-circle me-1" aria-hidden="true"></i>
+                                        {{ __t('Insert') }}
+                                    </button>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            </div>
+
+            {% if canned_responses|default([]) is not empty %}
+                <div>
+                    <div class="small fw-semibold text-uppercase text-secondary mb-2">
+                        {{ __t('Quick Canned Responses (Templates)') }}
+                    </div>
+                    <div class="list-group list-group-flush border rounded">
+                        {% for tpl in canned_responses %}
+                            <div class="list-group-item d-flex align-items-center justify-content-between gap-3">
+                                <div class="min-w-0">
+                                    <div class="fw-semibold text-body">
+                                        <span class="badge bg-purple-lt font-monospace me-1">
+                                            {{ tpl.code|default('') }}
+                                        </span>
+                                        {{ tpl.name|default('') }}
+                                    </div>
+                                    <div class="small text-secondary text-truncate">
+                                        {{ tpl.subject|default('') }}
+                                    </div>
+                                </div>
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-primary flex-shrink-0"
+                                        data-action="insert-kb-snippet"
+                                        data-target-textarea="{{ target_textarea|default('')|e('html_attr') }}"
+                                        data-snippet="{{ tpl.body_text|default(
+                                            tpl.body_html|default('')|striptags
+                                        )|e('html_attr') }}">
+                                    <i class="bi bi-chat-quote me-1" aria-hidden="true"></i>
+                                    {{ __t('Insert Reply') }}
+                                </button>
+                            </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+
+        <div class="modal-footer">
+            <button type="button" class="btn btn-ghost-secondary" data-bs-dismiss="modal">
+                {{ __t('Close') }}
+            </button>
+        </div>
+    </div>
+</div>

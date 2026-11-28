@@ -1,0 +1,112 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/form/sla_countdown_badge.twig
+  @description UIType 8004: SLA Live Countdown & Pause Indicator with manual SLA pause and pending timer quick presets.
+#}
+{% set raw_dt = record[field.fieldKey]|default('') %}
+{% set is_paused = record.sla_is_paused is defined and record.sla_is_paused in [1, '1', true] %}
+{% set sla_state = record.sla_status|default('within_sla') %}
+{% set badge_cls = is_paused
+    ? 'bg-secondary-subtle text-secondary-emphasis border-secondary-subtle'
+    : (sla_state == 'breached'
+        ? 'bg-danger-subtle text-danger-emphasis border-danger-subtle'
+        : (sla_state == 'at_risk'
+            ? 'bg-warning-subtle text-warning-emphasis border-warning-subtle'
+            : 'bg-success-subtle text-success-emphasis border-success-subtle')) %}
+{% set badge_icon = is_paused
+    ? 'bi-pause-circle-fill'
+    : (sla_state == 'breached'
+        ? 'bi-x-octagon-fill'
+        : (sla_state == 'at_risk' ? 'bi-exclamation-triangle-fill' : 'bi-stopwatch-fill')) %}
+
+<div class="d-flex align-items-center gap-1.5 flex-wrap" data-uitype="sla_countdown_badge">
+    {% if not is_readonly_mode %}
+        {% set dt_val = raw_dt ? raw_dt|replace({' ': 'T'})|slice(0, 19) : '' %}
+        <input type="datetime-local"
+               class="form-control form-control-sm flex-grow-1"
+               id="field-{{ field.fieldKey|e('html_attr') }}"
+               name="{{ field.fieldKey|e('html_attr') }}"
+               value="{{ dt_val|e('html_attr') }}">
+    {% else %}
+        <input type="hidden"
+               id="field-{{ field.fieldKey|e('html_attr') }}"
+               name="{{ field.fieldKey|e('html_attr') }}"
+               value="{{ raw_dt|e('html_attr') }}">
+    {% endif %}
+    {% if raw_dt %}
+        <span class="badge border {{ badge_cls }} d-inline-flex align-items-center gap-1 font-monospace px-2 py-1"
+              data-sla-due="{{ raw_dt|e('html_attr') }}"
+              data-sla-paused="{{ is_paused ? '1' : '0' }}">
+            <i class="bi {{ badge_icon }}" aria-hidden="true"></i>
+            <span>{{ raw_dt|slice(0, 16) }}</span>
+            {% if is_paused %}
+                <span class="ms-1 text-uppercase fw-bold">(SLA PAUSED)</span>
+            {% endif %}
+        </span>
+    {% elseif is_readonly_mode %}
+        <span class="text-secondary small">-</span>
+    {% endif %}
+
+    {% set sla_module_name = (module is defined and module and module.name is defined) ? module.name : '' %}
+    {% set can_mutate_sla = sla_module_name is not empty
+        and can_view(sla_module_name, 'edit')
+        and can_record(record|default({}), 'edit')
+        and ((view_mode is defined and view_mode == 'detail') or not (is_readonly_mode|default(false))) %}
+    {% if field.fieldKey == 'resolution_due' and record.id|default(0) > 0 and can_mutate_sla %}
+        <button type="button"
+                class="btn btn-icon btn-sm {{ is_paused ? 'btn-ghost-success' : 'btn-ghost-warning' }}"
+                data-action="sla-pause-toggle"
+                data-ticket-id="{{ record.id }}"
+                data-mode="toggle"
+                title="{{ is_paused ? __t('Resume SLA Clock') : __t('Pause SLA Clock') }}"
+                aria-label="{{ is_paused ? __t('Resume SLA Clock') : __t('Pause SLA Clock') }}">
+            <i class="bi {{ is_paused ? 'bi-play-circle-fill' : 'bi-pause-circle' }}" aria-hidden="true"></i>
+        </button>
+        <div class="dropdown d-inline-block">
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary"
+                    data-bs-toggle="dropdown"
+                    aria-expanded="false"
+                    title="{{ __t('Set Pending Wakeup Timer') }}"
+                    aria-label="{{ __t('Set Pending Wakeup Timer') }}">
+                <i class="bi bi-alarm" aria-hidden="true"></i>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end shadow-sm small py-1">
+                <li>
+                    <button type="button"
+                            class="dropdown-item"
+                            data-action="set-pending-preset"
+                            data-ticket-id="{{ record.id }}"
+                            data-hours="24"
+                            data-status="pending_reminder">
+                        <i class="bi bi-bell me-1 text-primary" aria-hidden="true"></i>
+                        {{ __t('Pending Reminder +24h') }}
+                    </button>
+                </li>
+                <li>
+                    <button type="button"
+                            class="dropdown-item"
+                            data-action="set-pending-preset"
+                            data-ticket-id="{{ record.id }}"
+                            data-hours="72"
+                            data-status="pending_auto_close_plus">
+                        <i class="bi bi-check2-circle me-1 text-success" aria-hidden="true"></i>
+                        {{ __t('Pending Auto-Close (+) +72h') }}
+                    </button>
+                </li>
+                <li>
+                    <button type="button"
+                            class="dropdown-item"
+                            data-action="set-pending-preset"
+                            data-ticket-id="{{ record.id }}"
+                            data-hours="168"
+                            data-status="pending_auto_close_minus">
+                        <i class="bi bi-x-circle me-1 text-danger" aria-hidden="true"></i>
+                        {{ __t('Pending Auto-Close (-) +7d') }}
+                    </button>
+                </li>
+            </ul>
+        </div>
+    {% endif %}
+</div>

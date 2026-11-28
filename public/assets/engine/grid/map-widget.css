@@ -1,0 +1,198 @@
+/**
+ * Ammonly Map Widget Styles.
+ *
+ * Provides responsive Leaflet styling, custom marker pins, cluster badges,
+ * and dark/light mode compatibility for Gridstack map tiles.
+ *
+ * @license For full copyright and license information, please see the LICENSE.md file.
+ */
+
+.widget-map-card {
+    display: flex;
+    flex-direction: column;
+}
+
+.map-container-wrapper {
+    min-height: 140px;
+    background-color: var(--tblr-bg-surface-secondary, #f8fafc);
+}
+
+.map-widget-container {
+    z-index: 1;
+    min-height: 100%;
+}
+
+.modal-widget-map-preview {
+    min-height: 260px;
+    height: 260px;
+    border-radius: var(--tblr-border-radius, 4px);
+    overflow: hidden;
+}
+
+/* Custom Marker Pins */
+.ammonly-map-pin-wrapper {
+    background: transparent;
+    border: none;
+}
+
+.ammonly-map-pin {
+    width: 32px;
+    height: 32px;
+    border-radius: 50% 50% 50% 0;
+    transform: rotate(-45deg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.28);
+    transition: transform 0.15s ease-in-out;
+}
+
+.ammonly-map-pin:hover {
+    transform: rotate(-45deg) scale(1.15);
+}
+
+.ammonly-map-pin i {
+    transform: rotate(45deg);
+    font-size: 14px;
+    color: #ffffff;
+}
+
+.ammonly-map-pin--primary {
+    background: linear-gradient(135deg, #206bc4 0%, #164e8a 100%);
+}
+
+.ammonly-map-pin--success {
+    background: linear-gradient(135deg, #2fb344 0%, #1e7e2e 100%);
+}
+
+.ammonly-map-pin--warning {
+    background: linear-gradient(135deg, #f59f00 0%, #b87500 100%);
+}
+
+/* Cluster Bubbles */
+.ammonly-map-cluster-wrapper {
+    background: transparent;
+    border: none;
+}
+
+.ammonly-map-cluster-bubble {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #206bc4 0%, #4299e1 100%);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 3px 8px rgba(32, 107, 196, 0.4);
+    border: 2px solid #ffffff;
+    cursor: pointer;
+    transition: transform 0.15s ease-in-out;
+}
+
+.ammonly-map-cluster-bubble:hover {
+    transform: scale(1.12);
+}
+
+/* Popup Customization */
+.leaflet-popup-content-wrapper {
+    border-radius: 8px;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
+    font-family: inherit;
+    padding: 0;
+    overflow: hidden;
+}
+
+.leaflet-popup-content {
+    margin: 10px 14px;
+    line-height: 1.45;
+}
+
+.ammonly-map-popup__title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--tblr-body-color, #1e293b);
+    display: block;
+    margin-bottom: 2px;
+    text-decoration: none;
+}
+
+.ammonly-map-popup__title:hover {
+    color: var(--tblr-primary, #206bc4);
+    text-decoration: underline;
+}
+
+.ammonly-map-popup__subtitle {
+    font-size: 11px;
+    color: var(--tblr-secondary, #64748b);
+    margin-bottom: 4px;
+}
+
+.ammonly-map-popup__address {
+    font-size: 11px;
+    color: var(--tblr-body-color, #334155);
+    margin-bottom: 6px;
+}
+
+.ammonly-map-popup__btn {
+    font-size: 11px;
+    padding: 2px 8px;
+}
+
+/* Dark Mode Theme Adjustments */
+[data-bs-theme="dark"] .leaflet-popup-content-wrapper {
+    background-color: #1e293b;
+    color: #f1f5f9;
+}
+
+[data-bs-theme="dark"] .leaflet-popup-tip {
+    background-color: #1e293b;
+}
+
+[data-bs-theme="dark"] .ammonly-map-popup__title {
+    color: #70a6ff;
+}
+
+[data-bs-theme="dark"] .ammonly-map-popup__subtitle {
+    color: #94a3b8;
+}
+
+[data-bs-theme="dark"] .ammonly-map-popup__address {
+    color: #e2e8f0;
+}
+
+[data-bs-theme="dark"] .map-widget-container.ammonly-map-canvas--dark {
+    filter: brightness(0.85) contrast(1.1);
+}
+
+.map-widget-unconfigured-mockup {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 220px;
+    height: 100%;
+    width: 100%;
+    padding: 1.25rem;
+    text-align: center;
+    background-color: #eef2f6;
+    background-image:
+        linear-gradient(to right, rgba(100, 116, 139, 0.14) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(100, 116, 139, 0.14) 1px, transparent 1px),
+        linear-gradient(to right, rgba(100, 116, 139, 0.05) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(100, 116, 139, 0.05) 1px, transparent 1px);
+    background-size: 72px 72px, 72px 72px, 18px 18px, 18px 18px;
+}
+
+[data-bs-theme="dark"] .map-widget-unconfigured-mockup {
+    background-color: #0f172a;
+    background-image:
+        linear-gradient(to right, rgba(148, 163, 184, 0.1) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.1) 1px, transparent 1px),
+        linear-gradient(to right, rgba(148, 163, 184, 0.04) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
+}
+

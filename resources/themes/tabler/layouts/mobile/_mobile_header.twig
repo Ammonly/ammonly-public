@@ -1,0 +1,51 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/layouts/mobile/_mobile_header.twig
+  @description Pure position-driven mobile application header (`brand`, `mobile-header` / `status`).
+#}
+<header class="mobile-app-header sticky-top bg-body border-bottom px-3 d-flex align-items-center
+               justify-content-between z-3"
+        id="mobile-app-header"
+        aria-label="{{ 'ui_mobile_bottom_nav'|trans('app')|default('Mobile Navigation Bar')|e('html_attr') }}">
+    <div class="d-flex align-items-center gap-2 overflow-hidden min-w-0">
+        <button type="button"
+                class="btn btn-icon btn-ghost-secondary rounded-circle mobile-header-btn flex-shrink-0"
+                id="btn-mobile-nav-back"
+                data-mobile-action="back"
+                aria-label="{{ 'ui_error_go_back'|trans('app')|default('Go back')|e('html_attr') }}"
+                title="{{ 'ui_error_go_back'|trans('app')|default('Go back')|e('html_attr') }}">
+            <i class="bi bi-arrow-left fs-3" aria-hidden="true"></i>
+        </button>
+
+        {% if has_configured_plugins() %}
+            {{ render_position('brand', 'tabler', {'display_variant': 'compact_icon'}) }}
+        {% else %}
+            {{ render_plugin(
+                'ui_brand_identity',
+                {'display_variant': 'compact_icon'},
+                'App\\Modules\\Admin\\ViewTemplates\\Presentation\\Block\\BrandIdentityPluginBlock'
+            ) }}
+        {% endif %}
+        <span class="fw-bold text-truncate mobile-header-title" id="mobile-header-title-text">
+            {{ pageTitle|default(app_name|default('Ammonly')) }}
+        </span>
+    </div>
+
+    <div class="d-flex align-items-center gap-1 flex-shrink-0">
+        {% if count_position('mobile-header', 'tabler') > 0 %}
+            {{ render_position('mobile-header', 'tabler', {'chrome': 'dock_pill'}) }}
+        {% else %}
+            {{ render_plugin(
+                'ui_global_search',
+                {'display_variant': 'compact'},
+                'App\\Core\\Search\\Presentation\\Block\\GlobalSearchPluginBlock'
+            ) }}
+            {{ render_plugin(
+                'ui_user_profile_launcher',
+                {},
+                'App\\Modules\\User\\Presentation\\Block\\UserProfileLauncherPluginBlock'
+            ) }}
+        {% endif %}
+    </div>
+</header>

@@ -1,0 +1,88 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/related_document_files_tab.twig
+  @description Files manager panel for Documents module with drag&drop upload, staged files queue, and preview.
+  @var ModuleMetadata module    Active module metadata.
+  @var array          record    Document record.
+  @var int|null       record_id Document primary key.
+#}
+{% set current_doc_id = record_id|default(record.id|default('')) %}
+<div class="document-files-panel p-3 js-document-files-tab"
+     id="document-files-tab-{{ current_doc_id|default('new') }}"
+     data-document-id="{{ current_doc_id }}"
+     data-upload-url="{% if current_doc_id %}/api/v1/documents/{{ current_doc_id }}/upload-files{% endif %}"
+     data-files-url="{% if current_doc_id %}/api/v1/documents/{{ current_doc_id }}/files{% endif %}">
+
+    {# Upload Dropzone #}
+    <div class="document-dropzone-box w-100 border border-dashed rounded-3 p-4 text-center
+                bg-body-tertiary mb-3 js-doc-dropzone cursor-pointer position-relative"
+         id="doc-dropzone-{{ current_doc_id|default('new') }}"
+         role="region"
+         tabindex="0"
+         aria-label="{{ 'File upload zone'|trans }}">
+        <input type="file"
+               class="d-none js-doc-file-input"
+               id="doc-file-input-{{ current_doc_id|default('new') }}"
+               multiple>
+        <div class="dz-content py-2">
+            <i class="bi bi-cloud-arrow-up-fill fs-1 text-primary mb-2 d-block" aria-hidden="true"></i>
+            <div class="fw-semibold fs-5 text-body">
+                {{ 'Drag files here or'|trans }}
+                <span class="text-primary text-decoration-underline">wybierz z dysku</span>
+            </div>
+            <p class="text-body-secondary small mb-0 mt-1">
+                {{ 'You can add one or multiple files at once. Maximum size: 50 MB per file.'|trans }}
+            </p>
+        </div>
+        {# Upload Progress #}
+        <div class="js-doc-upload-progress d-none mt-3">
+            <div class="progress progress-xs">
+                <div class="progress-bar progress-bar-striped progress-bar-animated bg-primary w-100"></div>
+            </div>
+            <div class="small text-body-secondary mt-2 js-doc-upload-status">{{ 'Uploading files...'|trans }}</div>
+        </div>
+    </div>
+
+    {# Attached Files List Header #}
+    <div class="d-flex align-items-center justify-content-between mb-2">
+        <h4 class="m-0 fs-5 fw-semibold d-flex align-items-center gap-2">
+            <i class="bi bi-paperclip text-primary" aria-hidden="true"></i>
+            {{ 'Attached files'|trans }}
+            <span class="badge bg-secondary-subtle text-secondary-emphasis rounded-pill js-doc-files-count">0</span>
+            <span class="badge bg-primary-subtle text-primary-emphasis rounded-pill js-doc-staged-count d-none"
+                  title="{{ 'Files pending document save'|trans }}">0 do zapisu</span>
+        </h4>
+        <button type="button"
+                class="btn btn-icon btn-sm btn-ghost-secondary js-btn-refresh-files"
+                title="{{ 'Refresh file list'|trans }}"
+                aria-label="{{ 'Refresh file list'|trans }}">
+            <i class="bi bi-arrow-clockwise fs-4" aria-hidden="true"></i>
+        </button>
+    </div>
+
+    {# Files Table / Container #}
+    <div class="card border-secondary-subtle shadow-none">
+        <div class="table-responsive">
+            <table class="table table-vcenter table-hover card-table m-0">
+                <thead>
+                    <tr>
+                        <th class="engine-col-w-48">Typ</th>
+                        <th>{{ 'File name'|trans }}</th>
+                        <th class="engine-col-w-120">Rozmiar</th>
+                        <th class="engine-col-w-160">Data dodania / Status</th>
+                        <th class="text-end engine-col-w-140">Akcje</th>
+                    </tr>
+                </thead>
+                <tbody class="js-doc-files-tbody" id="doc-files-tbody-{{ current_doc_id|default('new') }}">
+                    <tr>
+                        <td colspan="5" class="text-center text-body-secondary py-4 js-files-empty-state">
+                            <i class="bi bi-folder2-open fs-2 text-secondary mb-2 d-block"></i>
+                            {{ 'No attached files. Drag files above to add them.'|trans }}
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

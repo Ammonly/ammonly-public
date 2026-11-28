@@ -1,0 +1,362 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/inventory/partials/items_single_row.twig
+  @description Single line item row in inventory items table.
+#}
+{% set row_base_curr = base_currency|default(current_currency)|default('') %}
+{% set item_curr = item.currency|default(current_currency)|default(row_base_curr) %}
+{% set item_rate = item.exchange_rate|default(exchange_rate)|default(1.0) %}
+{% set item_disc = item.discount_percent|default(0) %}
+{% set item_tax = item.tax_percent|default(default_tax_percent|default(0)) %}
+
+{% set item_details_tooltip %}
+    <strong>{{ 'Item Details'|trans('inventory') }}:</strong>
+    {% if show_currencies %}
+        <br>{{ 'Currency'|trans('inventory') }}: {{ item_curr }}
+    {% endif %}
+    {% if show_currencies and item_curr != row_base_curr %}
+        <br>{{ 'Rate'|trans('inventory') }}: {{ item_rate|number_format(4, '.', '') }}
+    {% endif %}
+    {% if show_discounts %}
+        <br>{{ 'Discount'|trans('inventory') }}: {{ item_disc }}%
+    {% endif %}
+    {% if show_taxes %}
+        <br>{{ 'VAT'|trans('inventory') }}: {{ item_tax }}%
+    {% endif %}
+{% endset %}
+
+<tr class="inventory-item-row{% if item_group_slug %} group-member-{{ item_group_slug }}{% endif %}"
+    data-index="{{ index }}"
+    {% if item_group %}data-group="{{ item_group|e('html_attr') }}"{% endif %}>
+    <td class="text-center text-secondary align-middle engine-action-col p-1">
+        <div class="d-inline-flex align-items-center gap-1">
+            <button type="button"
+                    class="btn btn-sm btn-icon btn-ghost-secondary p-0 btn-move-item-up"
+                    title="{{ 'Move item up'|trans('inventory')|default('Move item up') }}"
+                    aria-label="{{ 'Move item up'|trans('inventory')|default('Move item up') }}">
+                <i class="bi bi-chevron-up"></i>
+            </button>
+            <span class="cursor-grab text-secondary p-1 rounded hover-bg-subtle d-inline-flex align-items-center"
+                  title="{{ 'Drag up / down'|trans('inventory')|default('Drag up / down') }}"
+                  aria-label="{{ 'Drag up / down'|trans('inventory')|default('Drag up / down') }}">
+                <i class="bi bi-arrows-vertical fs-5"></i>
+            </span>
+            <button type="button"
+                    class="btn btn-sm btn-icon btn-ghost-secondary p-0 btn-move-item-down"
+                    title="{{ 'Move item down'|trans('inventory')|default('Move item down') }}"
+                    aria-label="{{ 'Move item down'|trans('inventory')|default('Move item down') }}">
+                <i class="bi bi-chevron-down"></i>
+            </button>
+        </div>
+        <input type="hidden" name="items[{{ index }}][sort_order]"
+               value="{{ item.sort_order|default(loop.index * 10) }}">
+        <input type="hidden" name="items[{{ index }}][item_id]"
+               class="input-item-id"
+               value="{{ item.item_id|default('') }}">
+        <input type="hidden" name="items[{{ index }}][item_type]"
+               value="{{ item.item_type|default('product') }}">
+        <input type="hidden" name="items[{{ index }}][group_name]"
+               value="{{ item.group_name|e('html_attr') }}">
+        <input type="hidden" name="items[{{ index }}][discount_mode]"
+               value="{{ item.discount_mode|default(discount_mode)|default('individual')|e('html_attr') }}">
+        <input type="hidden" name="items[{{ index }}][tax_mode]"
+               value="{{ item.tax_mode|default(tax_mode)|default('individual')|e('html_attr') }}">
+        <input type="hidden" name="items[{{ index }}][tax_rate_id]"
+               class="input-tax-rate-id"
+               value="{{ item.tax_rate_id|default('') }}">
+        <input type="hidden" name="items[{{ index }}][tax_code]"
+               class="input-tax-code"
+               value="{{ item.tax_code|default('')|e('html_attr') }}">
+        <input type="hidden" name="items[{{ index }}][discount_type]"
+               class="input-discount-type"
+               value="{{ item.discount_type|default('percentage')|e('html_attr') }}">
+        <input type="hidden" name="items[{{ index }}][discount_snapshot_json]"
+               class="input-discount-snapshot"
+               value="{{ item.discount_snapshot_json|default('')|e('html_attr') }}">
+        <input type="hidden" name="items[{{ index }}][currency_rate_date]"
+               class="input-currency-rate-date"
+               value="{{ item.currency_rate_date|default('')|e('html_attr') }}">
+        <input type="hidden" name="items[{{ index }}][currency_table_no]"
+               class="input-currency-table-no"
+               value="{{ item.currency_table_no|default('')|e('html_attr') }}">
+    </td>
+
+    <td>
+        <div class="input-group input-group-sm flex-nowrap">
+            <span class="input-group-text item-type-icon-wrapper"
+                  data-bs-toggle="tooltip"
+                  data-bs-html="true"
+                  title="{{ item_details_tooltip|trim|e('html_attr') }}">
+                {% if item.item_type == 'service' %}
+                    <i class="bi bi-person-gear text-primary item-type-icon"></i>
+                {% elseif item.item_type == 'digital' %}
+                    <i class="bi bi-cloud-check text-purple item-type-icon"></i>
+                {% else %}
+                    <i class="bi bi-box-seam text-secondary item-type-icon"></i>
+                {% endif %}
+            </span>
+            <input type="text" name="items[{{ index }}][item_name]"
+                   class="form-control form-control-sm input-item-name"
+                   value="{{ item.item_name|e('html_attr') }}"
+                   placeholder="{{ 'Enter item name...'|trans('inventory') }}"
+                   hx-post="{{ base_path|default('') }}/htmx/inventory/{{ module.name }}/{{ record_id }}/calculate"
+                   hx-trigger="change delay:300ms"
+                   hx-target="#inventory-items-container-{{ record_id }}"
+                   hx-swap="innerHTML"
+                   data-record-id="{{ record_id }}"
+                   data-index="{{ index }}"
+                   autocomplete="off"
+                   required>
+            <button type="button"
+                    class="btn btn-outline-secondary btn-open-catalog-modal"
+                    data-index="{{ index }}"
+                    data-record-id="{{ record_id }}"
+                    title="{{ 'Select from catalog'|trans('inventory') }}"
+                    aria-label="{{ 'Select from catalog'|trans('inventory') }}">
+                <i class="bi bi-search text-primary"></i>
+            </button>
+        </div>
+
+        <div class="comment-field-wrapper mt-1 d-none"
+             id="comment-wrapper-{{ index }}">
+            <input type="text" name="items[{{ index }}][comment]"
+                   class="form-control form-control-sm text-secondary"
+                   value="{{ item.comment|e('html_attr') }}"
+                   placeholder="{{ 'Optional description or notes...'|trans('inventory') }}">
+        </div>
+    </td>
+
+    <td>
+        {% set q_fmt = item.quantity_format|default('decimal_2') %}
+        {% set q_step = '0.01' %}
+        {% set q_dec = 2 %}
+        {% if q_fmt == 'integer' %}
+            {% set q_step = '1' %}
+            {% set q_dec = 0 %}
+        {% elseif q_fmt == 'decimal_1' %}
+            {% set q_step = '0.1' %}
+            {% set q_dec = 1 %}
+        {% elseif q_fmt == 'decimal_3' %}
+            {% set q_step = '0.001' %}
+            {% set q_dec = 3 %}
+        {% elseif q_fmt == 'decimal_4' %}
+            {% set q_step = '0.0001' %}
+            {% set q_dec = 4 %}
+        {% endif %}
+        {% set q_val = (item.quantity is defined and item.quantity is not null)
+            ? item.quantity|number_format(q_dec, '.', '')
+            : (q_fmt == 'integer' ? '1' : '1.00') %}
+        <input type="number" step="{{ q_step }}" min="0" name="items[{{ index }}][quantity]"
+               class="form-control form-control-sm text-end font-monospace input-item-quantity"
+               value="{{ q_val }}"
+               data-format="{{ q_fmt }}"
+               hx-post="{{ base_path|default('') }}/htmx/inventory/{{ module.name }}/{{ record_id }}/calculate"
+               hx-trigger="change delay:200ms"
+               hx-target="#inventory-items-container-{{ record_id }}"
+               hx-swap="innerHTML"
+               required>
+    </td>
+
+    <td class="text-center align-middle">
+        <span class="badge bg-secondary-subtle text-secondary-emphasis font-monospace item-unit-display px-2 py-1">
+            {{ item.unit|default('szt') }}
+        </span>
+        <input type="hidden" name="items[{{ index }}][unit]"
+               class="input-item-unit"
+               value="{{ item.unit|default('szt')|e('html_attr') }}">
+        <input type="hidden" name="items[{{ index }}][quantity_format]"
+               class="input-item-quantity-format"
+               value="{{ q_fmt|e('html_attr') }}">
+    </td>
+
+    {% if show_currencies and currency_mode == 'individual' %}
+        <td class="text-center align-middle">
+            <select name="items[{{ index }}][currency]"
+                    class="form-select form-select-sm font-monospace text-center input-item-currency"
+                    hx-post="{{ base_path|default('') }}/htmx/inventory/{{ module.name }}/{{ record_id }}/calculate"
+                    hx-trigger="change"
+                    hx-include="{{ form_id }}"
+                    hx-target="#inventory-items-container-{{ record_id }}"
+                    hx-swap="innerHTML"
+                    title="{{ 'Select item currency'|trans('inventory') }}">
+                {% for curr in currencies %}
+                    <option value="{{ curr.code }}"
+                            {% if curr.code == item_curr %}selected{% endif %}>
+                        {{ curr.code }}
+                    </option>
+                {% endfor %}
+            </select>
+            <input type="hidden" name="items[{{ index }}][exchange_rate]"
+                   value="{{ item_rate }}">
+        </td>
+    {% elseif show_currencies %}
+        <input type="hidden" name="items[{{ index }}][currency]" value="{{ item_curr }}">
+        <input type="hidden" name="items[{{ index }}][exchange_rate]"
+               value="{{ item_rate|number_format(4, '.', '') }}">
+    {% else %}
+        <input type="hidden" name="items[{{ index }}][currency]" value="{{ row_base_curr }}">
+        <input type="hidden" name="items[{{ index }}][exchange_rate]" value="1.0">
+    {% endif %}
+
+    <td>
+        <input type="number" step="0.01" min="0" name="items[{{ index }}][purchase_cost]"
+               class="form-control form-control-sm text-end font-monospace text-secondary"
+               value="{{ item.purchase_cost|default('0.00') }}"
+               hx-post="{{ base_path|default('') }}/htmx/inventory/{{ module.name }}/{{ record_id }}/calculate"
+               hx-trigger="change delay:200ms"
+               hx-target="#inventory-items-container-{{ record_id }}"
+               hx-swap="innerHTML">
+    </td>
+
+    <td>
+        <input type="number" step="0.01" min="0" name="items[{{ index }}][unit_price]"
+               class="form-control form-control-sm text-end font-monospace"
+               value="{{ item.unit_price|default('0.00') }}"
+               hx-post="{{ base_path|default('') }}/htmx/inventory/{{ module.name }}/{{ record_id }}/calculate"
+               hx-trigger="change delay:200ms"
+               hx-target="#inventory-items-container-{{ record_id }}"
+               hx-swap="innerHTML"
+               required>
+    </td>
+
+    {% if show_discounts %}
+        <td class="inventory-col-discount">
+            <div class="input-group input-group-sm flex-nowrap inventory-discount-group">
+                <input type="number" step="0.01" min="0"
+                       name="items[{{ index }}][discount_amount]"
+                       class="form-control form-control-sm text-end font-monospace input-discount-amount px-1"
+                       value="{{ item.discount_amount|default('0.00') }}"
+                       hx-post="{{ base_path|default('') }}/htmx/inventory/{{ module.name }}/{{ record_id }}/calculate"
+                       hx-trigger="change delay:200ms"
+                       hx-include="{{ form_id }}"
+                       hx-target="#inventory-items-container-{{ record_id }}"
+                       hx-swap="innerHTML">
+                <input type="hidden" name="items[{{ index }}][discount_percent]"
+                       class="input-discount-percent"
+                       value="{{ item.discount_percent|default('0.00') }}">
+                <button type="button"
+                        class="btn btn-outline-secondary dropdown-toggle-no-caret btn-inventory-discount-toggle"
+                        data-bs-toggle="dropdown"
+                        data-bs-boundary="viewport"
+                        data-bs-popper-config='{"strategy":"fixed"}'
+                        aria-expanded="false"
+                        title="{{ 'Quick discount'|trans('inventory') }}">
+                    <i class="bi bi-three-dots-vertical"></i>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow-sm border-secondary-subtle p-1">
+                    <li class="dropdown-header px-2 py-1 text-uppercase small text-secondary">
+                        {{ 'Quick discount %'|trans('inventory') }}
+                    </li>
+                    <li>
+                        <button type="button"
+                                class="dropdown-item d-flex align-items-center justify-content-between py-1
+                                       px-2 rounded btn-set-discount-preset"
+                                data-index="{{ index }}" data-preset="5">
+                            <span>5%</span>
+                            <span class="badge bg-secondary-subtle text-secondary-emphasis">5%</span>
+                        </button>
+                    </li>
+                    <li>
+                        <button type="button"
+                                class="dropdown-item d-flex align-items-center justify-content-between py-1
+                                       px-2 rounded btn-set-discount-preset"
+                                data-index="{{ index }}" data-preset="10">
+                            <span>10%</span>
+                            <span class="badge bg-secondary-subtle text-secondary-emphasis">10%</span>
+                        </button>
+                    </li>
+                    <li>
+                        <button type="button"
+                                class="dropdown-item d-flex align-items-center justify-content-between py-1
+                                       px-2 rounded btn-set-discount-preset"
+                                data-index="{{ index }}" data-preset="15">
+                            <span>15%</span>
+                            <span class="badge bg-secondary-subtle text-secondary-emphasis">15%</span>
+                        </button>
+                    </li>
+                    <li><hr class="dropdown-divider my-1"></li>
+                    <li>
+                        <button type="button"
+                                class="dropdown-item d-flex align-items-center gap-2 py-1 px-2 rounded
+                                       text-danger btn-clear-discount"
+                                data-index="{{ index }}">
+                            <i class="bi bi-x-circle text-danger"></i>
+                            <span>{{ 'Clear discount'|trans('inventory') }}</span>
+                        </button>
+                    </li>
+                </ul>
+            </div>
+        </td>
+
+        <td class="text-end font-monospace align-middle text-secondary">
+            {{ item.unit_price_after_discount|default(item.unit_price)|number_format(2, '.', ' ') }}
+        </td>
+    {% else %}
+        <input type="hidden" name="items[{{ index }}][discount_amount]" value="0.00">
+        <input type="hidden" name="items[{{ index }}][discount_percent]" value="0.00">
+    {% endif %}
+
+    {% set margin_tooltip %}
+        {{ 'Margin'|trans('inventory')|default('Margin') }}:
+        {{ item.margin_percent|default(0)|number_format(1, '.', '') }}%,
+        {{ 'Markup'|trans('inventory')|default('Markup') }}:
+        {{ item.markup_percent|default(0)|number_format(1, '.', '') }}%
+    {% endset %}
+    <td class="text-end font-monospace align-middle text-secondary small"
+        data-bs-toggle="tooltip"
+        data-bs-placement="top"
+        title="{{ margin_tooltip|trim|e('html_attr') }}">
+        {{ item.margin_percent|number_format(0, '.', '') }} %
+    </td>
+
+    <td class="text-end font-monospace align-middle text-secondary">
+        {{ item.margin_amount|number_format(2, '.', ' ') }}
+    </td>
+
+    <td class="text-end font-monospace fw-bold align-middle">
+        {{ item.price_after_discount|number_format(2, '.', ' ') }}
+    </td>
+
+    {% if show_taxes %}
+        <td>
+            <select name="items[{{ index }}][tax_percent]"
+                    class="form-select form-select-sm text-end font-monospace"
+                    hx-post="{{ base_path|default('') }}/htmx/inventory/{{ module.name }}/{{ record_id }}/calculate"
+                    hx-trigger="change"
+                    hx-include="{{ form_id }}"
+                    hx-target="#inventory-items-container-{{ record_id }}"
+                    hx-swap="innerHTML"
+                    title="{{ 'Select tax rate'|trans('inventory')|default('Tax rate') }}">
+                {% if available_taxes is defined and available_taxes|length > 0 %}
+                    {% for tax in available_taxes %}
+                        <option value="{{ tax.rate }}" {% if item.tax_percent == tax.rate %}selected{% endif %}>
+                            {{ tax.name|default(tax.rate ~ '%') }}
+                        </option>
+                    {% endfor %}
+                {% else %}
+                    <option value="{{ item_tax }}" selected>{{ item_tax }}%</option>
+                {% endif %}
+            </select>
+        </td>
+
+        <td class="text-end font-monospace fw-bold text-primary align-middle">
+            {{ item.gross_amount|number_format(2, '.', ' ') }}
+        </td>
+    {% else %}
+        <input type="hidden" name="items[{{ index }}][tax_percent]" value="0">
+    {% endif %}
+
+    <td class="text-center align-middle p-1">
+        <button type="button"
+                class="btn btn-sm btn-icon btn-ghost-danger border-0 rounded-circle btn-remove-item-row"
+                hx-post="{{ calc_url }}"
+                hx-target="{{ target_container }}"
+                hx-swap="innerHTML"
+                hx-vals='{"remove_index": {{ index }}}'
+                title="{{ 'Remove line item'|trans('inventory')|default('Remove line item') }}"
+                aria-label="{{ 'Remove line item'|trans('inventory')|default('Remove line item') }}">
+            <i class="bi bi-x-lg"></i>
+        </button>
+    </td>
+</tr>

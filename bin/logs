@@ -1,0 +1,92 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+define('AMMONLY_APP', true);
+
+/**
+ * Frontend Error and CSP Telemetry CLI Inspector.
+ *
+ * Usage:
+ *   php bin/logs          # Display latest frontend errors (JS + CSP)
+ *   php bin/logs --js     # Display only JS errors
+ *   php bin/logs --csp    # Display only CSP violations
+ *   php bin/logs --clear  # Clear all frontend error logs
+ *   php bin/logs --last 5 # Show only last N entries
+ *
+ * @package App\Bin
+ */
+
+require_once __DIR__ . '/../vendor/autoload.php';
+
+if (PHP_SAPI !== 'cli') {
+    fwrite(STDERR, "CLI only.\n");
+    exit(1);
+}
+
+$logDir = __DIR__ . '/../storage/logs';
+$args = array_slice($argv, 1);
+
+if (in_array('--clear', $args, true)) {
+    $files = ['frontend_errors.log', 'js_errors.log', 'csp_violations.log'];
+    $clearFailed = false;
+    foreach ($files as $file) {
+        $p = $logDir . '/' . $file;
+        if (file_exists($p) && !unlink($p)) {
+            fwrite(STDERR, "Failed to remove log file: {$p}\n");
+            $clearFailed = true;
+        }
+    }
+    if ($clearFailed) {
+        exit(1);
+    }
+    echo "Frontend error logs cleared successfully.\n";
+    exit(0);
+}
+
+$fileToRead = 'frontend_errors.log';
+if (in_array('--js', $args, true)) {
+    $fileToRead = 'js_errors.log';
+} elseif (in_array('--csp', $args, true)) {
+    $fileToRead = 'csp_violations.log';
+}
+
+$logPath = $logDir . '/' . $fileToRead;
+$fileSize = file_exists($logPath) ? (int) filesize($logPath) : 0;
+if ($fileSize === 0) {
+    echo "No log entries found in storage/logs/{$fileToRead}.\n";
+    exit(0);
+}
+
+$maxReadBytes = 2 * 1024 * 1024;
+$fp = fopen($logPath, 'rb');
+if ($fp === false) {
+    fwrite(STDERR, "Unable to open log file: {$logPath}\n");
+    exit(1);
+}
+if ($fileSize > $maxReadBytes) {
+    fseek($fp, -$maxReadBytes, SEEK_END);
+}
+$content = (string) fread($fp, min($fileSize, $maxReadBytes));
+fclose($fp);
+$entries = array_filter(explode("--------------------------------------------------\n", $content));
+
+$limit = 20;
+foreach ($args as $idx => $arg) {
+    if ($arg === '--last' && isset($args[$idx + 1])) {
+        $limit = max(1, (int)$args[$idx + 1]);
+    }
+}
+
+$slice = array_slice($entries, -$limit);
+
+echo "==================================================\n";
+echo " Frontend Telemetry Logs ({$fileToRead}) - Last " . count($slice) . " Entries\n";
+echo "==================================================\n\n";
+
+foreach ($slice as $entry) {
+    echo trim($entry) . "\n\n--------------------------------------------------\n\n";
+}

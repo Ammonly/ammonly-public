@@ -1,0 +1,155 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/wcag/blocks/auth_login_form.twig
+  @description Architectural WCAG 2.2 AAA override for `AuthLoginFormPluginBlock` (`login` position).
+#}
+{% if active_tier|default('panel') == 'crm' or app_profile|default('') == 'crm' or base_path|default('') == '/crm' %}
+    {% set login_heading = 'login_to_crm'|trans('auth')|default('Sign in to CRM') %}
+{% elseif active_tier|default('panel') == 'helpdesk'
+    or app_profile|default('') == 'helpdesk' or base_path|default('') == '/helpdesk' %}
+    {% set login_heading = 'login_to_helpdesk'|trans('auth')|default('Sign in to Helpdesk') %}
+{% else %}
+    {% set login_heading = 'login_to_panel'|trans('auth')|default('Sign in to Panel') %}
+{% endif %}
+{% set sso_errors = [
+    'session_expired', 'sso_initiation_failed', 'sso_idp_denied',
+    'sso_invalid_callback', 'sso_authentication_failed',
+    'sso_invalid_saml_response', 'sso_saml_validation_failed'
+] %}
+{% set resolved_error = (error|default(null) and error in sso_errors)
+    ? (error|trans('auth'))
+    : (error|default(null)) %}
+{% set resolved_app_name = app_name|default('Ammonly') %}
+{% set default_logo = '/assets/images/brand/ammonly-logo.svg' %}
+{% set default_dark_logo = '/assets/images/brand/ammonly-logo-white.svg' %}
+
+<div class="auth-login-plugin-block wcag-login-block">
+    <div class="text-center mb-4">
+        <a href="{{ base_path|default('') }}/login" class="d-inline-block text-decoration-none" tabindex="-1">
+            <img src="{{ app_logo|default(default_logo)|e('html_attr') }}"
+                 alt="{{ resolved_app_name|e('html_attr') }}"
+                 class="brand-auth-logo brand-auth-logo--light"
+                 height="44">
+            <img src="{{ app_logo_dark|default(default_dark_logo)|e('html_attr') }}"
+                 alt="{{ resolved_app_name|e('html_attr') }}"
+                 class="brand-auth-logo brand-auth-logo--dark"
+                 height="44">
+        </a>
+        <h1 class="h3 fw-bold mt-3 mb-1">{{ login_heading }}</h1>
+        <p class="small mb-0">
+            {{ 'enter_credentials_subtitle'|trans('auth')|default('Enter your credentials to continue.') }}
+        </p>
+    </div>
+
+    {% if resolved_error %}
+    <div class="alert alert-danger d-flex align-items-center mb-3 p-3" role="alert" aria-live="assertive">
+        <i class="bi bi-exclamation-octagon-fill me-2 fs-4 flex-shrink-0" aria-hidden="true"></i>
+        <div class="fw-bold fs-6">{{ resolved_error }}</div>
+    </div>
+    {% endif %}
+    {% if success|default(null) %}
+    <div class="alert alert-success d-flex align-items-center mb-3 p-3" role="alert" aria-live="polite">
+        <i class="bi bi-check-circle-fill me-2 fs-4 flex-shrink-0" aria-hidden="true"></i>
+        <div class="fw-bold fs-6">{{ success }}</div>
+    </div>
+    {% endif %}
+
+    <form action="{{ base_path|default('') }}/login" method="POST" id="login-form" novalidate>
+        {{ csrf_field()|raw }}
+        <input type="hidden" name="theme_mode" id="input-theme-mode"
+               value="{{ active_theme_mode|default('light')|e('html_attr') }}">
+        <input type="hidden" name="locale" id="input-locale"
+               value="{{ current_locale|default('pl')|e('html_attr') }}">
+        <input type="hidden" name="font_size" id="input-font-size"
+               value="{{ active_font_size|default('normal')|e('html_attr') }}">
+
+        <div class="mb-3">
+            <label for="input-email" class="form-label fw-bold mb-1 fs-6">
+                {{ 'login_or_email'|trans('auth')|default('Login or email') }}
+                <span aria-hidden="true">*</span>
+                <span class="visually-hidden">{{ 'required_field'|trans('auth')|default('required') }}</span>
+            </label>
+            <input type="text"
+                   id="input-email"
+                   name="email"
+                   class="form-control p-2 fs-6 fw-medium"
+                   placeholder="{{ ('login_or_email_placeholder'|trans('auth')|default('name@example.com'))
+                       |e('html_attr') }}"
+                   required
+                   autofocus
+                   spellcheck="false"
+                   autocapitalize="none"
+                   autocomplete="username webauthn"
+                   aria-required="true">
+        </div>
+
+        <div class="mb-3">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+                <label for="input-password" class="form-label fw-bold mb-0 fs-6">
+                    {{ 'password'|trans('auth')|default('Password') }}
+                    <span aria-hidden="true">*</span>
+                    <span class="visually-hidden">{{ 'required_field'|trans('auth')|default('required') }}</span>
+                </label>
+                <a href="{{ base_path|default('') }}/forgot-password" class="small fw-bold">
+                    {{ 'forgot_password'|trans('auth')|default('Forgot password?') }}
+                </a>
+            </div>
+            <div class="input-group">
+                <input type="password"
+                       id="input-password"
+                       name="password"
+                       class="form-control p-2 fs-6 fw-medium"
+                       placeholder="{{ ('password_placeholder'|trans('auth')|default('Password'))|e('html_attr') }}"
+                       data-capslock-badge="login-capslock-badge"
+                       required
+                       autocomplete="current-password"
+                       aria-required="true">
+                <button type="button"
+                        class="btn auth-password-toggle px-3"
+                        data-target="input-password"
+                        title="{{ ('toggle_password'|trans('auth')|default('Show password'))|e('html_attr') }}"
+                        aria-label="{{ ('toggle_password'|trans('auth')|default('Show password'))|e('html_attr') }}">
+                    <i class="bi bi-eye" aria-hidden="true"></i>
+                </button>
+            </div>
+            <div id="login-capslock-badge" class="auth-capslock-badge" role="status" aria-live="polite" hidden>
+                <i class="bi bi-capslock-fill" aria-hidden="true"></i>
+                <span>{{ 'caps_lock_on'|trans('auth')|default('Caps Lock is on') }}</span>
+            </div>
+        </div>
+
+        <div class="mt-4 mb-3">
+            <button type="submit"
+                    id="btn-login-submit"
+                    class="btn auth-submit-btn w-100 py-3 fw-bold d-inline-flex
+                           justify-content-center align-items-center gap-2 fs-5"
+                    data-loading-text="{{ ('authenticating'|trans('auth')|default('Signing in...'))|e('html_attr') }}">
+                <span data-submit-label>{{ 'sign_in'|trans('auth')|default('Sign in') }}</span>
+                <i class="bi bi-arrow-right-circle-fill" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        {% if sso_providers is defined and sso_providers is not empty %}
+        <div class="my-3 pt-3 border-top" data-sso-providers>
+            <p class="fw-bold fs-6 text-center mb-2">
+                {{ 'or_continue_with_sso'|trans('auth')|default('Or continue with SSO') }}
+            </p>
+            <div class="d-grid gap-2">
+                {% for provider in sso_providers %}
+                {% set p_name = provider.display_name|default(provider.slug) %}
+                {% set p_label = ('sign_in_with_provider'|trans('auth')|default('Sign in with {provider}'))
+                    |replace({'{provider}': p_name}) %}
+                <a href="{{ base_path|default('') }}/auth/sso/{{ provider.slug|e('html_attr') }}/redirect"
+                   class="btn wcag-a11y-btn w-100 py-2 fw-bold d-inline-flex
+                          align-items-center justify-content-center gap-2 fs-6">
+                    <i class="{{ provider.icon_class|default('bi bi-shield-lock')|e('html_attr') }}"
+                       aria-hidden="true"></i>
+                    <span>{{ p_label }}</span>
+                </a>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+    </form>
+</div>

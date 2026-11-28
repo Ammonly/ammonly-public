@@ -1,0 +1,341 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/partials/_catalog_filters.twig
+  @description Responsive HTMX Facet Filters v2 (inline sidebar on lg+, `.shop-sheet` bottom sheet on mobile).
+               Supports multi-select brand & attribute checkboxes, color swatches, dual-range price slider,
+               client-side search for long facet lists (>8 options), and atomic `#catalog-workspace` swaps.
+#}
+{% import 'shop/macros/ui.twig' as ui %}
+{% set shop_base = base_path|default('/shop') %}
+{% set active_q = search_query|default(filters.q|default(filters.query|default(''))) %}
+{% set active_sort = current_sort|default(filters.sort|default('newest')) %}
+{% set active_in_stock = filters.in_stock|default(false) %}
+{% set active_view = view_mode|default('grid') %}
+{% set form_target_url = pagination_base_url|default(shop_base ~ '/products') %}
+{% set is_search_page = form_target_url starts with (shop_base ~ '/search')
+    or form_target_url starts with '/shop/search' %}
+{% set selected_attrs = filters.attr|default({}) %}
+{% set selected_brand_slugs = selected_brands|default(filters.brand|default([])) %}
+{% if selected_brand_slugs is empty and current_supplier is defined and current_supplier %}
+    {% set selected_brand_slugs = [current_supplier.slug] %}
+{% endif %}
+{% set p_bounds = price_bounds|default({'min': 0, 'max': 0}) %}
+{% set slider_min = (p_bounds.min|default(0)) + 0 %}
+{% set slider_max = (p_bounds.max|default(0)) + 0 %}
+{% if slider_max <= slider_min %}
+    {% set slider_max = slider_min + 10000 %}
+{% endif %}
+{% set cur_min_val = filters.min_price|default('') %}
+{% set cur_max_val = filters.max_price|default('') %}
+{% set slider_cur_min = cur_min_val != '' ? (cur_min_val + 0) : slider_min %}
+{% set slider_cur_max = cur_max_val != '' ? (cur_max_val + 0) : slider_max %}
+{% set clear_url = clear_all_url|default(form_target_url) %}
+{% set color_map = {
+    'black': '#111827', 'white': '#f8fafc', 'silver': '#cbd5e1',
+    'gray': '#64748b', 'grey': '#64748b', 'graphite': '#334155', 'anthracite': '#1f2937',
+    'red': '#dc2626', 'blue': '#2563eb', 'navy': '#1e3a8a', 'green': '#15803d',
+    'yellow': '#eab308', 'orange': '#ea580c', 'brown': '#78350f',
+    'beige': '#d6c5ad', 'gold': '#ca8a04', 'purple': '#7c3aed', 'pink': '#db2777'
+} %}
+
+<div id="catalog-filters-panel" class="shop-filters-shell">
+    <div class="offcanvas-lg offcanvas-start shop-sheet shop-filters-panel"
+         tabindex="-1" id="shopCatalogFiltersOffcanvas"
+         aria-labelledby="shopCatalogFiltersLabel">
+        <div class="shop-sheet__header shop-filters-panel__head">
+            <h2 class="shop-sheet__title d-flex align-items-center gap-2" id="shopCatalogFiltersLabel">
+                <i class="bi bi-sliders2" aria-hidden="true"></i>
+                <span>{{ 'filters_title'|trans('shop')|default('Filters') }}</span>
+                {% if active_filter_count|default(0) > 0 %}
+                    <span class="shop-badge shop-badge--featured tabular-nums">{{ active_filter_count }}</span>
+                {% endif %}
+            </h2>
+            <div class="d-flex align-items-center gap-2">
+                {% if active_filter_count|default(0) > 0 %}
+                    <a href="{{ clear_url|safe_storefront_url(shop_base ~ '/products')|e('html_attr') }}"
+                       hx-get="{{ clear_url|safe_storefront_url(shop_base ~ '/products')|e('html_attr') }}"
+                       hx-target="#catalog-workspace" hx-select="#catalog-workspace"
+                       hx-swap="outerHTML" hx-push-url="true"
+                       hx-indicator="#catalog-loading-indicator"
+                       class="shop-btn shop-btn--link shop-btn--sm">
+                        {{- 'catalog_clear_all_filters'|trans('shop')|default('Clear all') -}}
+                    </a>
+                {% endif %}
+                <button type="button" class="btn-close d-lg-none"
+                        data-bs-dismiss="offcanvas" data-bs-target="#shopCatalogFiltersOffcanvas"
+                        aria-label="{{ 'close'|trans('shop')|default('Close') }}"></button>
+            </div>
+        </div>
+
+        <form id="shopCatalogFilterForm"
+              action="{{ form_target_url|e('html_attr') }}" method="GET"
+              hx-get="{{ form_target_url|e('html_attr') }}"
+              hx-target="#catalog-workspace" hx-select="#catalog-workspace"
+              hx-swap="outerHTML" hx-push-url="true"
+              hx-indicator="#catalog-loading-indicator"
+              hx-trigger="submit, change delay:150ms from:input[type='checkbox']"
+              data-shop-facet-form="1"
+              class="shop-filters-form d-flex flex-column flex-grow-1 min-h-0">
+            {% if active_view != 'grid' %}
+                <input type="hidden" name="view" value="{{ active_view|e('html_attr') }}">
+            {% endif %}
+            {% if active_sort != 'newest' %}
+                <input type="hidden" name="sort" value="{{ active_sort|e('html_attr') }}" data-filter-sort-hidden="1">
+            {% endif %}
+            {% if is_search_page and active_q != '' %}
+                <input type="hidden" name="q" value="{{ active_q|e('html_attr') }}">
+            {% endif %}
+
+            <div class="shop-sheet__body shop-filters-panel__body">
+                {% if not is_search_page %}
+                    <div class="shop-facet-group">
+                        <label class="shop-facet-label" for="catalog-filter-q">
+                            {{ 'search_query_label'|trans('shop')|default('Search phrase:') }}
+                        </label>
+                        <div class="shop-facet-search-wrap">
+                            {% set q_ph = 'search_query_placeholder'|trans('shop')|default('Name, SKU, EAN...') %}
+                            <i class="bi bi-search shop-facet-search-icon" aria-hidden="true"></i>
+                            <input type="search" id="catalog-filter-q" name="q"
+                                   value="{{ active_q|e('html_attr') }}"
+                                   class="form-control form-control-sm shop-input shop-facet-search-field"
+                                   placeholder="{{ q_ph|e('html_attr') }}">
+                        </div>
+                    </div>
+                {% endif %}
+
+                {% if categories is defined and categories %}
+                    <details class="shop-facet-group" data-facet-group="categories" open>
+                        <summary class="shop-facet-summary">
+                            <span>{{ 'categories_sidebar_heading'|trans('shop')|default('Categories') }}</span>
+                            <i class="bi bi-chevron-down shop-facet-chevron" aria-hidden="true"></i>
+                        </summary>
+                        <ul class="shop-facet-cat-list">
+                            {% for cat in categories %}
+                                {% set is_cur_cat = (
+                                    current_category is defined and current_category
+                                    and current_category.slug == cat.slug
+                                ) %}
+                                {% set cat_href = (form_target_url starts with '/shop/category/'
+                                    or form_target_url starts with (shop_base ~ '/category/'))
+                                    ? (shop_base ~ '/category/' ~ (cat.slug|e('url')))
+                                    : (form_target_url ~ (is_search_page and active_q != ''
+                                        ? ('?q=' ~ (active_q|url_encode) ~ '&category=' ~ (cat.slug|url_encode))
+                                        : ('?category=' ~ (cat.slug|url_encode)))) %}
+                                <li>
+                                    <a href="{{ cat_href|e('html_attr') }}"
+                                       class="shop-filter-cat-link{{ is_cur_cat ? ' is-active' : '' }}"
+                                       {% if is_cur_cat %}aria-current="page"{% endif %}>
+                                        <span class="text-truncate">
+                                            {{- cat.categoryName|default(cat.name)|e('html') -}}
+                                        </span>
+                                        <span class="shop-facet-count tabular-nums">{{ cat.productsCount }}</span>
+                                    </a>
+                                    {% if cat.children|default([]) is not empty %}
+                                        <ul class="shop-facet-subcat-list">
+                                            {% for sub in cat.children %}
+                                                {% set is_sub = (
+                                                    current_category is defined and current_category
+                                                    and current_category.slug == sub.slug
+                                                ) %}
+                                                {% set sub_href = shop_base ~ '/category/' ~ (sub.slug|e('url')) %}
+                                                {% set sub_cls = 'shop-filter-cat-link shop-filter-cat-link--sub'
+                                                    ~ (is_sub ? ' is-active' : '') %}
+                                                <li>
+                                                    <a href="{{ sub_href|e('html_attr') }}"
+                                                       class="{{ sub_cls }}"
+                                                       {% if is_sub %}aria-current="page"{% endif %}>
+                                                        <span class="text-truncate">
+                                                            {{- sub.categoryName|default(sub.name)|e('html') -}}
+                                                        </span>
+                                                        <span class="shop-facet-count tabular-nums">
+                                                            {{- sub.productsCount -}}
+                                                        </span>
+                                                    </a>
+                                                </li>
+                                            {% endfor %}
+                                        </ul>
+                                    {% endif %}
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    </details>
+                {% endif %}
+
+                {% if suppliers is defined and suppliers
+                    and not (form_target_url starts with '/shop/supplier/')
+                    and not (form_target_url starts with (shop_base ~ '/supplier/')) %}
+                    <details class="shop-facet-group" data-facet-group="brands"
+                             {% if selected_brand_slugs is not empty or suppliers|length <= 8 %}open{% endif %}>
+                        <summary class="shop-facet-summary">
+                            <span>{{ 'brand_label'|trans('shop')|default('Brand') }}</span>
+                            <i class="bi bi-chevron-down shop-facet-chevron" aria-hidden="true"></i>
+                        </summary>
+                        <div class="shop-facet-body" data-facet-searchable="1">
+                            {% if suppliers|length > 8 %}
+                                {% set opt_ph = 'catalog_filter_search_placeholder'|trans('shop') %}
+                                <div class="shop-facet-search-wrap mb-2">
+                                    <i class="bi bi-search shop-facet-search-icon" aria-hidden="true"></i>
+                                    <input type="search"
+                                           class="form-control form-control-sm shop-input shop-facet-search-field"
+                                           data-facet-search-input="1"
+                                           aria-label="{{ opt_ph|e('html_attr') }}"
+                                           placeholder="{{ opt_ph|e('html_attr') }}">
+                                </div>
+                            {% endif %}
+                            <div class="shop-facet-options">
+                                {% for supp in suppliers %}
+                                    {% set b_checked = supp.slug in selected_brand_slugs %}
+                                    <label class="shop-facet-check"
+                                           data-facet-option="{{ supp.name|lower|e('html_attr') }}">
+                                        <input type="checkbox" name="brand[]" value="{{ supp.slug|e('html_attr') }}"
+                                               class="form-check-input shop-facet-checkbox"
+                                               {% if b_checked %}checked{% endif %}>
+                                        <span class="shop-facet-check__label">{{ supp.name|e('html') }}</span>
+                                        <span class="shop-facet-count tabular-nums">
+                                            {{- supp.productsCount|default(0) -}}
+                                        </span>
+                                    </label>
+                                {% endfor %}
+                            </div>
+                            <div class="shop-facet-no-matches small shop-text-muted d-none" data-facet-no-matches="1">
+                                {{ 'catalog_filter_no_matches'|trans('shop')|default('No matching options') }}
+                            </div>
+                        </div>
+                    </details>
+                {% endif %}
+
+                {% set flt_curr = base_currency|default(storefront_config.currency|default('')) %}
+                <details class="shop-facet-group" data-facet-group="price" open>
+                    <summary class="shop-facet-summary">
+                        <span>
+                            {{- 'price_range_label'|trans('shop', {'currency': flt_curr})|default('Price') -}}
+                        </span>
+                        <i class="bi bi-chevron-down shop-facet-chevron" aria-hidden="true"></i>
+                    </summary>
+                    <div class="shop-facet-body">
+                        <div class="shop-price-range"
+                             data-price-range="1"
+                             data-range-min="{{ slider_min }}"
+                             data-range-max="{{ slider_max }}">
+                            <div class="shop-price-range__track" aria-hidden="true">
+                                <div class="shop-price-range__fill" data-price-range-fill="1"></div>
+                            </div>
+                            {% set min_s_lbl = 'catalog_price_min_slider'|trans('shop')|default('Minimum price') %}
+                            {% set max_s_lbl = 'catalog_price_max_slider'|trans('shop')|default('Maximum price') %}
+                            <input type="range" class="shop-price-range__slider shop-price-range__slider--min"
+                                   min="{{ slider_min }}" max="{{ slider_max }}" step="1"
+                                   value="{{ slider_cur_min }}"
+                                   data-price-range-min="1"
+                                   aria-label="{{ min_s_lbl|e('html_attr') }}">
+                            <input type="range" class="shop-price-range__slider shop-price-range__slider--max"
+                                   min="{{ slider_min }}" max="{{ slider_max }}" step="1"
+                                   value="{{ slider_cur_max }}"
+                                   data-price-range-max="1"
+                                   aria-label="{{ max_s_lbl|e('html_attr') }}">
+                        </div>
+                        <div class="shop-price-inputs">
+                            <input type="number" id="catalog-min-price" name="min_price"
+                                   min="0" step="any"
+                                   value="{{ cur_min_val|e('html_attr') }}"
+                                   data-price-input-min="1"
+                                   class="form-control form-control-sm shop-input tabular-nums"
+                                   aria-label="{{ 'price_from'|trans('shop')|default('From')|e('html_attr') }}"
+                                   placeholder="{{ 'price_from'|trans('shop')|default('From')|e('html_attr') }}">
+                            <span class="shop-price-inputs__sep" aria-hidden="true">&ndash;</span>
+                            <input type="number" id="catalog-max-price" name="max_price"
+                                   min="0" step="any"
+                                   value="{{ cur_max_val|e('html_attr') }}"
+                                   data-price-input-max="1"
+                                   class="form-control form-control-sm shop-input tabular-nums"
+                                   aria-label="{{ 'price_to'|trans('shop')|default('To')|e('html_attr') }}"
+                                   placeholder="{{ 'price_to'|trans('shop')|default('To')|e('html_attr') }}">
+                        </div>
+                    </div>
+                </details>
+
+                <div class="shop-facet-group">
+                    <label class="shop-facet-check shop-facet-check--toggle" for="catalog-filter-instock">
+                        <input class="form-check-input shop-facet-checkbox" type="checkbox" value="1"
+                               id="catalog-filter-instock" name="in_stock"
+                               {% if active_in_stock %}checked{% endif %}>
+                        <span class="shop-facet-check__label fw-semibold">
+                            {{ 'in_stock_only_label'|trans('shop')|default('Available only') }}
+                        </span>
+                    </label>
+                </div>
+
+                {% for facet in dynamic_facets|default([]) %}
+                    {% set f_raw_sel = selected_attrs[facet.code]|default([]) %}
+                    {% set f_sel_list = f_raw_sel is iterable ? f_raw_sel : (f_raw_sel != '' ? [f_raw_sel] : []) %}
+                    {% set is_color_facet = facet.code|lower in ['color', 'colour', 'kolor', 'farbe'] %}
+                    <details class="shop-facet-group" data-facet-group="{{ facet.code|e('html_attr') }}"
+                             {% if f_sel_list is not empty or loop.index <= 2 %}open{% endif %}>
+                        <summary class="shop-facet-summary">
+                            <span>{{ facet.name|e('html') }}</span>
+                            <i class="bi bi-chevron-down shop-facet-chevron" aria-hidden="true"></i>
+                        </summary>
+                        <div class="shop-facet-body" data-facet-searchable="1">
+                            {% if facet.options|length > 8 %}
+                                {% set f_opt_ph = 'catalog_filter_search_placeholder'|trans('shop') %}
+                                <div class="shop-facet-search-wrap mb-2">
+                                    <i class="bi bi-search shop-facet-search-icon" aria-hidden="true"></i>
+                                    <input type="search"
+                                           class="form-control form-control-sm shop-input shop-facet-search-field"
+                                           data-facet-search-input="1"
+                                           aria-label="{{ f_opt_ph|e('html_attr') }}"
+                                           placeholder="{{ f_opt_ph|e('html_attr') }}">
+                                </div>
+                            {% endif %}
+                            <div class="{{ is_color_facet ? 'shop-facet-swatches' : 'shop-facet-options' }}">
+                                {% for opt in facet.options %}
+                                    {% set opt_checked = opt.value in f_sel_list %}
+                                    {% set opt_hex = is_color_facet
+                                        ? color_map[opt.value|lower|trim]|default('') : '' %}
+                                    {% set opt_cls = (is_color_facet ? 'shop-facet-swatch-opt' : 'shop-facet-check')
+                                        ~ (opt_checked ? ' is-selected' : '') %}
+                                    <label class="{{ opt_cls }}"
+                                           data-facet-option="{{ opt.value|lower|e('html_attr') }}">
+                                        <input type="checkbox"
+                                               name="attr[{{ facet.code|e('html_attr') }}][]"
+                                               value="{{ opt.value|e('html_attr') }}"
+                                               class="form-check-input shop-facet-checkbox"
+                                               {% if opt_checked %}checked{% endif %}>
+                                        {% if is_color_facet and opt_hex != '' %}
+                                            <span class="shop-swatch shop-facet-swatch-dot" aria-hidden="true">
+                                                <svg viewBox="0 0 24 24" focusable="false">
+                                                    <rect width="24" height="24" rx="12"
+                                                          fill="{{ opt_hex|e('html_attr') }}"/>
+                                                </svg>
+                                            </span>
+                                        {% endif %}
+                                        <span class="shop-facet-check__label">{{ opt.value|e('html') }}</span>
+                                        <span class="shop-facet-count tabular-nums">{{ opt.count }}</span>
+                                    </label>
+                                {% endfor %}
+                            </div>
+                            <div class="shop-facet-no-matches small shop-text-muted d-none" data-facet-no-matches="1">
+                                {{ 'catalog_filter_no_matches'|trans('shop')|default('No matching options') }}
+                            </div>
+                        </div>
+                    </details>
+                {% endfor %}
+            </div>
+
+            <div class="shop-sheet__footer shop-filters-panel__foot">
+                {{ ui.button('apply_filters'|trans('shop')|default('Apply filters'), {
+                    'type': 'submit', 'variant': 'primary', 'size': 'sm', 'block': true,
+                    'icon': 'funnel', 'class': 'd-none d-lg-inline-flex'
+                }) }}
+                <button type="button"
+                        class="shop-btn shop-btn--primary shop-btn--block d-lg-none"
+                        data-bs-dismiss="offcanvas" data-bs-target="#shopCatalogFiltersOffcanvas">
+                    <i class="bi bi-check2" aria-hidden="true"></i>
+                    <span>
+                        {{- 'catalog_show_results_btn'|trans('shop')|default('Show results') }}
+                        ({{ total_count|default(products|default([])|length) }})
+                    </span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>

@@ -1,0 +1,188 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/template_builder_modals.twig
+  @description Modals for template builder: variable catalog, properties, live preview.
+#}
+
+{# Variable Catalog Modal #}
+<div class="modal fade"
+     id="modal-template-variables"
+     tabindex="-1"
+     aria-labelledby="modal-template-variables-title"
+     aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content shadow border-secondary-subtle">
+            <div class="modal-header py-2.5 px-3 bg-body-tertiary border-bottom
+                        d-flex align-items-center justify-content-between">
+                <h3 class="modal-title fs-5 fw-semibold mb-0" id="modal-template-variables-title">
+                    <i class="bi bi-braces text-primary me-2" aria-hidden="true"></i>
+                    {{ 'Available Variables Directory'|trans }}
+                </h3>
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="{{ 'Close'|trans }}"></button>
+            </div>
+            <div class="modal-body p-3">
+                <p class="text-secondary small mb-3">
+                    {{ 'Click any variable token to copy it to the clipboard and use it in the template.'|trans }}
+                </p>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <div class="card p-2.5 bg-body-tertiary">
+                            <div class="fw-bold fs-7 text-uppercase mb-2 text-primary">
+                                {{ 'Source Record Fields'|trans }}
+                            </div>
+                            <div class="d-flex flex-column gap-1.5 font-monospace fs-7">
+                                <code class="template-builder__variable-code">
+                                    &#123;&#123; record.prefix_number &#125;&#125;
+                                </code>
+                                <code class="template-builder__variable-code">
+                                    &#123;&#123; record.subject &#125;&#125;
+                                </code>
+                                <code class="template-builder__variable-code">
+                                    &#123;&#123; record.bank_account &#125;&#125;
+                                </code>
+                                <code class="template-builder__variable-code">
+                                    &#123;&#123; record.amount_net|format_currency &#125;&#125;
+                                </code>
+                                <code class="template-builder__variable-code">
+                                    &#123;&#123; record.amount_vat|format_currency &#125;&#125;
+                                </code>
+                                <code class="template-builder__variable-code">
+                                    &#123;&#123; record.amount_gross|format_currency &#125;&#125;
+                                </code>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="card p-2.5 bg-body-tertiary">
+                            <div class="fw-bold fs-7 text-uppercase mb-2 text-info">
+                                {{ 'System Variables and Functions'|trans }}
+                            </div>
+                            <div class="d-flex flex-column gap-1.5 font-monospace fs-7">
+                                <code class="template-builder__variable-code">
+                                    &#123;&#123; user.full_name &#125;&#125;
+                                </code>
+                                <code class="template-builder__variable-code">
+                                    &#123;&#123; user.email &#125;&#125;
+                                </code>
+                                <code class="template-builder__variable-code">
+                                    &#123;&#123; system.company_name &#125;&#125;
+                                </code>
+                                <code class="template-builder__variable-code">
+                                    &#123;&#123; context.today|format_date &#125;&#125;
+                                </code>
+                                <code class="template-builder__variable-code">
+                                    &#123;&#123; context.locale &#125;&#125;
+                                </code>
+                                <code class="template-builder__variable-code">
+                                    &#123;&#123; t('total_gross', context.locale) &#125;&#125;
+                                </code>
+                                <code class="template-builder__variable-code">
+                                    &#123;&#123; company_logo(160, 50) &#125;&#125;
+                                </code>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer py-2 px-3 bg-body-tertiary border-top">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">
+                    {{ 'Close'|trans }}
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# Block Properties Configuration Modal #}
+<div class="modal fade"
+     id="modal-block-properties"
+     tabindex="-1"
+     aria-labelledby="modal-block-properties-title"
+     aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content shadow border-secondary-subtle">
+            <div class="modal-header py-2.5 px-3 bg-body-tertiary border-bottom
+                        d-flex align-items-center justify-content-between">
+                <h3 class="modal-title fs-5 fw-semibold mb-0" id="modal-block-properties-title">
+                    <i class="bi bi-sliders text-primary me-2" aria-hidden="true"></i>
+                    {{ 'Block Properties'|trans }}
+                </h3>
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="{{ 'Close'|trans }}"></button>
+            </div>
+            <div class="modal-body p-3" id="block-properties-modal-body">
+                {# Dynamic fields populated by JavaScript based on block type #}
+            </div>
+            <div class="modal-footer py-2 px-3 bg-body-tertiary border-top">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">
+                    {{ 'Cancel'|trans }}
+                </button>
+                <button type="button" class="btn btn-sm btn-primary" id="btn-apply-block-props">
+                    <i class="bi bi-check2 me-1" aria-hidden="true"></i>
+                    {{ 'Apply'|trans }}
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# Dedicated Full-Window Live Preview Modal #}
+<div class="modal fade"
+     id="modal-template-live-preview"
+     tabindex="-1"
+     aria-labelledby="modal-template-live-preview-title"
+     aria-hidden="true">
+    <div class="modal-dialog modal-xxl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content shadow-lg border-secondary-subtle">
+            <div class="modal-header py-2.5 px-3 bg-body-tertiary border-bottom
+                        d-flex align-items-center justify-content-between">
+                <div class="hstack gap-2">
+                    <i class="bi bi-eye text-primary fs-4" aria-hidden="true"></i>
+                    <div>
+                        <h4 class="modal-title fs-6 fw-bold text-body m-0"
+                            id="modal-template-live-preview-title">
+                            {{ 'Live Document Preview'|trans }}
+                        </h4>
+                        <span class="fs-8 text-body-secondary">
+                            {{ 'Real-time rendering from the Twig template engine'|trans }}
+                        </span>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button"
+                            class="btn btn-sm btn-outline-secondary"
+                            id="btn-print-modal-preview"
+                            title="{{ 'Print document preview'|trans }}">
+                        <i class="bi bi-printer me-1" aria-hidden="true"></i>
+                        {{ 'Print'|trans }}
+                    </button>
+                    <button type="button"
+                            class="btn-close"
+                            data-bs-dismiss="modal"
+                            aria-label="{{ 'Close'|trans }}"></button>
+                </div>
+            </div>
+            <div class="modal-body p-0 bg-body-tertiary d-flex justify-content-center
+                        template-builder__preview-modal-body">
+                <iframe class="template-builder__preview-frame w-100 border-0"
+                        id="template-preview-modal-frame"
+                        sandbox="allow-same-origin allow-popups"
+                        referrerpolicy="no-referrer"
+                        title="{{ 'Live template preview'|trans }}"></iframe>
+            </div>
+            <div class="modal-footer py-2 px-3 bg-body-tertiary border-top">
+                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">
+                    {{ 'Close'|trans }}
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+

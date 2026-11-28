@@ -1,0 +1,28 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/form/autonumber.twig
+  @description UiType Form Template for Auto Number / Prefix sequential fields.
+  @var FieldMetadata field              The active field metadata.
+  @var array         record             The active record payload.
+  @var bool          is_readonly_mode   Whether the field is in read-only mode.
+  @var string        view_mode          Current view mode: 'create', 'edit', 'detail'.
+#}
+{% set current_val = record[field.fieldKey]|default('') %}
+{% if view_mode is defined and view_mode in ['create', 'modal_create']
+    and (current_val is empty or current_val == '[auto]') %}
+    <input type="text"
+           class="form-control form-control-sm text-secondary fst-italic"
+           id="field-{{ field.fieldKey|e('html_attr') }}"
+           name="{{ field.fieldKey|e('html_attr') }}"
+           value=""
+           placeholder="{{ '[Auto number]'|trans('field')|e('html_attr') }}"
+           readonly>
+{% else %}
+    <input type="text"
+           class="form-control form-control-sm"
+           id="field-{{ field.fieldKey|e('html_attr') }}"
+           name="{{ field.fieldKey|e('html_attr') }}"
+           value="{{ current_val|e('html_attr') }}"
+           readonly>
+{% endif %}

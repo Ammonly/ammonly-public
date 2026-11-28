@@ -1,0 +1,94 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/administrators/partials/auth_history_stream.twig
+  @description Rendered table stream for administrator authentication attempts.
+  @var list<array> items         List of auth attempt rows.
+  @var int         total         Total count of records.
+  @var int         record_id     Administrator primary key.
+  @var int|null    status_filter Optional status filter.
+#}
+{% if items is empty %}
+    <div class="d-flex flex-column align-items-center justify-content-center h-100 py-5 text-secondary">
+        <i class="bi bi-shield-x fs-1 opacity-25 mb-2" aria-hidden="true"></i>
+        <div class="fw-medium text-body mb-1">{{ 'No recorded sign-in attempts'|trans('app') }}</div>
+        <div class="small text-secondary">{{ 'Sign-in history for this account is empty.'|trans('app') }}</div>
+    </div>
+{% else %}
+    <div class="table-responsive flex-grow-1 overflow-auto">
+        <table class="table table-vcenter table-hover m-0 admin-auth-history-table">
+            <thead class="sticky-top bg-body-tertiary">
+                <tr>
+                    <th class="ps-3">{{ 'Date & Time'|trans('app') }}</th>
+                    <th>{{ 'Status'|trans('app') }}</th>
+                    <th>{{ 'IP Address'|trans('app') }}</th>
+                    <th>{{ 'Location'|trans('app') }}</th>
+                    <th>{{ 'Device / Browser'|trans('app') }}</th>
+                    <th class="pe-3">{{ 'Identifier'|trans('app') }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in items %}
+                    {% set is_success = row.status is defined and (row.status == 1 or row.status == '1') %}
+                    <tr>
+                        <td class="ps-3 text-nowrap">
+                            <div class="fw-semibold text-body">
+                                {{ row.created_at|date('Y-m-d H:i:s') }}
+                            </div>
+                        </td>
+                        <td class="text-nowrap">
+                            {% if is_success %}
+                                <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle
+                                             d-inline-flex align-items-center gap-1">
+                                    <i class="bi bi-check-circle" aria-hidden="true"></i>
+                                    {{ 'Success'|trans('app') }}
+                                </span>
+                            {% else %}
+                                <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle
+                                             d-inline-flex align-items-center gap-1">
+                                    <i class="bi bi-x-circle" aria-hidden="true"></i>
+                                    {{ 'Failed'|trans('app') }}
+                                </span>
+                                {% if row.failure_reason is defined and row.failure_reason %}
+                                    <span class="small text-secondary ms-1">#{{ row.failure_reason }}</span>
+                                {% endif %}
+                            {% endif %}
+                        </td>
+                        <td class="text-nowrap">
+                            <code class="text-body fw-bold bg-body-tertiary px-1 py-0.5 rounded border">
+                                {{ row.ip_address|e('html') }}
+                            </code>
+                        </td>
+                        <td class="text-nowrap">
+                            <div class="d-flex align-items-center gap-1">
+                                <i class="bi bi-geo-alt text-secondary" aria-hidden="true"></i>
+                                <span class="text-body">{{ row.city_name|default('Local')|e('html') }}</span>
+                                <span class="text-secondary small">
+                                    ({{ row.country_name|default('Unknown')|e('html') }})
+                                </span>
+                            </div>
+                        </td>
+                        <td class="text-truncate admin-ua-cell" title="{{ row.user_agent|e('html_attr') }}">
+                            <span class="small text-secondary">{{ row.user_agent|default('—')|e('html') }}</span>
+                        </td>
+                        <td class="pe-3 text-nowrap">
+                            <span class="badge bg-secondary-subtle text-secondary-emphasis border">
+                                {{ row.login_identifier|default(admin_username|default('—'))|e('html') }}
+                            </span>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <footer class="card-footer bg-body-tertiary py-2 px-3 border-top flex-shrink-0
+                   d-flex align-items-center justify-content-between text-secondary small">
+        <span>
+            {{ 'Total entries:'|trans('app') }} <strong class="text-body">{{ total }}</strong>
+        </span>
+        <span class="badge bg-secondary-subtle text-secondary-emphasis">
+            {{ 'Page'|trans('app') }} {{ ((offset|default(0)) // (limit|default(20))) + 1 }}
+        </span>
+    </footer>
+{% endif %}

@@ -1,0 +1,368 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/modules/sync_profiles/partials/widget_content.twig
+  @description 4-Step Visual Synchronization Studio for `#1061 Sync Profiles`.
+  @var object     profile           Sync profile entity.
+  @var array      modules           List of configured profile modules.
+  @var array|null selected_module   Active module configuration.
+  @var int        active_step       Active wizard step (`1..4`).
+  @var array      ownership_policy  Resolved per-direction ownership policy.
+  @var array|null simulation_result Optional Step 4 Dry-Run result.
+  @var array      crm_fields        Available source tier fields for active module.
+  @var array      helpdesk_fields   Available target tier fields for active module.
+  @var array      mappings          List of active field mappings with metadata.
+  @var array      unmapped_crm      List of unmapped source fields.
+  @var array      unmapped_helpdesk List of unmapped target fields.
+  @var array|null cron_job          CRON background task metadata.
+#}
+{% set cur_step = active_step|default(2) %}
+{% set src_tier = (selected_module.source_tier|default(source_tier|default(profile.sourceTier|default('crm')))) %}
+{% set dst_tier = (selected_module.target_tier|default(target_tier|default(profile.targetTier|default('helpdesk')))) %}
+<div class="d-flex flex-column h-100 bg-body text-body overflow-hidden">
+    {# 1. Top Header & Profile Status #}
+    <header class="p-3 border-bottom bg-body-tertiary
+                   d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="d-flex align-items-center flex-wrap gap-2">
+            <span class="avatar avatar-sm bg-primary text-white rounded">
+                <i class="bi bi-arrow-left-right fs-4" aria-hidden="true"></i>
+            </span>
+            <div>
+                <div class="d-flex align-items-center gap-2">
+                    <h3 class="m-0 fs-4 fw-bold text-body">{{ profile.name|e('html') }}</h3>
+                    {% set prof_active = profile.is_active|default(profile.isActive|default(false)) %}
+                    <span class="badge {{ prof_active
+                        ? 'bg-success-lt text-success'
+                        : 'bg-secondary-lt text-secondary' }}">
+                        {{ (prof_active ? 'sync_status_active' : 'Paused')|trans }}
+                    </span>
+                    {% set c_res = profile.conflict_resolution|default(profile.conflictResolution.value|default('')) %}
+                    <span class="badge bg-azure-lt text-azure">
+                        {{ (c_res == 'crm_wins' ? 'sync_conflict_crm_wins'
+                            : (c_res == 'helpdesk_wins' ? 'sync_conflict_helpdesk_wins'
+                            : 'sync_conflict_latest_wins'))|trans }}
+                    </span>
+                </div>
+                <div class="text-secondary small mt-1">
+                    {{ src_tier|upper }} &lt;-&gt; {{ dst_tier|upper }} &bull; CRON:
+                    <code class="text-primary">{{ cron_job.schedule|default('*/15 * * * *') }}</code>
+                </div>
+            </div>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <button type="button"
+                    class="btn btn-sm btn-primary d-flex align-items-center gap-1 shadow-sm"
+                    hx-post="/htmx/sync/profiles/{{ profile.id }}/run"
+                    hx-target="#sync-profile-manager-root"
+                    title="{{ 'Run background synchronization now'|trans }}">
+                <i class="bi bi-play-fill fs-5" aria-hidden="true"></i>
+                <span>{{ 'Sync now'|trans }}</span>
+            </button>
+        </div>
+    </header>
+
+    {% include 'modules/sync_profiles/partials/widget_stepper_and_ownership.twig' %}
+
+    {# 2. Modules Navigation Bar #}
+    <nav class="px-3 py-2 border-bottom bg-body" aria-label="{{ 'Synchronization module selection'|trans }}">
+        <ul class="nav nav-pills flex-nowrap overflow-auto gap-1 pb-1" role="tablist">
+            {% for mod in modules %}
+                {% set is_active_mod = (selected_module and selected_module.id == mod.id) %}
+                {% set mod_icon = mod.icon_class|default('bi-box') %}
+                {% set mod_title = mod.label|default(mod.source_module|capitalize) %}
+                <li class="nav-item flex-shrink-0" role="presentation">
+                    <button type="button"
+                            role="tab"
+                            class="nav-link py-1 px-3 d-flex align-items-center gap-2 border rounded-2
+                                   {% if is_active_mod %}active bg-primary text-white shadow-sm border-primary
+                                   {% else %}bg-body-tertiary text-body border-secondary-subtle{% endif %}"
+                            hx-get="/htmx/sync/profiles/{{ profile.id }}/widget?module_id={{ mod.id }}&amp;step={{
+                                cur_step }}"
+                            hx-target="#sync-profile-manager-root"
+                            hx-swap="innerHTML">
+                        <i class="{{ mod_icon }} fs-5" aria-hidden="true"></i>
+                        <strong class="fw-semibold">{{ mod_title }}</strong>
+                        <span class="badge {% if is_active_mod %}
+                            bg-body text-primary-emphasis{% else %}bg-secondary-lt text-secondary{% endif %}">
+                            {{ mod.mappings_count|default(0) }} {{ 'fields'|trans }}
+                        </span>
+                        {% if not mod.is_active %}
+                            <span class="badge bg-danger-lt text-danger ms-1">{{ 'Disabled'|trans }}</span>
+                        {% endif %}
+                    </button>
+                </li>
+            {% endfor %}
+        </ul>
+    </nav>
+
+    {% if selected_module %}
+        {% if cur_step == 3 %}
+            {% include 'modules/sync_profiles/partials/widget_step_ownership.twig' %}
+        {% elseif cur_step == 4 %}
+            {% include 'modules/sync_profiles/partials/widget_step_simulation.twig' %}
+        {% else %}
+            {# 3. Active Module Toolbar #}
+            <section class="px-3 py-2 border-bottom bg-body-tertiary d-flex flex-wrap align-items-center
+                            justify-content-between gap-2"
+                     aria-label="{{ 'Active module settings'|trans }}">
+                {% set mod_upd_url = base_path|default('') ~ '/htmx/sync/profiles/' ~ profile.id
+                    ~ '/module/' ~ selected_module.id ~ '/update' %}
+                <form method="post"
+                      hx-post="{{ mod_upd_url }}"
+                      hx-target="#sync-profile-manager-root"
+                      class="d-flex flex-wrap align-items-center gap-2 m-0">
+                    {{ csrf_field() }}
+                    <input type="hidden" name="return_step" value="{{ cur_step }}">
+                    <span class="fw-bold small text-secondary text-uppercase">{{ 'Direction:'|trans }}</span>
+                    <select name="direction" class="form-select form-select-sm w-auto"
+                            aria-label="{{ 'Direction:'|trans }}">
+                        <option value="bidirectional"
+                                {% if selected_module.direction == 'bidirectional' %}selected{% endif %}>
+                            {{ 'Bidirectional (<->)'|trans }}
+                        </option>
+                        <option value="{{ src_tier }}_to_{{ dst_tier }}"
+                                {% if selected_module.direction == (src_tier ~ '_to_' ~ dst_tier) %}selected{% endif %}>
+                            {{ src_tier|upper }} -&gt; {{ dst_tier|upper }}
+                        </option>
+                        <option value="{{ dst_tier }}_to_{{ src_tier }}"
+                                {% if selected_module.direction == (dst_tier ~ '_to_' ~ src_tier) %}selected{% endif %}>
+                            {{ dst_tier|upper }} -&gt; {{ src_tier|upper }}
+                        </option>
+                    </select>
+                    <label class="form-check form-check-inline m-0 ms-2 small">
+                        <input type="checkbox" name="sync_sub_entities" value="1" class="form-check-input"
+                               {% if selected_module.sync_sub_entities %}checked{% endif %}>
+                        <span class="form-check-label">{{ 'Related entities'|trans }}</span>
+                    </label>
+                    <button type="submit" class="btn btn-sm btn-outline-secondary">{{ 'Save options'|trans }}</button>
+                </form>
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button"
+                            class="btn btn-sm btn-outline-primary d-flex align-items-center gap-2"
+                            hx-post="/htmx/sync/profiles/{{ profile.id }}/module/{{ selected_module.id }}/auto-map"
+                            hx-target="#sync-profile-manager-root"
+                            title="{{ 'Match common CRM and Helpdesk fields with identical keys'|trans }}">
+                        <i class="bi bi-magic text-warning fs-5" aria-hidden="true"></i>
+                        <span>{{ 'Auto-match'|trans }}</span>
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm {% if selected_module.is_active %}
+                                btn-outline-danger{% else %}btn-success{% endif %}"
+                            hx-post="/htmx/sync/profiles/{{ profile.id }}/module/{{ selected_module.id }}/toggle"
+                            hx-target="#sync-profile-manager-root">
+                        <i class="bi {% if selected_module.is_active %}
+                            bi-pause-circle{% else %}bi-play-circle{% endif %} me-1" aria-hidden="true"></i>
+                        {{ selected_module.is_active ? ('Disable module'|trans) : ('Activate module'|trans) }}
+                    </button>
+                </div>
+            </section>
+            {# 4. Add Connection Bar #}
+            <section class="p-2 border-bottom bg-body" aria-label="{{ 'Add new field mapping'|trans }}">
+                {% set fld_add_url = base_path|default('') ~ '/htmx/sync/profiles/' ~ profile.id
+                    ~ '/module/' ~ selected_module.id ~ '/field' %}
+                <form method="post"
+                      hx-post="{{ fld_add_url }}"
+                      hx-target="#sync-profile-manager-root"
+                      class="row g-2 align-items-center m-0">
+                    {{ csrf_field() }}
+                    <div class="col-12 col-md-3">
+                        <label for="sync-src-field" class="visually-hidden">{{ 'Source Module'|trans }}</label>
+                        <select id="sync-src-field" name="source_field" class="form-select form-select-sm" required>
+                            <option value="" disabled selected>— {{ src_tier|upper }} —</option>
+                            {% for cf in crm_fields %}
+                                <option value="{{ cf.field_key|e('html_attr') }}">
+                                    {{ cf.label|e('html') }} [{{ cf.field_key|e('html') }}] ({{
+                                        cf.type_badge|e('html') }})
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-2 text-center">
+                        <select name="direction" class="form-select form-select-sm text-center"
+                                aria-label="{{ 'sync_field_direction'|trans }}"
+                                title="{{ 'sync_field_direction'|trans }}">
+                            <option value="bidirectional">{{ 'Bidirectional (<->)'|trans }}</option>
+                            <option value="{{ src_tier }}_to_{{ dst_tier }}">
+                                -&gt; {{ dst_tier|upper }}
+                            </option>
+                            <option value="{{ dst_tier }}_to_{{ src_tier }}">
+                                &lt;- {{ src_tier|upper }}
+                            </option>
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-3">
+                        <label for="sync-dst-field" class="visually-hidden">{{ 'Target Module'|trans }}</label>
+                        <select id="sync-dst-field" name="target_field" class="form-select form-select-sm" required>
+                            <option value="" disabled selected>— {{ dst_tier|upper }} —</option>
+                            {% for hf in helpdesk_fields %}
+                                <option value="{{ hf.field_key|e('html_attr') }}">
+                                    {{ hf.label|e('html') }} [{{ hf.field_key|e('html') }}] ({{
+                                        hf.type_badge|e('html') }})
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-2">
+                        <select name="transformation_type" class="form-select form-select-sm"
+                                aria-label="{{ 'Value transformation type'|trans }}"
+                                title="{{ 'Value transformation type'|trans }}">
+                            <option value="direct">{{ '1:1 Direct'|trans }}</option>
+                            <option value="picklist_map">{{ 'Picklist Map'|trans }}</option>
+                            <option value="static">{{ 'Static value'|trans }}</option>
+                            <option value="formula">{{ 'Expression / Formula'|trans }}</option>
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-1">
+                        <input type="text" name="transformation_rule" class="form-control form-control-sm"
+                               placeholder="{{ 'Rule/JSON'|trans }}"
+                               aria-label="{{ 'Transformation rule or JSON map'|trans }}"
+                               title="{{ 'Transformation rule or JSON map'|trans }}">
+                    </div>
+                    <div class="col-auto">
+                        <button type="submit" class="btn btn-sm btn-primary d-flex align-items-center gap-1">
+                            <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                            <span>{{ 'Link'|trans }}</span>
+                        </button>
+                    </div>
+                </form>
+            </section>
+            {# 5. Two-Column Visual Mapping Studio #}
+            <section class="d-flex flex-column flex-grow-1 overflow-auto bg-body-tertiary p-3"
+                     aria-label="{{ 'Field mapping studio'|trans|default('Field mapping studio') }}">
+                <div class="row g-3 align-items-center mb-2 px-2 text-secondary small fw-bold text-uppercase">
+                    <div class="col-4 d-flex align-items-center gap-2">
+                        <span class="badge bg-blue text-white px-2 py-1">{{ src_tier|upper }}</span>
+                        <span class="text-truncate">
+                            {{ selected_module.source_module|capitalize }} ({{ crm_fields|length }})
+                        </span>
+                    </div>
+                    <div class="col-4 text-center">
+                        <span>{{ mappings|length }} {{ 'sync_active_connections'|trans }}</span>
+                    </div>
+                    <div class="col-4 d-flex align-items-center justify-content-end gap-2 text-end">
+                        <span class="text-truncate">
+                            {{ selected_module.target_module|capitalize }} ({{ helpdesk_fields|length }})
+                        </span>
+                        <span class="badge bg-purple text-white px-2 py-1">{{ dst_tier|upper }}</span>
+                    </div>
+                </div>
+                <div class="d-flex flex-column gap-2">
+                    {% if mappings is empty %}
+                        <div class="card p-5 text-center bg-body border-secondary-subtle shadow-sm">
+                            <i class="bi bi-diagram-2 fs-1 text-secondary opacity-50 mb-2" aria-hidden="true"></i>
+                            <h4 class="fw-semibold text-body">{{ 'No field mappings defined'|trans }}</h4>
+                            <div class="mt-2">
+                                {% set auto_map_url = '/htmx/sync/profiles/' ~ profile.id ~ '/module/'
+                                    ~ selected_module.id ~ '/auto-map' %}
+                                <button type="button"
+                                        class="btn btn-primary d-inline-flex align-items-center gap-2 shadow-sm"
+                                        hx-post="{{ auto_map_url }}"
+                                        hx-target="#sync-profile-manager-root">
+                                    <i class="bi bi-magic" aria-hidden="true"></i>
+                                    <span>{{ 'Auto-match common fields'|trans }}</span>
+                                </button>
+                            </div>
+                        </div>
+                    {% else %}
+                        {% for m in mappings %}
+                            <div class="card bg-body border-secondary-subtle shadow-sm p-2">
+                                <div class="row g-2 align-items-center">
+                                    <div class="col-12 col-md-4">
+                                        <div class="p-2 border rounded-2 bg-body-tertiary
+                                                    d-flex align-items-center gap-2">
+                                            <div class="flex-grow-1 min-w-0">
+                                                <div class="fw-semibold small text-body text-truncate
+                                                            d-flex align-items-center gap-2">
+                                                    <span>{{ m.src_label|e('html') }}</span>
+                                                    {% if m.src_mandatory %}
+                                                        <span class="text-danger"
+                                                              title="{{ 'sync_required_field'|trans }}">*</span>
+                                                    {% endif %}
+                                                </div>
+                                                <div class="d-flex align-items-center gap-2 mt-1">
+                                                    <code class="text-primary engine-fs-11">
+                                                        {{- m.source_field|e('html') -}}
+                                                    </code>
+                                                    <span class="badge bg-secondary-lt engine-fs-11 py-0 px-1">
+                                                        {{- m.src_type|e('html') -}}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-12 col-md-4 text-center">
+                                        <div class="d-inline-flex flex-column align-items-center gap-1">
+                                            <div class="d-flex align-items-center gap-2">
+                                                {% set dir_text = m.is_bidirectional
+                                                    ? ('Bidirectional'|trans) : ('One-way'|trans) %}
+                                                {% set toggle_dir_url = '/htmx/sync/profiles/' ~ profile.id
+                                                    ~ '/field/' ~ m.id ~ '/toggle-direction' %}
+                                                <button type="button"
+                                                        class="btn btn-sm badge bg-primary-lt text-primary
+                                                               px-2 py-1 border-0"
+                                                        hx-post="{{ toggle_dir_url }}"
+                                                        hx-target="#sync-profile-manager-root"
+                                                        title="{{ dir_text }}">
+                                                    <i class="bi {{ m.is_bidirectional
+                                                        ? 'bi-arrow-left-right' : 'bi-arrow-right' }} me-1"
+                                                       aria-hidden="true"></i>{{- dir_text -}}
+                                                </button>
+                                                {% set del_f_url = '/htmx/sync/profiles/' ~ profile.id
+                                                    ~ '/field/' ~ m.id %}
+                                                <button type="button" class="btn btn-icon btn-sm btn-ghost-danger p-0"
+                                                        hx-delete="{{ del_f_url }}"
+                                                        hx-target="#sync-profile-manager-root"
+                                                        aria-label="{{ 'Remove field mapping'|trans }}"
+                                                        title="{{ 'Remove field mapping'|trans }}">
+                                                    <i class="bi bi-x-circle fs-5" aria-hidden="true"></i>
+                                                </button>
+                                            </div>
+                                            <div>
+                                                <span class="badge bg-teal-lt text-teal engine-fs-11">
+                                                    {% set t_type = m.transformation_type %}
+                                                    {{ (t_type == 'direct' ? '1:1 Direct'
+                                                        : (t_type == 'picklist_map' ? 'Picklist'
+                                                        : (t_type == 'static' ? 'Static' : 'Formula')))|trans }}
+                                                </span>
+                                                {% if m.transformation_rule %}
+                                                    <span class="badge bg-secondary-lt text-secondary engine-fs-11
+                                                                 text-truncate engine-max-w-160"
+                                                          title="{{ m.transformation_rule|e('html_attr') }}">
+                                                        {{ m.transformation_rule|e('html') }}
+                                                    </span>
+                                                {% endif %}
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-12 col-md-4">
+                                        <div class="p-2 border rounded-2 bg-body-tertiary d-flex align-items-center
+                                                    gap-2 justify-content-end text-end">
+                                            <div class="flex-grow-1 min-w-0">
+                                                <div class="fw-semibold small text-body text-truncate d-flex
+                                                            align-items-center justify-content-end gap-2">
+                                                    {% if m.dst_mandatory %}
+                                                        <span class="text-danger"
+                                                              title="{{ 'sync_required_field'|trans }}">*</span>
+                                                    {% endif %}
+                                                    <span>{{ m.dst_label|e('html') }}</span>
+                                                </div>
+                                                <div class="d-flex align-items-center justify-content-end
+                                                            gap-2 mt-1">
+                                                    <span class="badge bg-purple-lt text-purple engine-fs-11 py-0 px-1">
+                                                        {{- m.dst_type|e('html') -}}
+                                                    </span>
+                                                    <code class="text-purple engine-fs-11">
+                                                        {{- m.target_field|e('html') -}}
+                                                    </code>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    {% endif %}
+                </div>
+            </section>
+        {% endif %}
+    {% endif %}
+</div>

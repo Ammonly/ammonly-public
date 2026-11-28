@@ -1,0 +1,169 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+/**
+ * Declarative pre-DB / unit-test fallback catalog for Shop (`s_`) transactional `#22 mail_templates`.
+ *
+ * @return array<string, array<string, array{subject: string, body_html: string, body_text: string}>>
+ */
+$entry = static fn(string $subj, string $html, string $txt): array => [
+    'subject'   => $subj,
+    'body_html' => $html,
+    'body_text' => $txt,
+];
+
+$greetPl = '<p>{{ email_greeting|default("Dzień dobry,") }}</p>';
+$greetEn = '<p>{{ email_greeting|default("Hello,") }}</p>';
+$strongOrder = '<strong>{{ order_number }}</strong>';
+$orderGrossHtml = $strongOrder . ' ({{ total_gross }} {{ currency }}).</p>';
+$orderGrossText = '({{ total_gross }} {{ currency }}): {{ tracking_url }}';
+$orderPaidTail = $strongOrder . '.</p>';
+$orderShippedMid = $strongOrder . '. <a href="{{ tracking_url }}">';
+$couponTail = '{% if coupon_code %}<p><strong>{{ coupon_code }}</strong></p>{% endif %}';
+$rmaSubmittedTail = '<strong>{{ complaint_number }}</strong> (#{{ ticket_no }}).</p>';
+$rmaSubmittedText = 'RMA {{ complaint_number }} (#{{ ticket_no }}).';
+$rmaStatusTail = '<strong>{{ complaint_number }}</strong>: {{ status }}.</p>';
+$quoteLinkOpen = '<strong>{{ quote_number }}</strong>: <a href="{{ quote_url }}">';
+$reviewLinkOpen = $strongOrder . ': <a href="{{ review_url }}">';
+$withdrawalTail = '<strong>{{ return_number }}</strong> ({{ order_number }}, {{ confirmed_at }} UTC).</p>';
+$stockLinkOpen = '<strong>{{ product_name }}</strong>. <a href="{{ product_url }}">';
+
+return [
+    'SHOP_ORDER_CONFIRMATION' => [
+        'pl' => $entry(
+            '{{ email_subject|default("Potwierdzenie zamówienia #" ~ order_number) }}',
+            $greetPl . '<p>{{ email_intro|default("Dziękujemy za złożenie zamówienia") }} ' . $orderGrossHtml
+            . '<p><a href="{{ tracking_url }}">{{ email_cta_label|default("Śledź zamówienie") }}</a></p>',
+            "{{ email_greeting|default(\"Dzień dobry,\") }}\n\nZamówienie {{ order_number }} " . $orderGrossText
+        ),
+        'en' => $entry(
+            '{{ email_subject|default("Order Confirmation #" ~ order_number) }}',
+            $greetEn . '<p>{{ email_intro|default("Thank you for placing your order") }} ' . $orderGrossHtml
+            . '<p><a href="{{ tracking_url }}">{{ email_cta_label|default("Track your order") }}</a></p>',
+            "{{ email_greeting|default(\"Hello,\") }}\n\nOrder {{ order_number }} " . $orderGrossText
+        ),
+    ],
+    'SHOP_ORDER_PAID' => [
+        'pl' => $entry(
+            '{{ email_subject|default("Płatność przyjęta dla zamówienia #" ~ order_number) }}',
+            $greetPl . '<p>{{ email_intro|default("Zaksięgowaliśmy płatność za zamówienie") }} ' . $orderPaidTail,
+            "{{ email_greeting|default(\"Dzień dobry,\") }}\n\nOpłacono zamówienie {{ order_number }}."
+        ),
+        'en' => $entry(
+            '{{ email_subject|default("Payment Received for Order #" ~ order_number) }}',
+            $greetEn . '<p>{{ email_intro|default("Payment received for order") }} ' . $orderPaidTail,
+            "{{ email_greeting|default(\"Hello,\") }}\n\nPayment received for {{ order_number }}."
+        ),
+    ],
+    'SHOP_ORDER_SHIPPED' => [
+        'pl' => $entry(
+            '{{ email_subject|default("Wysłano zamówienie #" ~ order_number) }}',
+            $greetPl . '<p>{{ email_intro|default("Przesyłka zamówienia") }} ' . $orderShippedMid
+            . '{{ email_cta_label|default("Śledź przesyłkę") }}</a></p>',
+            "{{ email_greeting|default(\"Dzień dobry,\") }}\n\nWysłano {{ order_number }}: {{ tracking_url }}"
+        ),
+        'en' => $entry(
+            '{{ email_subject|default("Order #" ~ order_number ~ " Dispatched") }}',
+            $greetEn . '<p>{{ email_intro|default("Shipment dispatched for order") }} ' . $orderShippedMid
+            . '{{ email_cta_label|default("Track shipment") }}</a></p>',
+            "{{ email_greeting|default(\"Hello,\") }}\n\nDispatched {{ order_number }}: {{ tracking_url }}"
+        ),
+    ],
+    'SHOP_ABANDONED_CART' => [
+        'pl' => $entry(
+            '{{ email_subject|default("Twój koszyk czeka na dokończenie zamówienia") }}',
+            $greetPl . '<p>{{ email_intro|default("Zapisaliśmy produkty w Twoim koszyku.") }} '
+            . '<a href="{{ recovery_url }}">{{ email_cta_label|default("Wróć do koszyka") }}</a></p>' . $couponTail,
+            "{{ email_greeting|default(\"Dzień dobry,\") }}\n\nKoszyk: {{ recovery_url }}"
+        ),
+        'en' => $entry(
+            '{{ email_subject|default("Complete your saved shopping cart") }}',
+            $greetEn . '<p>{{ email_intro|default("Your cart items are waiting.") }} '
+            . '<a href="{{ recovery_url }}">{{ email_cta_label|default("Resume checkout") }}</a></p>' . $couponTail,
+            "{{ email_greeting|default(\"Hello,\") }}\n\nCart: {{ recovery_url }}"
+        ),
+    ],
+    'SHOP_RMA_SUBMITTED' => [
+        'pl' => $entry(
+            '{{ email_subject|default("Zgłoszenie reklamacyjne " ~ complaint_number) }}',
+            $greetPl . '<p>{{ email_intro|default("Przyjęto zgłoszenie") }} ' . $rmaSubmittedTail,
+            $rmaSubmittedText
+        ),
+        'en' => $entry(
+            '{{ email_subject|default("RMA Claim " ~ complaint_number) }}',
+            $greetEn . '<p>{{ email_intro|default("Registered claim") }} ' . $rmaSubmittedTail,
+            $rmaSubmittedText
+        ),
+    ],
+    'SHOP_RMA_STATUS_UPDATED' => [
+        'pl' => $entry(
+            '{{ email_subject|default("Status reklamacji " ~ complaint_number) }}',
+            $greetPl . '<p>{{ email_intro|default("Status reklamacji") }} ' . $rmaStatusTail,
+            'Status RMA {{ complaint_number }}: {{ status }}.'
+        ),
+        'en' => $entry(
+            '{{ email_subject|default("RMA Status " ~ complaint_number) }}',
+            $greetEn . '<p>{{ email_intro|default("RMA status") }} ' . $rmaStatusTail,
+            'RMA {{ complaint_number }}: {{ status }}.'
+        ),
+    ],
+    'SHOP_QUOTE_READY' => [
+        'pl' => $entry(
+            '{{ email_subject|default("Oferta B2B #" ~ quote_number) }}',
+            $greetPl . '<p>{{ email_intro|default("Oferta gotowa") }} ' . $quoteLinkOpen
+            . '{{ email_cta_label|default("Zobacz ofertę") }}</a></p>',
+            'Oferta B2B {{ quote_number }}: {{ quote_url }}'
+        ),
+        'en' => $entry(
+            '{{ email_subject|default("B2B Quote #" ~ quote_number) }}',
+            $greetEn . '<p>{{ email_intro|default("Quote ready") }} ' . $quoteLinkOpen
+            . '{{ email_cta_label|default("View quote") }}</a></p>',
+            'B2B Quote {{ quote_number }}: {{ quote_url }}'
+        ),
+    ],
+    'SHOP_REVIEW_INVITATION' => [
+        'pl' => $entry(
+            '{{ email_subject|default("Oceń zamówienie #" ~ order_number) }}',
+            $greetPl . '<p>{{ email_intro|default("Oceń zamówienie") }} ' . $reviewLinkOpen
+            . '{{ email_cta_label|default("Dodaj opinię") }}</a></p>',
+            'Oceń zamówienie {{ order_number }}: {{ review_url }}'
+        ),
+        'en' => $entry(
+            '{{ email_subject|default("Review Order #" ~ order_number) }}',
+            $greetEn . '<p>{{ email_intro|default("Review your order") }} ' . $reviewLinkOpen
+            . '{{ email_cta_label|default("Write a review") }}</a></p>',
+            'Review order {{ order_number }}: {{ review_url }}'
+        ),
+    ],
+    'SHOP_WITHDRAWAL_CONFIRMED' => [
+        'pl' => $entry(
+            '{{ email_subject|default("Potwierdzenie zwrotu " ~ return_number) }}',
+            $greetPl . '<p>{{ email_intro|default("Przyjęto odstąpienie") }}: ' . $withdrawalTail,
+            'Zwrot {{ return_number }} ({{ order_number }}, {{ confirmed_at }} UTC).'
+        ),
+        'en' => $entry(
+            '{{ email_subject|default("Withdrawal Confirmation " ~ return_number) }}',
+            $greetEn . '<p>{{ email_intro|default("Withdrawal recorded") }}: ' . $withdrawalTail,
+            'Withdrawal {{ return_number }} ({{ order_number }}, {{ confirmed_at }} UTC).'
+        ),
+    ],
+    'SHOP_STOCK_ALERT' => [
+        'pl' => $entry(
+            '{{ email_subject|default("Produkt ponownie dostępny: " ~ product_name) }}',
+            $greetPl . '<p>{{ email_intro|default("Ponownie w sprzedaży:") }} ' . $stockLinkOpen
+            . '{{ email_cta_label|default("Zobacz produkt") }}</a></p>',
+            'Dostępny produkt {{ product_name }}: {{ product_url }}'
+        ),
+        'en' => $entry(
+            '{{ email_subject|default("Back in Stock: " ~ product_name) }}',
+            $greetEn . '<p>{{ email_intro|default("Back in stock:") }} ' . $stockLinkOpen
+            . '{{ email_cta_label|default("View product") }}</a></p>',
+            'Back in stock {{ product_name }}: {{ product_url }}'
+        ),
+    ],
+];

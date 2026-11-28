@@ -1,0 +1,193 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file Tabler.io Security Account Lockouts Management Page
+  @description Displays adaptive account lockouts, source IPs, and superuser administrative controls.
+  @var list<array<string, mixed>> lockouts Initial page of lockouts.
+  @var int total_count Total number of records matching filter.
+  @var int active_count Count of currently active lockouts.
+  @var string current_url Base URL for this panel (/admin/security/lockouts or /user/security/lockouts).
+#}
+{% extends 'layouts/admin_main.twig' %}
+
+{% block title %}
+    {{ 'security.page_title'|trans('security')|default('Account Lockouts & Adaptive Defense') }}
+{% endblock %}
+
+{% block workspace_breadcrumbs %}{% endblock %}
+
+{% block content %}
+<section class="w-100 p-0 m-0 engine-module-section"
+         data-module-name="security_lockouts"
+         aria-labelledby="page-title-lockouts">
+
+    <div class="engine-breadcrumbs-bar d-flex align-items-center justify-content-between w-100">
+        <div class="d-flex align-items-center flex-wrap gap-2">
+            <nav aria-label="{{ 'breadcrumb'|trans('app')|default('Navigation') }}"
+                 class="d-inline-flex align-items-center">
+                <ol class="breadcrumb m-0 p-0 d-inline-flex align-items-center small gap-1">
+                    <li class="breadcrumb-item d-inline-flex align-items-center">
+                        <a href="{{ base_path|default('') }}/dashboard"
+                           class="text-secondary text-decoration-none d-inline-flex align-items-center gap-1"
+                           title="{{ 'home'|trans('app')|default('Home') }}">
+                            <i class="bi bi-house-door" aria-hidden="true"></i>
+                            <span class="visually-hidden">{{ 'home'|trans('app')|default('Home') }}</span>
+                        </a>
+                    </li>
+                    <li class="breadcrumb-item d-inline-flex align-items-center">
+                        <span class="text-secondary">
+                            {{ 'security.security'|trans('security')|default('Security') }}
+                        </span>
+                    </li>
+                    <li class="breadcrumb-item active d-inline-flex align-items-center fw-semibold text-body"
+                        aria-current="page">
+                        <i class="bi bi-shield-slash me-1 text-danger" aria-hidden="true"></i>
+                        <span id="page-title-lockouts">
+                            {{ 'security.account_lockouts'|trans('security')|default('Account Lockouts') }}
+                        </span>
+                    </li>
+                </ol>
+            </nav>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+            {% if app_profile == 'panel' %}
+            <a href="{{ base_path|default('') }}/settings/parameters?tier={{ active_tier|default('panel') }}"
+               class="btn btn-sm btn-outline-secondary">
+                <i class="bi bi-sliders2 me-1" aria-hidden="true"></i>
+                {{ 'security.configure_parameters'|trans('security')|default('Configure Parameters') }}
+            </a>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="row row-cards mb-4">
+        <div class="col-sm-6 col-lg-3">
+            <div class="card card-sm shadow-sm">
+                <div class="card-body">
+                    <div class="row align-items-center">
+                        <div class="col-auto">
+                            <span class="avatar bg-danger-lt text-danger">
+                                <i class="bi bi-shield-lock-fill fs-3" aria-hidden="true"></i>
+                            </span>
+                        </div>
+                        <div class="col">
+                            <div class="fw-semibold text-secondary small text-uppercase">
+                                {{ 'security.active_lockouts'|trans('security')|default('Active Lockouts') }}
+                            </div>
+                            <div class="h2 mb-0 fw-bold text-danger">{{ active_count }}</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <div class="card card-sm shadow-sm">
+                <div class="card-body">
+                    <div class="row align-items-center">
+                        <div class="col-auto">
+                            <span class="avatar bg-primary-lt text-primary">
+                                <i class="bi bi-journal-text fs-3" aria-hidden="true"></i>
+                            </span>
+                        </div>
+                        <div class="col">
+                            <div class="fw-semibold text-secondary small text-uppercase">
+                                {{ 'security.total_records'|trans('security')|default('Total Records') }}
+                            </div>
+                            <div class="h2 mb-0 fw-bold">{{ total_count }}</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <div class="card card-sm shadow-sm">
+                <div class="card-body">
+                    <div class="row align-items-center">
+                        <div class="col-auto">
+                            <span class="avatar bg-info-lt text-info">
+                                <i class="bi bi-shield-check fs-3" aria-hidden="true"></i>
+                            </span>
+                        </div>
+                        <div class="col">
+                            <div class="fw-semibold text-secondary small text-uppercase">
+                                {{ 'security.compliance_standard'|trans('security')|default('Compliance Standard') }}
+                            </div>
+                            <div class="h3 mb-0 fw-bold">OWASP / NIST</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <div class="card card-sm shadow-sm">
+                <div class="card-body">
+                    <div class="row align-items-center">
+                        <div class="col-auto">
+                            <span class="avatar bg-success-lt text-success">
+                                <i class="bi bi-person-check fs-3" aria-hidden="true"></i>
+                            </span>
+                        </div>
+                        <div class="col">
+                            <div class="fw-semibold text-secondary small text-uppercase">
+                                {{ 'security.self_service'|trans('security')|default('Self-Service') }}
+                            </div>
+                            <div class="h3 mb-0 fw-bold text-success">
+                                {{ 'security.enabled'|trans('security')|default('Enabled') }}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-header d-flex flex-wrap gap-2 align-items-center justify-content-between py-3">
+            <h2 class="card-title h3 mb-0">
+                {{ 'security.incidents_and_entities'|trans('security')
+                    |default('Lockout Incidents & Blocked Entities') }}
+            </h2>
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+                <form class="d-flex gap-2"
+                      hx-get="{{ base_path|default('') }}/htmx/security/lockouts/list"
+                      hx-target="#lockouts-table-container"
+                      hx-trigger="submit, change from:select">
+                    <input type="hidden" name="tier" value="{{ active_tier|default('panel') }}">
+                    <select name="status" class="form-select form-select-sm" aria-label="Filter by Status">
+                        <option value="">{{ 'security.status_all'|trans('security')|default('All Statuses') }}</option>
+                        <option value="active" selected>
+                            {{ 'security.status_active'|trans('security')|default('Active Lockouts') }}
+                        </option>
+                        <option value="expired">
+                            {{ 'security.status_expired'|trans('security')|default('Expired') }}
+                        </option>
+                        <option value="unlocked_by_admin">
+                            {{ 'security.status_unlocked_by_admin'|trans('security')
+                                |default('Unlocked by Superuser') }}
+                        </option>
+                        <option value="unlocked_by_user">
+                            {{ 'security.status_unlocked_by_user'|trans('security')|default('Self-Unlocked') }}
+                        </option>
+                    </select>
+                    <input type="text"
+                           name="search"
+                           class="form-control form-control-sm"
+                           placeholder="{{ 'security.search_placeholder'|trans('security')
+                               |default('Search identifier or note...') }}"
+                           aria-label="{{ 'security.search_placeholder'|trans('security')
+                               |default('Search identifier or note...') }}">
+                    <button type="submit" class="btn btn-sm btn-primary">
+                        <i class="bi bi-search me-1" aria-hidden="true"></i>
+                        {{ 'security.filter'|trans('security')|default('Filter') }}
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <div id="lockouts-table-container">
+            {% include 'security/lockouts_table.twig' %}
+        </div>
+    </div>
+</section>
+{% endblock %}

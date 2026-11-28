@@ -1,0 +1,9 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/alert.twig
+  @description Reusable alert message partial for HTMX responses.
+#}
+<div class="alert alert-{{ type|default('info') }} {{ class|default('m-3') }}" role="alert">
+    {{ message|e('html') }}
+</div>

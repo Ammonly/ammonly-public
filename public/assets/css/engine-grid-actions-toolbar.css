@@ -1,0 +1,270 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file engine-grid-actions-toolbar.css
+ * @description Action menu dropdown styling for top and bottom grid toolbars.
+ * @module EngineStyles/ActionsToolbar
+ */
+
+.engine-toolbar-actions-dropdown,
+.engine-footer-actions-dropdown {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+}
+
+.engine-actions-btn {
+    height: 32px;
+    padding: 0 0.65rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.2;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    background-color: var(--tblr-bg-surface, #ffffff);
+    border: 1px solid var(--tblr-border-color-translucent, rgba(4, 32, 69, 0.14));
+    border-radius: var(--tblr-border-radius, 6px);
+    color: var(--tblr-body-color, #1e293b);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.engine-actions-btn:hover {
+    background-color: var(--tblr-bg-surface-secondary, #f8fafc);
+    border-color: var(--tblr-border-color, rgba(4, 32, 69, 0.22));
+    color: var(--tblr-primary, #206bc4);
+}
+
+.engine-actions-btn:focus-visible,
+.engine-actions-btn.show,
+.engine-toolbar-actions-dropdown.show .engine-actions-btn,
+.engine-footer-actions-dropdown.show .engine-actions-btn {
+    border-color: var(--tblr-primary, #206bc4);
+    box-shadow: 0 0 0 0.15rem rgba(32, 107, 196, 0.18);
+    outline: 2px solid transparent;
+    outline-offset: 1px;
+}
+
+.engine-actions-badge {
+    font-size: 0.6875rem;
+    padding: 0.15rem 0.4rem;
+    border-radius: 999px;
+    font-weight: 600;
+}
+
+.engine-actions-menu {
+    min-width: 220px;
+    padding: 0.35rem;
+    border-radius: 8px;
+    background-color: var(--tblr-bg-surface, #ffffff);
+    border: 1px solid var(--tblr-border-color-translucent, rgba(4, 32, 69, 0.12));
+    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08), 0 8px 10px -6px rgba(0, 0, 0, 0.04);
+}
+
+.engine-actions-menu .dropdown-header {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--tblr-secondary-color, #64748b);
+    padding: 0.35rem 0.65rem 0.25rem;
+}
+
+.engine-actions-menu .dropdown-item {
+    font-size: 0.8125rem;
+    font-weight: 500;
+    border-radius: 6px;
+    padding: 0.4rem 0.65rem;
+    color: var(--tblr-body-color, #1e293b);
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.engine-actions-menu .dropdown-item:hover,
+.engine-actions-menu .dropdown-item:focus {
+    background-color: rgba(32, 107, 196, 0.08);
+    color: var(--tblr-primary, #206bc4);
+}
+
+/* Dark Theme Overrides */
+[data-bs-theme="dark"] .engine-actions-btn,
+.theme-dark .engine-actions-btn {
+    background-color: var(--tblr-bg-surface-dark, #182234);
+    border-color: rgba(255, 255, 255, 0.12);
+    color: #f1f5f9;
+}
+
+[data-bs-theme="dark"] .engine-actions-btn:hover,
+.theme-dark .engine-actions-btn:hover {
+    background-color: #232e42;
+    border-color: rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+}
+
+[data-bs-theme="dark"] .engine-actions-menu,
+.theme-dark .engine-actions-menu {
+    background-color: var(--tblr-bg-surface-dark, #182234);
+    border-color: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.6), 0 8px 10px -6px rgba(0, 0, 0, 0.4);
+}
+
+[data-bs-theme="dark"] .engine-actions-menu .dropdown-header,
+.theme-dark .engine-actions-menu .dropdown-header {
+    color: #94a3b8;
+}
+
+[data-bs-theme="dark"] .engine-actions-menu .dropdown-item,
+.theme-dark .engine-actions-menu .dropdown-item {
+    color: #e2e8f0;
+}
+
+[data-bs-theme="dark"] .engine-actions-menu .dropdown-item:hover,
+[data-bs-theme="dark"] .engine-actions-menu .dropdown-item:focus,
+.theme-dark .engine-actions-menu .dropdown-item:hover,
+.theme-dark .engine-actions-menu .dropdown-item:focus {
+    background-color: #1e3a5f;
+    color: #ffffff;
+}
+
+/* Ensure list container does not trap sticky positioning of footer */
+article[id^="view-list-container-"] {
+    overflow: visible;
+    position: relative;
+}
+
+article[id^="view-list-container-"]:has(.dropdown-menu.show, .dropup.show, .dropdown.show),
+.card.engine-grid-card:has(.dropdown-menu.show, .dropup.show, .dropdown.show) {
+    position: relative;
+    z-index: 1065;
+}
+
+/* Sticky DataGrid Footer Anchoring */
+.card-footer.engine-grid-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 1020;
+    background-color: var(--tblr-bg-surface, #ffffff);
+    border-top: 1px solid var(--tblr-border-color-translucent, rgba(4, 32, 69, 0.12));
+    box-shadow: 0 -3px 12px rgba(0, 0, 0, 0.05);
+}
+
+.card-footer.engine-grid-footer:has(.dropdown-menu.show, .dropup.show, .dropdown.show) {
+    z-index: 1075;
+}
+
+[data-bs-theme="dark"] .card-footer.engine-grid-footer,
+.theme-dark .card-footer.engine-grid-footer {
+    background-color: var(--tblr-bg-surface-dark, #182234);
+    border-top-color: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.4);
+}
+
+/* Dual-State Actions Containers in Footer */
+.engine-footer-actions-left {
+    min-height: 32px;
+}
+
+.engine-default-actions-wrapper {
+    animation: engineActionsFade 0.15s ease-in-out;
+}
+
+.engine-bulk-actions-wrapper {
+    animation: engineActionsFade 0.15s ease-in-out;
+}
+
+@keyframes engineActionsFade {
+    0% {
+        opacity: 0;
+        transform: translateY(2px);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* Selection Counter Badge with Integrated Bootstrap btn-close */
+.engine-bulk-count-badge {
+    height: 32px;
+    padding: 0 0.55rem 0 0.75rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.2;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    color: var(--tblr-primary, #206bc4);
+    box-sizing: border-box;
+    user-select: none;
+}
+
+.engine-bulk-badge-icon {
+    font-size: 0.95rem;
+    flex-shrink: 0;
+}
+
+.engine-bulk-badge-label {
+    white-space: nowrap;
+}
+
+.engine-bulk-badge-count {
+    font-weight: 700;
+    margin-right: 0.15rem;
+}
+
+.engine-bulk-badge-close.btn-close {
+    width: 0.75rem;
+    height: 0.75rem;
+    min-width: 0.75rem;
+    min-height: 0.75rem;
+    padding: 0.2rem;
+    margin: 0 0 0 0.25rem;
+    background-size: 0.65rem auto;
+    border: 0;
+    background-color: transparent;
+    box-shadow: none;
+    opacity: 0.55;
+    cursor: pointer;
+    transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.engine-bulk-badge-close.btn-close:hover,
+.engine-bulk-badge-close.btn-close:focus {
+    opacity: 1;
+    transform: scale(1.15);
+}
+
+[data-bs-theme="dark"] .engine-bulk-count-badge,
+.theme-dark .engine-bulk-count-badge {
+    background-color: #1e3a5f;
+    border-color: rgba(112, 166, 255, 0.32);
+    color: #ffffff;
+}
+
+[data-bs-theme="dark"] .engine-bulk-badge-close.btn-close,
+.theme-dark .engine-bulk-badge-close.btn-close {
+    filter: invert(1) grayscale(100%) brightness(200%);
+    opacity: 0.65;
+}
+
+[data-bs-theme="dark"] .engine-bulk-badge-close.btn-close:hover,
+.theme-dark .engine-bulk-badge-close.btn-close:hover {
+    opacity: 1;
+}
+
+/* Dropup Menu Direction Enforcement */
+.dropup.engine-default-actions-dropdown .engine-actions-menu,
+.dropup.engine-bulk-actions-dropdown .engine-actions-menu,
+.dropup.engine-select-scope-dropdown .engine-actions-menu {
+    bottom: 100%;
+    top: auto;
+    margin-bottom: 0.35rem;
+    z-index: 1070;
+}
+
+.engine-select-scope-menu {
+    min-width: 175px;
+}
+

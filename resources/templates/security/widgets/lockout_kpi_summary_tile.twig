@@ -1,0 +1,181 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file security/widgets/lockout_kpi_summary_tile.twig
+  @description Gridstack tile rendering Account Lockout KPIs and active adaptive protection policy.
+  @var RelationGridMetadata relation
+  @var array kpi
+  @var array policy
+  @var string tier
+#}
+<div class="card h-100 shadow-sm border border-secondary-subtle widget-list-card"
+     id="widget-tile-{{ relation.id }}"
+     data-relation-id="{{ relation.id }}"
+     data-widget-type="security-kpi">
+    <header class="card-header py-1 px-3 bg-body-tertiary d-flex align-items-center
+                   justify-content-between gap-2 border-bottom user-select-none widget-drag-handle">
+        <div class="d-flex align-items-center gap-2 overflow-hidden flex-fill min-w-0">
+            <span class="text-danger d-inline-flex align-items-center flex-shrink-0">
+                <i class="bi bi-shield-lock-fill widget-title-icon" aria-hidden="true"></i>
+            </span>
+            <h4 class="card-title widget-title m-0 text-truncate fw-semibold"
+                title="{{ relation.label|trans('security')|default(relation.label)|e('html_attr') }}">
+                {{ relation.label|trans('security')|default(relation.label)|e('html') }}
+            </h4>
+            {% if policy.enabled %}
+            <span class="badge bg-success-lt text-success rounded-pill flex-shrink-0">
+                <i class="bi bi-shield-check me-1" aria-hidden="true"></i>
+                {{ 'Adaptive Protection Active'|trans('security') }}
+            </span>
+            {% else %}
+            <span class="badge bg-warning-lt text-warning rounded-pill flex-shrink-0">
+                <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>
+                {{ 'Protection Disabled'|trans('security') }}
+            </span>
+            {% endif %}
+        </div>
+        <div class="d-flex align-items-center gap-1 flex-shrink-0">
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary widget-header-btn"
+                    data-widget-action="refresh"
+                    data-module-name="account_lockouts"
+                    data-relation-id="{{ relation.id }}"
+                    title="{{ 'refresh'|trans('action')|default('Refresh') }}"
+                    aria-label="{{ 'refresh'|trans('action')|default('Refresh') }}">
+                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+            </button>
+            <div class="dropdown d-inline-flex align-items-center">
+                <button type="button"
+                        class="btn btn-icon btn-sm btn-ghost-secondary widget-header-btn"
+                        data-bs-toggle="dropdown"
+                        aria-expanded="false"
+                        title="{{ 'actions'|trans('action')|default('Actions') }}"
+                        aria-label="{{ 'actions'|trans('action')|default('Actions') }}">
+                    <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end widget-actions-dropdown shadow-lg">
+                    <li>
+                        <button type="button"
+                                class="dropdown-item d-flex align-items-center gap-2 btn-reset-single-widget"
+                                data-relation-id="{{ relation.id }}">
+                            <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                            <span>{{ 'reset_widget'|trans('action')|default('Reset widget') }}</span>
+                        </button>
+                    </li>
+                    <li><hr class="dropdown-divider my-1"></li>
+                    <li>
+                        <button type="button"
+                                class="dropdown-item d-flex align-items-center gap-2 btn-hide-grid-widget"
+                                data-relation-id="{{ relation.id }}">
+                            <i class="bi bi-eye-slash" aria-hidden="true"></i>
+                            <span>{{ 'hide_widget'|trans('action')|default('Hide widget') }}</span>
+                        </button>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </header>
+    <div class="card-body p-3 d-flex flex-column justify-content-between gap-2 overflow-auto">
+        <div class="row g-2">
+            <div class="col-6 col-md-4 col-xl-2">
+                <a href="#active"
+                   class="card card-sm p-2 h-100 text-decoration-none border-danger-subtle js-lockout-drilldown-filter"
+                   data-filter-key="active_lockouts">
+                    <div class="d-flex align-items-center justify-content-between">
+                        <span class="text-secondary small text-truncate">
+                            {{ 'Active Lockouts'|trans('security') }}
+                        </span>
+                        <i class="bi bi-shield-lock-fill text-danger" aria-hidden="true"></i>
+                    </div>
+                    <div class="fs-2 fw-bold text-danger mt-1">{{ kpi.active_lockouts|default(0) }}</div>
+                </a>
+            </div>
+            <div class="col-6 col-md-4 col-xl-2">
+                <a href="#permanent"
+                   class="card card-sm p-2 h-100 text-decoration-none border-secondary-subtle
+                          js-lockout-drilldown-filter"
+                   data-filter-key="manual_and_ip">
+                    <div class="d-flex align-items-center justify-content-between">
+                        <span class="text-secondary small text-truncate">
+                            {{ 'Permanent Locks'|trans('security') }}
+                        </span>
+                        <i class="bi bi-person-fill-lock text-purple" aria-hidden="true"></i>
+                    </div>
+                    <div class="fs-2 fw-bold mt-1">{{ kpi.permanent_lockouts|default(0) }}</div>
+                </a>
+            </div>
+            <div class="col-6 col-md-4 col-xl-2">
+                <a href="#24h"
+                   class="card card-sm p-2 h-100 text-decoration-none border-secondary-subtle
+                          js-lockout-drilldown-filter"
+                   data-filter-key="all">
+                    <div class="d-flex align-items-center justify-content-between">
+                        <span class="text-secondary small text-truncate">
+                            {{ 'Incidents (24h)'|trans('security') }}
+                        </span>
+                        <i class="bi bi-exclamation-octagon text-warning" aria-hidden="true"></i>
+                    </div>
+                    <div class="fs-2 fw-bold mt-1">{{ kpi.incidents_last_24h|default(0) }}</div>
+                </a>
+            </div>
+            <div class="col-6 col-md-4 col-xl-2">
+                <div class="card card-sm p-2 h-100 border-secondary-subtle">
+                    <div class="d-flex align-items-center justify-content-between">
+                        <span class="text-secondary small text-truncate">
+                            {{ 'Blocked IPs (Window)'|trans('security') }}
+                        </span>
+                        <i class="bi bi-router-fill text-danger" aria-hidden="true"></i>
+                    </div>
+                    <div class="fs-2 fw-bold mt-1">{{ kpi.abusive_ips_in_window|default(0) }}</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-4 col-xl-2">
+                <a href="#admin-unlocked"
+                   class="card card-sm p-2 h-100 text-decoration-none border-secondary-subtle
+                          js-lockout-drilldown-filter"
+                   data-filter-key="resolved_lockouts">
+                    <div class="d-flex align-items-center justify-content-between">
+                        <span class="text-secondary small text-truncate">
+                            {{ 'Admin Unlocks (30d)'|trans('security') }}
+                        </span>
+                        <i class="bi bi-unlock-fill text-success" aria-hidden="true"></i>
+                    </div>
+                    <div class="fs-2 fw-bold text-success mt-1">{{ kpi.unlocked_by_admin_30d|default(0) }}</div>
+                </a>
+            </div>
+            <div class="col-6 col-md-4 col-xl-2">
+                <a href="#self-unlocked"
+                   class="card card-sm p-2 h-100 text-decoration-none border-secondary-subtle
+                          js-lockout-drilldown-filter"
+                   data-filter-key="resolved_lockouts">
+                    <div class="d-flex align-items-center justify-content-between">
+                        <span class="text-secondary small text-truncate">
+                            {{ 'Self-Unlocks (30d)'|trans('security') }}
+                        </span>
+                        <i class="bi bi-envelope-check-fill text-info" aria-hidden="true"></i>
+                    </div>
+                    <div class="fs-2 fw-bold text-info mt-1">{{ kpi.unlocked_by_user_30d|default(0) }}</div>
+                </a>
+            </div>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-3 pt-1 border-top small text-secondary">
+            <span>
+                <i class="bi bi-sliders me-1" aria-hidden="true"></i>
+                <strong>{{ 'Max Attempts'|trans('security') }}:</strong> {{ policy.max_attempts }}
+            </span>
+            <span>
+                <strong>{{ 'Observation Window'|trans('security') }}:</strong> {{ policy.window_minutes }} min
+            </span>
+            <span>
+                <strong>{{ 'Lockout Duration'|trans('security') }}:</strong> {{ policy.duration_minutes }} min
+            </span>
+            <span>
+                <strong>{{ 'IP Abuse Threshold'|trans('security') }}:</strong> {{ policy.ip_threshold }}
+            </span>
+            <span>
+                <strong>{{ 'Email Self-Unlock'|trans('security') }}:</strong>
+                {{ policy.self_unlock ? ('Enabled'|trans('security')) : ('Disabled'|trans('security')) }}
+            </span>
+        </div>
+    </div>
+</div>

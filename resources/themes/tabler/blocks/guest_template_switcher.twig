@@ -1,0 +1,62 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/blocks/guest_template_switcher.twig
+  @description Overrideable Shell Template Switcher UI plugin template (`topbar` pill or `form` layout).
+#}
+{% if is_authenticated %}
+<form action="{{ action_url|e('html_attr') }}"
+      method="POST"
+      class="d-inline-flex align-items-center gap-1 m-0 ammonly-plugin-template-switcher">
+    <input type="hidden" name="_csrf" value="{{ csrf_token|e('html_attr') }}">
+    <input type="hidden" name="return_url" value="{{ return_url|e('html_attr') }}">
+    <div class="ammonly-dock-select-pill">
+        <i class="bi bi-palette2 text-secondary" aria-hidden="true"></i>
+        <select name="theme"
+                class="form-select form-select-sm"
+                aria-label="{{ label|e('html_attr') }}"
+                data-auto-submit="change">
+            {% for tpl in templates %}
+            <option value="{{ tpl.value|e('html_attr') }}"{% if tpl.selected %} selected{% endif %}>
+                {{ tpl.label }}
+            </option>
+            {% endfor %}
+        </select>
+    </div>
+    <button type="submit" class="btn btn-sm btn-ghost-secondary"
+            title="{{ label|e('html_attr') }}"
+            aria-label="{{ label|e('html_attr') }}">
+        <i class="bi bi-check2" aria-hidden="true"></i>
+    </button>
+</form>
+{% elseif is_compact_pill %}
+<div class="ammonly-plugin-template-switcher ammonly-dock-select-pill" title="{{ label|e('html_attr') }}">
+    <i class="bi bi-palette2 text-secondary" aria-hidden="true"></i>
+    <select id="select-ui-theme"
+            name="ui_theme"
+            form="login-form"
+            class="form-select form-select-sm"
+            aria-label="{{ label|e('html_attr') }}">
+        {% for tpl in templates %}
+        <option value="{{ tpl.value|e('html_attr') }}"{% if tpl.selected %} selected{% endif %}>
+            {{ tpl.label }}
+        </option>
+        {% endfor %}
+    </select>
+</div>
+{% else %}
+<div class="ammonly-plugin-template-switcher">
+    <label for="select-ui-theme" class="form-label small fw-semibold mb-1">{{ label }}</label>
+    <select id="select-ui-theme"
+            name="ui_theme"
+            form="login-form"
+            class="form-select form-select-sm"
+            aria-label="{{ label|e('html_attr') }}">
+        {% for tpl in templates %}
+        <option value="{{ tpl.value|e('html_attr') }}"{% if tpl.selected %} selected{% endif %}>
+            {{ tpl.label }}
+        </option>
+        {% endfor %}
+    </select>
+</div>
+{% endif %}

@@ -1,0 +1,307 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/home.twig
+  @description Modular Clean Commerce 2026 storefront home with widgetized zones (`home-top`, `home-main`,
+               `home-bottom`) and automatic Clean Commerce section fallbacks when `home-main` has no widgets.
+#}
+{% extends 'shop/layout.twig' %}
+{% import 'shop/macros/ui.twig' as ui %}
+
+{% block title %}
+    {{- 'home_seo_title'|trans('shop')|default('Online Store B2B & B2C') -}}
+{% endblock %}
+
+{% block meta_description %}
+{{- 'home_meta_desc'|trans('shop')|default(
+    'Modern B2B and B2C commerce platform integrated with CRM, live inventory, services, and VAT invoices.'
+) -}}
+{% endblock %}
+
+{% block content %}
+{% set base = shop_base|default('/shop') %}
+{% set home_pos_ctx = (pos_ctx|default({}))|merge({
+    'menu_item_id': menu_route.menuItemId|default(0),
+    'language_code': current_locale|default('pl'),
+    'base_path': base,
+    'featured_products': featured_products|default([]),
+    'newest_products': newest_products|default([]),
+    'bestseller_products': bestseller_products|default([]),
+    'promo_products': promo_products|default([]),
+    'categories': categories|default([]),
+    'suppliers': suppliers|default([]),
+    'featured_articles': featured_articles|default([])
+}) %}
+{% include shop_theme_template('partials/hero.twig') %}
+
+<div class="container-xl py-4 py-lg-5">
+    {{ render_position('home-top', 'shop', home_pos_ctx) }}
+
+    {% if count_position('home-main', 'shop', home_pos_ctx) > 0 %}
+        <div class="shop-home-main-zone">
+            {{ render_position('home-main', 'shop', home_pos_ctx) }}
+        </div>
+    {% else %}
+        {% include 'shop/partials/_home_quick_categories.twig' %}
+
+        {# 1. Merchandising Tabs: Featured, New Arrivals, Bestsellers & Promotions #}
+        {% set has_newest = newest_products is defined and newest_products is not empty %}
+        {% set has_bestsellers = bestseller_products is defined and bestseller_products is not empty %}
+        {% set has_promos = promo_products is defined and promo_products is not empty %}
+        {% if featured_products is defined and featured_products %}
+            <section class="shop-home-section mb-5">
+                <div class="shop-home-merch-head">
+                    <div class="shop-section-head__text">
+                        <span class="shop-section-head__eyebrow">
+                            {{- 'home_merch_eyebrow'|trans('shop')|default('Curated assortment') -}}
+                        </span>
+                        <h2 class="shop-section-head__title">
+                            {{- 'home_merch_title'|trans('shop')|default('Featured products') -}}
+                        </h2>
+                    </div>
+                    <div class="shop-home-merch-controls">
+                        {% if has_newest or has_bestsellers or has_promos %}
+                            <ul class="nav shop-merch-tabs" id="homeMerchTabs" role="tablist">
+                                <li class="nav-item" role="presentation">
+                                    <button class="shop-btn shop-btn--sm shop-btn--primary active"
+                                            id="home-feat-tab"
+                                            data-bs-toggle="tab"
+                                            data-bs-target="#home-feat-pane"
+                                            type="button"
+                                            role="tab"
+                                            aria-selected="true"
+                                            aria-controls="home-feat-pane">
+                                        {{- 'home_merch_featured'|trans('shop')|default('Featured') -}}
+                                    </button>
+                                </li>
+                                {% if has_newest %}
+                                    <li class="nav-item" role="presentation">
+                                        <button class="shop-btn shop-btn--sm shop-btn--ghost"
+                                                id="home-new-tab"
+                                                data-bs-toggle="tab"
+                                                data-bs-target="#home-new-pane"
+                                                type="button"
+                                                role="tab"
+                                                aria-selected="false"
+                                                aria-controls="home-new-pane">
+                                            {{- 'home_merch_new'|trans('shop')|default('New arrivals') -}}
+                                        </button>
+                                    </li>
+                                {% endif %}
+                                {% if has_bestsellers %}
+                                    <li class="nav-item" role="presentation">
+                                        <button class="shop-btn shop-btn--sm shop-btn--ghost"
+                                                id="home-best-tab"
+                                                data-bs-toggle="tab"
+                                                data-bs-target="#home-best-pane"
+                                                type="button"
+                                                role="tab"
+                                                aria-selected="false"
+                                                aria-controls="home-best-pane">
+                                            {{- 'home_merch_bestsellers'|trans('shop')|default('Bestsellers') -}}
+                                        </button>
+                                    </li>
+                                {% endif %}
+                                {% if has_promos %}
+                                    <li class="nav-item" role="presentation">
+                                        <button class="shop-btn shop-btn--sm shop-btn--ghost"
+                                                id="home-promo-tab"
+                                                data-bs-toggle="tab"
+                                                data-bs-target="#home-promo-pane"
+                                                type="button"
+                                                role="tab"
+                                                aria-selected="false"
+                                                aria-controls="home-promo-pane">
+                                            {{- 'home_merch_promotions'|trans('shop')|default('Promotions') -}}
+                                        </button>
+                                    </li>
+                                {% endif %}
+                            </ul>
+                        {% endif %}
+                        <a href="{{ base ~ '/products' }}" class="shop-section-head__action">
+                            <span>{{ 'home_merch_view_all'|trans('shop')|default('View full catalog') }}</span>
+                            <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                        </a>
+                    </div>
+                </div>
+
+                {% set card_tpl = shop_theme_template('partials/_product_card.twig') %}
+                {% set home_panes = [
+                    {'id': 'home-feat-pane', 'tab': 'home-feat-tab', 'active': true, 'show': true,
+                     'items': featured_products|slice(0, 8)},
+                    {'id': 'home-new-pane', 'tab': 'home-new-tab', 'active': false, 'show': has_newest,
+                     'items': newest_products|slice(0, 8)},
+                    {'id': 'home-best-pane', 'tab': 'home-best-tab', 'active': false, 'show': has_bestsellers,
+                     'items': bestseller_products|slice(0, 8)},
+                    {'id': 'home-promo-pane', 'tab': 'home-promo-tab', 'active': false, 'show': has_promos,
+                     'items': promo_products|slice(0, 8)}
+                ] %}
+                <div class="tab-content">
+                    {% for pane in home_panes %}
+                        {% if pane.show %}
+                            <div class="tab-pane fade {{ pane.active ? 'show active' : '' }}"
+                                 id="{{ pane.id }}"
+                                 role="tabpanel"
+                                 aria-labelledby="{{ pane.tab }}">
+                                <div class="shop-merch-grid">
+                                    {% for prod in pane.items %}
+                                        <div class="product-card-slot">
+                                            {% include card_tpl with { 'prod': prod } %}
+                                        </div>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                        {% endif %}
+                    {% endfor %}
+                </div>
+            </section>
+        {% endif %}
+
+        {# 2. Panoramic Photo Categories #}
+        {% include 'shop/partials/_home_categories.twig' %}
+
+        {# 3. Technical Services & Cover Thumbnails #}
+        {% if featured_services is defined and featured_services %}
+            <section class="shop-home-section mb-5">
+                {{ ui.section_head({
+                    'eyebrow': 'featured_services_eyebrow'|trans('shop')|default('Certified Implementation & Support'),
+                    'title': 'featured_services_title'|trans('shop')|default('Technical & Advisory Services'),
+                    'action_label': 'view_service_packages'|trans('shop')|default('Explore service packages'),
+                    'action_href': base ~ '/services'
+                }) }}
+
+                <div class="row g-3">
+                    {% for srv in featured_services|slice(0, 4) %}
+                        {% set srv_url = base ~ '/service/' ~ (srv.slug|e('url')) %}
+                        {% set srv_curr = srv.currency|default(base_currency|default('')) %}
+                        <div class="col-12 col-md-6 col-lg-3">
+                            <article class="shop-card h-100 shop-service-card d-flex flex-column overflow-hidden">
+                                {% if srv.thumbnailUrl|default('') != '' %}
+                                    <a href="{{ srv_url }}" class="shop-service-thumb-wrap d-block">
+                                        <img src="{{ srv.thumbnailUrl|e('html_attr') }}"
+                                             alt="{{ srv.serviceName|e('html_attr') }}"
+                                             width="480" height="270" class="shop-service-thumb"
+                                             loading="lazy" decoding="async">
+                                    </a>
+                                {% endif %}
+                                <div class="p-3 d-flex flex-column flex-grow-1">
+                                    <div class="mb-2">
+                                        {{ ui.badge(
+                                            'neutral',
+                                            'service_badge_label'|trans('shop')|default('Service Package')
+                                        ) }}
+                                    </div>
+                                    <h3 class="h5 fw-bold shop-text-heading mb-2">
+                                        <a href="{{ srv_url }}" class="shop-text-heading text-decoration-none">
+                                            {{- srv.serviceName -}}
+                                        </a>
+                                    </h3>
+                                    {% set srv_desc = srv.shortDescription|default(srv.description|default('')) %}
+                                    {% if srv_desc != '' %}
+                                        <p class="small shop-text-muted text-truncate-2 mb-3">
+                                            {{- srv_desc|striptags -}}
+                                        </p>
+                                    {% endif %}
+                                    <div class="mt-auto pt-3 border-top d-flex align-items-center
+                                                justify-content-between gap-2">
+                                        {{ ui.price({
+                                            'gross': srv.salesPriceGross,
+                                            'net': srv.salesPriceNet,
+                                            'currency': srv_curr,
+                                            'size': 'sm'
+                                        }) }}
+                                        <form action="{{ base ~ '/cart/add' }}" method="POST"
+                                              hx-post="{{ base ~ '/cart/add' }}" hx-swap="none" class="m-0">
+                                            {{ csrf_field() }}
+                                            <input type="hidden" name="item_type" value="service">
+                                            <input type="hidden" name="service_id" value="{{ srv.id }}">
+                                            <input type="hidden" name="quantity" value="1">
+                                            {% set order_lbl = 'order_service'|trans('shop')|default('Order') %}
+                                            {{ ui.button(order_lbl, {
+                                                'type': 'submit',
+                                                'variant': 'primary',
+                                                'size': 'sm',
+                                                'aria_label': order_lbl ~ ': ' ~ srv.serviceName
+                                            }) }}
+                                        </form>
+                                    </div>
+                                </div>
+                            </article>
+                        </div>
+                    {% endfor %}
+                </div>
+            </section>
+        {% endif %}
+
+        {# 4. Brand Logo Strip #}
+        {% if suppliers is defined and suppliers %}
+            <section class="shop-home-section mb-5">
+                {{ ui.section_head({
+                    'eyebrow': 'brand_marquee_eyebrow'|trans('shop')|default('Trusted partners'),
+                    'title': 'brand_marquee_title'|trans('shop')|default('Authorized brands & manufacturers'),
+                    'action_label': ('brand_marquee_all'|trans('shop')|default('All brands'))
+                        ~ ' (' ~ suppliers|length ~ ')',
+                    'action_href': base ~ '/suppliers'
+                }) }}
+                <div class="shop-brand-marquee__grid">
+                    {% for supp in suppliers|slice(0, 6) %}
+                        <a href="{{ base ~ '/supplier/' ~ (supp.slug|e('url')) }}"
+                           class="shop-card shop-brand-tile text-decoration-none">
+                            {% if supp.logoUrl %}
+                                <img src="{{ supp.logoUrl|e('html_attr') }}"
+                                     alt="{{ supp.name|e('html_attr') }}"
+                                     width="140" height="48"
+                                     class="shop-brand-tile__logo"
+                                     loading="lazy" decoding="async">
+                            {% else %}
+                                <span class="shop-brand-tile__name">{{ supp.name }}</span>
+                            {% endif %}
+                        </a>
+                    {% endfor %}
+                </div>
+            </section>
+        {% endif %}
+
+        {# 5. Expert Articles & Knowledge Guides #}
+        {% include 'shop/partials/_home_articles.twig' %}
+
+        {# 6. Inline Newsletter Banner #}
+        <section class="shop-home-section mt-5">
+            <div class="shop-card shop-newsletter-banner">
+                <div class="shop-newsletter-banner__copy">
+                    <span class="shop-section-head__eyebrow">
+                        {{- 'newsletter_title'|trans('shop')|default('Newsletter') -}}
+                    </span>
+                    <h2 class="shop-section-head__title mb-2">
+                        {{- 'newsletter_inline_heading'|trans('shop')|default(
+                            'Stay updated on new releases and promotions'
+                        ) -}}
+                    </h2>
+                    <p class="shop-section-head__subtitle mb-0">
+                        {{- 'newsletter_inline_subtitle'|trans('shop')|default(
+                            'Receive product briefings, seasonal offers, and B2B updates.'
+                        ) -}}
+                    </p>
+                </div>
+                <div class="shop-newsletter-banner__form">
+                    {% set home_sf_cfg = storefront_config|default({}) %}
+                    {% include 'shop/plugins/_newsletter_form.twig' with {
+                        'container_id': 'home-newsletter-container',
+                        'form_source': 'shop_home',
+                        'form_variant': 'inline',
+                        'shop_base': base,
+                        'category_code': home_sf_cfg.newsletter_default_category|default('shop_news'),
+                        'privacy_href': home_sf_cfg.privacy_url|default(base ~ '/privacy-policy')
+                    } %}
+                </div>
+            </div>
+        </section>
+    {% endif %}
+
+    {{ render_position('home-bottom', 'shop', home_pos_ctx) }}
+</div>
+{% endblock %}
+
+{% block scripts %}
+    {{ parent() }}
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/shop-hero.js') }}" defer></script>
+{% endblock %}

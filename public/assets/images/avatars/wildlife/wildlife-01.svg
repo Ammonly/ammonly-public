@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <defs>
+    <linearGradient id="bg_w01" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0d9488"/>
+      <stop offset="100%" stop-color="#134e4a"/>
+    </linearGradient>
+  </defs>
+  <circle cx="60" cy="60" r="60" fill="url(#bg_w01)"/>
+  <circle cx="60" cy="60" r="54" fill="none" stroke="#ffffff" stroke-opacity="0.16" stroke-width="2"/>
+  <polygon points="24,48 28,20 50,36" fill="#9a3412"/>
+  <polygon points="28,44 31,26 46,37" fill="#ffffff"/>
+  <polygon points="96,48 92,20 70,36" fill="#9a3412"/>
+  <polygon points="92,44 89,26 74,37" fill="#ffffff"/>
+  <ellipse cx="60" cy="64" rx="34" ry="29" fill="#c2410c"/>
+  <ellipse cx="43" cy="60" rx="11" ry="13" fill="#ffffff"/>
+  <ellipse cx="77" cy="60" rx="11" ry="13" fill="#ffffff"/>
+  <ellipse cx="60" cy="73" rx="13" ry="10" fill="#ffffff"/>
+    <ellipse cx="41" cy="66" rx="6" ry="3.5" fill="#fda4af" opacity="0.65"/>
+  <ellipse cx="79" cy="66" rx="6" ry="3.5" fill="#fda4af" opacity="0.65"/>
+  <circle cx="46" cy="58" r="5.5" fill="#1e293b"/>
+  <circle cx="74" cy="58" r="5.5" fill="#1e293b"/>
+  <circle cx="44.2" cy="56.2" r="2" fill="#ffffff"/>
+  <circle cx="72.2" cy="56.2" r="2" fill="#ffffff"/>
+  <ellipse cx="60" cy="70" rx="5" ry="3.8" fill="#1e293b"/>
+  <path d="M55,76 Q60,80 65,76" fill="none" stroke="#1e293b" stroke-width="2.2" stroke-linecap="round"/>
+</svg>

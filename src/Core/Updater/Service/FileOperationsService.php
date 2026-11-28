@@ -1,0 +1,335 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\Updater\Service;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Updater\Dto\UpdateManifestDto;
+use App\Core\Updater\Exception\UpdaterException;
+use App\Core\Updater\Security\ZipSecurityGuard;
+use Yiisoft\Files\FileHelper;
+use ZipArchive;
+
+/**
+ * Service managing atomic file extraction, verification, copy, and deletion for updates.
+ *
+ * @package App\Core\Updater\Service
+ */
+final class FileOperationsService
+{
+    /**
+     * FileOperationsService constructor.
+     *
+     * @param string $projectRoot Absolute path to application root.
+     * @param ZipSecurityGuard $securityGuard Security path and checksum validator.
+     */
+    public function __construct(
+        private readonly string $projectRoot,
+        private readonly ZipSecurityGuard $securityGuard = new ZipSecurityGuard(),
+    ) {
+    }
+
+    /**
+     * Extracts ZIP archive to a temporary staging directory safely.
+     *
+     * @param string $zipPath Path to the update ZIP.
+     * @param string $stagingDir Target staging directory.
+     * @throws UpdaterException If extraction fails or archive is invalid.
+     */
+    public function extractToStaging(string $zipPath, string $stagingDir): void
+    {
+        $this->securityGuard->validateArchive($zipPath);
+        if (is_link($stagingDir)) {
+            throw new UpdaterException('Refusing to extract update archive into symlinked staging directory.');
+        }
+        FileHelper::ensureDirectory($stagingDir);
+
+        $zip = new ZipArchive();
+        if ($zip->open($zipPath, ZipArchive::RDONLY) !== true) {
+            throw new UpdaterException(sprintf('Failed to open archive for extraction: %s', $zipPath));
+        }
+
+        $maxTotalBytes = $this->securityGuard->getMaxTotalUncompressedBytes();
+        $extractedBytes = 0;
+        $numFiles = $zip->numFiles;
+
+        try {
+            for ($i = 0; $i < $numFiles; $i++) {
+                $extractedBytes = $this->extractZipEntry($zip, $i, $stagingDir, $maxTotalBytes, $extractedBytes);
+            }
+        } finally {
+            $zip->close();
+        }
+    }
+
+    private function extractZipEntry(
+        ZipArchive $zip,
+        int $index,
+        string $stagingDir,
+        int $maxTotalBytes,
+        int $extractedBytes,
+    ): int {
+        $entry = $zip->statIndex($index);
+        if ($entry === false) {
+            throw new UpdaterException(sprintf('Unable to inspect ZIP archive entry at index %d.', $index));
+        }
+
+        $entryName = $entry['name'];
+        $this->securityGuard->assertNotSymlinkEntry($zip, $index, $entryName);
+        if ($this->isIgnoredReleaseBootstrapEntry($entryName)) {
+            return $extractedBytes;
+        }
+        $this->securityGuard->assertSafeEntryName($entryName);
+
+        $targetPath = $this->securityGuard->assertSafePath($stagingDir, $entryName);
+        if (str_ends_with(str_replace('\\', '/', $entryName), '/')) {
+            AtomicFileWriter::ensureSafeDirectory($targetPath);
+
+            return $extractedBytes;
+        }
+
+        if (is_link($targetPath)) {
+            throw new UpdaterException(sprintf('Refusing to overwrite symlink in staging: %s', $entryName));
+        }
+
+        $stream = $zip->getStreamIndex($index);
+        if ($stream === false) {
+            throw new UpdaterException(sprintf('Cannot extract archive stream: %s', $entryName));
+        }
+
+        $remaining = max(0, $maxTotalBytes - $extractedBytes);
+        $expectedSize = isset($entry['size']) ? (int) $entry['size'] : null;
+        $expectedCrc32 = isset($entry['crc']) ? (int) $entry['crc'] : null;
+        try {
+            $copied = AtomicFileWriter::copyStreamAtomically(
+                $stream,
+                $targetPath,
+                $remaining,
+                0644,
+                $expectedSize,
+                $expectedCrc32
+            );
+        } finally {
+            fclose($stream);
+        }
+
+        return $extractedBytes + $copied;
+    }
+
+    /**
+     * Applies file changes (adds, updates, deletes) from staging directory into project root.
+     *
+     * @return array{added_or_updated: int, deleted: int, skipped_unchanged: int}
+     * @throws UpdaterException If file operations fail.
+     */
+    public function applyChanges(
+        string $stagingDir,
+        UpdateManifestDto $manifest,
+        ?UpdateManifestDto $previousManifest = null,
+    ): array {
+        $addedOrUpdated = 0;
+        $skippedUnchanged = 0;
+
+        foreach ($manifest->filesAddOrUpdate as $fileItem) {
+            if ($this->applySingleStagedFile($stagingDir, $fileItem)) {
+                $addedOrUpdated++;
+            } else {
+                $skippedUnchanged++;
+            }
+        }
+
+        $orphanedFiles = $previousManifest !== null
+            ? $this->computeOrphanedFiles($manifest, $previousManifest)
+            : [];
+        $filesToDelete = array_values(array_unique(array_merge($manifest->filesDelete, $orphanedFiles)));
+        $deleted = $this->deleteObsoleteFiles($filesToDelete);
+
+        return [
+            'added_or_updated' => $addedOrUpdated,
+            'deleted' => $deleted,
+            'skipped_unchanged' => $skippedUnchanged,
+        ];
+    }
+
+    /** @param array{target_path: string, sha256?: string|null, permissions?: string} $fileItem */
+    private function applySingleStagedFile(string $stagingDir, array $fileItem): bool
+    {
+        $relPath = $fileItem['target_path'];
+        if ($this->isProtectedRuntimeSettingsFile($relPath)) {
+            return false;
+        }
+        $stagingFile = $this->resolveStagedFilePath($stagingDir, $relPath);
+        if (is_link($stagingFile) || !file_exists($stagingFile)) {
+            throw new UpdaterException(sprintf('Staged source file missing: %s', $relPath));
+        }
+
+        $expectedSha256 = isset($fileItem['sha256']) ? trim((string) $fileItem['sha256']) : '';
+        if ($expectedSha256 === '' || !preg_match('/^[a-fA-F0-9]{64}$/', $expectedSha256)) {
+            throw new UpdaterException(
+                sprintf('Missing or invalid mandatory SHA-256 checksum for staged file: %s', $relPath)
+            );
+        }
+        if (!$this->securityGuard->verifyChecksum($stagingFile, $expectedSha256)) {
+            throw new UpdaterException(sprintf('Integrity check failed for staged file: %s', $relPath));
+        }
+
+        if (isset($fileItem['permissions']) && trim($fileItem['permissions']) !== '') {
+            AtomicFileWriter::parseValidatedOctalMode($fileItem['permissions']);
+        }
+
+        $destPath = $this->securityGuard->assertSafePath($this->projectRoot, $relPath);
+        if (is_link($destPath)) {
+            throw new UpdaterException(sprintf('Refusing to write update file through symlink: %s', $relPath));
+        }
+        if (is_file($destPath) && $this->securityGuard->verifyChecksum($destPath, $expectedSha256)) {
+            return false;
+        }
+
+        FileHelper::ensureDirectory(dirname($destPath));
+        $this->atomicSwapFile($stagingFile, $destPath, (string) ($fileItem['permissions'] ?? '0644'));
+
+        return true;
+    }
+
+    private function atomicSwapFile(string $stagingFile, string $destPath, string $octalPermissions): void
+    {
+        $tmpDest = $destPath . '.upd_' . bin2hex(random_bytes(4)) . '.tmp';
+        if (!@copy($stagingFile, $tmpDest)) {
+            throw new UpdaterException(sprintf('Failed to stage temporary destination file: %s', $destPath));
+        }
+
+        $mode = preg_match('/\A0?[67][045][045]\z/', $octalPermissions) === 1
+            ? (int) octdec($octalPermissions)
+            : 0644;
+        @chmod($tmpDest, $mode);
+
+        if (!@rename($tmpDest, $destPath)) {
+            @unlink($tmpDest);
+            throw new UpdaterException(sprintf('Failed to atomically replace destination file: %s', $destPath));
+        }
+
+        clearstatcache(true, $destPath);
+        if (function_exists('opcache_invalidate')) {
+            @opcache_invalidate($destPath, true);
+        }
+    }
+
+    /** @param list<string> $filesToDelete */
+    private function deleteObsoleteFiles(array $filesToDelete): int
+    {
+        $deleted = 0;
+        foreach ($filesToDelete as $delRelPath) {
+            if ($this->isProtectedRuntimeSettingsFile($delRelPath)) {
+                continue;
+            }
+            $destPath = $this->securityGuard->assertSafePath($this->projectRoot, $delRelPath);
+            if (is_link($destPath)) {
+                throw new UpdaterException(sprintf('Refusing to delete symlink target path: %s', $delRelPath));
+            }
+            if (file_exists($destPath) && is_file($destPath)) {
+                FileHelper::unlink($destPath);
+                $deleted++;
+            }
+        }
+
+        return $deleted;
+    }
+
+    /**
+     * Computes files present in the previous release manifest that no longer exist in the current manifest.
+     *
+     * @return list<string>
+     */
+    public function computeOrphanedFiles(
+        UpdateManifestDto $currentManifest,
+        UpdateManifestDto $previousManifest,
+    ): array {
+        /** @var array<string, bool> $currentPaths */
+        $currentPaths = [];
+        foreach ($currentManifest->filesAddOrUpdate as $item) {
+            $norm = ltrim(str_replace('\\', '/', $item['target_path']), '/');
+            if ($norm !== '') {
+                $currentPaths[$norm] = true;
+            }
+        }
+
+        $orphaned = [];
+        foreach ($previousManifest->filesAddOrUpdate as $prevItem) {
+            $norm = ltrim(str_replace('\\', '/', $prevItem['target_path']), '/');
+            if ($norm !== '' && !isset($currentPaths[$norm]) && !$this->isProtectedRuntimeSettingsFile($norm)) {
+                $orphaned[] = $norm;
+            }
+        }
+
+        sort($orphaned);
+
+        return array_values(array_unique($orphaned));
+    }
+
+    private function isIgnoredReleaseBootstrapEntry(string $entryName): bool
+    {
+        if (str_contains($entryName, "\0") || str_contains($entryName, '..')) {
+            return false;
+        }
+        $rel = strtolower((string) preg_replace('#/+#', '/', trim(str_replace('\\', '/', $entryName), '/')));
+        if (str_starts_with($rel, 'ammonly/')) {
+            $rel = substr($rel, 8);
+        }
+
+        return $rel === 'config/updater/keyring.json'
+            || preg_match('#^storage/(?:logs|cache|uploads|temp|documents)(?:/\.gitkeep)?$#', $rel) === 1;
+    }
+
+    private function resolveStagedFilePath(string $stagingDir, string $relPath): string
+    {
+        $cleanRel = ltrim(str_replace('\\', '/', $relPath), '/');
+        $directPath = $stagingDir . '/' . $cleanRel;
+        if (file_exists($directPath)) {
+            return $directPath;
+        }
+
+        $prefixedPath = $stagingDir . '/ammonly/' . $cleanRel;
+
+        return file_exists($prefixedPath) ? $prefixedPath : $directPath;
+    }
+
+    /**
+     * Cleans up staging directory recursively.
+     */
+    public function cleanStaging(string $stagingDir): void
+    {
+        if (!is_link($stagingDir) && is_dir($stagingDir)) {
+            FileHelper::removeDirectory($stagingDir);
+        }
+    }
+
+    /**
+     * Protects active instance credentials, storage state, and root-of-trust keyrings from update overwrite/deletion.
+     */
+    private function isProtectedRuntimeSettingsFile(string $relPath): bool
+    {
+        $norm = strtolower(ltrim(str_replace('\\', '/', $relPath), '/'));
+        if (
+            $norm === 'keyring.json'
+            || str_ends_with($norm, '/keyring.json')
+            || $norm === 'storage'
+            || str_starts_with($norm, 'storage/')
+        ) {
+            return true;
+        }
+        if (!str_starts_with($norm, 'config/settings/')) {
+            return false;
+        }
+
+        $base = basename($norm);
+
+        return $base !== '.htaccess'
+            && $base !== 'web.config'
+            && $base !== 'index.php'
+            && !str_ends_with($base, '.example.php');
+    }
+}

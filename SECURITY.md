@@ -6,15 +6,17 @@ This document outlines our vulnerability disclosure policy and reporting procedu
 
 ---
 
-## Supported Versions
+## Supported Versions & Preview Scope
 
-Only active production releases receive official security patches and signed update archives. We strongly recommend
-running the latest release in the active `0.0.x` series or tracking `main`.
+The `0.0.x` series is an **early public preview** published specifically for **sandbox testing, architectural review,
+and external security auditing** (**not yet intended for live production environments**). We actively invite security
+researchers and engineers to inspect tier isolation (`p_`/`h_`/`c_`/`s_`), `PermissionGuard` CBAC/BOLA enforcement,
+centralized DTO validation, `./install.sh` cluster pairing, and the `Ed25519`-signed updater.
 
-| Version   | Supported          | Security Updates                         |
-| :---      | :---               | :---                                     |
-| `0.0.x`   | :white_check_mark: | Active patches & Ed25519-signed releases |
-| `main`    | :white_check_mark: | Active development & patches             |
+| Version   | Supported          | Release Stage & Security Updates                         |
+| :---      | :---               | :---                                                     |
+| `0.0.x`   | :white_check_mark: | Early Testing Preview (active fixes & Ed25519 packages)  |
+| `main`    | :white_check_mark: | Active preview development & security hardening          |
 
 ---
 

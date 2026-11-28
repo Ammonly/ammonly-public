@@ -1,8 +1,15 @@
-# Ammonly Multi-Tier Production Deployment & Cluster Operations Guide
+# Ammonly Multi-Tier Deployment & Cluster Operations Guide
 
 This guide covers installation, topology modes, TLS certificate strategies, database isolation, Proxmox-style remote
 node pairing, diagnostics, and cryptographically signed updates for the **Ammonly** platform (`panel`, `helpdesk`,
 `crm`, `shop`).
+
+> [!WARNING]
+> **Early Public Preview (`v0.0.1`) — Sandbox & Testing Environments Only (NOT for Production):**
+> `v0.0.1` is our first public preview published to gather community feedback and invite early **security and
+> architectural review** of our deployment topologies, cluster pairing, and tier isolation. **Do not deploy `v0.0.1` for
+> live production workloads** — several UX surfaces (including polished **360° record workspace views**) are not yet
+> implemented.
 
 ---
 

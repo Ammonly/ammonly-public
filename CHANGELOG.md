@@ -7,7 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
-## [0.0.1] - Unreleased (Initial Public Baseline)
+## [0.0.1] - Unreleased (Initial Public Preview — Testing Only, Not for Production)
+
+> [!WARNING]
+> **Early Testing & Architecture Review Release (`v0.0.1`):** This inaugural public version is intended **strictly for
+> evaluation, sandbox testing, and early community feedback on security and architecture** — **not for live production
+> use**. Many end-user UX refinements, including **polished 360° record workspace views**, have not been implemented
+> yet and remain in active development.
 
 ### Added
 - **Multi-Tier Business Platform**: Four isolated built-in application tiers — **Panel** (`/panel`, `p_*`),

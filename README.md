@@ -1,5 +1,6 @@
 # Ammonly — Unified Business Operating System & Extensible Multi-Tier Platform
 
+[![Status: v0.0.1 Preview — Not for Production][status-badge]](#early-public-preview-status-v001)
 [![PHP 8.6 (8.4+ Ready)][php-badge]](https://www.php.net/)
 [![Database: MariaDB 12.3 LTS][db-badge]](https://mariadb.org/)
 [![Framework: Yii3 + DDD][yii-badge]](https://yiiframework.com/)
@@ -8,6 +9,7 @@
 [![Security: Zero-Trust Tiers · CBAC · Ed25519][sec-badge]](#defense-in-depth-security--inclusive-ui-themes)
 [![License: BUSL-1.1 → GPL-3.0][lic-badge]](LICENSE)
 
+[status-badge]: public/assets/images/badges/status-preview.svg
 [php-badge]: public/assets/images/badges/php-8.6.svg
 [db-badge]: public/assets/images/badges/mariadb-12.3.svg
 [yii-badge]: public/assets/images/badges/yii3-ddd.svg
@@ -17,18 +19,25 @@
 [lic-badge]: public/assets/images/badges/license-busl-gpl.svg
 [terms-doc]: licenses/TERMS.md
 
-> [!IMPORTANT]
-> **Release Status (`v0.0.1` Pre-Release Hub):** The official **`v0.0.1`** standalone distribution package
-> and clean source tree are in final pre-release verification and have not been published yet. Click
-> **Watch -> Custom -> Releases** above to get notified upon launch, and join
-> **[GitHub Discussions](https://github.com/Ammonly/ammonly-public/discussions)** to ask questions, propose
-> features, and explore the architecture!
+> [!WARNING]
+> **Early Public Preview (`v0.0.1`) — Testing & Evaluation Only (NOT for Production):**
+> This is the **first public preview** of Ammonly, released specifically for **testing, community feedback, and early security & architectural review** — **do not deploy `v0.0.1` in live production environments**. While core multi-tier isolation, CBAC/BOLA security, the metadata engine, installer, and signed updater are in place for inspection, many UI/UX surfaces (such as **polished 360° record workspace views** and visual refinements) are **not yet implemented**.
+>
+> **Pre-Release Hub Note:** The `v0.0.1` source tree and signed `.zip` archive have not been uploaded yet — click **Watch -> Custom -> Releases** above to get notified when `v0.0.1` drops!
+
+---
 
 > **Replace fragmented SaaS subscriptions, per-user seat fees, and fragile glue integrations with one self-hosted, sovereign business platform.**
 
-**Ammonly** is an enterprise-grade, multi-tier business operating system uniting **CRM**, **Customer Helpdesk**, **B2B/B2C E-Commerce & CMS**, and **Central Platform Governance** in a single, clean codebase powered by **PHP 8.6**, **Yii3**, **MariaDB 12.3 LTS**, **Twig 3.31**, and **HTMX**.
+**Ammonly** is a modular, multi-tier business operating system uniting **CRM**, **Customer Helpdesk**, **B2B/B2C E-Commerce & CMS**, and **Central Platform Governance** in a single, clean codebase powered by **PHP 8.6**, **Yii3**, **MariaDB 12.3 LTS**, **Twig 3.31**, and **HTMX**.
 
 Deploy all **4 ready-to-run business tiers** out of the box — or start with just the subset you need today — onboard **unlimited employees, operators, and external clients** under predictable company-size pricing, and extend the platform with **any number of custom domain tiers** as your business evolves, without ever rewriting the core.
+
+### Early Public Preview Status (`v0.0.1`)
+- **Why We Published `v0.0.1` Early**: To open up our multi-tier architecture (`p_` / `h_` / `c_` / `s_`), universal metadata engine, API-First contracts, console cluster installer, and `Ed25519` updater for transparent **community feedback, architectural critique, and security testing** from day one.
+- **What Is Ready to Test**: Multi-tier runtime & SQL isolation, capability-based authorization (`CBAC` + `BOLA` + Profile MFA), `51` `UITypes`, CRUD/DataGrid/Kanban/Calendar engines, Webmail/CalDAV/CardDAV, Storefront/CMS foundations, `./install.sh` topologies, and signed update rollbacks.
+- **What Is Not Finished Yet**: **Do not use `v0.0.1` on production data.** Several user-experience layers — most notably **rich, polished 360° customer/record overview workspaces**, visual UI polish across domain modules, and final workflow ergonomics — have not been built yet and are scheduled for upcoming releases.
+- **Where to Share Findings**: Post architecture, UX, and roadmap feedback in **[GitHub Discussions](https://github.com/Ammonly/ammonly-public/discussions)**, file reproducible bugs in **[GitHub Issues](https://github.com/Ammonly/ammonly-public/issues)**, and report security vulnerabilities privately to **`security@ammonly.com`** (see [`SECURITY.md`](SECURITY.md)).
 
 ---
 
@@ -95,7 +104,7 @@ Install the full 4-tier platform at once, or deploy a selective subset (such as 
 | :--- | :--- | :--- | :--- |
 | **1. Panel** | `/panel` | `app_panel` · `p_*` · `usr_panel` | **Central Governance & Builder Studio**: Visual module, field, picklist, and layout builders; CBAC permission profiles & MFA policies; cross-tier sync rules; multi-server cluster pairing; security, session, and audit logs. |
 | **2. Helpdesk** | `/helpdesk` | `app_helpdesk` · `h_*` · `usr_helpdesk` | **Customer Support & SLA Portal**: Dedicated external client portal strictly isolated by organization (`company_id`) for ticket submission, SLA contract tracking, service-time accounting, and structured support workflows. |
-| **3. CRM** | `/crm` | `app_crm` · `c_*` · `usr_crm` | **360° Business Operations**: Companies, contacts, sales pipelines, quotes, orders, invoicing, inventory, projects, Kanban boards, work-time tracking, **IMAP/SMTP Webmail (`S/MIME`)**, **CalDAV/CardDAV**, and GPS maps. |
+| **3. CRM** | `/crm` | `app_crm` · `c_*` · `usr_crm` | **Commercial & Workspace Operations**: Companies, contacts, sales pipelines, quotes, orders, invoicing, inventory, projects, Kanban boards, work-time tracking, **IMAP/SMTP Webmail (`S/MIME`)**, **CalDAV/CardDAV**, and GPS maps. |
 | **4. Shop & CMS** | `/shop` | `app_shop` · `s_*` · `usr_shop` | **B2B/B2C E-Commerce & Web Presence**: High-speed storefront synchronized with live catalog, pricing, and stock; B2B/B2C checkout & customer portals; visual CMS page/layout builder (`?tp=1`), `Schema.org` SEO, and merchant feeds. |
 
 ### 2. Add Any Additional Layer (`Tier 5..N`) as Your Business Grows

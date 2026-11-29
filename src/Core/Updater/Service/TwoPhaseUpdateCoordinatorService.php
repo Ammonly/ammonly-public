@@ -15,7 +15,6 @@ use App\Core\Updater\Exception\UpdaterException;
 use App\Core\Updater\Infrastructure\Repository\SqlSystemVersionRepository;
 use App\Core\Updater\Security\ZipSecurityGuard;
 use App\Core\Updater\Validator\ManifestValidator;
-use App\Shared\Infrastructure\Config\InstanceConfigPaths;
 use Error;
 use Exception;
 use PDO;
@@ -243,20 +242,10 @@ final readonly class TwoPhaseUpdateCoordinatorService
     /** @return list<string> */
     private function resolveLocallyInstalledSiblingPrefixes(AppTier $activeTier): array
     {
-        $file = InstanceConfigPaths::installedFile($this->projectRoot);
-        $loaded = (is_file($file) && is_readable($file)) ? (static fn(string $p): mixed => include $p)($file) : null;
-        $rawList = is_array($loaded)
-            ? ($loaded['installed_tiers'] ?? $loaded['installed_profiles'] ?? [])
-            : [];
-        $prefixes = [];
-        foreach (is_array($rawList) ? $rawList : [] as $prof) {
-            $peer = is_string($prof) ? AppTier::tryFromProfile(trim($prof)) : null;
-            if ($peer !== null && $peer !== $activeTier) {
-                $prefixes[] = $peer->prefix();
-            }
-        }
+        $all = SystemVersionBaselineRepairService::resolveCoHostedTierPrefixes($this->pdo, $this->projectRoot);
+        $activePfx = $activeTier->prefix();
 
-        return array_values(array_unique($prefixes));
+        return array_values(array_filter($all, static fn(string $p): bool => $p !== $activePfx));
     }
 
     private function persistStagedManifestCopy(string $stagingDir, AppTier $tier, ?string $manifestTier): void

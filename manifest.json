@@ -1,10 +1,10 @@
 {
   "name": "ammonly/release-package",
-  "version": "0.0.2",
-  "epoch": 1795966101,
+  "version": "0.0.3",
+  "epoch": 1795992594,
   "release_date": "2026-11-29",
-  "signed_at": "2026-11-29T15:28:21.180Z",
-  "valid_until": "2036-11-26T15:28:21.180Z",
+  "signed_at": "2026-11-29T22:49:54.445Z",
+  "valid_until": "2036-11-26T22:49:54.445Z",
   "requirements": {
     "php_min": "8.4.0",
     "extensions": [
@@ -78,56 +78,6 @@
         "permissions": "0644"
       },
       {
-        "target_path": ".github/DISCUSSION_TEMPLATE/general.yml",
-        "sha256": "fcb1baed7ad6f3d42da02017f713b2ca276e5a3f1291a046fed064c043006d9d",
-        "permissions": "0644"
-      },
-      {
-        "target_path": ".github/DISCUSSION_TEMPLATE/ideas.yml",
-        "sha256": "65f20ca48aa98c365d9de630868a19f15e66a9f0379b97816087856e9339cc99",
-        "permissions": "0644"
-      },
-      {
-        "target_path": ".github/DISCUSSION_TEMPLATE/q-a.yml",
-        "sha256": "33900058daa79cd9a1e5a28bb4657ddd796654ef06650ab7cc423a6284e8441d",
-        "permissions": "0644"
-      },
-      {
-        "target_path": ".github/DISCUSSION_TEMPLATE/show-and-tell.yml",
-        "sha256": "e9cf375ec8998ab6155660374ef0936585a7b42a64ec23997fd3dc1899edabde",
-        "permissions": "0644"
-      },
-      {
-        "target_path": ".github/ISSUE_TEMPLATE/01_bug_report.yml",
-        "sha256": "e1de6714dec78238c5647a7b8dc6c09ac8a8bf3db1f0e60aa4b9e414cede335a",
-        "permissions": "0644"
-      },
-      {
-        "target_path": ".github/ISSUE_TEMPLATE/02_design_discussion.yml",
-        "sha256": "50bdd48629e2a76f2045835f316c677f6b1b4e8031119b36159510d18ef22795",
-        "permissions": "0644"
-      },
-      {
-        "target_path": ".github/ISSUE_TEMPLATE/03_documentation.yml",
-        "sha256": "f590580ad533686a48f90d50c06eb09df9f35ec9b2c2e1b57278fd0eab8bb525",
-        "permissions": "0644"
-      },
-      {
-        "target_path": ".github/ISSUE_TEMPLATE/04_feature_request.yml",
-        "sha256": "6e9dbd068b8f59a0ef4333f8b08ca7714c2144340dc706b495118bdead3f3e91",
-        "permissions": "0644"
-      },
-      {
-        "target_path": ".github/ISSUE_TEMPLATE/config.yml",
-        "sha256": "d1958182bed5a169e9310a3e6ed1740f8df816bf1a0e430c7d49d6f52ea8101f",
-        "permissions": "0644"
-      },
-      {
-        "target_path": ".github/PULL_REQUEST_TEMPLATE.md",
-        "sha256": "46e602e66d10f3616d509b0e1272d82932c3dd8dd7ce2d13c054d423367f507b",
-        "permissions": "0644"
-      },
-      {
         "target_path": ".gitignore",
         "sha256": "3f29d4d6b69157dc4b4074f8a1c26726c0654de0d82b04bd68df57dafc60719d",
         "permissions": "0644"
@@ -189,7 +139,7 @@
       },
       {
         "target_path": "CHANGELOG.md",
-        "sha256": "a5a59acac6c56c17e011a0b73f38309f4c90352248dc69d7c9c0f558a302213e",
+        "sha256": "856e5fe6d00db45283ee0dd35c45189c3397da5ef3f75f3d9a3ddd1adc3d5b1f",
         "permissions": "0644"
       },
       {
@@ -694,7 +644,7 @@
       },
       {
         "target_path": "profiles/panel/sql/06_menu.sql",
-        "sha256": "f6b0872076ba497b8b47e2e6573fc3cdc9369af01f2af97e31085fd00027edfc",
+        "sha256": "e2f9f05efff3330baafd0ad82559fb75a8d70053dec7dd3dea1a82c248bfb634",
         "permissions": "0644"
       },
       {
@@ -4149,12 +4099,12 @@
       },
       {
         "target_path": "public/assets/vendor/ammonly/i18n-en.min.js",
-        "sha256": "72227dfb6055f3a9ddbf8b8cda8ed61529453abe1f5e28b421a2904bb5ac3834",
+        "sha256": "2052bf202d66517b7510965ff972b6e235f72c39c13998e91424e56e26496c28",
         "permissions": "0644"
       },
       {
         "target_path": "public/assets/vendor/ammonly/i18n-pl.min.js",
-        "sha256": "024942a6868b19dc8c53507ed1bfb8845c89fe5bfa7db424ca68dd312a14be2c",
+        "sha256": "1fec6ff49a2fce33f505dfad972dffb8347853da0d72d464cceb52fb16e5536f",
         "permissions": "0644"
       },
       {
@@ -4374,7 +4324,7 @@
       },
       {
         "target_path": "README.md",
-        "sha256": "83821ded99682740425f85fb9765e59fe1d4582b3f081403a99b04eb7728677e",
+        "sha256": "50594a8e2cac213217030a275c5bcd3cdb63dbafb1734f0ec3495e9a74c2f80e",
         "permissions": "0644"
       },
       {
@@ -7364,7 +7314,12 @@
       },
       {
         "target_path": "resources/themes/tabler/views/updates/index.twig",
-        "sha256": "4cc1d016fa95639c9c5045ad2d2fcafd4efef4d0e428612aaaa7e9847c144043",
+        "sha256": "4eff2948f38d8bf79b74f3690e27c2cdd8aa3df4d2814d3bc2edcf4ce2a51d15",
+        "permissions": "0644"
+      },
+      {
+        "target_path": "resources/themes/tabler/views/updates/partials/diagnostics_card.twig",
+        "sha256": "d75a4b878ed700fab582e254dbcabf962068b9644084b1f40579984b2885a1f0",
         "permissions": "0644"
       },
       {
@@ -7379,7 +7334,7 @@
       },
       {
         "target_path": "resources/themes/tabler/views/updates/partials/hotfixes_workspace.twig",
-        "sha256": "29cd7cce3b872ebcdb8579e73918694837cfdf95f6439f577d293e926910a9dc",
+        "sha256": "b8c09e8410e9d9a33c6e6de79d66e164137f49247ca34c5441ba110003f835fb",
         "permissions": "0644"
       },
       {
@@ -7389,7 +7344,7 @@
       },
       {
         "target_path": "resources/themes/tabler/views/updates/partials/releases_workspace.twig",
-        "sha256": "ab418df41effb486817466acc847793231a613a80d1be84174c134bbec314c5e",
+        "sha256": "e1bb72ba97ec58caf6867b756b5da9dc7d3174ae802a1fa9889a9cf41444be95",
         "permissions": "0644"
       },
       {
@@ -7634,7 +7589,7 @@
       },
       {
         "target_path": "resources/translations/en/app_part24.php",
-        "sha256": "b43e431dc942dd0cc22a10559089675012a712c8c27f6a8e0b0bb227d6c0680a",
+        "sha256": "2e3ac0df32221b5aec7661c43424c5f7dec7eaca5e372d61ae684b0f2ccc2105",
         "permissions": "0644"
       },
       {
@@ -8004,7 +7959,7 @@
       },
       {
         "target_path": "resources/translations/pl/app_part24.php",
-        "sha256": "3369965a3819e7340061de28297b38c098d921c940eae8dc47bd534cc8afa141",
+        "sha256": "a34d7c71de10c955fed421df67d6067b9728c351c1897b2405710b67aab6a45f",
         "permissions": "0644"
       },
       {
@@ -8914,7 +8869,7 @@
       },
       {
         "target_path": "src/Core/Api/Infrastructure/Repository/SqlTierApiMetadataCatalogRepository.php",
-        "sha256": "e2cdd323d4c108d382844cc53793932d277555c744a6c1bfb9d410ebb82f07c3",
+        "sha256": "93adeb45dd8a7a7c0e0478feb651435e32148f977e81cc378b26a2326dd2e730",
         "permissions": "0644"
       },
       {
@@ -12994,7 +12949,7 @@
       },
       {
         "target_path": "src/Core/Installer/PostInstall/TierApiMethodsPostInstallHook.php",
-        "sha256": "c5e7d317ac7914eb861707f41e8ab1b4edc88cd1a6f658b374d3fc803f956580",
+        "sha256": "c41eac677c550053105071f6ed216a57c01ace792af241778eaa3c82d3be6cb0",
         "permissions": "0644"
       },
       {
@@ -13089,7 +13044,7 @@
       },
       {
         "target_path": "src/Core/Installer/Service/InstallerReleaseVersionResolver.php",
-        "sha256": "b3bfdeb065b6a79325b4c9130a4c309b41c3b490e0fece478969500740a2ebc7",
+        "sha256": "7463dc841394817e218576cabd12f69b8f85a6e5c5a62a7671f125b1cda74b89",
         "permissions": "0644"
       },
       {
@@ -13099,12 +13054,12 @@
       },
       {
         "target_path": "src/Core/Installer/Service/MetadataCatalogSyncService.php",
-        "sha256": "001a2c03687c5e7afaf76b5de989c03784c5ce018ffbfd01e9aa87a7d86272e6",
+        "sha256": "3f2ca1065128516e256cc5877f795ef7507519897c0bdc2d9644047df56cbfdf",
         "permissions": "0644"
       },
       {
         "target_path": "src/Core/Installer/Service/MetadataCrossTierReconciler.php",
-        "sha256": "0ff8f81e738f75449d169caaf724493942f12e14d8c1ac1a5ecf836b12fc0828",
+        "sha256": "b3d5000f16f82ca20ddeebe25a093f0ffb9c9f26d45f971a6b2dd3eaacf2631a",
         "permissions": "0644"
       },
       {
@@ -13169,7 +13124,7 @@
       },
       {
         "target_path": "src/Core/Installer/Service/TierCatalogTableSyncHelper.php",
-        "sha256": "2d3ea44cbae6a412e8eb6155fbda1a60decf65af93979f4cfa56fdd057d2e99f",
+        "sha256": "5997d31172709de821d94db3f79290d55097437b451609686a1963e93609b615",
         "permissions": "0644"
       },
       {
@@ -16434,7 +16389,7 @@
       },
       {
         "target_path": "src/Core/Updater/Infrastructure/Repository/SqlSystemVersionRepository.php",
-        "sha256": "d550d23f81eddf356818e42b7943443b8c6020e362e3a75b8b06b31c6405ba2a",
+        "sha256": "afdf36d4b208b02757ed80cf4424505354da9ba14d7d9b139dbbfdb15ec2593f",
         "permissions": "0644"
       },
       {
@@ -16504,7 +16459,7 @@
       },
       {
         "target_path": "src/Core/Updater/Service/FileIntegrityVerifierService.php",
-        "sha256": "f1e4d5b85f690429b610558ddc84cb91487c20cd0ac19ec10687dd2fc3d2d5f0",
+        "sha256": "d3f4529ba76f3da7a81d6dc13517594e34c7186ffdabdd352e82f26c5f265880",
         "permissions": "0644"
       },
       {
@@ -16578,8 +16533,13 @@
         "permissions": "0644"
       },
       {
+        "target_path": "src/Core/Updater/Service/SystemVersionBaselineRepairService.php",
+        "sha256": "c0894999318adba90ddbaefdeb895cf3252be04d12a5b1d0e60a66249d85cd3f",
+        "permissions": "0644"
+      },
+      {
         "target_path": "src/Core/Updater/Service/TwoPhaseUpdateCoordinatorService.php",
-        "sha256": "26d8014b3ab2821495bc798c048f9598261077fdc3766413a696ced8794f1d01",
+        "sha256": "52c1b048f6d4e045e21d09562ca27fa45b76a50a16ddbe77fa17e869da576cc1",
         "permissions": "0644"
       },
       {
@@ -16588,8 +16548,13 @@
         "permissions": "0644"
       },
       {
+        "target_path": "src/Core/Updater/Service/UpdateReadinessDiagnosticsService.php",
+        "sha256": "3176096cbe6393e7d95898ea5e4f9bac802ec08e0544a02800e6315754de79dc",
+        "permissions": "0644"
+      },
+      {
         "target_path": "src/Core/Updater/Service/UpdateStatePersistenceService.php",
-        "sha256": "5030b47cadcfa5ea86629f9d7f8797edf9b2686edac9c2f661838196ac9a1bf1",
+        "sha256": "1efd15de134b7d6f1dda3e1b46ead487a5deff5f3ac580c405a97e897647526b",
         "permissions": "0644"
       },
       {
@@ -17814,12 +17779,12 @@
       },
       {
         "target_path": "src/Modules/Admin/Updates/Application/Service/SystemUpdatesApplicationService.php",
-        "sha256": "c27f688ed9190f5c03f5965f9e0e1d13e701993d025bf0684a65e7eefc3c065f",
+        "sha256": "d046eebf92d7b1be291e06bf1acd41a51ac67a776e2e4f0b0526a180d6430d9a",
         "permissions": "0644"
       },
       {
         "target_path": "src/Modules/Admin/Updates/Config/module.php",
-        "sha256": "5a33974ee07bb7eb7dc283c67b27bf22c361c006ad7b66c17f0a45e834ad121a",
+        "sha256": "c7af6d6b48b79c19ccc4ea53f588159bc9fe02a7d2fce4d1517e8d515c9ec81f",
         "permissions": "0644"
       },
       {
@@ -17884,12 +17849,12 @@
       },
       {
         "target_path": "src/Modules/Admin/Updates/Presentation/Htmx/SystemUpdatesHtmxController.php",
-        "sha256": "1ea7c83593f1cb97e58fed106507a179012cb9ae47b25dc1c21060229f79cd2c",
+        "sha256": "b380dfce4b574fbd70cabc532ef9c4398949e7caad90c17ec503db79cef72215",
         "permissions": "0644"
       },
       {
         "target_path": "src/Modules/Admin/Updates/Presentation/Web/SystemUpdatesWebController.php",
-        "sha256": "bd239e449043a22826957b2ed67f32fd6f259654f481b546feeaf01997dde12c",
+        "sha256": "3b6a130774fd01a686beb99c2af5b8f268dee931c98c2317de5ad4e5edd3238d",
         "permissions": "0644"
       },
       {
@@ -26060,12 +26025,12 @@
     ],
     "delete": []
   },
-  "signature": "Aev2q6PdX+jWcPI/bEEHMb1f6TtvYWIklXU1DZGMlxaAd/28JfBl40QS+LrZo/WOVSQ+4/lGdwjL0F+W9BcQCg==",
+  "signature": "T771AkV5g3BDi46mmiVCL6F8piah043H9iBmrLbIKkIJuwQzy+0P/j+p8heoaMOQHyohmsr9+w0ifr9A9RkAAw==",
   "signatures": [
     {
       "key_id": "release-primary-v1",
       "algorithm": "ed25519",
-      "signature": "Aev2q6PdX+jWcPI/bEEHMb1f6TtvYWIklXU1DZGMlxaAd/28JfBl40QS+LrZo/WOVSQ+4/lGdwjL0F+W9BcQCg=="
+      "signature": "T771AkV5g3BDi46mmiVCL6F8piah043H9iBmrLbIKkIJuwQzy+0P/j+p8heoaMOQHyohmsr9+w0ifr9A9RkAAw=="
     }
   ]
 }

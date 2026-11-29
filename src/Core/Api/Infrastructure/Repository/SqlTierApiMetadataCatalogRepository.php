@@ -97,7 +97,10 @@ final readonly class SqlTierApiMetadataCatalogRepository implements TierApiMetad
         try {
             $cols = array_keys(SqlTableSchemaHelper::getTableColumns($this->pdo, $table));
             $where = $this->resolveFieldFilterClause($cols);
-            $stmt = $this->pdo->prepare("SELECT `module_id`, `field_key` FROM `{$table}` WHERE {$where}");
+            $stmt = $this->pdo->prepare(
+                "SELECT `module_id`, `field_key` FROM `{$table}` WHERE {$where} "
+                . 'ORDER BY `module_id` ASC, `field_key` ASC'
+            );
             $stmt->execute([]);
             $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
             $stmt->closeCursor();

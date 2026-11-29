@@ -128,7 +128,9 @@ final readonly class FileIntegrityVerifierService
     private function checkExpectedFile(string $relPath, string $expectedSha256): string
     {
         try {
-            $absPath = $this->securityGuard->assertSafePath($this->projectRoot, $relPath);
+            $absPath = $relPath === 'config/updater/keyring.json'
+                ? $this->resolveSafeKeyringPath()
+                : $this->securityGuard->assertSafePath($this->projectRoot, $relPath);
         } catch (Exception $e) {
             error_log('[FileIntegrityVerifierService] Unsafe path rejected: ' . $e->getMessage());
 
@@ -142,6 +144,13 @@ final readonly class FileIntegrityVerifierService
             || ($relPath === 'config/updater/keyring.json' && $this->isRotatedTufKeyring($absPath));
 
         return $matches ? 'ok' : 'modified';
+    }
+
+    private function resolveSafeKeyringPath(): string
+    {
+        $configDir = $this->securityGuard->assertSafePath($this->projectRoot, 'config/updater');
+
+        return $configDir . '/keyring.json';
     }
 
     private function isRotatedTufKeyring(string $absPath): bool

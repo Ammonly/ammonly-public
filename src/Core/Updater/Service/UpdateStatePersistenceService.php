@@ -321,17 +321,10 @@ final class UpdateStatePersistenceService
     /** @return list<string> */
     private function resolveInstalledSiblingPrefixes(): array
     {
-        $file = InstanceConfigPaths::installedFile($this->projectRoot);
-        $loaded = (is_file($file) && is_readable($file)) ? (static fn(string $p): mixed => include $p)($file) : null;
-        $list = is_array($loaded) ? ($loaded['installed_tiers'] ?? $loaded['installed_profiles'] ?? []) : [];
-        $out = [];
-        foreach (is_array($list) ? $list : [] as $prof) {
-            $peer = is_string($prof) ? AppTier::tryFromProfile(trim($prof)) : null;
-            if ($peer !== null && $peer !== $this->activeTier) {
-                $out[] = $peer->prefix();
-            }
-        }
-        return array_values(array_unique($out));
+        $all = SystemVersionBaselineRepairService::resolveCoHostedTierPrefixes($this->pdo, $this->projectRoot);
+        $activePfx = $this->activeTier->prefix();
+
+        return array_values(array_filter($all, static fn(string $p): bool => $p !== $activePfx));
     }
 
     public function purgeCache(): void

@@ -2,7 +2,7 @@
 
 {#
   @file resources/themes/tabler/views/updates/index.twig
-  @description Panel System Updates & Manual Hotfixes workspace: 4-tier selector, List 1 (Releases), List 2 (Hotfixes).
+  @description System Updates & Manual Hotfixes workspace under About: 3 top widgets + 2 stacked history registries.
 #}
 {% extends 'layouts/admin_main.twig' %}
 
@@ -13,16 +13,17 @@
 {% block workspace_breadcrumbs %}{% endblock %}
 
 {% block content %}
-{% set active_tier = selected_tier|default('panel') %}
+{% set tier_code = selected_tier|default('panel') %}
 {% set current_tab = active_tab|default('releases') %}
-{% set env_passed = overview.environment_report.passed|default(true) %}
+{% set diag_passed = overview.diagnostics.passed|default(overview.environment_report.passed|default(true)) %}
 {% set active_hotfixes = overview.active_hotfixes_count|default(0) %}
+{% set safe_base = base_path|default('') %}
 <section class="w-100 p-0 m-0 engine-module-section"
          id="system-updates-workspace"
          data-module-name="system_updates"
-         data-selected-tier="{{ active_tier|e('html_attr') }}"
+         data-selected-tier="{{ tier_code|e('html_attr') }}"
          data-active-tab="{{ current_tab|e('html_attr') }}"
-         data-base-path="{{ base_path|default('')|e('html_attr') }}"
+         data-base-path="{{ safe_base|e('html_attr') }}"
          aria-labelledby="page-title-updates">
 
     <div class="engine-breadcrumbs-bar d-flex align-items-center justify-content-between w-100">
@@ -30,7 +31,7 @@
              class="d-inline-flex align-items-center">
             <ol class="breadcrumb m-0 p-0 d-inline-flex align-items-center small gap-1">
                 <li class="breadcrumb-item d-inline-flex align-items-center">
-                    <a href="{{ base_path|default('') }}/dashboard"
+                    <a href="{{ safe_base }}/dashboard"
                        class="text-secondary text-decoration-none d-inline-flex align-items-center gap-1"
                        title="{{ 'Home'|trans('app')|default('Home')|e('html_attr') }}"
                        aria-label="{{ 'Home'|trans('app')|default('Home')|e('html_attr') }}">
@@ -38,7 +39,7 @@
                     </a>
                 </li>
                 <li class="breadcrumb-item d-inline-flex align-items-center">
-                    <span class="text-secondary">{{ 'Server'|trans('app')|default('Server') }}</span>
+                    <span class="text-secondary">{{ 'About'|trans('menu')|default('About') }}</span>
                 </li>
                 <li class="breadcrumb-item active d-inline-flex align-items-center fw-semibold text-body"
                     aria-current="page">
@@ -59,8 +60,8 @@
                     <span>{{ 'Verify File Integrity'|trans('app')|default('Verify File Integrity') }}</span>
                 </button>
             {% endif %}
-            {% set refresh_href = base_path|default('') ~ '/system/updates?tier='
-                ~ (active_tier|e('url')) ~ '&tab=' ~ (current_tab|e('url')) %}
+            {% set refresh_href = safe_base ~ '/system/updates?tier='
+                ~ (tier_code|e('url')) ~ '&tab=' ~ (current_tab|e('url')) %}
             <a href="{{ refresh_href }}" class="btn btn-sm btn-outline-secondary">
                 <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>
                 {{ 'Refresh'|trans('app')|default('Refresh') }}
@@ -73,105 +74,258 @@
              class="alert d-none mb-3"
              role="status"
              aria-live="polite"></div>
-        {% if tier_cards is defined and tier_cards|length > 0 %}
-            {% set tier_nav_label = 'Independent tier installations'|trans('app')|default('Tier installations') %}
-            <nav class="mb-3" aria-label="{{ tier_nav_label|e('html_attr') }}">
-                <div class="row g-2">
-                    {% for tier_key, card in tier_cards %}
-                        {% set is_current = (active_tier == card.tier) %}
-                        {% set card_hf = card.active_hotfixes_count|default(0) %}
-                        {% set tier_href = base_path|default('') ~ '/system/updates?tier='
-                            ~ (card.tier|e('url')) ~ '&tab=' ~ (current_tab|e('url')) %}
-                        <div class="col-12 col-sm-6 col-xl-3">
-                            <a href="{{ tier_href }}"
-                               class="btn w-100 text-start p-2 border rounded d-flex align-items-center
-                                      justify-content-between gap-2 {{
-                                          is_current
-                                              ? 'btn-outline-primary active fw-semibold'
-                                              : 'btn-outline-secondary'
-                                      }}"
-                               aria-current="{{ is_current ? 'page' : 'false' }}">
-                                <span class="d-inline-flex align-items-center gap-2 text-truncate">
-                                    <i class="{{ card.icon|default('bi bi-layers')|e('html_attr') }}"
-                                       aria-hidden="true"></i>
-                                    <span class="text-truncate">{{ card.name }}</span>
-                                    <code class="small text-secondary">{{ card.prefix }}</code>
-                                </span>
-                                <span class="d-inline-flex align-items-center gap-1">
-                                    <span class="badge bg-primary-lt text-primary font-monospace">
-                                        v{{ card.current_version }}
-                                    </span>
-                                    {% if card_hf > 0 %}
-                                        <span class="badge bg-amber-lt text-amber font-monospace"
-                                              title="{{ 'Active manual hotfixes'|trans('app')|e('html_attr') }}">
-                                            +{{ card_hf }}
+
+        {# Top Row: 1) Tier Identity, 2) Manual Package Uploader (Release / Hotfix), 3) Update Readiness Diagnostics #}
+        <div class="row g-3 mb-3">
+            <div class="col-12 col-lg-6 col-xl-4">
+                <div class="card h-100" id="updates-identity-widget">
+                    <div class="card-header d-flex align-items-center justify-content-between py-2">
+                        <h2 class="card-title h4 m-0 d-flex align-items-center gap-2">
+                            <i class="bi bi-shield-check text-primary" aria-hidden="true"></i>
+                            <span>
+                                {{ 'Tier Installation Identity'|trans('app')|default('Tier Installation Identity') }}
+                            </span>
+                        </h2>
+                        <span class="badge bg-indigo-lt text-indigo text-uppercase">
+                            {{ overview.tier_name|default('Panel') }} ({{ overview.tier_prefix|default('p_') }})
+                        </span>
+                    </div>
+                    <div class="card-body d-flex flex-column justify-content-between">
+                        <div>
+                            <div class="d-flex align-items-baseline justify-content-between mb-3 pb-2 border-bottom">
+                                <div>
+                                    <div class="text-secondary small">
+                                        {{ 'Installed System Version'|trans('app') }}
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                                        <div class="h2 m-0 font-monospace text-primary" id="current-tier-version">
+                                            v{{ overview.current_version|default('0.0.1') }}
+                                        </div>
+                                        {% if active_hotfixes > 0 %}
+                                            <span class="badge bg-amber-lt text-amber">
+                                                +{{ active_hotfixes }}
+                                                {{ 'active hotfix(es)'|trans('app')|default('active hotfix(es)') }}
+                                            </span>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                                <div class="text-end">
+                                    <div class="text-secondary small">
+                                        {{ 'Environment Readiness'|trans('app')|default('Environment Readiness') }}
+                                    </div>
+                                    {% if diag_passed %}
+                                        <span class="badge bg-success-subtle text-success-emphasis
+                                                     border border-success-subtle">
+                                            <i class="bi bi-check-circle me-1" aria-hidden="true"></i>
+                                            {{ 'Ready for Update'|trans('app')|default('Ready for Update') }}
+                                        </span>
+                                    {% else %}
+                                        <span class="badge bg-danger-subtle text-danger-emphasis
+                                                     border border-danger-subtle">
+                                            <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>
+                                            {{ 'Check Failed'|trans('app')|default('Check Failed') }}
                                         </span>
                                     {% endif %}
-                                </span>
-                            </a>
+                                </div>
+                            </div>
+
+                            <div class="mb-3">
+                                <div class="d-flex align-items-center justify-content-between mb-1">
+                                    <span class="text-secondary small fw-medium">
+                                        {{ 'System Serial Number'|trans('app')|default('System Serial Number') }}
+                                    </span>
+                                    {% if overview.serial_valid|default(true) %}
+                                        <span class="badge bg-success-lt text-success small">
+                                            <i class="bi bi-patch-check me-1" aria-hidden="true"></i>
+                                            {{ 'Verified'|trans('app')|default('Verified') }}
+                                        </span>
+                                    {% endif %}
+                                </div>
+                                {% set serial_label = 'System Serial Number'|trans('app')|default('Serial Number') %}
+                                {% set copy_serial_label = 'Copy serial number'|trans('app')|default('Copy serial') %}
+                                <div class="input-group input-group-sm">
+                                    <input type="text"
+                                           id="system-serial-input"
+                                           class="form-control font-monospace fw-bold"
+                                           value="{{ overview.serial_number|default('')|e('html_attr') }}"
+                                           readonly
+                                           aria-label="{{ serial_label|e('html_attr') }}">
+                                    <button type="button"
+                                            class="btn btn-outline-secondary"
+                                            id="btn-copy-serial"
+                                            data-serial="{{ overview.serial_number|default('')|e('html_attr') }}"
+                                            title="{{ copy_serial_label|e('html_attr') }}"
+                                            aria-label="{{ copy_serial_label|e('html_attr') }}">
+                                        <i class="bi bi-clipboard me-1" aria-hidden="true"></i>
+                                        <span>{{ 'Copy'|trans('app')|default('Copy') }}</span>
+                                    </button>
+                                </div>
+                                <div class="form-text small">
+                                    {% set serial_hint =
+                                        'Unique immutable identifier generated during installation of this tier.'
+                                    %}
+                                    {{ serial_hint|trans('app') }}
+                                </div>
+                            </div>
                         </div>
-                    {% endfor %}
+
+                        <div class="pt-2 border-top small text-body-secondary d-flex justify-content-between gap-2">
+                            <span>
+                                <i class="bi bi-clock me-1" aria-hidden="true"></i>
+                                {{ 'Last Installed'|trans('app')|default('Last Installed') }}:
+                                <strong class="font-monospace text-body">
+                                    {{- overview.last_installed_at|default('—') -}}
+                                </strong>
+                            </span>
+                            <span class="text-end">
+                                {{ 'Tier switched via sidebar menu'|trans('app')|default('Sidebar tier context') }}
+                            </span>
+                        </div>
+                    </div>
                 </div>
-            </nav>
-        {% endif %}
+            </div>
 
-        {# Two-List Workspace Switcher: List 1 (System Releases) vs List 2 (Manual Hotfixes) #}
-        <ul class="nav nav-tabs mb-3" role="tablist">
-            <li class="nav-item" role="presentation">
-                <button type="button"
-                        class="nav-link {{ current_tab == 'releases' ? 'active fw-semibold' : '' }}"
-                        id="tab-btn-releases"
-                        data-updates-tab="releases"
-                        role="tab"
-                        aria-controls="tab-pane-releases"
-                        aria-selected="{{ current_tab == 'releases' ? 'true' : 'false' }}">
-                    <i class="bi bi-box-seam me-1" aria-hidden="true"></i>
-                    <span>{{ 'System Releases'|trans('app')|default('System Releases') }}</span>
-                </button>
-            </li>
-            <li class="nav-item" role="presentation">
-                <button type="button"
-                        class="nav-link {{ current_tab == 'hotfixes' ? 'active fw-semibold' : '' }}"
-                        id="tab-btn-hotfixes"
-                        data-updates-tab="hotfixes"
-                        role="tab"
-                        aria-controls="tab-pane-hotfixes"
-                        aria-selected="{{ current_tab == 'hotfixes' ? 'true' : 'false' }}">
-                    <i class="bi bi-bandaid me-1" aria-hidden="true"></i>
-                    <span>{{ 'Manual Hotfixes'|trans('app')|default('Manual Hotfixes') }}</span>
-                    {% if active_hotfixes > 0 %}
-                        <span class="badge bg-amber-lt text-amber ms-1">{{ active_hotfixes }}</span>
-                    {% endif %}
-                </button>
-            </li>
-        </ul>
+            <div class="col-12 col-lg-6 col-xl-4">
+                <div class="card h-100" id="updates-uploader-widget">
+                    <div class="card-header d-flex align-items-center justify-content-between py-2">
+                        <h2 class="card-title h4 m-0 d-flex align-items-center gap-2">
+                            <i class="bi bi-cloud-upload text-primary" aria-hidden="true"></i>
+                            <span>{{ 'Upload Package Manually'|trans('app')|default('Upload Package Manually') }}</span>
+                        </h2>
+                        <span class="badge bg-azure-lt text-azure">
+                            {{ overview.tier_name|default('Panel') }}
+                        </span>
+                    </div>
+                    <div class="card-body">
+                        {% set rel_tab_cls = current_tab == 'releases' ? 'active fw-semibold' : '' %}
+                        {% set hf_tab_cls = current_tab == 'hotfixes' ? 'active fw-semibold' : '' %}
+                        <ul class="nav nav-pills nav-fill mb-3 p-1 bg-body-tertiary rounded border small"
+                            role="tablist">
+                            <li class="nav-item" role="presentation">
+                                <button type="button"
+                                        class="nav-link py-1 {{ rel_tab_cls }}"
+                                        id="tab-btn-releases"
+                                        data-updates-tab="releases"
+                                        role="tab"
+                                        aria-controls="tab-pane-releases"
+                                        aria-selected="{{ current_tab == 'releases' ? 'true' : 'false' }}">
+                                    <i class="bi bi-box-seam me-1" aria-hidden="true"></i>
+                                    <span>{{ 'System Releases'|trans('app')|default('System Releases') }}</span>
+                                </button>
+                            </li>
+                            <li class="nav-item" role="presentation">
+                                <button type="button"
+                                        class="nav-link py-1 {{ hf_tab_cls }}"
+                                        id="tab-btn-hotfixes"
+                                        data-updates-tab="hotfixes"
+                                        role="tab"
+                                        aria-controls="tab-pane-hotfixes"
+                                        aria-selected="{{ current_tab == 'hotfixes' ? 'true' : 'false' }}">
+                                    <i class="bi bi-bandaid me-1" aria-hidden="true"></i>
+                                    <span>{{ 'Manual Hotfixes'|trans('app')|default('Manual Hotfixes') }}</span>
+                                    {% if active_hotfixes > 0 %}
+                                        <span class="badge bg-amber-lt text-amber ms-1">{{ active_hotfixes }}</span>
+                                    {% endif %}
+                                </button>
+                            </li>
+                        </ul>
 
-        <div id="tab-pane-releases"
-             role="tabpanel"
-             aria-labelledby="tab-btn-releases"
-             class="{{ current_tab == 'releases' ? '' : 'd-none' }}">
-            {% include 'updates/partials/releases_workspace.twig' with {
-                'selected_tier': active_tier,
-                'overview': overview,
-                'env_passed': env_passed,
-                'active_hotfixes': active_hotfixes,
-                'history_items': history_items,
-                'history_meta': history_meta,
-                'can_apply_update': can_apply_update
-            } %}
+                        <div id="tab-pane-releases"
+                             role="tabpanel"
+                             aria-labelledby="tab-btn-releases"
+                             class="{{ current_tab == 'releases' ? '' : 'd-none' }}">
+                            {% include 'updates/partials/releases_workspace.twig' with {
+                                'selected_tier': tier_code,
+                                'overview': overview,
+                                'can_apply_update': can_apply_update
+                            } only %}
+                        </div>
+
+                        <div id="tab-pane-hotfixes"
+                             role="tabpanel"
+                             aria-labelledby="tab-btn-hotfixes"
+                             class="{{ current_tab == 'hotfixes' ? '' : 'd-none' }}">
+                            {% include 'updates/partials/hotfixes_workspace.twig' with {
+                                'overview': overview,
+                                'can_apply_update': can_apply_update
+                            } only %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-12 col-xl-4">
+                {% include 'updates/partials/diagnostics_card.twig' with {
+                    'overview': overview,
+                    'env_passed': diag_passed
+                } only %}
+            </div>
         </div>
 
-        <div id="tab-pane-hotfixes"
-             role="tabpanel"
-             aria-labelledby="tab-btn-hotfixes"
-             class="{{ current_tab == 'hotfixes' ? '' : 'd-none' }}">
-            {% include 'updates/partials/hotfixes_workspace.twig' with {
-                'selected_tier': active_tier,
-                'overview': overview,
-                'hotfix_items': hotfix_items|default([]),
-                'hotfix_meta': hotfix_meta|default({'page': 1, 'per_page': 20, 'total_count': 0, 'total_pages': 1}),
-                'can_apply_update': can_apply_update
-            } %}
+        {# Stacked Registry 1: Versioned System Releases History #}
+        <div class="card mb-3" id="updates-releases-history-card">
+            <div class="card-header d-flex align-items-center justify-content-between py-2">
+                <h2 class="card-title h4 m-0 d-flex align-items-center gap-2">
+                    <i class="bi bi-clock-history text-primary" aria-hidden="true"></i>
+                    <span>{{ 'Installed Updates History'|trans('app') }}</span>
+                    <span class="badge bg-secondary-subtle text-secondary-emphasis">
+                        {{ overview.tier_name|default('Panel') }}
+                    </span>
+                </h2>
+                {% set hist_reload_url = safe_base ~ '/htmx/system/updates/history?tier=' ~ (tier_code|e('url')) %}
+                <button type="button"
+                        class="btn btn-sm btn-outline-secondary"
+                        hx-get="{{ hist_reload_url }}"
+                        hx-target="#updates-history-container"
+                        title="{{ 'Reload history'|trans('app')|default('Reload history')|e('html_attr') }}"
+                        aria-label="{{ 'Reload history'|trans('app')|default('Reload history')|e('html_attr') }}">
+                    <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>
+                    <span>{{ 'Reload history'|trans('app')|default('Reload history') }}</span>
+                </button>
+            </div>
+            <div id="updates-history-container" role="region" aria-live="polite">
+                {% include 'updates/partials/history_table.twig' with {
+                    'base_path': safe_base,
+                    'selected_tier': tier_code,
+                    'history_items': history_items,
+                    'history_meta': history_meta
+                } only %}
+            </div>
+        </div>
+
+        {# Stacked Registry 2: Versionless Manual Hotfixes History #}
+        <div class="card" id="updates-hotfixes-history-card">
+            <div class="card-header d-flex align-items-center justify-content-between py-2">
+                <h2 class="card-title h4 m-0 d-flex align-items-center gap-2 flex-wrap">
+                    <i class="bi bi-bandaid text-primary" aria-hidden="true"></i>
+                    <span>{{ 'Manual Hotfixes Registry'|trans('app')|default('Manual Hotfixes Registry') }}</span>
+                    <span class="badge bg-secondary-subtle text-secondary-emphasis">
+                        {{ overview.tier_name|default('Panel') }}
+                    </span>
+                    <span class="badge bg-amber-lt text-amber small fw-normal">
+                        {{ 'Version stays unchanged'|trans('app')|default('Version stays unchanged') }}
+                    </span>
+                </h2>
+                {% set hf_reload_url = safe_base ~ '/htmx/system/updates/hotfixes?tier=' ~ (tier_code|e('url')) %}
+                <button type="button"
+                        class="btn btn-sm btn-outline-secondary"
+                        hx-get="{{ hf_reload_url }}"
+                        hx-target="#hotfixes-history-container"
+                        title="{{ 'Reload hotfixes'|trans('app')|default('Reload hotfixes')|e('html_attr') }}"
+                        aria-label="{{ 'Reload hotfixes'|trans('app')|default('Reload hotfixes')|e('html_attr') }}">
+                    <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>
+                    <span>{{ 'Reload hotfixes'|trans('app')|default('Reload hotfixes') }}</span>
+                </button>
+            </div>
+            <div id="hotfixes-history-container" role="region" aria-live="polite">
+                {% include 'updates/partials/hotfixes_table.twig' with {
+                    'base_path': safe_base,
+                    'selected_tier': tier_code,
+                    'hotfix_items': hotfix_items|default([]),
+                    'hotfix_meta': hotfix_meta|default({'page': 1, 'per_page': 20, 'total_count': 0, 'total_pages': 1}),
+                    'can_apply_update': can_apply_update
+                } only %}
+            </div>
         </div>
     </div>
 

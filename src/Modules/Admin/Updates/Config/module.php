@@ -25,9 +25,9 @@ return [
     'tier' => 'panel',
     'allowed_profiles' => ['panel'],
     'menu' => [
-        'parent' => 'server',
-        'parent_label' => 'Server',
-        'parent_icon' => 'bi bi-server',
+        'parent' => 'about',
+        'parent_label' => 'About',
+        'parent_icon' => 'bi bi-info-circle',
         'sort_order' => 30,
         'label' => 'Updates',
         'icon' => 'bi bi-cloud-arrow-up',

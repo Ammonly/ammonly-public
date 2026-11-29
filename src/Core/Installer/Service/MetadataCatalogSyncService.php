@@ -8,10 +8,10 @@ namespace App\Core\Installer\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Api\Application\Compiler\TierApiCompilerService;
 use App\Core\Cache\Service\RuntimeCachePurgerService;
 use App\Core\Installer\PostInstall\BuiltInApiAccountsPostInstallHook;
 use App\Core\Installer\PostInstall\ProfilePermissionsPostInstallHook;
+use App\Core\Installer\PostInstall\TierApiMethodsPostInstallHook;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Updater\Security\KeyRing\KeyRingRotationService;
 use Exception;
@@ -109,20 +109,16 @@ final class MetadataCatalogSyncService
             $summary['statements_applied'] += $stats['applied'];
             $summary['repairs_applied'] += $stats['repairs'];
         }
+        $reconciler = new MetadataCrossTierReconciler($this->pdo, $this->projectRoot);
         if ($onlyProfile === null && isset($existingTables['p_core_module_records'])) {
-            $summary['repairs_applied'] += (new MetadataCrossTierReconciler($this->pdo, $this->projectRoot))
-                ->reconcile($driver, $existingTables);
+            $summary['repairs_applied'] += $reconciler->reconcile($driver, $existingTables);
         }
-        foreach ($targets as $profile => $tierConfig) {
-            if ($purgeCache) {
-                $tier = AppTier::tryFromProfile($profile);
-                if ($tier !== null) {
-                    $purgeResult = RuntimeCachePurgerService::purgeTier($this->projectRoot, $tier, false, false);
-                    $summary['cache_cleared'] += $purgeResult['removed_files'];
-                }
-            }
-            $this->rebuildTierApiArtifactsIfPresent($profile, $tierConfig['prefix'], $tierConfig, $existingTables);
+        $summary['repairs_applied'] += (new \App\Core\Updater\Service\SystemVersionBaselineRepairService())
+            ->repairAllInstalledTiers($this->pdo, $this->projectRoot, $existingTables);
+        foreach ($targets as $profile => $tierCfg) {
+            $summary['cache_cleared'] += $this->purgeAndSeedTierApi($profile, $tierCfg, $existingTables, $purgeCache);
         }
+        $reconciler->finalizeTierApiCatalogs($driver, $targets, $existingTables, $onlyProfile === null);
 
         return $summary;
     }
@@ -144,22 +140,28 @@ final class MetadataCatalogSyncService
      * @param array{id: int, name: string, prefix: string, label: string} $tierConfig
      * @param array<string, bool>                                         $existingTables
      */
-    private function rebuildTierApiArtifactsIfPresent(
+    private function purgeAndSeedTierApi(
         string $profile,
-        string $prefix,
         array $tierConfig,
         array $existingTables,
-    ): void {
+        bool $purgeCache,
+    ): int {
         $tier = AppTier::tryFromProfile($profile);
         if ($tier === null) {
-            return;
+            return 0;
         }
+        $removed = $purgeCache
+            ? RuntimeCachePurgerService::purgeTier($this->projectRoot, $tier, false, false)['removed_files']
+            : 0;
+        $prefix = $tierConfig['prefix'];
         if (isset($existingTables[$prefix . 'core_api_key_records'])) {
             (new BuiltInApiAccountsPostInstallHook())->execute($this->pdo, $prefix, $tierConfig, []);
         }
         if (isset($existingTables[$prefix . 'core_api_methods'])) {
-            (new TierApiCompilerService($this->pdo, $this->projectRoot))->compileTier($tier);
+            (new TierApiMethodsPostInstallHook())->execute($this->pdo, $prefix, $tierConfig, []);
         }
+
+        return $removed;
     }
 
     /**

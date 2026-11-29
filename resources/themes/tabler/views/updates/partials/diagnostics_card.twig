@@ -1,0 +1,92 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/updates/partials/diagnostics_card.twig
+  @description Standalone 3rd top-row widget displaying 6 high-signal updater readiness checks.
+#}
+{% set diag = overview.diagnostics|default({}) %}
+{% set overall = diag.overall_status|default(env_passed|default(true) ? 'ok' : 'fail') %}
+{% set diag_items = diag.items|default([]) %}
+<div class="card h-100" id="updates-diagnostics-widget">
+    <div class="card-header d-flex align-items-center justify-content-between py-2">
+        <h2 class="card-title h4 m-0 d-flex align-items-center gap-2">
+            <i class="bi bi-heart-pulse text-primary" aria-hidden="true"></i>
+            <span>{{ 'Update Readiness Diagnostics'|trans('app')|default('Update Readiness Diagnostics') }}</span>
+        </h2>
+        {% if overall == 'ok' %}
+            <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">
+                <i class="bi bi-check-circle me-1" aria-hidden="true"></i>
+                {{ 'All Checks OK'|trans('app')|default('All Checks OK') }}
+            </span>
+        {% elseif overall == 'warning' %}
+            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
+                <i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>
+                {{ 'Attention'|trans('app')|default('Attention') }}
+            </span>
+        {% else %}
+            <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle">
+                <i class="bi bi-x-octagon me-1" aria-hidden="true"></i>
+                {{ 'Action Required'|trans('app')|default('Action Required') }}
+            </span>
+        {% endif %}
+    </div>
+    <div class="card-body p-0">
+        {% if diag_items|length > 0 %}
+            <ul class="list-group list-group-flush small">
+                {% for chk in diag_items %}
+                    {% set st = chk.status|default('ok') %}
+                    <li class="list-group-item py-2 px-3" data-diag-key="{{ chk.key|e('html_attr') }}">
+                        <div class="d-flex align-items-center justify-content-between gap-2">
+                            <span class="fw-semibold d-inline-flex align-items-center gap-2 text-body">
+                                {% if st == 'ok' %}
+                                    <i class="bi bi-check-circle-fill text-success" aria-hidden="true"></i>
+                                {% elseif st == 'warning' %}
+                                    <i class="bi bi-exclamation-triangle-fill text-warning" aria-hidden="true"></i>
+                                {% else %}
+                                    <i class="bi bi-x-octagon-fill text-danger" aria-hidden="true"></i>
+                                {% endif %}
+                                <span>{{ chk.label_key|trans('app')|default(chk.label_key) }}</span>
+                            </span>
+                            {% if st == 'ok' %}
+                                <span class="badge bg-success-subtle text-success-emphasis font-monospace">
+                                    {{ chk.value }}
+                                </span>
+                            {% elseif st == 'warning' %}
+                                <span class="badge bg-warning-subtle text-warning-emphasis font-monospace">
+                                    {{ chk.value }}
+                                </span>
+                            {% else %}
+                                <span class="badge bg-danger-subtle text-danger-emphasis font-monospace">
+                                    {{ chk.value }}
+                                </span>
+                            {% endif %}
+                        </div>
+                        <div class="text-body-secondary mt-1">
+                            {{ chk.detail_key|trans('app')|default(chk.detail_key) }}
+                        </div>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <div class="table-responsive">
+                <table class="table table-sm table-vcenter card-table m-0 small">
+                    <tbody>
+                        {% for chk in overview.environment_report.checks|default([]) %}
+                            <tr>
+                                <td class="font-monospace">{{ chk.name }}</td>
+                                <td>{{ chk.current }}</td>
+                                <td class="text-end">
+                                    {% if chk.passed %}
+                                        <span class="badge bg-success-subtle text-success-emphasis">OK</span>
+                                    {% else %}
+                                        <span class="badge bg-danger-subtle text-danger-emphasis">FAIL</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    </div>
+</div>

@@ -2,255 +2,163 @@
 
 {#
   @file resources/themes/tabler/views/updates/partials/hotfixes_workspace.twig
-  @description List 2 workspace for applying manual versionless hotfix packages via ZIP upload or HTTPS URL.
+  @description Upload & staging controls for versionless manual hotfixes inside the manual uploader widget.
 #}
-{% set tier_code = selected_tier|default('panel') %}
-<div class="row g-3 mb-3">
-    <div class="col-12 col-lg-5">
-        <div class="card h-100">
-            <div class="card-header d-flex align-items-center justify-content-between py-2">
-                <h2 class="card-title h4 m-0 d-flex align-items-center gap-2">
-                    <i class="bi bi-bandaid text-primary" aria-hidden="true"></i>
-                    <span>{{ 'Hotfix Rules & Guarantees'|trans('app')|default('Hotfix Rules & Guarantees') }}</span>
-                </h2>
-                <span class="badge bg-indigo-lt text-indigo text-uppercase">
-                    {{ overview.tier_name|default('Panel') }} ({{ overview.tier_prefix|default('p_') }})
-                </span>
-            </div>
-            <div class="card-body small">
-                <ul class="list-unstyled m-0 d-flex flex-column gap-2">
-                    <li class="d-flex align-items-start gap-2">
-                        <i class="bi bi-shield-lock text-success mt-1" aria-hidden="true"></i>
-                        <span>
-                            <strong>
-                                {{- 'Version stays unchanged'|trans('app')|default('Version stays unchanged') -}}:
-                            </strong>
-                            {{ 'Applying a hotfix never increments your system version'|trans('app') }}
-                            (<code>v{{ overview.current_version|default('0.0.1') }}</code>).
-                        </span>
-                    </li>
-                    <li class="d-flex align-items-start gap-2">
-                        <i class="bi bi-file-earmark-check text-primary mt-1" aria-hidden="true"></i>
-                        <span>
-                            <strong>
-                                {{- 'Zero implicit deletions'|trans('app')|default('Zero implicit deletions') -}}:
-                            </strong>
-                            {{ 'Only files explicitly listed in the signed manifest are modified.'|trans('app') }}
-                        </span>
-                    </li>
-                    <li class="d-flex align-items-start gap-2">
-                        <i class="bi bi-layers text-azure mt-1" aria-hidden="true"></i>
-                        <span>
-                            <strong>{{ 'Per-tier control'|trans('app')|default('Per-tier control') }}:</strong>
-                            {{ 'Switch the tier selector above to load a hotfix onto each tier.'|trans('app') }}
-                        </span>
-                    </li>
-                    <li class="d-flex align-items-start gap-2">
-                        <i class="bi bi-box-arrow-in-up-right text-indigo mt-1" aria-hidden="true"></i>
-                        <span>
-                            <strong>
-                                {{- 'Clean next release upgrade'|trans('app')|default('Clean next release') -}}:
-                            </strong>
-                            {{ 'Future full releases overwrite patched files without version conflicts.'|trans('app') }}
-                        </span>
-                    </li>
-                </ul>
-            </div>
-        </div>
-    </div>
-
-    <div class="col-12 col-lg-7">
-        <div class="card h-100">
-            <div class="card-header d-flex align-items-center justify-content-between py-2">
-                <h2 class="card-title h4 m-0 d-flex align-items-center gap-2">
-                    <i class="bi bi-cloud-download text-primary" aria-hidden="true"></i>
-                    <span>{{ 'Install Manual Hotfix (ZIP or Link)'|trans('app') }}</span>
-                </h2>
-                <span class="badge bg-azure-lt text-azure">
-                    {{ 'Target Tier'|trans('app') }}: {{ overview.tier_name|default('Panel') }}
-                </span>
-            </div>
-            <div class="card-body">
-                <div id="hotfix-feedback-banner"
-                     class="alert d-none mb-3"
-                     role="status"
-                     aria-live="polite"></div>
-
-                {% if can_apply_update %}
-                    {% set hf_src_lbl = 'Hotfix package source'|trans('app')|default('Hotfix source') %}
-                    <div class="btn-group btn-group-sm mb-3"
-                         role="group"
-                         aria-label="{{ hf_src_lbl|e('html_attr') }}">
-                        <button type="button"
-                                class="btn btn-outline-primary active"
-                                id="btn-hotfix-mode-zip"
-                                data-hotfix-source-mode="zip">
-                            <i class="bi bi-file-earmark-zip me-1" aria-hidden="true"></i>
-                            <span>{{ 'Upload ZIP File'|trans('app')|default('Upload ZIP File') }}</span>
-                        </button>
-                        <button type="button"
-                                class="btn btn-outline-primary"
-                                id="btn-hotfix-mode-url"
-                                data-hotfix-source-mode="url">
-                            <i class="bi bi-link-45deg me-1" aria-hidden="true"></i>
-                            <span>{{ 'Fetch from HTTPS Link'|trans('app')|default('Fetch from HTTPS Link') }}</span>
-                        </button>
-                    </div>
-
-                    <form id="hotfix-inspect-zip-form" enctype="multipart/form-data" novalidate>
-                        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-                        <div class="mb-3">
-                            <label for="hotfix-zip-input" class="form-label fw-semibold">
-                                {{ 'Select Signed Hotfix Archive (.zip)'|trans('app') }}
-                            </label>
-                            <input type="file"
-                                   id="hotfix-zip-input"
-                                   name="package"
-                                   class="form-control"
-                                   accept=".zip,application/zip"
-                                   required>
-                            <div class="form-text small">
-                                {{ 'Ed25519-signed versionless hotfix package (max 25 MB).'|trans('app') }}
-                            </div>
-                        </div>
-                        <button type="submit" class="btn btn-primary" id="btn-inspect-hotfix-zip">
-                            <i class="bi bi-search me-1" aria-hidden="true"></i>
-                            <span>{{ 'Verify & Inspect Hotfix'|trans('app')|default('Verify & Inspect Hotfix') }}</span>
-                        </button>
-                    </form>
-
-                    <form id="hotfix-inspect-url-form" class="d-none" novalidate>
-                        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-                        <div class="mb-2">
-                            <label for="hotfix-url-input" class="form-label fw-semibold">
-                                {{ 'Direct HTTPS Link to Hotfix (.zip)'|trans('app') }}
-                            </label>
-                            <input type="url"
-                                   id="hotfix-url-input"
-                                   name="url"
-                                   class="form-control font-monospace"
-                                   placeholder="https://..."
-                                   required>
-                        </div>
-                        <div class="mb-3">
-                            <label for="hotfix-sha256-input" class="form-label small text-secondary">
-                                {{ 'Expected SHA-256 Checksum (optional)'|trans('app') }}
-                            </label>
-                            <input type="text"
-                                   id="hotfix-sha256-input"
-                                   name="expectedSha256"
-                                   class="form-control form-control-sm font-monospace"
-                                   maxlength="64"
-                                   placeholder="64-character hex digest">
-                        </div>
-                        <button type="submit" class="btn btn-primary" id="btn-inspect-hotfix-url">
-                            <i class="bi bi-cloud-arrow-down me-1" aria-hidden="true"></i>
-                            <span>{{ 'Download & Inspect Link'|trans('app')|default('Download & Inspect Link') }}</span>
-                        </button>
-                    </form>
-
-                    <div id="hotfix-preview-panel" class="d-none mt-3 pt-3 border-top">
-                        <h3 class="h5 fw-bold mb-2 d-flex align-items-center gap-2">
-                            <i class="bi bi-check2-square text-success" aria-hidden="true"></i>
-                            <span>{{ 'Hotfix Signature Verified'|trans('app')|default('Hotfix Verified') }}</span>
-                        </h3>
-                        <div id="hotfix-preview-details" class="mb-3 small"></div>
-
-                        <div id="hotfix-docker-readonly-box" class="alert alert-warning d-none mb-3 small">
-                            <div class="fw-semibold mb-1">
-                                <i class="bi bi-shield-lock me-1" aria-hidden="true"></i>
-                                {{ 'Read-only container filesystem detected'|trans('app') }}
-                            </div>
-                            <div class="mb-2">
-                                {{ 'Run this single host command to apply the verified hotfix safely:'|trans('app') }}
-                            </div>
-                            {% set cli_cmd_lbl = 'Docker host command'|trans('app')|default('Command') %}
-                            {% set copy_cmd_lbl = 'Copy command'|trans('app')|default('Copy command') %}
-                            <div class="input-group input-group-sm">
-                                <input type="text"
-                                       id="hotfix-docker-cli-input"
-                                       class="form-control font-monospace"
-                                       readonly
-                                       aria-label="{{ cli_cmd_lbl|e('html_attr') }}">
-                                <button type="button"
-                                        class="btn btn-outline-secondary"
-                                        id="btn-copy-hotfix-cli"
-                                        title="{{ copy_cmd_lbl|e('html_attr') }}"
-                                        aria-label="{{ copy_cmd_lbl|e('html_attr') }}">
-                                    <i class="bi bi-clipboard me-1" aria-hidden="true"></i>
-                                    <span>{{ 'Copy'|trans('app')|default('Copy') }}</span>
-                                </button>
-                            </div>
-                        </div>
-
-                        <div id="hotfix-writable-apply-controls">
-                            {% set hf_confirm_txt =
-                                'I confirm applying this hotfix (automatic file backup will be created).'|trans('app')
-                            %}
-                            <div class="form-check mb-3">
-                                <input class="form-check-input"
-                                       type="checkbox"
-                                       id="confirm-hotfix-backup-checkbox"
-                                       value="1">
-                                <label class="form-check-label small" for="confirm-hotfix-backup-checkbox">
-                                    {{ hf_confirm_txt }}
-                                </label>
-                            </div>
-
-                            <div class="d-flex align-items-center gap-2 flex-wrap">
-                                <button type="button"
-                                        class="btn btn-success"
-                                        id="btn-apply-staged-hotfix"
-                                        disabled>
-                                    <i class="bi bi-bandaid me-1" aria-hidden="true"></i>
-                                    <span>{{ 'Apply Hotfix Now'|trans('app')|default('Apply Hotfix Now') }}</span>
-                                </button>
-                                <button type="button"
-                                        class="btn btn-outline-secondary"
-                                        id="btn-cancel-staged-hotfix">
-                                    <i class="bi bi-x-circle me-1" aria-hidden="true"></i>
-                                    <span>{{ 'Cancel'|trans('app')|default('Cancel') }}</span>
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                {% else %}
-                    <div class="alert alert-secondary m-0">
-                        <i class="bi bi-lock me-1" aria-hidden="true"></i>
-                        {{ 'Your profile has read-only access to update history.'|trans('app') }}
-                    </div>
-                {% endif %}
-            </div>
-        </div>
+<div class="p-2 mb-3 rounded border bg-body-tertiary small d-flex align-items-start gap-2">
+    <i class="bi bi-bandaid text-primary mt-1" aria-hidden="true"></i>
+    <div>
+        <strong>{{ 'Version stays unchanged'|trans('app')|default('Version stays unchanged') }}:</strong>
+        {{ 'Applying a hotfix never increments your system version'|trans('app') }}
+        (<code>v{{ overview.current_version|default('0.0.1') }}</code>).
     </div>
 </div>
 
-<div class="card">
-    <div class="card-header d-flex align-items-center justify-content-between py-2">
-        <h2 class="card-title h4 m-0 d-flex align-items-center gap-2">
-            <i class="bi bi-list-check text-primary" aria-hidden="true"></i>
-            <span>{{ 'Manual Hotfixes Registry'|trans('app')|default('Manual Hotfixes Registry') }}</span>
-            <span class="badge bg-secondary-subtle text-secondary-emphasis">
-                {{ overview.tier_name|default('Panel') }}
-            </span>
-        </h2>
-        {% set hf_reload_url = base_path|default('') ~ '/htmx/system/updates/hotfixes?tier=' ~ (tier_code|e('url')) %}
+<div id="hotfix-feedback-banner"
+     class="alert d-none mb-3"
+     role="status"
+     aria-live="polite"></div>
+
+{% if can_apply_update %}
+    {% set hf_src_lbl = 'Hotfix package source'|trans('app')|default('Hotfix source') %}
+    <div class="btn-group btn-group-sm w-100 mb-3"
+         role="group"
+         aria-label="{{ hf_src_lbl|e('html_attr') }}">
         <button type="button"
-                class="btn btn-sm btn-outline-secondary"
-                hx-get="{{ hf_reload_url }}"
-                hx-target="#hotfixes-history-container"
-                title="{{ 'Reload hotfixes'|trans('app')|default('Reload hotfixes')|e('html_attr') }}"
-                aria-label="{{ 'Reload hotfixes'|trans('app')|default('Reload hotfixes')|e('html_attr') }}">
-            <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>
-            <span>{{ 'Reload hotfixes'|trans('app')|default('Reload hotfixes') }}</span>
+                class="btn btn-outline-primary active"
+                id="btn-hotfix-mode-zip"
+                data-hotfix-source-mode="zip">
+            <i class="bi bi-file-earmark-zip me-1" aria-hidden="true"></i>
+            <span>{{ 'Upload ZIP File'|trans('app')|default('Upload ZIP File') }}</span>
+        </button>
+        <button type="button"
+                class="btn btn-outline-primary"
+                id="btn-hotfix-mode-url"
+                data-hotfix-source-mode="url">
+            <i class="bi bi-link-45deg me-1" aria-hidden="true"></i>
+            <span>{{ 'Fetch from HTTPS Link'|trans('app')|default('Fetch from HTTPS Link') }}</span>
         </button>
     </div>
-    <div id="hotfixes-history-container" role="region" aria-live="polite">
-        {% include 'updates/partials/hotfixes_table.twig' with {
-            'selected_tier': tier_code,
-            'hotfix_items': hotfix_items,
-            'hotfix_meta': hotfix_meta,
-            'can_apply_update': can_apply_update
-        } %}
+
+    <form id="hotfix-inspect-zip-form" enctype="multipart/form-data" novalidate>
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <div class="mb-3">
+            <label for="hotfix-zip-input" class="form-label fw-semibold">
+                {{ 'Select Signed Hotfix Archive (.zip)'|trans('app') }}
+            </label>
+            <input type="file"
+                   id="hotfix-zip-input"
+                   name="package"
+                   class="form-control"
+                   accept=".zip,application/zip"
+                   required>
+            <div class="form-text small">
+                {{ 'Ed25519-signed versionless hotfix package (max 25 MB).'|trans('app') }}
+            </div>
+        </div>
+        <button type="submit" class="btn btn-primary w-100" id="btn-inspect-hotfix-zip">
+            <i class="bi bi-search me-1" aria-hidden="true"></i>
+            <span>{{ 'Verify & Inspect Hotfix'|trans('app')|default('Verify & Inspect Hotfix') }}</span>
+        </button>
+    </form>
+
+    <form id="hotfix-inspect-url-form" class="d-none" novalidate>
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <div class="mb-2">
+            <label for="hotfix-url-input" class="form-label fw-semibold">
+                {{ 'Direct HTTPS Link to Hotfix (.zip)'|trans('app') }}
+            </label>
+            <input type="url"
+                   id="hotfix-url-input"
+                   name="url"
+                   class="form-control font-monospace"
+                   placeholder="https://..."
+                   required>
+        </div>
+        <div class="mb-3">
+            <label for="hotfix-sha256-input" class="form-label small text-secondary">
+                {{ 'Expected SHA-256 Checksum (optional)'|trans('app') }}
+            </label>
+            <input type="text"
+                   id="hotfix-sha256-input"
+                   name="expectedSha256"
+                   class="form-control form-control-sm font-monospace"
+                   maxlength="64"
+                   placeholder="64-character hex digest">
+        </div>
+        <button type="submit" class="btn btn-primary w-100" id="btn-inspect-hotfix-url">
+            <i class="bi bi-cloud-arrow-down me-1" aria-hidden="true"></i>
+            <span>{{ 'Download & Inspect Link'|trans('app')|default('Download & Inspect Link') }}</span>
+        </button>
+    </form>
+
+    <div id="hotfix-preview-panel" class="d-none mt-3 pt-3 border-top">
+        <h3 class="h5 fw-bold mb-2 d-flex align-items-center gap-2">
+            <i class="bi bi-check2-square text-success" aria-hidden="true"></i>
+            <span>{{ 'Hotfix Signature Verified'|trans('app')|default('Hotfix Verified') }}</span>
+        </h3>
+        <div id="hotfix-preview-details" class="mb-3 small"></div>
+
+        <div id="hotfix-docker-readonly-box" class="alert alert-warning d-none mb-3 small">
+            <div class="fw-semibold mb-1">
+                <i class="bi bi-shield-lock me-1" aria-hidden="true"></i>
+                {{ 'Read-only container filesystem detected'|trans('app') }}
+            </div>
+            <div class="mb-2">
+                {{ 'Run this single host command to apply the verified hotfix safely:'|trans('app') }}
+            </div>
+            {% set cli_cmd_lbl = 'Docker host command'|trans('app')|default('Command') %}
+            {% set copy_cmd_lbl = 'Copy command'|trans('app')|default('Copy command') %}
+            <div class="input-group input-group-sm">
+                <input type="text"
+                       id="hotfix-docker-cli-input"
+                       class="form-control font-monospace"
+                       readonly
+                       aria-label="{{ cli_cmd_lbl|e('html_attr') }}">
+                <button type="button"
+                        class="btn btn-outline-secondary"
+                        id="btn-copy-hotfix-cli"
+                        title="{{ copy_cmd_lbl|e('html_attr') }}"
+                        aria-label="{{ copy_cmd_lbl|e('html_attr') }}">
+                    <i class="bi bi-clipboard me-1" aria-hidden="true"></i>
+                    <span>{{ 'Copy'|trans('app')|default('Copy') }}</span>
+                </button>
+            </div>
+        </div>
+
+        <div id="hotfix-writable-apply-controls">
+            {% set hf_confirm_txt =
+                'I confirm applying this hotfix (automatic file backup will be created).'|trans('app')
+            %}
+            <div class="form-check mb-3">
+                <input class="form-check-input"
+                       type="checkbox"
+                       id="confirm-hotfix-backup-checkbox"
+                       value="1">
+                <label class="form-check-label small" for="confirm-hotfix-backup-checkbox">
+                    {{ hf_confirm_txt }}
+                </label>
+            </div>
+
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <button type="button"
+                        class="btn btn-success"
+                        id="btn-apply-staged-hotfix"
+                        disabled>
+                    <i class="bi bi-bandaid me-1" aria-hidden="true"></i>
+                    <span>{{ 'Apply Hotfix Now'|trans('app')|default('Apply Hotfix Now') }}</span>
+                </button>
+                <button type="button"
+                        class="btn btn-outline-secondary"
+                        id="btn-cancel-staged-hotfix">
+                    <i class="bi bi-x-circle me-1" aria-hidden="true"></i>
+                    <span>{{ 'Cancel'|trans('app')|default('Cancel') }}</span>
+                </button>
+            </div>
+        </div>
     </div>
-</div>
+{% else %}
+    <div class="alert alert-secondary m-0">
+        <i class="bi bi-lock me-1" aria-hidden="true"></i>
+        {{ 'Your profile has read-only access to update history.'|trans('app') }}
+    </div>
+{% endif %}

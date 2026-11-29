@@ -7,6 +7,42 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.0.3] - 2026-11-29 (Early Public Preview — Testing Only, Not for Production)
+
+> [!WARNING]
+> **Early Testing & Architecture Review Release (`v0.0.3`):** Intended strictly for sandbox evaluation and community
+> security/architecture feedback — **not for live production use**. Use `ammonly-v0.0.3.{zip,tar.gz}` for fresh
+> installations and `ammonly-update-0.0.2-to-0.0.3.zip` (+ `.sig`) for upgrading existing `0.0.2` instances.
+
+### Added
+- **6-Point Update Readiness Diagnostics (`UpdateReadinessDiagnosticsService`)**: Promoted updater diagnostics into a
+  dedicated 3rd top-row widget on `/panel/system/updates`, replacing generic runtime checks with 6 high-signal readiness
+  probes: active `Ed25519` / TUF keyring & crypto extensions, MariaDB/MySQL declarative DDL readiness, maintenance lock
+  & pending Phase B finalization queue, SHA-256 release baseline & active hotfix count, backup/staging free-disk buffer,
+  and writable vs `read-only` container code-tree transport mode.
+- **Unified Stacked Releases & Hotfixes Workspace**: Redesigned `/panel/system/updates` to display 3 side-by-side top
+  widgets (**Tier Installation Identity**, **Upload Package Manually** with Release/Hotfix mode switcher, and **Update
+  Readiness Diagnostics**) above two stacked full-width audit tables (**Installed Updates History** and **Manual
+  Hotfixes Registry**) so both versioned releases and versionless hotfixes remain visible simultaneously.
+
+### Changed
+- **Navigation Consolidation Under `About` (`group_about`)**: Moved **Updates** (`/panel/system/updates`) into the
+  **About** menu group alongside **License** (`/about/licenses`) and **Libraries** (`/about/libraries`) for both fresh
+  installations and in-place `0.0.2 -> 0.0.3` upgrades; removed the redundant in-page 4-card tier selector in favor of
+  the unified global `#sidebar-tier-switcher` context.
+
+### Fixed
+- **Automatic Per-Tier `initial_install` Baseline Self-Healing (`SystemVersionBaselineRepairService`)**: Fixed missing
+  `initial_install` (`v0.0.1`) records on non-Panel tiers (`h_`, `c_`, `s_`) and added deterministic self-healing during
+  `0.0.2 -> 0.0.3` upgrades and overview reads (reconstructing installation timestamps from `installed.php` /
+  `security.php` metadata, clamping chronologically before earliest updates, respecting explicit `installed_tiers` in
+  multi-server deployments, and ordering `initial_install` deterministically at the base of tier audit history).
+- **CLI Flyweight `AppTier` Alignment**: Aligned `bin/backup-db`, `bin/cron`, `bin/download-geoip`, and
+  `bin/mail-scanner` with `TierRegistry` flyweight methods and expanded zero-baseline PHPStan coverage across `bin/*`
+  and `profiles/*`.
+
+---
+
 ## [0.0.2] - 2026-11-29 (Early Public Preview — Testing Only, Not for Production)
 
 > [!WARNING]

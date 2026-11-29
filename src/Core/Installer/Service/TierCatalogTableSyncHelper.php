@@ -103,22 +103,15 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
         $quotedTarget = SqlIdentifierValidator::quote($safeTarget);
         $cols = implode(', ', array_map(static fn(string $c): string => SqlIdentifierValidator::quote($c), $names));
         $preserved = self::resolvePreservedUpsertColumns($safeSource);
-        $updateCols = array_values(array_filter(
-            $names,
-            static fn(string $c): bool => !in_array($c, $preserved, true)
-        ));
+        $updateCols = array_values(array_filter($names, static fn(string $c): bool => !in_array($c, $preserved, true)));
         if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
             self::upsertCatalogTableSqlite($pdo, $quotedSource, $quotedTarget, $names, $cols, $updateCols);
             return;
         }
-
-        $assignments = implode(
-            ', ',
-            array_map(static function (string $c): string {
-                $q = SqlIdentifierValidator::quote($c);
-                return "{$q} = VALUES({$q})";
-            }, $updateCols)
-        );
+        $assignments = implode(', ', array_map(
+            static fn(string $c): string => sprintf('%1$s = VALUES(%1$s)', SqlIdentifierValidator::quote($c)),
+            $updateCols
+        ));
         $sql = $assignments !== ''
             ? "INSERT INTO {$quotedTarget} ({$cols}) SELECT {$cols} FROM {$quotedSource} "
                 . "ON DUPLICATE KEY UPDATE {$assignments}"
@@ -208,7 +201,10 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
         }
         $sourceNames = self::$columnCache[$safeSource] ??= self::fetchNonGeneratedColumns($pdo, $safeSource);
         $targetSet = array_flip(self::$columnCache[$safeTarget] ??= self::fetchNonGeneratedColumns($pdo, $safeTarget));
-        $names = array_values(array_filter($sourceNames, static fn(string $c): bool => isset($targetSet[$c])));
+        $names = array_values(array_filter(
+            $sourceNames,
+            static fn(string $c): bool => isset($targetSet[$c]) && ($safeSource !== 'p_core_api_methods' || $c !== 'id')
+        ));
         if ($names === []) {
             return '';
         }

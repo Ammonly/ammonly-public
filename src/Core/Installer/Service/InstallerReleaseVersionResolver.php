@@ -10,7 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Updater\Domain\Repository\SystemVersionRepositoryInterface;
-use App\Core\Updater\Infrastructure\Repository\SqlSystemVersionRepository;
+use App\Core\Updater\Service\SystemVersionBaselineRepairService;
 use Exception;
 use PDO;
 
@@ -89,7 +89,8 @@ final readonly class InstallerReleaseVersionResolver
     }
 
     /**
-     * Seeds the initial installation record (`0.0.1`) into `{prefix}core_system_version` when empty.
+     * Seeds the initial installation record (`0.0.1` or manifest baseline) into `{prefix}core_system_version`
+     * whenever no `initial_install` entry exists yet for that tier.
      */
     public static function seedInitialVersionIfAbsent(
         PDO $pdo,
@@ -105,32 +106,17 @@ final readonly class InstallerReleaseVersionResolver
 
         try {
             $driver = (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
-            $hasTable = self::tableExists($pdo, $driver, $versionTable);
-            if (!$hasTable) {
+            if (!self::tableExists($pdo, $driver, $versionTable)) {
                 return;
             }
-
-            $versionRepo = new SqlSystemVersionRepository($pdo, $prefix);
-            if ($versionRepo->findLatestInstalled() !== null) {
-                return;
-            }
-
-            $relVer = self::resolveVersion($rootDir);
-            $versionRepo->recordEntry([
-                'version'          => $relVer,
-                'from_version'     => null,
-                'epoch'            => self::resolveEpoch($rootDir),
-                'operation_type'   => 'initial_install',
-                'status'           => 'installed',
-                'profile'          => $profile,
-                'package_checksum' => self::resolvePackageChecksum($rootDir, $profile, $relVer),
-                'applied_by'       => 'bin/install',
-                'execution_log'    => [[
-                    'step'      => 'initial_install',
-                    'message'   => sprintf('Initial system installation completed (v%s).', $relVer),
-                    'timestamp' => date('c'),
-                ]],
-            ]);
+            (new SystemVersionBaselineRepairService())->ensureInitialInstallBaseline(
+                $pdo,
+                $rootDir,
+                $prefix,
+                $profile,
+                true,
+                [strtolower($versionTable) => true]
+            );
         } catch (Exception $e) {
             error_log($e->getMessage());
         }

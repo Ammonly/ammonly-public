@@ -24,8 +24,8 @@ use Yiisoft\User\CurrentUser;
 /**
  * Web controller rendering the Panel System Updates & Manual Hotfixes workspace (`/system/updates`).
  *
- * Displays per-tier installation cards (`panel`, `helpdesk`, `crm`, `shop`), serial numbers,
- * List 1 (System Releases) and List 2 (Manual Hotfixes via ZIP or HTTPS URL).
+ * Displays tier identity, manual release/hotfix uploader, 6-point updater diagnostics,
+ * and stacked histories for system releases and versionless hotfixes.
  *
  * @package App\Modules\Admin\Updates\Presentation\Web
  */
@@ -58,8 +58,11 @@ final readonly class SystemUpdatesWebController
         }
 
         $query = $request->getQueryParams();
-        $rawTier = (string) ($query['tier'] ?? $query['level'] ?? SystemLevelResolver::resolveEffectiveLevel(null));
-        $selectedTier = AppTier::tryFromProfile(strtolower(trim($rawTier))) ?? AppTier::panel();
+        $explicitTier = isset($query['tier']) || isset($query['level'])
+            ? (string) ($query['tier'] ?? $query['level'])
+            : null;
+        $resolvedLevel = SystemLevelResolver::resolveEffectiveLevel($explicitTier, AppTier::PREFIX_PANEL);
+        $selectedTier = AppTier::tryFromProfile(strtolower(trim($resolvedLevel))) ?? AppTier::panel();
         $activeTab = strtolower(trim((string) ($query['tab'] ?? 'releases'))) === 'hotfixes'
             ? 'hotfixes'
             : 'releases';
@@ -67,7 +70,6 @@ final readonly class SystemUpdatesWebController
         $hotfixPage = max(1, (int) ($query['hotfix_page'] ?? 1));
         $perPage = min(100, max(5, (int) ($query['per_page'] ?? 20)));
 
-        $tierCards = $this->updatesService->getAllTierCards();
         $overview = $this->updatesService->getTierOverview($selectedTier);
         $history = $this->updatesService->listHistory($selectedTier, $page, $perPage);
         $hotfixes = $this->updatesService->listHotfixes($selectedTier, $hotfixPage, $perPage);
@@ -85,9 +87,9 @@ final readonly class SystemUpdatesWebController
 
         $html = $this->twig->render('updates/index.twig', [
             'page_title'       => 'System Updates',
+            'active_tier'      => $selectedTier->value,
             'selected_tier'    => $selectedTier->value,
             'active_tab'       => $activeTab,
-            'tier_cards'       => $tierCards,
             'overview'         => $overview,
             'history_items'    => array_map(static fn($r): array => $r->toArray(), $history['items']),
             'history_meta'     => [

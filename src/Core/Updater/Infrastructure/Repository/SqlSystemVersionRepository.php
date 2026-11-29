@@ -12,6 +12,7 @@ use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Updater\Domain\Model\SystemVersionRecordDto;
 use App\Core\Updater\Domain\Repository\SystemVersionRepositoryInterface;
 use PDO;
@@ -21,8 +22,6 @@ use PDOException;
  * PDO-backed repository reading and persisting system version and update history in `{prefix}core_system_version`.
  *
  * Serves as the sole Single Source of Truth for the installed platform version across all 4 tiers.
- *
- * @package App\Core\Updater\Infrastructure\Repository
  */
 final class SqlSystemVersionRepository implements SystemVersionRepositoryInterface, ResettableCacheInterface
 {
@@ -77,19 +76,39 @@ final class SqlSystemVersionRepository implements SystemVersionRepositoryInterfa
         return $latest !== null ? max(1, $latest->epoch) : 1;
     }
 
+    public function hasInitialInstallRecord(): bool
+    {
+        $table = $this->resolveSafeTable($this->prefix);
+        $cols = $table !== null ? $this->discoverAvailableColumns($table) : [];
+        if ($table === null || !in_array('operation_type', $cols, true)) {
+            return false;
+        }
+        $quotedTable = SqlIdentifierValidator::quote($table);
+        $whereSql = in_array(self::COL_SPECIAL_ACCESS, $cols, true)
+            ? "WHERE `operation_type` = 'initial_install' AND `special_access` = 1"
+            : "WHERE `operation_type` = 'initial_install'";
+        try {
+            $stmt = $this->pdo->query("SELECT 1 FROM {$quotedTable} {$whereSql} LIMIT 1");
+
+            return $stmt !== false && $stmt->fetchColumn() !== false;
+        } catch (PDOException $e) {
+            error_log('[SqlSystemVersionRepository] Initial baseline query failed: ' . $e->getMessage());
+
+            return false;
+        }
+    }
+
     public function findLatestInstalled(): ?SystemVersionRecordDto
     {
         $cacheKey = $this->buildInstanceCacheKey($this->prefix);
         if (array_key_exists($cacheKey, self::$latestCache)) {
             return self::$latestCache[$cacheKey];
         }
-
         $table = $this->resolveSafeTable($this->prefix);
         $cols = $table !== null ? $this->discoverAvailableColumns($table) : [];
         if ($table === null || $cols === []) {
             return null;
         }
-
         $record = $this->queryLatestInstalledRecord($table, $cols);
         RuntimeMemoryRegistry::register(self::class);
         BoundedLruMap::put(self::$latestCache, $cacheKey, $record, 16, self::class);
@@ -104,13 +123,11 @@ final class SqlSystemVersionRepository implements SystemVersionRepositoryInterfa
         if ($id <= 0 || $table === null || $cols === []) {
             return null;
         }
-
         $quotedTable = SqlIdentifierValidator::quote($table);
         $selectList = $this->formatColumnSelectList($cols);
         $whereSql = in_array(self::COL_SPECIAL_ACCESS, $cols, true)
             ? 'WHERE `id` = :id AND `special_access` = 1'
             : 'WHERE `id` = :id';
-
         try {
             $stmt = $this->pdo->prepare("SELECT {$selectList} FROM {$quotedTable} {$whereSql} LIMIT 1");
             $stmt->execute([':id' => $id]);
@@ -141,7 +158,6 @@ final class SqlSystemVersionRepository implements SystemVersionRepositoryInterfa
     {
         self::resetMemoryState();
         $primaryId = $this->insertIntoPrefixedTable($this->prefix, $entry);
-
         foreach (array_unique($mirrorPrefixes) as $extraPrefix) {
             if ($extraPrefix !== '' && $extraPrefix !== $this->prefix) {
                 $this->insertIntoPrefixedTable($extraPrefix, $entry);
@@ -152,16 +168,13 @@ final class SqlSystemVersionRepository implements SystemVersionRepositoryInterfa
         return $primaryId;
     }
 
-    /**
-     * @param list<string> $cols
-     */
+    /** @param list<string> $cols */
     private function queryLatestInstalledRecord(string $table, array $cols): ?SystemVersionRecordDto
     {
         $quotedTable = SqlIdentifierValidator::quote($table);
         $selectList = $this->formatColumnSelectList($cols);
         $conditions = [];
         $params = [];
-
         if (in_array(self::COL_STATUS, $cols, true)) {
             $conditions[] = '`status` = :st';
             $params[':st'] = self::STATUS_INSTALLED;
@@ -170,10 +183,9 @@ final class SqlSystemVersionRepository implements SystemVersionRepositoryInterfa
             $conditions[] = '`special_access` = 1';
         }
         $whereSql = $conditions !== [] ? 'WHERE ' . implode(' AND ', $conditions) : '';
-
+        $orderSql = $this->buildChronologicalOrderClause($cols);
         try {
-            $sql = "SELECT {$selectList} FROM {$quotedTable} {$whereSql} ORDER BY `id` DESC LIMIT 1";
-            $stmt = $this->pdo->prepare($sql);
+            $stmt = $this->pdo->prepare("SELECT {$selectList} FROM {$quotedTable} {$whereSql} {$orderSql} LIMIT 1");
             $stmt->execute($params);
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
@@ -195,17 +207,15 @@ final class SqlSystemVersionRepository implements SystemVersionRepositoryInterfa
         $whereSql = in_array(self::COL_SPECIAL_ACCESS, $cols, true) ? 'WHERE `special_access` = 1' : '';
         $offset = ($page - 1) * $perPage;
         $selectList = $this->formatColumnSelectList($cols);
-
+        $orderSql = $this->buildChronologicalOrderClause($cols);
         try {
             $cntStmt = $this->pdo->query("SELECT COUNT(`id`) FROM {$quotedTable} {$whereSql}");
             $total = $cntStmt !== false ? (int) $cntStmt->fetchColumn() : 0;
-
-            $sql = "SELECT {$selectList} FROM {$quotedTable} {$whereSql} ORDER BY `id` DESC LIMIT :lim OFFSET :off";
+            $sql = "SELECT {$selectList} FROM {$quotedTable} {$whereSql} {$orderSql} LIMIT :lim OFFSET :off";
             $stmt = $this->pdo->prepare($sql);
             $stmt->bindValue(':lim', $perPage, PDO::PARAM_INT);
             $stmt->bindValue(':off', $offset, PDO::PARAM_INT);
             $stmt->execute();
-
             $items = [];
             foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
                 if (is_array($row)) {
@@ -221,9 +231,7 @@ final class SqlSystemVersionRepository implements SystemVersionRepositoryInterfa
         }
     }
 
-    /**
-     * @param array<string, mixed> $entry
-     */
+    /** @param array<string, mixed> $entry */
     private function insertIntoPrefixedTable(string $targetPrefix, array $entry): int
     {
         $table = $this->resolveSafeTable($targetPrefix);
@@ -231,33 +239,25 @@ final class SqlSystemVersionRepository implements SystemVersionRepositoryInterfa
         if ($table === null || $cols === []) {
             return 0;
         }
-
-        $candidateValues = $this->buildInsertCandidateMap($targetPrefix, $entry);
         $insertCols = [];
         $placeholders = [];
         $params = [];
-
-        foreach ($candidateValues as $colName => $value) {
+        foreach ($this->buildInsertCandidateMap($targetPrefix, $entry) as $colName => $value) {
             if (!in_array($colName, $cols, true)) {
                 continue;
             }
             $insertCols[] = '`' . $colName . '`';
-            $paramKey = ':p_' . $colName;
-            $placeholders[] = $paramKey;
-            $params[$paramKey] = $value;
+            $placeholders[] = ':p_' . $colName;
+            $params[':p_' . $colName] = $value;
         }
-
-        $quotedTable = SqlIdentifierValidator::quote($table);
         $sql = sprintf(
             'INSERT INTO %s (%s) VALUES (%s)',
-            $quotedTable,
+            SqlIdentifierValidator::quote($table),
             implode(', ', $insertCols),
             implode(', ', $placeholders)
         );
-
         try {
-            $stmt = $this->pdo->prepare($sql);
-            $stmt->execute($params);
+            $this->pdo->prepare($sql)->execute($params);
 
             return (int) $this->pdo->lastInsertId();
         } catch (PDOException $e) {
@@ -274,15 +274,12 @@ final class SqlSystemVersionRepository implements SystemVersionRepositoryInterfa
     private function buildInsertCandidateMap(string $targetPrefix, array $entry): array
     {
         $rawLog = $entry['execution_log'] ?? ($entry['execution_log_json'] ?? null);
-        $encodedLog = null;
-        if (is_array($rawLog)) {
-            $encodedLog = (string) json_encode($rawLog, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        } elseif (is_string($rawLog) && trim($rawLog) !== '') {
-            $encodedLog = $rawLog;
-        }
-
-        $resolvedTier = \App\Core\Tier\Domain\Model\AppTier::tryFromPrefix($targetPrefix);
-        $defaultProfile = $resolvedTier !== null ? $resolvedTier->value : 'panel';
+        $strLog = is_string($rawLog) && trim($rawLog) !== '' ? $rawLog : null;
+        $encodedLog = is_array($rawLog)
+            ? (string) json_encode($rawLog, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
+            : $strLog;
+        $matchedTier = AppTier::tryFromPrefix($targetPrefix);
+        $defaultProfile = $matchedTier !== null ? $matchedTier->value : 'panel';
 
         return [
             'version'            => trim((string) ($entry['version'] ?? self::INITIAL_BASELINE_VERSION)),
@@ -308,16 +305,13 @@ final class SqlSystemVersionRepository implements SystemVersionRepositoryInterfa
         ];
     }
 
-    /**
-     * @return list<string>
-     */
+    /** @return list<string> */
     private function discoverAvailableColumns(string $table): array
     {
         $cacheKey = $this->buildInstanceCacheKey($table);
         if (isset(self::$columnCache[$cacheKey])) {
             return self::$columnCache[$cacheKey];
         }
-
         $found = [];
         try {
             $driver = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
@@ -325,36 +319,25 @@ final class SqlSystemVersionRepository implements SystemVersionRepositoryInterfa
             $stmt = $driver === 'sqlite'
                 ? $this->pdo->query("PRAGMA table_info({$quoted})")
                 : $this->pdo->query("SHOW COLUMNS FROM {$quoted}");
-            if ($stmt !== false) {
-                foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-                    if (!is_array($row)) {
-                        continue;
-                    }
-                    $name = (string) ($row['name'] ?? ($row['Field'] ?? ''));
-                    if ($name !== '' && in_array($name, self::ALL_COLUMNS, true)) {
-                        $found[] = $name;
-                    }
+            foreach ($stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [] as $row) {
+                $name = is_array($row) ? (string) ($row['name'] ?? ($row['Field'] ?? '')) : '';
+                if ($name !== '' && in_array($name, self::ALL_COLUMNS, true)) {
+                    $found[] = $name;
                 }
             }
         } catch (PDOException $e) {
-            $this->logColumnDiscoveryIfUnexpected($e);
+            if (!$this->isMissingTableException($e)) {
+                error_log('[SqlSystemVersionRepository] Schema column discovery notice: ' . $e->getMessage());
+            }
 
             return [];
         }
-
         if ($found !== []) {
             RuntimeMemoryRegistry::register(self::class);
             BoundedLruMap::put(self::$columnCache, $cacheKey, $found, 32, self::class);
         }
 
         return $found;
-    }
-
-    private function logColumnDiscoveryIfUnexpected(PDOException $e): void
-    {
-        if (!$this->isMissingTableException($e)) {
-            error_log('[SqlSystemVersionRepository] Schema column discovery notice: ' . $e->getMessage());
-        }
     }
 
     private function isMissingTableException(PDOException $e): bool
@@ -373,12 +356,28 @@ final class SqlSystemVersionRepository implements SystemVersionRepositoryInterfa
         return SqlIdentifierValidator::isValid($table) ? $table : null;
     }
 
-    /**
-     * @param list<string> $cols
-     */
+    /** @param list<string> $cols */
     private function formatColumnSelectList(array $cols): string
     {
         return implode(', ', array_map(static fn(string $c): string => '`' . $c . '`', $cols));
+    }
+
+    /** @param list<string> $cols */
+    private function buildChronologicalOrderClause(array $cols): string
+    {
+        $parts = [];
+        if (in_array('operation_type', $cols, true)) {
+            $parts[] = "(CASE WHEN `operation_type` = 'initial_install' THEN 0 ELSE 1 END) DESC";
+        }
+        if (in_array('installed_at', $cols, true)) {
+            $parts[] = '`installed_at` DESC';
+        }
+        if (in_array(self::COL_EPOCH, $cols, true)) {
+            $parts[] = '`epoch` DESC';
+        }
+        $parts[] = '`id` DESC';
+
+        return 'ORDER BY ' . implode(', ', $parts);
     }
 
     private function buildInstanceCacheKey(string $scope): string

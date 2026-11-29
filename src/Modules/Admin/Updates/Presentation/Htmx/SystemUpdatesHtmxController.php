@@ -9,6 +9,7 @@ namespace App\Modules\Admin\Updates\Presentation\Htmx;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Service\SystemLevelResolver;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\Middleware\PermissionContextMiddleware;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -151,7 +152,12 @@ final readonly class SystemUpdatesHtmxController
     /** @param array<string, mixed> $query */
     private function resolveSelectedTier(array $query): AppTier
     {
-        return AppTier::tryFromProfile(strtolower(trim((string) ($query['tier'] ?? 'panel')))) ?? AppTier::panel();
+        $explicit = isset($query['tier']) || isset($query['level'])
+            ? (string) ($query['tier'] ?? $query['level'])
+            : null;
+        $resolved = SystemLevelResolver::resolveEffectiveLevel($explicit, AppTier::PREFIX_PANEL);
+
+        return AppTier::tryFromProfile(strtolower(trim($resolved))) ?? AppTier::panel();
     }
 
     private function canViewUpdates(ServerRequestInterface $request): bool

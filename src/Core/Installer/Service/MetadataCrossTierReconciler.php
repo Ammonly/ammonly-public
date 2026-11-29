@@ -8,6 +8,7 @@ namespace App\Core\Installer\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Api\Application\Compiler\TierApiCompilerService;
 use App\Core\Api\Application\Service\EngineModuleTierGuard;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Module\Application\Service\ModuleAutoRegistrar;
@@ -61,6 +62,51 @@ final readonly class MetadataCrossTierReconciler
         $repairs += $this->normalizeCatalogSharedFlagsAndPicklists($existingTables);
 
         return $repairs;
+    }
+
+    /**
+     * @param array<string, array{id: int, name: string, prefix: string, label: string}> $targets
+     * @param array<string, bool>                                                        $existingTables
+     */
+    public function finalizeTierApiCatalogs(
+        string $driver,
+        array $targets,
+        array $existingTables,
+        bool $fullClusterSync,
+    ): void {
+        if ($fullClusterSync && $driver === 'mysql' && isset($existingTables['p_core_module_records'])) {
+            $this->purgeRetiredWorkloadEngineApis($existingTables);
+            TierPhysicalTableSynchronizer::synchronize($this->pdo);
+        }
+        foreach ($targets as $profile => $tierConfig) {
+            $tier = AppTier::tryFromProfile($profile);
+            if ($tier !== null && isset($existingTables[$tierConfig['prefix'] . 'core_api_methods'])) {
+                (new TierApiCompilerService($this->pdo, $this->projectRoot))->compileTier($tier);
+            }
+        }
+    }
+
+    /** @param array<string, bool> $existingTables */
+    private function purgeRetiredWorkloadEngineApis(array $existingTables): void
+    {
+        if (!isset($existingTables['p_core_api_methods'])) {
+            return;
+        }
+        foreach (TierRegistry::workloadPrefixes() as $prefix) {
+            [$mTbl, $tmTbl] = [$prefix . 'core_api_methods', $prefix . 'core_tier_api_methods'];
+            if (!isset($existingTables[$mTbl])) {
+                continue;
+            }
+            $this->execAffected(
+                "DELETE FROM `{$mTbl}` WHERE `method_code` LIKE 'engine.%' "
+                . 'AND `method_code` NOT IN (SELECT `method_code` FROM `p_core_api_methods`)'
+            );
+            if (isset($existingTables[$tmTbl])) {
+                $this->execAffected(
+                    "DELETE FROM `{$tmTbl}` WHERE `api_method_id` NOT IN (SELECT `id` FROM `{$mTbl}`)"
+                );
+            }
+        }
     }
 
     /** @param array<string, bool> $existingTables */

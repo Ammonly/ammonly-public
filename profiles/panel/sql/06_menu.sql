@@ -43,7 +43,6 @@ INSERT INTO `p_core_menu_records` (
     (300, 10, 1, 'group_server', 'group', 'Server', NULL, 'bi bi-server', 300, 1, 1, 1),
     (310, 300, 1, 'settings_parameters', 'view', 'Parameters', '/settings/parameters', 'bi bi-sliders2', 10, 1, 1, 1),
     (320, 300, 1, 'about_requirements', 'view', 'Requirements', '/about/requirements', 'bi bi-cpu', 20, 1, 1, 1),
-    (330, 300, 1, 'system_updates', 'view', 'Updates', '/system/updates', 'bi bi-cloud-arrow-up', 30, 1, 1, 1),
     (335, 300, 1, 'server_instances', 'view', 'Instances', '/server/instances', 'bi bi-hdd-network', 35, 1, 1, 1),
     (340, 300, 1, 'system_debugging', 'view', 'Debugging', '/system/debugging', 'bi bi-bug', 40, 1, 1, 1),
 
@@ -166,7 +165,8 @@ INSERT INTO `p_core_menu_records` (
     -- 13. About
     (1200, 10, 1, 'group_about', 'group', 'About', NULL, 'bi bi-info-circle', 1200, 1, 1, 1),
     (1210, 1200, 1, 'about_licenses', 'view', 'License', '/about/licenses', 'bi bi-file-earmark-code', 10, 1, 1, 1),
-    (1220, 1200, 1, 'about_libraries', 'view', 'Libraries', '/about/libraries', 'bi bi-collection', 20, 1, 1, 1)
+    (1220, 1200, 1, 'about_libraries', 'view', 'Libraries', '/about/libraries', 'bi bi-collection', 20, 1, 1, 1),
+    (330, 1200, 1, 'system_updates', 'view', 'Updates', '/system/updates', 'bi bi-cloud-arrow-up', 30, 1, 1, 1)
 ON DUPLICATE KEY UPDATE
     `parent_id` = VALUES(`parent_id`),
     `target_tier_id` = VALUES(`target_tier_id`),

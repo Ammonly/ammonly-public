@@ -29,8 +29,10 @@ use App\Core\Updater\Service\PostUpdateFinalizerService;
 use App\Core\Updater\Service\PreUpdateCheckService;
 use App\Core\Updater\Service\RemotePatchFetcherService;
 use App\Core\Updater\Service\StagedPackageInspectorService;
+use App\Core\Updater\Service\SystemVersionBaselineRepairService;
 use App\Core\Updater\Service\TwoPhaseUpdateCoordinatorService;
 use App\Core\Updater\Service\UpdateManagerService;
+use App\Core\Updater\Service\UpdateReadinessDiagnosticsService;
 use App\Core\Updater\Service\UpdateStatePersistenceService;
 use App\Modules\Admin\Updates\Domain\Contract\SystemUpdatesServiceInterface;
 use App\Modules\Admin\Updates\Infrastructure\Repository\SqlTierSerialNumberRepository;
@@ -81,16 +83,21 @@ final readonly class SystemUpdatesApplicationService implements SystemUpdatesSer
     {
         $latest = $this->createTierVersionRepo($tier)?->findLatestInstalled();
         $patchRepo = $this->createTierPatchRepo($tier);
+        $activeHotfixes = $patchRepo !== null ? $patchRepo->countActivePatches() : 0;
         $serial = $this->resolveOrInitializeTierSerial($tier);
         $effectivePdo = $this->schemaAdminPdo ?? $this->pdo;
         $envReport = (new PreUpdateCheckService($this->projectRoot, '8.4.0', pdo: $effectivePdo))->checkEnvironment();
+        $keyRing = $this->resolveKeyRingSafe();
         $activeKeyIds = [];
-        foreach ($this->resolveKeyRingSafe()?->getAllKeys() ?? [] as $entry) {
+        foreach ($keyRing?->getAllKeys() ?? [] as $entry) {
             if ($entry->isActive() && !$entry->isRevoked()) {
                 $activeKeyIds[] = $entry->keyId;
             }
         }
-        $baseVer = SystemVersionRepositoryInterface::INITIAL_BASELINE_VERSION;
+        $currentVer = $latest !== null ? $latest->version : SystemVersionRepositoryInterface::INITIAL_BASELINE_VERSION;
+        $diagnostics = (new UpdateReadinessDiagnosticsService(
+            $this->projectRoot, $effectivePdo, $keyRing, $this->requireSignature
+        ))->evaluate($tier, $currentVer, $activeHotfixes);
 
         return [
             'tier'                  => $tier->value,
@@ -98,14 +105,15 @@ final readonly class SystemUpdatesApplicationService implements SystemUpdatesSer
             'tier_name'             => $tier->displayName(),
             'tier_prefix'           => $tier->prefix(),
             'tier_icon'             => $tier->iconClass(),
-            'current_version'       => $latest !== null ? $latest->version : $baseVer,
+            'current_version'       => $currentVer,
             'current_epoch'         => $latest !== null ? $latest->epoch : 1,
-            'active_hotfixes_count' => $patchRepo !== null ? $patchRepo->countActivePatches() : 0,
+            'active_hotfixes_count' => $activeHotfixes,
             'last_installed_at'     => $latest?->installedAt,
             'last_applied_by'       => $latest?->appliedBy,
             'serial_number'         => $serial,
             'serial_valid'          => $this->serialGenerator->isValid($serial),
             'environment_report'    => $envReport,
+            'diagnostics'           => $diagnostics,
             'signing_keys'          => $activeKeyIds,
             'upload_limits'         => [
                 'upload_max_filesize' => (string) ini_get('upload_max_filesize'),
@@ -306,8 +314,17 @@ final readonly class SystemUpdatesApplicationService implements SystemUpdatesSer
     private function createTierVersionRepo(AppTier $tier): ?SqlSystemVersionRepository
     {
         $pdo = $this->schemaAdminPdo ?? $this->pdo;
+        if ($pdo === null) {
+            return null;
+        }
+        $verTable = $tier->prefix() . 'core_system_version';
+        if (!SystemVersionBaselineRepairService::hasInitialInstallRow($pdo, $verTable)) {
+            (new SystemVersionBaselineRepairService())->ensureInitialInstallBaseline(
+                $pdo, $this->projectRoot, $tier->prefix(), $tier->value
+            );
+        }
 
-        return $pdo !== null ? new SqlSystemVersionRepository($pdo, $tier->prefix()) : null;
+        return new SqlSystemVersionRepository($pdo, $tier->prefix());
     }
 
     private function createTierPatchRepo(AppTier $tier): ?SqlSystemPatchRepository

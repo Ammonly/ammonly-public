@@ -101,21 +101,13 @@ final class TierApiMethodsPostInstallHook implements PostInstallHookInterface
     /** @param array<string, mixed> $options */
     private function compileSignedTierManifest(PDO $pdo, AppTier $tier, array $options): void
     {
-        $projectRoot = isset($options['project_root']) && is_string($options['project_root'])
-            ? $options['project_root']
-            : null;
-        $cacheDir = isset($options['cache_dir']) && is_string($options['cache_dir'])
-            ? $options['cache_dir']
-            : null;
-
-        $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
-        if ($cacheDir === null && $projectRoot === null && !is_string($driver)) {
+        $projectRoot = is_string($options['project_root'] ?? null) ? $options['project_root'] : null;
+        $cacheDir = is_string($options['cache_dir'] ?? null) ? $options['cache_dir'] : null;
+        if ($cacheDir === null && $projectRoot === null && !is_string($pdo->getAttribute(PDO::ATTR_DRIVER_NAME))) {
             return;
         }
-
         try {
-            $compiler = new TierApiCompilerService($pdo, $projectRoot, null, $cacheDir);
-            $compiler->compileTier($tier);
+            (new TierApiCompilerService($pdo, $projectRoot, null, $cacheDir))->compileTier($tier);
         } catch (Exception $e) {
             error_log('[TierApiMethodsPostInstallHook] manifest compile notice: ' . $e->getMessage());
         }
@@ -127,15 +119,24 @@ final class TierApiMethodsPostInstallHook implements PostInstallHookInterface
             return;
         }
         try {
+            $isSqlite = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
             $methodsTable = SqlIdentifierValidator::quote($prefix . 'core_api_methods');
             $tierMethodsTable = SqlIdentifierValidator::quote($prefix . 'core_tier_api_methods');
-            $mCols = '`id`, `method_code`, `module_name`, `http_method`, `route_pattern`, '
+            $mCols = '`method_code`, `module_name`, `http_method`, `route_pattern`, '
                 . '`required_scope`, `access_level`, `is_module_scoped`, `is_panel_only`';
-            $pdo->exec("REPLACE INTO {$methodsTable} ({$mCols}) SELECT {$mCols} FROM `p_core_api_methods`");
-            $tmCols = '`tier_id`, `api_method_id`, `is_enabled`, `allowed_auth_types`';
+            $mVerb = $isSqlite ? self::SQL_INSERT_REPLACE : self::SQL_INSERT;
+            $mTail = $isSqlite ? '' : ' ON DUPLICATE KEY UPDATE `module_name` = VALUES(`module_name`), '
+                . '`http_method` = VALUES(`http_method`), `route_pattern` = VALUES(`route_pattern`), '
+                . '`required_scope` = VALUES(`required_scope`), `access_level` = VALUES(`access_level`), '
+                . '`is_module_scoped` = VALUES(`is_module_scoped`), `is_panel_only` = VALUES(`is_panel_only`)';
+            $pdo->exec("{$mVerb} {$methodsTable} ({$mCols}) SELECT {$mCols} FROM `p_core_api_methods`{$mTail}");
+            $tmVerb = $isSqlite ? self::SQL_INSERT_REPLACE : 'REPLACE INTO';
             $stmt = $pdo->prepare(
-                "REPLACE INTO {$tierMethodsTable} ({$tmCols}) "
-                . "SELECT {$tmCols} FROM `p_core_tier_api_methods` WHERE `tier_id` = :tid"
+                "{$tmVerb} {$tierMethodsTable} (`tier_id`, `api_method_id`, `is_enabled`, `allowed_auth_types`) "
+                . 'SELECT tm.`tier_id`, m.`id`, tm.`is_enabled`, tm.`allowed_auth_types` '
+                . 'FROM `p_core_tier_api_methods` tm '
+                . 'INNER JOIN `p_core_api_methods` pm ON pm.`id` = tm.`api_method_id` '
+                . "INNER JOIN {$methodsTable} m ON m.`method_code` = pm.`method_code` WHERE tm.`tier_id` = :tid"
             );
             $stmt->execute([':tid' => $tierId]);
             $stmt->closeCursor();
@@ -253,14 +254,9 @@ final class TierApiMethodsPostInstallHook implements PostInstallHookInterface
         $this->batchUpsertTierMethods($pdo, $catalogPrefix, $rows);
     }
 
-    /**
-     * @param array<string, int> $methodIdsByCode
-     */
+    /** @param array<string, int> $methodIdsByCode */
     private function seedModuleSpecificMethods(
-        PDO $pdo,
-        string $catalogPrefix,
-        AppTier $tier,
-        array &$methodIdsByCode
+        PDO $pdo, string $catalogPrefix, AppTier $tier, array &$methodIdsByCode
     ): void {
         $modules = $this->fetchTierModuleNames($pdo, $catalogPrefix, $tier);
         if ($modules === []) {
@@ -325,7 +321,10 @@ final class TierApiMethodsPostInstallHook implements PostInstallHookInterface
             . '(`method_code`, `module_name`, `http_method`, `route_pattern`, '
             . '`required_scope`, `access_level`, `is_module_scoped`, `is_panel_only`) VALUES ';
         $rowTpl = "(?, ?, ?, ?, '', 'authenticated', 1, 0)";
-        $suffix = $isSqlite ? '' : ' ON DUPLICATE KEY UPDATE `module_name` = VALUES(`module_name`)';
+        $suffix = $isSqlite
+            ? ''
+            : ' ON DUPLICATE KEY UPDATE `module_name` = VALUES(`module_name`), '
+                . '`fields_read_json` = NULL, `fields_write_json` = NULL';
 
         foreach (array_chunk($entries, self::MODULE_BATCH_SIZE) as $chunk) {
             $placeholders = implode(', ', array_fill(0, count($chunk), $rowTpl));
@@ -339,9 +338,7 @@ final class TierApiMethodsPostInstallHook implements PostInstallHookInterface
         }
     }
 
-    /**
-     * @param list<array{0: int, 1: int, 2: int}> $rows
-     */
+    /** @param list<array{0: int, 1: int, 2: int}> $rows */
     private function batchUpsertTierMethods(PDO $pdo, string $catalogPrefix, array $rows): void
     {
         if ($rows === []) {
@@ -376,10 +373,7 @@ final class TierApiMethodsPostInstallHook implements PostInstallHookInterface
                 "SELECT `name` FROM {$modulesTable} "
                 . 'WHERE (`tier_id` = :tier_id OR :is_panel = 1) AND `is_active` = 1'
             );
-            $modStmt->execute([
-                ':tier_id'  => $tier->tierId(),
-                ':is_panel' => $tier->isPanel() ? 1 : 0,
-            ]);
+            $modStmt->execute([':tier_id' => $tier->tierId(), ':is_panel' => $tier->isPanel() ? 1 : 0]);
             $rows = $modStmt->fetchAll(PDO::FETCH_COLUMN);
             $modStmt->closeCursor();
         } catch (Exception $e) {

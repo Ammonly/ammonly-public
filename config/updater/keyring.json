@@ -1,5 +1,22 @@
 {
+    "keyring_version": 1,
     "keys": {
+        "root-offline-v1": {
+            "key_id": "root-offline-v1",
+            "algorithm": "ed25519",
+            "public_key": "8b9d4faca1a93d7ec25d8c69b57600779f96ce3f6d9e4fee8cce77cb59d59f0d",
+            "role": "root",
+            "status": "active",
+            "valid_from": "2026-11-29T10:41:54.062Z"
+        },
+        "root-offline-backup-v1": {
+            "key_id": "root-offline-backup-v1",
+            "algorithm": "ed25519",
+            "public_key": "be0b1c998df3816b98d55bcc0e16c5369dc63c227685eff79c0f312969fa52de",
+            "role": "root",
+            "status": "active",
+            "valid_from": "2026-11-29T10:41:54.063Z"
+        },
         "release-primary-v1": {
             "key_id": "release-primary-v1",
             "algorithm": "ed25519",
@@ -15,7 +32,16 @@
             "role": "release",
             "status": "active",
             "valid_from": "2026-11-27T20:29:18.635Z"
+        },
+        "hotfix-primary-v1": {
+            "key_id": "hotfix-primary-v1",
+            "algorithm": "ed25519",
+            "public_key": "994d7155c1b47f90ea6594bee725d8084417e80dd20f709da3c6379ee72995d8",
+            "role": "hotfix",
+            "status": "active",
+            "valid_from": "2026-11-29T10:41:54.063Z"
         }
     },
-    "revoked_releases": []
+    "revoked_releases": [],
+    "revoked_patches": []
 }

@@ -8,6 +8,7 @@ namespace App\Core\Grid\Widget\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\FieldMetadata;
@@ -113,7 +114,7 @@ final readonly class WidgetUserRelationJoinHelper
         }
         $joinParams = [];
         if (
-            $context->actorTierId === AppTier::Helpdesk->tierId()
+            $context->actorTierId === AppTier::from('helpdesk')->tierId()
             && $context->actorCompanyId !== null
             && $context->actorCompanyId > 0
             && isset($userCols['company_id'])
@@ -198,7 +199,7 @@ final readonly class WidgetUserRelationJoinHelper
         PermissionContext $context,
     ): array {
         $ids = array_values(array_unique(array_filter($rawValues, static fn(string $v): bool => ctype_digit($v))));
-        if ($context->actorTierId === AppTier::Helpdesk->tierId() && $context->actorCompanyId !== null) {
+        if ($context->actorTierId === AppTier::from('helpdesk')->tierId() && $context->actorCompanyId !== null) {
             $cid = $context->actorCompanyId;
             $ids = array_values(array_filter($ids, static fn(string $id): bool => (int) $id === $cid));
         }
@@ -208,8 +209,9 @@ final readonly class WidgetUserRelationJoinHelper
 
     private static function resolveModuleTierPrefix(ModuleMetadata $module): string
     {
-        if (preg_match('/^([phcs]_)/', $module->tableName, $m) === 1) {
-            return $m[1];
+        $extracted = TierRegistry::extractTablePrefix($module->tableName);
+        if ($extracted !== null) {
+            return $extracted;
         }
 
         return (new TierPrefixResolver())->resolvePrefix();

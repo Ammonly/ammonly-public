@@ -127,10 +127,10 @@ final class ClusterPairingService
     /** @return array<string, mixed> */
     public function pingNode(int $tierId): array
     {
-        if ($tierId < 1 || $tierId > 4) {
+        $tier = AppTier::tryFromTierId($tierId);
+        if ($tier === null) {
             throw new InvalidArgumentException(sprintf('Unsupported tier ID #%d.', $tierId));
         }
-        $tier = AppTier::fromTierId($tierId);
         if ($tier->isPanel()) {
             return [
                 'tier_id' => 1, 'tier' => 'panel', 'reachable' => true,
@@ -174,10 +174,10 @@ final class ClusterPairingService
      */
     public function unpairNode(int $tierId): void
     {
-        if ($tierId < 1 || $tierId > 4) {
+        $tier = AppTier::tryFromTierId($tierId);
+        if ($tier === null) {
             throw new InvalidArgumentException(sprintf('Unsupported tier ID #%d.', $tierId));
         }
-        $tier = AppTier::fromTierId($tierId);
         if ($tier->isPanel()) {
             throw new InvalidArgumentException('Control-plane Panel tier cannot be unpaired.');
         }
@@ -288,7 +288,7 @@ final class ClusterPairingService
         $ownerId = ($actorUserId !== null && $actorUserId > 0) ? $actorUserId : null;
         $this->registryRepo->upsertClusterApiKey(
             'cluster_peer_' . $payload->tier->value, $clusterBearerToken,
-            AppTier::Panel, ['cluster:sync'], $payload->tier->tierId(), $ownerId
+            AppTier::from('panel'), ['cluster:sync'], $payload->tier->tierId(), $ownerId
         );
         $this->peerKeyStore->appendTrustedHost($payload->webUrl);
     }
@@ -349,10 +349,10 @@ final class ClusterPairingService
     ): array {
         $signingKey = (string) ($peer['pair_signing_key'] ?? '');
         $bearer = (string) ($peer['cluster_bearer_token'] ?? '');
-        $signer = new TierCryptographicSigner([AppTier::Panel->value => $signingKey]);
+        $signer = new TierCryptographicSigner([AppTier::from('panel')->value => $signingKey]);
         $ts = time();
         $nonce = $signer->generateNonce();
-        $sig = $signer->sign(AppTier::Panel, TierSignaturePayload::fromRaw($method, $path, $ts, $nonce, $body));
+        $sig = $signer->sign(AppTier::from('panel'), TierSignaturePayload::fromRaw($method, $path, $ts, $nonce, $body));
         $headers = [
             'Accept: ' . self::JSON_MIME,
             'X-Tier-Id: panel',

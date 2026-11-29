@@ -8,6 +8,7 @@ namespace App\Modules\Mail\Presentation\Htmx;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Modules\Mail\Application\Service\WebmailAuthService;
 use App\Modules\Mail\Application\Service\WebmailFolderService;
 use App\Modules\Mail\Domain\Model\MailFolderDto;
@@ -140,7 +141,8 @@ final readonly class WebmailFoldersHtmxController
             $isAuth = str_contains(strtolower($accountNode['error']), 'auth');
             $this->authService->updateMailboxSyncStatus($mailboxId, $isAuth ? 'auth_error' : 'connection_error');
             $basePath = '';
-            if (preg_match('#^/(panel|helpdesk|crm|shop)(?=/|$)#', $request->getUri()->getPath(), $m) === 1) {
+            $rx = '#^/(' . implode('|', TierRegistry::names()) . ')(?=/|$)#';
+            if (preg_match($rx, $request->getUri()->getPath(), $m) === 1) {
                 $basePath = '/' . $m[1];
             } elseif ((string) getenv('APP_TIER') !== '') {
                 $basePath = (new \App\Core\Tier\Application\Service\TierPrefixResolver())->resolveTier()->baseUri();

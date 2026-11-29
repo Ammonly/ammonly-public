@@ -61,7 +61,7 @@ readonly class DebuggingHtmxController
             return $this->createErrorSnippet('403 Forbidden: Access denied.', 403);
         }
 
-        $appTier = AppTier::tryFrom(strtolower(trim($tier))) ?? AppTier::Panel;
+        $appTier = AppTier::tryFrom(strtolower(trim($tier))) ?? AppTier::panel();
         return $this->renderTierPanelResponse($appTier, $context, $guard);
     }
 
@@ -76,7 +76,7 @@ readonly class DebuggingHtmxController
             return $this->createErrorSnippet('403 Forbidden: Insufficient permissions to change debug level.', 403);
         }
 
-        $appTier = AppTier::tryFrom(strtolower(trim($tier))) ?? AppTier::Panel;
+        $appTier = AppTier::tryFrom(strtolower(trim($tier))) ?? AppTier::panel();
         $val = (new RequestValidationService())->validateRequest($request, SetDebugLevelRequestDto::class);
         if (!$val->isValid || !$val->dto instanceof SetDebugLevelRequestDto) {
             return $this->createErrorSnippet($val->getFirstError() ?? 'Invalid debug level payload.', 422);
@@ -104,7 +104,7 @@ readonly class DebuggingHtmxController
             return $this->createErrorSnippet('403 Forbidden: Access denied.', 403);
         }
 
-        $appTier = AppTier::tryFrom(strtolower(trim($tier))) ?? AppTier::Panel;
+        $appTier = AppTier::tryFrom(strtolower(trim($tier))) ?? AppTier::panel();
         $params = $request->getQueryParams();
         $filter = LogQueryFilter::fromArray($params);
 
@@ -131,7 +131,7 @@ readonly class DebuggingHtmxController
             return $this->createErrorSnippet('403 Forbidden: Insufficient permissions to clear logs.', 403);
         }
 
-        $appTier = AppTier::tryFrom(strtolower(trim($tier))) ?? AppTier::Panel;
+        $appTier = AppTier::tryFrom(strtolower(trim($tier))) ?? AppTier::panel();
         $val = (new RequestValidationService())->validateRequest($request, ClearDebugLogRequestDto::class);
         if (!$val->isValid || !$val->dto instanceof ClearDebugLogRequestDto) {
             return $this->createErrorSnippet($val->getFirstError() ?? 'Invalid log file name.', 422);
@@ -270,7 +270,7 @@ readonly class DebuggingHtmxController
         if (
             $context instanceof PermissionContext
             && $context->isAuthenticated()
-            && $context->actorTierId === AppTier::Panel->tierId()
+            && $context->actorTierId === AppTier::panel()->tierId()
         ) {
             return $context;
         }

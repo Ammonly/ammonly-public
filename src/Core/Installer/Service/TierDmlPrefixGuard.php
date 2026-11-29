@@ -8,6 +8,7 @@ namespace App\Core\Installer\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use DomainException;
 
 /**
@@ -168,7 +169,8 @@ final class TierDmlPrefixGuard
         string $normalizedAllowed,
         string $sourceLabel,
     ): void {
-        foreach (self::KNOWN_TIER_PREFIXES as $candPrefix) {
+        $prefixes = array_values(array_unique([...self::KNOWN_TIER_PREFIXES, ...TierRegistry::prefixes()]));
+        foreach ($prefixes as $candPrefix) {
             if (str_starts_with($targetTable, $candPrefix) && $candPrefix !== $normalizedAllowed) {
                 throw new DomainException(sprintf(
                     'Cross-tier DML violation in [%s]: statement targets table "%s" while active tier prefix is "%s".',

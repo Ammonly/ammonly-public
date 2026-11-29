@@ -37,11 +37,16 @@
                     <div class="text-truncate shop-item-name-col">
                         <span class="fw-semibold shop-text-heading">{{ item.itemName|e('html') }}</span>
                         <span class="shop-text-muted d-block extra-small tabular-nums">
-                            {{- item.quantity }} &times; {{ item.unitPriceGross|user_number(2) }}
-                            {{ sum_curr|e('html') -}}
+                            {{- item.quantity }} &times;
+                            <span data-price-gross="{{ item.unitPriceGross }}"
+                                  data-price-net="{{ item.unitPriceNet }}">
+                                {{- item.unitPriceGross|user_number(2) }} {{ sum_curr|e('html') -}}
+                            </span>
                         </span>
                     </div>
-                    <span class="fw-bold shop-text-heading tabular-nums text-nowrap">
+                    <span class="fw-bold shop-text-heading tabular-nums text-nowrap"
+                          data-price-gross="{{ item.totalGross }}"
+                          data-price-net="{{ item.totalNet() }}">
                         {{- item.totalGross|user_number(2) }} {{ sum_curr|e('html') -}}
                     </span>
                 </div>
@@ -56,28 +61,47 @@
             } %}
         </div>
 
+        {% set chk_calc = checkout_calc|default({}) %}
         {% set init_man_disc = (coupon_calc is defined and coupon_calc and coupon_calc.isValid)
             ? coupon_calc.discountAmountGross : 0 %}
         {% set init_auto_disc = (auto_promo is defined and auto_promo)
             ? auto_promo.discount_gross|default(0) : 0 %}
-        {% set init_disc = max(init_man_disc, init_auto_disc) %}
+        {% set init_disc = chk_calc.coupon_discount is defined
+            ? chk_calc.coupon_discount : max(init_man_disc, init_auto_disc) %}
+        {% set init_net = chk_calc.subtotal_net is defined ? chk_calc.subtotal_net : cart.totalNet %}
+        {% set init_vat = chk_calc.total_tax is defined ? chk_calc.total_tax : (cart.totalGross - cart.totalNet) %}
 
         <div class="shop-summary-row small">
             <span class="shop-text-muted">{{ 'cart_net_label'|trans('shop')|default('Cart Net Total:') }}</span>
             <span class="tabular-nums shop-text-heading"
                   id="subtotal-net-display"
-                  data-price-gross="{{ cart.totalNet }}"
-                  data-price-net="{{ cart.totalNet }}">
-                {{- cart.totalNet|user_number(2) }} {{ sum_curr|e('html') -}}
+                  data-price-fixed="{{ init_net }}">
+                {{- init_net|user_number(2) }} {{ sum_curr|e('html') -}}
             </span>
         </div>
         <div class="shop-summary-row small">
             <span class="shop-text-muted">{{ 'vat_label'|trans('shop')|default('Estimated VAT:') }}</span>
-            <span class="tabular-nums shop-text-heading" id="vat-amount-display">
-                {{- (cart.totalGross - cart.totalNet)|user_number(2) }} {{ sum_curr|e('html') -}}
+            <span class="tabular-nums shop-text-heading"
+                  id="vat-amount-display"
+                  data-price-fixed="{{ init_vat }}">
+                {{- init_vat|user_number(2) }} {{ sum_curr|e('html') -}}
             </span>
         </div>
-        <div id="legal-tax-note" class="alert alert-info py-1 px-2 extra-small my-2 d-none"></div>
+        <div id="tax-breakdown-rows" class="d-flex flex-column gap-1 extra-small shop-text-muted">
+            {% for tb in chk_calc.tax_breakdown|default([]) %}
+                <div class="d-flex justify-content-between tabular-nums">
+                    <span>VAT {{ tb.rate_percent|number_format(0) }}%</span>
+                    <span data-price-fixed="{{ tb.tax_amount }}">
+                        {{- tb.tax_amount|user_number(2) }} {{ sum_curr|e('html') -}}
+                    </span>
+                </div>
+            {% endfor %}
+        </div>
+        <div id="legal-tax-note"
+             class="alert alert-info py-1 px-2 extra-small my-2{{ chk_calc.legal_exemption_note|default('') != ''
+                 ? '' : ' d-none' }}">
+            {{- chk_calc.legal_exemption_note|default('')|e('html') -}}
+        </div>
 
         <div id="coupon-discount-row"
              class="shop-summary-row small text-success{{ init_disc > 0 ? '' : ' d-none' }}">
@@ -89,7 +113,10 @@
                         : ('coupon_code_label'|trans('shop')|default('Coupon discount')) -}}
                 </span>
             </span>
-            <span class="tabular-nums fw-bold" id="coupon-discount-display">
+            <span class="tabular-nums fw-bold"
+                  id="coupon-discount-display"
+                  data-price-fixed="{{ init_disc }}"
+                  data-price-prefix="-">
                 -{{ init_disc|user_number(2) }} {{ sum_curr|e('html') }}
             </span>
         </div>
@@ -134,7 +161,9 @@
 
         <div class="shop-summary-row small">
             <span class="shop-text-muted">{{ 'shipping_cost_label'|trans('shop')|default('Shipping:') }}</span>
-            <span id="shipping-cost-display" class="tabular-nums shop-text-heading">
+            <span id="shipping-cost-display"
+                  class="tabular-nums shop-text-heading"
+                  data-price-fixed="{{ init_ship }}">
                 {{- init_ship|user_number(2) }} {{ sum_curr|e('html') -}}
             </span>
         </div>
@@ -143,20 +172,23 @@
             <span class="shop-text-muted">
                 {{- 'payment_cod_surcharge_badge'|trans('shop')|default('Payment fee:') -}}
             </span>
-            <span id="payment-surcharge-display" class="tabular-nums shop-text-heading">
+            <span id="payment-surcharge-display"
+                  class="tabular-nums shop-text-heading"
+                  data-price-fixed="{{ init_pay_fee }}">
                 {{- init_pay_fee|user_number(2) }} {{ sum_curr|e('html') -}}
             </span>
         </div>
 
-        {% set init_payable = max(0, cart.totalGross - init_disc + init_ship + init_pay_fee) %}
+        {% set init_payable = chk_calc.total_gross is defined
+            ? chk_calc.total_gross
+            : max(0, cart.totalGross - init_disc + init_ship + init_pay_fee) %}
         <div class="d-flex justify-content-between align-items-baseline border-top py-3 mt-1 mb-2">
             <span class="fs-5 fw-bold shop-text-heading">
                 {{- 'total_gross_label'|trans('shop')|default('Total Gross:') -}}
             </span>
             <span class="shop-cart-summary__total tabular-nums"
                   id="total-gross-display"
-                  data-price-gross="{{ init_payable }}"
-                  data-price-net="{{ cart.totalNet }}">
+                  data-price-fixed="{{ init_payable }}">
                 {{- init_payable|user_number(2) }} {{ sum_curr|e('html') -}}
             </span>
         </div>

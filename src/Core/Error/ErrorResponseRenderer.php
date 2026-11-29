@@ -8,6 +8,7 @@ namespace App\Core\Error;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Audit\Application\Service\AuditDataSanitizer;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 
@@ -328,7 +329,7 @@ final class ErrorResponseRenderer
         if (
             $path === '/api'
             || str_starts_with($path, '/api/')
-            || preg_match('#^/(?:panel|helpdesk|crm|shop)/api(?:/|$)#', $path) === 1
+            || preg_match('#^/(?:' . implode('|', TierRegistry::names()) . ')/api(?:/|$)#', $path) === 1
         ) {
             return true;
         }

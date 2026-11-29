@@ -8,6 +8,7 @@ namespace App\Modules\Calendar\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
@@ -171,7 +172,10 @@ final readonly class SqlCalendarAttendeeRepository implements CalendarAttendeeRe
         ]);
 
         foreach ($candidates as $table) {
-            if (preg_match('/^[phcs]_mod_(?:contacts|users)_records$/', $table) !== 1) {
+            if (
+                TierRegistry::extractTablePrefix($table) === null
+                || preg_match('/^[a-z][a-z0-9]{0,6}_mod_(?:contacts|users)_records$/', $table) !== 1
+            ) {
                 continue;
             }
             $found = $this->fetchLocaleFromTable($table, $normEmail);

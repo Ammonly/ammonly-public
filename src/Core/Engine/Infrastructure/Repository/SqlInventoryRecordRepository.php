@@ -36,21 +36,17 @@ final class SqlInventoryRecordRepository implements InventoryRecordRepositoryInt
     ];
 
     private const array STANDARD_INSERT_COLUMNS = [
-        'record_id', 'item_id', 'sort_order', 'item_name', 'quantity', 'unit_price',
-        'discount_percent', 'discount_amount', 'net_amount', 'tax_percent',
-        'tax_amount', 'gross_amount', 'comment', 'created_at', 'updated_at',
-        'created_by', 'owner',
-    ];
-
-    private const array EXTENDED_INSERT_COLUMNS = [
-        'record_id', 'item_id', 'group_name', 'item_type', 'item_name', 'currency',
-        'exchange_rate', 'currency_rate_date', 'currency_table_no', 'unit',
-        'quantity_format', 'quantity', 'unit_price', 'discount_percent', 'discount_amount',
-        'discount_mode', 'discount_type', 'discount_snapshot_json',
-        'price_after_discount', 'purchase_cost', 'margin_percent',
-        'margin_amount', 'net_amount', 'tax_percent', 'tax_amount', 'tax_mode',
-        'tax_rate_id', 'tax_code', 'gross_amount', 'comment', 'sort_order',
+        'record_id', 'item_id', 'sort_order', 'item_name', 'quantity', 'unit_price', 'discount_percent',
+        'discount_amount', 'net_amount', 'tax_percent', 'tax_amount', 'gross_amount', 'comment',
         'created_at', 'updated_at', 'created_by', 'owner',
+    ];
+    private const array EXTENDED_INSERT_COLUMNS = [
+        'record_id', 'item_id', 'group_name', 'item_type', 'item_name', 'currency', 'exchange_rate',
+        'currency_rate_date', 'currency_table_no', 'unit', 'quantity_format', 'quantity', 'unit_price',
+        'discount_percent', 'discount_amount', 'discount_mode', 'discount_type', 'discount_snapshot_json',
+        'price_after_discount', 'purchase_cost', 'margin_percent', 'margin_amount', 'net_amount',
+        'tax_percent', 'tax_amount', 'tax_mode', 'tax_rate_id', 'tax_code', 'gross_amount', 'comment',
+        'sort_order', 'created_at', 'updated_at', 'created_by', 'owner',
     ];
 
     /** @var array<string, list<string>> Bounded LRU cache for table column lists. */
@@ -63,21 +59,11 @@ final class SqlInventoryRecordRepository implements InventoryRecordRepositoryInt
     ) {
     }
 
-    public static function resetMemoryState(): void
-    {
-        self::clearColumnCache();
-    }
+    public static function resetMemoryState(): void { self::clearColumnCache(); }
 
-    public static function clearColumnCache(): void
-    {
-        self::$columnCache = [];
-    }
+    public static function clearColumnCache(): void { self::$columnCache = []; }
 
-    /**
-     * Seeds bounded static column cache for testing or pre-warming.
-     *
-     * @param array<string, list<string>> $cache
-     */
+    /** @param array<string, list<string>> $cache */
     public static function seedColumnCache(array $cache): void
     {
         foreach ($cache as $table => $columns) {
@@ -180,6 +166,13 @@ final class SqlInventoryRecordRepository implements InventoryRecordRepositoryInt
         $hasExtended = isset($tableCols['purchase_cost'], $tableCols['unit']);
         $candidateCols = $hasExtended ? self::EXTENDED_INSERT_COLUMNS : self::STANDARD_INSERT_COLUMNS;
         $columns = array_values(array_filter($candidateCols, static fn(string $c): bool => isset($tableCols[$c])));
+        foreach (array_keys($tableCols) as $extraCol) {
+            if ($extraCol !== 'id' && !in_array($extraCol, $columns, true)
+                && SqlIdentifierValidator::isValid($extraCol)
+            ) {
+                $columns[] = $extraCol;
+            }
+        }
         $colList = implode(', ', array_map(SqlIdentifierValidator::quote(...), $columns));
         $tsExpr = $this->resolveTimestampExpr($pdo);
 
@@ -233,15 +226,10 @@ final class SqlInventoryRecordRepository implements InventoryRecordRepositoryInt
         if (is_int($val)) {
             return PDO::PARAM_INT;
         }
-
         return $val === null ? PDO::PARAM_NULL : PDO::PARAM_STR;
     }
 
-    /**
-     * Synchronizes exact decimal totals (subtotal, tax_total, discount_total, grand_total) on parent record.
-     *
-     * @param array<int, array<string, mixed>> $items
-     */
+    /** @param array<int, array<string, mixed>> $items */
     private function syncParentRecordTotals(PDO $pdo, string $inventoryTable, int $recordId, array $items): void
     {
         $parentTable = (string) preg_replace('/_inventory$/', '_records', $inventoryTable);
@@ -351,14 +339,23 @@ final class SqlInventoryRecordRepository implements InventoryRecordRepositoryInt
             'tax_mode'               => (string) ($item['tax_mode'] ?? 'individual'),
             'tax_rate_id'            => !empty($item['tax_rate_id']) ? (int) $item['tax_rate_id'] : null,
             'tax_code'               => !empty($item['tax_code']) ? (string) $item['tax_code'] : null,
-            default                  => null,
+            default                  => array_key_exists($col, $item)
+                ? $this->formatCustomColumnValue($item[$col])
+                : null,
         };
     }
 
-    private static function strOrNull(mixed $val): ?string
+    private function formatCustomColumnValue(mixed $val): mixed
     {
-        return !empty($val) ? (string) $val : null;
+        if ($val === null || $val === '') {
+            return null;
+        }
+        return (is_int($val) || is_float($val) || is_string($val))
+            ? $val
+            : (string) json_encode($val, JSON_UNESCAPED_UNICODE);
     }
+
+    private static function strOrNull(mixed $val): ?string { return !empty($val) ? (string) $val : null; }
 
     private function formatSnapshotJson(mixed $val): ?string
     {
@@ -377,12 +374,13 @@ final class SqlInventoryRecordRepository implements InventoryRecordRepositoryInt
     public function deleteItem(string $inventoryTable, int $itemId, ?int $recordId = null): bool
     {
         $quotedTable = $this->quoteSafeIdentifier($inventoryTable);
-        $sql = $recordId !== null && $recordId > 0
+        $hasRec = $recordId !== null && $recordId > 0;
+        $sql = $hasRec
             ? "DELETE FROM {$quotedTable} WHERE `id` = :id AND `record_id` = :recordId"
             : "DELETE FROM {$quotedTable} WHERE `id` = :id";
         $stmt = $this->getPdo()->prepare($sql);
         $stmt->bindValue(':id', $itemId, PDO::PARAM_INT);
-        if ($recordId !== null && $recordId > 0) {
+        if ($hasRec) {
             $stmt->bindValue(':recordId', $recordId, PDO::PARAM_INT);
         }
         return $stmt->execute() && $stmt->rowCount() > 0;

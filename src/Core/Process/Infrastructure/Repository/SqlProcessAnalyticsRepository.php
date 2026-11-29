@@ -8,6 +8,7 @@ namespace App\Core\Process\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
@@ -27,7 +28,6 @@ use PDOException;
  */
 final readonly class SqlProcessAnalyticsRepository
 {
-    private const array VALID_PREFIXES = ['p_', 'h_', 'c_', 's_'];
     private const int MAX_ORDERED_SCAN_ROWS = 10000;
     private const string TABLE_ALIAS = 'r';
     private const string AS_ALIAS_SQL = ' AS `r`';
@@ -313,7 +313,7 @@ final readonly class SqlProcessAnalyticsRepository
         if ($this->pdo === null || (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'sqlite') {
             return true;
         }
-        $prefix = preg_match('/^([phcs]_)/', $table, $m) === 1 ? $m[1] : $this->defaultPrefix;
+        $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($table))) ?? $this->defaultPrefix;
 
         return SqlTableSchemaHelper::getTableColumns($this->pdo, $prefix . 'core_access_user_owners') !== [];
     }
@@ -361,14 +361,14 @@ final readonly class SqlProcessAnalyticsRepository
     private function resolvePrefix(?string $prefix, bool $useDefault = true): string
     {
         $candidate = $prefix !== null ? trim($prefix) : '';
-        if (in_array($candidate, self::VALID_PREFIXES, true)) {
+        if (TierRegistry::isValidPrefix((string) ($candidate))) {
             return $candidate;
         }
-        if ($useDefault && in_array($this->defaultPrefix, self::VALID_PREFIXES, true)) {
+        if ($useDefault && TierRegistry::isValidPrefix((string) ($this->defaultPrefix))) {
             return $this->defaultPrefix;
         }
         $resolved = trim((new TierPrefixResolver())->resolvePrefix());
 
-        return in_array($resolved, self::VALID_PREFIXES, true) ? $resolved : 'p_';
+        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'p_';
     }
 }

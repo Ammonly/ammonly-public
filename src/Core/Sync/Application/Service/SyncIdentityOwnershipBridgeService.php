@@ -50,14 +50,15 @@ final readonly class SyncIdentityOwnershipBridgeService
      *
      * @return int System user ID (defaults to 1 if repository unavailable).
      */
-    public function resolveSyncSystemUserId(AppTier $tier = AppTier::Helpdesk): int
+    public function resolveSyncSystemUserId(?AppTier $tier = null): int
     {
         if ($this->ownershipRepo === null) {
             return 1;
         }
 
+        $effectiveTier = $tier ?? AppTier::from('helpdesk');
         $resolved = $this->ownershipRepo instanceof SqlSyncIdentityOwnershipRepository
-            ? $this->ownershipRepo->findSystemUserIdByUsername(self::SYNC_SYSTEM_USERNAME, $tier)
+            ? $this->ownershipRepo->findSystemUserIdByUsername(self::SYNC_SYSTEM_USERNAME, $effectiveTier)
             : $this->ownershipRepo->findSystemUserIdByUsername(self::SYNC_SYSTEM_USERNAME);
 
         return $resolved ?? 1;
@@ -89,7 +90,7 @@ final readonly class SyncIdentityOwnershipBridgeService
         $ownerMode = (string) ($policy['helpdesk_owner_mode'] ?? 'sync_system_user');
         $targetOwnerId = ($ownerMode === 'first_contact' && isset($helpdeskUserIds[0]))
             ? $helpdeskUserIds[0]
-            : $this->resolveSyncSystemUserId(AppTier::Helpdesk);
+            : $this->resolveSyncSystemUserId(AppTier::from('helpdesk'));
 
         $coOwnersJson = json_encode(
             array_map(static fn(int $uid): string => 'user:' . $uid, $helpdeskUserIds),
@@ -156,12 +157,12 @@ final readonly class SyncIdentityOwnershipBridgeService
     {
         $authorUserId = (int) ($sourceData['owner'] ?? ($sourceData['created_by'] ?? 0));
         if ($sourceTier === 'crm') {
-            $transformed['owner'] = $this->resolveSyncSystemUserId(AppTier::Helpdesk);
+            $transformed['owner'] = $this->resolveSyncSystemUserId(AppTier::from('helpdesk'));
             $transformed['author_origin_type'] = 'crm_user';
             $transformed['author_display_name'] = $this->resolveUserFullName(
                 $authorUserId,
                 'Support Specialist',
-                AppTier::Crm
+                AppTier::from('crm')
             );
             return;
         }
@@ -175,7 +176,7 @@ final readonly class SyncIdentityOwnershipBridgeService
             $transformed['author_display_name'] = $this->resolveUserFullName(
                 $authorUserId,
                 'Helpdesk Client',
-                AppTier::Helpdesk
+                AppTier::from('helpdesk')
             );
         }
     }

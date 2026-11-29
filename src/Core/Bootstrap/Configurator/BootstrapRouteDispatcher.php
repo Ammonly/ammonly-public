@@ -74,6 +74,9 @@ final class BootstrapRouteDispatcher
     /** @var list<ModuleRouteDispatcherInterface>|null */
     private ?array $cachedDomainDispatchers = null;
 
+    /** @var list<ModuleRouteDispatcherInterface>|null */
+    private ?array $cachedExtensionDispatchers = null;
+
     public function __construct(
         public readonly OpenApiDocController $openApiDocController,
         public readonly JsErrorLogApiController $jsErrorLogApiController,
@@ -148,7 +151,6 @@ final class BootstrapRouteDispatcher
         return BootstrapRouteDispatcherFactory::fromContainer($container, $appProfile ?? 'admin');
     }
 
-    /** Resolves the configured PermissionGuard from the DI container or CentralEngine. */
     public function resolvePermissionGuard(): ?PermissionGuard
     {
         $vars = get_object_vars($this);
@@ -156,26 +158,20 @@ final class BootstrapRouteDispatcher
             $guard = $this->container->get(PermissionGuard::class);
             return $guard instanceof PermissionGuard ? $guard : null;
         }
-        if (isset($vars['centralEngineApiController'])) {
-            try {
-                return $this->centralEngineApiController->getCrudService()->getPermissionGuard();
-            } catch (\Exception $e) {
-                error_log($e->getMessage());
-            }
-        }
-
-        return null;
-    }
-
-    /** Resolves the active PDO connection from CentralEngine when available. */
-    public function resolvePdo(): ?\PDO
-    {
-        $vars = get_object_vars($this);
-        if (!isset($vars['centralEngineApiController'])) {
+        try {
+            return isset($vars['centralEngineApiController'])
+                ? $this->centralEngineApiController->getCrudService()->getPermissionGuard() : null;
+        } catch (\Exception $e) {
+            error_log($e->getMessage());
             return null;
         }
+    }
+
+    public function resolvePdo(): ?\PDO
+    {
         try {
-            return $this->centralEngineApiController->getCrudService()->getPersistenceManager()->getPdo();
+            return isset(get_object_vars($this)['centralEngineApiController'])
+                ? $this->centralEngineApiController->getCrudService()->getPersistenceManager()->getPdo() : null;
         } catch (\Exception $e) {
             error_log($e->getMessage());
             return null;
@@ -202,6 +198,11 @@ final class BootstrapRouteDispatcher
     {
         $path = \App\Shared\Http\SafeUriParser::extractPath($request->getUri()->getPath(), '/');
         if (str_starts_with($path, '/api/v1/') && !$this->isOpenApiSelfEndpoint($path)) {
+            $extResponse = $this->findExtensionApiResponse($path, $request);
+            if ($extResponse !== null) {
+                return $extResponse;
+            }
+
             return $this->apiDispatcher->dispatch(
                 $path,
                 $request,
@@ -219,10 +220,28 @@ final class BootstrapRouteDispatcher
         return $this->dispatchFastAndStatic($path, $request) ?? $this->dispatchDynamicRoutes($path, $request);
     }
 
+    private function findExtensionApiResponse(string $path, ServerRequestInterface $request): ?ResponseInterface
+    {
+        $list = $this->cachedExtensionDispatchers
+            ??= \App\Core\Installer\Service\WorkspaceExtensionBridge::getRouteDispatchers($this);
+        foreach ($list as $dispatcher) {
+            if ($dispatcher->canDispatch($path) && ($res = $dispatcher->dispatch($path, $request)) !== null) {
+                return $res;
+            }
+        }
+
+        return null;
+    }
+
     private function isOpenApiSelfEndpoint(string $path): bool
     {
+        $slugs = array_map(
+            static fn(string $n): string => preg_quote($n, '#'),
+            [...\App\Core\Tier\Domain\Service\TierRegistry::names(), 'all']
+        );
+
         return $path === '/api/v1/openapi.json'
-            || preg_match('#^/api/v1/(?:panel|helpdesk|crm|shop|all)(?:/openapi\.json)?$#', $path) === 1;
+            || preg_match('#^/api/v1/(?:' . implode('|', $slugs) . ')(?:/openapi\.json)?$#', $path) === 1;
     }
 
     private function dispatchDynamicRoutes(string $path, ServerRequestInterface $request): ResponseInterface
@@ -275,7 +294,8 @@ final class BootstrapRouteDispatcher
             pdo: $this->resolvePdo(),
             contextFactory: $this->contextFactory,
             permissionGuard: $this->resolvePermissionGuard(),
-            appProfile: $this->appProfile
+            appProfile: $this->appProfile,
+            container: $this->container,
         );
 
         $matchResult = $this->getUrlMatcher()->match($request);
@@ -284,10 +304,9 @@ final class BootstrapRouteDispatcher
             foreach ($matchResult->arguments() as $argName => $argValue) {
                 $matchedRequest = $matchedRequest->withAttribute($argName, $argValue);
             }
-            $matched = $fastDispatcher->dispatchFastRouteMatch(
-                (string) $matchResult->route()->getData('name'),
-                $matchedRequest
-            );
+            $route = $matchResult->route();
+            $rName = (string) $route->getData('name');
+            $matched = $fastDispatcher->dispatchFastRouteMatch($rName, $matchedRequest, $route);
             if ($matched !== null) {
                 return $matched;
             }

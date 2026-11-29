@@ -11,11 +11,11 @@
 (() => {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     function resolveInitialTierId() {
-        const urlParams = new URLSearchParams(globalThis.location.search);
-        const raw = (urlParams.get("tier") || urlParams.get("tier_id") || "").toLowerCase();
-        if (raw === "3" || raw === "crm" || raw === "user") { return "3"; }
-        if (raw === "2" || raw === "helpdesk" || raw === "tenant") { return "2"; }
-        return "1";
+        const p = new URLSearchParams(globalThis.location.search);
+        const raw = (p.get("tier") || p.get("tier_id") || document.body?.dataset?.activeTierId || "").toLowerCase();
+        if (globalThis.AmmonlyUtils?.resolveTierId) { return globalThis.AmmonlyUtils.resolveTierId(raw, "1"); }
+        if (/^\d+$/.test(raw)) { return raw; }
+        return ({ shop: "4", crm: "3", user: "3", helpdesk: "2", tenant: "2" })[raw] || "1";
     }
 
     let currentProfileId = 1;

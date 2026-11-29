@@ -48,6 +48,19 @@
      * @param {string} moduleName 
      * @param {number} recordId 
      */
+    function buildHierarchyEndpointUrl(moduleName, recordId) {
+        const pathParts = (globalThis.location?.pathname || "").split("/");
+        const resolvedBase = globalThis.AmmonlyUtils?.resolveBasePath?.() || document.body?.dataset?.basePath || "";
+        const segBase = pathParts[1] && ["panel", "helpdesk", "crm", "shop"].includes(pathParts[1])
+            ? `/${pathParts[1]}`
+            : "";
+        const tierBase = resolvedBase !== "" ? resolvedBase : segBase;
+        const urlParams = new URLSearchParams(globalThis.location?.search || "");
+        const tierParam = urlParams.get("tier") || urlParams.get("level") || "";
+        const tierQs = tierParam ? `?tier=${encodeURIComponent(tierParam)}` : "";
+        return `${tierBase}/api/v1/engine/${encodeURIComponent(moduleName)}/${recordId}/hierarchy${tierQs}`;
+    }
+
     async function loadHierarchyTree(moduleName, recordId) {
         if (!loaderEl || !containerEl) {
             return;
@@ -58,21 +71,9 @@
         containerEl.innerHTML = "";
 
         try {
-            const pathParts = (globalThis.location?.pathname || "").split("/");
-            const tierBase = pathParts[1] && ["panel", "helpdesk", "crm", "shop"].includes(pathParts[1])
-                ? `/${pathParts[1]}`
-                : "";
-            const urlParams = new URLSearchParams(globalThis.location?.search || "");
-            const tierParam = urlParams.get("tier") || urlParams.get("level") || "";
-            const tierQs = tierParam ? `?tier=${encodeURIComponent(tierParam)}` : "";
-            const response = await fetch(
-                `${tierBase}/api/v1/engine/${encodeURIComponent(moduleName)}/${recordId}/hierarchy${tierQs}`,
-                {
-                    headers: {
-                        "Accept": "application/json"
-                    }
-                }
-            );
+            const response = await fetch(buildHierarchyEndpointUrl(moduleName, recordId), {
+                headers: { "Accept": "application/json" }
+            });
 
             if (!response.ok) {
                 throw new Error(`HTTP ${response.status}`);

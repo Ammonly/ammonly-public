@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Assistant\Domain\Model\AiHardPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 
 /**
  * Generates canonical default AI Schema definitions and JSON Schema output contracts
@@ -46,7 +47,7 @@ final readonly class DefaultAiSchemaFactory
                 . 'interactive window prefilled for human approval. Never claim a change was already saved. Use '
                 . 'intent="propose_mutation" for DELETE or direct headless confirmation.',
                 '5. Never operate across tiers. Only use intent="switch_tier" when the user explicitly asks to '
-                . 'switch the active tier (panel, helpdesk, crm, shop).',
+                . 'switch the active tier (' . implode(', ', TierRegistry::names()) . ').',
                 '6. Active page context: module="{{ current_module }}", record_id="{{ current_record_id }}".',
             ]),
             'uitype_catalog' => self::uiTypeReferenceCatalog(),
@@ -125,7 +126,7 @@ final readonly class DefaultAiSchemaFactory
                     'additionalProperties' => false,
                     'required' => ['tier'],
                     'properties' => [
-                        'tier' => ['type' => 'string', 'enum' => ['panel', 'helpdesk', 'crm', 'shop']],
+                        'tier' => ['type' => 'string', 'enum' => TierRegistry::names()],
                     ],
                 ],
                 'ui_cards' => [
@@ -190,7 +191,8 @@ final readonly class DefaultAiSchemaFactory
             . '"filters": null, "search": null, "summary": "<short>", "payload": {...}}.',
             '- When intent="propose_mutation" (DELETE or headless confirm): include "mutation": {"module": "<mod>", '
             . '"http_method": "POST"|"PUT"|"DELETE", "record_id": null, "summary": "<short>", "payload": {...}}.',
-            '- When intent="switch_tier": include "switch_tier": {"tier": "panel"|"helpdesk"|"crm"|"shop"}.',
+            '- When intent="switch_tier": include "switch_tier": {"tier": "'
+            . implode('"|"', TierRegistry::names()) . '"}.',
             '- Optional "ui_cards": [{"type": "kpi", "title": "...", "value": "...", "subtitle": null, '
             . '"action_url": "/..."}, {"type": "table", "title": "...", "module": "<mod>", "columns": [...], '
             . '"rows": [[...]], "row_ids": [1,2]}, {"type": "breakdown", "title": "...", '

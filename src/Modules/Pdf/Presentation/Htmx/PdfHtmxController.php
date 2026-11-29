@@ -81,6 +81,7 @@ final readonly class PdfHtmxController
             'selected_template'  => $selectedTemplate,
             'suggested_filename' => $suggestedFilename,
             'action'             => $action,
+            'base_path'          => $this->resolveBasePath($request),
         ]);
 
         $response = $this->responseFactory->createResponse(200)
@@ -117,6 +118,7 @@ final readonly class PdfHtmxController
             'record_ids'  => implode(',', $recordIds),
             'count'       => count($recordIds),
             'templates'   => $templates,
+            'base_path'   => $this->resolveBasePath($request),
         ]);
 
         $response = $this->responseFactory->createResponse(200)
@@ -208,5 +210,18 @@ final readonly class PdfHtmxController
         $effective['module_name'] = $moduleName;
 
         return $guard->canRecord($ctx, $effective, 'read');
+    }
+
+    private function resolveBasePath(?ServerRequestInterface $request): string
+    {
+        if ($request !== null) {
+            $attr = $request->getAttribute('base_path');
+            if (is_string($attr) && $attr !== '') {
+                return rtrim($attr, '/');
+            }
+        }
+        $global = $this->twig->getGlobals()['base_path'] ?? '';
+
+        return is_string($global) ? rtrim($global, '/') : '';
     }
 }

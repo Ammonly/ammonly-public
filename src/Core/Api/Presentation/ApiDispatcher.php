@@ -267,7 +267,7 @@ readonly class ApiDispatcher
             );
         }
         $issuerTier = $req->getAttribute('issuer_tier');
-        $isVerifiedPanelIssuer = $issuerTier === AppTier::Panel || $issuerTier === AppTier::Panel->value;
+        $isVerifiedPanelIssuer = $issuerTier === AppTier::panel() || $issuerTier === AppTier::panel()->value;
         if (!$isVerifiedPanelIssuer && !$this->isAllowedInCurrentProfile($effectivePath)) {
             return $this->jsonError(
                 $this->factory,

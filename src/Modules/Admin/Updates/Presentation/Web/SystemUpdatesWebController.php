@@ -22,10 +22,10 @@ use Twig\Environment as TwigEnvironment;
 use Yiisoft\User\CurrentUser;
 
 /**
- * Web controller rendering the Panel System Updates workspace (`/system/updates`).
+ * Web controller rendering the Panel System Updates & Manual Hotfixes workspace (`/system/updates`).
  *
- * Displays per-tier installation cards (`panel`, `helpdesk`, `crm`, `shop`), unique installation
- * serial numbers, manual two-step ZIP package upload/inspection, and complete release history from `0.0.1`.
+ * Displays per-tier installation cards (`panel`, `helpdesk`, `crm`, `shop`), serial numbers,
+ * List 1 (System Releases) and List 2 (Manual Hotfixes via ZIP or HTTPS URL).
  *
  * @package App\Modules\Admin\Updates\Presentation\Web
  */
@@ -45,9 +45,12 @@ final readonly class SystemUpdatesWebController
     public function index(ServerRequestInterface $request): ResponseInterface
     {
         $context = $this->resolvePermissionContext($request);
+        $reqTier = $request->getAttribute('tier');
         if (
             $context === null
             || !$context->isAuthenticated()
+            || $context->actorTierId !== AppTier::panel()->tierId()
+            || ($reqTier instanceof AppTier && !$reqTier->isPanel())
             || $this->permissionGuard === null
             || !$this->permissionGuard->canView($context, SystemUpdatesApiController::MODULE_NAME)
         ) {
@@ -56,14 +59,24 @@ final readonly class SystemUpdatesWebController
 
         $query = $request->getQueryParams();
         $rawTier = (string) ($query['tier'] ?? $query['level'] ?? SystemLevelResolver::resolveEffectiveLevel(null));
-        $selectedTier = AppTier::tryFromProfile(strtolower(trim($rawTier))) ?? AppTier::Panel;
+        $selectedTier = AppTier::tryFromProfile(strtolower(trim($rawTier))) ?? AppTier::panel();
+        $activeTab = strtolower(trim((string) ($query['tab'] ?? 'releases'))) === 'hotfixes'
+            ? 'hotfixes'
+            : 'releases';
         $page = max(1, (int) ($query['page'] ?? 1));
+        $hotfixPage = max(1, (int) ($query['hotfix_page'] ?? 1));
         $perPage = min(100, max(5, (int) ($query['per_page'] ?? 20)));
 
         $tierCards = $this->updatesService->getAllTierCards();
         $overview = $this->updatesService->getTierOverview($selectedTier);
         $history = $this->updatesService->listHistory($selectedTier, $page, $perPage);
-        $totalPages = max(1, (int) ceil($history['total'] / $history['per_page']));
+        $hotfixes = $this->updatesService->listHotfixes($selectedTier, $hotfixPage, $perPage);
+        $hfItemsRaw = is_array($hotfixes['items'] ?? null) ? $hotfixes['items'] : [];
+        $hfTotal = (int) ($hotfixes['total'] ?? 0);
+        $hfCurPage = (int) ($hotfixes['page'] ?? $hotfixPage);
+        $hfPerPage = max(1, (int) ($hotfixes['per_page'] ?? $perPage));
+        $totalPages = max(1, (int) ceil($history['total'] / max(1, $history['per_page'])));
+        $hotfixTotalPages = max(1, (int) ceil($hfTotal / $hfPerPage));
         $canApplyUpdate = $this->permissionGuard->canAction(
             $context,
             SystemUpdatesApiController::ACTION_APPLY,
@@ -73,6 +86,7 @@ final readonly class SystemUpdatesWebController
         $html = $this->twig->render('updates/index.twig', [
             'page_title'       => 'System Updates',
             'selected_tier'    => $selectedTier->value,
+            'active_tab'       => $activeTab,
             'tier_cards'       => $tierCards,
             'overview'         => $overview,
             'history_items'    => array_map(static fn($r): array => $r->toArray(), $history['items']),
@@ -81,6 +95,13 @@ final readonly class SystemUpdatesWebController
                 'per_page'    => $history['per_page'],
                 'total_count' => $history['total'],
                 'total_pages' => $totalPages,
+            ],
+            'hotfix_items'     => array_map(static fn($p): array => $p->toArray(), $hfItemsRaw),
+            'hotfix_meta'      => [
+                'page'        => $hfCurPage,
+                'per_page'    => $hfPerPage,
+                'total_count' => $hfTotal,
+                'total_pages' => $hotfixTotalPages,
             ],
             'can_apply_update' => $canApplyUpdate,
         ]);

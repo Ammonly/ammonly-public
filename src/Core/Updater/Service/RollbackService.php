@@ -11,6 +11,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Updater\Dto\UpdateManifestDto;
 use App\Core\Updater\Exception\UpdaterException;
 use App\Core\Updater\Security\ZipSecurityGuard;
+use Error;
+use Exception;
 use Yiisoft\Files\FileHelper;
 use ZipArchive;
 
@@ -139,6 +141,27 @@ final class RollbackService
         }
 
         $this->removeRollbackNewFiles($newFilesToRemove);
+    }
+
+    public function restoreUpdateSnapshot(
+        string $backupPath,
+        UpdateStatePersistenceService $stateService,
+        ?DatabaseBackupService $dbBackup = null,
+        ?string $sqlBackupPath = null,
+    ): ?string {
+        try {
+            $this->restoreFromBackup($backupPath);
+            if ($dbBackup !== null && $sqlBackupPath !== null && is_file($sqlBackupPath)) {
+                $dbBackup->restoreBackup($sqlBackupPath);
+            }
+            $stateService->purgeCache();
+
+            return null;
+        } catch (Exception | Error $rollbackException) {
+            error_log('Critical: Rollback execution failed: ' . $rollbackException->getMessage());
+
+            return $rollbackException->getMessage();
+        }
     }
 
     /**
@@ -302,5 +325,49 @@ final class RollbackService
         }
 
         return array_keys($newFiles);
+    }
+
+    /**
+     * Retains at most `$maxKeep` most recent file and SQL backup archives in `$backupDir`, deleting older ones.
+     */
+    public function pruneOldBackups(string $backupDir, int $maxKeep = 3): int
+    {
+        if ($maxKeep < 1 || is_link($backupDir) || !is_dir($backupDir)) {
+            return 0;
+        }
+        $deleted = 0;
+        foreach (['pre_update_backup_*.zip', 'db_backup_*.sql'] as $pattern) {
+            $deleted += $this->pruneMatchingFamily(rtrim($backupDir, '/\\') . '/' . $pattern, $maxKeep);
+        }
+
+        return $deleted;
+    }
+
+    private function pruneMatchingFamily(string $globPattern, int $maxKeep): int
+    {
+        $matches = glob($globPattern) ?: [];
+        $candidates = [];
+        foreach ($matches as $path) {
+            if (!is_link($path) && is_file($path)) {
+                $candidates[] = ['path' => $path, 'mtime' => (int) (@filemtime($path) ?: 0)];
+            }
+        }
+        if (count($candidates) <= $maxKeep) {
+            return 0;
+        }
+        usort(
+            $candidates,
+            static fn(array $a, array $b): int => ($b['mtime'] <=> $a['mtime']) ?: strcmp($b['path'], $a['path'])
+        );
+
+        $removed = 0;
+        foreach (array_slice($candidates, $maxKeep) as $old) {
+            AtomicFileWriter::unlinkQuietly($old['path']);
+            if (!file_exists($old['path'])) {
+                $removed++;
+            }
+        }
+
+        return $removed;
     }
 }

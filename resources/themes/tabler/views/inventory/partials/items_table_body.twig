@@ -52,6 +52,9 @@
                     <th class="w-8 text-end">{{ 'Tax'|trans('inventory')|default('Tax') }}</th>
                     <th class="w-10 text-end">{{ 'Gross'|trans('inventory')|default('Gross') }}</th>
                 {% endif %}
+                {% for cf in custom_inv_fields|default([]) %}
+                    <th class="w-8 text-start">{{ cf.label|trans('inventory')|default(cf.label) }}</th>
+                {% endfor %}
                 <th class="w-1 text-center inventory-col-remove"
                     title="{{ 'Remove item'|trans('inventory')|default('Remove item') }}"></th>
             </tr>
@@ -254,6 +257,9 @@
                         {{ summary.total_gross|number_format(2, '.', ' ') }}
                     </td>
                 {% endif %}
+                {% for cf in custom_inv_fields|default([]) %}
+                    <td></td>
+                {% endfor %}
                 <td></td>
             </tr>
         </tfoot>

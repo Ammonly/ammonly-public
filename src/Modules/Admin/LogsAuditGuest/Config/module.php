@@ -10,17 +10,18 @@ $icon = 'bi bi-person-walking';
 
 return [
     'name' => 'logs_audit_guest',
+    'is_configuration' => true,
     'label' => 'Audit: Guest',
     'type' => 'log',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->logsTable('audit_guest'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->logsTable('audit_guest'),
     'table_alias' => 'ag',
     'route_url' => '/logs/audit/guest',
     'api_endpoint' => '/htmx/engine/logs_audit_guest/list',
     'icon_class' => $icon,
     'description' => 'Unauthenticated visitor navigation, search, and public endpoint activity log',
     'tier' => 'panel',
-    'allowed_profiles' => ['panel', 'helpdesk', 'crm', 'shop'],
+    'allowed_profiles' => ['panel'],
     'menu' => [
         'parent' => 'other',
         'parent_label' => 'Other',

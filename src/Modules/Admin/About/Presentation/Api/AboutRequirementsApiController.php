@@ -86,7 +86,7 @@ final readonly class AboutRequirementsApiController
         $rawTier = $queryParams['tier'] ?? $queryParams['level'] ?? SystemLevelResolver::resolveSessionLevel();
 
         if ($rawTier !== null && $this->remoteDiagnostics !== null) {
-            $tier = AppTier::tryFromProfile((string) $rawTier) ?? AppTier::Panel;
+            $tier = AppTier::tryFromProfile((string) $rawTier) ?? AppTier::panel();
             $report = $this->remoteDiagnostics->fetchDiagnostics($tier, $category, $forceRefresh);
         } else {
             $report = $this->diagnosticsService->runDiagnostics($category, $forceRefresh);
@@ -98,17 +98,17 @@ final readonly class AboutRequirementsApiController
     private function isAuthorized(ServerRequestInterface $request, ?PermissionContext $context): bool
     {
         $issuerTier = $request->getAttribute('issuer_tier');
-        if ($issuerTier === AppTier::Panel || $issuerTier === AppTier::Panel->value) {
+        if ($issuerTier === AppTier::panel() || $issuerTier === AppTier::panel()->value) {
             return true;
         }
 
         $reqTier = $request->getAttribute('request_tier') ?? $request->getAttribute('tier');
         $ctx = $this->resolvePermissionContext($request, $context);
 
-        return !($reqTier instanceof AppTier && $reqTier !== AppTier::Panel)
+        return !($reqTier instanceof AppTier && $reqTier !== AppTier::panel())
             && $ctx->isAuthenticated()
             && $this->permissionGuard !== null
-            && $ctx->actorTierId === AppTier::Panel->tierId()
+            && $ctx->actorTierId === AppTier::panel()->tierId()
             && $this->permissionGuard->canView($ctx, 'about_requirements');
     }
 

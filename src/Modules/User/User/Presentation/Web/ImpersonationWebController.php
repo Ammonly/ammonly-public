@@ -220,7 +220,7 @@ final readonly class ImpersonationWebController
     {
         $clean = strtolower(trim($targetContext));
         if ($clean === '' || $clean === 'local') {
-            return AppTier::Panel;
+            return AppTier::panel();
         }
 
         return AppTier::tryFromProfile($clean);
@@ -229,10 +229,10 @@ final readonly class ImpersonationWebController
     private function resolveRepositoryForTier(AppTier $tier): ?UserRepositoryInterface
     {
         return match ($tier) {
-            AppTier::Panel => $this->userRepository,
-            AppTier::Crm   => $this->userUserRepository
-                ?? $this->impersonationService->resolveUserRepositoryForTier(AppTier::Crm),
-            AppTier::Helpdesk, AppTier::Shop => $this->impersonationService->resolveUserRepositoryForTier($tier),
+            AppTier::panel() => $this->userRepository,
+            AppTier::crm()   => $this->userUserRepository
+                ?? $this->impersonationService->resolveUserRepositoryForTier(AppTier::crm()),
+            default          => $this->impersonationService->resolveUserRepositoryForTier($tier),
         };
     }
 

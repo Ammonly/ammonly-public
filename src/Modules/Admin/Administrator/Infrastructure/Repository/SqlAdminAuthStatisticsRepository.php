@@ -167,7 +167,7 @@ final readonly class SqlAdminAuthStatisticsRepository implements AdminAuthStatis
             }
         }
 
-        $tier = AppTier::tryFromPrefix($this->tablePrefix) ?? AppTier::Panel;
+        $tier = AppTier::tryFromPrefix($this->tablePrefix) ?? AppTier::from('panel');
         return $tier->usersTable();
     }
 
@@ -212,7 +212,7 @@ final readonly class SqlAdminAuthStatisticsRepository implements AdminAuthStatis
             }
         }
 
-        $tier = AppTier::tryFromPrefix($this->tablePrefix) ?? AppTier::Panel;
+        $tier = AppTier::tryFromPrefix($this->tablePrefix) ?? AppTier::from('panel');
         return $tier->moduleTable('user_password_resets');
     }
 }

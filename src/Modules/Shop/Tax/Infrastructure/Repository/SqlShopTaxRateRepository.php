@@ -11,6 +11,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Modules\Shop\Checkout\Infrastructure\Repository\SqlShopShippingAndPaymentMethodRepository;
+use App\Modules\Tax\Domain\Model\TaxRate;
+use App\Modules\Tax\Domain\Model\TaxRule;
+use App\Modules\Tax\Domain\Service\TaxDeterminationMatrix;
+use App\Modules\Tax\Domain\ValueObject\TaxCalculationMode;
+use App\Modules\Tax\Domain\ValueObject\TaxStatus;
 use PDO;
 use PDOException;
 
@@ -114,6 +119,144 @@ final class SqlShopTaxRateRepository
         return $this->resolveEuOssRate($countryCode) ?? $this->resolveDefaultDomesticRate();
     }
 
+    public function resolveDefaultCalculationMode(): TaxCalculationMode
+    {
+        $rateCols = ($this->pdo !== null && SqlModuleCatalogReader::isRealDriver($this->pdo))
+            ? SqlTableSchemaHelper::getTableColumns($this->pdo, self::TABLE_RATES)
+            : [];
+        if ($this->pdo === null || !isset($rateCols['calculation_mode'])) {
+            return TaxCalculationMode::INCLUSIVE;
+        }
+        $resolved = TaxCalculationMode::EXCLUSIVE;
+        try {
+            $whereSql = $this->buildDefaultDomesticWhereSql($rateCols);
+            $stmt = $this->pdo->query(
+                'SELECT `calculation_mode` FROM `' . self::TABLE_RATES . "` WHERE {$whereSql} ORDER BY `id` ASC LIMIT 1"
+            );
+            $raw = $stmt !== false ? $stmt->fetchColumn() : false;
+            if (is_string($raw) && trim($raw) !== '') {
+                $resolved = TaxCalculationMode::tryFrom(strtolower(trim($raw))) ?? TaxCalculationMode::EXCLUSIVE;
+            }
+        } catch (PDOException $e) {
+            error_log('[SqlShopTaxRateRepository] resolveDefaultCalculationMode failed: ' . $e->getMessage());
+        }
+
+        return $resolved;
+    }
+
+    public function determineTaxRateForContext(
+        string $customerType,
+        string $geoZone,
+        string $itemType = 'all'
+    ): ?TaxRate {
+        $rateCols = ($this->pdo !== null && SqlModuleCatalogReader::isRealDriver($this->pdo))
+            ? SqlTableSchemaHelper::getTableColumns($this->pdo, self::TABLE_RATES)
+            : [];
+        if ($this->pdo === null || !isset($rateCols['rate_percent'])) {
+            return null;
+        }
+        $fallback = $this->queryDefaultDomesticTaxRate($rateCols);
+        $rules = $this->loadActiveTaxRules($rateCols);
+
+        return (new TaxDeterminationMatrix())->determine($rules, $customerType, $geoZone, $itemType, $fallback);
+    }
+
+    /** @param array<string, mixed> $rateCols */
+    private function queryDefaultDomesticTaxRate(array $rateCols): ?TaxRate
+    {
+        $resolved = null;
+        try {
+            $colsSql = $this->buildRateSelectColumnsSql($rateCols, '');
+            $whereSql = $this->buildDefaultDomesticWhereSql($rateCols);
+            $stmt = $this->pdo?->query(
+                "SELECT {$colsSql} FROM `" . self::TABLE_RATES . "` WHERE {$whereSql} ORDER BY `id` ASC LIMIT 1"
+            );
+            $row = ($stmt !== false && $stmt !== null) ? $stmt->fetch(PDO::FETCH_ASSOC) : false;
+            $resolved = is_array($row) ? $this->hydrateTaxRateRow($row) : null;
+        } catch (PDOException $e) {
+            error_log('[SqlShopTaxRateRepository] queryDefaultDomesticTaxRate failed: ' . $e->getMessage());
+        }
+
+        return $resolved;
+    }
+
+    /**
+     * @param array<string, mixed> $rateCols
+     * @return list<TaxRule>
+     */
+    private function loadActiveTaxRules(array $rateCols): array
+    {
+        $ruleCols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::TABLE_RULES);
+        if (!isset($ruleCols['geo_zone'], $ruleCols['target_tax_rate_id'])) {
+            return [];
+        }
+        $rules = [];
+        try {
+            $where = $this->buildRuleWhereParts(null, $ruleCols, $rateCols);
+            $rSelect = $this->buildRateSelectColumnsSql($rateCols, 'r.');
+            $cTypeCol = isset($ruleCols['customer_type']) ? 'ru.`customer_type`' : "'all' AS `customer_type`";
+            $iTypeCol = isset($ruleCols['item_type']) ? 'ru.`item_type`' : "'all' AS `item_type`";
+            $rNameCol = isset($ruleCols['rule_name']) ? 'ru.`rule_name`' : "'Rule' AS `rule_name`";
+            $sql = "SELECT ru.`id` AS `rule_id`, {$rNameCol}, ru.`priority`, {$cTypeCol}, "
+                . "ru.`geo_zone`, {$iTypeCol}, ru.`target_tax_rate_id`, {$rSelect} "
+                . 'FROM `' . self::TABLE_RULES . '` ru '
+                . 'INNER JOIN `' . self::TABLE_RATES . '` r ON r.`id` = ru.`target_tax_rate_id` '
+                . 'WHERE ' . implode(self::SQL_AND, $where) . ' ORDER BY ru.`priority` ASC, ru.`id` ASC';
+            $stmt = $this->pdo?->query($sql);
+            foreach (($stmt !== false && $stmt !== null) ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [] as $row) {
+                $rate = $this->hydrateTaxRateRow($row);
+                $rules[] = new TaxRule(
+                    id: (int) ($row['rule_id'] ?? 0),
+                    ruleName: (string) ($row['rule_name'] ?? 'Rule'),
+                    priority: (int) ($row['priority'] ?? 10),
+                    customerType: strtolower(trim((string) ($row['customer_type'] ?? 'all'))),
+                    geoZone: strtolower(trim((string) ($row['geo_zone'] ?? 'domestic'))),
+                    itemType: strtolower(trim((string) ($row['item_type'] ?? 'all'))),
+                    targetTaxRateId: (int) ($row['target_tax_rate_id'] ?? 0),
+                    isActive: true,
+                    targetTaxRate: $rate
+                );
+            }
+        } catch (PDOException $e) {
+            error_log('[SqlShopTaxRateRepository] loadActiveTaxRules failed: ' . $e->getMessage());
+        }
+
+        return $rules;
+    }
+
+    /** @param array<string, mixed> $rateCols */
+    private function buildRateSelectColumnsSql(array $rateCols, string $prefix): string
+    {
+        $parts = ["{$prefix}`id`", "{$prefix}`rate_percent`"];
+        foreach (['tax_code', 'tax_name', 'calculation_mode', 'tax_status', 'legal_exemption_note'] as $col) {
+            if (isset($rateCols[$col])) {
+                $parts[] = "{$prefix}`{$col}`";
+            }
+        }
+
+        return implode(', ', $parts);
+    }
+
+    /** @param array<string, mixed> $row */
+    private function hydrateTaxRateRow(array $row): TaxRate
+    {
+        $rawMode = strtolower(trim((string) ($row['calculation_mode'] ?? 'exclusive')));
+        $rawStatus = strtolower(trim((string) ($row['tax_status'] ?? 'standard')));
+        $note = isset($row['legal_exemption_note']) && trim((string) $row['legal_exemption_note']) !== ''
+            ? trim((string) $row['legal_exemption_note'])
+            : null;
+
+        return new TaxRate(
+            id: isset($row['id']) ? (int) $row['id'] : null,
+            taxCode: (string) ($row['tax_code'] ?? 'VAT_STD'),
+            taxName: (string) ($row['tax_name'] ?? ($row['tax_code'] ?? 'Standard VAT')),
+            ratePercent: round(max(0.0, (float) ($row['rate_percent'] ?? 0.0)), 2),
+            calculationMode: TaxCalculationMode::tryFrom($rawMode) ?? TaxCalculationMode::EXCLUSIVE,
+            taxStatus: TaxStatus::tryFrom($rawStatus) ?? TaxStatus::STANDARD,
+            legalExemptionNote: $note
+        );
+    }
+
     /** @param array<string, mixed> $rateCols */
     private function buildDefaultDomesticWhereSql(array $rateCols): string
     {
@@ -133,21 +276,7 @@ final class SqlShopTaxRateRepository
 
     private function queryDomesticRuleRate(): ?float
     {
-        $ruleCols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::TABLE_RULES);
-        if (!isset($ruleCols['geo_zone'], $ruleCols['target_tax_rate_id'])) {
-            return null;
-        }
-        $rateCols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::TABLE_RATES);
-        $where = $this->buildRuleWhereParts('domestic', $ruleCols, $rateCols);
-        $stmt = $this->pdo?->query(
-            'SELECT r.`rate_percent` FROM `' . self::TABLE_RULES . '` ru '
-            . 'INNER JOIN `' . self::TABLE_RATES . '` r ON r.`id` = ru.`target_tax_rate_id` '
-            . 'WHERE ' . implode(self::SQL_AND, $where) . ' '
-            . 'ORDER BY ru.`priority` ASC, ru.`id` ASC LIMIT 1'
-        );
-        $val = ($stmt !== false && $stmt !== null) ? $stmt->fetchColumn() : false;
-
-        return $val !== false ? round(max(0.0, (float) $val), 2) : null;
+        return $this->determineTaxRateForContext('all', 'domestic', 'all')?->ratePercent;
     }
 
     private function queryDbOssRate(string $cc): ?float
@@ -182,29 +311,7 @@ final class SqlShopTaxRateRepository
 
     private function queryEuConsumerRuleFallback(): ?float
     {
-        $ruleCols = ($this->pdo !== null && SqlModuleCatalogReader::isRealDriver($this->pdo))
-            ? SqlTableSchemaHelper::getTableColumns($this->pdo, self::TABLE_RULES)
-            : [];
-        if ($this->pdo === null || !isset($ruleCols['geo_zone'], $ruleCols['target_tax_rate_id'])) {
-            return null;
-        }
-        $rateCols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::TABLE_RATES);
-        $where = $this->buildRuleWhereParts('eu_consumer', $ruleCols, $rateCols);
-        $resolved = null;
-        try {
-            $stmt = $this->pdo->query(
-                'SELECT r.`rate_percent` FROM `' . self::TABLE_RULES . '` ru '
-                . 'INNER JOIN `' . self::TABLE_RATES . '` r ON r.`id` = ru.`target_tax_rate_id` '
-                . 'WHERE ' . implode(self::SQL_AND, $where) . ' '
-                . 'ORDER BY ru.`priority` ASC, ru.`id` ASC LIMIT 1'
-            );
-            $val = $stmt !== false ? $stmt->fetchColumn() : false;
-            $resolved = $val !== false ? round(max(0.0, (float) $val), 2) : null;
-        } catch (PDOException $e) {
-            error_log('[SqlShopTaxRateRepository] queryEuConsumerRuleFallback failed: ' . $e->getMessage());
-        }
-
-        return $resolved;
+        return $this->determineTaxRateForContext('b2c', 'eu_consumer', 'all')?->ratePercent;
     }
 
     /**
@@ -212,9 +319,9 @@ final class SqlShopTaxRateRepository
      * @param array<string, mixed> $rateCols
      * @return list<string>
      */
-    private function buildRuleWhereParts(string $geoZone, array $ruleCols, array $rateCols): array
+    private function buildRuleWhereParts(?string $geoZone, array $ruleCols, array $rateCols): array
     {
-        $where = ["ru.`geo_zone` = '{$geoZone}'"];
+        $where = $geoZone !== null ? ["ru.`geo_zone` = '{$geoZone}'"] : ['1 = 1'];
         if (isset($ruleCols['is_active'])) {
             $where[] = 'ru.`is_active` = 1';
         }

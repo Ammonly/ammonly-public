@@ -230,10 +230,10 @@ final class SqlSystemMailTemplateRepository implements ResettableCacheInterface
 
         return array_values(array_unique([
             $primary,
-            AppTier::Panel->moduleTable('mail_template'),
-            AppTier::Crm->moduleTable('mail_template'),
-            AppTier::Helpdesk->moduleTable('mail_template'),
-            AppTier::Shop->moduleTable('mail_template'),
+            AppTier::from('panel')->moduleTable('mail_template'),
+            AppTier::from('crm')->moduleTable('mail_template'),
+            AppTier::from('helpdesk')->moduleTable('mail_template'),
+            AppTier::from('shop')->moduleTable('mail_template'),
         ]));
     }
 

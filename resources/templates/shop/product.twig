@@ -109,6 +109,12 @@
                 {# 2. Price Block (Gross incl. VAT + Regular/Discount + Net excl. VAT + Omnibus 30d) #}
                 <div class="pdp-price-panel">
                     {% set omni_tpl = 'shop_price_omnibus_30d'|trans('shop', {'price': '__PRICE__'}) %}
+                    {% set pdp_gross_vat_lbl = 'pdp_gross_incl_vat_notice'|trans(
+                        'shop', {'taxRate': product.taxRate}
+                    ) %}
+                    {% set pdp_net_vat_lbl = 'pdp_net_plus_vat_notice'|trans(
+                        'shop', {'taxRate': product.taxRate}
+                    ) %}
                     <div class="shop-price shop-price--lg {{ has_discount ? 'shop-price--sale' : '' }}"
                          id="pdp-price-root">
                         <span class="shop-price__current"
@@ -118,8 +124,11 @@
                               data-currency="{{ pdp_curr|e('html_attr') }}">
                             {{- eff_gross|user_currency(pdp_curr) -}}
                         </span>
-                        <span class="pdp-vat-tag">
-                            {{- 'pdp_gross_incl_vat_notice'|trans('shop', {'taxRate': product.taxRate}) -}}
+                        <span class="pdp-vat-tag"
+                              data-price-mode-tag
+                              data-gross-label="{{ pdp_gross_vat_lbl|e('html_attr') }}"
+                              data-net-label="{{ pdp_net_vat_lbl|e('html_attr') }}">
+                            {{- pdp_gross_vat_lbl -}}
                         </span>
                         <span class="shop-price__regular {{ has_discount ? '' : 'd-none' }}"
                               id="pdp-regular-price-display">
@@ -130,14 +139,17 @@
                             {%- if has_discount and eff_discount -%}-{{ eff_discount }}%{%- endif -%}
                         </span>
                         <span class="shop-price__net">
-                            {{ 'price_net_prefix'|trans('shop')|default('Net price:') }}
                             <strong id="product-price-net-display"
                                     data-price-net-sub="{{ eff_net }}"
-                                    data-price-gross-sub="{{ eff_gross }}"
-                                    data-price-no-suffix="1">
-                                {{- eff_net|user_number(2) }} {{ pdp_curr -}}
+                                    data-price-gross-sub="{{ eff_gross }}">
+                                {{- eff_net|user_number(2) }} {{ pdp_curr }}
+                                {{ 'shop_price_net_suffix'|trans('shop')|default('net') -}}
                             </strong>
-                            ({{ 'pdp_net_plus_vat_notice'|trans('shop', {'taxRate': product.taxRate}) }})
+                            (<span data-price-mode-tag
+                                   data-gross-label="{{ pdp_net_vat_lbl|e('html_attr') }}"
+                                   data-net-label="{{ pdp_gross_vat_lbl|e('html_attr') }}">
+                                {{- pdp_net_vat_lbl -}}
+                            </span>)
                         </span>
                         {% set has_omni = omnibus is defined and omnibus and omnibus.isDiscounted %}
                         <span class="shop-price__omnibus {{ has_omni ? '' : 'd-none' }}"

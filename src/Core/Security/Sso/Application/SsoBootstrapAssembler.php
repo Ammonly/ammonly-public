@@ -94,7 +94,7 @@ final readonly class SsoBootstrapAssembler
         $ticketIssuer = new MfaTicketService($stateRepo);
         $profileChecker = new ProfileMfaPolicyChecker($pdo, $prefix);
 
-        $tierId = (AppTier::tryFromPrefix($prefix) ?? AppTier::Panel)->tierId();
+        $tierId = (AppTier::tryFromPrefix($prefix) ?? AppTier::from('panel'))->tierId();
         $nonceCache = new SqlSsoStateNonceCache($stateRepo, $tierId);
         $domains = new TrustedDomainService();
 

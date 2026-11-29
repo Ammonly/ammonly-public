@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Query\Clause\Filter;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Engine\Domain\Model\FieldMetadata;
@@ -130,9 +131,8 @@ final readonly class GridConditionClauseBuilder
 
     private function resolveModuleFavoritesTable(ModuleMetadata $module): string
     {
-        $prefix = preg_match('/^([phcs]_)/', $module->tableName, $m) === 1
-            ? $m[1]
-            : (new TierPrefixResolver())->resolvePrefix();
+        $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($module->tableName)))
+            ?? (new TierPrefixResolver())->resolvePrefix();
 
         return $prefix . 'core_record_favorites';
     }

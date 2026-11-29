@@ -272,21 +272,22 @@ final readonly class CurrenciesApiController
 
     private function validateCurrencyDeletion(string $code, ?Currency $currency): ?ResponseInterface
     {
+        if ($currency !== null) {
+            return $currency->isBase()
+                ? $this->jsonResponse(['success' => false, 'error' => "Cannot delete base currency {$code}."], 400)
+                : null;
+        }
         $baseCode = strtoupper(
             trim(RuntimeSettingResolver::getString('default_currency', null, null, self::DEFAULT_BASE_CURRENCY))
         );
-        if ($code === '' || $code === $baseCode || ($currency !== null && $currency->isBase())) {
+        if ($code === '' || $code === $baseCode) {
             return $this->jsonResponse(
                 ['success' => false, 'error' => "Cannot delete base currency {$baseCode}."],
                 400
             );
         }
 
-        if ($currency === null) {
-            return $this->jsonResponse(['success' => false, 'error' => self::ERR_NOT_FOUND], 404);
-        }
-
-        return null;
+        return $this->jsonResponse(['success' => false, 'error' => self::ERR_NOT_FOUND], 404);
     }
 
     /**

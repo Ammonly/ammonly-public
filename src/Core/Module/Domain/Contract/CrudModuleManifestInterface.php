@@ -200,4 +200,9 @@ interface CrudModuleManifestInterface extends ExtensionManifestInterface
      * @return array<string, mixed>
      */
     public function getRequirements(): array;
+
+    /**
+     * Whether this module is a Panel-only configuration module forbidden on user workload tiers.
+     */
+    public function isConfiguration(): bool;
 }

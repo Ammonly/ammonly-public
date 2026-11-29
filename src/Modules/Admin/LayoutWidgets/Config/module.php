@@ -9,6 +9,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 return [
     'id' => 1081,
     'name' => 'layout_widgets',
+    'is_configuration' => true,
     'label' => 'Plugins',
     'type' => 'crud',
     'table_name' => 'p_core_layout_widgets',
@@ -21,7 +22,7 @@ return [
     'description' => 'Unified Joomla 6 UI plugins and CMS layout widgets assigned to template positions across tiers',
     'tier' => 'panel',
     'is_panel_managed' => true,
-    'allowed_profiles' => ['panel', 'helpdesk', 'crm', 'shop'],
+    'allowed_profiles' => ['panel'],
     'menu' => [
         'parent' => 'group_navigation',
         'parent_label' => 'Navigation & Appearance',

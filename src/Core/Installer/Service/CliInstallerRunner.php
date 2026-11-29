@@ -10,21 +10,18 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Cache\Service\RuntimeCachePurgerService;
 use App\Core\Installer\Contract\ShellCommandRunnerInterface;
-use App\Core\Installer\Dto\TierInstallContext;
-use App\Core\Installer\Dto\TierInstallDefinition;
+use App\Core\Installer\Dto\{TierInstallContext, TierInstallDefinition};
 use App\Core\Installer\Infrastructure\NativeShellCommandRunner;
 use App\Core\Installer\Orchestrator\BlueprintInstallationCoordinator;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
+use App\Core\Tier\Infrastructure\Repository\SqlClusterTierRegistryRepository;
 use App\Core\Tier\Presentation\Cli\ClusterStatusConsoleCommand;
-use App\Shared\Infrastructure\Config\ApiAuthConfigLoader;
-use App\Shared\Infrastructure\Config\InstallerConfigLoader;
-use App\Shared\Infrastructure\Config\InstanceConfigPaths;
+use App\Shared\Infrastructure\Config\{ApiAuthConfigLoader, InstallerConfigLoader, InstanceConfigPaths};
 use Exception;
 use PDO;
 
-/**
- * Runner orchestration service executing unattended, blueprint-driven, and interactive CLI installations.
- */
+/** Runner orchestration service executing unattended, blueprint-driven, and interactive CLI installations. */
 final class CliInstallerRunner
 {
     private TierInstallCatalog $tierCatalog;
@@ -37,8 +34,7 @@ final class CliInstallerRunner
     private bool $usesDefaultExecutor;
 
     public function __construct(
-        private readonly string $rootDir,
-        ?TierInstallCatalog $tierCatalog = null,
+        private readonly string $rootDir, ?TierInstallCatalog $tierCatalog = null,
         ?TierInstallationExecutorInterface $executor = null,
         ?TierDatabasePrivilegeProvisioner $privilegeProvisioner = null,
         ?CliOptionCredentialResolver $credentialResolver = null,
@@ -51,10 +47,9 @@ final class CliInstallerRunner
         $this->privilegeProvisioner = $privilegeProvisioner ?? new TierDatabasePrivilegeProvisioner($this->rootDir);
         $this->credentialResolver = $credentialResolver ?? new CliOptionCredentialResolver();
         $this->blueprintCoordinator = $blueprintCoordinator ?? new BlueprintInstallationCoordinator($this->rootDir);
-        $this->purgeFinalizer = $purgeFinalizer ?? new TierDatabasePurgeFinalizer();
+        $this->purgeFinalizer = $purgeFinalizer ?? new TierDatabasePurgeFinalizer($this->rootDir);
         $this->commandRunner = new NativeShellCommandRunner();
     }
-
     public function setCommandRunner(ShellCommandRunnerInterface $commandRunner): void
     {
         $this->commandRunner = $commandRunner;
@@ -63,15 +58,14 @@ final class CliInstallerRunner
     /** @param array<string, mixed>|null $options */
     public function run(?array $options = null): int
     {
+        TierRegistry::setRootDir($this->rootDir);
         /** @var array<string, mixed> $config */
         $config = InstallerConfigLoader::load();
         $dbConfig = (array) ($config['db'] ?? []);
         $allTierDefs = $this->tierCatalog->discover($this->rootDir);
         $availableTierNames = array_keys($allTierDefs);
         $options ??= $this->parseCliOptions($availableTierNames);
-
-        $utilityExit = $this->dispatchUtilityCommand($options, $availableTierNames, $allTierDefs);
-        if ($utilityExit !== null) {
+        if (($utilityExit = $this->dispatchUtilityCommand($options, $availableTierNames, $allTierDefs)) !== null) {
             return $utilityExit;
         }
         if (isset($options['wizard']) || isset($options['config'])) {
@@ -80,7 +74,6 @@ final class CliInstallerRunner
             );
             return $this->blueprintCoordinator->executeBlueprintFlow($options, $cb, null, $this->usesDefaultExecutor);
         }
-
         return $this->runDirectInstallation($options, $config, $dbConfig, $allTierDefs, $availableTierNames);
     }
 
@@ -105,7 +98,6 @@ final class CliInstallerRunner
         } elseif (isset($options['join-token'])) {
             $exitCode = $this->blueprintCoordinator->emitJoinToken($options);
         }
-
         return $exitCode;
     }
 
@@ -122,10 +114,8 @@ final class CliInstallerRunner
         $installed = InstanceConfigPaths::isInstalled($this->rootDir)
             || is_file($this->rootDir . '/storage/installed.lock');
         if ($installed && !(($isAgent || $isBlueprint) && $isForce)) {
-            fwrite(
-                STDERR,
-                "Error: System is already installed (config/settings/installed.php exists). Re-installation blocked.\n"
-            );
+            fwrite(STDERR, "Error: System is already installed (config/settings/installed.php exists)."
+                . " Re-installation blocked.\n");
             return 1;
         }
         $tiersToRun = $this->resolveTiersToRun($options, $allTierDefs, $availableTierNames);
@@ -137,11 +127,8 @@ final class CliInstallerRunner
         if ($tiersToRun === null || $normalized === null) {
             return 1;
         }
-
-        return $this->executeInstallation(
-            $normalized, $config, $this->credentialResolver->resolveDatabaseConfig($dbConfig, $normalized),
-            $allTierDefs, $tiersToRun
-        );
+        $resolvedDb = $this->credentialResolver->resolveDatabaseConfig($dbConfig, $normalized);
+        return $this->executeInstallation($normalized, $config, $resolvedDb, $allTierDefs, $tiersToRun);
     }
 
     /**
@@ -220,15 +207,29 @@ final class CliInstallerRunner
             try {
                 $lastPdo = $this->executor->installTier($tierIndex, $tierDef, $context);
                 $installed = true;
+                if ($tierDef->id === 1 && count($tiersToRun) > 1) {
+                    $this->seedInstalledTiersInPanelCatalog($lastPdo, $tiersToRun, $logger);
+                }
             } catch (Exception $e) {
                 $logger->error('Installation failure: ' . $e->getMessage(), ['tier' => $tierDef->name]);
-                fwrite(STDERR, "\n INSTALLATION ERROR: " . $e->getMessage() . "\n");
-                fwrite(STDERR, ' Check installer log for details: ' . $logger->getLogFilePath() . "\n\n");
+                fwrite(STDERR, "\n INSTALLATION ERROR: " . $e->getMessage() . "\n"
+                    . ' Check installer log for details: ' . $logger->getLogFilePath() . "\n\n");
                 return ['ok' => false, 'installed' => $installed, 'pdo' => $lastPdo];
             }
         }
-
         return ['ok' => true, 'installed' => $installed, 'pdo' => $lastPdo];
+    }
+
+    /** @param list<TierInstallDefinition> $tiersToRun */
+    private function seedInstalledTiersInPanelCatalog(PDO $pdo, array $tiersToRun, InstallerLogger $logger): void
+    {
+        try {
+            $fn = static fn(TierInstallDefinition $d): ?AppTier => AppTier::tryFromProfile($d->name);
+            $appTiers = array_values(array_filter(array_map($fn, $tiersToRun)));
+            (new SqlClusterTierRegistryRepository($pdo, $this->rootDir))->syncInstalledTiersTopology($appTiers);
+        } catch (Exception $e) {
+            $logger->info('Deferred topology seed notice: ' . $e->getMessage());
+        }
     }
 
     /** @param list<TierInstallDefinition> $tiersToRun @param array<string, mixed> $options */
@@ -269,6 +270,11 @@ final class CliInstallerRunner
         PDO $lastPdo, array $tiersToRun, array $options, InstallerLogger $logger,
     ): void {
         TierPhysicalTableSynchronizer::synchronize($lastPdo);
+        if ($this->executor instanceof TierInstallationExecutor) {
+            foreach ($tiersToRun as $tierDef) {
+                $this->executor->recompileDeferredTierApi($lastPdo, $tierDef->name);
+            }
+        }
         if (!empty($options['skip-initial-cron']) || !$this->executor instanceof TierInstallationExecutor) {
             return;
         }
@@ -373,11 +379,10 @@ final class CliInstallerRunner
             fwrite(STDERR, "Error: Flag --all is removed. Use --default, --tiers=..., or --agent.\n");
             return null;
         }
+        $rawOpt = strtolower(trim((string) ($options['tier'] ?? $options['profile'] ?? $options['p'] ?? '')));
         if (is_string($options['tiers'] ?? null) && trim($options['tiers']) !== '') {
             return $this->tierCatalog->resolveSubset($options['tiers'], $allTierDefs, $availableTierNames);
         }
-        $rawOpt = strtolower(trim((string) ($options['tier'] ?? $options['profile'] ?? $options['p'] ?? '')));
-        $result = null;
         if (isset($options['default']) || isset($options['agent']) || in_array($rawOpt, ['default', 'agent'], true)) {
             $result = array_values($allTierDefs);
         } else {
@@ -386,11 +391,9 @@ final class CliInstallerRunner
             if ($matched === null) {
                 $avail = implode(', ', $availableTierNames);
                 fwrite(STDERR, sprintf("Error: Unknown tier '%s'. Available: %s\n", $rawTier, $avail));
-            } else {
-                $result = [$matched];
             }
+            $result = $matched !== null ? [$matched] : null;
         }
-
         return $result;
     }
 }

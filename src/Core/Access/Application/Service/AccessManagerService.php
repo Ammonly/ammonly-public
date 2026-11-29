@@ -71,13 +71,9 @@ final readonly class AccessManagerService implements AccessManagerServiceInterfa
         }
         $clean = strtolower(trim($scope));
 
-        return match ($clean) {
-            '1'     => AppTier::Panel,
-            '2'     => AppTier::Helpdesk,
-            '3'     => AppTier::Crm,
-            '4'     => AppTier::Shop,
-            default => AppTier::tryFromProfile($clean),
-        };
+        return ctype_digit($clean)
+            ? AppTier::tryFromTierId((int) $clean)
+            : AppTier::tryFromProfile($clean);
     }
 
     private function resolvePrefix(?string $scope = null): string

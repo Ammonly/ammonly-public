@@ -16,6 +16,7 @@ use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use InvalidArgumentException;
 use PDO;
 use PDOException;
@@ -73,7 +74,7 @@ final readonly class InventoryParentAccessGuard
         $tableTierId = $this->resolveTableTierId($module->tableName);
         if (
             $tableTierId !== null
-            && $context->actorTierId !== AppTier::Panel->tierId()
+            && $context->actorTierId !== AppTier::from('panel')->tierId()
             && $tableTierId !== $context->actorTierId
         ) {
             throw PermissionDeniedException::superuserRequired($module->name);
@@ -163,7 +164,7 @@ final readonly class InventoryParentAccessGuard
         PermissionContext $context
     ): void {
         if (
-            $context->actorTierId !== AppTier::Helpdesk->tierId()
+            $context->actorTierId !== AppTier::from('helpdesk')->tierId()
             || $guard->canView($context, 'all_companies', $module->name)
         ) {
             return;
@@ -239,12 +240,8 @@ final readonly class InventoryParentAccessGuard
 
     private function resolveTableTierId(string $tableName): ?int
     {
-        return match (substr($tableName, 0, 2)) {
-            'p_'    => AppTier::Panel->tierId(),
-            'h_'    => AppTier::Helpdesk->tierId(),
-            'c_'    => AppTier::Crm->tierId(),
-            's_'    => AppTier::Shop->tierId(),
-            default => null,
-        };
+        $prefix = TierRegistry::extractTablePrefix(strtolower($tableName));
+
+        return $prefix !== null ? AppTier::tryFromPrefix($prefix)?->tierId() : null;
     }
 }

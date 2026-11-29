@@ -194,8 +194,9 @@
     function normalizeModalUrl(url) {
         if (typeof url !== 'string' || !url.startsWith('/')) return url;
         if (globalThis.AmmonlyUtils?.prefixPath) return globalThis.AmmonlyUtils.prefixPath(url);
-        if (/^\/(panel|crm|helpdesk|shop|htmx|api)(\/|$)/.test(url)) return url;
         const base = (typeof document !== 'undefined' && document.body?.dataset?.basePath) || '';
+        if (base && (url === base || url.startsWith(`${base}/`))) return url;
+        if (/^\/(panel|crm|helpdesk|shop|htmx|api)(\/|$)/.test(url)) return url;
         if (base) return `${base}${url}`;
         const m = /^\/(panel|crm|helpdesk|shop)(?:\/|$)/.exec(globalThis.location?.pathname || '');
         return m ? `/${m[1]}${url}` : url;

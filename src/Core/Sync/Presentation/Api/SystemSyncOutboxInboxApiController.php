@@ -182,7 +182,7 @@ final readonly class SystemSyncOutboxInboxApiController extends AbstractTierApiC
     private function isVerifiedPanelSubrequest(ServerRequestInterface $request): bool
     {
         $issuer = $request->getAttribute('issuer_tier');
-        $isPanelIssuer = $issuer === AppTier::Panel || $issuer === AppTier::Panel->value;
+        $isPanelIssuer = $issuer === AppTier::panel() || $issuer === AppTier::panel()->value;
         $isVerified = $request->getAttribute('tier_signature_verified') === true
             || $request->getAttribute('internal_subrequest') === true;
 
@@ -207,7 +207,7 @@ final readonly class SystemSyncOutboxInboxApiController extends AbstractTierApiC
         $hasSystemScope = in_array('system', $scopeList, true) || in_array('cluster:sync', $scopeList, true);
         $actorTierId = (int) $request->getAttribute('actor_tier_id', 0);
 
-        if ($hasSystemScope && $actorTierId === AppTier::Panel->tierId()) {
+        if ($hasSystemScope && $actorTierId === AppTier::panel()->tierId()) {
             return null;
         }
 
@@ -216,7 +216,7 @@ final readonly class SystemSyncOutboxInboxApiController extends AbstractTierApiC
 
     private function isAuthorizedPanelOperator(PermissionContext $ctx): bool
     {
-        return $ctx->actorTierId === AppTier::Panel->tierId()
+        return $ctx->actorTierId === AppTier::panel()->tierId()
             && $this->permissionGuard !== null
             && $this->permissionGuard->canAction($ctx, 'edit', 'sync_monitor');
     }

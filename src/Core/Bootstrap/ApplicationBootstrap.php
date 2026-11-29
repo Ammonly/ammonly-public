@@ -345,7 +345,7 @@ final class ApplicationBootstrap
     public function dispatch(ServerRequestInterface $request): ResponseInterface
     {
         $this->sessionSecurityValidator->validate($request);
-        if ($this->session->getName() === AppTier::Panel->sessionCookieName()) {
+        if ($this->session->getName() === AppTier::panel()->sessionCookieName()) {
             (new \App\Core\Tier\Application\Service\AdminTierContextService($this->session))->getActiveTier($request);
         }
 

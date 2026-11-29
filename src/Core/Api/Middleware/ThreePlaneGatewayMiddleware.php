@@ -156,12 +156,12 @@ final readonly class ThreePlaneGatewayMiddleware implements MiddlewareInterface
         ResolvedApiRouteContext $resolved,
     ): ?ResponseInterface {
         $isInternalPanelSub = $request->getAttribute('internal_subrequest') === true
-            && $request->getAttribute('issuer_tier') === AppTier::Panel;
+            && $request->getAttribute('issuer_tier') === AppTier::panel();
 
         if (
             $resolved->plane !== ApiPlane::System
             || !$resolved->isExplicitThreePlaneRoute
-            || $resolved->tier === AppTier::Panel
+            || $resolved->tier === AppTier::panel()
             || $isInternalPanelSub
         ) {
             return null;
@@ -177,7 +177,7 @@ final readonly class ThreePlaneGatewayMiddleware implements MiddlewareInterface
                 401,
                 ['code' => 'SYSTEM_PLANE_SIGNATURE_REQUIRED']
             ),
-            $issuerHeader !== AppTier::Panel->value => $this->jsonError(
+            $issuerHeader !== AppTier::panel()->value => $this->jsonError(
                 $this->responseFactory,
                 'One-way topology violation: Only Panel (tier 1) may call System plane APIs.',
                 403,

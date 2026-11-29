@@ -17,14 +17,24 @@
                         <span class="text-danger">*</span>
                     </label>
                     <select class="form-select" id="mw-tier" name="tier" required>
-                        {% set tier_crm = 'CRM (c_ prefix — Operational Business Portal)' %}
-                        {% set tier_hd = 'Helpdesk (h_ prefix — Customer Support & Tickets)' %}
-                        {% set tier_shop = 'Shop (s_ prefix — eCommerce & Storefront)' %}
-                        {% set tier_panel = 'Panel (p_ prefix — Control Plane & System Governance)' %}
-                        <option value="crm" selected>{{ tier_crm|trans('module')|default(tier_crm) }}</option>
-                        <option value="helpdesk">{{ tier_hd|trans('module')|default(tier_hd) }}</option>
-                        <option value="shop">{{ tier_shop|trans('module')|default(tier_shop) }}</option>
-                        <option value="panel">{{ tier_panel|trans('module')|default(tier_panel) }}</option>
+                        {% set wizard_tier_labels = {
+                            'crm': 'CRM (c_ prefix — Operational Business Portal)',
+                            'helpdesk': 'Helpdesk (h_ prefix — Customer Support & Tickets)',
+                            'shop': 'Shop (s_ prefix — eCommerce & Storefront)',
+                            'panel': 'Panel (p_ prefix — Control Plane & System Governance)'
+                        } %}
+                        {% set selected_mw_tier = admin_active_tier().value|default('crm') %}
+                        {% if selected_mw_tier == 'panel' %}{% set selected_mw_tier = 'crm' %}{% endif %}
+                        {% for t in admin_all_tiers() %}
+                            {% set default_lbl = t.displayName() ~ ' (' ~ t.prefix() ~ ' prefix — '
+                                ~ t.description() ~ ')' %}
+                            {% set raw_lbl = wizard_tier_labels[t.value]|default(default_lbl) %}
+                            <option value="{{ t.value|e('html_attr') }}"
+                                    data-prefix="{{ t.prefix()|e('html_attr') }}"
+                                    {% if t.value == selected_mw_tier %}selected{% endif %}>
+                                {{ raw_lbl|trans('module')|default(raw_lbl) }}
+                            </option>
+                        {% endfor %}
                     </select>
                 </div>
                 <div class="col-md-6">

@@ -29,7 +29,10 @@
 
     function isSafeHtmxPath(url) {
         const str = String(url || "").trim();
-        return /^(\/(?:panel|crm|helpdesk|shop))?\/htmx\//.test(str) && !str.startsWith("//");
+        if (!str.startsWith("/") || str.startsWith("//")) return false;
+        const base = globalThis.AmmonlyUtils?.resolveBasePath?.() || "";
+        return (base !== "" && str.startsWith(`${base}/htmx/`))
+            || /^(\/(?:panel|crm|helpdesk|shop))?\/htmx\//.test(str);
     }
 
     async function loadHtmlIntoSharedModal(url) {

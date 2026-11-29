@@ -77,6 +77,18 @@
         }
     }
 
+    function resolveTopLevelToastContainer() {
+        const container = document.getElementById("global-toast-container");
+        if (!container) {
+            return null;
+        }
+        container.style.zIndex = "1090";
+        if (document.body && container.parentElement && container.parentElement !== document.body) {
+            document.body.appendChild(container);
+        }
+        return container;
+    }
+
     /**
      * Displays in-app styled Tabler toast for new mail arrival.
      *
@@ -84,7 +96,7 @@
      * @param {number} totalCount
      */
     function showInAppMailToast(messages, totalCount) {
-        const container = document.getElementById("global-toast-container");
+        const container = resolveTopLevelToastContainer();
         if (!container) {
             return;
         }
@@ -191,7 +203,7 @@
         }
         sessionStorage.setItem(STORAGE_PROMPT_SESSION, "1");
 
-        const container = document.getElementById("global-toast-container");
+        const container = resolveTopLevelToastContainer();
         if (!container) {
             return;
         }

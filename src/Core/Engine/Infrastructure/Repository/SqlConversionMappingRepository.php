@@ -8,6 +8,7 @@ namespace App\Core\Engine\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Engine\Infrastructure\Metadata\SqlNumberingPrefixRepository;
@@ -363,6 +364,6 @@ final class SqlConversionMappingRepository implements ResettableCacheInterface
         $trimmed = trim((string) ($prefix ?? ''));
         $candidate = $trimmed !== '' ? rtrim($trimmed, '_') . '_' : (new TierPrefixResolver())->resolvePrefix('crm');
 
-        return preg_match('/^[phcs]_$/', $candidate) === 1 ? $candidate : 'c_';
+        return TierRegistry::isValidPrefix((string) ($candidate)) ? $candidate : 'c_';
     }
 }

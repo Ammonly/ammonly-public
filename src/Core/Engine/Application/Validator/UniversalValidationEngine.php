@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Validator;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Transformer\TagsTransformer;
@@ -107,6 +108,10 @@ final readonly class UniversalValidationEngine
             if ($error !== null) {
                 $errors[$field->fieldKey] = $error;
             }
+        }
+
+        if ($errors === []) {
+            $errors = $this->validateDeclarativeDependencies($fields, $data, $payload, $table, $recordId);
         }
 
         if ($errors === []) {
@@ -215,9 +220,8 @@ final readonly class UniversalValidationEngine
     /** @param list<string> $tags */
     private function findBlockedTagError(int $moduleId, array $tags, string $table): ?string
     {
-        $prefix = preg_match('/^([phcs]_)/', $table, $matches) === 1
-            ? $matches[1]
-            : (new TierPrefixResolver())->resolvePrefix();
+        $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($table)))
+            ?? (new TierPrefixResolver())->resolvePrefix();
         $valTable = SqlIdentifierValidator::quote($prefix . 'core_tag_value_records');
         $sql = "SELECT `label` FROM {$valTable} WHERE `module_id` = :mid AND `special_access` != 1 "
             . 'AND (LOWER(`label`) = LOWER(:lbl) OR LOWER(`value`) = LOWER(:val)) LIMIT 1';
@@ -242,6 +246,39 @@ final readonly class UniversalValidationEngine
      * @param array<int, FieldMetadata> $fields
      * @param array<string, mixed>      $data
      * @param array<string, mixed>      $payload
+     * @return array<string, string>
+     */
+    private function validateDeclarativeDependencies(
+        array $fields,
+        array $data,
+        array $payload,
+        string $table,
+        ?int $recordId,
+    ): array {
+        if (
+            $fields === []
+            || preg_match('/^([a-z][a-z0-9]{0,6}_)mod_([a-z0-9_]+)_records$/', $table, $m) !== 1
+            || !TierRegistry::isValidPrefix($m[1])
+        ) {
+            return [];
+        }
+        $firstField = reset($fields);
+        $moduleId = $firstField instanceof FieldMetadata ? $firstField->moduleId : 0;
+
+        return \App\Core\Engine\Application\Service\Support\FieldDependencyEvaluator::validatePayload(
+            $this->pdo,
+            $m[1],
+            ['id' => $moduleId, 'name' => $m[2], 'is_update' => $recordId !== null],
+            $fields,
+            $payload,
+            $data,
+        );
+    }
+
+    /**
+     * @param array<int, FieldMetadata> $fields
+     * @param array<string, mixed>      $data
+     * @param array<string, mixed>      $payload
      * @param array<string, mixed>      $contextData
      * @return array<string, string>
      */
@@ -253,7 +290,10 @@ final readonly class UniversalValidationEngine
         ?int $recordId,
         array $contextData
     ): array {
-        if (preg_match('/^([phcs]_)mod_([a-z0-9_]+)_records$/', $table, $m) !== 1) {
+        if (
+            preg_match('/^([a-z][a-z0-9]{0,6}_)mod_([a-z0-9_]+)_records$/', $table, $m) !== 1
+            || !TierRegistry::isValidPrefix($m[1])
+        ) {
             return [];
         }
         if ($m[2] === 'checklist') {

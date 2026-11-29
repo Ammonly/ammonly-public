@@ -58,7 +58,7 @@ final readonly class CrmAuthenticationPolicy implements TierAuthenticationPolicy
 
     public function tier(): AppTier
     {
-        return AppTier::Crm;
+        return AppTier::from('crm');
     }
 
     public function isPublicRoute(string $path, ServerRequestInterface $request): bool
@@ -88,7 +88,7 @@ final readonly class CrmAuthenticationPolicy implements TierAuthenticationPolicy
         }
 
         $host = $request->getUri()->getHost();
-        return AppTier::Crm->baseUri($host) . '/login';
+        return AppTier::from('crm')->baseUri($host) . '/login';
     }
 
     public function isValidApiToken(string $token, ServerRequestInterface $request): bool

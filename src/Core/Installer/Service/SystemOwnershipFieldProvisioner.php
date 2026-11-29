@@ -10,19 +10,19 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 use PDOException;
 use PDOStatement;
 
 /**
  * Idempotently provisions canonical ownership columns (`owner`, `co_owners`, `shared_with`),
- * field metadata (`7004`, `7005`, `7009`), and baseline sharing policy rows across all 4 tiers.
+ * field metadata (`7004`, `7005`, `7009`), and baseline sharing policy rows across all registered tiers.
  *
  * @package App\Core\Installer\Service
  */
 final readonly class SystemOwnershipFieldProvisioner
 {
-    private const array ALL_PREFIXES = ['p_' => 1, 'h_' => 2, 'c_' => 3, 's_' => 4];
     private const int UITYPE_OWNER = 7004;
     private const int UITYPE_CO_OWNERS = 7005;
     private const int UITYPE_SHARED_EMAILS = 7009;
@@ -41,8 +41,13 @@ final readonly class SystemOwnershipFieldProvisioner
         $driver = (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
         $schemaMap = $preloadedSchema ?? TierCatalogTableSyncHelper::loadTableColumnsMap($pdo, $driver);
         $provisioned = 0;
-        foreach (self::ALL_PREFIXES as $prefix => $tierId) {
-            $provisioned += self::provisionForTier($pdo, $prefix, $tierId, $driver, $schemaMap);
+        foreach (TierRegistry::all() as $desc) {
+            $provisioned += self::provisionForTier($pdo, $desc->prefix, $desc->id, $driver, $schemaMap);
+            $fldTbl = $desc->prefix . 'core_field_records';
+            if (isset($schemaMap[$fldTbl]['is_shared'])) {
+                $qFld = SqlIdentifierValidator::quote($fldTbl);
+                TierCatalogTableSyncHelper::execSafe($pdo, "UPDATE {$qFld} SET `is_shared` = 0 WHERE `is_shared` != 0");
+            }
         }
 
         return $provisioned;
@@ -331,7 +336,7 @@ final readonly class SystemOwnershipFieldProvisioner
             return;
         }
         $baseSuffix = substr($tableName, 2);
-        foreach (['h_', 'c_', 's_'] as $siblingPfx) {
+        foreach (TierRegistry::workloadPrefixes() as $siblingPfx) {
             $siblingTable = $siblingPfx . $baseSuffix;
             if (isset($schemaMap[$siblingTable])) {
                 self::ensureOwnershipColumns($pdo, $siblingTable, $driver, $schemaMap);

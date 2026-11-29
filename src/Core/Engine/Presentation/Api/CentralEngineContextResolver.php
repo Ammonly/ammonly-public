@@ -27,6 +27,7 @@ use App\Core\Instance\Application\Service\RemoteInstanceEngineGatewayInterface;
 use App\Core\Instance\Domain\Model\UserInstance;
 use App\Core\Instance\Infrastructure\Client\RemoteInstanceApiClient;
 use App\Core\Security\Sanitizer\HtmlSanitizerService;
+use App\Core\Tier\Domain\Model\AppTier;
 use Exception;
 
 /**
@@ -86,12 +87,8 @@ final readonly class CentralEngineContextResolver
             || $levelResolver->isLevelScopedModule($moduleName);
         if ($isScoped) {
             $contextData['system_levels'] = $levelResolver->getAvailableLevels();
-            $defaultLevel = match ($levelResolver->resolvePrefix('')) {
-                'h_' => 'helpdesk',
-                'c_' => 'crm',
-                's_' => 'shop',
-                default => SystemLevelResolver::DEFAULT_LEVEL,
-            };
+            $defaultLevel = AppTier::tryFromPrefix($levelResolver->resolvePrefix(''))?->folderName()
+                ?? SystemLevelResolver::DEFAULT_LEVEL;
             $contextData['current_level'] = $safeLevel ?? $defaultLevel;
         }
 

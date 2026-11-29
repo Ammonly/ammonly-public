@@ -82,8 +82,15 @@
             || board.dataset.initialTier
             || document.body?.dataset?.appTier
             || "panel"
-        ).toLowerCase();
-        return ["panel", "helpdesk", "crm", "shop"].includes(raw) ? raw : "panel";
+        ).trim().toLowerCase();
+        if (
+            ["panel", "helpdesk", "crm", "shop"].includes(raw)
+            || globalThis.AmmonlyUtils?.isValidTierSlug?.(raw)
+            || (/^[a-z][a-z0-9_-]{1,31}$/.test(raw) && board.dataset.initialTier?.toLowerCase() === raw)
+        ) {
+            return raw;
+        }
+        return "panel";
     }
 
     function bindToolbarEvents(board) {

@@ -92,7 +92,8 @@ final readonly class SqlTicketExtendedActionsRepository
         $candidates = match ($prefix) {
             'h_'    => ['h_mod_knowledge_base_records'],
             'c_'    => ['c_mod_knowledge_base_records'],
-            default => ['c_mod_knowledge_base_records', 'h_mod_knowledge_base_records'],
+            'p_'    => ['c_mod_knowledge_base_records', 'h_mod_knowledge_base_records'],
+            default => [$prefix . 'mod_knowledge_base_records'],
         };
 
         foreach ($candidates as $table) {
@@ -284,7 +285,7 @@ final readonly class SqlTicketExtendedActionsRepository
             'c_'    => ['c_mod_mail_template_records', 'c_mod_mail_templates_records'],
             'p_'    => ['p_mod_mail_template_records'],
             's_'    => ['s_mod_mail_template_records'],
-            default => [],
+            default => [$prefix . 'mod_mail_template_records', $prefix . 'mod_mail_templates_records'],
         };
 
         $table = '';

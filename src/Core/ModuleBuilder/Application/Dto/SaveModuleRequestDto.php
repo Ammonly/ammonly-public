@@ -12,6 +12,8 @@ use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\ModuleBuilder\Application\Service\PhysicalTableDdlBuilder;
 use App\Core\ModuleBuilder\Domain\Model\ModuleBasicInfoDto;
 use App\Core\ModuleBuilder\Domain\Model\ModuleDefinitionDto;
+use App\Core\Tier\Application\Validator\TierInputValidator;
+use App\Core\Tier\Domain\Model\AppTier;
 use Yiisoft\Hydrator\Attribute\Parameter\Trim;
 use Yiisoft\Validator\Result;
 use Yiisoft\Validator\Rule\Callback;
@@ -28,7 +30,6 @@ use Yiisoft\Validator\Rule\Length;
 final readonly class SaveModuleRequestDto
 {
     private const array ALLOWED_TYPES = ['crud', 'dynamic', 'log'];
-    private const array ALLOWED_TIERS = ['panel', 'helpdesk', 'crm', 'shop'];
 
     /**
      * @param int|null                                        $id
@@ -53,7 +54,7 @@ final readonly class SaveModuleRequestDto
         public string $label = '',
         #[In(self::ALLOWED_TYPES, strict: true, skipOnEmpty: true, message: 'Invalid module type.')]
         public string $type = '',
-        #[In(self::ALLOWED_TIERS, strict: true, skipOnEmpty: true, message: 'Invalid target tier.')]
+        #[Callback(callback: [TierInputValidator::class, 'validateCanonicalTier'], skipOnEmpty: true)]
         public string $tier = '',
         #[Count(max: 50, greaterThanMaxMessage: 'Too many sections defined.', skipOnEmpty: true)]
         #[Callback(method: 'validateItemList')]
@@ -163,7 +164,7 @@ final readonly class SaveModuleRequestDto
         }
 
         $tier = strtolower(trim((string) ($basicData['tier'] ?? '')));
-        if ($tier !== '' && !in_array($tier, self::ALLOWED_TIERS, true)) {
+        if ($tier !== '' && AppTier::tryFrom($tier) === null) {
             $result->addError('Invalid target tier.', valuePath: ['basic', 'tier']);
         }
 

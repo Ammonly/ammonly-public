@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Api\Application\Security\BusinessRecordStateLockGuard;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
@@ -130,7 +131,7 @@ final readonly class KanbanStatusTransitionService
 
     private function isTableInActorTier(string $table, PermissionContext $context): bool
     {
-        if ($context->actorTierId === AppTier::Panel->tierId()) {
+        if ($context->actorTierId === AppTier::from('panel')->tierId()) {
             return true;
         }
         $tier = AppTier::tryFromTierId($context->actorTierId);
@@ -152,7 +153,7 @@ final readonly class KanbanStatusTransitionService
         ) {
             return false;
         }
-        $isHd = str_starts_with($table, 'h_') || $context->actorTierId === AppTier::Helpdesk->tierId();
+        $isHd = str_starts_with($table, 'h_') || $context->actorTierId === AppTier::from('helpdesk')->tierId();
         if (
             !$isHd
             || $activeGuard->canView($context, 'all_companies', $module)
@@ -224,7 +225,7 @@ final readonly class KanbanStatusTransitionService
             return in_array($status, $cfg['allowed_statuses'], true);
         }
 
-        $prefix = preg_match('/^([phcs]_)/', $table, $m) === 1 ? $m[1] : 'c_';
+        $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($table))) ?? 'c_';
         $picklistName = trim((string) ($cfg['picklist_name'] ?? $statusCol));
         $picklistId = isset($cfg['picklist_id']) && is_numeric($cfg['picklist_id']) ? (int) $cfg['picklist_id'] : 0;
         $repo = new SqlPicklistSemanticsRepository($this->pdo, $prefix);
@@ -252,7 +253,7 @@ final readonly class KanbanStatusTransitionService
         string &$sql,
         array &$params
     ): void {
-        $prefix = preg_match('/^([phcs]_)/', $table, $m) === 1 ? $m[1] : 'c_';
+        $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($table))) ?? 'c_';
         $picklistName = trim((string) ($cfg['picklist_name'] ?? $statusCol));
         $opt = (new SqlPicklistSemanticsRepository($this->pdo, $prefix))
             ->getOptionSemantics($picklistName, $newStatus);

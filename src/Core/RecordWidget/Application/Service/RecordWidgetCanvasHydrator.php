@@ -8,6 +8,7 @@ namespace App\Core\RecordWidget\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -28,7 +29,6 @@ use PDOException;
  */
 final readonly class RecordWidgetCanvasHydrator
 {
-    private const array VALID_PREFIXES = ['p_', 'h_', 'c_', 's_'];
     private const array STRUCTURAL_WIDGETS = [
         'record_fields_summary',
         'widget-fields-summary',
@@ -50,10 +50,10 @@ final readonly class RecordWidgetCanvasHydrator
         ?RecordWidgetRegistry $registry = null,
         private ?PermissionGuard $guard = null,
     ) {
-        $resolved = $tablePrefix !== null && in_array(trim($tablePrefix), self::VALID_PREFIXES, true)
+        $resolved = $tablePrefix !== null && TierRegistry::isValidPrefix((string) (trim($tablePrefix)))
             ? trim($tablePrefix)
             : trim((new TierPrefixResolver())->resolvePrefix());
-        $this->tablePrefix = in_array($resolved, self::VALID_PREFIXES, true) ? $resolved : 'p_';
+        $this->tablePrefix = TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'p_';
         $this->registry = $registry ?? RecordWidgetRegistry::createDefault(
             $this->pdo,
             $this->tablePrefix,

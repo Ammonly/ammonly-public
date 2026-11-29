@@ -66,12 +66,8 @@ final readonly class SettingsCatalogApplicationService
             }
         }
 
-        $ownTier = match ($this->baseTablePrefix) {
-            AppTier::PREFIX_HELPDESK => AppTier::Helpdesk->value,
-            AppTier::PREFIX_CRM      => AppTier::Crm->value,
-            AppTier::PREFIX_SHOP     => AppTier::Shop->value,
-            default                  => AppTier::Panel->value,
-        };
+        $resolvedOwn = AppTier::tryFromPrefix($this->baseTablePrefix);
+        $ownTier = $resolvedOwn !== null ? $resolvedOwn->value : AppTier::from('panel')->value;
 
         return [$ownTier, $this->baseTablePrefix];
     }

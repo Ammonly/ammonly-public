@@ -42,7 +42,7 @@ final readonly class SecurityIntegrationConfigLoader
         }
 
         try {
-            $tbl = AppTier::Panel->moduleTable('integrations');
+            $tbl = AppTier::from('panel')->moduleTable('integrations');
             $sql = "SELECT `driver`, `api_key`, `api_url`, `config_parameters` FROM `{$tbl}` "
                 . "WHERE `status` = 'active' AND `special_access` = 1";
             $rows = $this->fetchRows($sql);
@@ -84,7 +84,7 @@ final readonly class SecurityIntegrationConfigLoader
         }
 
         try {
-            $tbl = AppTier::Panel->moduleTable('mail_servers');
+            $tbl = AppTier::from('panel')->moduleTable('mail_servers');
             $sql = "SELECT `imap_host`, `smtp_host` FROM `{$tbl}` WHERE `special_access` = 1";
             $rows = $this->fetchRows($sql);
             $hosts = [];
@@ -124,7 +124,7 @@ final readonly class SecurityIntegrationConfigLoader
         }
         $result = null;
         try {
-            $tbl = AppTier::Panel->moduleTable('integrations');
+            $tbl = AppTier::from('panel')->moduleTable('integrations');
             $row = $this->fetchOAuthRow($tbl, $integrationId);
             if ($row !== null) {
                 $config = $this->decodeConfig($row['config_parameters'] ?? null);

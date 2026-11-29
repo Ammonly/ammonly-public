@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 return [
     'id'               => 136,
     'name'             => 'shop_payment_methods',
+    'is_configuration' => true,
     'label'            => 'Payment Methods',
     'type'             => 'crud',
     'version'          => '1.0.0',

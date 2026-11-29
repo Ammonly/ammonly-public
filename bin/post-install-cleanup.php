@@ -23,7 +23,8 @@ if (PHP_SAPI !== 'cli') {
 }
 
 $targetRoot = dirname(__DIR__);
-$envCleanupDir = $_SERVER['AMMONLY_CLEANUP_TARGET_DIR'] ?? ($cleanupTargetDir ?? null);
+$envCleanupDir = $cleanupTargetDir ?? ($_SERVER['AMMONLY_CLEANUP_TARGET_DIR'] ?? null);
+unset($_SERVER['AMMONLY_CLEANUP_TARGET_DIR']);
 if (is_string($envCleanupDir) && $envCleanupDir !== '') {
     $targetRoot = $envCleanupDir;
 } elseif (isset($argv[1]) && is_string($argv[1]) && $argv[1] !== '' && !str_starts_with($argv[1], '-')) {
@@ -137,11 +138,13 @@ $removeTree(
         'src/Core/Installer/Contract/PostInstallHookInterface.php',
         'src/Core/Installer/Contract/ShellCommandRunnerInterface.php',
         'src/Core/Installer/Domain/Exception/SqlDatasetImportException.php',
+        'src/Core/Installer/Dto/DockerTierDescriptor.php',
         'src/Core/Installer/Dto/InstallBlueprintDto.php',
         'src/Core/Installer/Dto/InstallNodeSpecDto.php',
         'src/Core/Installer/Dto/TierInstallDefinition.php',
         'src/Core/Installer/Infrastructure/NativeShellCommandRunner.php',
         'src/Core/Installer/PostInstall/ProfilePermissionsPostInstallHook.php',
+        'src/Core/Installer/Service/DockerTierManifestResolver.php',
         'src/Core/Installer/Service/ExtensionOverlayProvisioner.php',
         'src/Core/Installer/Service/InstallerFileSystemHelper.php',
         'src/Core/Installer/Service/InstallerLogger.php',

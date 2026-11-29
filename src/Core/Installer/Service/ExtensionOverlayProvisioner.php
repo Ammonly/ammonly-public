@@ -14,6 +14,8 @@ use App\Core\Installer\Dto\TierInstallDefinition;
 use App\Core\Module\Application\Service\ModuleAutoRegistrar;
 use App\Core\Tier\Application\Service\TierStoragePathResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Model\TierDescriptor;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Updater\Service\DeclarativeSchemaSynchronizer;
 use Exception;
 use PDO;
@@ -50,8 +52,8 @@ final readonly class ExtensionOverlayProvisioner
     /**
      * Runs overlay provisioning when enabled via CLI flag or extension manifest `auto_overlay => true`.
      *
-     * @param list<TierInstallDefinition> $tiersToRun
-     * @param array<string, mixed>        $options
+     * @param list<TierInstallDefinition|TierDescriptor> $tiersToRun
+     * @param array<string, mixed>                       $options
      */
     public function provisionIfEnabled(?PDO $pdo, array $tiersToRun, array $options = []): void
     {
@@ -66,12 +68,13 @@ final readonly class ExtensionOverlayProvisioner
      * Applies declarative extension schemas, overlay modules, tier SQL overlays, runner hooks,
      * cross-tier catalog synchronization, and compiled metadata regeneration.
      *
-     * @param list<TierInstallDefinition> $tiersToRun
-     * @param array<string, mixed>        $options
+     * @param list<TierInstallDefinition|TierDescriptor> $tiersToRun
+     * @param array<string, mixed>                       $options
      * @return array{schema_applied: int, tiers_provisioned: int, sql_files_imported: int}
      */
     public function provision(PDO $pdo, array $tiersToRun, array $options = []): array
     {
+        TierRegistry::setRootDir($this->rootDir);
         WorkspaceExtensionBridge::ensureAutoloaded($this->rootDir);
         $schemaFiles = $this->collectExtensionSchemaFiles($tiersToRun);
         $schemaResult = $schemaFiles !== []
@@ -102,7 +105,7 @@ final readonly class ExtensionOverlayProvisioner
     }
 
     /**
-     * @param list<TierInstallDefinition> $tiersToRun
+     * @param list<TierInstallDefinition|TierDescriptor> $tiersToRun
      * @return list<string>
      */
     private function collectExtensionSchemaFiles(array $tiersToRun): array
@@ -115,8 +118,11 @@ final readonly class ExtensionOverlayProvisioner
             $root . '/extensions/*/overlay/Modules/*/*/Infrastructure/Sql/*schema*.sql',
         ];
         foreach ($tiersToRun as $tierDef) {
-            $patterns[] = $root . '/extensions/*/overlay/sql/' . $tierDef->name . '/01_*.sql';
-            $patterns[] = $root . '/extensions/*/overlay/sql/' . $tierDef->name . '/*schema*.sql';
+            $tBase = $root . '/extensions/*/tiers/' . $tierDef->name;
+            $patterns[] = $tBase . '/sql/*.sql';
+            $patterns[] = $tBase . '/Modules/*/Infrastructure/Sql/*schema*.sql';
+            $patterns[] = $tBase . '/Modules/*/*/Infrastructure/Sql/*schema*.sql';
+            $patterns[] = $root . '/extensions/*/overlay/sql/' . $tierDef->name . '/*.sql';
         }
 
         $discovered = [];
@@ -140,13 +146,20 @@ final readonly class ExtensionOverlayProvisioner
         string $prefix,
     ): int {
         $root = rtrim(str_replace('\\', '/', $this->rootDir), '/');
-        $candidates = glob($root . '/extensions/*/overlay/sql/' . $profile . '/*.sql') ?: [];
-        natsort($candidates);
+        $tierSqlCandidates = glob($root . '/extensions/*/tiers/' . $profile . '/sql/*.sql') ?: [];
+        natsort($tierSqlCandidates);
+        $overlayCandidates = glob($root . '/extensions/*/overlay/sql/' . $profile . '/*.sql') ?: [];
+        natsort($overlayCandidates);
+        $candidates = array_values(array_unique([...$tierSqlCandidates, ...$overlayCandidates]));
 
         $dmlFiles = [];
         foreach ($candidates as $filePath) {
             $lower = strtolower(basename($filePath));
-            if (is_file($filePath) && !str_starts_with($lower, '01_') && !str_contains($lower, 'schema')) {
+            if (!is_file($filePath) || str_contains($lower, 'schema')) {
+                continue;
+            }
+            $raw = (string) file_get_contents($filePath);
+            if (preg_match('/\b(?:INSERT|REPLACE|UPDATE|DELETE)\b/i', $raw) === 1) {
                 $dmlFiles[] = $filePath;
             }
         }

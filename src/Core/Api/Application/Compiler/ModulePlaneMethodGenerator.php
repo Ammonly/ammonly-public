@@ -12,6 +12,7 @@ use App\Core\Api\Application\Security\ApiFieldProjectionGuard;
 use App\Core\Api\Domain\Model\ApiAccessLevel;
 use App\Core\Api\Domain\Model\ApiMethodDefinition;
 use App\Core\Api\Domain\Model\ApiPlane;
+use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Tier\Domain\Model\AppTier;
 
 /**
@@ -95,7 +96,9 @@ final readonly class ModulePlaneMethodGenerator
     private function resolveModulePlane(array $moduleRow, string $mod): ApiPlane
     {
         $isControlOnly = !empty($moduleRow['is_control_plane_only'])
-            || in_array($mod, self::CONTROL_PLANE_MODULES, true);
+            || !empty($moduleRow['is_configuration'])
+            || in_array($mod, self::CONTROL_PLANE_MODULES, true)
+            || SqlModuleCatalogReader::isConfigurationModule($mod);
 
         return $isControlOnly ? ApiPlane::System : ApiPlane::User;
     }

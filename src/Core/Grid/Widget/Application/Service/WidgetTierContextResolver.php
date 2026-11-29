@@ -72,7 +72,7 @@ final readonly class WidgetTierContextResolver
         bool $allowSessionFallback = true
     ): WidgetTierScope {
         $resolvedHostPrefix = $hostPrefix ?? (new TierPrefixResolver())->resolvePrefix();
-        $hostTier = AppTier::tryFromPrefix($resolvedHostPrefix) ?? AppTier::Panel;
+        $hostTier = AppTier::tryFromPrefix($resolvedHostPrefix) ?? AppTier::from('panel');
         $rawTier = $this->extractRequestedTier($request, $body);
         $explicitlyRequested = $rawTier !== null && $rawTier !== '';
 
@@ -97,7 +97,7 @@ final readonly class WidgetTierContextResolver
             && $hostTier->isPanel()
             && in_array($resolvedHostPrefix, self::KNOWN_TIER_PREFIXES, true)
             && $context->isAuthenticated()
-            && $context->actorTierId === AppTier::Panel->tierId()
+            && $context->actorTierId === AppTier::from('panel')->tierId()
         ) {
             $sessionLevel = SystemLevelResolver::resolveSessionLevel($resolvedHostPrefix);
             $sessionTier = $sessionLevel !== null ? AppTier::tryFromProfile($sessionLevel) : null;

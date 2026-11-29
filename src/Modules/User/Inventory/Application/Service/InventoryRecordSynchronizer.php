@@ -169,7 +169,8 @@ final class InventoryRecordSynchronizer
         int $moduleId,
         int $recordId,
         mixed &$fields,
-        InventoryApplicationService $inventoryService
+        InventoryApplicationService $inventoryService,
+        ?PermissionContext $context = null
     ): array {
         if ($this->instanceContextManager?->isRemote() && $this->remoteGateway !== null) {
             $activeInstance = $this->instanceContextManager->getActiveInstance();
@@ -182,7 +183,7 @@ final class InventoryRecordSynchronizer
         }
 
         $fields = $inventoryService->getInventoryFields($moduleId);
-        return $inventoryService->getRecordItems($moduleId, $recordId);
+        return $inventoryService->getRecordItems($moduleId, $recordId, $context);
     }
 
     /**
@@ -212,7 +213,7 @@ final class InventoryRecordSynchronizer
         }
 
         $ownerId = $context !== null && $context->actorUserId > 0 ? $context->actorUserId : 1;
-        $inventoryService->saveRecordItems($module->id, $recordId, $items, $ownerId);
+        $inventoryService->saveRecordItems($module->id, $recordId, $items, $ownerId, $context);
         $this->syncParentRecordFieldsFromForm($module, $recordId, $body, $context);
     }
 
@@ -235,7 +236,7 @@ final class InventoryRecordSynchronizer
             return;
         }
 
-        $remainingItems = $inventoryService->getRecordItems((int) ($module->id ?? 0), $recordId);
+        $remainingItems = $inventoryService->getRecordItems((int) ($module->id ?? 0), $recordId, $context);
         $baseCurrency = \App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver::getString(
             'default_currency',
             $this->pdo,

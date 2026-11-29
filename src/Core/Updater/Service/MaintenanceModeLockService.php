@@ -26,6 +26,9 @@ final class MaintenanceModeLockService
     /** @var resource|null */
     private mixed $lockHandle = null;
 
+    private string $heldTargetVersion = 'unknown';
+    private int $heldAcquiredAt = 0;
+
     /**
      * MaintenanceModeLockService constructor.
      *
@@ -74,12 +77,14 @@ final class MaintenanceModeLockService
 
         $this->lockHandle = $handle;
         $now = $nowTimestamp ?? time();
+        $this->heldTargetVersion = $targetVersion;
+        $this->heldAcquiredAt = $now;
         $ttl = max(5, $ttlSeconds ?? $this->defaultTtlSeconds);
         $payload = [
             'target_version' => $targetVersion,
-            'acquired_at' => $now,
-            'expires_at' => $now + $ttl,
-            'retry_after' => min(30, $ttl),
+            'acquired_at'    => $now,
+            'expires_at'     => $now + $ttl,
+            'retry_after'    => min(30, $ttl),
         ];
 
         try {
@@ -96,6 +101,29 @@ final class MaintenanceModeLockService
                 $e
             );
         }
+    }
+
+    /**
+     * Extends `expires_at` heartbeat while an in-progress update advances through pipeline stages.
+     */
+    public function refreshHeartbeat(?int $ttlSeconds = null, ?int $nowTimestamp = null): void
+    {
+        if (!is_resource($this->lockHandle)) {
+            return;
+        }
+        $now = $nowTimestamp ?? time();
+        $ttl = max(5, $ttlSeconds ?? $this->defaultTtlSeconds);
+        $payload = [
+            'target_version' => $this->heldTargetVersion,
+            'acquired_at'    => $this->heldAcquiredAt > 0 ? $this->heldAcquiredAt : $now,
+            'expires_at'     => $now + $ttl,
+            'retry_after'    => min(30, $ttl),
+        ];
+        AtomicFileWriter::writeAtomically(
+            $this->lockFilePath,
+            (string) json_encode($payload, JSON_PRETTY_PRINT),
+            0600
+        );
     }
 
     /**
@@ -148,8 +176,36 @@ final class MaintenanceModeLockService
         if ($data === null) {
             return false;
         }
+        if ($nowTimestamp !== null) {
+            return $nowTimestamp <= $data['expires_at'];
+        }
 
-        return ($nowTimestamp ?? time()) <= $data['expires_at'];
+        return match (true) {
+            is_resource($this->lockHandle) => true,
+            !is_link($this->mutexFilePath) && is_file($this->mutexFilePath) => $this->isMutexHeldByLiveProcess(),
+            default => time() <= $data['expires_at'],
+        };
+    }
+
+    private function isMutexHeldByLiveProcess(): bool
+    {
+        $mutexPath = $this->mutexFilePath;
+        $probe = AtomicFileWriter::invokeFilesystem(static fn (): mixed => fopen($mutexPath, 'rb'));
+        if (!is_resource($probe)) {
+            return false;
+        }
+        try {
+            $wouldBlock = 0;
+            if (flock($probe, LOCK_SH | LOCK_NB, $wouldBlock)) {
+                flock($probe, LOCK_UN);
+
+                return false;
+            }
+
+            return true;
+        } finally {
+            fclose($probe);
+        }
     }
 
     /**

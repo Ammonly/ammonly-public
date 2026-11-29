@@ -145,7 +145,9 @@
                                 'module_options': module_options,
                                 'user_options': user_options,
                                 'current_user_id': current_user_id,
-                                'view_mode': 'edit'
+                                'view_mode': 'edit',
+                                'field_dependencies': field_dependencies|default([]),
+                                'picklist_dependencies': picklist_dependencies|default([])
                             } %}
                         </div>
                         {% include 'engine/partials/edit_card_footer.twig' with {
@@ -293,7 +295,9 @@
                             'module_options': module_options,
                             'user_options': user_options,
                             'current_user_id': current_user_id,
-                            'view_mode': view_mode|default('detail')
+                            'view_mode': view_mode|default('detail'),
+                            'field_dependencies': field_dependencies|default([]),
+                            'picklist_dependencies': picklist_dependencies|default([])
                         } %}
                     </div>
                     {% include 'engine/partials/detail_card_footer.twig' with {
@@ -337,7 +341,8 @@
                     'view_mode': view_mode|default('detail'),
                     'ticket_context': ticket_context|default(null),
                     'hide_tab_headers': hide_tab_headers,
-                    'visible_relation_keys': visible_relation_keys|default([])
+                    'visible_relation_keys': visible_relation_keys|default([]),
+                    'has_pdf_templates': has_pdf_templates|default(false)
                 } %}
 
                 {% include 'engine/partials/extension_panels.twig' with {

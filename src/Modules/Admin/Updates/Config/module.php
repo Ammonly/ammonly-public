@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 return [
     'id' => 116,
     'name' => 'system_updates',
+    'is_configuration' => true,
     'label' => 'Updates',
     'type' => 'dynamic',
     'version' => '0.0.1',

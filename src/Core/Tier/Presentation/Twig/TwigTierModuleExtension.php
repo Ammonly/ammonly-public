@@ -45,7 +45,7 @@ final class TwigTierModuleExtension extends AbstractAttributeTwigExtension
     #[AsTwigFunction('admin_active_tier')]
     public function getAdminActiveTier(): AppTier
     {
-        if ($this->activeTier !== AppTier::Panel) {
+        if ($this->activeTier !== AppTier::panel()) {
             return $this->activeTier;
         }
 
@@ -58,18 +58,13 @@ final class TwigTierModuleExtension extends AbstractAttributeTwigExtension
     #[AsTwigFunction('admin_all_tiers')]
     public function getAdminAllTiers(): array
     {
-        return $this->contextService?->getAllTiers() ?? [
-            AppTier::Panel,
-            AppTier::Helpdesk,
-            AppTier::Crm,
-            AppTier::Shop,
-        ];
+        return $this->contextService?->getAllTiers() ?? AppTier::cases();
     }
 
     #[AsTwigFunction('admin_tier_url')]
     public function buildAdminTierUrl(AppTier|string $tier, ?string $currentUri = null): string
     {
-        $target = is_string($tier) ? (AppTier::tryFromProfile($tier) ?? AppTier::Panel) : $tier;
+        $target = is_string($tier) ? (AppTier::tryFromProfile($tier) ?? AppTier::panel()) : $tier;
         if ($this->contextService !== null) {
             return $this->contextService->buildTierUrl($target, $currentUri);
         }

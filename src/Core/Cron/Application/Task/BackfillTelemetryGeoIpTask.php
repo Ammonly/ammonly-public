@@ -110,12 +110,12 @@ final readonly class BackfillTelemetryGeoIpTask implements CronTaskInterface
     {
         $normalized = strtolower(trim((string) $tierName));
         if ($normalized === '' || $normalized === 'all') {
-            return AppTier::allTiers();
+            return AppTier::cases();
         }
 
         $tier = AppTier::tryFromProfile($normalized);
 
-        return $tier !== null ? [$tier] : AppTier::allTiers();
+        return $tier !== null ? [$tier] : AppTier::cases();
     }
 
     /**

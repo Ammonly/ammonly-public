@@ -94,7 +94,7 @@ final readonly class ControlPlaneSystemApiRouteGroup
     private function isAuthorizedForSyncPlane(ServerRequestInterface $req, PermissionContext $ctx): bool
     {
         $issuer = $req->getAttribute('issuer_tier');
-        $isPanelIssuer = $issuer === AppTier::Panel || $issuer === AppTier::Panel->value;
+        $isPanelIssuer = $issuer === AppTier::panel() || $issuer === AppTier::panel()->value;
         if (
             $isPanelIssuer
             && ($req->getAttribute('tier_signature_verified') === true

@@ -12,7 +12,8 @@
 (function () {
     "use strict";
 
-    const ALLOWED_TIERS = Object.freeze(["panel", "helpdesk", "crm", "shop"]);
+    const BASELINE_TIERS = Object.freeze(["panel", "helpdesk", "crm", "shop"]);
+    const TIER_SLUG_RE = /^[a-z][a-z0-9_-]{1,31}$/;
     const ALLOWED_THEMES = Object.freeze(["tabler", "wcag"]);
     const ALLOWED_MODES = Object.freeze(["light", "dark"]);
     const ALLOWED_DEVICES = Object.freeze(["desktop", "tablet", "mobile"]);
@@ -23,19 +24,33 @@
     const isSecure = globalThis.location?.protocol === "https:";
     const secureAttr = isSecure ? "; Secure" : "";
 
+    const isRegisteredSlug = function (slug) {
+        if (!TIER_SLUG_RE.test(slug)) {
+            return false;
+        }
+        if (BASELINE_TIERS.includes(slug)) {
+            return true;
+        }
+        const ssrMarked = root.getAttribute("data-registered-tier") === "1"
+            || root.dataset?.registeredTier === "1";
+        const bodyTier = (document.body?.dataset?.appTier || "").toLowerCase();
+        return (ssrMarked && (root.getAttribute("data-tier") || "").toLowerCase() === slug)
+            || (bodyTier !== "" && bodyTier === slug);
+    };
+
     const resolveActiveTier = function () {
         const attrTier = (root.getAttribute("data-tier") || "").toLowerCase();
-        if (ALLOWED_TIERS.includes(attrTier)) {
+        if (isRegisteredSlug(attrTier)) {
             return attrTier;
         }
         const path = globalThis.location?.pathname || "";
         const firstSeg = path.replace(/^\/+/, "").split("/")[0].toLowerCase();
-        if (ALLOWED_TIERS.includes(firstSeg)) {
+        if (isRegisteredSlug(firstSeg)) {
             return firstSeg;
         }
         const host = (globalThis.location?.hostname || "").toLowerCase();
-        for (let i = 0; i < ALLOWED_TIERS.length; i++) {
-            const t = ALLOWED_TIERS[i];
+        for (let i = 0; i < BASELINE_TIERS.length; i++) {
+            const t = BASELINE_TIERS[i];
             if (host.startsWith(t + ".") || host.includes("." + t + ".")) {
                 return t;
             }
@@ -45,9 +60,12 @@
 
     const activeTier = resolveActiveTier();
     root.setAttribute("data-tier", activeTier);
+    const knownTiers = BASELINE_TIERS.includes(activeTier)
+        ? BASELINE_TIERS
+        : Object.freeze([...BASELINE_TIERS, activeTier]);
 
     const tierKey = function (shortKey, tier) {
-        const targetTier = tier && ALLOWED_TIERS.includes(tier) ? tier : activeTier;
+        const targetTier = tier && knownTiers.includes(tier) ? tier : activeTier;
         return "ammonly_" + targetTier + "_" + shortKey;
     };
 
@@ -111,7 +129,7 @@
             locale: ALLOWED_LOCALES
         };
         const allowedKeyValidators = {};
-        ALLOWED_TIERS.forEach(function (t) {
+        knownTiers.forEach(function (t) {
             Object.keys(validatorMap).forEach(function (shortName) {
                 allowedKeyValidators[tierKey(shortName, t)] = validatorMap[shortName];
             });

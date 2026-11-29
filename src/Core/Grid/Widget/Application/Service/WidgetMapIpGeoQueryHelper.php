@@ -8,6 +8,7 @@ namespace App\Core\Grid\Widget\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
@@ -133,9 +134,8 @@ final readonly class WidgetMapIpGeoQueryHelper
 
     private function resolveTierIpGeoCacheTable(ModuleMetadata $module): string
     {
-        $prefix = preg_match('/^([phcs]_)/', $module->tableName, $m) === 1
-            ? $m[1]
-            : (new TierPrefixResolver())->resolvePrefix();
+        $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($module->tableName)))
+            ?? (new TierPrefixResolver())->resolvePrefix();
 
         return $prefix . 'core_ip_geo_cache';
     }

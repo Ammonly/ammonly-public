@@ -75,9 +75,9 @@ final readonly class TierSignatureValidator
             !$matches
             && $issuerTier->isPanel()
             && !$targetTier->isPanel()
-            && $this->signer->hasExplicitInMemoryKey(AppTier::Panel)
+            && $this->signer->hasExplicitInMemoryKey(AppTier::from('panel'))
         ) {
-            $matches = hash_equals($this->signer->sign(AppTier::Panel, $payload), $normalizedSig);
+            $matches = hash_equals($this->signer->sign(AppTier::from('panel'), $payload), $normalizedSig);
         }
 
         if (!$matches) {

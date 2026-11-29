@@ -299,6 +299,21 @@
             return;
         }
         const baseFetch = globalThis.fetch.bind(globalThis);
+        const isScopedTierApiUrl = function (input) {
+            if (typeof input !== 'string') return false;
+            const activeBase = globalThis.AmmonlyUtils?.resolveBasePath?.() || '';
+            const matchesActiveBase = activeBase !== ''
+                && (input.startsWith(`${activeBase}/api/v1/`) || input.startsWith(`${activeBase}/htmx/`));
+            if (matchesActiveBase) {
+                return true;
+            }
+            const segMatch = /^\/([a-z][a-z0-9_-]{1,31})\/(?:htmx|api\/v1)\//.exec(input);
+            if (!segMatch) return false;
+            return Boolean(
+                globalThis.AmmonlyUtils?.isValidTierSlug?.(segMatch[1])
+                || ['panel', 'helpdesk', 'crm', 'shop'].includes(segMatch[1])
+            );
+        };
         const tierFetch = function (input, init) {
             if (typeof input === 'string' && /^\/(?:htmx|api\/v1)\//.test(input)) {
                 const rewrite = globalThis.AmmonlyUtils?.prefixApiPath;
@@ -306,7 +321,7 @@
                 const mergedInit = init?.credentials ? init : { credentials: 'same-origin', ...init };
                 return baseFetch(resolvedUrl, mergedInit);
             }
-            if (typeof input === 'string' && /^\/(?:panel|helpdesk|crm|shop)\/(?:htmx|api\/v1)\//.test(input)) {
+            if (isScopedTierApiUrl(input)) {
                 const mergedInit = init?.credentials ? init : { credentials: 'same-origin', ...init };
                 return baseFetch(input, mergedInit);
             }

@@ -110,9 +110,9 @@ final class SqlStructureMembershipRepository implements StructureMembershipRepos
         }
         $candidates = array_unique([
             $primary,
-            AppTier::Crm->relationTable('users_structure'),
-            AppTier::Helpdesk->relationTable('users_structure'),
-            AppTier::Panel->relationTable('users_structure'),
+            AppTier::from('crm')->relationTable('users_structure'),
+            AppTier::from('helpdesk')->relationTable('users_structure'),
+            AppTier::from('panel')->relationTable('users_structure'),
         ]);
 
         foreach ($candidates as $table) {

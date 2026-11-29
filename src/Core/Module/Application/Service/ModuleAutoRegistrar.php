@@ -154,11 +154,7 @@ final readonly class ModuleAutoRegistrar
                     $registrar->upsertParameterSchema($moduleId, $manifest->getParameterSchema(), $userId);
                 }
             } catch (Exception $e) {
-                error_log(sprintf(
-                    '[ModuleAutoRegistrar] Post-SQL failed for %s: %s',
-                    $manifest->getName(),
-                    $e->getMessage()
-                ));
+                error_log('[ModuleAutoRegistrar] Post-SQL failed: ' . $e->getMessage());
             }
         }
     }
@@ -190,6 +186,8 @@ final readonly class ModuleAutoRegistrar
             ...($onlyExtensions ? [] : $core),
             $rootClean . '/extensions/*/src/Modules/*/*/Config/module.php',
             $rootClean . '/extensions/*/src/Modules/*/Config/module.php',
+            $rootClean . '/extensions/*/tiers/*/Modules/*/*/Config/module.php',
+            $rootClean . '/extensions/*/tiers/*/Modules/*/Config/module.php',
             $rootClean . '/extensions/*/overlay/Modules/*/*/Config/module.php',
             $rootClean . '/extensions/*/overlay/Modules/*/Config/module.php',
         ];
@@ -207,12 +205,8 @@ final readonly class ModuleAutoRegistrar
 
     /** @param array<string, array{manifest: CrudModuleManifestInterface, dir: string}> $packages */
     private static function inspectAndCollectManifest(
-        string $file,
-        ModuleManifestLoader $loader,
-        string $projectRoot,
-        string $profile,
-        AppTier $targetTier,
-        array &$packages,
+        string $file, ModuleManifestLoader $loader, string $projectRoot,
+        string $profile, AppTier $targetTier, array &$packages,
     ): void {
         try {
             $raw = (static fn(string $f): mixed => include $f)($file);
@@ -221,10 +215,9 @@ final readonly class ModuleAutoRegistrar
             }
             $manifest = $loader->loadFromFile($file);
             $modDir = dirname($file, 2);
-            if (
-                $manifest instanceof CrudModuleManifestInterface
-                && self::isCompatibleWithProfile($manifest, $modDir, $projectRoot, $profile)
-            ) {
+            $ok = $manifest instanceof CrudModuleManifestInterface
+                && self::isCompatibleWithProfile($manifest, $modDir, $projectRoot, $profile);
+            if ($ok) {
                 self::registerDiscoveredPackage($packages, $manifest, $modDir, $targetTier);
             }
         } catch (Exception $e) {
@@ -251,27 +244,37 @@ final readonly class ModuleAutoRegistrar
     public static function isCompatibleWithProfile(
         CrudModuleManifestInterface $manifest, string $moduleDir, string $projectRoot, string $profile
     ): bool {
-        $allowed = $manifest->getAllowedProfiles();
         $targetTier = AppTier::fromProfile($profile);
-        if (!empty($allowed)) {
-            return array_any(
-                $allowed,
-                static fn(string $allowedProf): bool => AppTier::fromProfile($allowedProf) === $targetTier
-            );
+        if (!$targetTier->isPanel() && $manifest->isConfiguration()) {
+            return false;
         }
+        $allowed = $manifest->getAllowedProfiles();
+        if (!empty($allowed)) {
+            $lowerAllowed = array_map('strtolower', $allowed);
+            return in_array('all', $lowerAllowed, true)
+                || array_any($allowed, static fn(string $p): bool => AppTier::fromProfile($p) === $targetTier);
+        }
+        return self::isModulePathCompatibleWithTier($manifest, $moduleDir, $projectRoot, $targetTier);
+    }
+
+    private static function isModulePathCompatibleWithTier(
+        CrudModuleManifestInterface $manifest, string $moduleDir, string $projectRoot, AppTier $targetTier
+    ): bool {
         $normRoot = rtrim(str_replace('\\', '/', $projectRoot), '/');
         $normDir = str_replace('\\', '/', $moduleDir);
         $rel = ltrim(str_starts_with($normDir, $normRoot) ? substr($normDir, strlen($normRoot)) : $normDir, '/');
+        if (preg_match('#^extensions/[^/]+/tiers/([^/]+)/Modules/#i', $rel, $tm) === 1) {
+            return strtolower($tm[1]) === $targetTier->value;
+        }
         $parts = explode('/', $rel);
         $modIdx = array_search('Modules', $parts, true);
         $ctxSeg = is_int($modIdx) ? ($parts[$modIdx + 1] ?? '') : ($parts[2] ?? '');
         $contextTier = AppTier::fromProfile(strtolower($ctxSeg));
-        if ($targetTier->isCrm() && $contextTier->isPanel()) {
-            return false;
-        }
+        $blocksPanelCtx = $targetTier->isCrm()
+            || (!$targetTier->isPanel() && !$targetTier->isHelpdesk() && !$targetTier->isShop());
         $isSystemHelpdesk = $manifest->getTier() === 'helpdesk' && str_starts_with($manifest->getName(), 'system_');
 
-        return match (true) {
+        return !($blocksPanelCtx && $contextTier->isPanel()) && match (true) {
             $targetTier->isPanel() && $contextTier->isCrm() => $isSystemHelpdesk,
             $targetTier->isHelpdesk() => $contextTier->isHelpdesk() || $isSystemHelpdesk,
             default => $contextTier === $targetTier || AppTier::fromProfile($manifest->getTier()) === $targetTier,

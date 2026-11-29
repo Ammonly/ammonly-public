@@ -8,10 +8,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'logs_audit_read',
+    'is_configuration' => true,
     'label' => 'Audit: Read',
     'type' => 'log',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->logsTable('audit_read'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->logsTable('audit_read'),
     'table_alias' => 'ar',
     'route_url' => '/logs/audit/read',
     'api_endpoint' => '/htmx/engine/logs_audit_read/list',

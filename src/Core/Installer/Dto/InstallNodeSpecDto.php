@@ -8,7 +8,7 @@ namespace App\Core\Installer\Dto;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Installer\Service\DockerTierManifestResolver;
 use InvalidArgumentException;
 
 /**
@@ -47,9 +47,11 @@ final readonly class InstallNodeSpecDto
         array $sshOptions = [],
     ) {
         $normalizedTier = strtolower(trim($tier));
-        if (AppTier::tryFromProfile($normalizedTier) === null) {
+        $resolvedTier = (new DockerTierManifestResolver())->resolve($normalizedTier);
+        if ($resolvedTier === null) {
             throw new InvalidArgumentException(sprintf("Unsupported tier '%s' in node specification.", $tier));
         }
+        $normalizedTier = $resolvedTier->name;
 
         $trimmedIp = trim($hostIp);
         if (!$this->isValidHostOrIp($trimmedIp)) {

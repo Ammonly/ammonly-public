@@ -93,10 +93,11 @@ final readonly class ScopeResolverMiddleware implements MiddlewareInterface
     private function mapTierToScope(AppTier $tier): string
     {
         return match ($tier) {
-            AppTier::Crm      => self::SCOPE_USER,
-            AppTier::Helpdesk => self::SCOPE_HELPDESK,
-            AppTier::Shop     => self::SCOPE_SHOP,
-            AppTier::Panel    => self::SCOPE_ADMIN,
+            AppTier::crm()      => self::SCOPE_USER,
+            AppTier::helpdesk() => self::SCOPE_HELPDESK,
+            AppTier::shop()     => self::SCOPE_SHOP,
+            AppTier::panel()    => self::SCOPE_ADMIN,
+            default             => self::SCOPE_USER,
         };
     }
 

@@ -10,10 +10,11 @@ $widgetIcon = 'bi bi-window-stack';
 
 return [
     'name' => 'system_widgets_record',
+    'is_configuration' => true,
     'label' => 'Widgets - Record',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->coreTable('record_widget_records'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('record_widget_records'),
     'table_alias' => 'rwdg',
     'route_url' => '/system/widgets-record',
     'api_endpoint' => '/htmx/engine/system_widgets_record/list',
@@ -21,7 +22,7 @@ return [
     'description' => 'Single record detail and edit widgets catalog',
     'id' => 33,
     'tier' => 'panel',
-    'allowed_profiles' => ['panel', 'helpdesk', 'crm', 'shop'],
+    'allowed_profiles' => ['panel'],
     'fields' => [
         'id' => [
             'label' => 'ID',

@@ -8,10 +8,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'mail_templates',
+    'is_configuration' => true,
     'label' => 'Email Templates',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->moduleTable('mail_template'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('mail_template'),
     'table_alias' => 'mt',
     'route_url' => '/mail/templates',
     'api_endpoint' => '/htmx/engine/mail_templates/list',

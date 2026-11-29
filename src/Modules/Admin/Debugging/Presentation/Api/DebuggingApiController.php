@@ -279,7 +279,7 @@ readonly class DebuggingApiController
         if (
             !$context instanceof PermissionContext
             || !$context->isAuthenticated()
-            || $context->actorTierId !== AppTier::Panel->tierId()
+            || $context->actorTierId !== AppTier::panel()->tierId()
         ) {
             return false;
         }

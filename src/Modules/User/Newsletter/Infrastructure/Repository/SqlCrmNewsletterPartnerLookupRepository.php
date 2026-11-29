@@ -44,7 +44,7 @@ final readonly class SqlCrmNewsletterPartnerLookupRepository implements CrmNewsl
         ?SecurityFilterClauseBuilder $securityFilterBuilder = null,
     ) {
         $resolved = $tablePrefix
-            ?? ($prefixResolver ?? new TierPrefixResolver(AppTier::Crm))->resolvePrefix('newsletter');
+            ?? ($prefixResolver ?? new TierPrefixResolver(AppTier::from('crm')))->resolvePrefix('newsletter');
         $this->tablePrefix = SqlIdentifierValidator::assertIdentifier($resolved);
         $this->securityFilterBuilder = $securityFilterBuilder
             ?? new SecurityFilterClauseBuilder(null, null, $this->pdo);

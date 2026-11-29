@@ -80,7 +80,7 @@ final readonly class InventoryItemsApiController
                     'module'    => $moduleName,
                     'record_id' => $recordId,
                     'fields'    => $this->inventoryService->getInventoryFields($module->id),
-                    'items'     => $this->inventoryService->getRecordItems($module->id, $recordId),
+                    'items'     => $this->inventoryService->getRecordItems($module->id, $recordId, $ctx),
                 ];
             }
 
@@ -204,7 +204,7 @@ final readonly class InventoryItemsApiController
 
         try {
             $module = $this->metadataRepository->findModule($moduleName);
-            $deleted = $this->deleteLineItemScoped((int) $module->id, $recordId, $itemId);
+            $deleted = $this->deleteLineItemScoped((int) $module->id, $recordId, $itemId, $ctx);
             if ($deleted) {
                 $this->recordSynchronizer->syncAfterItemDeleted(
                     $module,
@@ -225,16 +225,20 @@ final readonly class InventoryItemsApiController
         }
     }
 
-    private function deleteLineItemScoped(int $moduleId, int $recordId, int $itemId): bool
-    {
+    private function deleteLineItemScoped(
+        int $moduleId,
+        int $recordId,
+        int $itemId,
+        ?PermissionContext $ctx = null
+    ): bool {
         if ($recordId <= 0 || $itemId <= 0) {
             return false;
         }
-        $recordItems = $this->inventoryService->getRecordItems($moduleId, $recordId);
+        $recordItems = $this->inventoryService->getRecordItems($moduleId, $recordId, $ctx);
         $ownedIds = array_map('intval', array_column($recordItems, 'id'));
 
         return in_array($itemId, $ownedIds, true)
-            && $this->inventoryService->deleteRecordItem($moduleId, $itemId, $recordId);
+            && $this->inventoryService->deleteRecordItem($moduleId, $itemId, $recordId, $ctx);
     }
 
     private function resolveRemoteInstance(): ?\App\Core\Instance\Domain\Model\UserInstance

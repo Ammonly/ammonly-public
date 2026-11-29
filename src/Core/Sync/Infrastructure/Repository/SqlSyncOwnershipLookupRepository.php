@@ -40,7 +40,7 @@ final readonly class SqlSyncOwnershipLookupRepository
      */
     public function findTierUserPerson(string $tier, int $userId): ?array
     {
-        $tierObj = AppTier::tryFromProfile(strtolower(trim($tier))) ?? AppTier::Panel;
+        $tierObj = AppTier::tryFromProfile(strtolower(trim($tier))) ?? AppTier::from('panel');
         $table = $tierObj->usersTable();
         $cols = ($this->pdo !== null && $userId > 0)
             ? SqlTableSchemaHelper::getTableColumns($this->pdo, $table)
@@ -66,7 +66,7 @@ final readonly class SqlSyncOwnershipLookupRepository
     public function findTierUserIdByEmail(string $tier, string $email): ?int
     {
         $clean = strtolower(trim($email));
-        $tierObj = AppTier::tryFromProfile(strtolower(trim($tier))) ?? AppTier::Panel;
+        $tierObj = AppTier::tryFromProfile(strtolower(trim($tier))) ?? AppTier::from('panel');
         $table = $tierObj->usersTable();
         $cols = ($this->pdo !== null && $clean !== '')
             ? SqlTableSchemaHelper::getTableColumns($this->pdo, $table)
@@ -94,7 +94,7 @@ final readonly class SqlSyncOwnershipLookupRepository
      */
     public function findRelatedEntityOwnership(string $tier, string $entityKind, int $entityId): array
     {
-        $prefix = (AppTier::tryFromProfile(strtolower(trim($tier))) ?? AppTier::Crm)->prefix();
+        $prefix = (AppTier::tryFromProfile(strtolower(trim($tier))) ?? AppTier::from('crm'))->prefix();
         $table = match ($entityKind) {
             'company'  => "{$prefix}mod_companies_records",
             'contact'  => "{$prefix}mod_contacts_records",
@@ -131,7 +131,7 @@ final readonly class SqlSyncOwnershipLookupRepository
      */
     public function fetchContactPersons(string $tier, int $contactId): array
     {
-        $prefix = (AppTier::tryFromProfile(strtolower(trim($tier))) ?? AppTier::Crm)->prefix();
+        $prefix = (AppTier::tryFromProfile(strtolower(trim($tier))) ?? AppTier::from('crm'))->prefix();
         $table = "{$prefix}mod_contacts_records";
         $cols = ($this->pdo !== null && $contactId > 0)
             ? SqlTableSchemaHelper::getTableColumns($this->pdo, $table)
@@ -195,7 +195,7 @@ final readonly class SqlSyncOwnershipLookupRepository
      */
     public function fetchCompanyPerson(string $tier, int $companyId): ?array
     {
-        $prefix = (AppTier::tryFromProfile(strtolower(trim($tier))) ?? AppTier::Crm)->prefix();
+        $prefix = (AppTier::tryFromProfile(strtolower(trim($tier))) ?? AppTier::from('crm'))->prefix();
         $table = "{$prefix}mod_companies_records";
         $cols = ($this->pdo !== null && $companyId > 0)
             ? SqlTableSchemaHelper::getTableColumns($this->pdo, $table)
@@ -227,8 +227,8 @@ final readonly class SqlSyncOwnershipLookupRepository
         if ($configuredFallback > 0 || $this->pdo === null) {
             return $configuredFallback > 0 ? $configuredFallback : 1;
         }
-        $tierObj = AppTier::tryFromProfile(strtolower(trim($targetTier))) ?? AppTier::Crm;
-        $settingId = $tierObj === AppTier::Crm ? $this->resolveDefaultCrmOwnerSetting() : 0;
+        $tierObj = AppTier::tryFromProfile(strtolower(trim($targetTier))) ?? AppTier::from('crm');
+        $settingId = $tierObj === AppTier::from('crm') ? $this->resolveDefaultCrmOwnerSetting() : 0;
         if ($settingId > 0) {
             return $settingId;
         }
@@ -256,7 +256,7 @@ final readonly class SqlSyncOwnershipLookupRepository
         if ($this->pdo === null || $recordId <= 0) {
             return;
         }
-        $prefix = (AppTier::tryFromProfile(strtolower(trim($targetTier))) ?? AppTier::Panel)->prefix();
+        $prefix = (AppTier::tryFromProfile(strtolower(trim($targetTier))) ?? AppTier::from('panel'))->prefix();
         if (SqlTableSchemaHelper::getTableColumns($this->pdo, "{$prefix}core_record_shared_emails") === []) {
             return;
         }

@@ -49,8 +49,10 @@ final readonly class RecordTitleResolver
      */
     public function resolveExplicitTitle(array $record): ?string
     {
-        $fullName = trim((string) ($record['first_name'] ?? '') . ' ' . (string) ($record['last_name'] ?? ''));
-        if ($fullName !== '' && !empty($record['first_name']) && !empty($record['last_name'])) {
+        $first = (string) ($record['first_name'] ?? $record['firstname'] ?? '');
+        $last = (string) ($record['last_name'] ?? $record['lastname'] ?? '');
+        $fullName = trim($first . ' ' . $last);
+        if ($fullName !== '' && $first !== '' && $last !== '') {
             return $fullName;
         }
 
@@ -98,7 +100,7 @@ final readonly class RecordTitleResolver
             $fields,
             $record,
             false,
-            trim((string) ($record['first_name'] ?? ''))
+            trim((string) ($record['first_name'] ?? $record['firstname'] ?? ''))
         );
     }
 
@@ -117,7 +119,7 @@ final readonly class RecordTitleResolver
             if ($matches && !empty($record[$field->fieldKey])) {
                 $val = (string) $record[$field->fieldKey];
 
-                return ($field->fieldKey === 'last_name' && $prefixName !== '')
+                return (in_array($field->fieldKey, ['last_name', 'lastname'], true) && $prefixName !== '')
                     ? trim($prefixName . ' ' . $val)
                     : $val;
             }

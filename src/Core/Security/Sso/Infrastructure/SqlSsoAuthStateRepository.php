@@ -37,7 +37,7 @@ final readonly class SqlSsoAuthStateRepository implements SsoAuthStateRepository
         ?NtpTimeSyncServiceInterface $timeService = null
     ) {
         $resolvedPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
-        $safePrefix = AppTier::tryFromPrefix($resolvedPrefix)?->prefix() ?? AppTier::Panel->prefix();
+        $safePrefix = AppTier::tryFromPrefix($resolvedPrefix)?->prefix() ?? AppTier::from('panel')->prefix();
         $this->table = $safePrefix . 'mod_sso_auth_states';
         $this->encryption = $encryption ?? new AesGcmEncryptionService();
         $this->timeService = $timeService ?? new NtpTimeSyncService();

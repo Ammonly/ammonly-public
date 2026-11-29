@@ -11,7 +11,7 @@ return [
     'label' => 'Pages',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Shop->moduleTable('pages'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('shop')->moduleTable('pages'),
     'table_alias' => 'spg',
     'route_url' => '/shop-pages',
     'api_endpoint' => '/htmx/engine/shop_pages/list',

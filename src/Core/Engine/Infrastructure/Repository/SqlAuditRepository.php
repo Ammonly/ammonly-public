@@ -8,6 +8,7 @@ namespace App\Core\Engine\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Audit\Application\Service\AuditDataSanitizer;
 use App\Core\Audit\Application\Service\AuditIntegrityService;
 use App\Core\Database\Security\SqlIdentifierValidator;
@@ -95,7 +96,10 @@ final class SqlAuditRepository implements AuditRepositoryInterface, ResettableCa
         if ($explicit !== null) {
             return $explicit;
         }
-        if (in_array($this->prefix, [AppTier::PREFIX_HELPDESK, AppTier::PREFIX_CRM, AppTier::PREFIX_SHOP], true)) {
+        if (
+            $this->prefix !== AppTier::PREFIX_PANEL
+            && \App\Core\Tier\Domain\Service\TierRegistry::isValidPrefix($this->prefix)
+        ) {
             return $this->prefix;
         }
 
@@ -267,14 +271,15 @@ final class SqlAuditRepository implements AuditRepositoryInterface, ResettableCa
             $stmt->execute([':name' => $cleanName]);
             $tableName = $stmt->fetchColumn();
             $stmt->closeCursor();
-            if (is_string($tableName) && preg_match('/^([phcs]_)/', $tableName, $matches) === 1) {
-                return $matches[1];
+            $extracted = is_string($tableName) ? TierRegistry::extractTablePrefix($tableName) : null;
+            if ($extracted !== null) {
+                return $extracted;
             }
         } catch (\Exception) {
             $tableName = null;
         }
 
-        $defaultTier = AppTier::tryFromPrefix($this->prefix) ?? AppTier::Panel;
+        $defaultTier = AppTier::tryFromPrefix($this->prefix) ?? AppTier::from('panel');
 
         return (new TierPrefixResolver($defaultTier, $this->pdo))->resolvePrefix($cleanName);
     }

@@ -56,9 +56,10 @@ final readonly class OrderToInvoiceConversionService
         int $orderId,
         PermissionContext $context,
         array $options = [],
-        AppTier $executionTier = AppTier::Crm,
+        ?AppTier $executionTier = null,
     ): array {
-        if ($executionTier !== AppTier::Crm) {
+        $effectiveTier = $executionTier ?? AppTier::from('crm');
+        if ($effectiveTier !== AppTier::from('crm')) {
             throw new InvoiceDomainException(
                 'Order-to-invoice generation is strictly restricted to the CRM tier.',
                 ['crm_tier_required'],

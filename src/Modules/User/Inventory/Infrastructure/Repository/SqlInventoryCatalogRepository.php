@@ -111,14 +111,18 @@ final readonly class SqlInventoryCatalogRepository
             return [];
         }
         $safeNameCol = SqlIdentifierValidator::assertIdentifier($nameCol);
+        $compactCol = str_replace('_', '', $safeNameCol);
+        $nameCandidates = array_values(array_unique([$safeNameCol, $compactCol, 'name', 'title', 'subject']));
         foreach ($this->candidatePrefixes() as $pfx) {
             $entityTable = SqlIdentifierValidator::assertIdentifier($pfx . $tableSuffix);
             $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $entityTable);
-            if (isset($cols['id'], $cols[$safeNameCol])) {
-                return $this->queryCatalogEntityTable($this->pdo, $pfx, $entityTable, $cols, [
-                    'name_col' => $safeNameCol, 'unit' => $defaultUnit,
-                    'qty_format' => $defaultQtyFormat, 'has_barcode' => $hasBarcode,
-                ]);
+            foreach ($nameCandidates as $candCol) {
+                if (isset($cols['id'], $cols[$candCol]) && SqlIdentifierValidator::isValid($candCol)) {
+                    return $this->queryCatalogEntityTable($this->pdo, $pfx, $entityTable, $cols, [
+                        'name_col' => $candCol, 'unit' => $defaultUnit,
+                        'qty_format' => $defaultQtyFormat, 'has_barcode' => $hasBarcode,
+                    ]);
+                }
             }
         }
         return [];
@@ -181,7 +185,6 @@ final readonly class SqlInventoryCatalogRepository
             ] : null;
         } catch (PDOException $e) {
             error_log('[SqlInventoryCatalogRepository::queryDefaultTaxForPrefix] ' . $e->getMessage());
-
             return null;
         }
     }
@@ -216,7 +219,6 @@ final readonly class SqlInventoryCatalogRepository
             ], $rows);
         } catch (PDOException $e) {
             error_log('[SqlInventoryCatalogRepository::queryActiveTaxesForPrefix] ' . $e->getMessage());
-
             return [];
         }
     }
@@ -249,7 +251,6 @@ final readonly class SqlInventoryCatalogRepository
             ], $stmt->fetchAll(PDO::FETCH_ASSOC));
         } catch (PDOException $e) {
             error_log('[SqlInventoryCatalogRepository::queryAllowedItemTaxesForPrefix] ' . $e->getMessage());
-
             return [];
         }
     }
@@ -363,8 +364,8 @@ final readonly class SqlInventoryCatalogRepository
     }
 
     /**
-     * @param list<array<string, mixed>>                                $rows
-     * @param array{id: int|null, tax_code: string|null, rate_percent: float} $defaultTax
+     * @param list<array<string, mixed>> $rows
+     * @param array{id: ?int, tax_code: ?string, rate_percent: float} $defaultTax
      * @return list<array<string, mixed>>
      */
     private static function hydrateCatalogEntityTax(array $rows, array $defaultTax): array
@@ -393,7 +394,6 @@ final readonly class SqlInventoryCatalogRepository
             return (new TierPrefixResolver())->resolvePrefix();
         }
         $candidate = rtrim($trimmed, '_') . '_';
-
         return preg_match('/^[a-z]+_$/', $candidate) === 1 ? $candidate : 'c_';
     }
 }

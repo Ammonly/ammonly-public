@@ -248,14 +248,14 @@ final readonly class SecurityLockoutsRouteDispatcher implements ModuleRouteDispa
     private function isPanelActor(ServerRequestInterface $request): bool
     {
         $actorTierId = $request->getAttribute('actor_tier_id');
-        if (is_numeric($actorTierId) && (int) $actorTierId !== AppTier::Panel->tierId()) {
+        if (is_numeric($actorTierId) && (int) $actorTierId !== AppTier::panel()->tierId()) {
             return false;
         }
         $ctx = $request->getAttribute(PermissionContextMiddleware::REQUEST_ATTRIBUTE);
 
         return $ctx instanceof PermissionContext
             && $ctx->isAuthenticated()
-            && $ctx->actorTierId === AppTier::Panel->tierId();
+            && $ctx->actorTierId === AppTier::panel()->tierId();
     }
 
     private function dispatchRequestUnlock(ServerRequestInterface $request): ResponseInterface

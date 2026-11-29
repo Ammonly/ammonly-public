@@ -57,7 +57,7 @@ final readonly class HelpdeskAuthenticationPolicy implements TierAuthenticationP
 
     public function tier(): AppTier
     {
-        return AppTier::Helpdesk;
+        return AppTier::from('helpdesk');
     }
 
     public function isPublicRoute(string $path, ServerRequestInterface $request): bool
@@ -87,7 +87,7 @@ final readonly class HelpdeskAuthenticationPolicy implements TierAuthenticationP
         }
 
         $host = $request->getUri()->getHost();
-        return AppTier::Helpdesk->baseUri($host) . '/login';
+        return AppTier::from('helpdesk')->baseUri($host) . '/login';
     }
 
     public function isValidApiToken(string $token, ServerRequestInterface $request): bool

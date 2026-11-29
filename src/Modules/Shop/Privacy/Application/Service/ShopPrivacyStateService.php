@@ -133,6 +133,7 @@ final class ShopPrivacyStateService
                 $allowPrefCookies ? ($cookies[ShopPrivacyCookieHelper::COOKIE_THEME_MODE] ?? null) : null,
                 $allowPrefCookies ? ($cookies[ShopPrivacyCookieHelper::COOKIE_THEME_MODE_TIER] ?? null) : null,
                 $allowPrefCookies ? ($cookies['theme_mode'] ?? null) : null,
+                $request->getAttribute('storefront_theme_mode'),
             ],
             UiPreferencesContract::ALLOWED_THEME_MODES,
             'dark'

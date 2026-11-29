@@ -8,10 +8,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'system_relations_1m',
+    'is_configuration' => true,
     'label' => 'Relations 1:M',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->coreTable('relation_1m_records'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('relation_1m_records'),
     'table_alias' => 'rel',
     'route_url' => '/system/relations-1m',
     'api_endpoint' => '/htmx/engine/system_relations_1m/list',
@@ -19,7 +20,7 @@ return [
     'description' => '1:M relations and related view tabs catalog',
     'id' => 24,
     'tier' => 'panel',
-    'allowed_profiles' => ['panel', 'helpdesk', 'crm', 'shop'],
+    'allowed_profiles' => ['panel'],
     'fields' => [
         'id' => [
             'label' => 'ID',

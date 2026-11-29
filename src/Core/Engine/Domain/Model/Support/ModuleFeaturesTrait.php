@@ -60,6 +60,17 @@ trait ModuleFeaturesTrait
         return is_array($list) && in_array($clean, $list, true);
     }
 
+    public static function isBootstrapConfigurationModule(string $moduleName): bool
+    {
+        $clean = str_replace('-', '_', strtolower(trim($moduleName)));
+        if (str_contains($clean, '.')) {
+            $clean = substr($clean, (int) strpos($clean, '.') + 1);
+        }
+        $list = self::loadBootstrapConfig()['configuration_modules'] ?? [];
+
+        return is_array($list) && in_array($clean, $list, true);
+    }
+
     public function hasModuleCapability(string $capability): bool
     {
         $bag = $this->assets;

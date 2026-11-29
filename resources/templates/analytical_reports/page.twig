@@ -1,0 +1,142 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{% extends 'layouts/admin_main.twig' %}
+
+{% block content %}
+<div class="container-fluid py-2 analytical-reports-workspace">
+    {% if view_mode|default('catalog') == 'catalog' %}
+        {% if reports|default([]) is empty %}
+            <div class="card p-4 text-center text-secondary">No analytical reports available.</div>
+        {% else %}
+            <div class="card shadow-sm">
+                <div class="card-header">
+                    <h3 class="card-title m-0">Analytical Reports</h3>
+                </div>
+                <ul class="list-group list-group-flush">
+                    {% for r in reports %}
+                        <li class="list-group-item d-flex justify-content-between align-items-center gap-3">
+                            <div>
+                                <div>
+                                    <span class="badge bg-secondary-subtle text-secondary-emphasis me-2">{{
+                                        r.category
+                                    }}</span>
+                                    <a href="{{ base_path|default('') }}/reports/{{ r.key|url_encode }}"
+                                       class="fw-semibold">{{ r.title }}</a>
+                                </div>
+                                {% if r.description %}
+                                    <div class="text-secondary fs-7 mt-0.5">{{ r.description }}</div>
+                                {% endif %}
+                            </div>
+                            <div class="btn-group btn-group-sm flex-shrink-0">
+                                <a href="{{ base_path|default('') }}/reports/{{ r.key|url_encode }}/export?format=csv"
+                                   class="btn btn-outline-secondary">CSV</a>
+                                <a href="{{ base_path|default('') }}/reports/{{ r.key|url_encode }}/export?format=xlsx"
+                                   class="btn btn-outline-primary">XLSX</a>
+                            </div>
+                        </li>
+                    {% endfor %}
+                </ul>
+            </div>
+        {% endif %}
+    {% elseif result is defined and result is not null %}
+        <div class="card shadow-sm analytical-report-preview" data-report-key="{{ result.report.key }}">
+            <div class="card-header d-flex align-items-center justify-content-between py-2 px-3 gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <a href="{{ base_path|default('') }}/reports"
+                       class="btn btn-icon btn-sm btn-ghost-secondary"
+                       title="All Reports">
+                        <i class="bi bi-arrow-left" aria-hidden="true"></i>
+                    </a>
+                    <h4 class="card-title m-0 fw-semibold">{{ result.report.title }}</h4>
+                    <span class="badge bg-secondary-subtle text-secondary-emphasis">{{ result.totalRows }} rows</span>
+                </div>
+                <div class="btn-group btn-group-sm">
+                    <a href="{{ base_path|default('') }}/reports/{{
+                        result.report.key|url_encode }}/export?format=csv{{ export_qs|default('') }}"
+                       class="btn btn-outline-secondary">CSV</a>
+                    <a href="{{ base_path|default('') }}/reports/{{
+                        result.report.key|url_encode }}/export?format=xlsx{{ export_qs|default('') }}"
+                       class="btn btn-outline-primary">XLSX</a>
+                </div>
+            </div>
+            {% if result.report.parameters is not empty %}
+                <form method="get"
+                      action="{{ base_path|default('') }}/reports/{{ result.report.key|url_encode }}"
+                      class="card-body border-bottom bg-body-tertiary py-2 px-3 analytical-report-filters">
+                    <div class="row g-2 align-items-end">
+                        {% for p in result.report.parameters %}
+                            {% set applied = result.appliedParameters[p.name]|default(p.defaultValue) %}
+                            {% if p.type.value == 'date_range' %}
+                                <div class="col-auto">
+                                    <label class="form-label form-label-sm mb-1">{{ p.label }} (From)</label>
+                                    <input type="date" name="{{ p.name }}_from"
+                                           value="{{ applied.from|default('') }}"
+                                           class="form-control form-control-sm">
+                                </div>
+                                <div class="col-auto">
+                                    <label class="form-label form-label-sm mb-1">{{ p.label }} (To)</label>
+                                    <input type="date" name="{{ p.name }}_to"
+                                           value="{{ applied.to|default('') }}"
+                                           class="form-control form-control-sm">
+                                </div>
+                            {% elseif result.parameterOptions[p.name]|default([]) is not empty %}
+                                <div class="col-auto">
+                                    <label class="form-label form-label-sm mb-1">{{ p.label }}</label>
+                                    <select name="{{ p.name }}" class="form-select form-select-sm">
+                                        <option value="">-- All --</option>
+                                        {% for optVal, optLabel in result.parameterOptions[p.name] %}
+                                            <option value="{{ optVal }}"
+                                                    {% if (applied ~ '') == (optVal ~ '') %}selected{% endif %}>
+                                                {{ optLabel }}
+                                            </option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            {% else %}
+                                <div class="col-auto">
+                                    <label class="form-label form-label-sm mb-1">{{ p.label }}</label>
+                                    <input type="{{ p.type.value == 'date' ? 'date' : 'text' }}"
+                                           name="{{ p.name }}"
+                                           value="{{ applied is iterable ? '' : applied }}"
+                                           class="form-control form-control-sm">
+                                </div>
+                            {% endif %}
+                        {% endfor %}
+                        <div class="col-auto">
+                            <button type="submit" class="btn btn-sm btn-primary">Filter</button>
+                            <a href="{{ base_path|default('') }}/reports/{{ result.report.key|url_encode }}"
+                               class="btn btn-sm btn-ghost-secondary">Reset</a>
+                        </div>
+                    </div>
+                </form>
+            {% endif %}
+            <div class="table-responsive">
+                <table class="table table-vcenter table-sm table-striped table-hover m-0">
+                    <thead>
+                        <tr>
+                            {% for col in result.columns %}
+                                <th scope="col">{{ col.label }}</th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if result.rows is empty %}
+                            <tr>
+                                <td colspan="{{ result.columns|length|default(1) }}"
+                                    class="text-center text-secondary py-4">No matching records found.</td>
+                            </tr>
+                        {% else %}
+                            {% for row in result.rows %}
+                                <tr>
+                                    {% for col in result.columns %}
+                                        <td>{{ attribute(row, col.key)|default('') }}</td>
+                                    {% endfor %}
+                                </tr>
+                            {% endfor %}
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

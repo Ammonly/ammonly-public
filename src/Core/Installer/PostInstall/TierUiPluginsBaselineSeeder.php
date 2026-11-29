@@ -62,12 +62,8 @@ final readonly class TierUiPluginsBaselineSeeder implements PostInstallHookInter
         }
         $tierName = strtolower(trim((string) ($tierConfig['name'] ?? '')));
         if ($tierName === '') {
-            $tierName = match ($prefix) {
-                'h_'    => 'helpdesk',
-                'c_'    => 'crm',
-                's_'    => 'shop',
-                default => 'panel',
-            };
+            $resolvedTier = AppTier::tryFromPrefix($prefix);
+            $tierName = $resolvedTier !== null ? $resolvedTier->value : 'panel';
         }
 
         try {

@@ -9,6 +9,8 @@
 {% elseif active_tier|default('panel') == 'helpdesk'
     or app_profile|default('') == 'helpdesk' or base_path|default('') == '/helpdesk' %}
     {% set login_heading = 'login_to_helpdesk'|trans('auth')|default('Sign in to Helpdesk') %}
+{% elseif active_tier|default('panel') != 'panel' %}
+    {% set login_heading = app_name|default('Sign in') %}
 {% else %}
     {% set login_heading = 'login_to_panel'|trans('auth')|default('Sign in to Panel') %}
 {% endif %}

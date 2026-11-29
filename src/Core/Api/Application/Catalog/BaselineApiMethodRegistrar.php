@@ -26,7 +26,7 @@ final class BaselineApiMethodRegistrar
      */
     public static function registerAll(ApiMethodCatalog $catalog): void
     {
-        $allTiers = [AppTier::Panel, AppTier::Helpdesk, AppTier::Crm, AppTier::Shop];
+        $allTiers = AppTier::cases();
 
         BaselineCoreMethodRegistrar::register($catalog, $allTiers);
         BaselineEngineMethodRegistrar::register($catalog, $allTiers);

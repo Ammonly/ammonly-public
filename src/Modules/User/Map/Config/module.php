@@ -20,12 +20,7 @@ return [
     'icon_class' => 'bi bi-geo-alt',
     'description' => 'Interactive GIS map, geocoding and routing module',
     'tier' => 'crm',
-    'allowed_profiles' => [
-        'panel',
-        'helpdesk',
-        'crm',
-        'shop',
-    ],
+    'allowed_profiles' => ['all'],
     'default_view' => 'list',
     'has_list' => 0,
     'has_grid' => 0,

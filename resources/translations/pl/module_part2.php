@@ -47,4 +47,6 @@ return [
     'Warranty Complaint (RMA)' => 'Reklamacja gwarancyjna (RMA)',
     'Updates' => 'Aktualizacje',
     'system_updates' => 'Aktualizacje',
+    'Panel Managed' => 'Zarządzany w Panelu',
+    'Configuration Module' => 'Moduł konfiguracyjny',
 ];

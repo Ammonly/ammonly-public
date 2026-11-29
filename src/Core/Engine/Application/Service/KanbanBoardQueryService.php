@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Dto\EngineViewScopeDto;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
@@ -50,10 +51,10 @@ final readonly class KanbanBoardQueryService
         ?PermissionGuard $guard = null,
         ?SecurityFilterClauseBuilder $securityFilterBuilder = null,
     ) {
-        $resolved = $tablePrefix !== null && in_array(trim($tablePrefix), ['p_', 'h_', 'c_', 's_'], true)
+        $resolved = $tablePrefix !== null && TierRegistry::isValidPrefix((string) (trim($tablePrefix)))
             ? trim($tablePrefix)
             : trim((new TierPrefixResolver())->resolvePrefix());
-        $this->tablePrefix = in_array($resolved, ['p_', 'h_', 'c_', 's_'], true) ? $resolved : 'p_';
+        $this->tablePrefix = TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'p_';
         $this->configResolver = $configResolver ?? new KanbanModuleConfigResolver($this->pdo, $this->tablePrefix);
         $this->summaryFieldResolver = $summaryFieldResolver
             ?? new KanbanSummaryFieldResolver($this->pdo, $this->tablePrefix);
@@ -83,9 +84,8 @@ final readonly class KanbanBoardQueryService
             )
         ));
 
-        $prefix = preg_match('/^([phcs]_)/', (string) ($config['table'] ?? ''), $m) === 1
-            ? $m[1]
-            : $this->tablePrefix;
+        $prefix = TierRegistry::extractTablePrefix(strtolower((string) ((string) ($config['table'] ?? ''))))
+            ?? $this->tablePrefix;
         $parentAuthorized = $scope === null
             || $this->scopeSqlBuilder->canAccessScopedParent($scope, $context, $activeGuard, $prefix);
         $records = $parentAuthorized
@@ -184,7 +184,9 @@ final readonly class KanbanBoardQueryService
         ) {
             return [];
         }
-        $modName = $module !== '' ? $module : (string) preg_replace(['/^[phcs]_mod_/', '/_records$/'], '', $table);
+        $modName = $module !== ''
+            ? $module
+            : (string) preg_replace(['/^[a-z][a-z0-9]{0,6}_mod_/', '/_records$/'], '', $table);
         $moduleId = (int) ($cfg['mod_id'] ?? 0);
         $tableCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $table);
         $colNames = $tableCols !== [] ? array_keys($tableCols) : ['id', 'special_access', 'owner'];
@@ -249,7 +251,9 @@ final readonly class KanbanBoardQueryService
         ) {
             return null;
         }
-        $modName = $module !== '' ? $module : (string) preg_replace(['/^[phcs]_mod_/', '/_records$/'], '', $table);
+        $modName = $module !== ''
+            ? $module
+            : (string) preg_replace(['/^[a-z][a-z0-9]{0,6}_mod_/', '/_records$/'], '', $table);
 
         return $this->queryAuthorizedRecordRow($table, $id, $modName, $context, $activeGuard);
     }
@@ -303,7 +307,7 @@ final readonly class KanbanBoardQueryService
             return $config;
         }
         $tableCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $table);
-        $prefix = preg_match('/^([phcs]_)/', $table, $m) === 1 ? $m[1] : $this->tablePrefix;
+        $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($table))) ?? $this->tablePrefix;
         $kanbanCfg = is_array($config['kanban_config'] ?? null) ? $config['kanban_config'] : [];
         $modId = (int) ($config['mod_id'] ?? 0);
         $isAllowed = ($tableCols === [] || isset($tableCols[$groupBy]))
@@ -366,7 +370,7 @@ final readonly class KanbanBoardQueryService
 
     private function isTableInActorTier(string $table, PermissionContext $context): bool
     {
-        if ($context->actorTierId === AppTier::Panel->tierId()) {
+        if ($context->actorTierId === AppTier::from('panel')->tierId()) {
             return true;
         }
         $tier = AppTier::tryFromTierId($context->actorTierId);
@@ -379,7 +383,7 @@ final readonly class KanbanBoardQueryService
         string $table, array $cols, string $module, PermissionContext $context, PermissionGuard $guard,
         array &$where, array &$params,
     ): bool {
-        $isHd = str_starts_with($table, 'h_') || $context->actorTierId === AppTier::Helpdesk->tierId();
+        $isHd = str_starts_with($table, 'h_') || $context->actorTierId === AppTier::from('helpdesk')->tierId();
         if (!$isHd || !in_array('company_id', $cols, true) || $guard->canView($context, 'all_companies', $module)) {
             return true;
         }

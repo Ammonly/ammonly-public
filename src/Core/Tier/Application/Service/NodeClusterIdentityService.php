@@ -181,7 +181,7 @@ final class NodeClusterIdentityService
     public function revokePanelPairing(AppTier $localTier, ?int $now = null): array
     {
         $currentTime = $now ?? time();
-        $this->peerKeyStore->removePeer(AppTier::Panel);
+        $this->peerKeyStore->removePeer(AppTier::from('panel'));
         $this->peerKeyStore->removePeer($localTier);
         $this->registryRepo->revokeClusterApiKey('cluster_panel_bridge', $localTier);
 
@@ -307,8 +307,8 @@ final class NodeClusterIdentityService
         int $now,
     ): void {
         $pairedAt = date('Y-m-d H:i:s', $now);
-        $this->peerKeyStore->savePeer(AppTier::Panel, [
-            'tier' => AppTier::Panel->value,
+        $this->peerKeyStore->savePeer(AppTier::from('panel'), [
+            'tier' => AppTier::from('panel')->value,
             'node_uuid' => $request->panelNodeUuid,
             'fingerprint' => $request->panelFingerprint,
             'public_key' => $request->panelPublicKey,
@@ -329,7 +329,7 @@ final class NodeClusterIdentityService
             $bearerToken,
             $localTier,
             self::PANEL_BRIDGE_SCOPES,
-            AppTier::Panel->tierId(),
+            AppTier::from('panel')->tierId(),
             null
         );
         $this->peerKeyStore->appendTrustedHost($cleanPanelUrl);

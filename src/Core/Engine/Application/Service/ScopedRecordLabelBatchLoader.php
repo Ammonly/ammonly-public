@@ -326,7 +326,7 @@ final class ScopedRecordLabelBatchLoader implements ResettableCacheInterface
 
     private function isHelpdeskTenantScoped(PermissionContext $context, string $moduleName): bool
     {
-        return $context->actorTierId === AppTier::Helpdesk->tierId()
+        return $context->actorTierId === AppTier::from('helpdesk')->tierId()
             && !$this->hasAllCompaniesView($context, $moduleName);
     }
 
@@ -335,7 +335,7 @@ final class ScopedRecordLabelBatchLoader implements ResettableCacheInterface
         return $this->guard !== null && $this->guard->canView(
             $context,
             self::VIEW_ALL_COMPANIES,
-            $moduleName !== '' ? $moduleName : AppTier::Helpdesk->value
+            $moduleName !== '' ? $moduleName : AppTier::from('helpdesk')->value
         );
     }
 

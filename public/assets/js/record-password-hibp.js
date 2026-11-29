@@ -173,9 +173,16 @@
     }
 
     function resolveEngineApiUrl(subPath) {
+        const base = globalThis.AmmonlyUtils?.resolveBasePath?.() || "";
         const pathname = globalThis.location?.pathname || "";
-        const tierMatch = /^\/(panel|helpdesk|crm|shop)(?:\/|$)/.exec(pathname);
-        const prefix = tierMatch ? `/api/v1/${tierMatch[1]}/engine` : "/api/v1/engine";
+        const seg = pathname.replace(/^\/+/, "").split("/")[0]?.toLowerCase() || "";
+        const isKnownSeg = Boolean(
+            globalThis.AmmonlyUtils?.isValidTierSlug?.(seg)
+            || ["panel", "helpdesk", "crm", "shop"].includes(seg)
+        );
+        const fallbackSlug = isKnownSeg ? seg : "";
+        const slug = base.startsWith("/") && base.length > 1 ? base.slice(1) : fallbackSlug;
+        const prefix = slug ? `/api/v1/${slug}/engine` : "/api/v1/engine";
         const qTier = new URLSearchParams(globalThis.location?.search || "").get("tier") || "";
         const query = qTier ? `?tier=${encodeURIComponent(qTier)}` : "";
         return `${prefix}/${subPath}${query}`;

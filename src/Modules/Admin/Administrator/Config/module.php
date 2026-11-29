@@ -11,10 +11,11 @@ $icon = 'bi bi-shield-lock';
 return [
     'id' => 97,
     'name' => 'users',
+    'is_configuration' => true,
     'label' => 'Users',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->usersTable(),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->usersTable(),
     'table_alias' => 'admu',
     'route_url' => '/users',
     'api_endpoint' => '/htmx/engine/users/list',

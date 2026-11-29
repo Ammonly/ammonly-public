@@ -330,10 +330,11 @@ final readonly class SsoAuthenticationOrchestrator
         string $authMethod = 'sso_oidc',
     ): int {
         $userType = match ($tier) {
-            AppTier::Panel    => 'administrator',
-            AppTier::Helpdesk => 'customer',
-            AppTier::Crm      => 'user',
-            AppTier::Shop     => 'shop_customer',
+            AppTier::from('panel')    => 'administrator',
+            AppTier::from('helpdesk') => 'customer',
+            AppTier::from('crm')      => 'user',
+            AppTier::from('shop')     => 'shop_customer',
+            default             => 'user',
         };
 
         return $this->userRepository->logAuthAttempt(new AuthAttemptLog(

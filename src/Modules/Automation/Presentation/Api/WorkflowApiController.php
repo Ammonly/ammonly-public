@@ -370,9 +370,9 @@ final readonly class WorkflowApiController
 
     private function resolveWorkflowRedirectUrl(int $workflowId): string
     {
-        $base = match ((new TierPrefixResolver())->resolvePrefix()) {
-            'h_' => '/helpdesk', 'c_' => '/crm', 's_' => '/shop', default => '/panel',
-        };
+        $pfx = (new TierPrefixResolver())->resolvePrefix();
+        $tier = \App\Core\Tier\Domain\Model\AppTier::tryFromPrefix($pfx);
+        $base = ($tier !== null && !$tier->isPanel()) ? ('/' . $tier->folderName()) : '/panel';
 
         return $base . '/automation/workflows/' . $workflowId;
     }

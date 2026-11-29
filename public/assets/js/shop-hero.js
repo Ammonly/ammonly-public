@@ -16,12 +16,19 @@
         return Boolean(mq?.media === "(prefers-reduced-motion: reduce)" && mq.matches);
     }
 
-    /** Toggles net/gross showcase price display on Hero cards. */
+    /** Toggles net/gross showcase price display on Hero cards and synchronizes global storefront price mode. */
     function bindHeroTaxToggle(taxToggle, priceEl, taxLabelEl) {
         const togglePriceView = () => {
-            taxToggle.querySelectorAll(".tax-option").forEach((o) => o.classList.toggle("active"));
-            const activeOpt = taxToggle.querySelector(".tax-option.active");
-            const isGross = (activeOpt ? activeOpt.dataset.mode : "net") === "gross";
+            const curOpt = taxToggle.querySelector(".tax-option.active");
+            const nextMode = (curOpt?.dataset?.mode || "gross") === "gross" ? "net" : "gross";
+            if (typeof globalThis.AmmonlyShopB2bSwitcher?.setPriceMode === "function") {
+                globalThis.AmmonlyShopB2bSwitcher.setPriceMode(nextMode);
+                return;
+            }
+            const isGross = nextMode === "gross";
+            taxToggle.querySelectorAll(".tax-option").forEach((o) => {
+                o.classList.toggle("active", o.dataset?.mode === nextMode);
+            });
             priceEl.textContent = (isGross ? priceEl.dataset.gross : priceEl.dataset.net) || priceEl.textContent;
             taxLabelEl.textContent = isGross
                 ? (taxLabelEl.dataset?.grossLabel || __t("gross price (incl. VAT)"))

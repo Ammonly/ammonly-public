@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Installer\Dto\InstallBlueprintDto;
 use App\Core\Installer\Dto\InstallNodeSpecDto;
 use App\Core\Installer\InstallerException;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use InvalidArgumentException;
 
 /**
@@ -119,13 +120,15 @@ final readonly class ConsoleInstallWizard
     /** @return list<string> */
     private function promptEnabledTiers(string $topologyMode): array
     {
+        $allTiers = TierRegistry::names();
+        $tierList = implode(', ', $allTiers);
         $this->io->writeln("\n[Step 2/6] Select Tiers to Install:");
         if ($topologyMode === InstallBlueprintDto::TOPOLOGY_STANDALONE_NODE) {
-            $this->io->writeln('  Available standalone tiers: panel, crm, helpdesk, shop');
+            $this->io->writeln('  Available standalone tiers: ' . $tierList);
             return [strtolower($this->io->ask('Tier name to install on this server', 'crm'))];
         }
 
-        $this->io->writeln('  [1] Complete Ecosystem: panel, helpdesk, crm, shop');
+        $this->io->writeln('  [1] Complete Ecosystem: ' . $tierList);
         $this->io->writeln('  [2] Core Business Suite: panel, crm (without helpdesk & shop)');
         $this->io->writeln('  [3] Support Suite: panel, helpdesk');
         $this->io->writeln('  [4] Custom subset (comma-separated, panel is always included)');
@@ -134,7 +137,7 @@ final readonly class ConsoleInstallWizard
             '2' => ['panel', 'crm'],
             '3' => ['panel', 'helpdesk'],
             '4' => $this->promptCustomTierSubset(),
-            default => ['panel', 'helpdesk', 'crm', 'shop'],
+            default => $allTiers,
         };
     }
 

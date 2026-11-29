@@ -33,7 +33,7 @@ final readonly class SqlWebmailVcardContactImporter implements WebmailVcardConta
         ?AppTier $activeTier = null,
         ?PermissionGuard $permissionGuard = null,
     ) {
-        $this->activeTier = $activeTier ?? (new TierPrefixResolver(AppTier::Crm))->resolveTier();
+        $this->activeTier = $activeTier ?? (new TierPrefixResolver(AppTier::from('crm')))->resolveTier();
         $this->permissionGuard = $permissionGuard ?? new PermissionGuard();
     }
 

@@ -8,6 +8,7 @@ namespace App\Core\Api\Application\Compiler;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Security\Cryptography\AppSecretKeyResolver;
 use App\Core\Security\Path\SafeStoragePathResolver;
 use InvalidArgumentException;
@@ -15,20 +16,28 @@ use InvalidArgumentException;
 /**
  * Signs, verifies, and atomically persists compiled API manifests (`0600`) as non-executable
  * HMAC-authenticated JSON payloads validated inside sandboxed cache roots via SafeStoragePathResolver.
- *
- * @package App\Core\Api\Application\Compiler
  */
-final class CompiledApiManifestSigner
+final class CompiledApiManifestSigner implements ResettableCacheInterface
 {
     private const string SIG_PREFIX = 'tuf-hmac-sha256:';
     private const string FILE_HEADER_PREFIX = '<?php /* AMMONLY-TUF-JSON-HMAC:';
     private const string FILE_HEADER_SUFFIX = " */ exit; ?>\n";
-    private const string FILE_HEADER_REGEX = '/^<\?php \/\* AMMONLY-TUF-JSON-HMAC:([a-f0-9]{64}) \*\/ '
-        . 'exit; \?>\n(.*)$/s';
+    private const string FILE_HEADER_REGEX = '/\A<\?php \/\* AMMONLY-TUF-JSON-HMAC:([a-f0-9]{64}) \*\/ exit; \?>\n/';
+    private const int HEADER_TOTAL_LEN = 108;
+    private const int MAX_HYDRATED_CACHE = 16;
     private static ?string $ephemeralFallbackKey = null;
-
+    /** @var array<string, object> */
+    private static array $hydratedCache = [];
+    /** @var array<string, string> */
+    private static array $verifiedStatDigests = [];
     private readonly string $signingKey;
     private readonly ?string $allowedBaseDir;
+
+    public static function resetMemoryState(): void
+    {
+        self::$hydratedCache = [];
+        self::$verifiedStatDigests = [];
+    }
 
     public function __construct(?string $signingKey = null, ?string $allowedBaseDir = null)
     {
@@ -38,41 +47,22 @@ final class CompiledApiManifestSigner
         $this->signingKey = $this->resolveSigningKey($signingKey);
     }
 
-    /**
-     * Computes deterministic integrity signature over an unsigned manifest payload.
-     *
-     * @param array<string, mixed> $unsignedPayload
-     */
     public function signPayload(array $unsignedPayload): string
     {
-        $canonical = $this->canonicalize($unsignedPayload);
-
-        return self::SIG_PREFIX . hash_hmac('sha256', $canonical, $this->signingKey);
+        return self::SIG_PREFIX . hash_hmac('sha256', $this->canonicalize($unsignedPayload), $this->signingKey);
     }
 
-    /**
-     * Verifies cryptographic signature and anti-freeze expiration window.
-     *
-     * @param array<string, mixed> $unsignedPayload
-     */
+    /** @param array<string, mixed> $unsignedPayload */
     public function verifyPayload(array $unsignedPayload, string $signature, ?int $now = null): bool
     {
-        if (!str_starts_with($signature, self::SIG_PREFIX)) {
-            return false;
-        }
-
         $expiresAt = (int) ($unsignedPayload['expires_at'] ?? 0);
-        $ts = $now ?? time();
-        if ($expiresAt <= $ts) {
-            return false;
-        }
 
-        return hash_equals($this->signPayload($unsignedPayload), $signature);
+        return str_starts_with($signature, self::SIG_PREFIX)
+            && $expiresAt > ($now ?? time())
+            && hash_equals($this->signPayload($unsignedPayload), $signature);
     }
 
     /**
-     * Atomically exports a signed manifest array to a `0600` non-executable signed JSON cache file.
-     *
      * @param array<string, mixed> $unsignedPayload
      * @throws InvalidArgumentException When targetPath escapes allowed cache roots.
      */
@@ -83,56 +73,177 @@ final class CompiledApiManifestSigner
             error_log('[CompiledApiManifestSigner] Rejected unsafe manifest target path: ' . $targetPath);
             throw new InvalidArgumentException('Manifest target path must reside within an allowed cache directory.');
         }
-
         $signature = $this->signPayload($unsignedPayload);
-        $exportData = $unsignedPayload;
-        $exportData['signature'] = $signature;
-
+        $exportData = [...$unsignedPayload, 'signature' => $signature];
         $jsonBody = (string) json_encode(
             $exportData,
             JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
         );
-        $fileHmac = hash_hmac('sha256', $jsonBody, $this->signingKey);
-        $fileContent = self::FILE_HEADER_PREFIX . $fileHmac . self::FILE_HEADER_SUFFIX . $jsonBody;
-
+        $fileContent = self::FILE_HEADER_PREFIX . hash_hmac('sha256', $jsonBody, $this->signingKey)
+            . self::FILE_HEADER_SUFFIX . $jsonBody;
         $tmpFile = dirname($safeTarget) . DIRECTORY_SEPARATOR . '.manifest_' . bin2hex(random_bytes(6)) . '.tmp';
-        if (!$this->persistAtomically($tmpFile, $safeTarget, $fileContent)) {
-            return '';
-        }
 
-        return $signature;
+        return $this->persistAtomically($tmpFile, $safeTarget, $fileContent) ? $signature : '';
     }
 
-    /**
-     * Loads and cryptographically verifies a signed manifest from memory without PHP `include` TOCTOU.
-     *
-     * @return array<string, mixed>|null
-     */
+    /** @return array<string, mixed>|null */
     public function loadVerifiedPhpFile(string $targetPath, ?int $now = null): ?array
     {
         $safeTarget = $this->resolveSafeTargetPath($targetPath, false);
         $rawBytes = ($safeTarget !== null && is_file($safeTarget) && is_readable($safeTarget))
             ? file_get_contents($safeTarget)
             : false;
-        if (!is_string($rawBytes)) {
+
+        return is_string($rawBytes) ? $this->verifyAndDecodeRawManifest($rawBytes, $now) : null;
+    }
+
+    /**
+     * Verifies outer HMAC-SHA256 file integrity and returns a cached or freshly hydrated manifest object.
+     *
+     * @param callable(array<string, mixed>): object $hydrator
+     * @param callable(object): bool                 $freshnessCheck
+     */
+    public function loadOrHydrateVerifiedObject(
+        string $targetPath,
+        ?int $now,
+        callable $hydrator,
+        callable $freshnessCheck,
+    ): ?object {
+        $safeTarget = $this->resolveSafeTargetPath($targetPath, false);
+        if ($safeTarget === null || !is_file($safeTarget) || !is_readable($safeTarget)) {
+            return null;
+        }
+        $statKey = $this->resolveFastStatKey($safeTarget);
+        $fastHit = $this->findFastCachedObject($statKey, $freshnessCheck);
+        if ($fastHit !== null) {
+            return $fastHit;
+        }
+
+        return $this->verifyDecodeAndCacheObject($safeTarget, $statKey, $now, $hydrator, $freshnessCheck);
+    }
+
+    /** @param callable(object): bool $freshnessCheck */
+    private function findFastCachedObject(?string $statKey, callable $freshnessCheck): ?object
+    {
+        $digest = $statKey !== null ? (self::$verifiedStatDigests[$statKey] ?? null) : null;
+        $obj = $digest !== null ? (self::$hydratedCache[$digest] ?? null) : null;
+
+        return $obj !== null && $freshnessCheck($obj) ? $obj : null;
+    }
+
+    /**
+     * @param callable(array<string, mixed>): object $hydrator
+     * @param callable(object): bool                 $freshnessCheck
+     */
+    private function verifyDecodeAndCacheObject(
+        string $safeTarget,
+        ?string $statKey,
+        ?int $now,
+        callable $hydrator,
+        callable $freshnessCheck,
+    ): ?object {
+        $rawBytes = file_get_contents($safeTarget);
+        $parts = is_string($rawBytes) ? $this->extractVerifiedHeaderAndBody($rawBytes) : null;
+        if ($parts === null) {
+            return null;
+        }
+        $digest = hash_hmac('sha256', $safeTarget . ':' . $parts[0], $this->signingKey);
+        if ($statKey !== null) {
+            self::$verifiedStatDigests[$statKey] = $digest;
+        }
+        $memOrApcu = $this->findDigestOrApcuObject($digest, $freshnessCheck);
+        if ($memOrApcu !== null) {
+            return $memOrApcu;
+        }
+        $decoded = $this->verifyAndDecodeRawManifest((string) $rawBytes, $now);
+        $hydrated = $decoded !== null ? $hydrator($decoded) : null;
+        $validHydrated = ($hydrated !== null && $freshnessCheck($hydrated)) ? $hydrated : null;
+        if ($validHydrated !== null && $decoded !== null) {
+            $this->storeVerifiedHydratedObject($digest, $validHydrated, $decoded, $now);
+        }
+
+        return $validHydrated;
+    }
+
+    /** @param callable(object): bool $freshnessCheck */
+    private function findDigestOrApcuObject(string $digest, callable $freshnessCheck): ?object
+    {
+        if (isset(self::$hydratedCache[$digest]) && $freshnessCheck(self::$hydratedCache[$digest])) {
+            return self::$hydratedCache[$digest];
+        }
+        if (function_exists('apcu_fetch') && function_exists('apcu_enabled') && apcu_enabled()) {
+            $ok = false;
+            $cachedObj = apcu_fetch('ammonly_mf_obj_v1:' . $digest, $ok);
+            if ($ok && is_object($cachedObj) && $freshnessCheck($cachedObj)) {
+                $this->rememberHydrated($digest, $cachedObj);
+                return $cachedObj;
+            }
+        }
+
+        return null;
+    }
+
+    /** @param array<string, mixed> $decoded */
+    private function storeVerifiedHydratedObject(string $digest, object $hydrated, array $decoded, ?int $now): void
+    {
+        $this->rememberHydrated($digest, $hydrated);
+        if (function_exists('apcu_enabled') && apcu_enabled() && function_exists('apcu_store')) {
+            $ttl = max(1, min(3600, ((int) ($decoded['expires_at'] ?? 0)) - ($now ?? time())));
+            apcu_store('ammonly_mf_obj_v1:' . $digest, $hydrated, $ttl);
+        }
+    }
+
+    private function resolveFastStatKey(string $safeTarget): ?string
+    {
+        if (PHP_SAPI === 'cli') {
+            return null;
+        }
+        $st = stat($safeTarget);
+        $hdr = file_get_contents($safeTarget, false, null, 0, self::HEADER_TOTAL_LEN);
+        if (!is_array($st) || !is_string($hdr) || strlen($hdr) < self::HEADER_TOTAL_LEN) {
             return null;
         }
 
-        return $this->verifyAndDecodeRawManifest($rawBytes, $now);
+        return "{$safeTarget}:{$st['ino']}:{$st['mtime']}:{$st['ctime']}:{$st['size']}:" . substr($hdr, 31, 64);
+    }
+
+    /** @return array{0: string, 1: string}|null */
+    private function extractVerifiedHeaderAndBody(string $rawBytes): ?array
+    {
+        if (
+            strlen($rawBytes) <= self::HEADER_TOTAL_LEN
+            || preg_match(self::FILE_HEADER_REGEX, substr($rawBytes, 0, self::HEADER_TOTAL_LEN), $m) !== 1
+        ) {
+            return null;
+        }
+        $hmac = $m[1];
+        $body = substr($rawBytes, self::HEADER_TOTAL_LEN);
+
+        return hash_equals(hash_hmac('sha256', $body, $this->signingKey), $hmac) ? [$hmac, $body] : null;
+    }
+
+    private function rememberHydrated(string $digest, object $manifest): void
+    {
+        unset(self::$hydratedCache[$digest]);
+        if (count(self::$hydratedCache) >= self::MAX_HYDRATED_CACHE) {
+            $oldest = array_key_first(self::$hydratedCache);
+            if ($oldest !== null) {
+                unset(self::$hydratedCache[$oldest]);
+            }
+        }
+        self::$hydratedCache[$digest] = $manifest;
     }
 
     /** @return array<string, mixed>|null */
     private function verifyAndDecodeRawManifest(string $rawBytes, ?int $now): ?array
     {
-        if (
-            preg_match(self::FILE_HEADER_REGEX, $rawBytes, $matches) !== 1
-            || !hash_equals(hash_hmac('sha256', $matches[2], $this->signingKey), $matches[1])
-        ) {
+        $parts = $this->extractVerifiedHeaderAndBody($rawBytes);
+        if ($parts === null) {
             return null;
         }
 
         /** @var mixed $loaded */
-        $loaded = json_decode($matches[2], true);
+        $loaded = json_decode($parts[1], true);
         if (!is_array($loaded)) {
             return null;
         }
@@ -147,41 +258,34 @@ final class CompiledApiManifestSigner
     {
         if (!is_writable(dirname($safeTarget)) || file_put_contents($tmpFile, $fileContent, LOCK_EX) === false) {
             error_log('[CompiledApiManifestSigner] Failed writing temporary manifest file: ' . $tmpFile);
-
             return false;
         }
         chmod($tmpFile, 0600);
-
         if (!rename($tmpFile, $safeTarget)) {
             if (is_file($tmpFile)) {
                 unlink($tmpFile);
             }
             error_log('[CompiledApiManifestSigner] Atomic rename failed for manifest: ' . $safeTarget);
-
             return false;
         }
         chmod($safeTarget, 0600);
-
         return true;
     }
 
     private function resolveSafeTargetPath(string $targetPath, bool $forWrite): ?string
     {
-        if (
-            str_contains($targetPath, "\0")
+        $invalid = str_contains($targetPath, "\0")
             || trim($targetPath) === ''
-            || preg_match('#(?:^|[\\\\/])\.\.(?:[\\\\/]|$)#', $targetPath) === 1
-        ) {
+            || preg_match('#(?:^|[\\\\/])\.\.(?:[\\\\/]|$)#', $targetPath) === 1;
+        if ($invalid) {
             return null;
         }
-
         foreach ($this->allowedCacheRoots() as $root) {
             $resolved = $this->resolveWithinRoot($root, $targetPath, $forWrite);
             if ($resolved !== null) {
                 return $resolved;
             }
         }
-
         return null;
     }
 
@@ -191,7 +295,6 @@ final class CompiledApiManifestSigner
         if ($this->allowedBaseDir !== null) {
             return [$this->allowedBaseDir];
         }
-
         return [
             rtrim(str_replace('\\', '/', dirname(__DIR__, 5) . '/storage/cache'), '/'),
             rtrim(str_replace('\\', '/', sys_get_temp_dir()), '/'),
@@ -205,14 +308,11 @@ final class CompiledApiManifestSigner
             $realRoot = realpath($root);
         }
         $relative = $realRoot !== false ? $this->extractRelativePath($root, $realRoot, $targetPath) : null;
-        if (
-            $realRoot === false
-            || $relative === null
-            || ($forWrite && !$this->ensureRelativeParentDir($realRoot, $relative))
-        ) {
+        $dirBad = $forWrite && $realRoot !== false && $relative !== null
+            && !$this->ensureRelativeParentDir($realRoot, $relative);
+        if ($realRoot === false || $relative === null || $dirBad) {
             return null;
         }
-
         return $forWrite
             ? SafeStoragePathResolver::resolveWritable($realRoot, $relative)
             : SafeStoragePathResolver::resolve($realRoot, $relative);
@@ -225,20 +325,17 @@ final class CompiledApiManifestSigner
             rtrim(str_replace('\\', '/', $realRoot), '/'),
             rtrim(str_replace('\\', '/', $rawRoot), '/'),
         ]));
-        $caseInsensitive = DIRECTORY_SEPARATOR === '\\';
-
+        $ci = DIRECTORY_SEPARATOR === '\\';
         foreach ($candidates as $prefix) {
-            $prefixWithSlash = $prefix . '/';
-            $matches = $caseInsensitive
-                ? str_starts_with(strtolower($normTarget), strtolower($prefixWithSlash))
-                : str_starts_with($normTarget, $prefixWithSlash);
-            if ($matches) {
-                $rel = substr($normTarget, strlen($prefixWithSlash));
-
+            $withSlash = $prefix . '/';
+            $ok = $ci
+                ? str_starts_with(strtolower($normTarget), strtolower($withSlash))
+                : str_starts_with($normTarget, $withSlash);
+            if ($ok) {
+                $rel = substr($normTarget, strlen($withSlash));
                 return $rel !== '' ? $rel : null;
             }
         }
-
         return null;
     }
 
@@ -248,18 +345,14 @@ final class CompiledApiManifestSigner
         array_pop($segments);
         $current = rtrim($realRoot, DIRECTORY_SEPARATOR);
         foreach ($segments as $seg) {
-            $badSegment = $seg === '' || $seg === '.' || $seg === '..' || str_contains($seg, ':');
+            $bad = $seg === '' || $seg === '.' || $seg === '..' || str_contains($seg, ':');
             $current .= DIRECTORY_SEPARATOR . $seg;
-            $dirFailed = !$badSegment && (
-                is_link($current)
-                || (!is_dir($current)
-                    && (!is_writable(dirname($current)) || (!mkdir($current, 0700) && !is_dir($current))))
-            );
-            if ($badSegment || $dirFailed) {
+            $missing = !$bad && !is_dir($current)
+                && (!is_writable(dirname($current)) || (!mkdir($current, 0700) && !is_dir($current)));
+            if ($bad || is_link($current) || $missing) {
                 return false;
             }
         }
-
         return true;
     }
 
@@ -268,19 +361,12 @@ final class CompiledApiManifestSigner
         if ($signingKey !== null && trim($signingKey) !== '') {
             return trim($signingKey);
         }
-
-        $resolved = AppSecretKeyResolver::resolveMasterKey([
-            'AMMONLY_MANIFEST_SIGNING_KEY',
-            'AMMONLY_APP_KEY',
-            'APP_KEY',
-            'AMMONLY_APP_SECRET',
-        ]);
+        $keys = ['AMMONLY_MANIFEST_SIGNING_KEY', 'AMMONLY_APP_KEY', 'APP_KEY', 'AMMONLY_APP_SECRET'];
+        $resolved = AppSecretKeyResolver::resolveMasterKey($keys);
         if ($resolved !== null && trim($resolved) !== '') {
             return trim($resolved);
         }
-
         self::$ephemeralFallbackKey ??= bin2hex(random_bytes(32));
-
         return self::$ephemeralFallbackKey;
     }
 

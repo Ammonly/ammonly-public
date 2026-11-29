@@ -12,7 +12,7 @@ return [
     'label' => 'Mailboxes',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->moduleTable('user_mailboxes'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('user_mailboxes'),
     'table_alias' => 'cmbox',
     'route_url' => '/mailboxes',
     'api_endpoint' => '/htmx/engine/user_mailboxes/list',

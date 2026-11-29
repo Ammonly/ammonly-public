@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use Exception;
 use InvalidArgumentException;
 use PDO;
@@ -18,7 +19,7 @@ use PDO;
  * Manages central polymorphic relations stored in tier-isolated relation tables.
  *
  * Strictly confines reads and writes to the active tier's `{prefix}core_relations_records`
- * (`p_`, `h_`, `c_`, `s_`) with zero cross-tier fallback and PDO-keyed table existence caching.
+ * with zero cross-tier fallback and PDO-keyed table existence caching.
  *
  * @package App\Core\Engine\Application\Service
  */
@@ -43,11 +44,11 @@ final class PolymorphicRelationManager
     private readonly ?string $tablePrefix;
 
     /**
-     * @param string|null $tablePrefix Optional canonical tier prefix (`p_`, `h_`, `c_`, `s_`).
+     * @param string|null $tablePrefix Optional canonical tier prefix.
      */
     public function __construct(?string $tablePrefix = null)
     {
-        if ($tablePrefix !== null && !isset(self::PREFIX_TABLE_MAP[$tablePrefix])) {
+        if ($tablePrefix !== null && !TierRegistry::isValidPrefix($tablePrefix)) {
             throw new InvalidArgumentException(sprintf('Unsupported tier prefix "%s".', $tablePrefix));
         }
         $this->tablePrefix = $tablePrefix;
@@ -61,8 +62,10 @@ final class PolymorphicRelationManager
     private function resolveTableName(PDO $pdo, ?string $tierContext = null): ?string
     {
         $prefix = $this->resolveActivePrefix($tierContext);
-        $table = self::PREFIX_TABLE_MAP[$prefix]
-            ?? throw new InvalidArgumentException(sprintf('Unsupported tier prefix "%s".', $prefix));
+        if (!TierRegistry::isValidPrefix($prefix)) {
+            throw new InvalidArgumentException(sprintf('Unsupported tier prefix "%s".', $prefix));
+        }
+        $table = self::PREFIX_TABLE_MAP[$prefix] ?? ($prefix . 'core_relations_records');
 
         return $this->tableExists($pdo, $table) ? $table : null;
     }

@@ -44,7 +44,7 @@ final readonly class ActiveTierRequestResolver
         ServerRequestInterface $request,
         ?int $actorTierId
     ): ?AppTier {
-        if ($actorTierId !== null && $actorTierId !== AppTier::Panel->tierId()) {
+        if ($actorTierId !== null && $actorTierId !== AppTier::panel()->tierId()) {
             $actorTier = AppTier::tryFromTierId($actorTierId);
             if ($actorTier !== null) {
                 return $actorTier;

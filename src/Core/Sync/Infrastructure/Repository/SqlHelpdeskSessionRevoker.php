@@ -35,7 +35,7 @@ final readonly class SqlHelpdeskSessionRevoker implements HelpdeskSessionRevoker
             return 0;
         }
 
-        $table = AppTier::Helpdesk->sessionsTable();
+        $table = AppTier::from('helpdesk')->sessionsTable();
         if (SqlTableSchemaHelper::getTableColumns($this->pdo, $table) === []) {
             return 0;
         }

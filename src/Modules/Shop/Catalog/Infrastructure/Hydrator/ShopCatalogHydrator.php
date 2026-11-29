@@ -17,16 +17,10 @@ use App\Modules\Shop\Catalog\Domain\Model\ShopSupplier;
 use DateTimeImmutable;
 use PDO;
 
-/**
- * Hydrates PDO database result rows into domain entity aggregates for the storefront catalog.
- *
- * @package App\Modules\Shop\Catalog\Infrastructure\Hydrator
- */
+/** Hydrates PDO database result rows into domain entity aggregates for the storefront catalog. */
 final class ShopCatalogHydrator
 {
-    /**
-     * @param array<string, mixed> $row
-     */
+    /** @param array<string, mixed> $row */
     public function hydrateProduct(array $row, bool $loadVariants, PDO $pdo): Product
     {
         $id = (int) $row['id'];
@@ -38,8 +32,6 @@ final class ShopCatalogHydrator
     }
 
     /**
-     * Hydrates a batch of product rows with active variants and media galleries in O(1) queries.
-     *
      * @param list<array<string, mixed>> $rows
      * @return list<Product>
      */
@@ -73,13 +65,20 @@ final class ShopCatalogHydrator
      */
     private function buildProductEntity(array $row, array $variants, array $images): Product
     {
+        $taxRate = (float) ($row['tax_rate'] ?? 0.00);
+        [$gross, $net] = $this->resolveGrossAndNetPrices(
+            (float) ($row['sales_price_gross'] ?? 0.0),
+            (float) ($row['sales_price_net'] ?? 0.0),
+            $taxRate
+        );
+
         return new Product(
             id: (int) $row['id'],
             productName: (string) $row['product_name'],
             slug: (string) $row['slug'],
-            salesPriceGross: (float) $row['sales_price_gross'],
-            salesPriceNet: (float) $row['sales_price_net'],
-            taxRate: (float) ($row['tax_rate'] ?? 0.00),
+            salesPriceGross: $gross,
+            salesPriceNet: $net,
+            taxRate: $taxRate,
             currency: (string) ($row['currency'] ?? 'PLN'),
             unit: (string) ($row['unit'] ?? 'pcs'),
             isForSale: (bool) ($row['is_for_sale'] ?? 1),
@@ -115,18 +114,13 @@ final class ShopCatalogHydrator
         return !empty($value) ? new DateTimeImmutable((string) $value) : null;
     }
 
-    /**
-     * @return list<array<string, mixed>>
-     */
+    /** @return list<array<string, mixed>> */
     private function loadProductMediaOrFallback(int $productId, mixed $rawImagesJson, PDO $pdo): array
     {
         $batch = $this->loadMediaBatch([$productId], $pdo);
-        if (isset($batch[$productId])) {
-            return $batch[$productId];
-        }
 
         /** @var list<array<string, mixed>> */
-        return $this->parseJsonArray($rawImagesJson);
+        return $batch[$productId] ?? $this->parseJsonArray($rawImagesJson);
     }
 
     /**
@@ -158,34 +152,22 @@ final class ShopCatalogHydrator
         return $grouped;
     }
 
-    /**
-     * @return array<mixed>
-     */
+    /** @return array<mixed> */
     private function parseJsonArray(mixed $value): array
     {
-        if (empty($value)) {
-            return [];
-        }
-        $decoded = json_decode((string) $value, true);
+        $decoded = !empty($value) ? json_decode((string) $value, true) : null;
+
         return is_array($decoded) ? $decoded : [];
     }
 
-    private function nullableInt(mixed $val): ?int
-    {
-        return $val !== null ? (int) $val : null;
-    }
-
-    private function nullableString(mixed $val): ?string
-    {
-        return $val !== null ? (string) $val : null;
-    }
+    private function nullableInt(mixed $val): ?int { return $val !== null ? (int) $val : null; }
+    private function nullableString(mixed $val): ?string { return $val !== null ? (string) $val : null; }
 
     private function sanitizeDescription(mixed $val): ?string
     {
-        if ($val === null) {
-            return null;
-        }
-        return \App\Core\Security\Sanitizer\HtmlSanitizerService::sanitizeRichText((string) $val);
+        return $val !== null
+            ? \App\Core\Security\Sanitizer\HtmlSanitizerService::sanitizeRichText((string) $val)
+            : null;
     }
 
     /** @return list<ProductVariant> */
@@ -253,14 +235,20 @@ final class ShopCatalogHydrator
         $endDate = !empty($row['sale_end_date'])
             ? new DateTimeImmutable((string) $row['sale_end_date'])
             : null;
+        $taxRate = (float) ($row['tax_rate'] ?? 0.00);
+        [$gross, $net] = $this->resolveGrossAndNetPrices(
+            (float) ($row['sales_price_gross'] ?? 0.0),
+            (float) ($row['sales_price_net'] ?? 0.0),
+            $taxRate
+        );
 
         return new ShopService(
             id: (int) $row['id'],
             serviceName: (string) $row['service_name'],
             slug: (string) $row['slug'],
-            salesPriceGross: (float) $row['sales_price_gross'],
-            salesPriceNet: (float) $row['sales_price_net'],
-            taxRate: (float) ($row['tax_rate'] ?? 0.00),
+            salesPriceGross: $gross,
+            salesPriceNet: $net,
+            taxRate: $taxRate,
             currency: (string) ($row['currency'] ?? 'PLN'),
             unit: (string) ($row['unit'] ?? 'h'),
             isForSale: (bool) ($row['is_for_sale'] ?? 1),
@@ -368,6 +356,22 @@ final class ShopCatalogHydrator
     {
         $intVal = (int) ($value ?? 0);
         return $intVal > 0 ? $intVal : null;
+    }
+
+    /** @return array{0: float, 1: float} */
+    private function resolveGrossAndNetPrices(float $gross, float $net, float $taxRate): array
+    {
+        $safeRate = max(0.0, $taxRate);
+        if ($gross <= 0.0 && $net > 0.0) {
+            return [round($net * (1.0 + ($safeRate / 100.0)), 2), round($net, 2)];
+        }
+        if ($net <= 0.0 && $gross > 0.0) {
+            $derivedNet = $safeRate > 0.0 ? round($gross / (1.0 + ($safeRate / 100.0)), 2) : round($gross, 2);
+
+            return [round($gross, 2), $derivedNet];
+        }
+
+        return [$gross, $net];
     }
 
     /** @param array<string, mixed> $row */

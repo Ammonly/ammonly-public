@@ -13,6 +13,7 @@ use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 
 /**
  * Enforces tier-scoped superuser evaluation across architectural boundaries.
@@ -75,7 +76,10 @@ final readonly class TierScopedSuperuserGuard
         if (
             $actorTier !== null
             && !$actorTier->isPanel()
-            && (new EngineModuleTierGuard())->isModuleAllowedForTier($module, $actorTier)
+            && (
+                (new EngineModuleTierGuard())->isModuleAllowedForTier($module, $actorTier)
+                || $this->isAllowedExtensionTierModule($module, $actorTier)
+            )
         ) {
             return $actorTier;
         }
@@ -84,24 +88,47 @@ final readonly class TierScopedSuperuserGuard
             ?? $this->resolveFallbackModuleTier($module, $actorTier);
     }
 
+    private function isAllowedExtensionTierModule(string $module, AppTier $actorTier): bool
+    {
+        $clean = strtolower(trim($module));
+        $coreTiers = [
+            AppTier::from('panel')->value,
+            AppTier::from('helpdesk')->value,
+            AppTier::from('crm')->value,
+            AppTier::from('shop')->value,
+        ];
+        if (
+            $clean === ''
+            || in_array($actorTier->value, $coreTiers, true)
+            || in_array($clean, self::RESTRICTED_VIEWS, true)
+            || in_array($clean, self::RESTRICTED_TOOLS, true)
+            || in_array($clean, EngineModuleTierGuard::getControlPlaneOnlyModules(), true)
+        ) {
+            return false;
+        }
+        if (str_contains($clean, '.')) {
+            [$prefix] = explode('.', $clean, 2);
+
+            return $prefix === $actorTier->value;
+        }
+
+        return true;
+    }
+
     private function resolveMetadataTableTier(string $tableName): ?AppTier
     {
-        return match (substr($tableName, 0, 2)) {
-            'p_'    => AppTier::Panel,
-            'h_'    => AppTier::Helpdesk,
-            'c_'    => AppTier::Crm,
-            's_'    => AppTier::Shop,
-            default => null,
-        };
+        $prefix = TierRegistry::extractTablePrefix($tableName);
+
+        return $prefix !== null ? AppTier::tryFromPrefix($prefix) : null;
     }
 
     private function resolveFallbackModuleTier(string $module, ?AppTier $actorTier): AppTier
     {
         if (in_array($module, self::RESTRICTED_VIEWS, true) || in_array($module, self::RESTRICTED_TOOLS, true)) {
-            return AppTier::Panel;
+            return AppTier::from('panel');
         }
 
-        return $actorTier ?? AppTier::Panel;
+        return $actorTier ?? AppTier::from('panel');
     }
 
     private function isModuleInActorTier(string $module, PermissionContext $context): bool
@@ -122,7 +149,7 @@ final readonly class TierScopedSuperuserGuard
             return false;
         }
 
-        if ($context->actorTierId === AppTier::Panel->tierId()) {
+        if ($context->actorTierId === AppTier::from('panel')->tierId()) {
             return true;
         }
 
@@ -144,11 +171,11 @@ final readonly class TierScopedSuperuserGuard
         if (!$context->isAuthenticated() || !$context->isSuperuser) {
             return false;
         }
-        if ($context->actorTierId === AppTier::Panel->tierId()) {
+        if ($context->actorTierId === AppTier::from('panel')->tierId()) {
             return true;
         }
         $allowedNonPanelView = !in_array($view, self::RESTRICTED_VIEWS, true)
-            || ($view === 'all_companies' && $context->actorTierId === AppTier::Helpdesk->tierId());
+            || ($view === 'all_companies' && $context->actorTierId === AppTier::from('helpdesk')->tierId());
         $targetModule = ($module !== null && $module !== '') ? $module : $view;
 
         return $allowedNonPanelView && $this->isModuleInActorTier($targetModule, $context);
@@ -167,7 +194,7 @@ final readonly class TierScopedSuperuserGuard
             return false;
         }
 
-        if ($context->actorTierId === AppTier::Panel->tierId()) {
+        if ($context->actorTierId === AppTier::from('panel')->tierId()) {
             return true;
         }
 
@@ -192,7 +219,7 @@ final readonly class TierScopedSuperuserGuard
         if (!$context->isAuthenticated() || !$context->isSuperuser) {
             return false;
         }
-        if ($context->actorTierId === AppTier::Panel->tierId()) {
+        if ($context->actorTierId === AppTier::from('panel')->tierId()) {
             return true;
         }
 
@@ -216,7 +243,7 @@ final readonly class TierScopedSuperuserGuard
         if (!$context->isAuthenticated() || !$context->isSuperuser) {
             return false;
         }
-        if ($context->actorTierId === AppTier::Panel->tierId()) {
+        if ($context->actorTierId === AppTier::from('panel')->tierId()) {
             return true;
         }
 
@@ -236,7 +263,7 @@ final readonly class TierScopedSuperuserGuard
         if (!$context->isAuthenticated() || !$context->isSuperuser) {
             return false;
         }
-        if ($context->actorTierId === AppTier::Panel->tierId()) {
+        if ($context->actorTierId === AppTier::from('panel')->tierId()) {
             return true;
         }
 

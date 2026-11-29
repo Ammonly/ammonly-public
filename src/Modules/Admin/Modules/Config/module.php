@@ -11,7 +11,7 @@ return [
     'label' => 'Modules',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->coreTable('module_records'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('module_records'),
     'table_alias' => 'm',
     'route_url' => '/system/modules',
     'api_endpoint' => '/htmx/engine/system_modules/list',
@@ -20,11 +20,12 @@ return [
     'id' => 1,
     'tier' => 'panel',
     'is_panel_managed' => true,
+    'is_configuration' => true,
     'default_view' => 'tree',
     'has_list' => true,
     'has_grid' => false,
     'has_tree' => true,
-    'allowed_profiles' => ['panel', 'helpdesk', 'crm', 'shop'],
+    'allowed_profiles' => ['panel'],
     'sections' => [
         [
             'key' => 'basic_info',
@@ -90,6 +91,13 @@ return [
             'section_id' => 101,
             'default_value' => '0',
             'sort_order' => 48,
+        ],
+        'is_configuration' => [
+            'label' => 'Configuration Module',
+            'uitype' => 5001,
+            'section_id' => 101,
+            'default_value' => '0',
+            'sort_order' => 49,
         ],
         'route_url' => [
             'label' => 'Route URL',

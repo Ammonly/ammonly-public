@@ -73,11 +73,7 @@ final class AppRouterFactory implements ResettableCacheInterface
         }
 
         $collector = new RouteCollector();
-        foreach (self::$cachedRoutesByTier[$tierSlug] ?? [] as $route) {
-            if ($route instanceof Route || $route instanceof Group) {
-                $collector->addRoute($route);
-            }
-        }
+        self::populateRouteCollector($collector, self::$cachedRoutesByTier[$tierSlug] ?? []);
 
         $matcherConfig = $cache !== null
             ? [UrlMatcher::CONFIG_CACHE_KEY => self::resolveDispatchCacheKey($routesDir, $tierSlug)]
@@ -120,5 +116,38 @@ final class AppRouterFactory implements ResettableCacheInterface
         }
 
         return self::resolveRouteCacheFilename($tierSlug) . '.' . self::$routesMaxMtime;
+    }
+
+    /**
+     * @param list<mixed> $routes
+     */
+    private static function populateRouteCollector(RouteCollector $collector, array $routes): void
+    {
+        foreach ($routes as $idx => $route) {
+            if ($route instanceof Route || $route instanceof Group) {
+                $collector->addRoute($route);
+            } elseif (is_array($route) && isset($route['path']) && is_string($route['path'])) {
+                $collector->addRoute(self::buildRouteFromDescriptor($route, (int) $idx));
+            }
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $route
+     */
+    private static function buildRouteFromDescriptor(array $route, int $idx): Route
+    {
+        $methods = isset($route['methods']) && is_array($route['methods'])
+            ? array_values(array_map('strval', $route['methods']))
+            : [strtoupper((string) ($route['method'] ?? 'GET'))];
+        $name = is_string($route['name'] ?? null) ? $route['name'] : ('ext_route_' . $idx);
+        $built = Route::methods($methods, (string) $route['path'])->name($name);
+        $action = $route['action'] ?? $route['handler'] ?? null;
+        if (is_array($action) || $action instanceof \Closure) {
+            /** @var array{0: class-string, 1: string}|\Closure $action */
+            $built = $built->action($action);
+        }
+
+        return $built;
     }
 }

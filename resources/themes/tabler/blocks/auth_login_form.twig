@@ -18,6 +18,10 @@
     {% set login_heading = 'sign_in'|trans('auth')|default('Customer Sign In') %}
     {% set mobile_badge = 'ui_shop_storefront'|trans('app')|default('Online Storefront') %}
     {% set mobile_icon = 'bi-bag-check' %}
+{% elseif active_tier|default('panel') != 'panel' %}
+    {% set login_heading = app_name|default('Sign in') %}
+    {% set mobile_badge = app_name|default('Workspace') %}
+    {% set mobile_icon = 'bi-grid-1x2-fill' %}
 {% else %}
     {% set login_heading = 'login_to_panel'|trans('auth')|default('Sign in to Panel') %}
     {% set mobile_badge = 'tier_panel_badge'|trans('auth')|default('Administration Panel') %}

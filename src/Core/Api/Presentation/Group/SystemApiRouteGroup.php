@@ -160,7 +160,7 @@ final readonly class SystemApiRouteGroup
 
     private function canAccessSystemRequirements(PermissionContext $context): bool
     {
-        $actorTier = AppTier::tryFromTierId($context->actorTierId) ?? AppTier::Panel;
+        $actorTier = AppTier::tryFromTierId($context->actorTierId) ?? AppTier::panel();
         if (!$context->isAuthenticated() || !$actorTier->isPanel() || $this->permissionGuard === null) {
             return false;
         }

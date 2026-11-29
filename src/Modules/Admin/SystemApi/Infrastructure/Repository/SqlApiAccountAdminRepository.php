@@ -248,7 +248,7 @@ final readonly class SqlApiAccountAdminRepository implements ApiAccountAdminRepo
 
     private function resolvePrefix(int $tierId): string
     {
-        $tier = AppTier::tryFromTierId($tierId) ?? AppTier::Panel;
+        $tier = AppTier::tryFromTierId($tierId) ?? AppTier::from('panel');
 
         return SqlIdentifierValidator::assertIdentifier($tier->prefix());
     }

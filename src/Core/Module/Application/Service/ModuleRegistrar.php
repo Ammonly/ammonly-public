@@ -9,10 +9,13 @@ namespace App\Core\Module\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Metadata\SqlModuleTierInspector;
 use App\Core\Module\Domain\Contract\CrudModuleManifestInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
+use PDOException;
 
 /**
  * Service responsible for automatically registering modules, menus, and prefixes in system database.
@@ -63,7 +66,7 @@ readonly class ModuleRegistrar
     {
         $table = SqlIdentifierValidator::quote($this->tablePrefix . 'core_module_records');
         $apiEndpoint = $manifest->getApiEndpoint() ?? ('/htmx/engine/' . $manifest->getName() . '/list');
-        $resolvedTier = AppTier::tryFromProfile($manifest->getTier()) ?? AppTier::Panel;
+        $resolvedTier = AppTier::tryFromProfile($manifest->getTier()) ?? AppTier::from('panel');
         $tier = $resolvedTier->profileName();
         $tierId = $resolvedTier->tierId();
 
@@ -96,7 +99,9 @@ readonly class ModuleRegistrar
         };
 
         $rawTable = $manifest->getTableName();
-        $prefixPattern = $resolvedTier->isPanel() ? '/^[au]_/' : '/^[phcsau]_/' ;
+        $allPfx = array_values(array_unique(['a_', 'u_', 't_', ...TierRegistry::prefixes()]));
+        $pfxGroup = implode('|', array_map(static fn(string $p): string => preg_quote($p, '/'), $allPfx));
+        $prefixPattern = $resolvedTier->isPanel() ? '/^(?:a_|u_)/' : '/^(?:' . $pfxGroup . ')/';
         $resolvedTable = $rawTable === null
             ? null
             : (string) preg_replace($prefixPattern, $resolvedTier->prefix(), $rawTable);
@@ -104,9 +109,10 @@ readonly class ModuleRegistrar
             $resolvedTable = SqlIdentifierValidator::assertIdentifier($resolvedTable, 'table_name');
         }
 
+        $resolvedId = $this->resolveCollisionFreeId($manifest, $table);
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute([
-            ':id' => $manifest->getId(),
+            ':id' => $resolvedId,
             ':type' => $moduleType,
             ':name' => $manifest->getName(),
             ':label' => $manifest->getLabel(),
@@ -133,7 +139,17 @@ readonly class ModuleRegistrar
             "SELECT `id` FROM {$table} WHERE `name` = :name AND `tier_id` = :tier_id LIMIT 1"
         );
         $queryStmt->execute([':name' => $manifest->getName(), ':tier_id' => $tierId]);
-        return (int) $queryStmt->fetchColumn();
+        $moduleId = (int) $queryStmt->fetchColumn();
+        if ($manifest->isConfiguration()) {
+            SqlModuleTierInspector::persistConfigurationFlagIfSupported(
+                $this->pdo,
+                $table,
+                $manifest->getName(),
+                $tierId
+            );
+        }
+
+        return $moduleId;
     }
 
     /** Auto-provisions parent menu group if needed and registers module menu item. */
@@ -283,6 +299,36 @@ readonly class ModuleRegistrar
                 ':uid2' => $userId,
             ]);
         }
+    }
+
+    private function resolveCollisionFreeId(CrudModuleManifestInterface $manifest, string $quotedTable): ?int
+    {
+        if (
+            $manifest->getId() !== null
+            || $this->tablePrefix === 'p_'
+            || $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql'
+        ) {
+            return $manifest->getId();
+        }
+        $resolved = null;
+        try {
+            $existing = $this->pdo->prepare("SELECT `id` FROM {$quotedTable} WHERE `name` = :name LIMIT 1");
+            $existing->execute([':name' => $manifest->getName()]);
+            $found = $existing->fetchColumn();
+            if ($found !== false && (int) $found > 0) {
+                $resolved = (int) $found;
+            } else {
+                $nextStmt = $this->pdo->query(
+                    "SELECT GREATEST(COALESCE((SELECT MAX(`id`) FROM {$quotedTable}), 0), "
+                    . 'COALESCE((SELECT MAX(`id`) FROM `p_core_module_records`), 0), 1199) + 1'
+                );
+                $resolved = $nextStmt !== false ? (int) $nextStmt->fetchColumn() : null;
+            }
+        } catch (PDOException $e) {
+            error_log('[ModuleRegistrar] ID collision guard skipped: ' . $e->getMessage());
+        }
+
+        return $resolved;
     }
 
     private function isSqlite(): bool

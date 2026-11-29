@@ -7,6 +7,7 @@
 <!DOCTYPE html>
 <html lang="{{ current_locale|default('pl')|e('html_attr') }}"
       data-tier="{{ active_tier|default('panel')|e('html_attr') }}"
+      data-registered-tier="1"
       data-theme="{{ active_theme|default('wcag')|e('html_attr') }}"
       data-bs-theme="{{ active_theme_mode|default('light')|e('html_attr') }}"
       {% if active_theme_mode|default('light') == 'dark' %}data-wcag-contrast="high"{% endif %}
@@ -70,12 +71,15 @@
     <script {{ csp_script_attr() }} src="/assets/js/error-logger.js" defer></script>
 </head>
 {% import 'shared/macros/shell_layout.twig' as shell_layout %}
-{% set active_tier_val = admin_active_tier().value|default('panel') %}
+{% set active_tier_obj = admin_active_tier() %}
+{% set active_tier_val = active_tier_obj.value|default('panel') %}
 {% set runtime_tier_val = active_tier|default(active_tier_val) %}
 <body id="wcag-app"
       class="theme-wcag ui-mode-{{ safeUserMode }} {{ is_tablet_mode() ? 'theme-tablet' : '' }}"
       data-theme="wcag"
       data-app-tier="{{ runtime_tier_val }}"
+      data-active-tier-id="{{ active_tier_obj.tierId()|default(1) }}"
+      data-tier-prefix="{{ active_tier_obj.prefix()|default('p_')|e('html_attr') }}"
       hx-headers='{"X-CSRF-Token": "{{ csrf_token()|e('js') }}", "X-App-Tier": "{{ runtime_tier_val }}"}'
       {{ shell_layout.body_runtime_attrs(
           base_path|default(''),

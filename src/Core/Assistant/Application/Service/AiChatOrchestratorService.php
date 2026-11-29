@@ -219,7 +219,8 @@ final readonly class AiChatOrchestratorService
         }
 
         $safeAnswer = $this->sanitizer->sanitizeAssistantMarkdown($turnCtx['assistant_text']);
-        $uiCards = $this->sanitizer->sanitizeUiCards($env2['ui_cards'] ?? null);
+        $moduleRoutes = $this->contextCompiler->resolveModuleRouteMap($currentTier);
+        $uiCards = $this->sanitizer->sanitizeUiCards($env2['ui_cards'] ?? null, $moduleRoutes);
         $hints = count($querySpecs) === 1
             ? $this->preflightService->evaluatePostReadHints(
                 $currentTier, $policy, $batch['primary_spec'], $batch['observation']
@@ -302,7 +303,9 @@ final readonly class AiChatOrchestratorService
         $prompt = (string) $turnCtx['prompt'];
         $rawAnswer = (string) ($env['assistant_message'] ?? $res->rawText);
         $safeAnswer = $this->sanitizer->sanitizeAssistantMarkdown($rawAnswer);
-        $uiCards = $this->sanitizer->sanitizeUiCards($env['ui_cards'] ?? null);
+        $uiCards = $this->sanitizer->sanitizeUiCards(
+            $env['ui_cards'] ?? null, $this->contextCompiler->resolveModuleRouteMap($currentTier)
+        );
 
         $taintMeta = !empty($turnCtx['page_context']['web_clip_tainted']) ? ['web_clip_tainted' => true] : [];
         $this->threadRepo->appendExchangeToThread(
@@ -349,11 +352,8 @@ final readonly class AiChatOrchestratorService
     private function extractUsageMap(LlmCompletionResult $res): array
     {
         return [
-            'prompt_tokens'     => $res->promptTokens,
-            'completion_tokens' => $res->completionTokens,
-            'total_tokens'      => $res->totalTokens,
-            'duration_ms'       => $res->durationMs,
-            'model'             => $res->modelUsed,
+            'prompt_tokens' => $res->promptTokens, 'completion_tokens' => $res->completionTokens,
+            'total_tokens' => $res->totalTokens, 'duration_ms' => $res->durationMs, 'model' => $res->modelUsed,
         ];
     }
 

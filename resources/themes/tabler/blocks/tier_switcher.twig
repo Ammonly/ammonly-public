@@ -17,6 +17,8 @@
                 aria-label="{{ ('users_tier_scope'|trans('app')|default('Tier'))|e('html_attr') }}">
             {% for tier in all_tiers %}
             <option value="{{ tier.value|e('html_attr') }}"
+                    data-tier-id="{{ tier.tierId() }}"
+                    data-tier-prefix="{{ tier.prefix()|e('html_attr') }}"
                     data-tier-url="{{ admin_tier_url(tier)|e('html_attr') }}"
                     {% if tier == current_tier %}selected{% endif %}>
                 {{ ('tier_' ~ tier.value)|trans('app')|default(tier.displayName()) }}

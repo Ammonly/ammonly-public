@@ -8,18 +8,28 @@
  *              font size, locale) and native HTML5 Popover positioning for guest auth views.
  */
 (() => {
-  const ALLOWED_TIERS = Object.freeze(["panel", "helpdesk", "crm", "shop"]);
+  const BASELINE_TIERS = Object.freeze(["panel", "helpdesk", "crm", "shop"]);
   const ALLOWED_THEMES = Object.freeze(["tabler", "wcag"]);
   const ALLOWED_MODES = Object.freeze(["light", "dark"]);
   const ALLOWED_DEVICES = Object.freeze(["desktop", "tablet", "mobile"]);
   const ALLOWED_FONTS = Object.freeze(["small", "normal", "large"]);
+
+  const isAcceptedTier = (slug) => {
+    if (!/^[a-z][a-z0-9_-]{1,31}$/.test(slug)) return false;
+    if (BASELINE_TIERS.includes(slug)) return true;
+    const rootEl = document.documentElement;
+    const isRegistered = rootEl?.dataset?.registeredTier === "1"
+      || rootEl?.getAttribute?.("data-registered-tier") === "1";
+    const bodyTier = (document.body?.dataset?.appTier || "").toLowerCase();
+    return isRegistered || (bodyTier !== "" && bodyTier === slug);
+  };
 
   const resolveTierKey = (shortKey) => {
     if (globalThis.AmmonlyUiPrefs?.key) {
       return globalThis.AmmonlyUiPrefs.key(shortKey);
     }
     const attrTier = (document.documentElement.dataset.tier || "").toLowerCase();
-    const tier = ALLOWED_TIERS.includes(attrTier) ? attrTier : "panel";
+    const tier = isAcceptedTier(attrTier) ? attrTier : "panel";
     return "ammonly_" + tier + "_" + shortKey;
   };
 

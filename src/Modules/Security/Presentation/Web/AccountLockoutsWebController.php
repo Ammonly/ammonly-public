@@ -59,7 +59,7 @@ final readonly class AccountLockoutsWebController
         $search = (string) ($queryParams['search'] ?? '');
         $rawTier = $queryParams['tier'] ?? $queryParams['level']
             ?? SystemLevelResolver::resolveEffectiveLevel(null);
-        $activeTier = AppTier::tryFromProfile((string) $rawTier) ?? AppTier::Panel;
+        $activeTier = AppTier::tryFromProfile((string) $rawTier) ?? AppTier::panel();
 
         /** @var AccountLockoutRepositoryInterface $lockoutRepo */
         $lockoutRepo = method_exists($this->lockoutRepository, 'forTier')
@@ -150,7 +150,7 @@ final readonly class AccountLockoutsWebController
 
         $cannotView = $ctx === null
             || !$ctx->isAuthenticated()
-            || $ctx->actorTierId !== AppTier::Panel->tierId()
+            || $ctx->actorTierId !== AppTier::panel()->tierId()
             || $this->permissionGuard === null;
         if ($cannotView) {
             return false;

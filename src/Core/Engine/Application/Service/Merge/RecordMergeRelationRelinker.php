@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service\Merge;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Shared\Utils\JsonArrayHelper;
@@ -31,8 +32,8 @@ final readonly class RecordMergeRelationRelinker
         int $masterId,
         int $sourceId
     ): int {
-        $fallbackPrefix = preg_match('/^([phcs]_)/', $tableName, $m) === 1 ? $m[1] : 'c_';
-        $activePrefix = in_array($tierPrefix, ['p_', 'h_', 'c_', 's_'], true) ? $tierPrefix : $fallbackPrefix;
+        $fallbackPrefix = TierRegistry::extractTablePrefix(strtolower((string) ($tableName))) ?? 'c_';
+        $activePrefix = TierRegistry::isValidPrefix((string) ($tierPrefix)) ? $tierPrefix : $fallbackPrefix;
         $count = $this->relinkSelfHierarchy($tableName, $masterId, $sourceId);
         if ($moduleId > 0) {
             $count += $this->relinkOneToManyRelations($moduleId, $activePrefix, $masterId, $sourceId);
@@ -92,7 +93,7 @@ final readonly class RecordMergeRelationRelinker
             if ($t === '' || $fk === '') {
                 continue;
             }
-            $scopedTable = preg_replace('/^[phcs]_/', $tierPrefix, $t) ?? $t;
+            $scopedTable = TierRegistry::replaceTablePrefix($t, $tierPrefix);
             if (str_starts_with($scopedTable, $tierPrefix)) {
                 $count += $this->relinkForeignKeyColumn($scopedTable, $fk, $masterId, $sourceId);
             }
@@ -123,7 +124,7 @@ final readonly class RecordMergeRelationRelinker
             $isTarget = in_array($moduleId, $dstIds, true);
             if ($isSource || $isTarget) {
                 $rawPivot = (string) ($row['intermediate_table'] ?? '');
-                $scopedPivot = preg_replace('/^[phcs]_/', $tierPrefix, $rawPivot) ?? $rawPivot;
+                $scopedPivot = TierRegistry::replaceTablePrefix($rawPivot, $tierPrefix);
                 if (str_starts_with($scopedPivot, $tierPrefix)) {
                     $count += $this->relinkPivotTable($scopedPivot, $moduleName, $isSource, $masterId, $sourceId);
                 }

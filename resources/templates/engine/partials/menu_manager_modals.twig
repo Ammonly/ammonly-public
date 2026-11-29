@@ -3,12 +3,13 @@
 {#
   @file resources/templates/engine/partials/menu_manager_modals.twig
   @description Modals for creating, editing, and deleting menu items and sections composed via
-               `shared/components/modal.twig` (`{% embed ... only %}`) and `AppTier` enum cases.
+               `shared/components/modal.twig` (`{% embed ... only %}`) and `admin_all_tiers()`.
 #}
-{% set tier_opts = enum_cases('App\\Core\\Tier\\Domain\\Model\\AppTier')|map(t => [
+{% set tier_opts = admin_all_tiers()|map(t => [
     t.tierId(),
     'tier_' ~ t.value,
-    t.name ~ ' (' ~ t.tierId() ~ ')'
+    t.name ~ ' (' ~ t.tierId() ~ ')',
+    t.value
 ]) %}
 
 {# Modal 1: Create New Section / Group #}
@@ -315,7 +316,10 @@
                         </label>
                         <select class="form-select form-select-sm" id="item-editor-tier-id" name="target_tier_id">
                             {% for t in tier_opts %}
-                                <option value="{{ t[0] }}">{{ t[1]|trans('menu')|default(t[2]) }}</option>
+                                <option value="{{ t[0] }}"
+                                        data-tier-slug="{{ t[3]|e('html_attr') }}">
+                                    {{ t[1]|trans('menu')|default(t[2]) }}
+                                </option>
                             {% endfor %}
                         </select>
                     </div>

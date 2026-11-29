@@ -40,7 +40,7 @@ final readonly class TierSwitcherPluginBlock extends AbstractConfigurablePluginB
             return $rendered;
         }
 
-        $activeTier = AppTier::tryFromProfile((string) ($options['active_tier'] ?? 'panel')) ?? AppTier::Panel;
+        $activeTier = AppTier::tryFromProfile((string) ($options['active_tier'] ?? 'panel')) ?? AppTier::panel();
         $optsHtml = '';
         foreach (AppTier::cases() as $tier) {
             $sel = $tier === $activeTier ? ' selected' : '';

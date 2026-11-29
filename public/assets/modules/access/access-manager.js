@@ -14,17 +14,31 @@
     function resolveInitialTierId() {
         const urlParams = new URLSearchParams(globalThis.location.search);
         const scriptEl = document.querySelector('script[data-module="system_access"], script[data-module="access"]');
-        const bodyTier = document.body?.dataset?.appTier || document.body?.dataset?.tier || "";
+        const bodyTier = document.body?.dataset?.activeTierId
+            || document.body?.dataset?.appTier || document.body?.dataset?.tier || "";
         const raw = (urlParams.get("tier") || urlParams.get("tier_id") || urlParams.get("level")
             || scriptEl?.dataset?.level || bodyTier || "").toLowerCase();
-        if (raw === "4" || raw === "shop") { return "4"; }
-        if (raw === "3" || raw === "crm" || raw === "user") { return "3"; }
-        if (raw === "2" || raw === "helpdesk" || raw === "tenant") { return "2"; }
+        if (globalThis.AmmonlyUtils?.resolveTierId) {
+            return globalThis.AmmonlyUtils.resolveTierId(raw, "1");
+        }
+        const switcherOpt = Array.from(document.getElementById("sidebar-tier-switcher")?.options || [])
+            .find((o) => o.value === raw || o.dataset?.tierId === raw);
+        if (switcherOpt?.dataset?.tierId) { return switcherOpt.dataset.tierId; }
+        if (/^\d+$/.test(raw) && Number.parseInt(raw, 10) >= 1) { return raw; }
+        if (raw === "shop") { return "4"; }
+        if (raw === "crm" || raw === "user") { return "3"; }
+        if (raw === "helpdesk" || raw === "tenant") { return "2"; }
         return "1";
     }
 
     function resolveTierCode(tierId) {
-        return { "4": "shop", "3": "crm", "2": "helpdesk" }[tierId] || "panel";
+        if (globalThis.AmmonlyUtils?.resolveTierSlug) {
+            return globalThis.AmmonlyUtils.resolveTierSlug(tierId, "panel");
+        }
+        const switcherOpt = Array.from(document.getElementById("sidebar-tier-switcher")?.options || [])
+            .find((o) => o.dataset?.tierId === String(tierId));
+        if (switcherOpt?.value) { return switcherOpt.value; }
+        return { "4": "shop", "3": "crm", "2": "helpdesk" }[String(tierId)] || "panel";
     }
 
     let currentAccessId = 1;

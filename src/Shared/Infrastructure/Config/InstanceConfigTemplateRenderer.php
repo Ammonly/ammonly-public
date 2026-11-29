@@ -38,7 +38,7 @@ final class InstanceConfigTemplateRenderer
         $username = var_export((string) ($dbConfig['username'] ?? 'root'), true);
         $password = var_export((string) ($dbConfig['password'] ?? ''), true);
         $charset = var_export((string) ($dbConfig['charset'] ?? 'utf8mb4'), true);
-        $prefix = var_export((string) ($dbConfig['table_prefix'] ?? AppTier::Panel->prefix()), true);
+        $prefix = var_export((string) ($dbConfig['table_prefix'] ?? AppTier::from('panel')->prefix()), true);
         $tiersBlock = $this->renderTierDbMap($tierDbMap);
         $effectiveSchemaAdmin = $schemaAdmin
             ?? (is_array($dbConfig['schema_admin'] ?? null) ? $dbConfig['schema_admin'] : []);

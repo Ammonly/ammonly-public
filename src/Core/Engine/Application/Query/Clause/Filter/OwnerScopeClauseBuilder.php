@@ -63,50 +63,74 @@ final readonly class OwnerScopeClauseBuilder
         $accessCol = $aliases->accessCol;
         $userOwnersTable = $this->coOwnerBuilder->resolveUserOwnersTable($module);
 
-        $params[":{$paramPrefix}_id3"] = $context->actorUserId;
-        $params[":{$paramPrefix}_mod2"] = $module->name;
-        $params[":{$paramPrefix}_id3_d"] = $context->actorUserId;
-        $params[":{$paramPrefix}_mod2_d"] = $module->name;
+        $hasAllowRules = $this->coOwnerBuilder->hasMatchingRowsOnMysql(
+            $userOwnersTable,
+            '`user_id` = ? AND `module_name` = ? AND `can_read` = 1 AND `is_deny` = 0',
+            [$context->actorUserId, $module->name]
+        );
+        $hasDenyRules = $this->coOwnerBuilder->hasMatchingRowsOnMysql(
+            $userOwnersTable,
+            '`user_id` = ? AND `module_name` = ? AND `is_deny` = 1',
+            [$context->actorUserId, $module->name]
+        );
 
         $directStructIn = ($policy->enableOwner && $hasOwnerType)
             ? $this->bindStructurePlaceholders($context->actorStructureIds, $aliases->sidPrefix . '_dir', $params)
             : null;
-        $directStructClause = $directStructIn !== null
-            ? sprintf(
-                "(`%s`.`owner_type` = 'structure' AND `%s`.`owner` IN (%s)) OR ",
+        if ($hasAllowRules) {
+            $params[":{$paramPrefix}_id3"] = $context->actorUserId;
+            $params[":{$paramPrefix}_mod2"] = $module->name;
+            $directStructClause = $directStructIn !== null
+                ? sprintf(
+                    "(`%s`.`owner_type` = 'structure' AND `%s`.`owner` IN (%s)) OR ",
+                    $alias,
+                    $alias,
+                    $directStructIn
+                )
+                : '';
+            $accAllowOwnerMatch = $this->buildAccessOwnerMatch($accAlias, $alias, $hasOwnerType);
+            $orClauses[] = sprintf(
+                "(`%s`.`%s` = 1 AND (%sEXISTS (SELECT 1 FROM `{$userOwnersTable}` AS `{$accAlias}` "
+                . "WHERE `{$accAlias}`.`user_id` = :{$paramPrefix}_id3 "
+                . "AND `{$accAlias}`.`module_name` = :{$paramPrefix}_mod2 "
+                . "AND ({$accAllowOwnerMatch}) AND `{$accAlias}`.`can_read` = 1 AND `{$accAlias}`.`is_deny` = 0)))",
+                $alias,
+                $accessCol,
+                $directStructClause
+            );
+        } elseif ($directStructIn !== null) {
+            $orClauses[] = sprintf(
+                "(`%s`.`%s` = 1 AND `%s`.`owner_type` = 'structure' AND `%s`.`owner` IN (%s))",
+                $alias,
+                $accessCol,
                 $alias,
                 $alias,
                 $directStructIn
-            )
-            : '';
-        $accAllowOwnerMatch = $this->buildAccessOwnerMatch($accAlias, $alias, $hasOwnerType);
+            );
+        }
+
+        $orSql = $orClauses !== [] ? implode(' OR ', $orClauses) : '1 = 0';
+        $baseScope = sprintf(
+            '((`%s`.`%s` >= 1 AND `%s`.`%s` <= 3) AND (%s))',
+            $alias,
+            $accessCol,
+            $alias,
+            $accessCol,
+            $orSql
+        );
+        if (!$hasDenyRules) {
+            return $baseScope;
+        }
+
+        $params[":{$paramPrefix}_id3_d"] = $context->actorUserId;
+        $params[":{$paramPrefix}_mod2_d"] = $module->name;
         $accDenyOwnerMatch = $this->buildAccessOwnerMatch("{$accAlias}_d", $alias, $hasOwnerType);
 
-        $orClauses[] = sprintf(
-            "(`%s`.`%s` = 1 AND (%s"
-            . "EXISTS (SELECT 1 FROM `{$userOwnersTable}` AS `{$accAlias}` "
-            . "WHERE `{$accAlias}`.`user_id` = :{$paramPrefix}_id3 "
-            . "AND `{$accAlias}`.`module_name` = :{$paramPrefix}_mod2 "
-            . "AND ({$accAllowOwnerMatch}) "
-            . "AND `{$accAlias}`.`can_read` = 1 AND `{$accAlias}`.`is_deny` = 0)))",
-            $alias,
-            $accessCol,
-            $directStructClause
-        );
-
-        return sprintf(
-            '((`%s`.`%s` >= 1 AND `%s`.`%s` <= 3) AND (%s)) '
-            . "AND NOT EXISTS (SELECT 1 FROM `{$userOwnersTable}` AS `{$accAlias}_d` "
+        return $baseScope
+            . " AND NOT EXISTS (SELECT 1 FROM `{$userOwnersTable}` AS `{$accAlias}_d` "
             . "WHERE `{$accAlias}_d`.`user_id` = :{$paramPrefix}_id3_d "
             . "AND `{$accAlias}_d`.`module_name` = :{$paramPrefix}_mod2_d "
-            . "AND `{$accAlias}_d`.`is_deny` = 1 "
-            . "AND ({$accDenyOwnerMatch}))",
-            $alias,
-            $accessCol,
-            $alias,
-            $accessCol,
-            implode(' OR ', $orClauses)
-        );
+            . "AND `{$accAlias}_d`.`is_deny` = 1 AND ({$accDenyOwnerMatch}))";
     }
 
     /**
@@ -162,33 +186,21 @@ final readonly class OwnerScopeClauseBuilder
         }
 
         if ($policy->enableCoOwners) {
-            $coTable = $this->coOwnerBuilder->resolveTable($module);
-            $params[":{$paramPrefix}_id2"] = $context->actorUserId;
-            $params[":{$paramPrefix}_json"] = (string) json_encode($context->actorUserId);
-            $modParam1 = str_ends_with($coTable, 'core_record_co_owners') ? ":{$paramPrefix}_mod1" : null;
-            if ($modParam1 !== null) {
-                $params[$modParam1] = $module->name;
-            }
-            $clauses[] = $this->coOwnerBuilder->buildSubquery(
-                $coTable,
-                $alias,
-                $subAlias,
-                ":{$paramPrefix}_id2",
-                $modParam1,
-                $structIn
-            );
-            $clauses[] = sprintf(
-                '(`%s`.`co_owners` IS NOT NULL AND JSON_CONTAINS(`%s`.`co_owners`, :%s_json))',
-                $alias,
-                $alias,
-                $paramPrefix
-            );
+            $this->appendCoOwnerVectorClauses($module, $context, $aliases, $structIn, $clauses, $params);
         }
 
         if ($policy->enableSharedWith && $context->actorEmail !== null && trim($context->actorEmail) !== '') {
             $sharedTable = $this->coOwnerBuilder->resolveSharedEmailsTable($module);
-            if ($sharedTable !== '') {
-                $params[":{$paramPrefix}_semail"] = strtolower(trim($context->actorEmail));
+            $normEmail = strtolower(trim($context->actorEmail));
+            if (
+                $sharedTable !== ''
+                && $this->coOwnerBuilder->hasMatchingRowsOnMysql(
+                    $sharedTable,
+                    '`email` = ? AND `module_name` = ?',
+                    [$normEmail, $module->name]
+                )
+            ) {
+                $params[":{$paramPrefix}_semail"] = $normEmail;
                 $params[":{$paramPrefix}_smod"] = $module->name;
                 $clauses[] = $this->coOwnerBuilder->buildSharedEmailsSubquery(
                     $sharedTable,
@@ -201,6 +213,62 @@ final readonly class OwnerScopeClauseBuilder
         }
 
         return $clauses;
+    }
+
+    /**
+     * @param list<string>         &$clauses
+     * @param array<string, mixed> &$params
+     */
+    private function appendCoOwnerVectorClauses(
+        ModuleMetadata $module,
+        PermissionContext $context,
+        OwnerScopeAliases $aliases,
+        ?string $structIn,
+        array &$clauses,
+        array &$params,
+    ): void {
+        $alias = $module->tableAlias;
+        $paramPrefix = $aliases->paramPrefix;
+        $coTable = $this->coOwnerBuilder->resolveTable($module);
+        $params[":{$paramPrefix}_id2"] = $context->actorUserId;
+        $modParam1 = str_ends_with($coTable, 'core_record_co_owners') ? ":{$paramPrefix}_mod1" : null;
+        if ($modParam1 !== null) {
+            $params[$modParam1] = $module->name;
+        }
+        $clauses[] = $this->coOwnerBuilder->buildSubquery(
+            $coTable,
+            $alias,
+            $aliases->subAlias,
+            ":{$paramPrefix}_id2",
+            $modParam1,
+            $structIn
+        );
+        if ($this->coOwnerBuilder->getPdo() === null) {
+            $params[":{$paramPrefix}_json"] = (string) json_encode($context->actorUserId);
+            $clauses[] = sprintf(
+                '(`%s`.`co_owners` IS NOT NULL AND JSON_CONTAINS(`%s`.`co_owners`, :%s_json))',
+                $alias,
+                $alias,
+                $paramPrefix
+            );
+        } elseif ($this->coOwnerBuilder->hasModuleColumn($module, 'co_owners')) {
+            $hasSharedCol = $this->coOwnerBuilder->hasModuleColumn($module, 'is_shared');
+            $hasAnySharedRow = !$hasSharedCol || $this->coOwnerBuilder->hasMatchingRowsOnMysql(
+                $module->tableName,
+                '`is_shared` = 1'
+            );
+            if ($hasAnySharedRow) {
+                $params[":{$paramPrefix}_json"] = (string) json_encode($context->actorUserId);
+                $sharedGuard = $hasSharedCol ? sprintf('`%s`.`is_shared` = 1 AND ', $alias) : '';
+                $clauses[] = sprintf(
+                    '(%s`%s`.`co_owners` IS NOT NULL AND JSON_CONTAINS(`%s`.`co_owners`, :%s_json))',
+                    $sharedGuard,
+                    $alias,
+                    $alias,
+                    $paramPrefix
+                );
+            }
+        }
     }
 
     private function buildAccessOwnerMatch(string $accTableAlias, string $recordAlias, bool $hasOwnerType): string

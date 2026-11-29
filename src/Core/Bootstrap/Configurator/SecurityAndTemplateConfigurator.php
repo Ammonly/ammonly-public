@@ -297,10 +297,11 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
         }
 
         $defaultAppName = match ($activeTier) {
-            AppTier::Panel    => 'Ammonly Platform',
-            AppTier::Helpdesk => 'Ammonly Helpdesk',
-            AppTier::Crm      => 'Ammonly User',
-            AppTier::Shop     => 'Ammonly Store',
+            AppTier::panel()    => 'Ammonly Platform',
+            AppTier::helpdesk() => 'Ammonly Helpdesk',
+            AppTier::crm()      => 'Ammonly User',
+            AppTier::shop()     => 'Ammonly Store',
+            default             => 'Ammonly ' . $activeTier->displayName(),
         };
         $settings = [
             'appName'                   => $defaultAppName,

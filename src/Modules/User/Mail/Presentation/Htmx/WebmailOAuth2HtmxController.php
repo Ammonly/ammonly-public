@@ -8,6 +8,7 @@ namespace App\Modules\Mail\Presentation\Htmx;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Security\Encryption\EncryptionServiceInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Modules\Mail\Application\Service\Auth\WebmailOAuth2PkceFlowService;
@@ -113,7 +114,8 @@ final readonly class WebmailOAuth2HtmxController
 
     private function resolveTierBasePath(ServerRequestInterface $request): string
     {
-        if (preg_match('#^/(panel|helpdesk|crm|shop)(?=/|$)#', $request->getUri()->getPath(), $m) === 1) {
+        $rx = '#^/(' . implode('|', TierRegistry::names()) . ')(?=/|$)#';
+        if (preg_match($rx, $request->getUri()->getPath(), $m) === 1) {
             return '/' . $m[1];
         }
         if ((string) getenv('APP_TIER') !== '') {

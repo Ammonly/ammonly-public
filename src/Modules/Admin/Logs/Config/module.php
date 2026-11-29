@@ -8,10 +8,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'logs_api',
+    'is_configuration' => true,
     'label' => 'API Logs',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->logsTable('api_requests'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->logsTable('api_requests'),
     'table_alias' => 'lapi',
     'route_url' => '/system/logs-api',
     'api_endpoint' => '/htmx/engine/logs_api/list',

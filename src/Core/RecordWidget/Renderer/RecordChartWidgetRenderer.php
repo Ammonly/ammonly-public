@@ -8,6 +8,7 @@ namespace App\Core\RecordWidget\Renderer;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Process\Application\Service\ProcessAnalyticsQueryService;
@@ -28,7 +29,6 @@ use Psr\Http\Message\ServerRequestInterface;
  */
 final readonly class RecordChartWidgetRenderer implements RecordWidgetRendererInterface
 {
-    private const array VALID_PREFIXES = ['p_', 'h_', 'c_', 's_'];
     private const string DIV_CLOSE = '</div>';
 
     public function __construct(
@@ -126,13 +126,13 @@ final readonly class RecordChartWidgetRenderer implements RecordWidgetRendererIn
     {
         $rawAttr = $request->getAttribute('table_prefix') ?? $request->getAttribute('tier_prefix') ?? '';
         $attrPrefix = trim((string) $rawAttr);
-        if (in_array($attrPrefix, self::VALID_PREFIXES, true)) {
+        if (TierRegistry::isValidPrefix((string) ($attrPrefix))) {
             return $attrPrefix;
         }
         $level = trim((string) ($request->getAttribute('level') ?? ''));
         if ($level !== '') {
             $levelPrefix = (new TierPrefixResolver())->resolvePrefix($level);
-            if (in_array($levelPrefix, self::VALID_PREFIXES, true)) {
+            if (TierRegistry::isValidPrefix((string) ($levelPrefix))) {
                 return $levelPrefix;
             }
         }
@@ -145,12 +145,12 @@ final readonly class RecordChartWidgetRenderer implements RecordWidgetRendererIn
         if ($explicitPrefix !== null) {
             $trimmed = trim($explicitPrefix);
 
-            return in_array($trimmed, self::VALID_PREFIXES, true) ? $trimmed : null;
+            return TierRegistry::isValidPrefix((string) ($trimmed)) ? $trimmed : null;
         }
         if ($this->tablePrefix !== null) {
             $trimmed = trim($this->tablePrefix);
 
-            return in_array($trimmed, self::VALID_PREFIXES, true) ? $trimmed : null;
+            return TierRegistry::isValidPrefix((string) ($trimmed)) ? $trimmed : null;
         }
         $tier = $context !== null ? AppTier::tryFromTierId($context->actorTierId) : null;
 

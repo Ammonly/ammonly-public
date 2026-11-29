@@ -88,7 +88,7 @@ final readonly class MenuApiController
         }
 
         $effectiveProfile = ($this->instanceContextManager !== null && $this->instanceContextManager->isRemote())
-            ? AppTier::Crm->value
+            ? AppTier::crm()->value
             : $this->appProfile;
 
         $builder = $this->resolveTreeBuilder($request);
@@ -184,7 +184,7 @@ final readonly class MenuApiController
 
         $params = $request->getQueryParams();
         $tierId = isset($params['tier_id']) ? (int) $params['tier_id'] : 1;
-        if ($tierId < 1 || $tierId > 4) {
+        if ($tierId < 1 || AppTier::tryFromTierId($tierId) === null) {
             $tierId = 1;
         }
         if (!$this->isCrossTierAllowed($effective, $tierId)) {

@@ -38,7 +38,7 @@ final readonly class TemplateCounterpartyEnricher
         private ?PermissionContext $defaultContext = null,
         private ?PermissionGuard $defaultGuard = null,
     ) {
-        $resolved = $tablePrefix ?? ($prefixResolver ?? new TierPrefixResolver(AppTier::Crm))->resolvePrefix();
+        $resolved = $tablePrefix ?? ($prefixResolver ?? new TierPrefixResolver(AppTier::from('crm')))->resolvePrefix();
         $this->tablePrefix = SqlIdentifierValidator::assertIdentifier($resolved);
     }
 

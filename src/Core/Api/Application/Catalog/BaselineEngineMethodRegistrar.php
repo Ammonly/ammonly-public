@@ -374,7 +374,10 @@ final class BaselineEngineMethodRegistrar
             'engine.documents.files.delete', 'DELETE', '/api/v1/documents/{id}/files/{fileId}', 'Engine',
             accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
         ));
-        $folderTiers = [AppTier::Helpdesk, AppTier::Crm];
+        $folderTiers = array_values(array_filter(
+            AppTier::cases(),
+            static fn(AppTier $t): bool => !$t->isPanel() && !$t->isShop()
+        ));
         foreach ([
             ['engine.documents.folders.tree', 'GET', '/api/v1/documents/folders'],
             ['engine.documents.folders.create', 'POST', '/api/v1/documents/folders'],

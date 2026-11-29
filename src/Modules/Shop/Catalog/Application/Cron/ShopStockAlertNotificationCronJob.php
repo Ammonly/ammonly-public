@@ -111,7 +111,7 @@ final readonly class ShopStockAlertNotificationCronJob implements CronTaskInterf
         }
 
         return $this->pdo === null
-            ? FallbackPdoResolver::resolveTierConnection(AppTier::Shop, $basePdo)
+            ? FallbackPdoResolver::resolveTierConnection(AppTier::from('shop'), $basePdo)
             : $basePdo;
     }
 }

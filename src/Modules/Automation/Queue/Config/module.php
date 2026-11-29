@@ -8,10 +8,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'automation_queue',
+    'is_configuration' => true,
     'label' => 'Task Queue',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->moduleTable('queue'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('queue'),
     'table_alias' => 'q',
     'route_url' => '/automation/queue',
     'api_endpoint' => '/htmx/engine/automation_queue/list',

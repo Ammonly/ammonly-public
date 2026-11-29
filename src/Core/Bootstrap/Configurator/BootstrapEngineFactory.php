@@ -203,7 +203,7 @@ final readonly class BootstrapEngineFactory
             $permissionGuard
         );
         $lifecycleHooks = new \App\Core\Engine\Application\Service\RecordLifecycleHookRegistry(
-            new \App\Core\Api\Application\Security\BusinessRecordStateLockGuard(),
+            new \App\Core\Api\Application\Security\BusinessRecordStateLockGuard($context->pdo, $context->prefix),
             new \App\Core\Api\Application\Compiler\ApiManifestInvalidationService($tierCompiler, $actorCompiler),
             $context->metadataRepo,
             $workflowEngine
@@ -215,6 +215,14 @@ final readonly class BootstrapEngineFactory
         $lifecycleHooks->register(new \App\Modules\Shop\Pages\Application\Hook\CmsContentVersionLifecycleHook(
             $context->pdo
         ));
+        foreach (
+            \App\Core\Installer\Service\WorkspaceExtensionBridge::getRecordLifecycleHooks(
+                $context->pdo,
+                $context->prefix
+            ) as $extensionHook
+        ) {
+            $lifecycleHooks->register($extensionHook);
+        }
 
         $collaborators = (new UniversalCrudCollaborators(
             $context->eventDispatcher, $navigationService, $context->auditRepo,

@@ -12,7 +12,7 @@ use App\Core\Updater\Contract\KeyRingInterface;
 use App\Core\Updater\Dto\KeyRingEntryDto;
 
 /**
- * Keyring implementation backed by an in-memory collection or JSON configuration file.
+ * Keyring implementation backed by an in-memory collection or TUF-versioned JSON configuration file.
  *
  * @package App\Core\Updater\Security\KeyRing
  */
@@ -24,25 +24,39 @@ final class JsonFileKeyRing implements KeyRingInterface
     /** @var array<string, bool> */
     private array $revokedReleases = [];
 
+    /** @var array<string, bool> */
+    private array $revokedPatches = [];
+
+    private int $keyringVersion;
+
     /**
-     * JsonFileKeyRing constructor.
-     *
-     * @param array<string, KeyRingEntryDto> $keys Initial keys indexed by key ID.
-     * @param list<string> $revokedReleases List of revoked release versions.
+     * @param array<int|string, KeyRingEntryDto> $keys
+     * @param list<string> $revokedReleases
+     * @param list<string> $revokedPatches
      */
-    public function __construct(array $keys = [], array $revokedReleases = [])
-    {
+    public function __construct(
+        array $keys = [],
+        array $revokedReleases = [],
+        int $keyringVersion = 1,
+        array $revokedPatches = [],
+    ) {
+        $this->keyringVersion = max(1, $keyringVersion);
         foreach ($keys as $entry) {
             $this->addKey($entry);
         }
         foreach ($revokedReleases as $version) {
-            $this->revokedReleases[trim($version)] = true;
+            if (trim($version) !== '') {
+                $this->revokedReleases[trim($version)] = true;
+            }
+        }
+        foreach ($revokedPatches as $patchId) {
+            if (trim($patchId) !== '') {
+                $this->revokedPatches[trim($patchId)] = true;
+            }
         }
     }
 
     /**
-     * Creates keyring from parsed JSON data structure.
-     *
      * @param array<string, mixed> $data
      */
     public static function fromArray(array $data): self
@@ -57,38 +71,18 @@ final class JsonFileKeyRing implements KeyRingInterface
             $entry = KeyRingEntryDto::fromArray($keyData);
             $keys[$entry->keyId] = $entry;
         }
+        $version = isset($data['keyring_version']) && is_numeric($data['keyring_version'])
+            ? max(1, (int) $data['keyring_version'])
+            : 1;
 
-        return new self($keys, self::parseRevokedReleases($data));
+        return new self(
+            $keys,
+            self::parseStringOrObjectList($data['revoked_releases'] ?? null, 'version'),
+            $version,
+            self::parseStringOrObjectList($data['revoked_patches'] ?? null, 'patch_id'),
+        );
     }
 
-    /**
-     * @param array<string, mixed> $data
-     * @return list<string>
-     */
-    private static function parseRevokedReleases(array $data): array
-    {
-        $revokedReleases = [];
-        $rawRevoked = is_array($data['revoked_releases'] ?? null) ? $data['revoked_releases'] : [];
-        foreach ($rawRevoked as $item) {
-            $version = '';
-            if (is_string($item)) {
-                $version = trim($item);
-            } elseif (is_array($item) && isset($item['version']) && is_string($item['version'])) {
-                $version = trim($item['version']);
-            }
-            if ($version !== '') {
-                $revokedReleases[] = $version;
-            }
-        }
-
-        return $revokedReleases;
-    }
-
-    /**
-     * Loads and initializes keyring from a JSON file path.
-     *
-     * @param string $filePath Absolute path to keyring JSON file.
-     */
     public static function fromFile(string $filePath): self
     {
         $content = (is_file($filePath) && is_readable($filePath)) ? file_get_contents($filePath) : false;
@@ -102,20 +96,24 @@ final class JsonFileKeyRing implements KeyRingInterface
         return is_array($data) ? self::fromArray($data) : new self();
     }
 
-    /**
-     * Adds or updates a key entry in the keyring.
-     */
+    public function getKeyringVersion(): int
+    {
+        return $this->keyringVersion;
+    }
+
     public function addKey(KeyRingEntryDto $entry): void
     {
         $this->keys[$entry->keyId] = $entry;
     }
 
-    /**
-     * Marks a release version as revoked.
-     */
     public function revokeRelease(string $version): void
     {
         $this->revokedReleases[trim($version)] = true;
+    }
+
+    public function revokePatch(string $patchId): void
+    {
+        $this->revokedPatches[trim($patchId)] = true;
     }
 
     public function findKey(string $keyId): ?KeyRingEntryDto
@@ -123,9 +121,7 @@ final class JsonFileKeyRing implements KeyRingInterface
         return $this->keys[$keyId] ?? null;
     }
 
-    /**
-     * @return array<string, KeyRingEntryDto>
-     */
+    /** @return array<string, KeyRingEntryDto> */
     public function getAllKeys(): array
     {
         return $this->keys;
@@ -136,9 +132,53 @@ final class JsonFileKeyRing implements KeyRingInterface
         return isset($this->revokedReleases[trim($version)]);
     }
 
+    public function isPatchRevoked(string $patchId): bool
+    {
+        return isset($this->revokedPatches[trim($patchId)]);
+    }
+
     public function isKeyRevoked(string $keyId): bool
     {
         $entry = $this->findKey($keyId);
+
         return $entry !== null && $entry->isRevoked();
+    }
+
+    /** @return array<string, mixed> */
+    public function toArray(): array
+    {
+        $serializedKeys = [];
+        foreach ($this->keys as $id => $entry) {
+            $serializedKeys[$id] = $entry->toArray();
+        }
+
+        return [
+            'keyring_version'  => $this->keyringVersion,
+            'keys'             => $serializedKeys,
+            'revoked_releases' => array_keys($this->revokedReleases),
+            'revoked_patches'  => array_keys($this->revokedPatches),
+        ];
+    }
+
+    /** @return list<string> */
+    private static function parseStringOrObjectList(mixed $raw, string $objField): array
+    {
+        if (!is_array($raw)) {
+            return [];
+        }
+        $out = [];
+        foreach ($raw as $item) {
+            $val = '';
+            if (is_string($item)) {
+                $val = trim($item);
+            } elseif (is_array($item) && isset($item[$objField]) && is_string($item[$objField])) {
+                $val = trim($item[$objField]);
+            }
+            if ($val !== '') {
+                $out[] = $val;
+            }
+        }
+
+        return $out;
     }
 }

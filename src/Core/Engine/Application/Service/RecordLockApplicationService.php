@@ -181,7 +181,7 @@ final readonly class RecordLockApplicationService
         ) {
             throw new PermissionDeniedException('This module does not support record locking.');
         }
-        if ($context->actorTierId !== AppTier::Panel->tierId()) {
+        if ($context->actorTierId !== AppTier::from('panel')->tierId()) {
             $tier = AppTier::tryFromTierId($context->actorTierId);
             if ($tier === null || !str_starts_with($tableName, $tier->prefix())) {
                 throw new PermissionDeniedException('Cross-tier record lock operation is strictly forbidden.');
@@ -196,7 +196,7 @@ final readonly class RecordLockApplicationService
         array $record,
         PermissionContext $context,
     ): void {
-        $isHd = str_starts_with($tableName, 'h_') || $context->actorTierId === AppTier::Helpdesk->tierId();
+        $isHd = str_starts_with($tableName, 'h_') || $context->actorTierId === AppTier::from('helpdesk')->tierId();
         if (
             !$isHd
             || !array_key_exists('company_id', $record)

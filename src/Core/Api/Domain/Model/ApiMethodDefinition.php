@@ -8,6 +8,7 @@ namespace App\Core\Api\Domain\Model;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Tier\Domain\Model\AppTier;
 
 /**
@@ -20,10 +21,13 @@ use App\Core\Tier\Domain\Model\AppTier;
  */
 final readonly class ApiMethodDefinition
 {
+    /** @var list<AppTier> */
+    public array $allowedTiers;
+
     /**
-     * @param list<AppTier>     $allowedTiers
-     * @param list<string>|null $fieldsRead
-     * @param list<string>|null $fieldsWrite
+     * @param list<AppTier>|null $allowedTiers
+     * @param list<string>|null  $fieldsRead
+     * @param list<string>|null  $fieldsWrite
      */
     public function __construct(
         public string $methodCode,
@@ -32,7 +36,7 @@ final readonly class ApiMethodDefinition
         public string $moduleName,
         public string $requiredScope = '',
         public ApiAccessLevel $accessLevel = ApiAccessLevel::Authenticated,
-        public array $allowedTiers = [AppTier::Panel],
+        ?array $allowedTiers = null,
         public bool $isModuleScoped = false,
         public bool $isPanelOnly = false,
         public string $description = '',
@@ -45,6 +49,7 @@ final readonly class ApiMethodDefinition
         public bool $requiresIdempotency = false,
         public bool $requiresStepUpSudo = false,
     ) {
+        $this->allowedTiers = $allowedTiers ?? [AppTier::from('panel')];
     }
 
     /**
@@ -94,7 +99,10 @@ final readonly class ApiMethodDefinition
         if (str_starts_with($clean, 'api/v1/')) {
             $clean = substr($clean, strlen('api/v1/'));
         }
-        $clean = (string) preg_replace('#^(?:panel|helpdesk|crm|shop)(?:/|$)#', '', $clean);
+        $tierAlt = implode('|', array_map(static fn(string $n) => preg_quote($n, '#'), TierRegistry::names()));
+        if ($tierAlt !== '') {
+            $clean = (string) preg_replace('#^(?:' . $tierAlt . ')(?:/|$)#', '', $clean);
+        }
         $clean = (string) preg_replace('#^(?:system|user|guest)(?:/|$)#', '', $clean);
 
         $tierSegment = $tier !== null ? $tier->folderName() . '/' : '';
@@ -158,7 +166,7 @@ final readonly class ApiMethodDefinition
             requiredScope:       (string) ($data['required_scope'] ?? ''),
             accessLevel:         ApiAccessLevel::tryFrom((string) ($data['access_level'] ?? ''))
                                      ?? ApiAccessLevel::Authenticated,
-            allowedTiers:        $tiers !== [] ? $tiers : [AppTier::Panel],
+            allowedTiers:        $tiers !== [] ? $tiers : [AppTier::from('panel')],
             isModuleScoped:      (bool) ($data['is_module_scoped'] ?? false),
             isPanelOnly:         (bool) ($data['is_panel_only'] ?? false),
             description:         (string) ($data['description'] ?? ''),

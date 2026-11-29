@@ -86,7 +86,7 @@ final readonly class AiCopilotLauncherPluginBlock extends AbstractConfigurablePl
         $raw = strtolower(trim((string) ($options['active_tier'] ?? $options['app_profile'] ?? '')));
         $parsed = $raw !== '' ? AppTier::tryFromProfile($raw) : null;
 
-        return $parsed ?? $this->defaultTier ?? AppTier::Panel;
+        return $parsed ?? $this->defaultTier ?? AppTier::panel();
     }
 
     /** @param array<string, mixed> $options */

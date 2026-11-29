@@ -8,6 +8,7 @@ namespace App\Core\ModuleBuilder\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\FallbackPdoResolver;
 use App\Core\Database\MultiDbRouter;
 use App\Core\Database\Security\SqlIdentifierValidator;
@@ -40,8 +41,9 @@ final class PhysicalTableManager
 
     private function resolveConnectionForTable(string $tableName): PDO
     {
-        if ($this->router !== null && preg_match('/^([phcs]_)/i', $tableName, $m) === 1) {
-            $tier = AppTier::tryFromPrefix($m[1]);
+        $tblPrefix = TierRegistry::extractTablePrefix(strtolower($tableName));
+        if ($this->router !== null && $tblPrefix !== null) {
+            $tier = AppTier::tryFromPrefix($tblPrefix);
             if ($tier !== null) {
                 return $this->router->getConnectionForTier($tier);
             }

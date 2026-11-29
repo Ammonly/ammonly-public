@@ -8,10 +8,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'mail_queue',
+    'is_configuration' => true,
     'label' => 'Email Queue',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->moduleTable('mail_queue'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('mail_queue'),
     'table_alias' => 'mq',
     'route_url' => '/mail/queue',
     'api_endpoint' => '/htmx/engine/mail_queue/list',

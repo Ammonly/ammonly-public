@@ -66,10 +66,10 @@ final readonly class DashboardWebController
             return $denied->withHeader('Content-Type', 'text/html; charset=utf-8');
         }
 
-        $hostTier = AppTier::tryFromPrefix($this->tablePrefix) ?? AppTier::Panel;
+        $hostTier = AppTier::tryFromPrefix($this->tablePrefix) ?? AppTier::panel();
         $showTierSwitcher = $hostTier->isPanel()
             && $context->isAuthenticated()
-            && $context->actorTierId === AppTier::Panel->tierId();
+            && $context->actorTierId === AppTier::panel()->tierId();
         if ($showTierSwitcher && $scope->explicitlyRequested) {
             $this->tierContextService?->setActiveTier($scope->tier);
         }

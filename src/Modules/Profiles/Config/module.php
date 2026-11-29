@@ -8,10 +8,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'system_profiles',
+    'is_configuration' => true,
     'label' => 'Profiles',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->moduleTable('profiles'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('profiles'),
     'table_alias' => 'prof',
     'route_url' => '/system/profiles',
     'api_endpoint' => '/htmx/engine/system_profiles/list',
@@ -27,7 +28,7 @@ return [
         'crm' => 'system_profiles',
         'shop' => 'system_profiles',
     ],
-    'allowed_profiles' => ['panel', 'helpdesk', 'crm', 'shop'],
+    'allowed_profiles' => ['panel'],
     'menu' => [
         'parent' => 'system',
         'parent_label' => 'System',

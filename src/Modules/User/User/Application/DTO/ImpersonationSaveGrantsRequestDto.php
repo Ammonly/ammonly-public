@@ -8,11 +8,12 @@ namespace App\Modules\User\Application\DTO;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Application\Validator\TierInputValidator;
+use Yiisoft\Validator\Rule\Callback;
 use Yiisoft\Validator\Rule\Count;
 use Yiisoft\Validator\Rule\Each;
 use Yiisoft\Validator\Rule\Integer;
 use Yiisoft\Validator\Rule\Length;
-use Yiisoft\Validator\Rule\Regex;
 
 /**
  * Validated request DTO for saving user impersonation grants.
@@ -37,10 +38,10 @@ final readonly class ImpersonationSaveGrantsRequestDto
         #[Each([new Integer(min: 1, max: 2147483647)])]
         public array $targetUserIds = [],
         #[Length(max: 32)]
-        #[Regex(pattern: '/^(?:|panel|helpdesk|crm|shop|admin|user|local)$/i')]
+        #[Callback(callback: [TierInputValidator::class, 'validateImpersonationContext'])]
         public string $tier = '',
         #[Length(max: 32)]
-        #[Regex(pattern: '/^(?:|panel|helpdesk|crm|shop|admin|user|local)$/i')]
+        #[Callback(callback: [TierInputValidator::class, 'validateImpersonationContext'])]
         public string $context = '',
     ) {
     }

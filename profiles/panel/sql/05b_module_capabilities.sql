@@ -17,6 +17,31 @@ WHERE `name` IN (
 );
 
 UPDATE `p_core_module_records`
+SET `is_configuration` = 1
+WHERE `name` IN (
+    'about_libraries', 'about_licenses', 'about_requirements',
+    'access', 'account_lockouts', 'actions', 'automation_cron', 'automation_queue',
+    'checklist', 'cron', 'currencies', 'data_mapping', 'discounts', 'fields', 'filters',
+    'impersonation', 'instances', 'integrations', 'layout_widgets',
+    'logs_ai_chat', 'logs_api', 'logs_audit_actions', 'logs_audit_create', 'logs_audit_delete',
+    'logs_audit_guest', 'logs_audit_read', 'logs_audit_update', 'logs_auth', 'logs_cron', 'logs_sessions',
+    'mail_queue', 'mail_servers', 'mail_smtp', 'mail_templates', 'menu', 'modules',
+    'pdf_templates', 'picklists', 'prefixes', 'profiles', 'queue',
+    'relations_1m', 'relations_grid', 'relations_mm', 'sections',
+    'server_dns', 'server_instances', 'settings', 'settings_parameters',
+    'shop_payment_methods', 'shop_shipping_methods', 'sso_providers', 'structure',
+    'sync_monitor', 'sync_profiles',
+    'system_access', 'system_actions', 'system_api', 'system_debugging', 'system_fields',
+    'system_filters', 'system_languages', 'system_menu', 'system_modules', 'system_picklists',
+    'system_prefixes', 'system_profiles', 'system_record_views', 'system_relations_1m',
+    'system_relations_grid', 'system_relations_mm', 'system_sections', 'system_sharing',
+    'system_structure', 'system_tags', 'system_uitypes', 'system_updates', 'system_users',
+    'system_view_templates', 'system_widgets', 'system_widgets_layout', 'system_widgets_record',
+    'tags', 'taxes', 'uitypes', 'user_password_resets', 'users', 'view_templates',
+    'widgets', 'widgets_record', 'workflows'
+);
+
+UPDATE `p_core_module_records`
 SET `has_nested_set` = 1
 WHERE `name` IN ('system_menu', 'categories', 'shop_categories');
 

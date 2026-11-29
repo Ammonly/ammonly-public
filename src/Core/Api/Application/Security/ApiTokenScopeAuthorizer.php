@@ -8,6 +8,7 @@ namespace App\Core\Api\Application\Security;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use Psr\Http\Message\ServerRequestInterface;
 
 /**
@@ -88,8 +89,9 @@ final readonly class ApiTokenScopeAuthorizer
     private static function extractPathResourceTargets(string $effectivePath): array
     {
         $clean = '/' . ltrim($effectivePath, '/');
+        $tierAlt = implode('|', array_map(static fn(string $n): string => preg_quote($n, '#'), TierRegistry::names()));
         $withoutPrefix = (string) preg_replace(
-            '#^/api/v1/(?:(?:panel|helpdesk|crm|shop)/)?(?:(?:system|user|guest)/)?#i',
+            '#^/api/v1/(?:(?:' . $tierAlt . ')/)?(?:(?:system|user|guest)/)?#i',
             '',
             $clean
         );

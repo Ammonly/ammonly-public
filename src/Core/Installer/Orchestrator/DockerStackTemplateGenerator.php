@@ -8,7 +8,9 @@ namespace App\Core\Installer\Orchestrator;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Installer\Dto\DockerTierDescriptor;
 use App\Core\Installer\Dto\InstallBlueprintDto;
+use App\Core\Installer\Service\DockerTierManifestResolver;
 use App\Core\Installer\Service\InstallerFileSystemHelper;
 
 /**
@@ -18,12 +20,6 @@ use App\Core\Installer\Service\InstallerFileSystemHelper;
  */
 final readonly class DockerStackTemplateGenerator
 {
-    public const array TIER_ENV_KEYS = [
-        'panel' => 'SQL_PASS_PANEL',
-        'helpdesk' => 'SQL_PASS_HELPDESK',
-        'crm' => 'SQL_PASS_CRM',
-        'shop' => 'SQL_PASS_SHOP',
-    ];
     public const string SCHEMA_ADMIN_ENV_KEY = 'SQL_PASS_SCHEMA_ADMIN';
     private const string YAML_RESTART_UNLESS_STOPPED = '    restart: unless-stopped';
     private const string YAML_VOLUMES = '    volumes:';
@@ -32,17 +28,25 @@ final readonly class DockerStackTemplateGenerator
     /** @var list<string> Application code & runtime directories shared with host for Panel ZIP self-updates. */
     private const array SHARED_CODE_DIRS = ['bin', 'profiles', 'public', 'resources', 'runtime', 'src', 'vendor'];
 
+    private DockerTierManifestResolver $tierResolver;
+    private DockerNginxConfigRenderer $nginxRenderer;
+
     public function __construct(
         private string $rootDir,
-        private DockerNginxConfigRenderer $nginxRenderer = new DockerNginxConfigRenderer(),
+        ?DockerNginxConfigRenderer $nginxRenderer = null,
+        ?DockerTierManifestResolver $tierResolver = null,
     ) {
+        $this->tierResolver = $tierResolver ?? new DockerTierManifestResolver($this->rootDir);
+        $this->nginxRenderer = $nginxRenderer ?? new DockerNginxConfigRenderer($this->tierResolver);
     }
 
-    /**
-     * @param array<string, mixed>  $tlsMeta  Output from TlsCertificateProvisioner::provision().
-     * @param array<string, string> $extraEnv Optional environment overrides (e.g. ingress binds or extension vars).
-     * @return array{compose_path: string, nginx_path: string, env_path: string, env_vars: array<string, string>}
-     */
+    public static function resolveSqlPassEnvKey(string $tier): string
+    {
+        return DockerTierManifestResolver::sqlPassEnvKeyFor($tier);
+    }
+
+    /** @param array<string, mixed> $tlsMeta @param array<string, string> $extraEnv
+     *  @return array{compose_path: string, nginx_path: string, env_path: string, env_vars: array<string, string>} */
     public function generate(InstallBlueprintDto $blueprint, array $tlsMeta, array $extraEnv = []): array
     {
         $root = rtrim($this->rootDir, '/\\');
@@ -55,38 +59,34 @@ final readonly class DockerStackTemplateGenerator
         InstallerFileSystemHelper::ensureDirectory($root . '/storage/certbot', 0755);
 
         $composePath = $root . '/docker-compose.generated.yml';
-        InstallerFileSystemHelper::writeFile(
-            $composePath,
-            $this->renderDockerCompose($blueprint, $tlsMeta, $envVars),
-            0640
-        );
+        $composeYaml = $this->renderDockerCompose($blueprint, $tlsMeta, $envVars);
+        InstallerFileSystemHelper::writeFile($composePath, $composeYaml, 0640);
 
         return [
-            'compose_path' => $composePath,
-            'nginx_path' => $nginxPath,
-            'env_path' => $envPath,
-            'env_vars' => $envVars,
+            'compose_path' => $composePath, 'nginx_path' => $nginxPath, 'env_path' => $envPath, 'env_vars' => $envVars,
         ];
     }
 
-    /**
-     * @param list<string>          $enabledTiers
-     * @param array<string, string> $extraEnv
-     * @return array<string, string>
-     */
+    /** @param list<string> $enabledTiers @param array<string, string> $extraEnv @return array<string, string> */
     private function generateOrLoadDockerEnv(array $enabledTiers, array $extraEnv = []): array
     {
-        $existing = $this->readExistingEnv(rtrim($this->rootDir, '/\\') . '/.env.docker');
+        $existing = DockerTierManifestResolver::parseEnvFile(rtrim($this->rootDir, '/\\') . '/.env.docker');
         $vars = [
-            'MYSQL_ROOT_PASSWORD' => $existing['MYSQL_ROOT_PASSWORD'] ?? bin2hex(random_bytes(20)),
+            'MYSQL_ROOT_PASSWORD'      => $existing['MYSQL_ROOT_PASSWORD'] ?? bin2hex(random_bytes(20)),
             self::SCHEMA_ADMIN_ENV_KEY => $existing[self::SCHEMA_ADMIN_ENV_KEY] ?? bin2hex(random_bytes(20)),
         ];
-        foreach (self::TIER_ENV_KEYS as $envKey) {
-            $vars[$envKey] = $existing[$envKey] ?? bin2hex(random_bytes(20));
+
+        $knownTiers = array_values(array_unique([
+            ...array_keys($this->tierResolver->discoverAll()),
+            ...$enabledTiers,
+        ]));
+        foreach ($knownTiers as $tier) {
+            $envKey = self::resolveSqlPassEnvKey($tier);
+            $vars[$envKey] = $existing[$envKey] ?? ($extraEnv[$envKey] ?? bin2hex(random_bytes(20)));
         }
         foreach ($enabledTiers as $tier) {
-            $keyUpper = 'AMMONLY_TIER_KEY_' . strtoupper($tier);
-            $vars[$keyUpper] = $existing[$keyUpper] ?? bin2hex(random_bytes(32));
+            $keyUpper = DockerTierManifestResolver::tierKeyEnvKeyFor($tier);
+            $vars[$keyUpper] = $existing[$keyUpper] ?? ($extraEnv[$keyUpper] ?? bin2hex(random_bytes(32)));
         }
         foreach ([$existing, $extraEnv] as $sourceMap) {
             foreach ($sourceMap as $key => $val) {
@@ -102,26 +102,6 @@ final readonly class DockerStackTemplateGenerator
     private function isForwardedDockerEnvKey(string $key): bool
     {
         return preg_match('/\AAMMONLY_(?:INGRESS_|PANEL_|EXT_)[A-Z0-9_]{1,48}\z/', $key) === 1;
-    }
-
-    /** @return array<string, string> */
-    private function readExistingEnv(string $path): array
-    {
-        if (!is_file($path) || !is_readable($path)) {
-            return [];
-        }
-        $lines = file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [];
-        $parsed = [];
-        foreach ($lines as $line) {
-            $trimmed = trim($line);
-            if ($trimmed === '' || str_starts_with($trimmed, '#') || !str_contains($trimmed, '=')) {
-                continue;
-            }
-            [$k, $v] = explode('=', $trimmed, 2);
-            $parsed[trim($k)] = trim($v);
-        }
-
-        return $parsed;
     }
 
     /** @param array<string, string> $vars */
@@ -141,20 +121,22 @@ final readonly class DockerStackTemplateGenerator
     private function renderDockerCompose(InstallBlueprintDto $blueprint, array $tlsMeta, array $envVars): string
     {
         $tiers = $blueprint->enabledTiers;
-        $extNet = trim($envVars['AMMONLY_PANEL_EXTERNAL_NETWORK'] ?? '');
+        $extNetVar = $this->resolveExternalNetworkEnvKey($envVars);
         $lines = ['# Generated by Ammonly Console Installer — Selective Multi-Tier Stack', 'networks:'];
         foreach ($tiers as $tier) {
-            $lines[] = "  net_{$tier}:\n    driver: bridge\n    name: ammonly_net_{$tier}";
+            $safeTier = DockerTierManifestResolver::assertSafeTierIdentifier($tier);
+            $lines[] = "  net_{$safeTier}:\n    driver: bridge\n    name: ammonly_net_{$safeTier}";
         }
-        if ($extNet !== '') {
-            $lines[] = "  ext_source:\n    external: true\n    name: \${AMMONLY_PANEL_EXTERNAL_NETWORK}";
+        if ($extNetVar !== null) {
+            $lines[] = "  ext_source:\n    external: true\n    name: \${{$extNetVar}}";
         }
 
         $lines[] = "\nvolumes:";
         foreach ($tiers as $tier) {
-            $lines[] = "  vol_{$tier}_storage:\n    name: ammonly_vol_{$tier}_storage";
-            $lines[] = "  vol_{$tier}_cluster:\n    name: ammonly_vol_{$tier}_cluster";
-            $lines[] = "  vol_{$tier}_settings:\n    name: ammonly_vol_{$tier}_settings";
+            $safeTier = DockerTierManifestResolver::assertSafeTierIdentifier($tier);
+            $lines[] = "  vol_{$safeTier}_storage:\n    name: ammonly_vol_{$safeTier}_storage";
+            $lines[] = "  vol_{$safeTier}_cluster:\n    name: ammonly_vol_{$safeTier}_cluster";
+            $lines[] = "  vol_{$safeTier}_settings:\n    name: ammonly_vol_{$safeTier}_settings";
         }
         $lines[] = "  vol_mysql_data:\n    name: ammonly_vol_mysql_data\n\nservices:";
         $lines = array_merge($lines, $this->renderIngressAndDbServices($blueprint, $tlsMeta));
@@ -166,18 +148,35 @@ final readonly class DockerStackTemplateGenerator
         return implode("\n", $lines) . "\n";
     }
 
-    /**
-     * @param array<string, mixed> $tlsMeta
-     * @return list<string>
-     */
+    /** @param array<string, string> $envVars */
+    private function resolveExternalNetworkEnvKey(array $envVars): ?string
+    {
+        foreach (['AMMONLY_PANEL_EXTERNAL_NETWORK', 'AMMONLY_EXT_EXTERNAL_NETWORK'] as $key) {
+            if (trim($envVars[$key] ?? '') !== '') {
+                return $key;
+            }
+        }
+
+        return null;
+    }
+
+    /** @param array<string, mixed> $tlsMeta @return list<string> */
     private function renderIngressAndDbServices(InstallBlueprintDto $blueprint, array $tlsMeta): array
     {
         $tiers = $blueprint->enabledTiers;
         $tlsMount = ($tlsMeta['mode'] ?? '') === InstallBlueprintDto::TLS_LETSENCRYPT
             ? '      - /etc/letsencrypt:/etc/letsencrypt:ro'
             : '      - ./storage/tls:/etc/ammonly/tls:ro';
+        $netLines = array_map(
+            static fn(string $t): string => '      - net_' . DockerTierManifestResolver::assertSafeTierIdentifier($t),
+            $tiers
+        );
+        $depLines = array_map(
+            static fn(string $t): string => '      - app_' . DockerTierManifestResolver::assertSafeTierIdentifier($t),
+            $tiers
+        );
 
-        $out = [
+        return [
             '  ingress:',
             '    image: nginx:1.30.7-alpine',
             '    container_name: ammonly_ingress',
@@ -190,46 +189,27 @@ final readonly class DockerStackTemplateGenerator
             '      - ./storage/certbot:/var/www/certbot:ro',
             '      - ./public:/var/www/html/public:ro',
             self::YAML_NETWORKS,
-        ];
-        foreach ($tiers as $tier) {
-            $out[] = "      - net_{$tier}";
-        }
-        $out[] = '    depends_on:';
-        foreach ($tiers as $tier) {
-            $out[] = "      - app_{$tier}";
-        }
-
-        $out = array_merge($out, [
+            ...$netLines,
+            '    depends_on:',
+            ...$depLines,
             '  db_mysql:',
             '    image: mariadb:12.3',
             '    container_name: ammonly_mysql',
             self::YAML_RESTART_UNLESS_STOPPED,
             "    security_opt:\n      - no-new-privileges:true",
-            '    command:',
-            '      - --character-set-server=utf8mb4',
-            '      - --collation-server=utf8mb4_unicode_ci',
-            '      - --innodb-snapshot-isolation=OFF',
-            '      - --default-time-zone=Europe/Warsaw',
-            '    environment:',
-            '      MARIADB_AUTO_UPGRADE: "1"',
-            '      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}',
-            '      TZ: Europe/Warsaw',
-            '    healthcheck:',
-            '      test: ["CMD-SHELL", '
-                . '"MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mariadb-admin ping -h 127.0.0.1 -uroot --silent"]',
-            '      interval: 3s',
-            '      timeout: 3s',
-            '      retries: 20',
+            "    command:\n      - --character-set-server=utf8mb4\n      - --collation-server=utf8mb4_unicode_ci\n"
+                . "      - --innodb-snapshot-isolation=OFF\n      - --default-time-zone=Europe/Warsaw",
+            "    environment:\n      MARIADB_AUTO_UPGRADE: \"1\"\n"
+                . "      MYSQL_ROOT_PASSWORD: \${MYSQL_ROOT_PASSWORD}\n      TZ: Europe/Warsaw",
+            "    healthcheck:\n      test: [\"CMD-SHELL\", "
+                . "\"MYSQL_PWD=\$\$MYSQL_ROOT_PASSWORD mariadb-admin ping -h 127.0.0.1 -uroot --silent\"]\n"
+                . "      interval: 3s\n      timeout: 3s\n      retries: 20",
             self::YAML_VOLUMES,
             '      - vol_mysql_data:/var/lib/mysql',
             '      - ./config/docker/mysql-charset.cnf:/etc/mysql/conf.d/charset.cnf:ro',
             self::YAML_NETWORKS,
-        ]);
-        foreach ($tiers as $tier) {
-            $out[] = "      - net_{$tier}";
-        }
-
-        return $out;
+            ...$netLines,
+        ];
     }
 
     /**
@@ -239,41 +219,45 @@ final readonly class DockerStackTemplateGenerator
      */
     private function renderAppTierService(string $tier, array $allEnabledTiers, string $dbName, array $envVars): array
     {
-        $passVar = self::TIER_ENV_KEYS[$tier] ?? ('SQL_PASS_' . strtoupper($tier));
+        $desc = $this->tierResolver->resolveOrFallback($tier);
+        $safeTier = $desc->name;
+        $passVar = $desc->sqlPassEnvKey();
+        $buildSpec = $desc->usesWorkloadDockerTarget
+            ? "    build:\n      context: .\n      target: workload-tier\n"
+                . "      args:\n        AMMONLY_APP_PROFILE: " . $this->yamlQuote($safeTier)
+            : "    build:\n      context: .\n      target: {$safeTier}";
 
         return [
-            "  app_{$tier}:",
-            "    build:\n      context: .\n      target: {$tier}",
-            '    image: ammonly/app:' . $tier,
-            "    container_name: ammonly_{$tier}",
+            "  app_{$safeTier}:",
+            $buildSpec,
+            '    image: ammonly/app:' . $safeTier,
+            "    container_name: ammonly_{$safeTier}",
             self::YAML_RESTART_UNLESS_STOPPED,
             '    read_only: true',
             "    cap_drop:\n      - ALL",
             "    security_opt:\n      - no-new-privileges:true",
-            "    tmpfs:\n      - /tmp:rw,noexec,nosuid,size=64m\n      - /var/run:rw,noexec,nosuid,size=16m",
-            ...$this->buildAppTierVolumes($tier, $envVars),
+            "    tmpfs:\n      - /tmp:rw,noexec,nosuid,size=128m\n      - /var/run:rw,noexec,nosuid,size=16m",
+            ...$this->buildAppTierVolumes($desc, $envVars),
             '    environment:',
-            '      AMMONLY_APP_PROFILE: ' . $this->yamlQuote($tier),
+            '      AMMONLY_APP_PROFILE: ' . $this->yamlQuote($safeTier),
             '      TZ: Europe/Warsaw',
             '      DB_HOST: db_mysql',
             '      DB_NAME: ' . $this->yamlQuote($dbName),
-            '      DB_USER: ' . $this->yamlQuote('usr_' . $tier),
+            '      DB_USER: ' . $this->yamlQuote('usr_' . $safeTier),
             "      DB_PASS: \${{$passVar}}",
             "      {$passVar}: \${{$passVar}}",
             '      PDF_RENDERER_URL: http://gotenberg:3000',
-            ...$this->buildAppTierExtraEnvLines($tier, $allEnabledTiers, $envVars),
-            ...$this->buildAppTierNetworkLines($tier, $allEnabledTiers, $envVars),
+            ...$this->buildAppTierExtraEnvLines($desc, $allEnabledTiers, $envVars),
+            ...$this->buildAppTierNetworkLines($desc, $allEnabledTiers, $envVars),
             "    depends_on:\n      db_mysql:\n        condition: service_healthy\n"
                 . "      gotenberg:\n        condition: service_started",
         ];
     }
 
-    /**
-     * @param array<string, string> $envVars
-     * @return list<string>
-     */
-    private function buildAppTierVolumes(string $tier, array $envVars): array
+    /** @param array<string, string> $envVars @return list<string> */
+    private function buildAppTierVolumes(DockerTierDescriptor $desc, array $envVars): array
     {
+        $tier = $desc->name;
         $lines = [
             self::YAML_VOLUMES,
             "      - vol_{$tier}_storage:/var/www/html/storage",
@@ -282,11 +266,14 @@ final readonly class DockerStackTemplateGenerator
             '      - ./storage/topology.php:/var/www/html/storage/topology.php:ro',
             ...$this->renderSharedCodeMounts($tier),
         ];
-        if ($tier !== 'shop' && is_dir(rtrim($this->rootDir, '/\\') . '/extensions')) {
+        if ($desc->mountsExtensions && is_dir(rtrim($this->rootDir, '/\\') . '/extensions')) {
             $lines[] = '      - ./extensions:/var/www/html/extensions:ro';
         }
-        if ($tier === 'panel' && trim($envVars['AMMONLY_PANEL_RO_MOUNT'] ?? '') !== '') {
+        if ($desc->isPanel && trim($envVars['AMMONLY_PANEL_RO_MOUNT'] ?? '') !== '') {
             $lines[] = '      - ${AMMONLY_PANEL_RO_MOUNT}';
+        }
+        if ($desc->mountsExtensions && trim($envVars['AMMONLY_EXT_RO_MOUNT'] ?? '') !== '') {
+            $lines[] = '      - ${AMMONLY_EXT_RO_MOUNT}';
         }
 
         return $lines;
@@ -295,70 +282,87 @@ final readonly class DockerStackTemplateGenerator
     /**
      * @param list<string> $allEnabledTiers @param array<string, string> $envVars @return list<string>
      */
-    private function buildAppTierExtraEnvLines(string $tier, array $allEnabledTiers, array $envVars): array
-    {
-        $lines = $tier === 'panel' ? [
-            '      SQL_PASS_SCHEMA_ADMIN: ${SQL_PASS_SCHEMA_ADMIN}',
-            '      AMMONLY_DB_SCHEMA_PASS: ${SQL_PASS_SCHEMA_ADMIN}',
-        ] : [];
-        foreach ($this->extractExtensionRuntimeEnvKeys($tier, $envVars) as $extKey) {
-            $lines[] = "      {$extKey}: \${{$extKey}}";
-        }
+    private function buildAppTierExtraEnvLines(
+        DockerTierDescriptor $desc,
+        array $allEnabledTiers,
+        array $envVars,
+    ): array {
+        $lines = $this->buildSchemaAndExtensionEnvLines($desc, $envVars);
+        $panelEnabled = false;
         foreach ($allEnabledTiers as $peerTier) {
-            if ($tier === 'panel' || $peerTier === $tier || $peerTier === 'panel') {
-                $keyName = 'AMMONLY_TIER_KEY_' . strtoupper($peerTier);
+            $peerDesc = $this->tierResolver->resolveOrFallback($peerTier);
+            $panelEnabled = $panelEnabled || $peerDesc->isPanel;
+            if ($desc->isPanel || $peerDesc->name === $desc->name || $peerDesc->isPanel) {
+                $keyName = $peerDesc->tierKeyEnvKey();
                 $lines[] = "      {$keyName}: \${{$keyName}:-}";
             }
-            if ($tier === 'panel' && $peerTier !== 'panel') {
-                $urlVar = 'AMMONLY_' . strtoupper($peerTier) . '_URL';
-                $lines[] = "      {$urlVar}: \${{$urlVar}:-https://ingress/{$peerTier}}";
+            if ($desc->isPanel && !$peerDesc->isPanel) {
+                $urlVar = $peerDesc->tierUrlEnvKey();
+                $lines[] = "      {$urlVar}: \${{$urlVar}:-https://ingress/{$peerDesc->routeSegment}}";
             }
         }
-        if ($tier !== 'panel' && in_array('panel', $allEnabledTiers, true)) {
+        if (!$desc->isPanel && $panelEnabled) {
             $lines[] = '      AMMONLY_PANEL_URL: ${AMMONLY_PANEL_URL:-https://ingress/panel}';
         }
 
         return $lines;
     }
 
-    /**
-     * @param list<string> $allEnabledTiers @param array<string, string> $envVars @return list<string>
-     */
-    private function buildAppTierNetworkLines(string $tier, array $allEnabledTiers, array $envVars): array
+    /** @param array<string, string> $envVars @return list<string> */
+    private function buildSchemaAndExtensionEnvLines(DockerTierDescriptor $desc, array $envVars): array
     {
-        $lines = [self::YAML_NETWORKS];
-        foreach ($tier === 'panel' ? $allEnabledTiers : [$tier] as $netTier) {
-            $lines[] = "      - net_{$netTier}";
+        $lines = $desc->isPanel
+            ? [
+                '      SQL_PASS_SCHEMA_ADMIN: ${SQL_PASS_SCHEMA_ADMIN}',
+                '      AMMONLY_DB_SCHEMA_PASS: ${SQL_PASS_SCHEMA_ADMIN}',
+            ]
+            : [];
+        if (!$desc->mountsExtensions) {
+            return $lines;
         }
-        if ($tier === 'panel' && trim($envVars['AMMONLY_PANEL_EXTERNAL_NETWORK'] ?? '') !== '') {
-            $lines[] = '      - ext_source';
+        foreach (array_keys($envVars) as $key) {
+            if (str_starts_with($key, 'AMMONLY_EXT_')) {
+                $lines[] = "      {$key}: \${{$key}}";
+            }
         }
 
         return $lines;
-    }
-
-    /** @param array<string, string> $envVars @return list<string> */
-    private function extractExtensionRuntimeEnvKeys(string $tier, array $envVars): array
-    {
-        if ($tier === 'shop') {
-            return [];
-        }
-        return array_values(array_filter(
-            array_keys($envVars),
-            static fn(string $k): bool => str_starts_with($k, 'AMMONLY_EXT_')
-        ));
     }
 
     /** @return list<string> */
     private function renderSharedCodeMounts(string $tier): array
     {
         $suffix = $tier === 'panel' ? '' : ':ro';
+
         return array_map(
             static fn(string $dir): string => "      - ./{$dir}:/var/www/html/{$dir}{$suffix}",
             self::SHARED_CODE_DIRS
         );
     }
 
+    /**
+     * @param list<string>          $allEnabledTiers
+     * @param array<string, string> $envVars
+     * @return list<string>
+     */
+    private function buildAppTierNetworkLines(
+        DockerTierDescriptor $desc,
+        array $allEnabledTiers,
+        array $envVars,
+    ): array {
+        $tierNetworks = $desc->isPanel ? $allEnabledTiers : [$desc->name];
+        $lines = [self::YAML_NETWORKS];
+        foreach ($tierNetworks as $netTier) {
+            $lines[] = '      - net_' . DockerTierManifestResolver::assertSafeTierIdentifier($netTier);
+        }
+        $attachExtNet = ($desc->isPanel && trim($envVars['AMMONLY_PANEL_EXTERNAL_NETWORK'] ?? '') !== '')
+            || ($desc->mountsExtensions && trim($envVars['AMMONLY_EXT_EXTERNAL_NETWORK'] ?? '') !== '');
+        if ($attachExtNet) {
+            $lines[] = '      - ext_source';
+        }
+
+        return $lines;
+    }
     /** @param list<string> $enabledTiers @return list<string> */
     private function renderGotenbergService(array $enabledTiers): array
     {
@@ -367,15 +371,13 @@ final readonly class DockerStackTemplateGenerator
             '    image: gotenberg/gotenberg:8',
             '    container_name: ammonly_gotenberg',
             self::YAML_RESTART_UNLESS_STOPPED,
-            '    command:',
-            '      - "gotenberg"',
-            '      - "--chromium-disable-javascript=true"',
-            '      - "--chromium-host-resolver-rules=MAP * ~NOTFOUND"',
-            '      - "--chromium-deny-list=^file:(?!///tmp/).*"',
+            "    command:\n      - \"gotenberg\"\n      - \"--chromium-disable-javascript=true\"\n"
+                . "      - \"--chromium-host-resolver-rules=MAP * ~NOTFOUND\"\n"
+                . "      - \"--chromium-deny-list=^file:(?!///tmp/).*\"",
             self::YAML_NETWORKS,
         ];
         foreach ($enabledTiers as $tier) {
-            $out[] = "      - net_{$tier}";
+            $out[] = '      - net_' . DockerTierManifestResolver::assertSafeTierIdentifier($tier);
         }
 
         return $out;

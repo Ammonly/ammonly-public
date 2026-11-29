@@ -39,7 +39,7 @@ final readonly class SharedRecordPolicy
 
         $tier = self::resolveTierFromIdentifier($tierOrTableOrPrefix);
 
-        return ($tier === AppTier::Shop || $tier === AppTier::Helpdesk) ? 1 : 0;
+        return ($tier === AppTier::from('shop') || $tier === AppTier::from('helpdesk')) ? 1 : 0;
     }
 
     public static function resolveSubmittedOrDefault(
@@ -150,10 +150,11 @@ final readonly class SharedRecordPolicy
         }
 
         $clean = strtolower(trim($identifier));
-        if (preg_match('/^([phcs]_)/', $clean, $matches) === 1) {
-            return AppTier::tryFromPrefix($matches[1]) ?? AppTier::Crm;
+        $extracted = \App\Core\Tier\Domain\Service\TierRegistry::extractTablePrefix($clean);
+        if ($extracted !== null) {
+            return AppTier::tryFromPrefix($extracted) ?? AppTier::from('crm');
         }
 
-        return AppTier::tryFromProfile($clean) ?? AppTier::Crm;
+        return AppTier::tryFromProfile($clean) ?? AppTier::from('crm');
     }
 }

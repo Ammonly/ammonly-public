@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Exception\RecordConversionException;
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
@@ -23,7 +24,6 @@ use PDOException;
  */
 final readonly class CartConversionCatalogPricer
 {
-    private const array VALID_PREFIXES = ['p_', 'h_', 'c_', 's_'];
     private const int MAX_IDS_PER_CHUNK = 500;
     private const array ENTITY_TABLE_MAP = [
         'product'  => 'mod_products_records',
@@ -257,7 +257,7 @@ final readonly class CartConversionCatalogPricer
     {
         if ($tablePrefix !== null && trim($tablePrefix) !== '') {
             $candidate = trim($tablePrefix);
-            if (!in_array($candidate, self::VALID_PREFIXES, true)) {
+            if (!TierRegistry::isValidPrefix((string) ($candidate))) {
                 throw new InvalidArgumentException(sprintf('Invalid catalog table prefix "%s".', $candidate));
             }
 
@@ -265,6 +265,6 @@ final readonly class CartConversionCatalogPricer
         }
         $resolved = trim((new TierPrefixResolver())->resolvePrefix('crm'));
 
-        return in_array($resolved, self::VALID_PREFIXES, true) ? $resolved : 'c_';
+        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'c_';
     }
 }

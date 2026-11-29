@@ -72,7 +72,9 @@
         'user_options': user_options,
         'current_user_id': current_user_id,
         'view_mode': 'edit',
-        'return_url': return_url
+        'return_url': return_url,
+        'field_dependencies': field_dependencies|default([]),
+        'picklist_dependencies': picklist_dependencies|default([])
     } %}
 
     {# Modal Hierarchy Tree #}

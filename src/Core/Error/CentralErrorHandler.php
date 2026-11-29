@@ -12,6 +12,7 @@ use App\Core\Audit\Application\Service\AuditDataSanitizer;
 use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Tier\Application\Service\Contract\TierStoragePathResolverInterface;
 use App\Core\Tier\Application\Service\TierStoragePathResolver;
+use App\Core\Updater\Service\HotfixRuntimeHealthTracker;
 use DateTimeImmutable;
 use Throwable;
 
@@ -248,6 +249,7 @@ final class CentralErrorHandler
     ): void {
         $dir = self::$logDirectory ?? dirname(__DIR__, 3) . self::STORAGE_LOGS_SUFFIX;
         self::ensureLogDirectoryExists($dir);
+        HotfixRuntimeHealthTracker::notifyCrashFile($file);
 
         $entry = self::formatLogEntry($type, $message, $file, $line, $trace, $errorId);
         $written = self::appendLogFile($dir . self::LOG_FILENAME, $entry);

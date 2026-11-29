@@ -9,6 +9,7 @@ namespace App\Modules\Dashboard\Application\Service\Query;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use Exception;
@@ -95,83 +96,154 @@ final class CalendarEventQueryBuilder implements ResettableCacheInterface
      *
      * @return array{0: string, 1: string} [selectSql, joinSql]
      */
+    /** @return array{start: string, end: string, status: string} */
+    public function resolveCalendarColumnMap(PDO $pdo, string $calTable): array
+    {
+        return [
+            'start'  => SqlTableSchemaHelper::hasColumn($pdo, $calTable, 'start_date') ? 'start_date' : 'date_start',
+            'end'    => SqlTableSchemaHelper::hasColumn($pdo, $calTable, 'end_date') ? 'end_date' : 'due_date',
+            'status' => SqlTableSchemaHelper::hasColumn($pdo, $calTable, 'status') ? 'status' : 'activitystatus',
+        ];
+    }
+
     public function buildCalendarQueryParts(PDO $pdo, bool $includeAttendees = false): array
     {
-        $compTable = $this->resolveTableName($pdo, 'mod_companies_records');
-        $contTable = $this->resolveTableName($pdo, 'mod_contacts_records');
-        $projTable = $this->resolveTableName($pdo, 'mod_projects_records');
-        $ctrTable  = $this->resolveTableName($pdo, 'mod_contracts_records');
-        $tckTable  = $this->resolveTableName($pdo, 'mod_tickets_records');
-        $tskTable  = $this->resolveTableName($pdo, 'mod_project_tasks_records');
-        $stgTable  = $this->resolveTableName($pdo, 'mod_project_stages_records');
+        $resolvedCal = $this->resolveTableName($pdo, 'mod_calendar_records');
+        $calTable    = $resolvedCal ?? ($this->tablePrefix . 'mod_calendar_records');
+        $calCols     = $resolvedCal !== null ? SqlTableSchemaHelper::getTableColumns($pdo, $calTable) : null;
+        $hasCol      = static fn(string $c): bool => $calCols !== null
+            && ($calCols === [] || isset($calCols[strtolower($c)]));
+        $colOrNull = static function (string $c, ?string $alt = null) use ($hasCol): string {
+            if ($hasCol($c)) {
+                return "cal.`{$c}`";
+            }
+            return ($alt !== null && $hasCol($alt)) ? "cal.`{$alt}` AS `{$c}`" : "NULL AS `{$c}`";
+        };
 
         $selects = [
-            'cal.`id`', 'cal.`subject`', 'cal.`start_date`', 'cal.`end_date`',
-            'cal.`status`', 'cal.`event_type`', 'cal.`priority`', 'cal.`company_id`',
-            'cal.`contact_id`', 'cal.`project_id`', 'cal.`contract_id`',
-            'cal.`ticket_id`', 'cal.`task_id`', 'cal.`description`', 'cal.`location`',
-            'cal.`meeting_url`', 'cal.`owner`', 'cal.`co_owners`', 'cal.`created_by`',
+            'cal.`id`', 'cal.`subject`',
+            $colOrNull('start_date', 'date_start'), $colOrNull('end_date', 'due_date'),
+            $colOrNull('status', 'activitystatus'), $colOrNull('event_type', 'activitytype'),
+            $colOrNull('priority', 'taskpriority'), $colOrNull('company_id'),
+            $colOrNull('contact_id'), $colOrNull('project_id'), $colOrNull('contract_id'),
+            $colOrNull('ticket_id'), $colOrNull('task_id'), $colOrNull('description'), $colOrNull('location'),
+            $colOrNull('meeting_url'), 'cal.`owner`', $colOrNull('co_owners'), 'cal.`created_by`',
             'cal.`special_access`',
+            ...($includeAttendees ? [$colOrNull('attendees')] : []),
         ];
 
-        if ($includeAttendees) {
-            $selects[] = 'cal.`attendees`';
-        }
-
         $joins = [];
-        if ($compTable !== null) {
-            $quotedComp = SqlIdentifierValidator::quote($compTable);
-            $selects[] = 'comp.`name` AS `company_name`';
-            $joins[] = "LEFT JOIN {$quotedComp} comp ON comp.`id` = cal.`company_id`";
-        } else {
-            $selects[] = 'NULL AS `company_name`';
-        }
-
-        if ($contTable !== null) {
-            $quotedCont = SqlIdentifierValidator::quote($contTable);
-            $selects[] = "CONCAT_WS(' ', cont.`first_name`, cont.`last_name`) AS `contact_name`";
-            $joins[] = "LEFT JOIN {$quotedCont} cont ON cont.`id` = cal.`contact_id`";
-        } else {
-            $selects[] = 'NULL AS `contact_name`';
-        }
-
-        $processExprs = [];
-        if ($projTable !== null) {
-            $quotedProj = SqlIdentifierValidator::quote($projTable);
-            $processExprs[] = 'proj.`project_name`';
-            $joins[] = "LEFT JOIN {$quotedProj} proj ON proj.`id` = cal.`project_id`";
-        }
-        if ($ctrTable !== null) {
-            $quotedCtr = SqlIdentifierValidator::quote($ctrTable);
-            $processExprs[] = 'ctr.`contract_name`';
-            $joins[] = "LEFT JOIN {$quotedCtr} ctr ON ctr.`id` = cal.`contract_id`";
-        }
-        $processExprs[] = 'cal.`process_ref`';
-        $selects[] = 'COALESCE(' . implode(', ', $processExprs) . ", '') AS `process_name`";
-
-        $subprocessExprs = [];
-        if ($tckTable !== null) {
-            $quotedTck = SqlIdentifierValidator::quote($tckTable);
-            $subprocessExprs[] = 'tck.`subject`';
-            $joins[] = "LEFT JOIN {$quotedTck} tck ON tck.`id` = cal.`ticket_id`";
-        }
-        if ($tskTable !== null) {
-            $quotedTsk = SqlIdentifierValidator::quote($tskTable);
-            $subprocessExprs[] = 'tsk.`task_name`';
-            $joins[] = "LEFT JOIN {$quotedTsk} tsk ON tsk.`id` = cal.`task_id`";
-        }
-        if ($stgTable !== null) {
-            $quotedStg = SqlIdentifierValidator::quote($stgTable);
-            $subprocessExprs[] = 'stg.`stage_name`';
-            $joins[] = "LEFT JOIN {$quotedStg} stg ON stg.`id` = cal.`stage_id`";
-        }
-        $subprocessExprs[] = 'cal.`subprocess_ref`';
-        $selects[] = 'COALESCE(' . implode(', ', $subprocessExprs) . ", '') AS `subprocess_name`";
+        $this->appendCompanyAndContactJoins($pdo, $hasCol, $selects, $joins);
+        $this->appendProcessAndSubprocessJoins($pdo, $hasCol, $selects, $joins);
 
         return [
             implode(",\n                       ", $selects),
             implode("\n                ", $joins),
         ];
+    }
+
+    private const string LEFT_JOIN_PREFIX = 'LEFT JOIN ';
+
+    /**
+     * @param callable(string): bool $hasCol
+     * @param list<string>           $selects
+     * @param list<string>           $joins
+     */
+    private function appendCompanyAndContactJoins(PDO $pdo, callable $hasCol, array &$selects, array &$joins): void
+    {
+        $compTable = $hasCol('company_id') ? $this->resolveTableName($pdo, 'mod_companies_records') : null;
+        if ($compTable !== null) {
+            $quotedComp = SqlIdentifierValidator::quote($compTable);
+            $selects[] = 'comp.`name` AS `company_name`';
+            $joins[] = self::LEFT_JOIN_PREFIX . "{$quotedComp} comp ON comp.`id` = cal.`company_id`";
+        } else {
+            $selects[] = 'NULL AS `company_name`';
+        }
+
+        $contTable = $hasCol('contact_id') ? $this->resolveTableName($pdo, 'mod_contacts_records') : null;
+        if ($contTable !== null) {
+            $quotedCont = SqlIdentifierValidator::quote($contTable);
+            $fCol = SqlTableSchemaHelper::hasColumn($pdo, $contTable, 'first_name') ? 'first_name' : 'firstname';
+            $lCol = SqlTableSchemaHelper::hasColumn($pdo, $contTable, 'last_name') ? 'last_name' : 'lastname';
+            $selects[] = "CONCAT_WS(' ', cont.`{$fCol}`, cont.`{$lCol}`) AS `contact_name`";
+            $joins[] = self::LEFT_JOIN_PREFIX . "{$quotedCont} cont ON cont.`id` = cal.`contact_id`";
+        } else {
+            $selects[] = 'NULL AS `contact_name`';
+        }
+    }
+
+    /**
+     * @param callable(string): bool $hasCol
+     * @param list<string>           $selects
+     * @param list<string>           $joins
+     */
+    private function appendProcessAndSubprocessJoins(PDO $pdo, callable $hasCol, array &$selects, array &$joins): void
+    {
+        $procSpecs = [
+            ['project_id', 'mod_projects_records', 'proj', 'project_name'],
+            ['contract_id', 'mod_contracts_records', 'ctr', 'contract_name'],
+        ];
+        $procExprs = $this->collectLookupJoins($pdo, $hasCol, $procSpecs, ['process_ref', 'process'], $joins);
+        $selects[] = $this->formatCoalesceAlias($procExprs, 'process_name');
+
+        $subExprs = [];
+        $tckTable = $hasCol('ticket_id') ? $this->resolveTableName($pdo, 'mod_tickets_records') : null;
+        if ($tckTable !== null) {
+            $tSubj = SqlTableSchemaHelper::hasColumn($pdo, $tckTable, 'subject') ? 'subject' : 'ticket_title';
+            $subExprs[] = "tck.`{$tSubj}`";
+            $joins[] = self::LEFT_JOIN_PREFIX . SqlIdentifierValidator::quote($tckTable)
+                . ' tck ON tck.`id` = cal.`ticket_id`';
+        }
+        $subSpecs = [
+            ['task_id', 'mod_project_tasks_records', 'tsk', 'task_name'],
+            ['stage_id', 'mod_project_stages_records', 'stg', 'stage_name'],
+        ];
+        array_push(
+            $subExprs,
+            ...$this->collectLookupJoins($pdo, $hasCol, $subSpecs, ['subprocess_ref', 'subprocess'], $joins)
+        );
+        $selects[] = $this->formatCoalesceAlias($subExprs, 'subprocess_name');
+    }
+
+    /**
+     * @param callable(string): bool                      $hasCol
+     * @param list<array{0:string,1:string,2:string,3:string}> $specs
+     * @param list<string>                                $fallbackCols
+     * @param list<string>                                $joins
+     * @return list<string>
+     */
+    private function collectLookupJoins(
+        PDO $pdo,
+        callable $hasCol,
+        array $specs,
+        array $fallbackCols,
+        array &$joins,
+    ): array {
+        $exprs = [];
+        foreach ($specs as [$fk, $sfx, $al, $col]) {
+            $tbl = $hasCol($fk) ? $this->resolveTableName($pdo, $sfx) : null;
+            if ($tbl !== null) {
+                $exprs[] = "{$al}.`{$col}`";
+                $joins[] = self::LEFT_JOIN_PREFIX . SqlIdentifierValidator::quote($tbl)
+                    . " {$al} ON {$al}.`id` = cal.`{$fk}`";
+            }
+        }
+        foreach ($fallbackCols as $refCol) {
+            if ($hasCol($refCol)) {
+                $exprs[] = "cal.`{$refCol}`";
+                break;
+            }
+        }
+
+        return $exprs;
+    }
+
+    /** @param list<string> $exprs */
+    private function formatCoalesceAlias(array $exprs, string $alias): string
+    {
+        return $exprs !== []
+            ? 'COALESCE(' . implode(', ', $exprs) . ", '') AS `{$alias}`"
+            : "'' AS `{$alias}`";
     }
 
     /**

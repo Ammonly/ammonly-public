@@ -60,18 +60,16 @@ final class DomainDispatcherRegistry implements ResettableCacheInterface
             self::createSsoWebDispatcher($d),
             \App\Modules\Shop\Presentation\Dispatcher\ShopDispatcherFactory::create($d),
             self::createCommerceDispatcher($d),
+            ...\App\Core\Installer\Service\WorkspaceExtensionBridge::getRouteDispatchers($d),
             self::createDocumentDispatcher($d),
             self::createWebmailDispatcher($d),
             self::createSpecialPlatformDispatcher($d),
             self::createDashboardDispatcher($d),
+            AnalyticalReportsRouteDispatcher::fromRouteDispatcher($d),
         ];
         if ($d->twig !== null) {
             $dispatchers[] = self::createSecurityLockoutsDispatcher($d);
         }
-        $dispatchers = [
-            ...$dispatchers,
-            ...\App\Core\Installer\Service\WorkspaceExtensionBridge::getRouteDispatchers($d),
-        ];
         $dispatchers[] = \App\Modules\Admin\Debugging\Presentation\Dispatcher\DebuggingDispatcherFactory::create($d);
         $dispatchers[] = \App\Modules\Admin\Updates\Presentation\Dispatcher\SystemUpdatesDispatcherFactory::create($d);
         $dispatchers[] = \App\Core\Sync\Presentation\Dispatcher\SyncDispatcherFactory::create($d);

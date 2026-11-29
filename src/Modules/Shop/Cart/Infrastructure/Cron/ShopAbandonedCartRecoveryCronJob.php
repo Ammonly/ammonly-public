@@ -60,7 +60,7 @@ final readonly class ShopAbandonedCartRecoveryCronJob implements CronTaskInterfa
         }
         $pdo = $this->source instanceof PDO
             ? $this->source
-            : FallbackPdoResolver::resolveTierConnection(AppTier::Shop, $basePdo);
+            : FallbackPdoResolver::resolveTierConnection(AppTier::from('shop'), $basePdo);
 
         $envAppUrl = getenv('APP_URL');
         $fallbackUrl = is_string($envAppUrl) && $envAppUrl !== ''

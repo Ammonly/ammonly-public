@@ -58,7 +58,7 @@ final class AdminTierContextService implements AdminTierContextServiceInterface
     private function resolveAndCacheDefaultTier(): AppTier
     {
         $sessionCandidate = $this->resolveFromSession();
-        $tier = $sessionCandidate ?? AppTier::Panel;
+        $tier = $sessionCandidate ?? AppTier::from('panel');
 
         $this->cachedTier = $tier;
         $this->syncPrefixResolver($tier);
@@ -83,12 +83,7 @@ final class AdminTierContextService implements AdminTierContextServiceInterface
      */
     public function getAllTiers(): array
     {
-        return [
-            AppTier::Panel,
-            AppTier::Helpdesk,
-            AppTier::Crm,
-            AppTier::Shop,
-        ];
+        return AppTier::cases();
     }
 
     /**
@@ -119,21 +114,15 @@ final class AdminTierContextService implements AdminTierContextServiceInterface
 
         if ($raw !== null && (is_string($raw) || is_int($raw)) && trim((string) $raw) !== '') {
             $clean = strtolower(trim((string) $raw));
-            return match ($clean) {
-                '1', 'panel', 'p', 'admin', 'platform' => AppTier::Panel,
-                '2', 'helpdesk', 'h', 'tenant' => AppTier::Helpdesk,
-                '3', 'crm', 'c', 'u', 'user' => AppTier::Crm,
-                '4', 'shop', 's' => AppTier::Shop,
-                default => AppTier::tryFromProfile($clean),
-            };
+
+            return ctype_digit($clean)
+                ? AppTier::tryFromTierId((int) $clean)
+                : (AppTier::tryFromProfile($clean) ?? AppTier::tryFromPrefix($clean));
         }
 
         $header = $request->getHeaderLine('X-Admin-Tier');
-        if ($header !== '') {
-            return AppTier::tryFromProfile($header);
-        }
 
-        return null;
+        return $header !== '' ? AppTier::tryFromProfile($header) : null;
     }
 
     private function resolveFromSession(): ?AppTier

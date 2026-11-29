@@ -8,10 +8,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'system_fields',
+    'is_configuration' => true,
     'label' => 'Fields',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->coreTable('field_records'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('field_records'),
     'table_alias' => 'f',
     'route_url' => '/system/fields',
     'api_endpoint' => '/htmx/engine/system_fields/list',
@@ -19,7 +20,7 @@ return [
     'description' => 'System module field definitions catalog',
     'id' => 10,
     'tier' => 'panel',
-    'allowed_profiles' => ['panel', 'helpdesk', 'crm', 'shop'],
+    'allowed_profiles' => ['panel'],
     'fields' => [
         'id' => [
             'label' => 'ID',

@@ -8,6 +8,7 @@ namespace App\Core\RecordView\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\RecordView\Application\DTO\RecordViewResolveQuery;
 use App\Core\RecordView\Domain\Model\ResolvedRecordViewState;
@@ -91,11 +92,11 @@ final readonly class RecordViewDetailStateResolver
             return $mapped;
         }
         $trimmed = trim((string) $fallbackPrefix);
-        if (in_array($trimmed, ['p_', 'h_', 'c_', 's_'], true)) {
+        if (TierRegistry::isValidPrefix((string) ($trimmed))) {
             return $trimmed;
         }
         $resolved = trim((new TierPrefixResolver())->resolvePrefix());
 
-        return in_array($resolved, ['p_', 'h_', 'c_', 's_'], true) ? $resolved : 'p_';
+        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'p_';
     }
 }

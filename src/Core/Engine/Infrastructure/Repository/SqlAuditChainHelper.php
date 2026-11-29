@@ -8,6 +8,7 @@ namespace App\Core\Engine\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Audit\Application\Service\AuditDataSanitizer;
 use App\Core\Audit\Application\Service\AuditIntegrityService;
 use App\Core\Database\Security\SqlIdentifierValidator;
@@ -23,7 +24,6 @@ use PDO;
  */
 final readonly class SqlAuditChainHelper
 {
-    private const string TIER_PREFIX_PATTERN = '/^[phcs]_$/';
 
     public function __construct(
         private PDO $pdo,
@@ -34,7 +34,7 @@ final readonly class SqlAuditChainHelper
 
     public static function assertValidTierPrefix(string $prefix): string
     {
-        if (preg_match(self::TIER_PREFIX_PATTERN, $prefix) !== 1) {
+        if (!TierRegistry::isValidPrefix((string) ($prefix))) {
             throw new InvalidArgumentException(sprintf('Invalid tier table prefix "%s".', $prefix));
         }
 

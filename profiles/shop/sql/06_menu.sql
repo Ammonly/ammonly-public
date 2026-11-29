@@ -13,7 +13,7 @@ INSERT INTO `s_core_menu_records` (
     `label`, `route_url`, `icon_class`, `sort_order`, `is_active`, `created_by`, `owner`
 ) VALUES
     -- 1. Backoffice & Storefront Header Navigation
-    (4010, NULL, 1, 1, 38, 'shop-navigation', 4, 'sidebar_main', '*', NULL, 0, 'guest', 'use_default',
+    (4010, NULL, 1, 1, 32, 'shop-navigation', 4, 'sidebar_main', '*', NULL, 0, 'guest', 'use_default',
      'root_shop', 'Shop Navigation', 'header', 'header', NULL, NULL, 'Shop Navigation', NULL,
      'bi bi-shop', 1, 1, 1, 1),
     (4100, 4010, 2, 2, 17, 'shop-navigation/catalog', 4, 'sidebar_main', '*', NULL, 0, 'guest', 'use_default',
@@ -52,24 +52,15 @@ INSERT INTO `s_core_menu_records` (
     (4230, 4200, 3, 23, 24, 'shop-navigation/sales/invoices', 4, 'storefront_user', '*', 'assoc_menu_shop_invoices', 0,
      'public', 'use_default', 'shop_invoices', 'Invoices', 'view', 'module_view', NULL, 1, 'Invoices',
      '/shop/account/invoices', 'bi bi-receipt-cutoff', 3, 0, 1, 1),
-    (4300, 4010, 2, 26, 33, 'shop-navigation/customers', 4, 'sidebar_main', '*', NULL, 0, 'guest', 'use_default',
+    (4300, 4010, 2, 26, 31, 'shop-navigation/customers', 4, 'sidebar_main', '*', NULL, 0, 'guest', 'use_default',
      'shop_clients_group', 'Customers', 'group', 'group', NULL, NULL, 'Customers', NULL,
      'bi bi-people', 3, 1, 1, 1),
-    (4310, 4300, 3, 27, 28, 'shop-navigation/customers/accounts', 4, 'sidebar_main', '*', NULL, 0, 'public',
-     'use_default', 'users', 'Customer Accounts', 'view', 'module_view', NULL, 1, 'Customer Accounts',
-     '/shop/customers', 'bi bi-people', 1, 1, 1, 1),
-    (4320, 4300, 3, 29, 30, 'shop-navigation/customers/companies', 4, 'sidebar_main', '*', NULL, 0, 'public',
+    (4320, 4300, 3, 27, 28, 'shop-navigation/customers/companies', 4, 'sidebar_main', '*', NULL, 0, 'public',
      'use_default', 'shop_companies', 'B2B Companies', 'view', 'module_view', NULL, 1, 'B2B Companies',
      '/shop/companies', 'bi bi-building', 2, 1, 1, 1),
-    (4330, 4300, 3, 31, 32, 'shop-navigation/customers/contacts', 4, 'sidebar_main', '*', NULL, 0, 'public',
+    (4330, 4300, 3, 29, 30, 'shop-navigation/customers/contacts', 4, 'sidebar_main', '*', NULL, 0, 'public',
      'use_default', 'shop_contacts', 'B2C Contacts', 'view', 'module_view', NULL, 1, 'B2C Contacts',
      '/shop/contacts', 'bi bi-person-vcard', 3, 1, 1, 1),
-    (4350, 4010, 2, 34, 37, 'shop-navigation/appearance', 4, 'sidebar_main', '*', NULL, 0, 'public', 'use_default',
-     'shop_appearance_group', 'Appearance', 'group', 'group', NULL, NULL, 'Appearance', NULL,
-     'bi bi-palette2', 4, 1, 1, 1),
-    (4360, 4350, 3, 35, 36, 'shop-navigation/appearance/templates', 4, 'sidebar_main', '*', NULL, 0, 'public',
-     'use_default', 'view_templates', 'Templates', 'view', 'module_view', NULL, 1, 'Templates',
-     '/system/view-templates?filter[view_type]=storefront_theme', 'bi bi-layout-text-window-reverse', 1, 1, 1, 1),
 
     -- 2. Editable Multi-Column Storefront Footer Groups & Links (`storefront_footer`)
     (4400, NULL, 1, 39, 52, 'footer-shopping', 4, 'storefront_footer', '*', 'assoc_footer_group_shopping', 0,

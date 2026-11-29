@@ -8,10 +8,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'settings_parameters',
+    'is_configuration' => true,
     'label' => 'Parameters',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->coreTable('settings_records'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('settings_records'),
     'table_alias' => 's',
     'route_url' => '/settings/parameters',
     'api_endpoint' => '/htmx/engine/settings_parameters/list',
@@ -23,7 +24,7 @@ return [
     'has_grid' => false,
     'has_tree' => true,
     'default_view' => 'tree',
-    'allowed_profiles' => ['panel', 'helpdesk', 'crm', 'shop'],
+    'allowed_profiles' => ['panel'],
     'fields' => [
         'id' => [
             'label' => 'ID',

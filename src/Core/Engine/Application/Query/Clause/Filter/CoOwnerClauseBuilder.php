@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Query\Clause\Filter;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
@@ -16,6 +17,7 @@ use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
 use App\Core\Sharing\Domain\Model\SharingFieldPolicy;
 use App\Core\Sharing\Infrastructure\Repository\SqlSharingFieldPolicyRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -23,23 +25,70 @@ use PDO;
  */
 final class CoOwnerClauseBuilder implements ResettableCacheInterface
 {
-    private const string TIER_PREFIX_PATTERN = '/^([phcs])_/';
-
     /** @var array<int, array<string, bool>> */
     private static array $tableExistsCache = [];
 
     /** @var array<int, array<string, bool>> */
     private static array $ownerTypeColumnCache = [];
 
+    /** @var array<int, array<string, bool>> */
+    private static array $probeRowExistsCache = [];
+
     public function __construct(
         private readonly ?PDO $pdo = null,
     ) {
+    }
+
+    public function getPdo(): ?PDO
+    {
+        return $this->pdo;
+    }
+
+    public function hasModuleColumn(ModuleMetadata $module, string $column): bool
+    {
+        if ($this->pdo === null || $module->tableName === '' || !SqlIdentifierValidator::isValid($module->tableName)) {
+            return true;
+        }
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $module->tableName);
+
+        return $cols === [] || isset($cols[$column]);
     }
 
     public static function clearTableCache(): void
     {
         self::$tableExistsCache = [];
         self::$ownerTypeColumnCache = [];
+        self::$probeRowExistsCache = [];
+    }
+
+    /** @param list<int|string> $bindings */
+    public function hasMatchingRowsOnMysql(string $table, string $whereSql, array $bindings = []): bool
+    {
+        if ($this->pdo === null || $this->isSqliteDriver() || !SqlIdentifierValidator::isValid($table)) {
+            return true;
+        }
+        $pdoKey = spl_object_id($this->pdo);
+        $cacheKey = $table . '|' . $whereSql . '|' . implode(',', array_map('strval', $bindings));
+        if (isset(self::$probeRowExistsCache[$pdoKey][$cacheKey])) {
+            return self::$probeRowExistsCache[$pdoKey][$cacheKey];
+        }
+        if (count(self::$probeRowExistsCache[$pdoKey] ?? []) >= 128) {
+            self::$probeRowExistsCache[$pdoKey] = [];
+        }
+        $exists = false;
+        try {
+            $stmt = $this->pdo->prepare("SELECT 1 FROM `{$table}` WHERE {$whereSql} LIMIT 1");
+            if ($stmt !== false && $stmt->execute($bindings)) {
+                $exists = $stmt->fetchColumn() !== false;
+                $stmt->closeCursor();
+            }
+        } catch (\PDOException) {
+            $exists = false;
+        }
+        self::$probeRowExistsCache[$pdoKey][$cacheKey] = $exists;
+        RuntimeMemoryRegistry::register(self::class);
+
+        return $exists;
     }
 
     public static function resetMemoryState(): void
@@ -55,9 +104,8 @@ final class CoOwnerClauseBuilder implements ResettableCacheInterface
      */
     public function resolveTable(ModuleMetadata $module): string
     {
-        $prefix = preg_match(self::TIER_PREFIX_PATTERN, $module->tableName, $m)
-            ? $m[1] . '_'
-            : (new TierPrefixResolver())->resolvePrefix($module->name);
+        $prefix = TierRegistry::extractTablePrefix($module->tableName)
+            ?? (new TierPrefixResolver())->resolvePrefix($module->name);
         $centralTable = $prefix . 'core_record_co_owners';
 
         $dedicatedTable = $module->tableName . '_co_owners';
@@ -73,9 +121,8 @@ final class CoOwnerClauseBuilder implements ResettableCacheInterface
      */
     public function resolveUserOwnersTable(ModuleMetadata $module): string
     {
-        $prefix = preg_match(self::TIER_PREFIX_PATTERN, $module->tableName, $m)
-            ? $m[1] . '_'
-            : (new TierPrefixResolver())->resolvePrefix($module->name);
+        $prefix = TierRegistry::extractTablePrefix($module->tableName)
+            ?? (new TierPrefixResolver())->resolvePrefix($module->name);
 
         return $prefix . 'core_access_user_owners';
     }
@@ -178,8 +225,22 @@ final class CoOwnerClauseBuilder implements ResettableCacheInterface
     ): string {
         $modCondition = $modPlaceholder !== null ? "`{$subAlias}`.`module_name` = {$modPlaceholder} AND " : '';
         $recCondition = "`{$subAlias}`.`record_id` = `{$parentAlias}`.`id`";
+        $hasOwnerType = $this->hasCoTableColumn($coTable, 'owner_type');
+        $hasStructureId = $this->hasCoTableColumn($coTable, 'structure_id');
 
-        if ($structIn !== null && $structIn !== '') {
+        if (!$hasOwnerType) {
+            return sprintf(
+                'EXISTS (SELECT 1 FROM `%s` AS `%s` WHERE %s%s AND `%s`.`user_id` = %s)',
+                $coTable,
+                $subAlias,
+                $modCondition,
+                $recCondition,
+                $subAlias,
+                $userIdPlaceholder
+            );
+        }
+
+        if ($structIn !== null && $structIn !== '' && $hasStructureId) {
             return sprintf(
                 'EXISTS (SELECT 1 FROM `%s` AS `%s` WHERE %s%s AND ('
                 . "(`%s`.`owner_type` = 'user' AND `%s`.`user_id` = %s) "
@@ -217,9 +278,8 @@ final class CoOwnerClauseBuilder implements ResettableCacheInterface
      */
     public function resolveSharedEmailsTable(ModuleMetadata $module): string
     {
-        $prefix = preg_match(self::TIER_PREFIX_PATTERN, $module->tableName, $m)
-            ? $m[1] . '_'
-            : (new TierPrefixResolver())->resolvePrefix($module->name);
+        $prefix = TierRegistry::extractTablePrefix($module->tableName)
+            ?? (new TierPrefixResolver())->resolvePrefix($module->name);
         $table = $prefix . 'core_record_shared_emails';
         if ($this->pdo === null) {
             return $table;
@@ -257,13 +317,9 @@ final class CoOwnerClauseBuilder implements ResettableCacheInterface
      */
     public function resolveSharingPolicy(ModuleMetadata $module, int $fallbackTierId = 1): SharingFieldPolicy
     {
-        $tierId = match (true) {
-            str_starts_with($module->tableName, 'p_') => 1,
-            str_starts_with($module->tableName, 'h_') => 2,
-            str_starts_with($module->tableName, 'c_') => 3,
-            str_starts_with($module->tableName, 's_') => 4,
-            default => ($fallbackTierId >= 1 && $fallbackTierId <= 4) ? $fallbackTierId : 1,
-        };
+        $prefix = TierRegistry::extractTablePrefix($module->tableName);
+        $tableTier = $prefix !== null ? AppTier::tryFromPrefix($prefix) : null;
+        $tierId = $tableTier?->tierId() ?? (AppTier::tryFromTierId($fallbackTierId)?->tierId() ?? 1);
         if ($this->pdo === null) {
             return SharingFieldPolicy::allEnabled($tierId, $module->name);
         }
@@ -271,6 +327,16 @@ final class CoOwnerClauseBuilder implements ResettableCacheInterface
 
         return $repo->findPolicy($tierId, $module->name)
             ?? SharingFieldPolicy::allEnabled($tierId, $module->name);
+    }
+
+    private function hasCoTableColumn(string $coTable, string $column): bool
+    {
+        if ($this->pdo === null || !SqlIdentifierValidator::isValid($coTable)) {
+            return true;
+        }
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $coTable);
+
+        return $cols === [] || isset($cols[$column]);
     }
 
     private function isTablePresent(string $tableName): bool

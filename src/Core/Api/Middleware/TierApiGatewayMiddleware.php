@@ -206,7 +206,7 @@ final readonly class TierApiGatewayMiddleware implements MiddlewareInterface
         $scopesList = is_array($grantedScopes) ? $grantedScopes : null;
         $issuerTierAttr = $request->getAttribute('issuer_tier');
         $effectiveAuthTier = ($issuerTierAttr instanceof AppTier && $issuerTierAttr->isPanel())
-            ? AppTier::Panel
+            ? AppTier::panel()
             : $targetTier;
         $resolved = $request->getAttribute(ResolvedApiRouteContext::ATTRIBUTE_NAME);
         $catalogPath = $resolved instanceof ResolvedApiRouteContext

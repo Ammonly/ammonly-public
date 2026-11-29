@@ -8,6 +8,7 @@ namespace App\Core\Engine\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
@@ -101,7 +102,9 @@ final readonly class SqlFacetedRelationQueryHelper
         if ($unauthorized) {
             return [self::COND_FAIL_CLOSED, [], false];
         }
-        if ($effectivePrefix === AppTier::PREFIX_HELPDESK || $context->actorTierId === AppTier::Helpdesk->tierId()) {
+        $isHelpdesk = $effectivePrefix === AppTier::PREFIX_HELPDESK
+            || $context->actorTierId === AppTier::from('helpdesk')->tierId();
+        if ($isHelpdesk) {
             $result = $this->applyHelpdeskDirectoryScope($cols, $where, $params, $moduleName, $context);
         } else {
             if ($context->ownerScopeEnabled && !$this->guard->canTool($context, 'global_directory_scope')) {
@@ -194,7 +197,7 @@ final readonly class SqlFacetedRelationQueryHelper
     ): array {
         $where = ($cols === [] || isset($cols[self::COL_SPECIAL_ACCESS])) ? [self::COND_REL_AVAILABLE] : [];
         $params = [];
-        $isHelpdeskScope = $context->actorTierId === AppTier::Helpdesk->tierId()
+        $isHelpdeskScope = $context->actorTierId === AppTier::from('helpdesk')->tierId()
             || str_starts_with($relTable, AppTier::PREFIX_HELPDESK);
         if (
             $isHelpdeskScope
@@ -300,8 +303,9 @@ final readonly class SqlFacetedRelationQueryHelper
             return false;
         }
         $actorTier = $context->actorTierId > 0 ? AppTier::tryFromTierId($context->actorTierId) : null;
-        if ($actorTier !== null && !$actorTier->isPanel() && preg_match('/^([phcs]_)/', $relTable, $matches) === 1) {
-            return $matches[1] === $actorTier->prefix();
+        $relPrefix = TierRegistry::extractTablePrefix($relTable);
+        if ($actorTier !== null && !$actorTier->isPanel() && $relPrefix !== null) {
+            return $relPrefix === $actorTier->prefix();
         }
 
         return true;
@@ -355,12 +359,12 @@ final readonly class SqlFacetedRelationQueryHelper
 
     private function resolveTargetPrefix(string $relTable): string
     {
-        return preg_match('/^([phcs]_)/', $relTable, $m) === 1 ? $m[1] : $this->tablePrefix;
+        return TierRegistry::extractTablePrefix(strtolower((string) ($relTable))) ?? $this->tablePrefix;
     }
 
     private function synthesizeTargetModule(string $relTable, string $targetModuleName): ModuleMetadata
     {
-        $tier = AppTier::tryFromPrefix($this->resolveTargetPrefix($relTable)) ?? AppTier::Crm;
+        $tier = AppTier::tryFromPrefix($this->resolveTargetPrefix($relTable)) ?? AppTier::from('crm');
 
         return new ModuleMetadata(
             id: 0,
@@ -382,7 +386,7 @@ final readonly class SqlFacetedRelationQueryHelper
 
     private static function extractModuleNameFromTable(string $tableName): string
     {
-        $stripped = (string) preg_replace('/^[phcs]_(?:mod|core|logs)_/', '', $tableName);
+        $stripped = (string) preg_replace('/^[a-z][a-z0-9]{0,6}_(?:mod|core|logs)_/', '', $tableName);
 
         return (string) preg_replace('/_records$/', '', $stripped);
     }

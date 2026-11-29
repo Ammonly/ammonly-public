@@ -8,19 +8,18 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'sync_monitor',
+    'is_configuration' => true,
     'label' => 'Sync Logs',
     'type' => 'log',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->moduleTable('sync_monitor'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('sync_monitor'),
     'table_alias' => 'mon',
     'route_url' => '/logs/sync',
     'api_endpoint' => '/htmx/engine/sync_monitor/list',
     'icon_class' => 'bi bi-arrow-repeat',
     'description' => 'Synchronization operations and REST API audit log registry',
     'tier' => 'panel',
-    'allowed_profiles' => [
-        'panel',
-    ],
+    'allowed_profiles' => ['panel'],
     'menu' => [
         'parent' => 'group_audit_logs',
         'parent_label' => 'Audit & Logs',

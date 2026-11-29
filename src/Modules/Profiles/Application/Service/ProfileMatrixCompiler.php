@@ -371,12 +371,11 @@ final class ProfileMatrixCompiler implements ResettableCacheInterface
         }
 
         $tier = $module->getTier();
-        return match ($targetScope) {
-            '1', 'panel'    => $tier->isPanel(),
-            '2', 'helpdesk' => $tier->isHelpdesk(),
-            '3', 'crm'      => $tier->isCrm(),
-            '4', 'shop'     => $tier === AppTier::Shop,
-            default         => false,
-        };
+        if (ctype_digit($targetScope)) {
+            return $tier->tierId() === (int) $targetScope;
+        }
+        $resolvedTarget = AppTier::tryFromProfile($targetScope);
+
+        return $resolvedTarget !== null && $tier === $resolvedTarget;
     }
 }

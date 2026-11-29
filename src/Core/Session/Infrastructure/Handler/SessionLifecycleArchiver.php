@@ -54,6 +54,7 @@ final readonly class SessionLifecycleArchiver
         if (
             $currentPath === null
             || str_starts_with($currentPath, '/assets/')
+            || preg_match('#(?:^|/)(?:api/v1|htmx)/#', $currentPath) === 1
             || !isset($cols['ended_at'], $cols['request_count'], $cols['last_path'], $cols['duration_seconds'])
         ) {
             return;

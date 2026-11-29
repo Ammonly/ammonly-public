@@ -58,7 +58,9 @@ final readonly class RecordConversionPipelineService implements RecordConversion
         ?SalesConversionExecutor $executor = null,
         private ?LoggerInterface $logger = null,
     ) {
-        $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix('crm');
+        $activePrefix = (new TierPrefixResolver(pdo: $this->pdo))->resolvePrefix();
+        $this->tablePrefix = $tablePrefix
+            ?? ($activePrefix !== 'p_' ? $activePrefix : (new TierPrefixResolver())->resolvePrefix('crm'));
         $this->executor = $executor ?? new SalesConversionExecutor(
             crudService: $this->crudService,
             inventoryService: $this->inventoryService,

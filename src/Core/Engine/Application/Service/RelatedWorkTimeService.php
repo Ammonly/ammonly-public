@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
@@ -25,7 +26,6 @@ use PDO;
  */
 final readonly class RelatedWorkTimeService
 {
-    private const array VALID_PREFIXES = ['p_', 'h_', 'c_', 's_'];
 
     /**
      * Lists work time entries related to a specific record with summary metrics.
@@ -79,7 +79,7 @@ final readonly class RelatedWorkTimeService
 
         if (
             $context !== null
-            && ($prefix === 'h_' || $context->actorTierId === AppTier::Helpdesk->tierId())
+            && ($prefix === 'h_' || $context->actorTierId === AppTier::from('helpdesk')->tierId())
             && !$context->isSuperuser
         ) {
             if ($context->actorCompanyId === null || $context->actorCompanyId <= 0) {
@@ -229,7 +229,7 @@ final readonly class RelatedWorkTimeService
         ?string $tierPrefix
     ): ?string {
         $cleanPrefix = $tierPrefix !== null ? trim($tierPrefix) : null;
-        if ($cleanPrefix !== null && !in_array($cleanPrefix, self::VALID_PREFIXES, true)) {
+        if ($cleanPrefix !== null && !TierRegistry::isValidPrefix((string) ($cleanPrefix))) {
             return null;
         }
         if ($context === null) {

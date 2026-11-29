@@ -134,13 +134,10 @@ final class InitialUserAuditLogger
     {
         $prefixes = ($prefix !== null && $prefix !== '')
             ? [$prefix]
-            : array_unique([
+            : array_values(array_unique([
                 (new TierPrefixResolver())->resolvePrefix(),
-                AppTier::PREFIX_PANEL,
-                AppTier::PREFIX_HELPDESK,
-                AppTier::PREFIX_CRM,
-                AppTier::PREFIX_SHOP,
-            ]);
+                ...\App\Core\Tier\Domain\Service\TierRegistry::prefixes(),
+            ]));
         foreach ($prefixes as $pfx) {
             if (!SqlIdentifierValidator::isValid($pfx)) {
                 continue;

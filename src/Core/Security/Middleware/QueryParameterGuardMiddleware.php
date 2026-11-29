@@ -12,6 +12,7 @@ use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Theme\Domain\Contract\UiPreferencesContract;
 use App\Core\Tier\Application\Service\AppUrlResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -121,7 +122,9 @@ final readonly class QueryParameterGuardMiddleware implements MiddlewareInterfac
 
     private function isCookieAllowedAndValid(string $cookieName, mixed $value): bool
     {
-        if (in_array($cookieName, self::ALLOWED_SESSION_COOKIES, true) || $cookieName === 'ammonly_cart_id') {
+        $isAllowedSession = in_array($cookieName, self::ALLOWED_SESSION_COOKIES, true)
+            || array_any(AppTier::cases(), static fn(AppTier $t): bool => $t->sessionCookieName() === $cookieName);
+        if ($isAllowedSession || $cookieName === 'ammonly_cart_id') {
             return $cookieName === 'ammonly_cart_id'
                 ? (is_string($value) && preg_match('/^[a-f\d]{32}$/', $value) === 1)
                 : (is_string($value) && $value !== '');
@@ -129,17 +132,19 @@ final readonly class QueryParameterGuardMiddleware implements MiddlewareInterfac
 
         if (
             preg_match(
-                '/^ammonly_(panel|helpdesk|crm|shop)_(ui_theme|theme_mode|ui_mode|font_size|locale|cookie_consent)$/',
+                '/^ammonly_([a-z][a-z0-9_-]{1,23})_'
+                . '(ui_theme|theme_mode|ui_mode|font_size|locale|cookie_consent)$/',
                 $cookieName,
                 $m,
             ) !== 1
+            || !UiPreferencesContract::isValidTier($m[1])
         ) {
             return !str_starts_with($cookieName, 'ammonly_')
                 && !in_array($cookieName, ['app_theme', 'app_locale'], true);
         }
 
         return match ($m[2]) {
-            'ui_theme'       => UiPreferencesContract::isValidTheme($value),
+            'ui_theme'       => UiPreferencesContract::isValidTheme($value, $m[1]),
             'theme_mode'     => UiPreferencesContract::isValidThemeMode($value),
             'ui_mode'        => UiPreferencesContract::isValidDevice($value),
             'font_size'      => UiPreferencesContract::isValidFontSize($value),

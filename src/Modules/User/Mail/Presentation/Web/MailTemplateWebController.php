@@ -225,7 +225,7 @@ final readonly class MailTemplateWebController
      */
     private function resolveTierOverride(ServerRequestInterface $request, PermissionContext $ctx): array
     {
-        if ($ctx->actorTierId !== AppTier::Panel->tierId()) {
+        if ($ctx->actorTierId !== AppTier::panel()->tierId()) {
             $actorTier = AppTier::tryFromTierId($ctx->actorTierId);
 
             return [$actorTier?->prefix(), ''];
@@ -247,7 +247,7 @@ final readonly class MailTemplateWebController
         }
 
         $activeTier = $this->tierContext?->getActiveTier($request);
-        $suffix = ($activeTier !== null && $activeTier !== AppTier::Panel)
+        $suffix = ($activeTier !== null && $activeTier !== AppTier::panel())
             ? '?tier=' . rawurlencode($activeTier->folderName())
             : '';
 

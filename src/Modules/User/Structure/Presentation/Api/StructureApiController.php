@@ -34,7 +34,6 @@ final readonly class StructureApiController
 {
     use ApiResponseTrait;
 
-    private const array ALLOWED_TIERS = ['panel', 'helpdesk', 'crm', 'shop'];
     private const string ERR_ACCESS_DENIED = 'Access denied.';
     private const string MSG_MAP_POINTS_FETCHED = 'Structure map points fetched';
 
@@ -151,7 +150,7 @@ final readonly class StructureApiController
             ? strtolower(trim($rawTier))
             : strtolower(trim((string) (SystemLevelResolver::resolveSessionLevel() ?? '')));
 
-        return in_array($candidate, self::ALLOWED_TIERS, true) ? $candidate : null;
+        return ($candidate !== '' && AppTier::tryFromProfile($candidate) !== null) ? $candidate : null;
     }
 
     private function resolveRemoteInstance(?ServerRequestInterface $req, ?PermissionContext $ctx = null): ?UserInstance

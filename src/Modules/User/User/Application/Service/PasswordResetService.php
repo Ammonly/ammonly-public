@@ -294,10 +294,11 @@ final readonly class PasswordResetService implements PasswordResetServiceInterfa
     private function canonicalUserTypeForTier(AppTier $tier): string
     {
         return match ($tier) {
-            AppTier::Panel    => 'administrator',
-            AppTier::Helpdesk => 'helpdesk_user',
-            AppTier::Crm      => 'crm_user',
-            AppTier::Shop     => 'shop_customer',
+            AppTier::from('panel')    => 'administrator',
+            AppTier::from('helpdesk') => 'helpdesk_user',
+            AppTier::from('crm')      => 'crm_user',
+            AppTier::from('shop')     => 'shop_customer',
+            default             => $tier->value . '_user',
         };
     }
 

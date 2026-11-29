@@ -43,8 +43,8 @@ final readonly class ReconcileShopOrdersTask implements CronTaskInterface
         }
 
         if ($this->oneWayHub !== null) {
-            $this->oneWayHub->drainTierOutbox(AppTier::Shop, AppTier::Crm, null, 50);
-            $this->oneWayHub->drainTierOutbox(AppTier::Crm, AppTier::Shop, null, 50);
+            $this->oneWayHub->drainTierOutbox(AppTier::from('shop'), AppTier::from('crm'), null, 50);
+            $this->oneWayHub->drainTierOutbox(AppTier::from('crm'), AppTier::from('shop'), null, 50);
         }
         $service = $this->syncService ?? $this->buildDefaultPanelService();
         $stats = $service->reconcileOrdersBatch(100);
@@ -60,7 +60,7 @@ final readonly class ReconcileShopOrdersTask implements CronTaskInterface
 
     private function buildDefaultPanelService(): ShopOrderCrmSyncService
     {
-        $dbConfig = InstallerConfigLoader::resolveTierDbConfig(AppTier::Panel);
+        $dbConfig = InstallerConfigLoader::resolveTierDbConfig(AppTier::from('panel'));
         $hasTierCredentials = trim((string) ($dbConfig['username'] ?? $dbConfig['user'] ?? '')) !== '';
         $pdo = $hasTierCredentials
             ? (new MultiDbRouter(['default' => $dbConfig]))->getConnection('default')

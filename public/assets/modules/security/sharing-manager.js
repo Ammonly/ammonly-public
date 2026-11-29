@@ -10,7 +10,7 @@
 
 (() => {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    const VALID_TIERS = new Set(["panel", "helpdesk", "crm", "shop"]);
+    const BASELINE_TIERS = new Set(["panel", "helpdesk", "crm", "shop"]);
     const FIELD_PROP_MAP = {
         owner: "enable_owner",
         co_owners: "enable_co_owners",
@@ -21,15 +21,23 @@
     let cachedModules = [];
     let isInitialized = false;
 
+    function isAcceptedTierSlug(slug) {
+        if (!slug || !/^[a-z][a-z0-9_-]{1,31}$/.test(slug)) { return false; }
+        if (BASELINE_TIERS.has(slug)) { return true; }
+        if (globalThis.AmmonlyUtils?.isValidTierSlug?.(slug)) { return true; }
+        const switcher = document.getElementById("sidebar-tier-switcher");
+        return Array.from(switcher?.options || []).some((o) => o.value === slug);
+    }
+
     function resolveInitialTier() {
         const params = new URLSearchParams(globalThis.location?.search || "");
         const boardTier = document.getElementById("view-tree-container-system_sharing")?.dataset?.tier || "";
         const raw = (params.get("tier") || params.get("tier_id") || params.get("level")
             || boardTier || document.body?.dataset?.appTier || "").toLowerCase();
-        if (raw === "4" || raw === "shop") { return "shop"; }
-        if (raw === "3" || raw === "crm") { return "crm"; }
-        if (raw === "2" || raw === "helpdesk") { return "helpdesk"; }
-        return "panel";
+        const mapped = globalThis.AmmonlyUtils?.resolveTierSlug
+            ? globalThis.AmmonlyUtils.resolveTierSlug(raw, "panel")
+            : ({ "4": "shop", "3": "crm", "2": "helpdesk", "1": "panel" }[raw] || raw);
+        return isAcceptedTierSlug(mapped) ? mapped : "panel";
     }
 
     function getCsrfToken() {
@@ -258,8 +266,9 @@
     }
 
     function setTier(nextTier) {
-        if (!VALID_TIERS.has(nextTier) || nextTier === currentTier) { return; }
-        currentTier = nextTier;
+        const slug = String(nextTier || "").toLowerCase();
+        if (!isAcceptedTierSlug(slug) || slug === currentTier) { return; }
+        currentTier = slug;
         fetchMatrixData();
     }
 

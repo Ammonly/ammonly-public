@@ -8,22 +8,18 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'logs_sessions',
+    'is_configuration' => true,
     'label' => 'Session Logs',
     'type' => 'log',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->prefix() . 'mod_user_sessions',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->prefix() . 'mod_user_sessions',
     'table_alias' => 'ls',
     'route_url' => '/logs/sessions',
     'api_endpoint' => '/htmx/engine/logs_sessions/list',
     'icon_class' => 'bi bi-clock-history',
     'description' => 'Active and expired user web sessions',
     'tier' => 'panel',
-    'allowed_profiles' => [
-        'panel',
-        'helpdesk',
-        'crm',
-        'shop',
-    ],
+    'allowed_profiles' => ['panel'],
     'menu' => [
         'parent' => 'other',
         'parent_label' => 'Other',

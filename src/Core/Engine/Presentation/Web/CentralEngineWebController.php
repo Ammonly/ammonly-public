@@ -49,9 +49,15 @@ final readonly class CentralEngineWebController
         ?RecordWidgetModuleConfigService       $widgetsConfigService = null,
         ?CronActivityQueryService              $cronActivityService = null,
     ) {
-        $this->prefillResolver      = new RecordCreationPrefillResolver($engineApi);
-        $this->titleResolver        = new RecordTitleResolver();
-        $this->editGuard            = new RecordEditPermissionGuard($engineApi->getCrudService()->getPermissionGuard());
+        $this->prefillResolver = new RecordCreationPrefillResolver($engineApi);
+        $this->titleResolver   = new RecordTitleResolver();
+        $conn = $engineApi->getPdo();
+        $prefix = (new \App\Core\Tier\Application\Service\TierPrefixResolver(pdo: $conn))->resolvePrefix();
+        $this->editGuard = new RecordEditPermissionGuard(
+            $engineApi->getCrudService()->getPermissionGuard(),
+            $conn,
+            $prefix
+        );
         $this->widgetsConfigService = $widgetsConfigService ?? new RecordWidgetModuleConfigService();
         $this->cronActivityService  = $cronActivityService ?? new CronActivityQueryService();
     }
@@ -129,7 +135,8 @@ final readonly class CentralEngineWebController
             $createMode = isset($queryParams['create_mode']) ? (string) $queryParams['create_mode'] : $defaultMode;
             $presentationMode = $this->resolvePresentationMode($moduleObj, $queryParams);
 
-            $viewData = array_merge($moduleContext, [
+            $extras = $this->engineApi->fetchTemplateExtras($moduleObj, $moduleName);
+            $viewData = array_merge($moduleContext, $extras, [
                 'request' => $request, 'record' => $initialRecord, 'duplicate_from' => $duplicateFromId,
                 'current_user_id' => $context->actorUserId, 'current_module' => $moduleName, 'view_type' => 'create',
                 'current_level' => $level ?? ($moduleContext['current_level'] ?? null), 'return_url' => $returnUrl,
@@ -198,7 +205,8 @@ final readonly class CentralEngineWebController
                 )
                 : null;
 
-            $viewData = array_merge($moduleContext, [
+            $extras = $this->engineApi->fetchTemplateExtras($module, $moduleName);
+            $viewData = array_merge($moduleContext, $extras, [
                 'request'               => $request,
                 'record'                => $record,
                 'record_id'             => $id,
@@ -267,7 +275,8 @@ final readonly class CentralEngineWebController
                 default  => 'engine/edit.twig',
             };
 
-            $viewData = array_merge($moduleContext, [
+            $extras = $this->engineApi->fetchTemplateExtras($module, $moduleName);
+            $viewData = array_merge($moduleContext, $extras, [
                 'request'               => $request,
                 'record'                => $record,
                 'record_id'             => $id,

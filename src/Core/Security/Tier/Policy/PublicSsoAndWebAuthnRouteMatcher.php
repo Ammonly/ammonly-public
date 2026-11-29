@@ -8,14 +8,14 @@ namespace App\Core\Security\Tier\Policy;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
+
 /**
  * Fail-close route matcher for public (unauthenticated) OIDC 1.0, SAML 2.0,
  * and FIDO2/WebAuthn assertion ceremony endpoints across Web and REST API v1.
  */
 final readonly class PublicSsoAndWebAuthnRouteMatcher
 {
-    private const array ALLOWED_TIERS = ['panel', 'helpdesk', 'crm', 'shop'];
-
     private const array UNIVERSAL_EXACT = [
         '/api/v1/auth/sso/providers',
         '/api/v1/auth/webauthn/options',
@@ -52,7 +52,7 @@ final readonly class PublicSsoAndWebAuthnRouteMatcher
 
     private static function stripTierPrefix(string $cleanPath, string $tierSlug): ?string
     {
-        if (!in_array($tierSlug, self::ALLOWED_TIERS, true)) {
+        if (AppTier::tryFrom($tierSlug) === null) {
             return null;
         }
 

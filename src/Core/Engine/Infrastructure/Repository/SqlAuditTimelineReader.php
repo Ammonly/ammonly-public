@@ -383,12 +383,8 @@ final readonly class SqlAuditTimelineReader
 
     private function resolveQualifiedModuleName(string $moduleName, string $pfx): string
     {
-        return match ($pfx) {
-            'p_'    => 'panel.' . $moduleName,
-            'h_'    => 'helpdesk.' . $moduleName,
-            'c_'    => 'crm.' . $moduleName,
-            's_'    => 'shop.' . $moduleName,
-            default => $moduleName,
-        };
+        $tier = \App\Core\Tier\Domain\Model\AppTier::tryFromPrefix($pfx);
+
+        return $tier !== null ? ($tier->value . '.' . $moduleName) : $moduleName;
     }
 }

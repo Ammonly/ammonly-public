@@ -8,6 +8,7 @@ namespace App\Modules\Automation\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Metadata\SqlRelationCatalogReader;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
@@ -28,7 +29,6 @@ use PDOException;
  */
 final readonly class SqlWorkflowProcessCadenceRepository
 {
-    private const array VALID_PREFIXES = ['p_', 'h_', 'c_', 's_'];
     private const string SQL_AND = ' AND ';
     private const string SQL_ACTIVE_ACCESS = '`special_access` = 1';
     private const string DT_FMT = 'Y-m-d H:i:s';
@@ -384,14 +384,14 @@ final readonly class SqlWorkflowProcessCadenceRepository
     private function resolvePrefix(?string $prefix, bool $useDefault = true): string
     {
         $candidate = $prefix !== null ? trim($prefix) : '';
-        if (in_array($candidate, self::VALID_PREFIXES, true)) {
+        if (TierRegistry::isValidPrefix((string) ($candidate))) {
             return $candidate;
         }
-        if ($useDefault && in_array($this->defaultPrefix, self::VALID_PREFIXES, true)) {
+        if ($useDefault && TierRegistry::isValidPrefix((string) ($this->defaultPrefix))) {
             return $this->defaultPrefix;
         }
         $resolved = trim((new TierPrefixResolver())->resolvePrefix());
 
-        return in_array($resolved, self::VALID_PREFIXES, true) ? $resolved : 'p_';
+        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'p_';
     }
 }

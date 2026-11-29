@@ -80,6 +80,10 @@
         <input type="hidden" name="items[{{ index }}][currency_table_no]"
                class="input-currency-table-no"
                value="{{ item.currency_table_no|default('')|e('html_attr') }}">
+        {% if item.tax_param_json is defined and item.tax_param_json %}
+        <input type="hidden" name="items[{{ index }}][tax_param_json]"
+               value="{{ item.tax_param_json|e('html_attr') }}">
+        {% endif %}
     </td>
 
     <td>
@@ -329,11 +333,16 @@
                     hx-swap="innerHTML"
                     title="{{ 'Select tax rate'|trans('inventory')|default('Tax rate') }}">
                 {% if available_taxes is defined and available_taxes|length > 0 %}
+                    {% set matched_tax = false %}
                     {% for tax in available_taxes %}
+                        {% if item.tax_percent == tax.rate %}{% set matched_tax = true %}{% endif %}
                         <option value="{{ tax.rate }}" {% if item.tax_percent == tax.rate %}selected{% endif %}>
                             {{ tax.name|default(tax.rate ~ '%') }}
                         </option>
                     {% endfor %}
+                    {% if not matched_tax and item.tax_percent is defined %}
+                        <option value="{{ item.tax_percent }}" selected>{{ item.tax_percent }}%</option>
+                    {% endif %}
                 {% else %}
                     <option value="{{ item_tax }}" selected>{{ item_tax }}%</option>
                 {% endif %}
@@ -346,6 +355,15 @@
     {% else %}
         <input type="hidden" name="items[{{ index }}][tax_percent]" value="0">
     {% endif %}
+
+    {% for cf in custom_inv_fields|default([]) %}
+        <td class="align-middle">
+            <input type="text"
+                   name="items[{{ index }}][{{ cf.key|e('html_attr') }}]"
+                   value="{{ attribute(item, cf.key)|default('')|e('html_attr') }}"
+                   class="form-control form-control-sm">
+        </td>
+    {% endfor %}
 
     <td class="text-center align-middle p-1">
         <button type="button"

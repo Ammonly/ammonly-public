@@ -16,6 +16,7 @@ use App\Core\Engine\Infrastructure\Cache\PersistentMetadataCache;
 use App\Core\Engine\Infrastructure\Cache\RequestScopedMetadataCache;
 use App\Core\Engine\Infrastructure\Repository\SqlMetadataRepository;
 use App\Core\Error\CentralErrorHandler;
+use App\Core\Installer\Service\WorkspaceExtensionBridge;
 use App\Core\Instance\Application\Service\InstanceContextManager;
 use App\Core\Instance\Application\Service\RemoteInstanceEngineGateway;
 use App\Core\Instance\Infrastructure\Client\RemoteInstanceApiClient;
@@ -69,6 +70,7 @@ final class CoreEnvironmentInitializer implements ResettableCacheInterface
     {
         $this->loadDotEnv($basePath);
         $this->checkAndHandleOpcacheReset($basePath);
+        WorkspaceExtensionBridge::ensureAutoloaded($basePath);
         $appEnv = (string)($_ENV['APP_ENV'] ?? (getenv('APP_ENV') ?: 'prod'));
         if ($appEnv !== 'prod' && $appEnv !== 'production') {
             ModularAutoloadRepairer::repair($basePath);

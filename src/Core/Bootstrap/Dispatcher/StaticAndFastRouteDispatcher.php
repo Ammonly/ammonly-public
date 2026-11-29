@@ -29,10 +29,12 @@ use App\Modules\User\Tickets\Presentation\Web\Controller\TicketCsatController;
 use Closure;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use PDO;
+use Psr\Container\ContainerInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use Twig\Environment as TwigEnvironment;
+use Yiisoft\Router\Route;
 
 /**
  * Route dispatcher for static patterns, documentation endpoints, and FastRoute matches.
@@ -56,13 +58,17 @@ final readonly class StaticAndFastRouteDispatcher
         private ?PDO $pdo = null,
         private ?PermissionContextFactory $contextFactory = null,
         private ?PermissionGuard $permissionGuard = null,
-        private ?string $appProfile = null
+        private ?string $appProfile = null,
+        private ?ContainerInterface $container = null,
     ) {
     }
 
-    /** Dispatches FastRoute route name if handled. */
-    public function dispatchFastRouteMatch(string $routeName, ServerRequestInterface $request): ?ResponseInterface
-    {
+    /** Dispatches FastRoute route name or generic Route action if handled. */
+    public function dispatchFastRouteMatch(
+        string $routeName,
+        ServerRequestInterface $request,
+        ?Route $matchedRoute = null,
+    ): ?ResponseInterface {
         return match ($routeName) {
             'api_doc_ui', 'api_doc_ui_slash'           => $this->dispatchOpenApi($request, null, false),
             'api_doc_tier_ui', 'api_doc_tier_ui_slash' => $this->dispatchOpenApi(
@@ -85,7 +91,15 @@ final readonly class StaticAndFastRouteDispatcher
                 => $this->dispatchAboutLicensesRoute($request),
             'web_about_security', 'web_admin_about_security'         => $this->dispatchAboutSecurityRoute($request),
             'web_server_instances', 'web_admin_server_instances'     => $this->dispatchUserInstancesRoute($request),
-            default                                                  => null,
+            default => (new FastRouteActionInvoker(
+                $this->psr17Factory,
+                $this->authMiddleware,
+                $this->container,
+                $this->pdo,
+                $this->twig,
+                $this->contextFactory,
+                $this->permissionGuard
+            ))->invoke($matchedRoute, $request),
         };
     }
 
@@ -105,9 +119,9 @@ final readonly class StaticAndFastRouteDispatcher
             $targetRequest = $targetRequest->withAttribute($argName, $argValue);
         }
 
-        $routeName = (string) $matchResult->route()->getData('name');
+        $route = $matchResult->route();
 
-        return $this->dispatchFastRouteMatch($routeName, $targetRequest);
+        return $this->dispatchFastRouteMatch((string) $route->getData('name'), $targetRequest, $route);
     }
 
     private function resolveStringAttribute(ServerRequestInterface $request, string $name): ?string
@@ -175,7 +189,7 @@ final readonly class StaticAndFastRouteDispatcher
         }
 
         $ctx = $this->contextFactory->createFromRequest($request);
-        if (!$ctx->isAuthenticated() || $ctx->actorTierId !== AppTier::Panel->tierId()) {
+        if (!$ctx->isAuthenticated() || $ctx->actorTierId !== AppTier::panel()->tierId()) {
             return false;
         }
 
@@ -246,7 +260,6 @@ final readonly class StaticAndFastRouteDispatcher
     private function dispatchAboutRequirementsRoute(ServerRequestInterface $request): ResponseInterface
     {
         $ctrl = $this->aboutRequirementsWebController;
-
         return $this->dispatchGuardedAboutRoute(
             $request,
             $ctrl !== null ? static fn(ServerRequestInterface $req): ResponseInterface => $ctrl->index($req) : null
@@ -255,15 +268,9 @@ final readonly class StaticAndFastRouteDispatcher
 
     private function dispatchAboutLicensesRoute(ServerRequestInterface $request): ResponseInterface
     {
-        $ctrl = $this->aboutLicensesWebController
-            ?? ($this->twig !== null
-                ? new AboutLicensesWebController(
-                    $this->twig,
-                    $this->psr17Factory,
-                    permissionGuard: $this->permissionGuard
-                )
-                : null);
-
+        $ctrl = $this->aboutLicensesWebController ?? ($this->twig !== null
+            ? new AboutLicensesWebController($this->twig, $this->psr17Factory, permissionGuard: $this->permissionGuard)
+            : null);
         return $this->dispatchGuardedAboutRoute(
             $request,
             $ctrl !== null ? static fn(ServerRequestInterface $req): ResponseInterface => $ctrl->index($req) : null
@@ -273,7 +280,6 @@ final readonly class StaticAndFastRouteDispatcher
     private function dispatchAboutSecurityRoute(ServerRequestInterface $request): ResponseInterface
     {
         $ctrl = $this->aboutRequirementsWebController;
-
         return $this->dispatchGuardedAboutRoute(
             $request,
             $ctrl !== null
@@ -389,5 +395,3 @@ final readonly class StaticAndFastRouteDispatcher
         );
     }
 }
-
-

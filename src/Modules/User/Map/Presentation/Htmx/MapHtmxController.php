@@ -214,7 +214,7 @@ final readonly class MapHtmxController
             return false;
         }
         if ($module === 'logs_auth') {
-            return $ctx->actorTierId === AppTier::Panel->tierId()
+            return $ctx->actorTierId === AppTier::panel()->tierId()
                 && $this->guard->canView($ctx, 'logs_auth', 'logs_auth');
         }
 

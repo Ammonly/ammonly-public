@@ -8,6 +8,7 @@ namespace App\Core\Engine\Infrastructure\Factory;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Action\Application\Service\ActionRegistryService;
 use App\Core\Action\Infrastructure\Repository\SqlActionRepository;
 use App\Core\Api\Application\Service\EngineModuleTierGuard;
@@ -212,7 +213,7 @@ final readonly class EnginePresentationWiringFactory
         ?object $connection,
         string $tablePrefix
     ): ?ChecklistRepositoryInterface {
-        if (!($connection instanceof PDO) || !in_array($tablePrefix, ['p_', 'h_', 'c_', 's_'], true)) {
+        if (!($connection instanceof PDO) || !TierRegistry::isValidPrefix((string) ($tablePrefix))) {
             return null;
         }
 

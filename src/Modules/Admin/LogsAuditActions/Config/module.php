@@ -8,17 +8,18 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'logs_audit_actions',
+    'is_configuration' => true,
     'label' => 'Actions Audit',
     'type' => 'log',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->logsTable('audit_actions'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->logsTable('audit_actions'),
     'table_alias' => 'aa',
     'route_url' => '/logs/audit/actions',
     'api_endpoint' => '/htmx/engine/logs_audit_actions/list',
     'icon_class' => 'bi bi-lightning-charge',
     'description' => 'Audit log for executed actions and generated files',
     'tier' => 'panel',
-    'allowed_profiles' => ['panel', 'helpdesk', 'crm', 'shop'],
+    'allowed_profiles' => ['panel'],
     'menu' => [
         'parent' => 'other',
         'parent_label' => 'Other',

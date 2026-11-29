@@ -28,6 +28,11 @@
 {% set resolved_fields_mode = (current_sections_layout in ['accordion', 'grouped', 'collapsible', 'cards'])
     ? 'accordion'
     : (current_sections_layout == 'summary' ? 'summary' : 'tabs') %}
+{% if (field_dependencies|default([]) is not empty) or (picklist_dependencies|default([]) is not empty) %}
+    <div class="d-none js-declarative-dependencies"
+         data-field-dependencies="{{ field_dependencies|default([])|json_encode(15)|e('html_attr') }}"
+         data-picklist-dependencies="{{ picklist_dependencies|default([])|json_encode(15)|e('html_attr') }}"></div>
+{% endif %}
 
 {% if active_sections|length >= 1 %}
     {# Unified 3-Mode Layout: Tabs (Mode A), Collapsible Accordion (Mode B), Summary Fields Only (Mode C) #}

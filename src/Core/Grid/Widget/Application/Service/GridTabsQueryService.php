@@ -8,6 +8,7 @@ namespace App\Core\Grid\Widget\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Application\Security\Support\PermissionContextIdentityHydrator;
 use App\Core\Api\Application\Service\EngineModuleTierGuard;
 use App\Core\Database\FallbackPdoResolver;
 use App\Core\Database\Security\SqlIdentifierValidator;
@@ -93,7 +94,7 @@ final readonly class GridTabsQueryService implements GridTabsQueryServiceInterfa
         if ($targetModuleName === '' || $this->guard === null) {
             return [false, null];
         }
-        $activeTier = AppTier::tryFromPrefix($this->tablePrefix) ?? AppTier::Panel;
+        $activeTier = AppTier::tryFromPrefix($this->tablePrefix) ?? AppTier::from('panel');
         $tierAllowed = $targetModuleName === 'dashboard'
             || (new EngineModuleTierGuard($this->pdo))->isModuleAllowedForTier($activeTier, $targetModuleName);
         if (!$tierAllowed || !$this->guard->canView($context, $targetModuleName, $targetModuleName)) {
@@ -113,7 +114,7 @@ final readonly class GridTabsQueryService implements GridTabsQueryServiceInterfa
         PermissionContext $context,
     ): array {
         $moduleId = $targetModule !== null ? $targetModule->id : 0;
-        $customRows = $moduleId > 0 ? $this->fetchAccessibleCustomTabs($moduleId, $context->actorUserId) : [];
+        $customRows = $moduleId > 0 ? $this->fetchAccessibleCustomTabs($moduleId, $context) : [];
         $activeTabId = ($resolvedTabId !== null && $this->containsTabId($customRows, $resolvedTabId))
             ? $resolvedTabId
             : null;
@@ -242,7 +243,7 @@ final readonly class GridTabsQueryService implements GridTabsQueryServiceInterfa
     }
 
     /** @return list<array<string, mixed>> */
-    private function fetchAccessibleCustomTabs(int $moduleId, int $actorUserId): array
+    private function fetchAccessibleCustomTabs(int $moduleId, PermissionContext $context): array
     {
         $tabsTable = $this->tablePrefix . 'core_grid_tab_records';
         if (!SqlTableSchemaHelper::hasColumn($this->pdo, $tabsTable, 'module_id')) {
@@ -252,31 +253,30 @@ final readonly class GridTabsQueryService implements GridTabsQueryServiceInterfa
         try {
             $relTable = $this->tablePrefix . 'core_relation_grid_records';
             $hasRelTabId = SqlTableSchemaHelper::hasColumn($this->pdo, $relTable, 'tab_id');
+            $hasCoOwners = SqlTableSchemaHelper::hasColumn($this->pdo, $tabsTable, 'co_owners');
             $qtTabs = SqlIdentifierValidator::quote($tabsTable);
             $qtRel = SqlIdentifierValidator::quote($relTable);
-            $sql = $hasRelTabId
-                ? "SELECT t.`id`, t.`name`, t.`label`, t.`icon_class`, t.`owner`, t.`is_shared`, t.`is_default`,
-                          COUNT(rg.`id`) AS `widget_count`
-                   FROM {$qtTabs} t
-                   LEFT JOIN {$qtRel} rg
-                          ON rg.`tab_id` = t.`id` AND rg.`module_id` = t.`module_id` AND rg.`is_active` = 1
-                   WHERE t.`module_id` = :mid AND t.`special_access` = 1
-                     AND (t.`owner` = :uid OR t.`is_shared` = 1 OR t.`is_default` = 1)
-                   GROUP BY t.`id`, t.`name`, t.`label`, t.`icon_class`, t.`owner`,
-                            t.`is_shared`, t.`is_default`, t.`sort_order`
-                   ORDER BY t.`sort_order` ASC, t.`id` ASC"
-                : "SELECT t.`id`, t.`name`, t.`label`, t.`icon_class`, t.`owner`, t.`is_shared`, t.`is_default`,
-                          0 AS `widget_count`
+            $coSelect = $hasCoOwners ? ', t.`co_owners`' : '';
+            $countExpr = $hasRelTabId
+                ? "(SELECT COUNT(*) FROM {$qtRel} rg
+                    WHERE rg.`tab_id` = t.`id` AND rg.`module_id` = t.`module_id` AND rg.`is_active` = 1)"
+                : '0';
+            $sql = "SELECT t.`id`, t.`name`, t.`label`, t.`icon_class`, t.`owner`, t.`is_shared`, t.`is_default`"
+                . "{$coSelect}, {$countExpr} AS `widget_count`
                    FROM {$qtTabs} t
                    WHERE t.`module_id` = :mid AND t.`special_access` = 1
                      AND (t.`owner` = :uid OR t.`is_shared` = 1 OR t.`is_default` = 1)
                    ORDER BY t.`sort_order` ASC, t.`id` ASC";
             $stmt = $this->pdo->prepare($sql);
             $rows = [];
-            if ($stmt !== false && $stmt->execute([':mid' => $moduleId, ':uid' => $actorUserId])) {
+            if ($stmt !== false && $stmt->execute([':mid' => $moduleId, ':uid' => $context->actorUserId])) {
                 /** @var list<array<string, mixed>> $fetched */
                 $fetched = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
-                $rows = $fetched;
+                $structIds = $hasCoOwners ? $this->resolveActorStructureIds($context) : [];
+                $rows = array_values(array_filter(
+                    $fetched,
+                    fn(array $row): bool => $this->isCustomTabVisibleToActor($row, $context, $structIds)
+                ));
             }
 
             return $rows;
@@ -284,6 +284,56 @@ final readonly class GridTabsQueryService implements GridTabsQueryServiceInterfa
             error_log('[GridTabsQueryService] Error fetching custom tabs: ' . $e->getMessage());
             return [];
         }
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @param list<int>            $actorStructIds
+     */
+    private function isCustomTabVisibleToActor(array $row, PermissionContext $ctx, array $actorStructIds): bool
+    {
+        $canManageAll = $this->guard !== null && $this->guard->canAction($ctx, 'manage_grid_tabs', 'engine');
+        if ($canManageAll || (int) ($row['owner'] ?? 0) === $ctx->actorUserId) {
+            return true;
+        }
+        if ((int) ($row['is_shared'] ?? 0) !== 1) {
+            return (int) ($row['is_default'] ?? 0) === 1;
+        }
+        $rawCo = $row['co_owners'] ?? null;
+        $decoded = is_string($rawCo) && trim($rawCo) !== '' ? json_decode($rawCo, true) : null;
+
+        return !is_array($decoded)
+            || $decoded === []
+            || array_any($decoded, fn(mixed $tok): bool => $this->matchesCoOwnerToken($tok, $ctx, $actorStructIds));
+    }
+
+    /** @param list<int> $actorStructIds */
+    private function matchesCoOwnerToken(mixed $token, PermissionContext $ctx, array $actorStructIds): bool
+    {
+        $val = trim((string) $token);
+
+        return $val === (string) $ctx->actorUserId
+            || $val === 'user_' . $ctx->actorUserId
+            || (str_starts_with($val, 'struct_') && in_array((int) substr($val, 7), $actorStructIds, true));
+    }
+
+    /** @return list<int> */
+    private function resolveActorStructureIds(PermissionContext $context): array
+    {
+        $ids = array_values(array_filter(
+            array_map('intval', $context->actorStructureIds),
+            static fn(int $i): bool => $i > 0
+        ));
+        if ($context->actorStructureId !== null && $context->actorStructureId > 0) {
+            $ids[] = $context->actorStructureId;
+        }
+        if ($ids === [] && $context->actorUserId > 0) {
+            $activeTier = AppTier::tryFromPrefix($this->tablePrefix) ?? AppTier::from('panel');
+            $ids = (new PermissionContextIdentityHydrator())
+                ->loadUserStructureIds($this->pdo, $activeTier, $context->actorUserId);
+        }
+
+        return array_values(array_unique($ids));
     }
 
     /** @param list<array<string, mixed>> $rows */

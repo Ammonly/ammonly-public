@@ -281,12 +281,8 @@ final class SqlSystemVersionRepository implements SystemVersionRepositoryInterfa
             $encodedLog = $rawLog;
         }
 
-        $defaultProfile = match ($targetPrefix) {
-            'h_'    => 'helpdesk',
-            'c_'    => 'crm',
-            's_'    => 'shop',
-            default => 'panel',
-        };
+        $resolvedTier = \App\Core\Tier\Domain\Model\AppTier::tryFromPrefix($targetPrefix);
+        $defaultProfile = $resolvedTier !== null ? $resolvedTier->value : 'panel';
 
         return [
             'version'            => trim((string) ($entry['version'] ?? self::INITIAL_BASELINE_VERSION)),

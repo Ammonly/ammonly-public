@@ -1,0 +1,160 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/updates/partials/hotfixes_table.twig
+  @description Paginated List 2 table of manually installed hotfix packages for the selected tier.
+#}
+{% set tier_code = selected_tier|default('panel') %}
+<div class="table-responsive">
+    <table class="table table-vcenter card-table table-hover m-0">
+        <thead>
+            <tr>
+                <th>{{ 'Patch ID'|trans('app')|default('Patch ID') }}</th>
+                <th>{{ 'Source'|trans('app')|default('Source') }}</th>
+                <th>{{ 'Status'|trans('app')|default('Status') }}</th>
+                <th>{{ 'Base Version'|trans('app')|default('Base Version') }}</th>
+                <th>{{ 'Changes'|trans('app')|default('Changes') }}</th>
+                <th>{{ 'Applied By'|trans('app')|default('Applied By') }}</th>
+                <th>{{ 'Installed At'|trans('app')|default('Installed At') }}</th>
+                <th class="text-end">{{ 'Actions'|trans('app')|default('Actions') }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% if hotfix_items is defined and hotfix_items|length > 0 %}
+                {% for item in hotfix_items %}
+                    <tr>
+                        <td>
+                            <div class="fw-bold font-monospace">{{ item.patch_id }}</div>
+                            {% if item.title %}
+                                <div class="text-secondary small text-truncate">{{ item.title }}</div>
+                            {% endif %}
+                        </td>
+                        <td class="small">
+                            {% if item.source_type == 'remote_url' or item.source_type == 'cli_url' %}
+                                <span class="badge bg-purple-lt text-purple">
+                                    <i class="bi bi-link-45deg me-1" aria-hidden="true"></i>
+                                    {{ 'HTTPS Link'|trans('app')|default('HTTPS Link') }}
+                                </span>
+                            {% elseif item.source_type == 'manual_zip' %}
+                                <span class="badge bg-azure-lt text-azure">
+                                    <i class="bi bi-file-earmark-zip me-1" aria-hidden="true"></i>
+                                    {{ 'Manual ZIP Upload'|trans('app') }}
+                                </span>
+                            {% else %}
+                                <span class="badge bg-secondary-subtle text-secondary-emphasis">
+                                    <i class="bi bi-terminal me-1" aria-hidden="true"></i>
+                                    {{ 'CLI Hotfix'|trans('app')|default('CLI Hotfix') }}
+                                </span>
+                            {% endif %}
+                            {% if item.package_checksum %}
+                                <div class="mt-1">
+                                    <code class="text-secondary" title="{{ item.package_checksum|e('html_attr') }}">
+                                        {{ item.package_checksum|slice(0, 14) }}…
+                                    </code>
+                                </div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if item.status == 'active' %}
+                                <span class="badge bg-success-subtle text-success-emphasis border
+                                             border-success-subtle">
+                                    <i class="bi bi-check-circle me-1" aria-hidden="true"></i>
+                                    {{ 'Active'|trans('app')|default('Active') }}
+                                </span>
+                            {% elseif item.status == 'superseded' %}
+                                <span class="badge bg-indigo-lt text-indigo">
+                                    <i class="bi bi-box-seam me-1" aria-hidden="true"></i>
+                                    {{ 'Included in'|trans('app')|default('Included in') }}
+                                    v{{ item.superseded_by_version|default('—') }}
+                                </span>
+                            {% elseif item.status == 'health_warning' %}
+                                <span class="badge bg-warning-subtle text-warning-emphasis border
+                                             border-warning-subtle">
+                                    <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>
+                                    {{ 'Runtime Warning'|trans('app')|default('Runtime Warning') }}
+                                </span>
+                            {% else %}
+                                <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle">
+                                    {{ 'Failed'|trans('app')|default('Failed') }}
+                                </span>
+                            {% endif %}
+                        </td>
+                        <td class="small font-monospace">
+                            {% if item.applied_on_version %}
+                                v{{ item.applied_on_version }}
+                            {% else %}
+                                —
+                            {% endif %}
+                        </td>
+                        <td class="small font-monospace">
+                            <span class="text-success">+{{ item.files_updated|default(0) }}</span> /
+                            <span class="text-danger">-{{ item.files_deleted|default(0) }}</span>
+                            {% if item.schema_changes|default(0) > 0 %}
+                                / <span class="text-primary">SQL:{{ item.schema_changes }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="small">{{ item.applied_by }}</td>
+                        <td class="small font-monospace">
+                            <div>{{ item.installed_at }}</div>
+                            {% if item.duration_ms|default(0) > 0 %}
+                                <div class="text-secondary">{{ item.duration_ms }} ms</div>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            <div class="d-inline-flex align-items-center gap-1">
+                                {% set log_lbl = 'View execution log'|trans('app')|default('View execution log') %}
+                                {% set hf_log_url = base_path|default('')
+                                    ~ '/htmx/system/updates/hotfix-log-modal/' ~ item.id
+                                    ~ '?tier=' ~ (tier_code|e('url')) %}
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-secondary"
+                                        hx-get="{{ hf_log_url }}"
+                                        hx-target="#update-log-modal-slot"
+                                        title="{{ log_lbl|e('html_attr') }}"
+                                        aria-label="{{ log_lbl|e('html_attr') }}">
+                                    <i class="bi bi-journal-code" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                {% endfor %}
+            {% else %}
+                <tr>
+                    <td colspan="8" class="text-center text-secondary py-4">
+                        {{ 'No manual hotfixes have been installed on this tier.'|trans('app') }}
+                    </td>
+                </tr>
+            {% endif %}
+        </tbody>
+    </table>
+</div>
+
+{% if hotfix_meta is defined and (hotfix_meta.total_pages|default(1)) > 1 %}
+    {% set cur_page = hotfix_meta.page|default(1) %}
+    {% set max_page = hotfix_meta.total_pages|default(1) %}
+    <div class="card-footer d-flex align-items-center justify-content-between py-2">
+        <span class="small text-secondary">
+            {{ 'Page'|trans('app')|default('Page') }} {{ cur_page }} / {{ max_page }}
+            ({{ hotfix_meta.total_count|default(0) }})
+        </span>
+        <div class="btn-group btn-group-sm">
+            {% set hf_base = base_path|default('') ~ '/htmx/system/updates/hotfixes?tier=' ~ (tier_code|e('url')) %}
+            {% if cur_page > 1 %}
+                <button type="button"
+                        class="btn btn-outline-secondary"
+                        hx-get="{{ hf_base }}&page={{ cur_page - 1 }}"
+                        hx-target="#hotfixes-history-container">
+                    {{ 'Previous'|trans('app')|default('Previous') }}
+                </button>
+            {% endif %}
+            {% if cur_page < max_page %}
+                <button type="button"
+                        class="btn btn-outline-secondary"
+                        hx-get="{{ hf_base }}&page={{ cur_page + 1 }}"
+                        hx-target="#hotfixes-history-container">
+                    {{ 'Next'|trans('app')|default('Next') }}
+                </button>
+            {% endif %}
+        </div>
+    </div>
+{% endif %}

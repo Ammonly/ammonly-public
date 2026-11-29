@@ -279,7 +279,7 @@ final readonly class AccountLockoutsApiController
         PermissionContext $context,
         ?string $dtoTier
     ): array {
-        if ($this->tierScopeFactory === null || $context->actorTierId !== AppTier::Panel->tierId()) {
+        if ($this->tierScopeFactory === null || $context->actorTierId !== AppTier::panel()->tierId()) {
             return [$this->lockoutRepository, $this->lockoutManager];
         }
 

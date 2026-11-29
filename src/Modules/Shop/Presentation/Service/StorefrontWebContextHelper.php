@@ -297,7 +297,7 @@ final class StorefrontWebContextHelper
         $theme = StorefrontThemeModeResolver::resolveThemeMode($request, 'dark');
         $providers = $ssoProviderRepository !== null ? array_values(array_map(
             static fn(SsoProviderConfig $p): array => $p->toPublicSummary(),
-            $ssoProviderRepository->forTierId(AppTier::Shop->tierId())->findActiveProviders()
+            $ssoProviderRepository->forTierId(AppTier::shop()->tierId())->findActiveProviders()
         )) : [];
 
         $baseStyle = is_array($request->getAttribute('storefront_base_style'))

@@ -99,7 +99,16 @@ final class ExtendedEngineServiceDefinitions
                 MetadataRepositoryInterface $meta,
                 InventorySchemaEngine $schemaEngine,
                 InventoryRecordRepositoryInterface $recRepo,
-            ): InventoryApplicationService => new InventoryApplicationService($repo, $meta, $schemaEngine, $recRepo),
+                PermissionGuard $guard,
+                PDO $pdo,
+            ): InventoryApplicationService => new InventoryApplicationService(
+                $repo,
+                $meta,
+                $schemaEngine,
+                $recRepo,
+                $guard,
+                $pdo
+            ),
             SqlRecordSharedEmailRepository::class => static fn(PDO $pdo): SqlRecordSharedEmailRepository =>
                 new SqlRecordSharedEmailRepository($pdo),
             RecordSharedEmailRepositoryInterface::class =>

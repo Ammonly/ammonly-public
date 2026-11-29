@@ -28002,6 +28002,383 @@
         }
       }
     },
+    "/api/v1/system/updates/hotfixes": {
+      "get": {
+        "summary": "List manual versionless hotfixes installed on the selected tier (List 2)",
+        "tags": [
+          "System Updates"
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated hotfix registry entries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseSuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/system/updates/hotfixes/{id}": {
+      "get": {
+        "summary": "Retrieve a single manual hotfix record and its execution log",
+        "tags": [
+          "System Updates"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Hotfix entry details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseSuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Hotfix entry not found"
+          }
+        }
+      }
+    },
+    "/api/v1/system/updates/hotfixes/inspect": {
+      "post": {
+        "summary": "Upload and cryptographically inspect a manual hotfix ZIP archive without bumping version",
+        "tags": [
+          "System Updates"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "targetTier": {
+                    "type": "string",
+                    "enum": [
+                      "panel",
+                      "helpdesk",
+                      "crm",
+                      "shop"
+                    ]
+                  }
+                }
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "package"
+                ],
+                "properties": {
+                  "package": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Signed manual versionless hotfix .zip archive"
+                  },
+                  "targetTier": {
+                    "type": "string",
+                    "enum": [
+                      "panel",
+                      "helpdesk",
+                      "crm",
+                      "shop"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Staged hotfix preview and token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or invalid archive upload"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "422": {
+            "description": "Cryptographic or manifest validation failed"
+          }
+        }
+      }
+    },
+    "/api/v1/system/updates/hotfixes/inspect-url": {
+      "post": {
+        "summary": "Fetch over SSRF-pinned HTTPS and inspect a remote hotfix ZIP package",
+        "tags": [
+          "System Updates"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "url"
+                ],
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "format": "uri"
+                  },
+                  "targetTier": {
+                    "type": "string",
+                    "enum": [
+                      "panel",
+                      "helpdesk",
+                      "crm",
+                      "shop"
+                    ]
+                  },
+                  "expectedSha256": {
+                    "type": "string",
+                    "nullable": true,
+                    "pattern": "^[a-fA-F0-9]{64}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Staged remote hotfix preview and token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseSuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "422": {
+            "description": "URL SSRF check, digest, or Ed25519 signature verification failed"
+          }
+        }
+      }
+    },
+    "/api/v1/system/updates/hotfixes/apply": {
+      "post": {
+        "summary": "Apply a verified staged manual hotfix without altering the installed system version",
+        "tags": [
+          "System Updates"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "stagingToken"
+                ],
+                "properties": {
+                  "stagingToken": {
+                    "type": "string",
+                    "pattern": "^[a-fA-F0-9]{32}$"
+                  },
+                  "targetTier": {
+                    "type": "string",
+                    "enum": [
+                      "panel",
+                      "helpdesk",
+                      "crm",
+                      "shop"
+                    ]
+                  },
+                  "confirmBackup": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Hotfix applied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseSuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "422": {
+            "description": "Validation or hotfix execution failed (rolled back)"
+          }
+        }
+      }
+    },
+    "/api/v1/system/updates/inspect-url": {
+      "post": {
+        "summary": "Fetch over SSRF-pinned HTTPS and inspect a remote system release ZIP package (<= 100 MB)",
+        "tags": [
+          "System Updates"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "url"
+                ],
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "format": "uri"
+                  },
+                  "targetTier": {
+                    "type": "string",
+                    "enum": [
+                      "panel",
+                      "helpdesk",
+                      "crm",
+                      "shop"
+                    ]
+                  },
+                  "expectedSha256": {
+                    "type": "string",
+                    "nullable": true,
+                    "pattern": "^[a-fA-F0-9]{64}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Staged remote release preview and token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseSuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "422": {
+            "description": "URL SSRF check, digest, or Ed25519 signature verification failed"
+          }
+        }
+      }
+    },
+    "/api/v1/system/updates/verify-integrity": {
+      "post": {
+        "summary": "Verify on-disk SHA-256 file integrity against installed release manifest and active hotfixes",
+        "tags": [
+          "System Updates"
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "targetTier": {
+                    "type": "string",
+                    "enum": [
+                      "panel",
+                      "helpdesk",
+                      "crm",
+                      "shop"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "SHA-256 integrity verification report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseSuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "422": {
+            "description": "Validation failed"
+          }
+        }
+      }
+    },
     "/api/v1/user/browser-extension/status": {
       "get": {
         "tags": [

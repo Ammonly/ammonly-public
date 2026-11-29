@@ -10,17 +10,24 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Infrastructure\Repository\SqlMetadataRepository;
+use App\Core\Grid\Widget\Application\FilterChartDataService;
+use App\Core\Grid\Widget\Application\FilterMiniListQueryService;
 use App\Core\Grid\Widget\Application\Service\TierScopedWidgetRegistryFactoryInterface;
 use App\Core\Grid\Widget\Application\WidgetAggregationDataServiceInterface;
 use App\Core\Grid\Widget\Application\WidgetListQueryServiceInterface;
 use App\Core\Grid\Widget\Application\WidgetMapDataServiceInterface;
+use App\Core\Grid\Widget\CalendarMiniWidgetRenderer;
 use App\Core\Grid\Widget\ChartWidgetRenderer;
 use App\Core\Grid\Widget\Domain\Model\WidgetTierScope;
+use App\Core\Grid\Widget\FilterChartWidget;
+use App\Core\Grid\Widget\FilterMiniListWidget;
 use App\Core\Grid\Widget\KpiSummaryWidgetRenderer;
 use App\Core\Grid\Widget\ListWidgetRenderer;
 use App\Core\Grid\Widget\MapWidgetRenderer;
+use App\Core\Grid\Widget\NotebookWidgetRenderer;
 use App\Core\Grid\Widget\ProcessAnalyticsWidgetRenderer;
 use App\Core\Grid\Widget\ProcessRhythmWidgetRenderer;
+use App\Core\Grid\Widget\RecordHistoryWidgetRenderer;
 use App\Core\Grid\Widget\WidgetRegistry;
 use App\Core\Preference\Domain\Repository\UserPreferenceRepositoryInterface;
 use App\Core\Preference\Infrastructure\Repository\SqlUserPreferenceRepository;
@@ -76,8 +83,12 @@ final readonly class TierScopedWidgetRegistryFactory implements TierScopedWidget
             )
         );
         $activeGuard = $guard ?? new PermissionGuard();
+        $scopedMeta = new SqlMetadataRepository($pdo, null, null, null, $prefix);
+        $filterMiniListService = new FilterMiniListQueryService($pdo, $scopedMeta, $activeGuard, null, $prefix);
+        $filterChartService = new FilterChartDataService($pdo, $scopedMeta, $activeGuard, $prefix);
 
         return new WidgetRegistry([
+            ...\App\Core\Installer\Service\WorkspaceExtensionBridge::getWidgetRenderers($pdo, $prefix),
             new CurrentEventsWidgetRenderer($dashWidgetsService, $twig),
             new OverdueEventsWidgetRenderer($dashWidgetsService, $twig),
             new FailedLoginsWidgetRenderer($authStatsRepo, $twig, $activeGuard),
@@ -86,10 +97,13 @@ final readonly class TierScopedWidgetRegistryFactory implements TierScopedWidget
             new LockoutTimelineChartWidgetRenderer($pdo, $twig, null, $prefix, $activeGuard),
             new LockoutBreakdownChartWidgetRenderer($pdo, $twig, null, $prefix, $activeGuard),
             new LockoutActiveThreatsWidgetRenderer($pdo, $twig, null, $prefix, $activeGuard),
+            new FilterMiniListWidget($filterMiniListService, $twig),
+            new FilterChartWidget($filterChartService, $twig),
+            new NotebookWidgetRenderer($effectivePrefRepo),
+            new RecordHistoryWidgetRenderer($pdo, $prefix, $activeGuard),
+            new CalendarMiniWidgetRenderer($pdo, $prefix, $activeGuard),
             new ChartWidgetRenderer($queryServices['aggregation'], $twig, $activeGuard),
-            new KpiSummaryWidgetRenderer(
-                $pdo, new SqlMetadataRepository($pdo, null, null, null, $prefix), $twig, $activeGuard, null, $prefix
-            ),
+            new KpiSummaryWidgetRenderer($pdo, $scopedMeta, $twig, $activeGuard, null, $prefix),
             new ListWidgetRenderer($queryServices['list'], $twig),
             new MapWidgetRenderer($queryServices['map'], $twig),
             new StorefrontConversionFunnelWidgetRenderer($shopAnalytics, $activeGuard),

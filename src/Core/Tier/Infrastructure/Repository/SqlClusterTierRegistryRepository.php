@@ -10,8 +10,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\MultiDbRouter;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Model\TierDescriptor;
 use App\Core\Tier\Domain\Repository\ClusterTierRegistryRepositoryInterface;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Shared\Infrastructure\Config\InstallerConfigLoader;
 use App\Shared\Infrastructure\Config\InstanceConfigPaths;
 use Exception;
@@ -30,32 +33,34 @@ final readonly class SqlClusterTierRegistryRepository implements ClusterTierRegi
 
     public function __construct(
         private ?PDO $pdo = null,
+        private ?string $rootDir = null,
     ) {
     }
 
     /**
      * Resolves a tier-scoped repository using `InstallerConfigLoader` when local installation markers exist.
      */
-    public static function createDefault(?string $basePath = null, AppTier $defaultTier = AppTier::Panel): self
+    public static function createDefault(?string $basePath = null, ?AppTier $defaultTier = null): self
     {
+        $tier = $defaultTier ?? AppTier::from('panel');
         $root = rtrim($basePath ?? dirname(__DIR__, 5), '/\\');
         $isInstalled = InstanceConfigPaths::isInstalled($root)
             || is_file(InstanceConfigPaths::databaseFile($root))
             || is_file($root . '/storage/installed.lock')
             || is_file($root . '/storage/installer.local.php')
-            || is_file($root . '/storage/installer.local.' . $defaultTier->value . '.php');
+            || is_file($root . '/storage/installer.local.' . $tier->value . '.php');
 
         if (!$isInstalled) {
             return new self(null);
         }
 
         try {
-            $dbParams = InstallerConfigLoader::resolveTierDbConfig($defaultTier);
+            $dbParams = InstallerConfigLoader::resolveTierDbConfig($tier);
             $pdo = (new MultiDbRouter(['default' => $dbParams]))->getConnection('default');
 
-            return new self($pdo);
+            return new self($pdo, $root);
         } catch (Exception) {
-            return new self(null);
+            return new self(null, $root);
         }
     }
 
@@ -65,9 +70,16 @@ final readonly class SqlClusterTierRegistryRepository implements ClusterTierRegi
             return [];
         }
 
+        $defaultTables = array_values(array_unique([
+            'p_core_tiers',
+            ...array_map(
+                static fn(string $pfx): string => $pfx . 'core_tiers',
+                TierRegistry::prefixes($this->rootDir)
+            ),
+        ]));
         $tables = $targetTier !== null
             ? [$targetTier->prefix() . 'core_tiers', 'p_core_tiers']
-            : ['p_core_tiers', 'h_core_tiers', 'c_core_tiers', 's_core_tiers'];
+            : $defaultTables;
 
         foreach ($tables as $table) {
             $rows = $this->trySelectFromTable($table);
@@ -214,7 +226,7 @@ final readonly class SqlClusterTierRegistryRepository implements ClusterTierRegi
         );
         $stmt->execute([':id' => $tier->tierId()]);
 
-        $this->revokeClusterApiKey('cluster_peer_' . $tier->value, AppTier::Panel);
+        $this->revokeClusterApiKey('cluster_peer_' . $tier->value, AppTier::from('panel'));
     }
 
     public function syncInstalledTiersTopology(
@@ -231,32 +243,101 @@ final readonly class SqlClusterTierRegistryRepository implements ClusterTierRegi
             $enabledMap[$enabledTier->value] = true;
         }
 
-        foreach (AppTier::allTiers() as $tier) {
-            $isEnabled = isset($enabledMap[$tier->value]);
-            $urls = $tierUrls[$tier->value] ?? [
-                'web_url'      => '/' . $tier->folderName(),
-                'api_base_url' => '/api/v1/' . $tier->folderName(),
-                'api_doc_url'  => '/' . $tier->folderName() . '/api',
+        foreach (TierRegistry::all($this->rootDir) as $desc) {
+            $isEnabled = isset($enabledMap[$desc->name]);
+            $urls = $tierUrls[$desc->name] ?? [
+                'web_url'      => '/' . $desc->folderName,
+                'api_base_url' => '/api/v1/' . $desc->folderName,
+                'api_doc_url'  => '/' . $desc->folderName . '/api',
             ];
+            $this->upsertTierTopologyRow($desc, $isEnabled, $urls, $environment);
+        }
+    }
 
-            $stmt = $this->pdo->prepare(
-                self::UPDATE_TIERS_PREFIX
-                . 'SET `environment` = :env, `topology_mode` = :mode, `pairing_status` = :status, '
-                . '`web_url` = :web, `api_base_url` = :api, `api_doc_url` = :doc, '
-                . '`is_active` = :active, `special_access` = :sa '
-                . self::WHERE_ID_CLAUSE
-            );
+    /**
+     * @param array<string, string> $urls
+     */
+    private function upsertTierTopologyRow(
+        TierDescriptor $desc,
+        bool $isEnabled,
+        array $urls,
+        string $environment,
+    ): void {
+        if (!$this->pdo instanceof PDO) {
+            return;
+        }
+        $existsStmt = $this->pdo->prepare('SELECT 1 FROM `p_core_tiers` ' . self::WHERE_ID_CLAUSE . ' LIMIT 1');
+        if ($existsStmt === false) {
+            return;
+        }
+        $existsStmt->execute([':id' => $desc->id]);
+        $exists = $existsStmt->fetchColumn() !== false;
+        $existsStmt->closeCursor();
+
+        if ($exists) {
+            $this->updateExistingTierTopologyRow($this->pdo, $desc, $isEnabled, $urls, $environment);
+
+            return;
+        }
+        $this->insertNewTierTopologyRow($this->pdo, $desc, $isEnabled, $urls, $environment);
+    }
+
+    /** @param array<string, string> $urls */
+    private function updateExistingTierTopologyRow(
+        PDO $pdo,
+        TierDescriptor $desc,
+        bool $isEnabled,
+        array $urls,
+        string $environment,
+    ): void {
+        $stmt = $pdo->prepare(
+            self::UPDATE_TIERS_PREFIX
+            . 'SET `environment` = :env, `topology_mode` = :mode, `pairing_status` = :status, '
+            . '`web_url` = :web, `api_base_url` = :api, `api_doc_url` = :doc, '
+            . '`is_active` = :active, `special_access` = :sa ' . self::WHERE_ID_CLAUSE
+        );
+        if ($stmt !== false) {
             $stmt->execute([
-                ':env'    => $environment,
-                ':mode'   => 'local',
+                ':env' => $environment, ':mode' => 'local',
                 ':status' => $isEnabled ? 'local_active' : 'uninstalled',
-                ':web'    => $urls['web_url'],
-                ':api'    => $urls['api_base_url'],
-                ':doc'    => $urls['api_doc_url'],
-                ':active' => $isEnabled ? 1 : 0,
-                ':sa'     => $isEnabled ? 1 : 0,
-                ':id'     => $tier->tierId(),
+                ':web' => $urls['web_url'], ':api' => $urls['api_base_url'], ':doc' => $urls['api_doc_url'],
+                ':active' => $isEnabled ? 1 : 0, ':sa' => $isEnabled ? 1 : 0, ':id' => $desc->id,
             ]);
+        }
+    }
+
+    /** @param array<string, string> $urls */
+    private function insertNewTierTopologyRow(
+        PDO $pdo,
+        TierDescriptor $desc,
+        bool $isEnabled,
+        array $urls,
+        string $environment,
+    ): void {
+        $liveCols = SqlTableSchemaHelper::getTableColumns($pdo, 'p_core_tiers');
+        $flag = $isEnabled ? 1 : 0;
+        $candidates = [
+            'id' => $desc->id, 'code' => $desc->name, 'name' => $desc->displayName, 'prefix' => $desc->prefix,
+            'subdomain_prefix' => $desc->folderName, 'environment' => $environment, 'topology_mode' => 'local',
+            'pairing_status' => $isEnabled ? 'local_active' : 'uninstalled',
+            'web_url' => $urls['web_url'], 'api_base_url' => $urls['api_base_url'],
+            'api_doc_url' => $urls['api_doc_url'],
+            'description' => $desc->description, 'sort_order' => $desc->id * 10,
+            'is_active' => $flag, 'special_access' => $flag, 'created_by' => 1, 'owner' => 1,
+        ];
+        [$cols, $placeholders, $params] = [[], [], []];
+        foreach ($candidates as $col => $val) {
+            if ($liveCols === [] || isset($liveCols[$col])) {
+                $cols[] = SqlIdentifierValidator::quote($col);
+                $placeholders[] = ':' . $col;
+                $params[':' . $col] = $val;
+            }
+        }
+        $insStmt = $pdo->prepare(
+            'INSERT INTO `p_core_tiers` (' . implode(', ', $cols) . ') VALUES (' . implode(', ', $placeholders) . ')'
+        );
+        if ($insStmt !== false) {
+            $insStmt->execute($params);
         }
     }
 

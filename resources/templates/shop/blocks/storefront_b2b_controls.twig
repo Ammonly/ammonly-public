@@ -1,10 +1,22 @@
 {# For full copyright and license information, please see the LICENSE.md file. #}
 {#
   @file resources/templates/shop/blocks/storefront_b2b_controls.twig
-  @description Overrideable Storefront NBP Multi-Currency selector plugin template (`header-prefs` / `status`).
+  @description Overrideable Storefront B2B Net/Gross & NBP Multi-Currency plugin template (`header-prefs` / `status`).
 #}
-{% if currencies is not empty and variant|default('default') != 'compact' %}
+{% if variant|default('default') != 'compact' %}
 <div class="d-inline-flex align-items-center gap-1 ammonly-plugin-shop-b2b">
+    <button type="button"
+            class="shop-btn shop-btn--ghost shop-btn--sm shop-b2b-toggle d-none d-md-inline-flex"
+            data-shop-price-mode-toggle
+            aria-pressed="false"
+            title="{{ toggle_label|e('html_attr') }}"
+            aria-label="{{ toggle_label|e('html_attr') }}">
+        <i class="bi bi-calculator" aria-hidden="true"></i>
+        <span data-price-mode-label
+              data-gross-label="{{ gross_label|e('html_attr') }}"
+              data-net-label="{{ net_label|default('NET')|e('html_attr') }}">{{ gross_label }}</span>
+    </button>
+    {% if currencies is not empty %}
     <select class="form-select form-select-sm shop-currency-select d-none d-lg-inline-block w-auto"
             data-shop-currency-select
             title="{{ currency_label|e('html_attr') }}"
@@ -15,5 +27,6 @@
         </option>
         {% endfor %}
     </select>
+    {% endif %}
 </div>
 {% endif %}

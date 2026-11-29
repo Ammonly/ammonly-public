@@ -251,7 +251,17 @@ class SqlSessionHandler implements
         }
 
         $prev = $this->readSnapshots[$id];
-        return $prev['data'] === $data && ($lastActivity - $prev['time']) < 60;
+        if (($lastActivity - $prev['time']) >= 60) {
+            return false;
+        }
+
+        return $prev['data'] === $data
+            || self::stripActivityStamp($prev['data']) === self::stripActivityStamp($data);
+    }
+
+    private static function stripActivityStamp(string $raw): string
+    {
+        return (string) preg_replace('/(?:last_activity\|i:\d+;|s:13:"last_activity";i:\d+;)/', '', $raw);
     }
 
     private function normalizeUserAgent(?string $userAgent): ?string

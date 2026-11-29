@@ -9,6 +9,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 return [
     'id' => 125,
     'name' => 'users',
+    'is_configuration' => true,
     'label' => 'Users',
     'type' => 'crud',
     'version' => '1.0.0',

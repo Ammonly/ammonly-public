@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Transformer\TagsTransformer;
@@ -34,7 +35,7 @@ final readonly class TagCatalogService
         ?TagLinkSynchronizer $linkSync = null, ?PermissionGuard $permissionGuard = null,
     ) {
         $resolvedPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
-        if (!in_array($resolvedPrefix, TagCatalogServiceAccessPolicy::ALLOWED_PREFIXES, true)) {
+        if (!TierRegistry::isValidPrefix((string) ($resolvedPrefix))) {
             throw new InvalidArgumentException('Invalid table prefix for tag catalog service.');
         }
         $this->tablePrefix = $resolvedPrefix;

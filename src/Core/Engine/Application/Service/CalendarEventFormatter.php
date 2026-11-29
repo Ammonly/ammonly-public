@@ -125,22 +125,46 @@ final readonly class CalendarEventFormatter
 
         $color = $canRead('color') ? (string) ($rec['color'] ?? 'primary') : 'primary';
         $bg = $this->resolveEventColorHex($color);
-        $rawSubject = isset($rec['subject']) && trim((string) $rec['subject']) !== ''
-            ? (string) $rec['subject']
-            : 'Event';
-        $allDay = (int) ($rec['is_all_day'] ?? 0) === 1;
+        $subjectRaw = $rec['subject'] ?? $rec['title'] ?? $rec['name'] ?? '';
+        $rawSubject = trim((string) $subjectRaw) !== '' ? (string) $subjectRaw : 'Event';
+        $subjectField = 'name';
+        if (isset($rec['subject'])) {
+            $subjectField = 'subject';
+        } elseif (isset($rec['title'])) {
+            $subjectField = 'title';
+        }
+        $allDay = (int) ($rec['is_all_day'] ?? $rec['allday'] ?? 0) === 1;
         $tz = $this->resolveValidTimezone($timezone);
+        $rawStart = $this->resolveCompositeDateTime(
+            (string) ($rec['start_date'] ?? $rec['date_start'] ?? ''),
+            (string) ($rec['time_start'] ?? '')
+        );
+        $rawEnd = $this->resolveCompositeDateTime(
+            (string) ($rec['end_date'] ?? $rec['due_date'] ?? $rec['date_start'] ?? ''),
+            (string) ($rec['time_end'] ?? '')
+        );
 
         return [
             'id'              => (string) ($rec['id'] ?? ''),
-            'title'           => $canRead('subject') ? $rawSubject : ('#' . (int) ($rec['id'] ?? 0)),
-            'start'           => $this->formatEventDateTime((string) ($rec['start_date'] ?? ''), $allDay, $tz),
-            'end'             => $this->formatEventDateTime((string) ($rec['end_date'] ?? ''), $allDay, $tz),
+            'title'           => $canRead($subjectField) ? $rawSubject : ('#' . (int) ($rec['id'] ?? 0)),
+            'start'           => $this->formatEventDateTime($rawStart, $allDay, $tz),
+            'end'             => $this->formatEventDateTime($rawEnd, $allDay, $tz),
             'allDay'          => $allDay,
             'backgroundColor' => $bg,
             'borderColor'     => $bg,
             'extendedProps'   => $this->buildExtendedProps($rec, $canRead),
         ];
+    }
+
+    private function resolveCompositeDateTime(string $dateVal, string $timeVal): string
+    {
+        $date = trim($dateVal);
+        $time = trim($timeVal);
+        if ($date === '' || $time === '' || str_contains($date, ' ') || str_contains($date, 'T')) {
+            return $date;
+        }
+
+        return $date . ' ' . $time;
     }
 
     private function resolveValidTimezone(?string $timezone): ?DateTimeZone

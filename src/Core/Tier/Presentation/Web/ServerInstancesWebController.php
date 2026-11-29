@@ -89,7 +89,7 @@ final readonly class ServerInstancesWebController
             return $this->plainResponse(401, 'Authentication required.');
         }
 
-        if ($this->permissionGuard === null || $resolved->actorTierId !== AppTier::Panel->tierId()) {
+        if ($this->permissionGuard === null || $resolved->actorTierId !== AppTier::panel()->tierId()) {
             return $this->plainResponse(403, 'Access denied to server instances topology.');
         }
 

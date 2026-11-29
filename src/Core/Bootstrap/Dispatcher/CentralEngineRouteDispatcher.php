@@ -90,10 +90,9 @@ final readonly class CentralEngineRouteDispatcher
                     $guard = new EngineModuleTierGuard($this->pdo);
                     $isSys = str_starts_with($this->moduleName, 'system_')
                         || str_starts_with($req->getUri()->getPath(), '/system/');
-                    if (
-                        !$actorTier->isPanel()
-                        && ($isSys || !$guard->isModuleAllowedForTier($this->moduleName, $actorTier))
-                    ) {
+                    $blocked = !$actorTier->isPanel()
+                        && ($isSys || !$guard->isModuleAllowedForTier($this->moduleName, $actorTier));
+                    if ($blocked) {
                         return (new Psr17Factory())->createResponse(403);
                     }
 

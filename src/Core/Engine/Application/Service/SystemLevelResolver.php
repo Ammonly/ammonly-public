@@ -21,6 +21,7 @@ use App\Core\Tier\Application\Service\AppUrlResolver;
 use App\Core\Tier\Application\Service\ClusterPeerKeyStore;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 
 /**
@@ -199,7 +200,8 @@ final readonly class SystemLevelResolver implements SystemLevelResolverInterface
         if (str_starts_with($clean, 'api/v1/')) {
             $clean = substr($clean, strlen('api/v1/'));
         }
-        $clean = (string) preg_replace('#^(?:panel|helpdesk|crm|shop)/#', '', $clean);
+        $tierAlt = implode('|', array_map(static fn(string $n): string => preg_quote($n, '#'), TierRegistry::names()));
+        $clean = (string) preg_replace('#^(?:' . $tierAlt . ')/#', '', $clean);
         if (str_starts_with($clean, 'system/')) {
             $clean = substr($clean, strlen('system/'));
         } elseif ($clean === 'system') {
@@ -216,13 +218,17 @@ final readonly class SystemLevelResolver implements SystemLevelResolverInterface
         if ($normalized === '') {
             $sessionLevel = self::resolveSessionLevel($this->tablePrefix);
             if ($sessionLevel !== null) {
-                return self::LEVEL_PREFIX_MAP[$sessionLevel] ?? $this->tablePrefix;
+                return self::LEVEL_PREFIX_MAP[$sessionLevel]
+                    ?? AppTier::tryFromProfile($sessionLevel)?->prefix()
+                    ?? $this->tablePrefix;
             }
 
             return $this->tablePrefix;
         }
 
-        return self::LEVEL_PREFIX_MAP[$normalized] ?? self::LEVEL_PREFIX_MAP[self::DEFAULT_LEVEL];
+        return self::LEVEL_PREFIX_MAP[$normalized]
+            ?? AppTier::tryFromProfile($normalized)?->prefix()
+            ?? self::LEVEL_PREFIX_MAP[self::DEFAULT_LEVEL];
     }
 
     /** {@inheritdoc} */

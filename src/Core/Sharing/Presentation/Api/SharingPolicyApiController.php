@@ -148,7 +148,7 @@ final readonly class SharingPolicyApiController
             return $this->jsonErrorEnvelope(403, 'FORBIDDEN', self::ERR_CROSS_TIER);
         }
 
-        return $safeLevel ?? AppTier::Panel->value;
+        return $safeLevel ?? AppTier::panel()->value;
     }
 
     private function canAccessMatrix(PermissionContext $context): bool

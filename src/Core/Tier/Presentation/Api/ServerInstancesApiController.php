@@ -272,7 +272,7 @@ final readonly class ServerInstancesApiController
             $error = $this->jsonResponse(401, ['success' => false, 'error' => 'Authentication required.']);
         } elseif ($this->permissionGuard === null) {
             $error = $this->jsonResponse(403, ['success' => false, 'error' => $deniedMessage]);
-        } elseif ($resolved->actorTierId !== AppTier::Panel->tierId()) {
+        } elseif ($resolved->actorTierId !== AppTier::panel()->tierId()) {
             $error = $this->jsonResponse(403, [
                 'success' => false,
                 'error'   => 'Access denied: Panel control-plane tier is required.',

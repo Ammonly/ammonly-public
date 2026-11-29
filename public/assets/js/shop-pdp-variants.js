@@ -73,13 +73,18 @@
                 els.price.dataset.priceGross = String(gross);
                 if (!Number.isNaN(net)) els.price.dataset.priceNet = String(net);
             }
-            if (els.mobilePrice) els.mobilePrice.textContent = fmtGross;
+            if (els.mobilePrice) {
+                els.mobilePrice.textContent = fmtGross;
+                els.mobilePrice.dataset.priceGross = String(gross);
+                if (!Number.isNaN(net)) els.mobilePrice.dataset.priceNet = String(net);
+            }
         }
         if (!Number.isNaN(net) && els.netPrice) {
             els.netPrice.textContent = formatMoney(net, curr);
             els.netPrice.dataset.priceNetSub = String(net);
             if (!Number.isNaN(gross)) els.netPrice.dataset.priceGrossSub = String(gross);
         }
+        globalScope.AmmonlyShopB2bSwitcher?.refresh?.(doc);
     }
 
     function applyVariantDiscountAndOmnibus(variant, gross, curr, els) {

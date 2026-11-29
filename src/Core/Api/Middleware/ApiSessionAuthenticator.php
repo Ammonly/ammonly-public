@@ -8,6 +8,7 @@ namespace App\Core\Api\Middleware;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
@@ -136,13 +137,19 @@ final readonly class ApiSessionAuthenticator
     private function normalizeApiEnrollmentPath(string $rawPath): string
     {
         $normalized = $rawPath;
-        foreach (['/panel/', '/helpdesk/', '/crm/', '/shop/'] as $tierPrefix) {
+        $tierNames = TierRegistry::names();
+        foreach ($tierNames as $tierSlug) {
+            $tierPrefix = '/' . $tierSlug . '/';
             if (str_starts_with($normalized, $tierPrefix)) {
                 $normalized = substr($normalized, strlen($tierPrefix) - 1);
                 break;
             }
         }
-        foreach (['panel/', 'helpdesk/', 'crm/', 'shop/', 'platform/', 'tenant/', 'client/', 'admin/'] as $sub) {
+        $apiSubs = array_merge(
+            array_map(static fn(string $s): string => $s . '/', $tierNames),
+            ['platform/', 'tenant/', 'client/', 'admin/']
+        );
+        foreach ($apiSubs as $sub) {
             $apiSubPrefix = '/api/v1/' . $sub;
             if (str_starts_with($normalized, $apiSubPrefix)) {
                 $normalized = '/api/v1/' . substr($normalized, strlen($apiSubPrefix));
@@ -171,7 +178,7 @@ final readonly class ApiSessionAuthenticator
                 $sessionUserId = (int) $userPayload['id'];
             }
         }
-        if ($sessionUserId <= 0 && $this->resolveActiveTier($request) === AppTier::Shop) {
+        if ($sessionUserId <= 0 && $this->resolveActiveTier($request) === AppTier::shop()) {
             $sessionUserId = (int) ($this->session?->get('shop_customer_id') ?? 0);
         }
 

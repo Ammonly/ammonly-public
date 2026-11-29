@@ -42,7 +42,7 @@ final readonly class StorefrontControlPlaneRelay
 
         $factory = new ClusterSyncPeerClientFactory($peerKeyStore);
 
-        return new self($factory->createOptionalForTier(AppTier::Panel));
+        return new self($factory->createOptionalForTier(AppTier::from('panel')));
     }
 
     public function isConfigured(): bool

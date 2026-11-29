@@ -106,22 +106,35 @@
                 {% endif %}
 
                 <div class="pdp-price-panel">
+                    {% set svc_gross_vat_lbl = 'pdp_gross_incl_vat_notice'|trans(
+                        'shop', {'taxRate': service.taxRate}
+                    ) %}
+                    {% set svc_net_vat_lbl = 'pdp_net_plus_vat_notice'|trans(
+                        'shop', {'taxRate': service.taxRate}
+                    ) %}
                     <div class="shop-price shop-price--lg">
                         <span class="shop-price__current"
                               data-price-gross="{{ service.salesPriceGross }}"
                               data-price-net="{{ service.salesPriceNet }}">
                             {{- service.salesPriceGross|user_currency(svc_curr) -}}
                         </span>
-                        <span class="pdp-vat-tag">
-                            {{- 'pdp_gross_incl_vat_notice'|trans('shop', {'taxRate': service.taxRate}) -}}
+                        <span class="pdp-vat-tag"
+                              data-price-mode-tag
+                              data-gross-label="{{ svc_gross_vat_lbl|e('html_attr') }}"
+                              data-net-label="{{ svc_net_vat_lbl|e('html_attr') }}">
+                            {{- svc_gross_vat_lbl -}}
                         </span>
                         <span class="shop-price__net">
-                            {{ 'price_net_prefix'|trans('shop')|default('Net price:') }}
                             <strong data-price-net-sub="{{ service.salesPriceNet }}"
                                     data-price-gross-sub="{{ service.salesPriceGross }}">
-                                {{- service.salesPriceNet|user_currency(svc_curr) -}}
+                                {{- service.salesPriceNet|user_currency(svc_curr) }}
+                                {{ 'shop_price_net_suffix'|trans('shop')|default('net') -}}
                             </strong>
-                            ({{ 'pdp_net_plus_vat_notice'|trans('shop', {'taxRate': service.taxRate}) }})
+                            (<span data-price-mode-tag
+                                   data-gross-label="{{ svc_net_vat_lbl|e('html_attr') }}"
+                                   data-net-label="{{ svc_gross_vat_lbl|e('html_attr') }}">
+                                {{- svc_net_vat_lbl -}}
+                            </span>)
                         </span>
                     </div>
                 </div>

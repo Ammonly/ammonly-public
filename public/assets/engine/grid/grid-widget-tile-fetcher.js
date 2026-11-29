@@ -120,43 +120,70 @@
      * @param {HTMLElement} contentEl Tile content DOM node.
      * @returns {Promise<boolean>} True on success.
      */
-    async function fetchTile(moduleName, relationId, contentEl) {
-        if (!contentEl) {
+    let currentBatchController = null;
+
+    function abortAll() {
+        if (currentBatchController) {
+            try {
+                currentBatchController.abort();
+            } catch (err) {
+                console.debug('[AmmonlyGridWidgetTileFetcher] Batch abort:', err);
+            }
+            currentBatchController = null;
+        }
+    }
+
+    function buildWidgetRenderUrl(moduleName, relationId) {
+        const tierMatch = /[?&](?:tier|level)=([^&#]+)/.exec(String(globalThis.location?.search || ''));
+        const domTier = document.querySelector(
+            '.dashboard-section[data-tier], .engine-module-section[data-tier]'
+        )?.dataset?.tier || '';
+        const activeTier = tierMatch ? decodeURIComponent(tierMatch[1]).trim() : domTier.trim();
+        const tierQs = activeTier ? `?tier=${encodeURIComponent(activeTier)}` : '';
+        const rawUrl = `/api/v1/engine/${encodeURIComponent(moduleName)}/widget/` +
+            `${encodeURIComponent(relationId)}/render${tierQs}`;
+        return globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(rawUrl) : rawUrl;
+    }
+
+    async function fetchTile(moduleName, relationId, contentEl, signal = null) {
+        if (!contentEl || signal?.aborted) {
             return false;
         }
 
         try {
-            const tierMatch = /[?&](?:tier|level)=([^&#]+)/.exec(String(globalThis.location?.search || ''));
-            const domTier = document.querySelector(
-                '.dashboard-section[data-tier], .engine-module-section[data-tier]'
-            )?.dataset?.tier || '';
-            const activeTier = tierMatch ? decodeURIComponent(tierMatch[1]).trim() : domTier.trim();
-            const tierQs = activeTier ? `?tier=${encodeURIComponent(activeTier)}` : '';
-            const url = `/api/v1/engine/${encodeURIComponent(moduleName)}/widget/` +
-                `${encodeURIComponent(relationId)}/render${tierQs}`;
-            const response = await fetch(url, {
+            const url = buildWidgetRenderUrl(moduleName, relationId);
+            const fetchOpts = {
                 headers: {
                     'Accept': 'text/html',
                     'X-Requested-With': 'XMLHttpRequest',
                     'X-CSRF-Token': getCsrfToken()
                 },
-                credentials: 'same-origin'
-            });
-
+                credentials: 'same-origin',
+                ...(signal ? { signal } : {})
+            };
+            const response = await fetch(url, fetchOpts);
+            if (signal?.aborted || !contentEl.isConnected) {
+                return false;
+            }
             if (!response.ok) {
                 throw new Error(`HTTP ${response.status}`);
             }
 
             const html = await response.text();
+            if (signal?.aborted || !contentEl.isConnected) {
+                return false;
+            }
             contentEl.innerHTML = html;
             initTileEngines(contentEl);
-
             contentEl.dispatchEvent(new CustomEvent('ammonly:widget-rendered', {
                 bubbles: true,
                 detail: { moduleName, relationId }
             }));
             return true;
         } catch (err) {
+            if (err?.name === 'AbortError' || signal?.aborted || !contentEl.isConnected) {
+                return false;
+            }
             console.error(`Failed loading widget ${relationId} for ${moduleName}:`, err);
             renderErrorState(contentEl, moduleName, relationId);
             return false;
@@ -171,17 +198,27 @@
      * @returns {Promise<PromiseSettledResult<boolean>[]>} Settled promises.
      */
     function fetchTilesParallel(moduleName, tiles) {
+        abortAll();
         if (!Array.isArray(tiles) || tiles.length === 0) {
             return Promise.resolve([]);
         }
 
-        const promises = tiles.map((tile) => fetchTile(moduleName, tile.relationId, tile.contentEl));
-        return Promise.allSettled(promises);
+        const batchController = typeof AbortController === 'function' ? new AbortController() : null;
+        currentBatchController = batchController;
+        const signal = batchController?.signal || null;
+
+        const promises = tiles.map((tile) => fetchTile(moduleName, tile.relationId, tile.contentEl, signal));
+        return Promise.allSettled(promises).finally(() => {
+            if (currentBatchController === batchController) {
+                currentBatchController = null;
+            }
+        });
     }
 
     globalThis.AmmonlyWidgetTileFetcher = {
         renderSkeleton,
         fetchTile,
-        fetchTilesParallel
+        fetchTilesParallel,
+        abortAll
     };
 })();

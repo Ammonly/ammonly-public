@@ -8,6 +8,7 @@ namespace App\Core\Installer\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Shared\Infrastructure\Config\InstanceConfigPaths;
 
 /**
@@ -46,20 +47,12 @@ final readonly class TierDatabaseCredentialConfigResolver
      */
     public function resolveTierConfigs(array $customConfigs, array $existingDb): array
     {
-        $matrix = [
-            'panel'    => ['user' => 'usr_panel', 'env' => ['SQL_PASS_PANEL', 'SQL_PASS_PLATFORM'], 'p' => ['p_']],
-            'helpdesk' => ['user' => 'usr_helpdesk', 'env' => ['SQL_PASS_HELPDESK', 'SQL_PASS_TENANT'], 'p' => ['h_']],
-            'crm'      => ['user' => 'usr_crm', 'env' => ['SQL_PASS_CRM', 'SQL_PASS_USER'], 'p' => ['c_']],
-            'shop'     => ['user' => 'usr_shop', 'env' => ['SQL_PASS_SHOP'], 'p' => ['s_']],
-        ];
-
+        $matrix = $this->buildTierMatrix($customConfigs);
         $resolved = [];
         foreach ($matrix as $tierKey => $meta) {
             $override = is_array($customConfigs[$tierKey] ?? null) ? $customConfigs[$tierKey] : [];
             $user = $this->resolveUsername($override, $meta['user']);
-            $customPass = isset($override['password']) && is_string($override['password'])
-                ? trim($override['password'])
-                : '';
+            $customPass = $this->extractNonEmptyString($override, 'password');
             $password = $customPass !== ''
                 ? $customPass
                 : $this->resolveTierPassword($tierKey, $user, $meta['env'], $existingDb);
@@ -76,6 +69,41 @@ final readonly class TierDatabaseCredentialConfigResolver
         }
 
         return $resolved;
+    }
+
+    /**
+     * @param array<string, mixed> $customConfigs
+     * @return array<string, array{user: string, env: list<string>, p: list<string>}>
+     */
+    private function buildTierMatrix(array $customConfigs): array
+    {
+        $legacyEnv = [
+            'panel'    => ['SQL_PASS_PANEL', 'SQL_PASS_PLATFORM'],
+            'helpdesk' => ['SQL_PASS_HELPDESK', 'SQL_PASS_TENANT'],
+            'crm'      => ['SQL_PASS_CRM', 'SQL_PASS_USER'],
+            'shop'     => ['SQL_PASS_SHOP'],
+        ];
+        $matrix = [];
+        foreach (TierRegistry::all($this->rootDir) as $tierKey => $desc) {
+            $slug = str_replace('-', '_', $tierKey);
+            $matrix[$tierKey] = [
+                'user' => 'usr_' . $slug,
+                'env'  => $legacyEnv[$tierKey] ?? ['SQL_PASS_' . strtoupper($slug)],
+                'p'    => [$desc->prefix],
+            ];
+        }
+        foreach ($customConfigs as $extraKey => $extraVal) {
+            if ($extraKey !== 'schema_admin' && !isset($matrix[$extraKey]) && is_array($extraVal)) {
+                $slug = str_replace('-', '_', strtolower(trim((string) $extraKey)));
+                $matrix[$extraKey] = [
+                    'user' => 'usr_' . $slug,
+                    'env'  => ['SQL_PASS_' . strtoupper($slug)],
+                    'p'    => [],
+                ];
+            }
+        }
+
+        return $matrix;
     }
 
     /**

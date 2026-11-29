@@ -144,7 +144,10 @@ final class BaselineCoreMethodRegistrar
             accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
         ));
 
-        $bextTiers = [AppTier::Crm, AppTier::Helpdesk];
+        $bextTiers = array_values(array_filter(
+            AppTier::cases(),
+            static fn(AppTier $t): bool => !$t->isPanel() && !$t->isShop()
+        ));
         foreach ([
             ['user.bext.status', 'GET', '/api/v1/user/browser-extension/status'],
             ['user.bext.pair', 'POST', '/api/v1/user/browser-extension/pair'],
@@ -169,7 +172,7 @@ final class BaselineCoreMethodRegistrar
      */
     private static function registerMenuAndSystemMethods(ApiMethodCatalog $catalog, array $allTiers): void
     {
-        $panelOnly = [AppTier::Panel];
+        $panelOnly = [AppTier::from('panel')];
 
         $catalog->register(new ApiMethodDefinition(
             'system.menu.tree', 'GET', '/api/v1/menu/tree', 'Menu',

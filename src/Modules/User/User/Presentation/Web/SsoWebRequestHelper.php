@@ -163,7 +163,7 @@ final readonly class SsoWebRequestHelper
 
     private function matchFolderTier(string $path): ?AppTier
     {
-        foreach ([AppTier::Panel, AppTier::Helpdesk, AppTier::Crm, AppTier::Shop] as $candidate) {
+        foreach (AppTier::cases() as $candidate) {
             if (str_starts_with($path, '/' . $candidate->folderName() . '/')) {
                 return $candidate;
             }

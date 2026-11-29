@@ -248,7 +248,7 @@ final readonly class ShopCustomerAuthApiController
         if ($this->mfaService !== null && $this->mfaTicketIssuer !== null
             && $this->mfaService->hasActiveMfa($customer->id)
         ) {
-            $ticket = $this->mfaTicketIssuer->generateMfaTicket($customer->id, AppTier::Shop->tierId());
+            $ticket = $this->mfaTicketIssuer->generateMfaTicket($customer->id, AppTier::shop()->tierId());
 
             return $this->buildJsonResponse($this->responseFactory, [
                 'status'       => true,
@@ -286,7 +286,7 @@ final readonly class ShopCustomerAuthApiController
         ServerRequestInterface $request,
         MfaVerifyRequestDto $dto
     ): ResponseInterface {
-        $customerId = $this->mfaTicketIssuer?->validateMfaTicket($dto->mfaTicket, AppTier::Shop->tierId());
+        $customerId = $this->mfaTicketIssuer?->validateMfaTicket($dto->mfaTicket, AppTier::shop()->tierId());
         if ($customerId === null) {
             return $this->jsonError($this->responseFactory, 'Invalid or expired MFA ticket.', 401);
         }

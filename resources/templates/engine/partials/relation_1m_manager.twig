@@ -1,0 +1,40 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/relation_1m_manager.twig
+  @description 1:M Relation Manager container for record detail view (8/12 panel).
+               Loads and renders child records dynamically via HTMX.
+#}
+<section class="card shadow-sm h-100 border-secondary-subtle border-top-0 rounded-top-0 d-flex flex-column"
+         id="relation-1m-card-{{ tab_id|default(target_module_name)|e('html_attr') }}"
+         data-source-module="{{ module_name|e('html_attr') }}"
+         data-source-id="{{ record_id }}"
+         data-target-module="{{ target_module_name|e('html_attr') }}"
+         aria-label="{{ tab_label|default(target_module_name)|trans('module')|e('html_attr') }}">
+
+    {% if target_module_name is defined and target_module_name|trim != '' and record_id %}
+        {% set rel_endpoint = (base_path|default(''))
+            ~ '/htmx/engine/' ~ (module_name|e('html_attr')) ~ '/' ~ record_id
+            ~ '/relations-1m/' ~ (target_module_name|e('html_attr'))
+            ~ '?field=' ~ (tab_target_field_key|default('')|url_encode)
+            ~ '&rel_id=' ~ (tab_relation_1m_id|default(0)) %}
+        {% set is_active_tab = is_first_tab|default(false) %}
+        {% set current_tab_id = tab_id|default(target_module_name|e('html_attr')) %}
+        {% set tab_trigger = is_active_tab
+            ? 'load'
+            : ('shown.bs.tab from:#tab-btn-' ~ current_tab_id ~ ' once') %}
+        <div class="relation-1m-content-container flex-grow-1 d-flex flex-column"
+             id="relation-1m-content-{{ current_tab_id|e('html_attr') }}"
+             hx-get="{{ rel_endpoint }}"
+             hx-trigger="{{ tab_trigger|e('html_attr') }}"
+             hx-swap="innerHTML">
+            <div class="p-4 text-center text-secondary d-flex flex-column
+                        align-items-center justify-content-center h-100">
+                <output class="spinner-border spinner-border-sm text-primary mb-2">
+                    <span class="visually-hidden">Loading...</span>
+                </output>
+                <div class="small">Loading related records...</div>
+            </div>
+        </div>
+    {% endif %}
+</section>

@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Persistence\UniversalPersistenceManager;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
@@ -22,7 +23,6 @@ use Exception;
  */
 final readonly class UniversalUserStructureService
 {
-    private const array VALID_PREFIXES = ['p_', 'h_', 'c_', 's_'];
 
     public function __construct(
         private UniversalPersistenceManager $persistence
@@ -189,7 +189,7 @@ final readonly class UniversalUserStructureService
     private function resolveValidatedPrefix(?string $prefix): string
     {
         $resolved = $prefix !== null ? trim($prefix) : (new TierPrefixResolver())->resolvePrefix();
-        if (!in_array($resolved, self::VALID_PREFIXES, true)) {
+        if (!TierRegistry::isValidPrefix((string) ($resolved))) {
             throw new InvalidArgumentException(sprintf('Invalid tier prefix "%s".', $resolved));
         }
 

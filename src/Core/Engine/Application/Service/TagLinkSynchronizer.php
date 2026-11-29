@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Engine\Application\Transformer\TagsTransformer;
@@ -23,7 +24,6 @@ use PDOException;
  */
 final readonly class TagLinkSynchronizer
 {
-    private const array TIER_PREFIXES = ['p_', 'h_', 'c_', 's_'];
     private const string TAG_VALUE_SUFFIX = 'core_tag_value_records';
     private const string MODULE_TABLE_SUFFIX = 'core_module_records';
 
@@ -35,7 +35,7 @@ final readonly class TagLinkSynchronizer
         string $tablePrefix,
         private TagsTransformer $transformer = new TagsTransformer(),
     ) {
-        if (!in_array($tablePrefix, self::TIER_PREFIXES, true)) {
+        if (!TierRegistry::isValidPrefix((string) ($tablePrefix))) {
             throw new InvalidArgumentException('Invalid table prefix for tag link synchronizer.');
         }
         $this->tablePrefix = $tablePrefix;

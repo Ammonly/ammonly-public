@@ -66,7 +66,7 @@ final readonly class ShopRetentionCleanupCronJob implements CronTaskInterface
         }
         $pdo = $this->source instanceof PDO
             ? $this->source
-            : FallbackPdoResolver::resolveTierConnection(AppTier::Shop, $basePdo);
+            : FallbackPdoResolver::resolveTierConnection(AppTier::from('shop'), $basePdo);
 
         return new ShopRetentionCleanupService($pdo, null, $this->tablePrefix);
     }
@@ -82,7 +82,7 @@ final readonly class ShopRetentionCleanupCronJob implements CronTaskInterface
         }
         $pdo = $this->source instanceof PDO
             ? $this->source
-            : FallbackPdoResolver::resolveTierConnection(AppTier::Shop, $basePdo);
+            : FallbackPdoResolver::resolveTierConnection(AppTier::from('shop'), $basePdo);
 
         return (new \App\Modules\Shop\Cart\Application\Service\ShopEwalletService($pdo))
             ->releaseAllDueEscrowEntries();

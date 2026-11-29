@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service\Kanban;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Process\Application\Service\StageTransitionOrchestrator;
@@ -32,10 +33,10 @@ final readonly class KanbanProcessMoveService
         private PDO $pdo,
         ?string $tablePrefix = null,
     ) {
-        $resolved = $tablePrefix !== null && in_array(trim($tablePrefix), ['p_', 'h_', 'c_', 's_'], true)
+        $resolved = $tablePrefix !== null && TierRegistry::isValidPrefix((string) (trim($tablePrefix)))
             ? trim($tablePrefix)
             : trim((new TierPrefixResolver())->resolvePrefix());
-        $this->tablePrefix = in_array($resolved, ['p_', 'h_', 'c_', 's_'], true) ? $resolved : 'p_';
+        $this->tablePrefix = TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'p_';
     }
 
     /**
@@ -55,7 +56,7 @@ final readonly class KanbanProcessMoveService
     ): ?array {
         $table = (string) ($config['table'] ?? '');
         $statusCol = (string) ($config['status_col'] ?? '');
-        $prefix = preg_match('/^([phcs]_)/', $table, $m) === 1 ? $m[1] : $this->tablePrefix;
+        $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($table))) ?? $this->tablePrefix;
         $candidateData = [$statusCol => $newStatus];
 
         if (SqlTableSchemaHelper::getTableColumns($this->pdo, $prefix . 'mod_checklist_records') !== []) {
@@ -113,7 +114,7 @@ final readonly class KanbanProcessMoveService
     ): array {
         $table = (string) ($config['table'] ?? '');
         $statusCol = (string) ($config['status_col'] ?? '');
-        $prefix = preg_match('/^([phcs]_)/', $table, $m) === 1 ? $m[1] : $this->tablePrefix;
+        $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($table))) ?? $this->tablePrefix;
         $procRepo = new SqlProcessMetadataRepository($this->pdo, $prefix);
         $procCfg = $procRepo->findModuleProcessConfig($module, $prefix);
         if ($procCfg === null || !SqlIdentifierValidator::isValid($table)) {

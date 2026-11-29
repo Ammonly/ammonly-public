@@ -297,7 +297,7 @@ final readonly class SyncProfilesHtmxController
         $ctx = $ctxAttr instanceof PermissionContext ? $ctxAttr : $this->contextFactory?->createFromRequest($request);
         $validPanelActor = $ctx instanceof PermissionContext
             && $ctx->isAuthenticated()
-            && $ctx->actorTierId === AppTier::Panel->tierId();
+            && $ctx->actorTierId === AppTier::panel()->tierId();
 
         $op = $isMutating ? 'edit' : 'view';
 

@@ -271,6 +271,8 @@ final readonly class HeroBannerWidgetBlock implements BlockInterface
             ),
             'net_str'           => $netStr,
             'gross_str'         => $grossStr,
+            'price_net'         => $product?->salesPriceNet,
+            'price_gross'       => $product?->salesPriceGross,
             'metrics'           => $this->normalizeMetrics($options['metrics'] ?? []),
         ];
     }

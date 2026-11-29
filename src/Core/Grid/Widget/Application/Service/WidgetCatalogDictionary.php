@@ -130,7 +130,9 @@ final readonly class WidgetCatalogDictionary
             return true;
         }
 
-        if (str_starts_with($module->tableName, \App\Core\Tier\Domain\Model\AppTier::PREFIX_CRM)) {
+        $prefix = \App\Core\Tier\Domain\Service\TierRegistry::extractTablePrefix($module->tableName);
+        $tier = $prefix !== null ? \App\Core\Tier\Domain\Model\AppTier::tryFromPrefix($prefix) : null;
+        if ($tier !== null && !$tier->isPanel()) {
             return !in_array($cleanName, ['system_users', 'system_structure', 'users', 'structure'], true);
         }
 

@@ -51,7 +51,7 @@ final readonly class AuditRetentionCronJob implements CronTaskInterface
         } else {
             $this->prefixes = array_map(
                 static fn(AppTier $tier): string => $tier->prefix(),
-                AppTier::allTiers()
+                AppTier::cases()
             );
         }
     }

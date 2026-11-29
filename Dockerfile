@@ -105,6 +105,7 @@ COPY licenses /var/www/html/licenses
 COPY bin /var/www/html/bin
 COPY config /var/www/html/config
 RUN chown -R www-data:www-data /var/www/html/config/settings && chmod 0750 /var/www/html/config/settings
+COPY database /var/www/html/database
 COPY profiles /var/www/html/profiles
 COPY resources /var/www/html/resources
 COPY public /var/www/html/public
@@ -117,31 +118,48 @@ HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
 CMD ["php-fpm"]
 
 # ------------------------------------------------------------------------------
-# 4. Target: Panel Tier (Global Control Plane)
+# 4. Target: Generic Workload Tier (Parameterized via AMMONLY_APP_PROFILE)
+# ------------------------------------------------------------------------------
+FROM core-base AS workload-tier
+ARG AMMONLY_APP_PROFILE=crm
+USER root
+COPY extensions /var/www/html/extensions
+RUN printf '%s' "${AMMONLY_APP_PROFILE}" | grep -Eq '^[a-z][a-z0-9_-]{0,31}$' \
+    && if [ -d "/var/www/html/profiles/${AMMONLY_APP_PROFILE}/public" ]; then \
+        cp -R "/var/www/html/profiles/${AMMONLY_APP_PROFILE}/public/." /var/www/html/public/; \
+    fi \
+    && for tier_pub in /var/www/html/extensions/*/tiers/"${AMMONLY_APP_PROFILE}"/public; do \
+        if [ -d "${tier_pub}" ]; then cp -R "${tier_pub}/." /var/www/html/public/; fi; \
+    done
+USER www-data
+ENV AMMONLY_APP_PROFILE=${AMMONLY_APP_PROFILE}
+
+# ------------------------------------------------------------------------------
+# 5. Target: Panel Tier (Global Control Plane)
 # ------------------------------------------------------------------------------
 FROM core-base AS panel
 ENV AMMONLY_APP_PROFILE=panel
 
 # ------------------------------------------------------------------------------
-# 5. Target: Helpdesk Tier (Customer Service & Ticket Handling)
+# 6. Target: Helpdesk Tier (Customer Service & Ticket Handling)
 # ------------------------------------------------------------------------------
 FROM core-base AS helpdesk
 ENV AMMONLY_APP_PROFILE=helpdesk
 
 # ------------------------------------------------------------------------------
-# 6. Target: CRM Tier (SaaS CRM Business Operations)
+# 7. Target: CRM Tier (SaaS CRM Business Operations)
 # ------------------------------------------------------------------------------
 FROM core-base AS crm
 ENV AMMONLY_APP_PROFILE=crm
 
 # ------------------------------------------------------------------------------
-# 7. Target: Shop Tier (Storefront & eCommerce)
+# 8. Target: Shop Tier (Storefront & eCommerce)
 # ------------------------------------------------------------------------------
 FROM core-base AS shop
 ENV AMMONLY_APP_PROFILE=shop
 
 # ------------------------------------------------------------------------------
-# 8. Target: Installer Bootstrap CLI (Panel Runtime + Docker CLI & Compose v2)
+# 9. Target: Installer Bootstrap CLI (Panel Runtime + Docker CLI & Compose v2)
 # ------------------------------------------------------------------------------
 FROM panel AS installer
 USER root

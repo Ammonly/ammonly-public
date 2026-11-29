@@ -122,7 +122,7 @@ final readonly class GatewayActorManifestEnricher
         \App\Core\Engine\Domain\Model\PermissionContext $permCtx,
     ): ?ApiActorIdentity {
         $issuerTier = $request->getAttribute('issuer_tier');
-        $hasRootContext = $issuerTier === AppTier::Panel
+        $hasRootContext = $issuerTier === AppTier::from('panel')
             && ($request->getAttribute('tier_signature_verified') === true
                 || $request->getAttribute('auth_type') === 'internal');
         $uid = $permCtx->actorUserId;

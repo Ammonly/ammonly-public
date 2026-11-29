@@ -21,7 +21,7 @@ return [
     'description' => 'Scheduled notifications, promo banners, and system alerts across all tiers',
     'tier' => 'panel',
     'is_panel_managed' => true,
-    'allowed_profiles' => ['panel', 'helpdesk', 'crm', 'shop'],
+    'allowed_profiles' => ['all'],
     'fields' => [
         'id' => [
             'label' => 'ID',

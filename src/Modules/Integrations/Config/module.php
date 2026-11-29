@@ -8,10 +8,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'integrations',
+    'is_configuration' => true,
     'label' => 'Integrations',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->moduleTable('integrations'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('integrations'),
     'table_alias' => 'integ',
     'route_url' => '/automation/integrations',
     'api_endpoint' => '/htmx/engine/integrations/list',

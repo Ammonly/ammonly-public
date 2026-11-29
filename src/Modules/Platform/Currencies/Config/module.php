@@ -8,6 +8,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'currencies',
+    'is_configuration' => true,
     'label' => 'Currencies',
     'type' => 'dynamic',
     'version' => '1.0.0',

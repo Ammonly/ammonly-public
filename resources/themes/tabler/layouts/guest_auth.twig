@@ -8,6 +8,7 @@
 <!DOCTYPE html>
 <html lang="{{ current_locale|default('pl')|e('html_attr') }}"
       data-tier="{{ active_tier|default('panel')|e('html_attr') }}"
+      data-registered-tier="1"
       data-theme="{{ active_theme|default('tabler')|e('html_attr') }}"
       data-bs-theme="{{ active_theme_mode|default('light')|e('html_attr') }}"
       data-font-size="{{ active_font_size|default('normal')|e('html_attr') }}"
@@ -52,6 +53,7 @@
 </head>
 <body class="d-flex flex-column auth-body-container min-vh-100 position-relative"
       hx-headers='{"X-CSRF-Token": "{{ csrf_token() }}"}'
+      data-base-path="{{ base_path|default('')|e('html_attr') }}"
       data-app-env="{{ app_env|default('prod')|e('html_attr') }}"
       data-app-debug="{{ app_debug ? '1' : '0' }}">
 

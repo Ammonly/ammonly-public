@@ -49,7 +49,7 @@ final readonly class SqlSsoProviderRepository implements SsoProviderRepositoryIn
         private ?NtpTimeSyncServiceInterface $ntpClock = null
     ) {
         $resolvedPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
-        $this->tier = AppTier::tryFromPrefix($resolvedPrefix) ?? AppTier::Panel;
+        $this->tier = AppTier::tryFromPrefix($resolvedPrefix) ?? AppTier::from('panel');
         $this->table = $this->tier->prefix() . 'mod_sso_providers';
         $this->encryption = $encryption ?? new AesGcmEncryptionService();
     }
@@ -179,7 +179,7 @@ final readonly class SqlSsoProviderRepository implements SsoProviderRepositoryIn
     /** {@inheritdoc} */
     public function forTierId(int $tierId): SsoProviderRepositoryInterface
     {
-        $targetTier = AppTier::tryFromTierId($tierId) ?? AppTier::Panel;
+        $targetTier = AppTier::tryFromTierId($tierId) ?? AppTier::from('panel');
         if ($targetTier === $this->tier) {
             return $this;
         }

@@ -8,6 +8,7 @@ namespace App\Core\Engine\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\SharedEmailsAutocompleteRepositoryInterface;
@@ -26,7 +27,6 @@ use PDOStatement;
 final readonly class SqlSharedEmailsAutocompleteRepository implements SharedEmailsAutocompleteRepositoryInterface
 {
     private const string COND_FAIL_CLOSED = '1 = 0';
-    private const string TIER_PREFIX_PATTERN = '/^[phcs]_$/';
 
     private string $tablePrefix;
 
@@ -58,7 +58,7 @@ final readonly class SqlSharedEmailsAutocompleteRepository implements SharedEmai
         }
 
         $prefix = $this->resolveEffectivePrefix($context);
-        if (preg_match(self::TIER_PREFIX_PATTERN, $prefix) !== 1 || $prefix === AppTier::PREFIX_SHOP) {
+        if (!TierRegistry::isValidPrefix((string) ($prefix)) || $prefix === AppTier::PREFIX_SHOP) {
             return [];
         }
 
@@ -166,7 +166,7 @@ final readonly class SqlSharedEmailsAutocompleteRepository implements SharedEmai
         $isOwnerScopedContact = $source === 'contact'
             && $context->ownerScopeEnabled
             && !$hasGlobalScope
-            && $context->actorTierId !== AppTier::Panel->tierId();
+            && $context->actorTierId !== AppTier::from('panel')->tierId();
         $ownerSql = ' AND `owner` = :crmActorId';
 
         return match (true) {

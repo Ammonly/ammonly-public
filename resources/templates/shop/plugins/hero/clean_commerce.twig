@@ -147,11 +147,11 @@
                                     {%- if is_first %} id="taxToggle"{% endif %}
                                     data-hero-tax-toggle
                                     role="switch"
-                                    aria-checked="false"
+                                    aria-checked="true"
                                     aria-label="{{ toggle_aria|e('html_attr') }}"
                                     title="{{ toggle_aria|e('html_attr') }}">
-                                <span class="tax-option active" data-mode="net">{{ slide.net_label }}</span>
-                                <span class="tax-option" data-mode="gross">{{ slide.gross_label }}</span>
+                                <span class="tax-option" data-mode="net">{{ slide.net_label }}</span>
+                                <span class="tax-option active" data-mode="gross">{{ slide.gross_label }}</span>
                             </button>
                         {% endif %}
                     </div>
@@ -217,9 +217,15 @@
                                     <span class="price-value tabular-nums"
                                           {%- if is_first %} id="showcasePrice"{% endif %}
                                           data-hero-price
+                                          {%- if slide.price_gross is defined and slide.price_gross is not null %}
+                                          data-price-gross="{{ slide.price_gross|e('html_attr') }}"
+                                          {%- endif %}
+                                          {%- if slide.price_net is defined and slide.price_net is not null %}
+                                          data-price-net="{{ slide.price_net|e('html_attr') }}"
+                                          {%- endif %}
                                           data-net="{{ slide.net_str|e('html_attr') }}"
                                           data-gross="{{ slide.gross_str|e('html_attr') }}">
-                                        {{- slide.net_str|default(slide.gross_str) -}}
+                                        {{- slide.gross_str|default(slide.net_str) -}}
                                     </span>
                                     {% if slide.tax_label|default('') != '' %}
                                         {% set gross_lbl = slide.gross_tax_label|default(
@@ -230,7 +236,7 @@
                                               data-hero-tax-label
                                               data-net-label="{{ slide.tax_label|e('html_attr') }}"
                                               data-gross-label="{{ gross_lbl|e('html_attr') }}">
-                                            {{- slide.tax_label -}}
+                                            {{- gross_lbl -}}
                                         </span>
                                     {% endif %}
                                 </div>

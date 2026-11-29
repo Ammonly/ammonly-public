@@ -139,16 +139,70 @@ final class TemplateCompilerService
     public function render(string $templateSource, array $context = []): string
     {
         try {
-            $templateName = 'tpl_' . hash('sha256', $templateSource);
-            $loader = new ArrayLoader([$templateName => $templateSource]);
+            [$normalizedSource, $rawBlocks] = $this->extractMustacheTripleBraces($templateSource, $context);
+            $templateName = 'tpl_' . hash('sha256', $normalizedSource);
+            $loader = new ArrayLoader([$templateName => $normalizedSource]);
             $this->twig->setLoader($loader);
+            $rendered = $this->twig->render($templateName, $context);
 
-            return $this->twig->render($templateName, $context);
+            return $rawBlocks !== [] ? strtr($rendered, $rawBlocks) : $rendered;
         } catch (Exception $e) {
             error_log('[TemplateCompilerService] Render failure: ' . $e->getMessage());
 
             return '<div class="alert alert-danger">Template Render Error.' . self::DIV_CLOSE;
         }
+    }
+
+    /**
+     * Safely resolves Mustache-style `{{{ var.path }}}` placeholders into sanitized HTML tokens.
+     *
+     * @param array<string, mixed> $context
+     * @return array{0: string, 1: array<string, string>}
+     */
+    private function extractMustacheTripleBraces(string $source, array $context): array
+    {
+        if (!str_contains($source, '{{{')) {
+            return [$source, []];
+        }
+
+        $replacements = [];
+        $idx = 0;
+        $normalized = (string) preg_replace_callback(
+            '/\{\{\{\s*([a-zA-Z_][a-zA-Z0-9_.]*)\s*\}\}\}/',
+            function (array $matches) use ($context, &$replacements, &$idx): string {
+                $token = '<!--__TPL_RAW_HTML_' . ($idx++) . '__-->';
+                $rawVal = $this->resolveDottedContextValue($context, $matches[1]);
+                $replacements[$token] = (is_scalar($rawVal) || $rawVal instanceof \Stringable)
+                    ? HtmlSanitizerService::sanitizeOutgoingEmail((string) $rawVal)
+                    : '';
+
+                return $token;
+            },
+            $source,
+        );
+
+        return [$normalized, $replacements];
+    }
+
+    /**
+     * @param array<string, mixed> $context
+     */
+    private function resolveDottedContextValue(array $context, string $path): mixed
+    {
+        if (array_key_exists($path, $context)) {
+            return $context[$path];
+        }
+        $cursor = $context;
+        foreach (explode('.', $path) as $segment) {
+            if (is_array($cursor) && array_key_exists($segment, $cursor)) {
+                $cursor = $cursor[$segment];
+                continue;
+            }
+
+            return '';
+        }
+
+        return $cursor;
     }
 
     /**

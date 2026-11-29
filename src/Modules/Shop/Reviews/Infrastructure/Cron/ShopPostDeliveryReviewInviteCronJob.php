@@ -43,7 +43,7 @@ final readonly class ShopPostDeliveryReviewInviteCronJob implements CronTaskInte
     {
         $basePdo = $this->pdo ?? FallbackPdoResolver::resolveDefaultConnection();
         $pdo = ($basePdo instanceof PDO && $this->pdo === null)
-            ? FallbackPdoResolver::resolveTierConnection(AppTier::Shop, $basePdo)
+            ? FallbackPdoResolver::resolveTierConnection(AppTier::from('shop'), $basePdo)
             : $basePdo;
         $ordCols = $pdo instanceof PDO ? SqlTableSchemaHelper::getTableColumns($pdo, 's_mod_orders_records') : [];
         if (!$pdo instanceof PDO || $ordCols === [] || !isset($ordCols['review_invited_at'])) {

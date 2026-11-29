@@ -204,7 +204,7 @@ final readonly class NavigationMenuBlock implements ConfigurableBlockInterface
             ?? (defined('AMMONLY_APP_PROFILE')
                 ? AppTier::tryFromProfile((string) constant('AMMONLY_APP_PROFILE'))
                 : null)
-            ?? AppTier::Panel;
+            ?? AppTier::panel();
 
         return $contextTier->value;
     }
@@ -271,7 +271,7 @@ final readonly class NavigationMenuBlock implements ConfigurableBlockInterface
                 $profTier = defined('AMMONLY_APP_PROFILE')
                     ? AppTier::tryFromProfile((string) constant('AMMONLY_APP_PROFILE'))
                     : null;
-                $tier = $this->findTierMatchingPath($path) ?? $profTier ?? AppTier::Panel;
+                $tier = $this->findTierMatchingPath($path) ?? $profTier ?? AppTier::panel();
                 $res = $this->menuSource->get($tier, '/menu/tree', [], ApiPlane::User);
                 $rawItems = (array) ($res->data['tree'] ?? $res->data);
             } else {

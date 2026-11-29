@@ -9,6 +9,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 return [
     'id' => 295,
     'name' => 'system_api',
+    'is_configuration' => true,
     'label' => 'API Accounts',
     'type' => 'crud',
     'version' => '1.0.0',

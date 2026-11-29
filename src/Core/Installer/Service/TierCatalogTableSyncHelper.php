@@ -9,15 +9,13 @@ namespace App\Core\Installer\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Metadata\BootstrapModuleCatalogConfig;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use PDOException;
 
-/**
- * Schema metadata and catalog/package table synchronization helper for `TierPhysicalTableSynchronizer`.
- *
- * @package App\Core\Installer\Service
- */
+/** Schema metadata and catalog/package table synchronization helper for `TierPhysicalTableSynchronizer`. */
 final class TierCatalogTableSyncHelper implements ResettableCacheInterface
 {
     /** @var list<string> Catalog and package tables synchronized via upsert from p_ to h_/c_/s_. */
@@ -29,13 +27,10 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
 
     /** @var array<string, list<string>> */
     private static array $columnCache = [];
-
     /** @var array<string, array<string, ?string>> */
     private static array $columnDefaultCache = [];
-
     /** @var array<string, bool>|null */
     private static ?array $baseTableSet = null;
-
     private static ?int $cachedPdoId = null;
 
     public static function resetMemoryState(): void
@@ -98,7 +93,9 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
         if (!self::isBaseTable($pdo, $safeSource) || !self::isBaseTable($pdo, $safeTarget)) {
             return;
         }
-        $names = self::$columnCache[$safeSource] ??= self::fetchNonGeneratedColumns($pdo, $safeSource);
+        $sourceNames = self::$columnCache[$safeSource] ??= self::fetchNonGeneratedColumns($pdo, $safeSource);
+        $targetSet = array_flip(self::$columnCache[$safeTarget] ??= self::fetchNonGeneratedColumns($pdo, $safeTarget));
+        $names = array_values(array_filter($sourceNames, static fn(string $c): bool => isset($targetSet[$c])));
         if ($names === []) {
             return;
         }
@@ -176,7 +173,10 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
     {
         $safeTable = SqlIdentifierValidator::assertIdentifier($tableName, 'table_name');
         $safeAlias = $alias !== '' ? SqlIdentifierValidator::assertIdentifier($alias, 'table_alias') : '';
-        if (!self::isBaseTable($pdo, $safeTable)) {
+        if (
+            in_array($safeTable, ['p_core_system_version', 'p_core_tier_api_methods'], true)
+            || !self::isBaseTable($pdo, $safeTable)
+        ) {
             return '';
         }
         $names = self::$columnCache[$safeTable] ??= self::fetchNonGeneratedColumns($pdo, $safeTable);
@@ -184,6 +184,36 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
             return '';
         }
         $prefix = $safeAlias !== '' ? $safeAlias . '.' : '';
+        return implode(
+            ', ',
+            array_map(static fn(string $c): string => $prefix . SqlIdentifierValidator::quote($c), $names)
+        );
+    }
+
+    public static function resolveSharedColumnList(
+        PDO $pdo,
+        string $sourceTable,
+        string $targetTable,
+        string $alias = '',
+    ): string {
+        $safeSource = SqlIdentifierValidator::assertIdentifier($sourceTable, 'source_table');
+        $safeTarget = SqlIdentifierValidator::assertIdentifier($targetTable, 'target_table');
+        $safeAlias = $alias !== '' ? SqlIdentifierValidator::assertIdentifier($alias, 'table_alias') : '';
+        if (
+            in_array($safeSource, ['p_core_system_version', 'p_core_tier_api_methods'], true)
+            || !self::isBaseTable($pdo, $safeSource)
+            || !self::isBaseTable($pdo, $safeTarget)
+        ) {
+            return '';
+        }
+        $sourceNames = self::$columnCache[$safeSource] ??= self::fetchNonGeneratedColumns($pdo, $safeSource);
+        $targetSet = array_flip(self::$columnCache[$safeTarget] ??= self::fetchNonGeneratedColumns($pdo, $safeTarget));
+        $names = array_values(array_filter($sourceNames, static fn(string $c): bool => isset($targetSet[$c])));
+        if ($names === []) {
+            return '';
+        }
+        $prefix = $safeAlias !== '' ? $safeAlias . '.' : '';
+
         return implode(
             ', ',
             array_map(static fn(string $c): string => $prefix . SqlIdentifierValidator::quote($c), $names)
@@ -314,14 +344,36 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
         if ($baseName !== 'core_widget_records' || !str_contains($cols, '`target_tier`')) {
             return '';
         }
-        $tierName = match ($targetPrefix) {
-            'h_'    => 'helpdesk',
-            'c_'    => 'crm',
-            's_'    => 'shop',
-            default => 'panel',
-        };
+        $resolvedTier = AppTier::tryFromPrefix($targetPrefix);
+        $tierName = $resolvedTier !== null ? $resolvedTier->value : 'panel';
 
         return " WHERE `target_tier` IN ('all', '{$tierName}')";
+    }
+
+    /** @return list<string> */
+    public static function buildWorkloadMenuSyncBatch(string $tierTable, string $cols, int $tierId): array
+    {
+        $batch = [
+            "REPLACE INTO `p_core_menu_records` ({$cols}) SELECT {$cols} FROM `{$tierTable}` "
+                . "WHERE `target_tier_id` = {$tierId}",
+            "REPLACE INTO `{$tierTable}` ({$cols}) SELECT {$cols} FROM `p_core_menu_records` "
+                . "WHERE `target_tier_id` = {$tierId}",
+        ];
+        if ($tierId === 1 || !str_contains($cols, '`module_name`')) {
+            return $batch;
+        }
+        $cfgMods = array_values(array_filter(
+            BootstrapModuleCatalogConfig::getStringList('configuration_modules'),
+            static fn(string $n): bool => preg_match('/^[a-z0-9_]+$/', $n) === 1
+        ));
+        if ($cfgMods !== []) {
+            $cfgSql = implode(', ', array_map(static fn(string $n): string => "'{$n}'", $cfgMods));
+            $batch[] = "DELETE FROM `{$tierTable}` WHERE `module_name` IN ({$cfgSql})";
+            $batch[] = "DELETE FROM `p_core_menu_records` WHERE `target_tier_id` = {$tierId} "
+                . "AND `module_name` IN ({$cfgSql})";
+        }
+
+        return $batch;
     }
 
     /** @return array<string, bool> */

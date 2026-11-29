@@ -8,10 +8,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'automation_cron',
+    'is_configuration' => true,
     'label' => 'CRON',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->moduleTable('cron'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('cron'),
     'table_alias' => 'c',
     'route_url' => '/automation/cron',
     'api_endpoint' => '/htmx/engine/automation_cron/list',
@@ -24,7 +25,7 @@ return [
     'has_list' => true,
     'has_grid' => false,
     'has_tree' => true,
-    'allowed_profiles' => ['panel', 'helpdesk', 'crm', 'shop'],
+    'allowed_profiles' => ['panel'],
     'fields' => [
         'id' => [
             'label' => 'ID',

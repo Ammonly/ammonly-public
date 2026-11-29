@@ -8,7 +8,8 @@ namespace App\Core\Installer\Orchestrator;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Installer\Dto\DockerTierDescriptor;
+use App\Core\Installer\Service\DockerTierManifestResolver;
 use App\Shared\Infrastructure\Config\InstanceConfigPaths;
 use App\Shared\Infrastructure\Config\InstanceConfigTemplateRenderer;
 use DateTimeImmutable;
@@ -17,9 +18,9 @@ use InvalidArgumentException;
 /**
  * Generates strictly tier-scoped `config/settings/*.php` files for isolated Docker containers.
  *
- * Guarantees least-privilege secret compartmentalization: non-Panel containers (`helpdesk`,
- * `crm`, `shop`) receive ONLY their own `usr_<tier>` database credentials, zero `schema_admin`
- * DDL credentials, and zero peer-tier HMAC signing secrets.
+ * Guarantees least-privilege secret compartmentalization: non-Panel workload containers receive
+ * ONLY their own `usr_<tier>` database credentials, zero `schema_admin` DDL credentials, and
+ * zero peer-tier HMAC signing secrets.
  */
 final readonly class TierContainerConfigScoper
 {
@@ -36,33 +37,33 @@ final readonly class TierContainerConfigScoper
     public function renderScopedConfigs(string $rootDir, string $tier): array
     {
         $normalizedTier = strtolower(trim($tier));
-        $tierEnum = AppTier::tryFromProfile($normalizedTier);
-        if ($tierEnum === null) {
+        $desc = (new DockerTierManifestResolver($rootDir))->resolve($normalizedTier);
+        if ($desc === null) {
             throw new InvalidArgumentException(
                 sprintf("Unsupported tier '%s' for container config scoping.", $tier)
             );
         }
-        $canonicalTier = $tierEnum->profileName();
+        $canonicalTier = $desc->name;
         $files = [];
 
         $dbRaw = $this->readPhpArray(InstanceConfigPaths::databaseFile($rootDir));
         if ($dbRaw !== []) {
-            $files['database.php'] = $this->renderScopedDatabase($dbRaw, $canonicalTier, $tierEnum);
+            $files['database.php'] = $this->renderScopedDatabase($dbRaw, $canonicalTier, $desc);
         }
 
         $secRaw = $this->readPhpArray(InstanceConfigPaths::securityFile($rootDir));
         if ($secRaw !== []) {
-            $files['security.php'] = $this->renderScopedSecurity($secRaw, $canonicalTier);
+            $files['security.php'] = $this->renderScopedSecurity($secRaw, $canonicalTier, $desc->isPanel);
         }
 
         $apiRaw = $this->readPhpArray(InstanceConfigPaths::apiFile($rootDir));
         if ($apiRaw !== []) {
-            $files['api.php'] = $this->renderScopedApi($apiRaw, $canonicalTier);
+            $files['api.php'] = $this->renderScopedApi($apiRaw, $canonicalTier, $desc->isPanel);
         }
 
         $intRaw = $this->readPhpArray(InstanceConfigPaths::integrationsFile($rootDir));
         if ($intRaw !== []) {
-            $files['integrations.php'] = $this->renderScopedIntegrations($intRaw, $canonicalTier);
+            $files['integrations.php'] = $this->renderScopedIntegrations($intRaw, $desc->mountsExtensions);
         }
 
         $instRaw = $this->readPhpArray(InstanceConfigPaths::installedFile($rootDir));
@@ -85,7 +86,7 @@ final readonly class TierContainerConfigScoper
     /**
      * @param array<string, mixed> $dbRaw
      */
-    private function renderScopedDatabase(array $dbRaw, string $tier, AppTier $tierEnum): string
+    private function renderScopedDatabase(array $dbRaw, string $tier, DockerTierDescriptor $desc): string
     {
         $baseDb = is_array($dbRaw['db'] ?? null) ? $dbRaw['db'] : [];
         $allTiers = is_array($baseDb['tiers'] ?? null) ? $baseDb['tiers'] : [];
@@ -99,11 +100,11 @@ final readonly class TierContainerConfigScoper
             'password'     => (string) ($tierOverride['password']
                 ?? (($baseDb['username'] ?? '') === 'usr_' . $tier ? ($baseDb['password'] ?? '') : '')),
             'charset'      => (string) ($tierOverride['charset'] ?? ($baseDb['charset'] ?? 'utf8mb4')),
-            'table_prefix' => $tierEnum->prefix(),
+            'table_prefix' => (string) ($tierOverride['table_prefix'] ?? $desc->prefix),
         ];
 
-        $scopedTiers = $tier === 'panel' && $tierOverride !== [] ? ['panel' => $primary] : [];
-        $scopedSchemaAdmin = $tier === 'panel' && is_array($baseDb['schema_admin'] ?? null)
+        $scopedTiers = $desc->isPanel && $tierOverride !== [] ? [$tier => $primary] : [];
+        $scopedSchemaAdmin = $desc->isPanel && is_array($baseDb['schema_admin'] ?? null)
             ? $baseDb['schema_admin']
             : [];
 
@@ -113,16 +114,16 @@ final readonly class TierContainerConfigScoper
     /**
      * @param array<string, mixed> $secRaw
      */
-    private function renderScopedSecurity(array $secRaw, string $tier): string
+    private function renderScopedSecurity(array $secRaw, string $tier, bool $isPanel): string
     {
         $masterAppKey = (string) ($secRaw['app_key'] ?? '');
         /** @var list<string> $previousKeys */
-        $previousKeys = $tier === 'panel' && is_array($secRaw['previous_keys'] ?? null)
+        $previousKeys = $isPanel && is_array($secRaw['previous_keys'] ?? null)
             ? array_values(array_filter(array_map('strval', $secRaw['previous_keys'])))
             : [];
-        $scopedTierKeys = $this->extractScopedTierKeys($secRaw['tier_keys'] ?? null, $tier);
-        [$scopedActorPriv, $actorPub] = $this->resolveScopedActorKeys($secRaw, $tier);
-        $scopedAppKey = ($tier === 'panel' || $masterAppKey === '')
+        $scopedTierKeys = $this->extractScopedTierKeys($secRaw['tier_keys'] ?? null, $tier, $isPanel);
+        [$scopedActorPriv, $actorPub] = $this->resolveScopedActorKeys($secRaw, $tier, $isPanel);
+        $scopedAppKey = ($isPanel || $masterAppKey === '')
             ? $masterAppKey
             : bin2hex(hash_hkdf('sha256', $masterAppKey, 32, 'ammonly-tier-app-key:' . $tier));
 
@@ -136,7 +137,7 @@ final readonly class TierContainerConfigScoper
     }
 
     /** @return array<string, string> */
-    private function extractScopedTierKeys(mixed $rawTierKeys, string $tier): array
+    private function extractScopedTierKeys(mixed $rawTierKeys, string $tier, bool $isPanel): array
     {
         if (!is_array($rawTierKeys)) {
             return [];
@@ -144,7 +145,7 @@ final readonly class TierContainerConfigScoper
         $scoped = [];
         foreach ($rawTierKeys as $peerTier => $secret) {
             $valid = is_string($peerTier) && is_string($secret) && trim($secret) !== '';
-            if ($valid && ($tier === 'panel' || $peerTier === $tier)) {
+            if ($valid && ($isPanel || $peerTier === $tier)) {
                 $scoped[$peerTier] = trim($secret);
             }
         }
@@ -158,9 +159,9 @@ final readonly class TierContainerConfigScoper
      * @param array<string, mixed> $secRaw
      * @return array{0: string, 1: string}
      */
-    private function resolveScopedActorKeys(array $secRaw, string $tier): array
+    private function resolveScopedActorKeys(array $secRaw, string $tier, bool $isPanel): array
     {
-        $priv = is_string($secRaw['actor_private_key'] ?? null) ? trim($secRaw['actor_private_key']) : '';
+        $priv = ($isPanel && is_string($secRaw['actor_private_key'] ?? null)) ? trim($secRaw['actor_private_key']) : '';
         $pub = is_string($secRaw['actor_public_key'] ?? null) ? trim($secRaw['actor_public_key']) : '';
 
         return [$tier === 'panel' ? $priv : '', $pub];
@@ -169,9 +170,9 @@ final readonly class TierContainerConfigScoper
     /**
      * @param array<string, mixed> $apiRaw
      */
-    private function renderScopedApi(array $apiRaw, string $tier = 'panel'): string
+    private function renderScopedApi(array $apiRaw, string $tier = 'panel', bool $isPanel = true): string
     {
-        $token = $tier === 'panel' ? (string) ($apiRaw['system_api_token'] ?? '') : '';
+        $token = $isPanel ? (string) ($apiRaw['system_api_token'] ?? '') : '';
         $domains = is_array($apiRaw['domains'] ?? null) ? $apiRaw['domains'] : [];
         $baseUrl = (string) ($domains['base_url'] ?? '');
         /** @var list<string> $allowed */
@@ -223,11 +224,11 @@ final readonly class TierContainerConfigScoper
     /**
      * @param array<string, mixed> $intRaw
      */
-    private function renderScopedIntegrations(array $intRaw, string $tier): string
+    private function renderScopedIntegrations(array $intRaw, bool $mountsExtensions): string
     {
         $maps = is_array($intRaw['maps'] ?? null) ? $intRaw['maps'] : [];
         $mail = is_array($intRaw['mail'] ?? null) ? $intRaw['mail'] : [];
-        if ($tier === 'shop') {
+        if (!$mountsExtensions) {
             $mail['default_password'] = '';
         }
         $updKey = isset($intRaw['updater']['public_key']) && is_string($intRaw['updater']['public_key'])

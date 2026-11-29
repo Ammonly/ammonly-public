@@ -8,6 +8,7 @@ namespace App\Core\RecordView\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -229,7 +230,7 @@ final readonly class Relation360RecordQueryHelper
         $targetRow = $targetModId > 0 ? $this->catalog->findActiveModuleRowById($pdo, $prefix, $targetModId) : null;
         $targetMod = (string) ($targetRow['name'] ?? '');
         $rawPivot = (string) ($mmDef['intermediate_table'] ?? '');
-        $pivotTable = (string) preg_replace('/^[phcs]_/', $prefix, $rawPivot);
+        $pivotTable = TierRegistry::replaceTablePrefix($rawPivot, $prefix);
         $targetTable = ($targetMod !== '' && $guard->canView($context, 'module', $targetMod))
             ? $this->catalog->resolvePhysicalTable($pdo, $prefix, $targetMod, $targetRow)
             : null;
@@ -239,25 +240,24 @@ final readonly class Relation360RecordQueryHelper
         $targetCols = $targetTable !== null
             ? array_keys(SqlTableSchemaHelper::getTableColumns($pdo, $targetTable))
             : [];
-        [$srcPivotCol, $tgtPivotCol] = $this->resolveMmColumns($sourceModule, $targetMod, $pivotCols);
-        $hdFragment = ($targetTable !== null && $targetCols !== [] && $srcPivotCol !== null && $tgtPivotCol !== null)
+        $pivotJoin = $this->buildMmPivotJoinSpec($sourceModule, $targetMod, $recordId, $pivotCols);
+        $hdFragment = ($targetTable !== null && $targetCols !== [] && $pivotJoin !== null)
             ? $this->buildHelpdeskCompanyFragment($prefix, $targetMod, $targetCols, $context, $guard, 't.')
             : null;
-        if ($targetTable === null || $srcPivotCol === null || $tgtPivotCol === null || $hdFragment === null) {
+        if ($targetTable === null || $hdFragment === null || $pivotJoin === null) {
             return null;
         }
 
-        $params = array_merge([':sid' => $recordId], $hdFragment[1]);
-        $where = 'p.' . SqlIdentifierValidator::quote($srcPivotCol) . ' = :sid';
+        [$joinCond, $where, $pivotParams] = $pivotJoin;
+        $params = array_merge($pivotParams, $hdFragment[1]);
+        $sel = $this->projector->buildSafeSelectColumns($targetCols, 't.');
         if (in_array('special_access', $targetCols, true)) {
             $where .= ' AND t.`special_access` = 1';
         }
         $where .= $hdFragment[0];
 
-        $sel = $this->projector->buildSafeSelectColumns($targetCols, 't.');
         $sql = "SELECT {$sel} FROM " . SqlIdentifierValidator::quote($targetTable) . ' t '
-            . 'INNER JOIN ' . SqlIdentifierValidator::quote($pivotTable) . ' p ON p.'
-            . SqlIdentifierValidator::quote($tgtPivotCol) . ' = t.`id` '
+            . 'INNER JOIN ' . SqlIdentifierValidator::quote($pivotTable) . " p ON ({$joinCond}) "
             . "WHERE {$where} ORDER BY t.`id` DESC LIMIT 40";
 
         $meta = array_merge($mmDef, [
@@ -276,19 +276,62 @@ final readonly class Relation360RecordQueryHelper
         );
     }
 
+    /**
+     * @param list<string> $pivotCols
+     * @return array{0: string, 1: string, 2: array<string, mixed>}|null
+     */
+    private function buildMmPivotJoinSpec(
+        string $sourceModule,
+        string $targetMod,
+        int $recordId,
+        array $pivotCols,
+    ): ?array {
+        $isPolyPair = count(array_intersect(
+            ['source_module', 'source_id', 'target_module', 'target_id'],
+            $pivotCols
+        )) === 4;
+        if ($isPolyPair) {
+            $joinCond = '(p.`source_module` = :smod1 AND p.`source_id` = :sid AND p.`target_module` = :tmod1 '
+                . 'AND p.`target_id` = t.`id`) OR (p.`target_module` = :smod2 AND p.`target_id` = :sid2 '
+                . 'AND p.`source_module` = :tmod2 AND p.`source_id` = t.`id`)';
+            return [$joinCond, '1 = 1', [
+                ':sid' => $recordId, ':smod1' => $sourceModule, ':tmod1' => $targetMod,
+                ':smod2' => $sourceModule, ':sid2' => $recordId, ':tmod2' => $targetMod,
+            ]];
+        }
+
+        [$srcPivotCol, $tgtPivotCol] = $this->resolveMmColumns($sourceModule, $targetMod, $pivotCols);
+        if ($srcPivotCol === null || $tgtPivotCol === null) {
+            return null;
+        }
+        $joinCond = 'p.' . SqlIdentifierValidator::quote($tgtPivotCol) . ' = t.`id`';
+        $where = 'p.' . SqlIdentifierValidator::quote($srcPivotCol) . ' = :sid';
+        $params = [':sid' => $recordId];
+        if (in_array('entity_module', $pivotCols, true) && in_array('entity_id', $pivotCols, true)) {
+            $params[':emod'] = $srcPivotCol === 'entity_id' ? $sourceModule : $targetMod;
+            $where .= ' AND p.`entity_module` = :emod';
+        }
+
+        return [$joinCond, $where, $params];
+    }
+
     /** @param list<string> $pivotCols @return array{0: string|null, 1: string|null} */
     private function resolveMmColumns(string $srcMod, string $tgtMod, array $pivotCols): array
     {
         $srcGuess = self::ENTITY_FK_GUESS[$srcMod] ?? (rtrim($srcMod, 's') . '_id');
         $tgtGuess = self::ENTITY_FK_GUESS[$tgtMod] ?? (rtrim($tgtMod, 's') . '_id');
-        if (in_array($srcGuess, $pivotCols, true) && in_array($tgtGuess, $pivotCols, true) && $srcGuess !== $tgtGuess) {
-            return [$srcGuess, $tgtGuess];
-        }
-        if (in_array('source_id', $pivotCols, true) && in_array('target_id', $pivotCols, true)) {
-            return ['source_id', 'target_id'];
+        $resolved = [null, null];
+        if ($srcGuess !== $tgtGuess && in_array($srcGuess, $pivotCols, true) && in_array($tgtGuess, $pivotCols, true)) {
+            $resolved = [$srcGuess, $tgtGuess];
+        } elseif (in_array('entity_id', $pivotCols, true) && in_array($srcGuess, $pivotCols, true)) {
+            $resolved = [$srcGuess, 'entity_id'];
+        } elseif (in_array('entity_id', $pivotCols, true) && in_array($tgtGuess, $pivotCols, true)) {
+            $resolved = ['entity_id', $tgtGuess];
+        } elseif (in_array('source_id', $pivotCols, true) && in_array('target_id', $pivotCols, true)) {
+            $resolved = ['source_id', 'target_id'];
         }
 
-        return [null, null];
+        return $resolved;
     }
 
     /**
@@ -304,7 +347,7 @@ final readonly class Relation360RecordQueryHelper
         string $aliasPrefix = '',
     ): ?array {
         if (
-            ($prefix !== 'h_' && $context->actorTierId !== AppTier::Helpdesk->tierId())
+            ($prefix !== 'h_' && $context->actorTierId !== AppTier::from('helpdesk')->tierId())
             || $guard->canView($context, 'all_companies', $targetMod)
         ) {
             return ['', []];
@@ -328,7 +371,7 @@ final readonly class Relation360RecordQueryHelper
         PermissionGuard $guard,
     ): bool {
         if (
-            ($prefix !== 'h_' && $context->actorTierId !== AppTier::Helpdesk->tierId())
+            ($prefix !== 'h_' && $context->actorTierId !== AppTier::from('helpdesk')->tierId())
             || $guard->canView($context, 'all_companies', $mod)
             || !array_key_exists('company_id', $row)
         ) {

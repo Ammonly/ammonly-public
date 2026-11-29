@@ -9,7 +9,8 @@
      tabindex="-1"
      aria-labelledby="modal-print-record-title"
      aria-hidden="true"
-     data-action="{{ action|default('print') }}">
+     data-action="{{ action|default('print') }}"
+     data-base-path="{{ base_path|default('')|e('html_attr') }}">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content shadow-lg border-secondary-subtle">
             <div class="modal-header bg-body-tertiary py-2.5 px-3 border-bottom
@@ -49,7 +50,8 @@
                                         id="select-pdf-template"
                                         name="template_id"
                                         data-record-id="{{ record_id }}"
-                                        data-module="{{ module_name }}">
+                                        data-module="{{ module_name }}"
+                                        data-base-path="{{ base_path|default('')|e('html_attr') }}">
                                     {% for tpl in templates %}
                                         <option value="{{ tpl.id }}"
                                                 {{ loop.first ? 'selected' : '' }}>
@@ -106,7 +108,7 @@
                 <div class="pdf-preview-container border rounded bg-white overflow-hidden">
                     {% if selected_template is not null %}
                         <iframe id="iframe-pdf-preview"
-                                src="/htmx/pdf/preview/{{ selected_template.id
+                                src="{{ base_path|default('') }}/htmx/pdf/preview/{{ selected_template.id
                                 }}/{{ record_id }}?module={{ module_name }}"
                                 class="w-100 h-100 border-0"
                                 sandbox="allow-same-origin allow-modals"
@@ -135,8 +137,8 @@
                         {{ 'Print'|trans }}
                     </button>
                     {% if selected_template is not null %}
-                        <a href="/pdf/download/{{ selected_template.id }}/{{ record_id }}?module={{ module_name
-                           }}&filename={{ suggested_filename|default('')|url_encode }}"
+                        <a href="{{ base_path|default('') }}/pdf/download/{{ selected_template.id }}/{{ record_id
+                           }}?module={{ module_name }}&filename={{ suggested_filename|default('')|url_encode }}"
                            class="btn btn-sm btn-primary"
                            id="btn-download-pdf-file"
                            download="{{ suggested_filename|default('') }}">

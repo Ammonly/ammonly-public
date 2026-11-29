@@ -79,11 +79,11 @@ if ($verbose) {
 
 try {
     $config = InstallerConfigLoader::load();
-    $baseDb = is_array($config) && is_array($config['db'] ?? null) ? $config['db'] : [];
+    $baseDb = is_array($config['db'] ?? null) ? $config['db'] : [];
     $tier = $rawTier !== ''
         ? (AppTier::tryFromProfile($rawTier) ?? throw new InvalidArgumentException("Unknown tier '{$rawTier}'."))
-        : AppTier::fromPrefix((string) ($baseDb['table_prefix'] ?? $baseDb['prefix'] ?? AppTier::Crm->prefix()));
-    $dbParams = InstallerConfigLoader::resolveTierDbConfig($tier, is_array($config) ? $config : []);
+        : AppTier::fromPrefix((string) ($baseDb['table_prefix'] ?? $baseDb['prefix'] ?? AppTier::crm()->prefix()));
+    $dbParams = InstallerConfigLoader::resolveTierDbConfig($tier, $config);
     $prefix = $tier->prefix();
 
     $router = new MultiDbRouter(['default' => $dbParams]);

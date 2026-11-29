@@ -349,7 +349,7 @@ final readonly class AuthApiController
     {
         $resolvedTier = $tier ?? (defined('AMMONLY_APP_PROFILE')
             ? AppTier::fromProfile((string) AMMONLY_APP_PROFILE)
-            : AppTier::Panel);
+            : AppTier::panel());
         $payload = [
             'user_id' => (int) $user->getId(), 'username' => $user->getUsername(), 'email' => $user->getEmail(),
             'is_superuser' => $user->isSuperuser(), 'locale' => $user->getLocale(), 'status' => $user->getStatus(),

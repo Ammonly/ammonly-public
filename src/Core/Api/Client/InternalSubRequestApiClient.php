@@ -8,6 +8,7 @@ namespace App\Core\Api\Client;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Api\Domain\Model\ApiPlane;
 use App\Core\Api\Presentation\ApiDispatcher;
 use App\Core\Diagnostics\RequestTimingCollector;
@@ -221,8 +222,10 @@ final readonly class InternalSubRequestApiClient implements TierApiClientInterfa
             return $clean;
         }
 
+        $tierAlt = implode('|', array_map(static fn(string $n) => preg_quote($n, '#'), TierRegistry::names()));
         if (
-            preg_match('#^/api/v1/(?:panel|helpdesk|crm|shop)(/.*)$#', $clean, $m) === 1
+            $tierAlt !== ''
+            && preg_match('#^/api/v1/(?:' . $tierAlt . ')(/.*)$#', $clean, $m) === 1
             && !str_starts_with($clean, '/api/v1/shop/')
         ) {
             $clean = '/api/v1' . $m[1];

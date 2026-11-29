@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Tier\Infrastructure\Repository\SqlClusterTierRegistryRepository;
 use InvalidArgumentException;
 use PDO;
@@ -20,12 +21,10 @@ use PDO;
  */
 final readonly class TierDatabasePurgeFinalizer
 {
-    private const array ALL_TIER_PREFIXES = [
-        'panel' => 'p_',
-        'helpdesk' => 'h_',
-        'crm' => 'c_',
-        'shop' => 's_',
-    ];
+    public function __construct(
+        private ?string $rootDir = null,
+    ) {
+    }
 
     /**
      * @param list<string>                              $enabledTierNames
@@ -45,23 +44,25 @@ final readonly class TierDatabasePurgeFinalizer
         $enabledEnums = [];
         $allowedPrefixes = [];
         foreach ($enabledTierNames as $name) {
-            $tier = AppTier::tryFromProfile(strtolower(trim($name)));
+            $cleanName = strtolower(trim($name));
+            $desc = TierRegistry::descriptor($cleanName, $this->rootDir);
+            $tier = $desc !== null ? AppTier::tryFromProfile($desc->name) : AppTier::tryFromProfile($cleanName);
             if ($tier === null) {
                 throw new InvalidArgumentException(
                     sprintf("Unrecognized tier '%s' in database purge finalizer.", $name)
                 );
             }
             $enabledEnums[] = $tier;
-            $allowedPrefixes[$tier->prefix()] = true;
+            $allowedPrefixes[$desc !== null ? $desc->prefix : $tier->prefix()] = true;
         }
 
         if (isset($allowedPrefixes['p_'])) {
-            $registryRepo = new SqlClusterTierRegistryRepository($pdo);
+            $registryRepo = new SqlClusterTierRegistryRepository($pdo, $this->rootDir);
             $registryRepo->syncInstalledTiersTopology($enabledEnums, $tierUrls, $environment);
         }
 
         $disallowedPrefixes = [];
-        foreach (self::ALL_TIER_PREFIXES as $prefix) {
+        foreach (TierRegistry::prefixes($this->rootDir) as $prefix) {
             if (!isset($allowedPrefixes[$prefix])) {
                 $disallowedPrefixes[] = $prefix;
             }

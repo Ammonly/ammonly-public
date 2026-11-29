@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -196,7 +197,8 @@ final readonly class HtmxEngineExtendedActionGateway
                 && (int) $row['company_id'] === $actorCompanyId;
         }
         if ($accessible && $tableName !== ''
-            && preg_match('/^[phcs]_(?:mod|core)_([a-z0-9_]+)_records$/', $tableName, $m) === 1
+            && TierRegistry::extractTablePrefix($tableName) !== null
+            && preg_match('/^[a-z][a-z0-9]{0,6}_(?:mod|core)_([a-z0-9_]+)_records$/', $tableName, $m) === 1
         ) {
             $accessible = $this->guard->canRecord($ctx, $row + ['module_name' => $m[1]], 'read');
         }

@@ -30,12 +30,17 @@
 
     function formatStoreCurrency(amount) {
         if (typeof H().formatStoreCurrency === "function") return H().formatStoreCurrency(amount);
-        const raw = (
+        const baseRaw = (
             doc.getElementById("checkout-summary-card")?.dataset?.currency
-            || doc.body?.dataset?.activeCurrency || doc.body?.dataset?.baseCurrency || "PLN"
+            || doc.body?.dataset?.baseCurrency || "PLN"
         ).trim().toUpperCase();
-        const curr = /^[A-Z]{3}$/.test(raw) ? raw : "PLN";
-        const [intPart, decPart] = (Number.isFinite(amount) ? amount : 0).toFixed(2).split(".");
+        const baseCurr = /^[A-Z]{3}$/.test(baseRaw) ? baseRaw : "PLN";
+        const activeRaw = (doc.body?.dataset?.activeCurrency || baseCurr).trim().toUpperCase();
+        const curr = /^[A-Z]{3}$/.test(activeRaw) ? activeRaw : baseCurr;
+        const rate = Number.parseFloat(doc.body?.dataset?.activeRate || "1") || 1;
+        const safeAmount = Number.isFinite(amount) ? amount : 0;
+        const converted = curr === baseCurr || rate <= 0 ? safeAmount : (safeAmount / rate);
+        const [intPart, decPart] = converted.toFixed(2).split(".");
         return intPart.replace(/\B(?=(\d{3})+(?!\d))/g, " ") + "," + decPart + " " + curr;
     }
 
@@ -97,13 +102,11 @@
     }
 
     function parseAllowedCountries(raw) {
-        if (!raw || !raw.startsWith("[")) return [];
+        if (!raw?.startsWith("[")) return [];
         try {
             const parsed = JSON.parse(raw);
             return Array.isArray(parsed) ? parsed : [];
-        } catch {
-            return [];
-        }
+        } catch { return []; }
     }
 
     function syncShippingCountryEligibility(countryCode) {
@@ -271,18 +274,12 @@
         const couponInput = getInput("coupon-code-input");
         if (!couponInput) return;
         couponInput.addEventListener("keydown", (e) => {
-            if (e.key === "Enter") {
-                e.preventDefault();
-                triggerTaxRecalculation();
-            }
+            if (e.key === "Enter") { e.preventDefault(); triggerTaxRecalculation(); }
         });
         doc.querySelectorAll("[data-coupon-chip]").forEach((chip) => {
             chip.addEventListener("click", () => {
                 const code = chip.getAttribute("data-coupon-chip") || "";
-                if (code) {
-                    couponInput.value = code;
-                    triggerTaxRecalculation();
-                }
+                if (code) { couponInput.value = code; triggerTaxRecalculation(); }
             });
         });
     }
@@ -314,7 +311,29 @@
 
     function setAmountById(id, numVal) {
         const el = doc.getElementById(id);
-        if (el && typeof numVal === "number") el.textContent = formatStoreCurrency(numVal);
+        if (!el || typeof numVal !== "number") return;
+        if (el.dataset) el.dataset.priceFixed = String(numVal);
+        el.textContent = formatStoreCurrency(numVal);
+    }
+
+    function renderTaxBreakdownRows(rows) {
+        const box = doc.getElementById("tax-breakdown-rows");
+        if (!box || !Array.isArray(rows)) return;
+        while (box.firstChild) box.firstChild.remove();
+        rows.forEach((tb) => {
+            const rate = Number(tb?.rate_percent ?? 0);
+            const taxAmt = Number(tb?.tax_amount ?? 0);
+            const row = Object.assign(doc.createElement("div"), {
+                className: "d-flex justify-content-between tabular-nums",
+            });
+            const lbl = Object.assign(doc.createElement("span"), {
+                textContent: `VAT ${rate.toFixed(rate % 1 === 0 ? 0 : 2)}%`,
+            });
+            const val = Object.assign(doc.createElement("span"), { textContent: formatStoreCurrency(taxAmt) });
+            if (val.dataset) val.dataset.priceFixed = String(taxAmt);
+            row.append(lbl, val);
+            box.appendChild(row);
+        });
     }
 
     function syncCouponDisplayElements(data) {
@@ -325,7 +344,10 @@
                 data.coupon_valid && typeof data.coupon_discount === "number" && data.coupon_discount > 0
             );
             row.classList.toggle("d-none", !hasDisc);
-            if (hasDisc) disp.textContent = "-" + formatStoreCurrency(data.coupon_discount);
+            if (hasDisc) {
+                if (disp.dataset) disp.dataset.priceFixed = String(data.coupon_discount);
+                disp.textContent = "-" + formatStoreCurrency(data.coupon_discount);
+            }
         }
         const fb = doc.getElementById("coupon-feedback-message");
         if (!fb) return;
@@ -344,9 +366,11 @@
         setAmountById("mobile-total-gross-display", data.total_gross);
         setAmountById("vat-amount-display", data.total_tax);
         setAmountById("subtotal-net-display", data.subtotal_net);
+        renderTaxBreakdownRows(data.tax_breakdown);
         const shipEl = doc.getElementById("shipping-cost-display");
         if (shipEl) {
             const rawShip = typeof data.shipping_gross === "number" ? data.shipping_gross : 0;
+            if (shipEl.dataset) shipEl.dataset.priceFixed = String(rawShip);
             shipEl.textContent = data.is_free_shipping
                 ? formatStoreCurrency(0) + " (" + __t("Free shipping") + ")"
                 : formatStoreCurrency(rawShip);
@@ -363,11 +387,7 @@
     }
 
     globalScope.AmmonlyShopCheckout = {
-        initCheckout,
-        formatStoreCurrency,
-        triggerTaxRecalculation,
-        toggleInvoiceFields,
-        syncCompanyAddressToDelivery,
+        initCheckout, formatStoreCurrency, triggerTaxRecalculation, toggleInvoiceFields, syncCompanyAddressToDelivery,
     };
 
     if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", initCheckout);

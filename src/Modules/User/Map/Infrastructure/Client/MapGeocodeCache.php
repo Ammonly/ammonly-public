@@ -8,6 +8,7 @@ namespace App\Modules\Map\Infrastructure\Client;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Modules\Map\Domain\Model\GeoPoint;
@@ -21,13 +22,12 @@ use PDO;
  */
 final readonly class MapGeocodeCache
 {
-    private const array ALLOWED_PREFIXES = ['p_', 'h_', 'c_', 's_'];
     private string $cacheTable;
 
     public function __construct(?string $tablePrefix = null)
     {
         $resolved = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
-        $safePrefix = in_array($resolved, self::ALLOWED_PREFIXES, true) ? $resolved : 'c_';
+        $safePrefix = TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'c_';
         $this->cacheTable = $safePrefix . 'core_geocode_cache';
     }
 

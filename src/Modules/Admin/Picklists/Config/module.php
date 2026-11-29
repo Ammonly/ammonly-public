@@ -8,10 +8,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'system_picklists',
+    'is_configuration' => true,
     'label' => 'Picklists',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->coreTable('picklist_records'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('picklist_records'),
     'table_alias' => 'pk',
     'route_url' => '/system/picklists',
     'api_endpoint' => '/htmx/engine/system_picklists/list',
@@ -24,7 +25,7 @@ return [
     'has_list' => true,
     'has_grid' => false,
     'has_tree' => true,
-    'allowed_profiles' => ['panel', 'helpdesk', 'crm', 'shop'],
+    'allowed_profiles' => ['panel'],
     'fields' => [
         'id' => [
             'label' => 'ID',

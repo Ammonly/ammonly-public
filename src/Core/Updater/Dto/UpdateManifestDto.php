@@ -9,31 +9,37 @@ namespace App\Core\Updater\Dto;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 /**
- * Data Transfer Object representing an update package manifest.
+ * Data Transfer Object representing a release or manual hotfix package manifest.
  *
  * @package App\Core\Updater\Dto
  */
 final readonly class UpdateManifestDto
 {
+    public const string TYPE_RELEASE = 'release';
+    public const string TYPE_HOTFIX = 'hotfix';
+
     /**
-     * UpdateManifestDto constructor.
-     *
-     * @param string $version Target release version (e.g. 0.0.2).
-     * @param string|null $fromVersion Minimum required current version.
+     * @param string $version Target release version (empty for versionless hotfix packages).
+     * @param string|null $fromVersion Minimum required current version for release upgrades.
      * @param string $name Package identifier name.
      * @param string|null $releaseDate Release ISO date.
      * @param string $phpMin Minimum required PHP version.
      * @param list<string> $requiredExtensions Required PHP extension list.
      * @param list<array{target_path: string, sha256?: string|null, permissions?: string}> $filesAddOrUpdate
-     * @param list<string> $filesDelete List of relative file paths to delete.
+     * @param list<string> $filesDelete Explicit relative file paths to delete (zero implicit deletions).
      * @param string|null $signature Legacy single cryptographic signature.
-     * @param int $epoch Monotonic version epoch counter for anti-downgrade validation.
+     * @param int $epoch Monotonic version epoch counter for release anti-downgrade validation.
      * @param string|null $signedAt ISO 8601 UTC timestamp when manifest was signed.
      * @param string|null $validUntil ISO 8601 UTC expiry timestamp for cryptographic TTL.
      * @param list<ManifestSignatureDto> $signatures Collection of digital signatures for quorum validation.
      * @param string|null $packageSha256 Optional outer archive SHA-256 bound to channel manifests.
      * @param int|null $packageSize Optional outer archive byte size bound to channel manifests.
      * @param string|null $targetTier Optional target installation tier ('panel', 'helpdesk', 'crm', 'shop', or 'all').
+     * @param string $packageType Package classification ('release' or 'hotfix').
+     * @param string|null $patchId Unique identifier for manual hotfix packages (e.g. 'GH-142').
+     * @param string|null $title Optional human-readable summary for manual hotfix packages.
+     * @param bool $requiresSchemaSync Whether post-apply declarative SQL sync is needed.
+     * @param bool $hasExplicitVersion Whether `version` was explicitly declared in manifest JSON.
      */
     public function __construct(
         public string $version,
@@ -52,7 +58,17 @@ final readonly class UpdateManifestDto
         public ?string $packageSha256 = null,
         public ?int $packageSize = null,
         public ?string $targetTier = null,
+        public string $packageType = self::TYPE_RELEASE,
+        public ?string $patchId = null,
+        public ?string $title = null,
+        public bool $requiresSchemaSync = true,
+        public bool $hasExplicitVersion = true,
     ) {
+    }
+
+    public function isHotfix(): bool
+    {
+        return $this->packageType === self::TYPE_HOTFIX;
     }
 
     /**
@@ -64,20 +80,25 @@ final readonly class UpdateManifestDto
     {
         $requirements = is_array($data['requirements'] ?? null) ? $data['requirements'] : [];
         $files = is_array($data['files'] ?? null) ? $data['files'] : [];
-        $rawPackageSha = self::optionalString($data, 'package_sha256');
-        $packageSha256 = $rawPackageSha !== null && trim($rawPackageSha) !== ''
-            ? strtolower(trim($rawPackageSha))
-            : null;
+        $rawPackageSha = self::optionalTrimmedString($data, 'package_sha256');
         $packageSize = isset($data['package_size']) && is_numeric($data['package_size'])
             ? (int) $data['package_size']
             : null;
-        $rawTier = self::optionalString($data, 'target_tier');
-        $targetTier = $rawTier !== null && trim($rawTier) !== '' ? strtolower(trim($rawTier)) : null;
+        $rawTier = self::optionalTrimmedString($data, 'target_tier');
+        $rawType = self::optionalTrimmedString($data, 'package_type');
+        $packageType = $rawType !== null ? strtolower($rawType) : self::TYPE_RELEASE;
+        $isHotfix = $packageType === self::TYPE_HOTFIX;
+        $explicitVer = self::optionalTrimmedString($data, 'version');
+        $hasExplicitVersion = $explicitVer !== null;
+        $defaultName = $isHotfix ? 'ammonly/hotfix-package' : 'ammonly/update-package';
+        $requiresSchemaSync = array_key_exists('requires_schema_sync', $data)
+            ? (bool) $data['requires_schema_sync']
+            : !$isHotfix;
 
         return new self(
-            version: (string) ($data['version'] ?? '0.0.1'),
+            version: $explicitVer ?? ($isHotfix ? '' : '0.0.1'),
             fromVersion: self::optionalString($data, 'from_version'),
-            name: (string) ($data['name'] ?? 'ammonly/update-package'),
+            name: (string) ($data['name'] ?? $defaultName),
             releaseDate: self::optionalString($data, 'release_date'),
             phpMin: (string) ($requirements['php_min'] ?? '8.4.0'),
             requiredExtensions: self::parseRequiredExtensions($requirements),
@@ -88,16 +109,33 @@ final readonly class UpdateManifestDto
             signedAt: self::optionalString($data, 'signed_at'),
             validUntil: self::optionalString($data, 'valid_until'),
             signatures: self::parseSignatures($data),
-            packageSha256: $packageSha256,
+            packageSha256: $rawPackageSha !== null ? strtolower($rawPackageSha) : null,
             packageSize: $packageSize,
-            targetTier: $targetTier,
+            targetTier: $rawTier !== null ? strtolower($rawTier) : null,
+            packageType: $packageType,
+            patchId: self::optionalTrimmedString($data, 'patch_id'),
+            title: self::optionalTrimmedString($data, 'title'),
+            requiresSchemaSync: $requiresSchemaSync,
+            hasExplicitVersion: $hasExplicitVersion,
         );
     }
 
     /** @param array<string, mixed> $data */
     private static function optionalString(array $data, string $key): ?string
     {
-        return isset($data[$key]) ? (string) $data[$key] : null;
+        return isset($data[$key]) && is_scalar($data[$key]) ? (string) $data[$key] : null;
+    }
+
+    /** @param array<string, mixed> $data */
+    private static function optionalTrimmedString(array $data, string $key): ?string
+    {
+        $raw = self::optionalString($data, $key);
+        if ($raw === null) {
+            return null;
+        }
+        $trimmed = trim($raw);
+
+        return $trimmed !== '' ? $trimmed : null;
     }
 
     /**
@@ -122,10 +160,6 @@ final readonly class UpdateManifestDto
 
     /**
      * Generates canonical serialized payload for cryptographic signature verification.
-     *
-     * Sorts keys alphabetically to enforce canonical JSON representation.
-     *
-     * @return string Deterministic JSON payload.
      */
     public function getSignablePayload(): string
     {
@@ -151,6 +185,12 @@ final readonly class UpdateManifestDto
         if ($this->targetTier !== null) {
             $payload['target_tier'] = $this->targetTier;
         }
+        if ($this->isHotfix()) {
+            $payload['package_type'] = $this->packageType;
+            $payload['patch_id'] = $this->patchId;
+            $payload['requires_schema_sync'] = $this->requiresSchemaSync;
+            $payload['title'] = $this->title;
+        }
         ksort($payload);
 
         return json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
@@ -158,8 +198,6 @@ final readonly class UpdateManifestDto
 
     /**
      * Generates legacy 6-field payload for backward compatibility with v1 signed manifests.
-     *
-     * @return string Deterministic legacy JSON payload.
      */
     public function getLegacySignablePayload(): string
     {

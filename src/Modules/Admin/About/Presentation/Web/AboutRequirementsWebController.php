@@ -71,7 +71,7 @@ readonly class AboutRequirementsWebController
 
         $rawTier = $queryParams['tier'] ?? $queryParams['level']
             ?? \App\Core\Engine\Application\Service\SystemLevelResolver::resolveEffectiveLevel(null);
-        $activeTier = AppTier::tryFromProfile((string) $rawTier) ?? AppTier::Panel;
+        $activeTier = AppTier::tryFromProfile((string) $rawTier) ?? AppTier::panel();
 
         if ($this->remoteDiagnostics !== null) {
             $report = $this->remoteDiagnostics->fetchDiagnostics($activeTier, null, $forceRefresh);
@@ -135,7 +135,7 @@ readonly class AboutRequirementsWebController
 
         if (
             $this->permissionGuard === null
-            || $ctx->actorTierId !== AppTier::Panel->tierId()
+            || $ctx->actorTierId !== AppTier::panel()->tierId()
             || !$this->permissionGuard->canView($ctx, 'about_requirements')
         ) {
             return $this->errorHtmlResponse('Access denied: insufficient permissions.', 403);

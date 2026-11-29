@@ -112,13 +112,11 @@
                                         </div>
                                     </td>
                                     <td class="text-end tabular-nums shop-text-muted"
-                                        data-price-net-sub="{{ product.salesPriceNet|default(0) }}"
-                                        data-price-gross-sub="{{ product.salesPriceGross|default(0) }}">
+                                        data-price-fixed="{{ product.salesPriceNet|default(0) }}">
                                         {{- b_net_fmt -}}
                                     </td>
                                     <td class="text-end tabular-nums fw-bold shop-text-heading"
-                                        data-price-gross="{{ product.salesPriceGross|default(0) }}"
-                                        data-price-net="{{ product.salesPriceNet|default(0) }}">
+                                        data-price-fixed="{{ product.salesPriceGross|default(0) }}">
                                         {{- b_gross_fmt -}}
                                     </td>
                                     <td class="text-center">

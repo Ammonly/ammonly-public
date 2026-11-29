@@ -81,7 +81,7 @@ final readonly class SqlUserPasswordTargetInspector implements UserPasswordTarge
             'name' => 'Have I Been Pwned - Pwned Passwords',
             'url' => '/automation/integrations',
         ];
-        $pdo = FallbackPdoResolver::resolveTierConnection(AppTier::Panel, $this->pdo);
+        $pdo = FallbackPdoResolver::resolveTierConnection(AppTier::from('panel'), $this->pdo);
 
         try {
             $stmt = $pdo->prepare(

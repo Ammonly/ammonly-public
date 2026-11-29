@@ -54,6 +54,45 @@ final class PreUpdateCheckService
     }
 
     /**
+     * Computes dynamic required free disk space (`max(50 MiB, 2.5 * uncompressed + 2 * zip + 50 MiB)`).
+     */
+    public static function computeRequiredDiskBytes(int $zipSizeBytes, int $uncompressedBytes): int
+    {
+        $safeZip = max(0, $zipSizeBytes);
+        $safeUncompressed = max(0, $uncompressedBytes);
+
+        return max(52_428_800, (int) round($safeUncompressed * 2.5) + ($safeZip * 2) + 52_428_800);
+    }
+
+    public function withMinFreeDiskBytes(int $bytes): self
+    {
+        return new self($this->projectRoot, $this->minPhpVersion, $this->requiredExtensions, max(0, $bytes));
+    }
+
+    /** @param list<string> $relativePaths */
+    public static function areTargetPathsWritable(string $projectRoot, array $relativePaths): bool
+    {
+        $root = rtrim(str_replace('\\', '/', $projectRoot), '/');
+        foreach ($relativePaths as $relPath) {
+            $cursor = $root . '/' . ltrim($relPath, '/');
+            while ($cursor !== '' && $cursor !== $root && !file_exists($cursor)) {
+                $parent = dirname($cursor);
+                if ($parent === $cursor) {
+                    break;
+                }
+                $cursor = $parent;
+            }
+            $checkTarget = file_exists($cursor) ? $cursor : $root;
+            $parentDir = is_file($checkTarget) ? dirname($checkTarget) : $checkTarget;
+            if (!is_writable($checkTarget) || !is_writable($parentDir)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * Audits runtime environment readiness for platform update execution.
      *
      * @return array{

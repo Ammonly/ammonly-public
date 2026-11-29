@@ -30,13 +30,16 @@ use DomainException;
  */
 final readonly class OneWayPanelSyncHubService
 {
+    private AppTier $executingTier;
+
     public function __construct(
         private TierApiClientInterface $apiClient,
         private SyncProfileRepositoryInterface $profileRepo,
         private SyncIdentityMapRepositoryInterface $identityMap,
         private SyncPayloadTransformer $transformer,
-        private AppTier $executingTier = AppTier::Panel,
+        ?AppTier $executingTier = null,
     ) {
+        $this->executingTier = $executingTier ?? AppTier::from('panel');
         if (!$this->executingTier->isPanel()) {
             throw new DomainException('OneWayPanelSyncHubService may execute exclusively on the Panel tier.');
         }

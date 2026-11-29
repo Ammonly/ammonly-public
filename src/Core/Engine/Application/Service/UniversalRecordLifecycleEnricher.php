@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Assistant\Application\Context\AiExecutionAttributionContext;
 use App\Core\Engine\Application\Persistence\UniversalPersistenceManager;
 use App\Core\Engine\Application\Security\PermissionGuard;
@@ -136,7 +137,8 @@ final readonly class UniversalRecordLifecycleEnricher
         if (!$module->isIdentityModule() || (!isset($input['structures']) && !isset($data['structures']))
             || !$this->guard->canField($context, $module->name, 'structures', 'write')
         ) { return; }
-        $tblPrefix = preg_match('/^([ptcshau]_)/', $module->tableName, $m) ? $m[1] : null;
+        $tblPrefix = TierRegistry::extractTablePrefix($module->tableName)
+            ?? (preg_match('/^([ptcshau]_)/', $module->tableName, $m) === 1 ? $m[1] : null);
         $this->structureService->syncUserStructures($newId, $input['structures'] ?? $data['structures'], $tblPrefix);
     }
 
@@ -190,7 +192,7 @@ final readonly class UniversalRecordLifecycleEnricher
     private function applyProcessEnrichment(
         string $mod, string $table, ?int $recId, array &$data, array $snapshot
     ): void {
-        $prefix = preg_match('/^([phcs]_)/', $table, $m) === 1 ? $m[1] : null;
+        $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($table)));
         $repo = new SqlProcessMetadataRepository($this->persistence->getPdo(), $prefix);
         (new StageTransitionOrchestrator($repo))->enrichWritePayload($mod, $recId, $data, $snapshot, $prefix);
     }

@@ -73,7 +73,10 @@ final class BootstrapModuleCatalogConfig implements ResettableCacheInterface
     /** @return list<int> */
     public static function resolveAllowedTiers(string $cleanModuleName): array
     {
-        if (in_array($cleanModuleName, self::getStringList('control_plane_only'), true)) {
+        if (
+            in_array($cleanModuleName, self::getStringList('control_plane_only'), true)
+            || in_array($cleanModuleName, self::getStringList('configuration_modules'), true)
+        ) {
             return [1];
         }
         $multi = self::resolveMultiTierIds($cleanModuleName);

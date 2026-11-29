@@ -44,11 +44,13 @@ final readonly class TierTopologyDto
 
     public static function fromTier(AppTier $tier): self
     {
-        $desc = match ($tier) {
-            AppTier::Panel    => 'Global Panel Management Console: administration, identity, and topology',
-            AppTier::Helpdesk => 'Customer Service & Helpdesk Portal: ticketing, communication, and support',
-            AppTier::Crm      => 'End-User SaaS CRM Business Application: sales, operations, and inventory',
-            AppTier::Shop     => 'Online E-commerce Storefront: catalog, cart, checkout, B2B/B2C purchasing',
+        $tierDesc = \App\Core\Tier\Domain\Service\TierRegistry::descriptor($tier->value);
+        $desc = match ($tier->value) {
+            'panel'    => 'Global Panel Management Console: administration, identity, and topology',
+            'helpdesk' => 'Customer Service & Helpdesk Portal: ticketing, communication, and support',
+            'crm'      => 'End-User SaaS CRM Business Application: sales, operations, and inventory',
+            'shop'     => 'Online E-commerce Storefront: catalog, cart, checkout, B2B/B2C purchasing',
+            default    => $tierDesc !== null ? $tierDesc->description : '',
         };
 
         $base = AppUrlResolver::resolveBaseUrl(null, false);

@@ -94,7 +94,7 @@ final readonly class BrowserExtensionAiApiController
         }
 
         try {
-            $tier = AppTier::tryFromTierId($ctx->actorTierId) ?? AppTier::Crm;
+            $tier = AppTier::tryFromTierId($ctx->actorTierId) ?? AppTier::crm();
             $outcome = $this->enricherService->enrichBatch(
                 $tier,
                 $ctx,
@@ -122,7 +122,7 @@ final readonly class BrowserExtensionAiApiController
         }
 
         try {
-            $tier = AppTier::tryFromTierId($ctx->actorTierId) ?? AppTier::Crm;
+            $tier = AppTier::tryFromTierId($ctx->actorTierId) ?? AppTier::crm();
             $extracted = $this->visionService->extractFromImage(
                 $tier,
                 $ctx,

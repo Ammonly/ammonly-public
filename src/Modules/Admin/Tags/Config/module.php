@@ -8,10 +8,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'system_tags',
+    'is_configuration' => true,
     'label' => 'Tags',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->coreTable('tag_records'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('tag_records'),
     'table_alias' => 'tg',
     'route_url' => '/system/tags',
     'api_endpoint' => '/htmx/engine/system_tags/list',
@@ -24,7 +25,7 @@ return [
     'has_list' => true,
     'has_grid' => false,
     'has_tree' => true,
-    'allowed_profiles' => ['panel', 'helpdesk', 'crm', 'shop'],
+    'allowed_profiles' => ['panel'],
     'fields' => [
         'id' => [
             'label' => 'ID',

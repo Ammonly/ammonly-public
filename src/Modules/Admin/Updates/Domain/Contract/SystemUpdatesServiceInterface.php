@@ -9,11 +9,14 @@ namespace App\Modules\Admin\Updates\Domain\Contract;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Updater\Domain\Model\SystemPatchRecordDto;
 use App\Core\Updater\Domain\Model\SystemVersionRecordDto;
+use App\Core\Updater\Dto\StagedHotfixPreviewDto;
 use App\Core\Updater\Dto\StagedUpdatePreviewDto;
 
 /**
- * Contract for managing per-tier manual ZIP updates, installation serial numbers, and update history.
+ * Contract for managing per-tier manual ZIP updates (List 1), versionless hotfixes via ZIP/URL (List 2),
+ * installation serial numbers, and audit history.
  *
  * @package App\Modules\Admin\Updates\Domain\Contract
  */
@@ -30,7 +33,8 @@ interface SystemUpdatesServiceInterface
      *     current_version: string,
      *     serial_number: string,
      *     installed_at: ?string,
-     *     updates_count: int
+     *     updates_count: int,
+     *     active_hotfixes_count: int
      * }>
      */
     public function getAllTierCards(): array;
@@ -43,19 +47,19 @@ interface SystemUpdatesServiceInterface
     public function getTierOverview(AppTier $tier): array;
 
     /**
-     * Returns paginated installation and update history for a specific tier (`{prefix}core_system_version`).
+     * Returns paginated installation and release update history for a specific tier (`{prefix}core_system_version`).
      *
      * @return array{items: list<SystemVersionRecordDto>, total: int, page: int, per_page: int}
      */
     public function listHistory(AppTier $tier, int $page = 1, int $perPage = 25): array;
 
     /**
-     * Finds a single update history record (including step-by-step execution log) for a specific tier.
+     * Finds a single release update history record for a specific tier.
      */
     public function findHistoryEntry(AppTier $tier, int $id): ?SystemVersionRecordDto;
 
     /**
-     * Step 1: Stages and inspects an uploaded `.zip` package for the target tier without mutating live files/DB.
+     * Step 1 (List 1 — ZIP): Stages and inspects an uploaded release `.zip` package for the target tier.
      */
     public function inspectUploadedPackage(
         AppTier $tier,
@@ -65,7 +69,17 @@ interface SystemUpdatesServiceInterface
     ): StagedUpdatePreviewDto;
 
     /**
-     * Step 2: Executes atomic file replacement, declarative schema sync, and version recording for a staged token.
+     * Step 1 (List 1 — HTTPS URL): Downloads over SSRF-pinned HTTPS (<= 100 MB) and inspects a release `.zip`.
+     */
+    public function inspectRemoteReleaseUrl(
+        AppTier $tier,
+        string $url,
+        int $actorId,
+        ?string $expectedSha256 = null,
+    ): StagedUpdatePreviewDto;
+
+    /**
+     * Step 2 (List 1): Executes atomic release replacement, declarative schema sync, and version recording.
      *
      * @return array<string, mixed>
      */
@@ -104,7 +118,58 @@ interface SystemUpdatesServiceInterface
     ): array;
 
     /**
-     * Cancels and deletes an unconfirmed staged update package bound to the given actor and tier.
+     * Cancels and deletes an unconfirmed staged update or hotfix package bound to the given actor and tier.
      */
     public function discardStagedPackage(AppTier $tier, string $stagingToken, int $actorId): bool;
+
+    /**
+     * Returns paginated manual hotfix history (List 2) for a specific tier (`{prefix}core_system_patches`).
+     *
+     * @return array{items: list<SystemPatchRecordDto>, total: int, page: int, per_page: int}
+     */
+    public function listHotfixes(AppTier $tier, int $page = 1, int $perPage = 25): array;
+
+    /**
+     * Finds a single manual hotfix record (including execution log and touched files) for a specific tier.
+     */
+    public function findHotfixEntry(AppTier $tier, int $id): ?SystemPatchRecordDto;
+
+    /**
+     * Step 1 (List 2 — ZIP): Stages and inspects a versionless manual hotfix `.zip` upload.
+     */
+    public function inspectUploadedHotfix(
+        AppTier $tier,
+        string $uploadedZipPath,
+        string $clientFilename,
+        int $actorId,
+    ): StagedHotfixPreviewDto;
+
+    /**
+     * Step 1 (List 2 — HTTPS URL): Downloads over SSRF-pinned HTTPS and inspects a remote hotfix `.zip`.
+     */
+    public function inspectRemoteHotfixUrl(
+        AppTier $tier,
+        string $url,
+        int $actorId,
+        ?string $expectedSha256 = null,
+    ): StagedHotfixPreviewDto;
+
+    /**
+     * Step 2 (List 2): Applies a staged versionless hotfix without altering the installed system version.
+     *
+     * @return array<string, mixed>
+     */
+    public function applyStagedHotfix(
+        AppTier $tier,
+        string $stagingToken,
+        int $actorId,
+        string $appliedBy,
+    ): array;
+
+    /**
+     * Verifies on-disk SHA-256 integrity (`dm-verity`) against the installed release manifest and active hotfixes.
+     *
+     * @return array<string, mixed>
+     */
+    public function verifyIntegrity(AppTier $tier): array;
 }

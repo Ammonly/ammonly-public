@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Modules\User\Infrastructure\Repository\SqlUserRepository;
@@ -182,7 +183,7 @@ final readonly class AccountLockoutLifecycleHandler
 
     private function extractPrefix(string $tableName): string
     {
-        return preg_match('/^([phcs]_)/', $tableName, $m) === 1 ? $m[1] : 'p_';
+        return TierRegistry::extractTablePrefix(strtolower((string) ($tableName))) ?? 'p_';
     }
 
     private function defaultSubjectTypeForPrefix(string $prefix): string

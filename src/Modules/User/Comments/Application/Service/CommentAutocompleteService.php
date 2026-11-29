@@ -71,10 +71,10 @@ final readonly class CommentAutocompleteService implements CommentAutocompleteSe
     /** @return array<int, array<string, mixed>> */
     private function searchMentions(string $query, int $limit, PermissionContext $ctx): array
     {
-        if ($ctx->actorTierId === AppTier::Shop->tierId()) {
+        if ($ctx->actorTierId === AppTier::from('shop')->tierId()) {
             return [];
         }
-        if ($ctx->actorTierId === AppTier::Helpdesk->tierId()) {
+        if ($ctx->actorTierId === AppTier::from('helpdesk')->tierId()) {
             return $this->resolveHelpdeskCompanyMentions($query, $limit, $ctx);
         }
 

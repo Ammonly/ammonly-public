@@ -8,6 +8,7 @@ namespace App\Modules\Automation\Checklist\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use PDO;
@@ -21,7 +22,6 @@ use PDOException;
  */
 final readonly class SqlChecklistModuleCatalogQuery
 {
-    private const array ALLOWED_PREFIXES = ['p_', 'h_', 'c_', 's_'];
     private const array EXCLUDED_MODULES = ['checklist', 'workflows'];
 
     private string $defaultPrefix;
@@ -31,7 +31,7 @@ final readonly class SqlChecklistModuleCatalogQuery
         ?string $tablePrefix = null
     ) {
         $resolved = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
-        $this->defaultPrefix = SqlIdentifierValidator::assertWhitelisted($resolved, self::ALLOWED_PREFIXES);
+        $this->defaultPrefix = SqlIdentifierValidator::assertWhitelisted($resolved, TierRegistry::prefixes());
     }
 
     /**
@@ -144,7 +144,7 @@ final readonly class SqlChecklistModuleCatalogQuery
     private function resolvePrefix(?string $prefixOverride): string
     {
         return $prefixOverride !== null && $prefixOverride !== ''
-            ? SqlIdentifierValidator::assertWhitelisted($prefixOverride, self::ALLOWED_PREFIXES)
+            ? SqlIdentifierValidator::assertWhitelisted($prefixOverride, TierRegistry::prefixes())
             : $this->defaultPrefix;
     }
 }

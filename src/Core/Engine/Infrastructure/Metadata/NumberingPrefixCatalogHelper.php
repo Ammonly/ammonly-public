@@ -8,6 +8,7 @@ namespace App\Core\Engine\Infrastructure\Metadata;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
@@ -23,7 +24,6 @@ final class NumberingPrefixCatalogHelper
 {
     public const string DEFAULT_PATTERN = '{PREFIX}{NUMBER}';
     public const string TIER_CRM = 'crm';
-    private const string PREFIX_PATTERN = '/^[phcs]_$/';
 
     /** @var array<string, array<string, mixed>>|null */
     private static ?array $bootstrapDefaults = null;
@@ -143,7 +143,7 @@ final class NumberingPrefixCatalogHelper
 
     public static function assertValidPrefix(string $prefix): string
     {
-        if (preg_match(self::PREFIX_PATTERN, $prefix) !== 1) {
+        if (!TierRegistry::isValidPrefix((string) ($prefix))) {
             throw new InvalidArgumentException(
                 sprintf('Invalid tier table prefix "%s". Expected one of p_, h_, c_, s_.', $prefix)
             );
@@ -166,12 +166,8 @@ final class NumberingPrefixCatalogHelper
 
     public static function tierFromPrefix(string $prefix): string
     {
-        return match ($prefix) {
-            'p_'    => 'panel',
-            'h_'    => 'helpdesk',
-            's_'    => 'shop',
-            default => self::TIER_CRM,
-        };
+        $tier = \App\Core\Tier\Domain\Model\AppTier::tryFromPrefix($prefix);
+        return $tier !== null ? $tier->value : self::TIER_CRM;
     }
 
     /** @return list<string> */

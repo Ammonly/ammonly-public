@@ -47,7 +47,7 @@ final class InventoryMarginCalculator
 
         $priceAfterDiscount = max(0.0, round($netAmount - $discountAmount, 2));
         $unitPriceAfterDiscount = round($priceAfterDiscount / $qty, 2);
-        $taxAmount = $enableTaxes ? round(($priceAfterDiscount * $taxPercent) / 100.0, 2) : 0.0;
+        [$taxPercent, $taxAmount] = $this->resolveTaxValues($item, $priceAfterDiscount, $taxPercent, $enableTaxes);
         $grossAmount = $enableTaxes ? round($priceAfterDiscount + $taxAmount, 2) : $priceAfterDiscount;
 
         $totalItemPurchase = round($qty * $purchaseCost, 2);
@@ -139,5 +139,55 @@ final class InventoryMarginCalculator
             : 0.0;
 
         return [$marginPercent, $markupPercent];
+    }
+
+    /**
+     * Preserves historical stored tax amounts and JSON tax parameters when `tax_percent` is zero.
+     *
+     * @param array<string, mixed> $item
+     * @return array{0: float, 1: float}
+     */
+    private function resolveTaxValues(
+        array $item,
+        float $priceAfterDiscount,
+        float $taxPercent,
+        bool $enableTaxes
+    ): array {
+        if (!$enableTaxes) {
+            return [0.0, 0.0];
+        }
+        $effectivePct = ($taxPercent <= 0.0 && !empty($item['tax_param_json']))
+            ? $this->extractTaxPercentFromJson($item['tax_param_json'])
+            : $taxPercent;
+        if ($effectivePct > 0.0) {
+            return [$effectivePct, round(($priceAfterDiscount * $effectivePct) / 100.0, 2)];
+        }
+        $storedTax = max(0.0, (float) ($item['tax_amount'] ?? 0.0));
+        $useStored = empty($item['_recalc']) && $storedTax > 0.0;
+        $derivedPct = ($useStored && $priceAfterDiscount > 0.0)
+            ? round(($storedTax / $priceAfterDiscount) * 100.0, 2)
+            : 0.0;
+
+        return $useStored ? [$derivedPct, round($storedTax, 2)] : [0.0, 0.0];
+    }
+
+    private function extractTaxPercentFromJson(mixed $raw): float
+    {
+        $decoded = null;
+        if (is_string($raw)) {
+            $decoded = json_decode($raw, true);
+        } elseif (is_array($raw)) {
+            $decoded = $raw;
+        }
+        if (!is_array($decoded)) {
+            return 0.0;
+        }
+        foreach (['value', 'rate', 'tax_percent', 'groupTax', 'individualTax', 'globalTax'] as $key) {
+            if (isset($decoded[$key]) && is_numeric($decoded[$key]) && (float) $decoded[$key] > 0.0) {
+                return (float) $decoded[$key];
+            }
+        }
+
+        return 0.0;
     }
 }

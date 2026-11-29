@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
@@ -269,14 +270,15 @@ final readonly class RecordPinService
 
     private function assertTableTierBoundary(string $tableName, PermissionContext $context): void
     {
-        if ($context->actorTierId === AppTier::Panel->tierId()) {
+        if ($context->actorTierId === AppTier::from('panel')->tierId()) {
             return;
         }
         $actorTier = AppTier::tryFromTierId($context->actorTierId);
         if ($actorTier === null) {
             throw new PermissionDeniedException('Invalid actor tier context.');
         }
-        if (preg_match('/^([phcs]_)/', $tableName, $matches) === 1 && $matches[1] !== $actorTier->prefix()) {
+        $tblPrefix = TierRegistry::extractTablePrefix($tableName);
+        if ($tblPrefix !== null && $tblPrefix !== $actorTier->prefix()) {
             throw new PermissionDeniedException('Cross-tier table access is forbidden.');
         }
     }
@@ -286,7 +288,7 @@ final readonly class RecordPinService
         if ($moduleName !== null && trim($moduleName) !== '') {
             return trim($moduleName);
         }
-        $stripped = preg_replace('/^[phcs]_(?:mod|core)_/', '', $tableName) ?? $tableName;
+        $stripped = preg_replace('/^[a-z][a-z0-9]{0,6}_(?:mod|core)_/', '', $tableName) ?? $tableName;
 
         return preg_replace('/_records$/', '', $stripped) ?? $stripped;
     }

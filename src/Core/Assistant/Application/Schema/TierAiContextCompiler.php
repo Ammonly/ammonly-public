@@ -56,6 +56,12 @@ final readonly class TierAiContextCompiler
         return array_replace_recursive($default, $decoded);
     }
 
+    /** @return array<string, string> */
+    public function resolveModuleRouteMap(AppTier $tier): array
+    {
+        return $this->atlasCompiler->resolveModuleRouteMap($tier);
+    }
+
     /**
      * Compiles an `LlmCompletionRequest` with a deterministic prefix-cacheable system prompt,
      * sliding turn history, server clock, and truncated API observations (`records` & `items`).

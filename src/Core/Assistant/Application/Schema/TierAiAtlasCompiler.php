@@ -58,6 +58,12 @@ final class TierAiAtlasCompiler implements ResettableCacheInterface
         self::$memoryCache = [];
     }
 
+    /** @return array<string, string> */
+    public function resolveModuleRouteMap(AppTier $tier): array
+    {
+        return $this->reader->fetchModuleRouteMap($tier->prefix());
+    }
+
     /**
      * Returns the compiled API & Module Atlas tailored to `$humanContext` on `$tier`.
      */
@@ -194,13 +200,8 @@ final class TierAiAtlasCompiler implements ResettableCacheInterface
         $lines = [];
         foreach ($visibleMods as $item) {
             $lines[] = $this->formatModuleAtlasLine(
-                $item['name'],
-                $item['row'],
-                $menuMap[$item['name']] ?? null,
-                $fieldsByModId[$item['id']] ?? [],
-                $humanContext,
-                $policy,
-                $item['name'] === $focusModule
+                $item['name'], $item['row'], $menuMap[$item['name']] ?? null,
+                $fieldsByModId[$item['id']] ?? [], $humanContext, $policy, $item['name'] === $focusModule
             );
         }
 
@@ -220,20 +221,11 @@ final class TierAiAtlasCompiler implements ResettableCacheInterface
     private function hydrateModuleMetadata(AppTier $tier, array $row, string $name): ModuleMetadata
     {
         return new ModuleMetadata(
-            id: (int) ($row['id'] ?? 0),
-            type: (string) ($row['type'] ?? 'crud'),
-            name: $name,
-            label: (string) ($row['label'] ?? $name),
-            routeUrl: (string) ($row['route_url'] ?? ('/' . $name)),
-            apiEndpoint: '/api/v1/engine/' . $name,
-            iconClass: '',
-            version: '1.0.0',
-            isActive: true,
-            description: '',
-            tableName: (string) ($row['table_name'] ?? ''),
-            tableAlias: (string) ($row['table_alias'] ?? 'm'),
-            primaryKey: 'id',
-            tier: $tier->value
+            id: (int) ($row['id'] ?? 0), type: (string) ($row['type'] ?? 'crud'), name: $name,
+            label: (string) ($row['label'] ?? $name), routeUrl: (string) ($row['route_url'] ?? ('/' . $name)),
+            apiEndpoint: '/api/v1/engine/' . $name, iconClass: '', version: '1.0.0', isActive: true, description: '',
+            tableName: (string) ($row['table_name'] ?? ''), tableAlias: (string) ($row['table_alias'] ?? 'm'),
+            primaryKey: 'id', tier: $tier->value
         );
     }
 
@@ -242,27 +234,22 @@ final class TierAiAtlasCompiler implements ResettableCacheInterface
      * @param list<array<string, mixed>> $rawFields
      */
     private function formatModuleAtlasLine(
-        string $name,
-        array $row,
-        ?string $menuPath,
-        array $rawFields,
-        PermissionContext $ctx,
-        AiHardPolicy $policy,
-        bool $isFocus,
+        string $name, array $row, ?string $menuPath, array $rawFields,
+        PermissionContext $ctx, AiHardPolicy $policy, bool $isFocus,
     ): string {
         $type = strtolower(trim((string) ($row['type'] ?? 'crud')));
         $ops = $this->resolveModuleOperations($name, $type, $ctx, $policy);
         $fields = $this->formatPermittedFields($name, $rawFields, $ctx, $isFocus);
+        $rawRoute = trim((string) ($row['route_url'] ?? ''));
+        $routeUrl = '/' . ltrim($rawRoute !== '' ? $rawRoute : ('/' . $name), '/');
         $menuPart = $menuPath !== null ? ' menu="' . $menuPath . '"' : '';
+        $hasMenuUrl = $menuPath !== null && str_contains($menuPath, '(' . $routeUrl . ')');
+        $routePart = !$hasMenuUrl ? ' route="' . $routeUrl . '"' : '';
         $fieldsPart = $fields !== [] ? ' fields=[' . implode(',', $fields) . ']' : '';
 
         return sprintf(
-            '- mod="%s" label="%s"%s ops=[%s]%s',
-            $name,
-            (string) ($row['label'] ?? $name),
-            $menuPart,
-            implode(',', $ops),
-            $fieldsPart
+            '- mod="%s" label="%s"%s%s ops=[%s]%s',
+            $name, (string) ($row['label'] ?? $name), $menuPart, $routePart, implode(',', $ops), $fieldsPart
         );
     }
 

@@ -39,7 +39,7 @@ final class BuiltInApiAccountsPostInstallHook implements PostInstallHookInterfac
     {
         unset($options);
         $rawTierId = $tierConfig['id'] ?? 1;
-        $tier = AppTier::tryFromTierId(is_numeric($rawTierId) ? (int) $rawTierId : 1) ?? AppTier::Panel;
+        $tier = AppTier::tryFromTierId(is_numeric($rawTierId) ? (int) $rawTierId : 1) ?? AppTier::from('panel');
         $safePrefix = SqlIdentifierValidator::assertIdentifier($prefix);
         $table = $safePrefix . 'core_api_key_records';
 
@@ -103,8 +103,8 @@ final class BuiltInApiAccountsPostInstallHook implements PostInstallHookInterfac
                 'profile_id'     => 2,
                 'access_id'      => 2,
                 'ownership_mode' => ApiOwnershipMode::EphemeralToken->value,
-                'rate_limit'     => $tier === AppTier::Shop ? 180 : 60,
-                'max_records'    => $tier === AppTier::Shop ? 2000 : 200,
+                'rate_limit'     => $tier === AppTier::from('shop') ? 180 : 60,
+                'max_records'    => $tier === AppTier::from('shop') ? 2000 : 200,
                 'scopes'         => '["guest"]',
                 'description'    => 'Built-in pre-authentication and restricted public plane identity',
             ],
@@ -202,13 +202,13 @@ final class BuiltInApiAccountsPostInstallHook implements PostInstallHookInterfac
             $identity = $identityService->ensureIdentity();
             $peerStore = new ClusterPeerKeyStore($this->basePath);
 
-            $existingPanel = $peerStore->getPeer(AppTier::Panel) ?? [];
+            $existingPanel = $peerStore->getPeer(AppTier::from('panel')) ?? [];
             $pairedAt = is_string($existingPanel['paired_at'] ?? null) && $existingPanel['paired_at'] !== ''
                 ? $existingPanel['paired_at']
                 : date('Y-m-d H:i:s');
 
-            $peerStore->savePeer(AppTier::Panel, array_merge($existingPanel, [
-                'tier'        => AppTier::Panel->value,
+            $peerStore->savePeer(AppTier::from('panel'), array_merge($existingPanel, [
+                'tier'        => AppTier::from('panel')->value,
                 'node_uuid'   => $identity['node_uuid'],
                 'fingerprint' => $identity['fingerprint'],
                 'public_key'  => $identity['public_key'],
@@ -236,6 +236,6 @@ final class BuiltInApiAccountsPostInstallHook implements PostInstallHookInterfac
         $enabled = is_array($manifest['enabled_tiers'] ?? null) ? $manifest['enabled_tiers'] : [];
 
         return $mode === InstallBlueprintDto::TOPOLOGY_SINGLE_SERVER
-            && in_array(AppTier::Panel->profileName(), $enabled, true);
+            && in_array(AppTier::from('panel')->profileName(), $enabled, true);
     }
 }

@@ -13,6 +13,7 @@ use App\Core\Module\Application\Service\ModuleManifestLoader;
 use App\Core\Module\Domain\Contract\ArchetypeModuleManifestInterface;
 use App\Core\Module\Domain\Contract\CrudModuleManifestInterface;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 
 /**
  * Service responsible for discovering and compiling module SQL datasets, supporting archetypes.
@@ -41,6 +42,14 @@ final class ModuleDatasetResolver
      */
     public function resolveModuleDatasets(string $rootDir, string $profile): array
     {
+        $extTierModDirs = [];
+        foreach (TierRegistry::extensionTierModuleDirs($rootDir, $profile) as $tierModsRoot) {
+            array_push(
+                $extTierModDirs,
+                ...(glob($tierModsRoot . '/*/*', GLOB_ONLYDIR) ?: []),
+                ...(glob($tierModsRoot . '/*', GLOB_ONLYDIR) ?: [])
+            );
+        }
         $moduleDirs = array_unique([
             ...(glob($rootDir . '/src/Modules/*/*', GLOB_ONLYDIR) ?: []),
             ...(glob($rootDir . '/src/Modules/*', GLOB_ONLYDIR) ?: []),
@@ -48,6 +57,7 @@ final class ModuleDatasetResolver
             ...(glob($rootDir . '/extensions/*/src/Modules/*', GLOB_ONLYDIR) ?: []),
             ...(glob($rootDir . '/extensions/*/overlay/Modules/*/*', GLOB_ONLYDIR) ?: []),
             ...(glob($rootDir . '/extensions/*/overlay/Modules/*', GLOB_ONLYDIR) ?: []),
+            ...$extTierModDirs,
         ]);
         natsort($moduleDirs);
 
@@ -242,33 +252,59 @@ final class ModuleDatasetResolver
 
     private function isModuleAllowed(mixed $manifest, string $modDir, string $rootDir, string $profile): bool
     {
+        $targetTier = AppTier::tryFromProfile($profile);
+        $isConfig = ($manifest instanceof CrudModuleManifestInterface && $manifest->isConfiguration())
+            || (is_array($manifest) && !empty($manifest['is_configuration']));
+        if ($isConfig && $targetTier !== null && !$targetTier->isPanel()) {
+            return false;
+        }
         $allowed = match (true) {
             $manifest instanceof CrudModuleManifestInterface => $manifest->getAllowedProfiles(),
             is_array($manifest) => (array) ($manifest['profiles'] ?? $manifest['allowed_profiles'] ?? []),
             default => null,
         };
-
         if (!empty($allowed)) {
-            return in_array($profile, $allowed, true);
+            return $this->matchesExplicitAllowedProfiles($allowed, $profile);
         }
 
+        return $this->isDirectoryAllowedForProfile($modDir, $rootDir, $profile);
+    }
+
+    /** @param array<int|string, mixed> $allowed */
+    private function matchesExplicitAllowedProfiles(array $allowed, string $profile): bool
+    {
+        $lowerAllowed = array_map(static fn(mixed $p): string => strtolower((string) $p), $allowed);
+        $targetTier = AppTier::tryFromProfile($profile);
+
+        return in_array('all', $lowerAllowed, true)
+            || in_array(strtolower($profile), $lowerAllowed, true)
+            || ($targetTier !== null && array_any(
+                $lowerAllowed,
+                static fn(string $p): bool => AppTier::tryFromProfile($p) === $targetTier
+            ));
+    }
+
+    private function isDirectoryAllowedForProfile(string $modDir, string $rootDir, string $profile): bool
+    {
         $normMod = str_replace('\\', '/', $modDir);
         $normRoot = rtrim(str_replace('\\', '/', $rootDir), '/');
         $relDir = ltrim(str_starts_with($normMod, $normRoot) ? substr($normMod, strlen($normRoot)) : $normMod, '/');
+        if (preg_match('#^extensions/[^/]+/tiers/([^/]+)/Modules/#i', $relDir, $tm) === 1) {
+            $desc = TierRegistry::descriptor($profile, $rootDir);
+
+            return strtolower($tm[1]) === ($desc !== null ? $desc->name : strtolower(trim($profile)));
+        }
         $parts = explode('/', $relDir);
         $modIdx = array_search('Modules', $parts, true);
         $ctxIdx = is_int($modIdx) ? ($modIdx + 1) : 2;
         $ctx = strtolower($parts[$ctxIdx] ?? '');
         $tier = AppTier::fromProfile($profile);
+        $blocksAdmin = $tier->isCrm() || (!$tier->isPanel() && !$tier->isHelpdesk() && !$tier->isShop());
 
-        if (
-            isset($parts[$ctxIdx + 1])
-            && (($ctx === 'user' && $tier->isPanel()) || ($ctx === 'admin' && $tier->isCrm()))
-        ) {
-            return false;
-        }
+        $isBlocked = isset($parts[$ctxIdx + 1])
+            && (($ctx === 'user' && $tier->isPanel()) || ($ctx === 'admin' && $blocksAdmin));
 
-        return true;
+        return !$isBlocked;
     }
 
     /** Determines whether an SQL file is intended for the target installation profile. */
@@ -276,20 +312,39 @@ final class ModuleDatasetResolver
     {
         $baseName = strtolower((string) pathinfo($filePath, PATHINFO_FILENAME));
         $tier = AppTier::fromProfile($profile);
+        $customMatch = self::matchCustomTierSqlSuffix($baseName, $tier);
+        if ($customMatch !== null) {
+            return $customMatch;
+        }
 
         return match (true) {
-            str_ends_with($baseName, '_crm') || str_contains($baseName, '_crm_')
-                || str_ends_with($baseName, '_user') || str_contains($baseName, '_user_') => $tier->isCrm(),
-            str_ends_with($baseName, '_panel') || str_contains($baseName, '_panel_')
-                || str_ends_with($baseName, '_platform') || str_contains($baseName, '_platform_') => $tier->isPanel(),
-            str_ends_with($baseName, '_helpdesk') || str_contains($baseName, '_helpdesk_')
-                || str_ends_with($baseName, '_tenant') || str_contains($baseName, '_tenant_') => $tier->isHelpdesk(),
-            str_ends_with($baseName, '_shop') || str_contains($baseName, '_shop_') => $tier->isShop(),
-            str_ends_with($baseName, '_admin') || str_contains($baseName, '_admin_') => (
-                $tier->isPanel() || $tier->isHelpdesk()
-            ),
+            self::hasTierSuffix($baseName, 'crm') || self::hasTierSuffix($baseName, 'user') => $tier->isCrm(),
+            self::hasTierSuffix($baseName, 'panel') || self::hasTierSuffix($baseName, 'platform') => $tier->isPanel(),
+            self::hasTierSuffix($baseName, 'helpdesk')
+                || self::hasTierSuffix($baseName, 'tenant') => $tier->isHelpdesk(),
+            self::hasTierSuffix($baseName, 'shop') => $tier->isShop(),
+            self::hasTierSuffix($baseName, 'admin') => $tier->isPanel() || $tier->isHelpdesk(),
             default => true,
         };
+    }
+
+    private static function matchCustomTierSqlSuffix(string $baseName, AppTier $tier): ?bool
+    {
+        foreach (TierRegistry::all() as $desc) {
+            if (
+                !in_array($desc->name, ['panel', 'helpdesk', 'crm', 'shop'], true)
+                && self::hasTierSuffix($baseName, $desc->name)
+            ) {
+                return $tier->value === $desc->name;
+            }
+        }
+
+        return null;
+    }
+
+    private static function hasTierSuffix(string $baseName, string $suffix): bool
+    {
+        return str_ends_with($baseName, '_' . $suffix) || str_contains($baseName, '_' . $suffix . '_');
     }
 }
 

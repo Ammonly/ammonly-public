@@ -205,7 +205,7 @@ final readonly class JsErrorLogApiController
         $ctx = $this->resolvePermissionContext($request);
         $allowed = $this->resolveRequestTier($request)->isPanel()
             && $ctx !== null && $ctx->isAuthenticated()
-            && $ctx->actorTierId === AppTier::Panel->tierId()
+            && $ctx->actorTierId === AppTier::panel()->tierId()
             && $this->hasLogCapability($ctx, $isClear);
         return $allowed ? null : $this->createJsonResponse(403, [
             'success' => false, 'status' => false, 'error' => 'Forbidden: Insufficient permissions.', 'data' => null,
@@ -359,10 +359,10 @@ final readonly class JsErrorLogApiController
     private function resolveTierLogDirectory(string $logDir): ?string
     {
         $normalized = rtrim(str_replace('\\', '/', $logDir), '/');
-        $sharedResolver = $this->pathResolver ?? CentralErrorHandler::getPathResolver();
-        if (basename($normalized) !== 'logs' && $sharedResolver === null) {
+        if (basename($normalized) !== 'logs' && $this->pathResolver === null) {
             return null;
         }
+        $sharedResolver = $this->pathResolver ?? CentralErrorHandler::getPathResolver();
 
         try {
             $resolver = $sharedResolver ?? new TierStoragePathResolver();

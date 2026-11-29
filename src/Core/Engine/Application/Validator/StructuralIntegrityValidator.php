@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Validator;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Contract\HierarchyCycleValidatorInterface;
 use App\Core\Engine\Domain\Exception\ValidationException;
@@ -135,8 +136,9 @@ final readonly class StructuralIntegrityValidator
         }
 
         $resolver = $this->tierPrefixResolver ?? new TierPrefixResolver();
-        if (preg_match('/^([phcs]_)/', $table, $matches) === 1) {
-            return $resolver->resolvePrefix($matches[1]);
+        $extracted = TierRegistry::extractTablePrefix($table);
+        if ($extracted !== null) {
+            return $resolver->resolvePrefix($extracted);
         }
 
         return $resolver->resolvePrefix();

@@ -8,10 +8,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'logs_audit_delete',
+    'is_configuration' => true,
     'label' => 'Audit: Delete',
     'type' => 'log',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->logsTable('audit_delete'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->logsTable('audit_delete'),
     'table_alias' => 'ad',
     'route_url' => '/logs/audit/delete',
     'api_endpoint' => '/htmx/engine/logs_audit_delete/list',

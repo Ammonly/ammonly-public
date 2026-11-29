@@ -8,6 +8,8 @@ namespace App\Modules\Security\Application\DTO;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Application\Validator\TierInputValidator;
+use Yiisoft\Validator\Rule\Callback;
 use Yiisoft\Validator\Rule\Count;
 use Yiisoft\Validator\Rule\In;
 use Yiisoft\Validator\Rule\Length;
@@ -21,7 +23,7 @@ final class SsoProviderUpsertRequestDto
 {
     private const string HTTPS_URL_PATTERN = '/^(?:|https:\/\/[^\s]+)$/';
     private const string HTTPS_URL_MSG = 'URL must use https:// scheme.';
-    #[In([1, 2, 3, 4], strict: false, message: 'tier_id must be between 1 and 4.')]
+    #[Callback(callback: [TierInputValidator::class, 'validateTierId'])]
     public int $tierId = 1;
 
     #[Required(message: 'Provider slug is required.')]

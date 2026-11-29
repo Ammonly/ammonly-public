@@ -62,7 +62,7 @@ readonly class DebuggingWebController
             $params['tier'] ?? $params['level']
             ?? \App\Core\Engine\Application\Service\SystemLevelResolver::resolveEffectiveLevel(null)
         );
-        $activeTier = AppTier::tryFromProfile(strtolower(trim($tierParam))) ?? AppTier::Panel;
+        $activeTier = AppTier::tryFromProfile(strtolower(trim($tierParam))) ?? AppTier::panel();
 
         $filter = LogQueryFilter::fromArray($params);
         $activeConfig = $this->debugConfigService->getConfig($activeTier);

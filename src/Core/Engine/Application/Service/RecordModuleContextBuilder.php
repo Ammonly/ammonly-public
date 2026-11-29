@@ -8,6 +8,8 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
@@ -61,16 +63,19 @@ final readonly class RecordModuleContextBuilder
         $this->assertModuleAccess($module, $context, $requireWritable);
 
         $mmRelations = $meta->findMmRelationsBySourceModule($module->id);
-        $module = $this->enrichModuleExtensionTabs($module, $mmRelations, $context);
+        $rel1mList = $meta->findRelationsBySourceModule($module->id);
+        $module = $this->enrichModuleExtensionTabs($module, $mmRelations, $context, $rel1mList);
         $rawFields = $meta->findFields($module->id);
         $levelResolver = new SystemLevelResolver();
         if ($module->isPanelManaged() || $levelResolver->isLevelScopedModule($moduleName)) {
-            $effectiveLevel = $safeLevel ?? '';
+            $effectiveLevel = $safeLevel ?? ($context->actorTierId > 1
+                ? (AppTier::tryFromTierId($context->actorTierId)?->folderName() ?? '') : '');
             $module = $module->withTableName($levelResolver->resolveTableName($module, $effectiveLevel));
             $rawFields = $levelResolver->adaptFieldsForLevel($rawFields, $effectiveLevel);
         }
 
-        $tablePrefix = preg_match('/^([ptcshau]_)/', $module->tableName, $matches) ? $matches[1] : 'p_';
+        $tablePrefix = TierRegistry::extractTablePrefix($module->tableName)
+            ?? (preg_match('/^([ptcshau]_)/', $module->tableName, $matches) === 1 ? $matches[1] : 'p_');
         if ($module->workspacePartial === 'engine/partials/storefront_theme_studio_board.twig') {
             $module = $tablePrefix === 's_'
                 ? $module->withTreeViewState(true, 'tree')
@@ -114,7 +119,7 @@ final readonly class RecordModuleContextBuilder
             return false;
         }
         try {
-            $safePrefix = in_array($tablePrefix, ['p_', 'h_', 'c_', 's_'], true) ? $tablePrefix : null;
+            $safePrefix = TierRegistry::isValidPrefix((string) ($tablePrefix)) ? $tablePrefix : null;
 
             return $this->checklistRepo->hasActiveItemsForModule($moduleName, $safePrefix);
         } catch (PDOException $e) {
@@ -129,14 +134,6 @@ final readonly class RecordModuleContextBuilder
         }
     }
 
-    /**
-     * Asserts that current permission context allows accessing the requested module.
-     *
-     * @param ModuleMetadata $module Target module metadata.
-     * @param PermissionContext $context Active security context.
-     * @param bool $requireWritable Whether write access is required.
-     * @throws PermissionDeniedException When access is denied.
-     */
     private function assertModuleAccess(
         ModuleMetadata $module,
         PermissionContext $context,
@@ -192,13 +189,6 @@ final readonly class RecordModuleContextBuilder
         return $filteredFields;
     }
 
-    /**
-     * Resolves whether user can create records in module under current profile.
-     *
-     * @param ModuleMetadata $module Module metadata.
-     * @param PermissionContext $context Security context.
-     * @return bool
-     */
     private function resolveCanCreate(ModuleMetadata $module, PermissionContext $context): bool
     {
         $guard = $this->guard ?? new PermissionGuard(profileRepo: $this->profileRepo);
@@ -214,52 +204,32 @@ final readonly class RecordModuleContextBuilder
     }
 
     /**
-     * Enriches module metadata with MM relations and specialized module extension tabs.
+     * Enriches module metadata with 1:M & M:M relations and specialized module extension tabs.
      *
      * @param ModuleMetadata       $module      Source module.
      * @param array<int, mixed>    $mmRelations Active MM relations.
      * @param PermissionContext    $context     Active security context.
+     * @param array<int, mixed>    $rel1mList   Active 1:M relations.
      * @return ModuleMetadata Enriched module.
      */
     private function enrichModuleExtensionTabs(
         ModuleMetadata $module,
         array $mmRelations,
         PermissionContext $context,
+        array $rel1mList = [],
     ): ModuleMetadata {
         $guard = $this->guard ?? new PermissionGuard(profileRepo: $this->profileRepo);
-        $mmTabs = [];
-        foreach ($mmRelations as $rel) {
-            $targetName = trim((string) ($rel->targetModuleName ?? ''));
-            if ($targetName === '' || !$guard->canView($context, 'module', $targetName)) {
-                continue;
-            }
-            $icon = (!empty($rel->targetModuleIcon) && $rel->targetModuleIcon !== 'bi bi-handshake')
-                ? $rel->targetModuleIcon
-                : match ($targetName) {
-                    'contacts'  => 'bi bi-person-vcard',
-                    'companies' => 'bi bi-building',
-                    'partners'  => 'bi bi-people',
-                    default     => 'bi bi-folder-symlink',
-                };
-            $mmTabs[] = [
-                'id'                 => 'relation_mm_' . $targetName,
-                'label'              => $rel->label,
-                'category'           => 'app',
-                'icon'               => $icon,
-                'partial'            => 'engine/partials/relation_mm_manager.twig',
-                'has_add'            => false,
-                'is_mm_relation'     => true,
-                'target_module_name' => $targetName,
-                'add_title'          => 'Link ' . $rel->label,
-                'views'              => ['detail'],
-                'limit'              => $rel->recordLimit,
-            ];
+        $rel1mTabs = $this->buildRelation1mTabs($module, $rel1mList, $guard, $context);
+        if ($rel1mTabs !== []) {
+            $module = $module->withMergedExtensionTabs($rel1mTabs);
         }
+
+        $mmTabs = $this->buildRelationMmTabs($mmRelations, $guard, $context);
         if ($mmTabs !== []) {
             $module = $module->withMergedExtensionTabs($mmTabs);
         }
 
-        if ($module->supportsEmailThread()) {
+        if ($module->supportsTicketEmailPreview()) {
             $module = $module->withMergedExtensionTabs([[
                 'id'       => 'ticket_email_preview',
                 'label'    => 'Emails',
@@ -272,31 +242,125 @@ final readonly class RecordModuleContextBuilder
         }
 
         if ($module->isIdentityModule()) {
-            $module = $module->withMergedExtensionTabs([
-                [
-                    'id'        => 'access_matrix',
-                    'label'     => 'Access Permission Matrix',
-                    'category'  => 'app',
-                    'icon'      => 'bi bi-shield-check',
-                    'partial'   => '@User/partials/user_access_matrix_tab.twig',
-                    'has_add'   => false,
-                    'add_title' => '',
-                    'views'     => ['detail'],
-                ],
-                [
-                    'id'        => 'profile_matrix',
-                    'label'     => 'Profile Permission Matrix',
-                    'category'  => 'app',
-                    'icon'      => 'bi bi-shield-lock',
-                    'partial'   => '@User/partials/user_profile_matrix_tab.twig',
-                    'has_add'   => false,
-                    'add_title' => '',
-                    'views'     => ['detail'],
-                ],
-            ]);
+            $module = $module->withMergedExtensionTabs($this->buildIdentityMatrixTabs());
         }
 
         return $this->enrichOneToManyTabCapabilities($module);
+    }
+
+    /**
+     * @param array<int, mixed> $rel1mList
+     * @return list<array<string, mixed>>
+     */
+    private function buildRelation1mTabs(
+        ModuleMetadata $module,
+        array $rel1mList,
+        PermissionGuard $guard,
+        PermissionContext $context,
+    ): array {
+        $seen = $this->collectExistingRelationTargets($module);
+        $tabs = [];
+        foreach ($rel1mList as $rel1m) {
+            $tName = trim((string) ($rel1m->targetModuleName ?? ''));
+            $fkKey = trim((string) ($rel1m->targetFieldKey ?? ''));
+            $skip = $tName === '' || $fkKey === '' || $tName === $module->name
+                || isset($seen[strtolower($tName)]) || !$guard->canView($context, 'module', $tName);
+            if ($skip) {
+                continue;
+            }
+            $seen[strtolower($tName)] = true;
+            $icon = !empty($rel1m->targetModuleIcon) ? (string) $rel1m->targetModuleIcon : 'bi bi-diagram-3';
+            $tabs[] = [
+                'id'                 => 'relation_1m_' . (int) $rel1m->id . '_' . $tName,
+                'label'              => (string) $rel1m->label,
+                'category'           => 'app',
+                'icon'               => $icon,
+                'partial'            => 'engine/partials/relation_1m_manager.twig',
+                'has_add'            => $rel1m->hasAction('create'),
+                'is_1m_relation'     => true,
+                'relation_1m_id'     => (int) $rel1m->id,
+                'target_field_key'   => $fkKey,
+                'target_module_name' => $tName,
+                'views'              => ['detail'],
+            ];
+        }
+
+        return $tabs;
+    }
+
+    /** @return array<string, bool> */
+    private function collectExistingRelationTargets(ModuleMetadata $module): array
+    {
+        $seen = [];
+        foreach ($module->getExtensionTabs() as $tab) {
+            $target = strtolower(trim((string) ($tab['target_module_name'] ?? '')));
+            if ($target !== '') {
+                $seen[$target] = true;
+            }
+        }
+
+        return $seen;
+    }
+
+    /**
+     * @param array<int, mixed> $mmRelations
+     * @return list<array<string, mixed>>
+     */
+    private function buildRelationMmTabs(array $mmRelations, PermissionGuard $guard, PermissionContext $context): array
+    {
+        $tabs = [];
+        foreach ($mmRelations as $rel) {
+            $targetName = trim((string) ($rel->targetModuleName ?? ''));
+            if ($targetName === '' || !$guard->canView($context, 'module', $targetName)) {
+                continue;
+            }
+            $tabs[] = [
+                'id'                 => 'relation_mm_' . $targetName,
+                'label'              => $rel->label,
+                'category'           => 'app',
+                'icon'               => $this->resolveMmTabIcon($rel, $targetName),
+                'partial'            => 'engine/partials/relation_mm_manager.twig',
+                'has_add'            => false,
+                'is_mm_relation'     => true,
+                'target_module_name' => $targetName,
+                'add_title'          => 'Link ' . $rel->label,
+                'views'              => ['detail'],
+                'limit'              => $rel->recordLimit,
+            ];
+        }
+
+        return $tabs;
+    }
+
+    private function resolveMmTabIcon(object $rel, string $targetName): string
+    {
+        if (!empty($rel->targetModuleIcon) && $rel->targetModuleIcon !== 'bi bi-handshake') {
+            return (string) $rel->targetModuleIcon;
+        }
+
+        return match ($targetName) {
+            'contacts'  => 'bi bi-person-vcard',
+            'companies' => 'bi bi-building',
+            'partners'  => 'bi bi-people',
+            default     => 'bi bi-folder-symlink',
+        };
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function buildIdentityMatrixTabs(): array
+    {
+        return [
+            [
+                'id' => 'access_matrix', 'label' => 'Access Permission Matrix', 'category' => 'app',
+                'icon' => 'bi bi-shield-check', 'partial' => '@User/partials/user_access_matrix_tab.twig',
+                'has_add' => false, 'add_title' => '', 'views' => ['detail'],
+            ],
+            [
+                'id' => 'profile_matrix', 'label' => 'Profile Permission Matrix', 'category' => 'app',
+                'icon' => 'bi bi-shield-lock', 'partial' => '@User/partials/user_profile_matrix_tab.twig',
+                'has_add' => false, 'add_title' => '', 'views' => ['detail'],
+            ],
+        ];
     }
 
     private function enrichOneToManyTabCapabilities(ModuleMetadata $module): ModuleMetadata

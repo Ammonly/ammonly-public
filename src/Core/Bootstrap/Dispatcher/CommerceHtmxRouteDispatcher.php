@@ -51,13 +51,19 @@ final readonly class CommerceHtmxRouteDispatcher implements ModuleRouteDispatche
 
     public function dispatch(string $path, ServerRequestInterface $request): ?ResponseInterface
     {
+        if (str_starts_with($path, '/htmx/inventory/')) {
+            return $this->dispatchHtmxInventoryItemRoutes($path, $request);
+        }
+
+        if (!ActiveTierRequestResolver::resolve($request)->isPanel()) {
+            return $this->psr17Factory->createResponse(403);
+        }
+
         return match (true) {
             str_starts_with($path, '/htmx/tax/') => $this->dispatchHtmxTaxRoutes($path, $request),
             str_starts_with($path, '/htmx/discount/') => $this->dispatchHtmxDiscountRoutes($path, $request),
             str_starts_with($path, '/htmx/inventory-fields/') =>
                 $this->dispatchHtmxInventoryFieldRoutes($path, $request),
-            str_starts_with($path, '/htmx/inventory/') =>
-                $this->dispatchHtmxInventoryItemRoutes($path, $request),
             str_starts_with($path, '/htmx/data-mapping/') =>
                 $this->dispatchHtmxDataMappingRoutes($path, $request),
             default => null,

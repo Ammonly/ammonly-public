@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\Support\PicklistBadgeMetadataResolver;
+use App\Core\Engine\Application\Service\Support\TreeSelectLabelResolver;
 use App\Core\Engine\Application\Transformer\PolymorphicRelationTransformer;
 use App\Core\Engine\Application\Transformer\UiTypeTransformerPipeline;
 use App\Core\Engine\Application\Transformer\VirtualCompositeTransformer;
@@ -70,6 +71,9 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
             $rows = (new AuditLogRecordEnricher($this->metadata, $this->polyResolver, $this->guard))
                 ->enrichRows($rows, $pdo, $context);
         }
+        if ($rows !== []) {
+            $rows = $this->hydrateTreeSelectLabels($pdo, $rows, $fields, true);
+        }
 
         $transformed = [];
         foreach ($rows as $row) {
@@ -106,6 +110,8 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
             $hydrated = $this->hydrateBatchLabels($pdo, [$enriched], $polyFields, $relationFields, $context);
             $enriched = $hydrated[0];
         }
+        $treeHydrated = $this->hydrateTreeSelectLabels($pdo, [$enriched], $fields, false);
+        $enriched = $treeHydrated[0];
 
         foreach ($fields as $field) {
             $this->applySingleRecordFieldFormatting($enriched, $field);
@@ -208,6 +214,50 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
         if ($relationFields !== []) {
             $rows = $this->standardRelationEnricher->batchEnrich($pdo, $rows, $relationFields, $context);
         }
+
+        return $rows;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows
+     * @param array<int, FieldMetadata>  $fields
+     * @return list<array<string, mixed>>
+     */
+    private function hydrateTreeSelectLabels(
+        ?PDO $pdo,
+        array $rows,
+        array $fields,
+        bool $isGridList,
+    ): array {
+        $treeFields = array_values(array_filter(
+            $fields,
+            static fn(FieldMetadata $f): bool => in_array(
+                $f->uitypeName,
+                ['tree_select', 'tree_categories', 'hierarchical_tree'],
+                true
+            )
+        ));
+        if ($treeFields === []) {
+            return $rows;
+        }
+        foreach ($rows as &$row) {
+            foreach ($treeFields as $tf) {
+                $key = $tf->fieldKey;
+                if (!array_key_exists($key, $row)) {
+                    continue;
+                }
+                $hasDbOrOpts = $pdo !== null || $tf->filterOptions !== [];
+                if (!$hasDbOrOpts) {
+                    continue;
+                }
+                $labels = TreeSelectLabelResolver::resolveLabels($pdo, $tf, $row[$key], $this->metadata);
+                $row[$key . '_labels'] = $labels;
+                if ($isGridList) {
+                    $row[$key . '_label'] = implode(', ', $labels);
+                }
+            }
+        }
+        unset($row);
 
         return $rows;
     }

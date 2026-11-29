@@ -73,7 +73,7 @@ final class BaselineSsoAndWebAuthnMethodRegistrar
         ));
         $catalog->register(new ApiMethodDefinition(
             'shop.auth.mfa_verify', 'POST', '/api/v1/shop/auth/mfa-verify', 'Shop',
-            accessLevel: ApiAccessLevel::Public, allowedTiers: [AppTier::Shop]
+            accessLevel: ApiAccessLevel::Public, allowedTiers: [AppTier::from('shop')]
         ));
     }
 
@@ -120,7 +120,7 @@ final class BaselineSsoAndWebAuthnMethodRegistrar
 
     private static function registerPanelSsoAdministrationMethods(ApiMethodCatalog $catalog): void
     {
-        $panelOnly = [AppTier::Panel];
+        $panelOnly = [AppTier::from('panel')];
 
         $catalog->register(new ApiMethodDefinition(
             'system.sso_providers.list', 'GET', '/api/v1/system/sso-providers', 'Security',

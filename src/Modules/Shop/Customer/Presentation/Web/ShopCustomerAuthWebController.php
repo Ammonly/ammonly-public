@@ -135,7 +135,7 @@ final readonly class ShopCustomerAuthWebController
         if ($this->mfaService !== null && $this->mfaTicketIssuer !== null
             && $this->mfaService->hasActiveMfa($customer->id)
         ) {
-            $ticket = $this->mfaTicketIssuer->generateMfaTicket($customer->id, AppTier::Shop->tierId());
+            $ticket = $this->mfaTicketIssuer->generateMfaTicket($customer->id, AppTier::shop()->tierId());
             $this->session?->set('shop_mfa_ticket', $ticket);
             $this->session?->set('shop_mfa_return_url', $returnUrl);
             return $this->redirect(self::ROUTE_LOGIN_MFA);
@@ -168,7 +168,7 @@ final readonly class ShopCustomerAuthWebController
                 'mfa_ticket' => $ticket, 'error_msg' => $val->getFirstError() ?? 'Invalid MFA code.',
             ], 400);
         }
-        $customerId = $this->mfaTicketIssuer->validateMfaTicket($val->dto->mfaTicket, AppTier::Shop->tierId());
+        $customerId = $this->mfaTicketIssuer->validateMfaTicket($val->dto->mfaTicket, AppTier::shop()->tierId());
         if ($customerId === null) {
             $this->session?->remove('shop_mfa_ticket');
             $response = $this->redirect(self::ROUTE_LOGIN);

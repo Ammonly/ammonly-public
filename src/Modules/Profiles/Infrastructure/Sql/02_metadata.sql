@@ -79,6 +79,12 @@ DELETE FROM `p_core_field_records`
 WHERE `module_id` = 83 AND `field_key` = 'code';
 
 -- 4. Add profile_id field for Module 16 (system_users)
+INSERT IGNORE INTO `p_core_section_records`
+(`id`, `module_id`, `name`, `label`, `icon_class`, `sort_order`, `is_default`, `is_active`, `is_system`,
+ `created_by`, `owner`)
+VALUES
+(1601, 16, 'basic', 'Basic', 'bi bi-info-circle', 10, 1, 1, 1, 1, 1);
+
 INSERT INTO `p_core_field_records`
 (`module_id`, `field_key`, `column_expression`, `label`, `uitype_id`,
  `is_sortable`, `is_filterable`, `is_mandatory`, `is_unique`, `is_system`,

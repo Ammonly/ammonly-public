@@ -8,6 +8,7 @@ namespace App\Modules\Map\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Access\Infrastructure\Repository\SqlAccessRepository;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
@@ -66,7 +67,7 @@ final class MapAccessGuardHelper
             return false;
         }
 
-        return $context->actorTierId === AppTier::Panel->tierId()
+        return $context->actorTierId === AppTier::from('panel')->tierId()
             && $guard->canView($context, 'logs_auth', 'logs_auth');
     }
 
@@ -100,7 +101,7 @@ final class MapAccessGuardHelper
             return false;
         }
         if (
-            $context->actorTierId === AppTier::Helpdesk->tierId()
+            $context->actorTierId === AppTier::from('helpdesk')->tierId()
             && !$guard->canTool($context, 'global_record_scope')
         ) {
             $actorCompany = $context->actorCompanyId ?? 0;
@@ -131,16 +132,16 @@ final class MapAccessGuardHelper
         }
 
         return match ($tier) {
-            AppTier::Panel => match ($module) {
+            AppTier::from('panel') => match ($module) {
                 'structure' => 'p_mod_structure_records',
                 default     => null,
             },
-            AppTier::Helpdesk => match ($module) {
+            AppTier::from('helpdesk') => match ($module) {
                 'companies' => 'h_mod_companies_records',
                 'contacts'  => 'h_mod_contacts_records',
                 default     => null,
             },
-            AppTier::Crm => match ($module) {
+            AppTier::from('crm') => match ($module) {
                 'companies' => 'c_mod_companies_records',
                 'partners'  => 'c_mod_partners_records',
                 'contacts'  => 'c_mod_contacts_records',
@@ -148,7 +149,10 @@ final class MapAccessGuardHelper
                 'structure' => 'c_mod_structure_records',
                 default     => null,
             },
-            AppTier::Shop => null,
+            AppTier::from('shop') => null,
+            default => in_array($module, ['companies', 'partners', 'contacts', 'leads', 'structure'], true)
+                ? $tier->moduleTable($module)
+                : null,
         };
     }
 
@@ -233,7 +237,7 @@ final class MapAccessGuardHelper
         array &$params
     ): ?string {
         if (
-            $context->actorTierId !== AppTier::Helpdesk->tierId()
+            $context->actorTierId !== AppTier::from('helpdesk')->tierId()
             || $guard->canTool($context, 'global_record_scope')
         ) {
             return null;
@@ -283,7 +287,7 @@ final class MapAccessGuardHelper
         if ((string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'sqlite') {
             return true;
         }
-        $prefix = preg_match('/^([phcs]_)/', $table, $m) ? $m[1] : 'c_';
+        $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($table))) ?? 'c_';
 
         return SqlTableSchemaHelper::getTableColumns($pdo, $prefix . 'core_access_user_owners') !== [];
     }

@@ -67,7 +67,8 @@ final readonly class SalesWorkflowBootstrapProvider
         PermissionContextFactory $contextFactory,
         array $options = []
     ): array {
-        $crmPrefix = (new TierPrefixResolver())->resolvePrefix('crm');
+        $activePrefix = (new TierPrefixResolver(pdo: $pdo))->resolvePrefix();
+        $crmPrefix = $activePrefix !== 'p_' ? $activePrefix : (new TierPrefixResolver())->resolvePrefix('crm');
         $mappingService = ($options['mapping_service'] ?? null) instanceof DataMappingApplicationService
             ? $options['mapping_service']
             : null;

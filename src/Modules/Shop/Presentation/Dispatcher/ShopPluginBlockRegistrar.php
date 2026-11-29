@@ -252,9 +252,9 @@ final readonly class ShopPluginBlockRegistrar
         $ctxFactory = new PermissionContextFactory(
             SecurityAndTemplateConfigurator::getActiveSession(),
             $pdo,
-            AppTier::Shop->value
+            AppTier::shop()->value
         );
 
-        return new AiCopilotLauncherPluginBlock($gate, $ctxFactory, AppTier::Shop, $limits, $twig, $translator);
+        return new AiCopilotLauncherPluginBlock($gate, $ctxFactory, AppTier::shop(), $limits, $twig, $translator);
     }
 }

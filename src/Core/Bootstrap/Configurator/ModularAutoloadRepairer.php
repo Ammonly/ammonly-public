@@ -88,6 +88,9 @@ final class ModularAutoloadRepairer
                     $dirs[] = $srcCandidate;
                 }
             }
+            foreach (glob($extBase . '/tiers/*/src', GLOB_ONLYDIR) ?: [] as $tierSrc) {
+                $dirs[] = rtrim($tierSrc, '/\\') . '/';
+            }
         }
 
         return $dirs;

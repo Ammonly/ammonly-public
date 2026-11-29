@@ -128,12 +128,12 @@ final readonly class WidgetCatalogDiscoveryService
     private function resolveEffectiveTier(): AppTier
     {
         if ($this->instanceContextManager !== null && $this->instanceContextManager->isRemote()) {
-            return AppTier::Crm;
+            return AppTier::from('crm');
         }
 
         return AppTier::tryFromProfile($this->appProfile)
             ?? AppTier::tryFromPrefix($this->tablePrefix)
-            ?? AppTier::Panel;
+            ?? AppTier::from('panel');
     }
 
     private function isModuleEligibleForWidgetSource(
@@ -158,10 +158,12 @@ final readonly class WidgetCatalogDiscoveryService
         $isUser = self::isUserModule($module);
 
         return $module->hasGrid && !$isPanelSystemOnNonPanel && match ($activeTier) {
-            AppTier::Panel    => !$isUser && $module->isAvailableForHost(1),
-            AppTier::Crm      => $isUser && ($module->isAvailableForHost(2) || $module->isAvailableForHost(3)),
-            AppTier::Helpdesk => $module->isAvailableForHost(2),
-            AppTier::Shop     => $module->isAvailableForHost(4),
+            AppTier::from('panel')    => !$isUser && $module->isAvailableForHost(1),
+            AppTier::from('crm')      => $isUser && ($module->isAvailableForHost(2) || $module->isAvailableForHost(3)),
+            AppTier::from('helpdesk') => $module->isAvailableForHost(2),
+            AppTier::from('shop')     => $module->isAvailableForHost(4),
+            default             => $module->isAvailableForHost($activeTier->tierId())
+                || ($isUser && $module->isAvailableForHost(3)),
         };
     }
 

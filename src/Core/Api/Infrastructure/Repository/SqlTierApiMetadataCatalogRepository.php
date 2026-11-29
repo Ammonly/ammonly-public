@@ -27,7 +27,7 @@ final readonly class SqlTierApiMetadataCatalogRepository implements TierApiMetad
 {
     /** @var list<string> Explicit column whitelist for `{prefix}core_module_records`. */
     private const array MODULE_SELECT_COLUMNS = [
-        'id', 'name', 'type', 'tier_id', 'tier', 'is_panel_managed', 'is_control_plane_only',
+        'id', 'name', 'type', 'tier_id', 'tier', 'is_panel_managed', 'is_control_plane_only', 'is_configuration',
         'route_url', 'api_endpoint', 'has_list', 'has_grid', 'has_tree', 'has_kanban',
         'has_calendar', 'has_gantt', 'has_inventory', 'has_nested_set', 'is_active', 'special_access',
     ];
@@ -125,6 +125,10 @@ final readonly class SqlTierApiMetadataCatalogRepository implements TierApiMetad
 
         try {
             $startedTx = !$this->pdo->inTransaction() && $this->pdo->beginTransaction();
+            if (!$tier->isPanel()) {
+                $this->pdo->prepare("DELETE FROM `{$tierMethodsTable}` WHERE `tier_id` != :tid")
+                    ->execute([':tid' => $tier->tierId()]);
+            }
             $disableSql = "UPDATE `{$tierMethodsTable}` "
                 . 'SET `is_enabled` = 0, `special_access` = 0 WHERE `tier_id` = :tid';
             $this->pdo->prepare($disableSql)->execute([':tid' => $tier->tierId()]);

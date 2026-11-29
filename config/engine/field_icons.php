@@ -208,9 +208,13 @@ return [
         'source_ips'               => 'bi bi-hdd-network',
     ],
     'title_field_keys' => [
-        'subject', 'contract_name', 'name', 'username', 'title', 'field_key', 'login_identifier',
-        'message_key', 'heading', 'ticket_no', 'contract_no',
-        'project_name', 'product_name', 'service_name', 'digital_name', 'sold_item_name',
-        'stage_name', 'task_name', 'mailbox_name', 'identifier', 'last_name',
+        'subject', 'contract_name', 'name', 'accountname', 'vendorname', 'company_name',
+        'username', 'title', 'ticket_title', 'notes_title', 'field_key', 'login_identifier',
+        'message_key', 'heading', 'invoice_number', 'invoice_no', 'order_number', 'salesorder_no',
+        'quote_number', 'quote_no', 'ticket_no', 'contract_no',
+        'project_name', 'projectname', 'potentialname', 'campaignname',
+        'product_name', 'productname', 'service_name', 'servicename', 'digital_name', 'sold_item_name',
+        'stage_name', 'projectmilestonename', 'task_name', 'projecttaskname',
+        'mailbox_name', 'identifier', 'number', 'last_name', 'lastname',
     ],
 ];

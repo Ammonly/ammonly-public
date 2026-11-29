@@ -10,17 +10,17 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Sync\Domain\Policy\SharedRecordPolicy;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 use PDOException;
 use PDOStatement;
 
 /**
  * Idempotently provisions the canonical `is_shared` column and `UIType 5001` field metadata
- * across all CRUD entity modules in all 4 tiers (`p_`, `h_`, `c_`, `s_`).
+ * across all CRUD entity modules in all registered tiers.
  */
 final readonly class SystemSharedFieldProvisioner
 {
-    private const array ALL_PREFIXES = ['p_', 'h_', 'c_', 's_'];
     private const int BOOLEAN_TOGGLE_UITYPE = 5001;
     private const int SHARED_SORT_ORDER = 955;
 
@@ -33,7 +33,7 @@ final readonly class SystemSharedFieldProvisioner
         $schemaMap = $preloadedSchema ?? TierCatalogTableSyncHelper::loadTableColumnsMap($pdo, $driver);
         $provisioned = 0;
 
-        foreach (self::ALL_PREFIXES as $prefix) {
+        foreach (TierRegistry::prefixes() as $prefix) {
             $provisioned += self::provisionForPrefix($pdo, $prefix, $driver, $schemaMap);
         }
 
@@ -78,7 +78,7 @@ final readonly class SystemSharedFieldProvisioner
             return;
         }
         $visited = [];
-        foreach (self::ALL_PREFIXES as $prefix) {
+        foreach (TierRegistry::prefixes() as $prefix) {
             $modulesTable = $prefix . 'core_module_records';
             if (!isset($schemaMap[$modulesTable])) {
                 continue;
@@ -106,7 +106,7 @@ final readonly class SystemSharedFieldProvisioner
             return;
         }
         $baseSuffix = substr($tableName, 2);
-        foreach (['h_', 'c_', 's_'] as $sibPfx) {
+        foreach (TierRegistry::workloadPrefixes() as $sibPfx) {
             self::alterTableWithCombinedColumns(
                 $pdo, $sibPfx . $baseSuffix, SharedRecordPolicy::resolveDefaultForTier($sibPfx),
                 $driver, $schemaMap, $visited
@@ -183,8 +183,18 @@ final readonly class SystemSharedFieldProvisioner
         }
 
         $pending = self::collectPendingSharedFields($modules, $schemaMap, $existingModules);
+        $inserted = self::insertMissingSharedFields($pdo, $fieldsTable, $pending, $sectionMap, $defaultVal);
+        $qFields = SqlIdentifierValidator::quote($fieldsTable);
+        TierCatalogTableSyncHelper::execSafe(
+            $pdo,
+            "UPDATE {$qFields} SET `default_value` = '{$defaultVal}' "
+            . "WHERE `field_key` = 'is_shared' AND (`default_value` IS NULL OR `default_value` != '{$defaultVal}')"
+        );
+        if (isset($schemaMap[$fieldsTable]['is_shared'])) {
+            TierCatalogTableSyncHelper::execSafe($pdo, "UPDATE {$qFields} SET `is_shared` = 0 WHERE `is_shared` != 0");
+        }
 
-        return self::insertMissingSharedFields($pdo, $fieldsTable, $pending, $sectionMap, $defaultVal);
+        return $inserted;
     }
 
     /**
@@ -338,7 +348,7 @@ final readonly class SystemSharedFieldProvisioner
             return;
         }
         $baseSuffix = substr($tableName, 2);
-        foreach (['h_', 'c_', 's_'] as $siblingPfx) {
+        foreach (TierRegistry::workloadPrefixes() as $siblingPfx) {
             $siblingTable = $siblingPfx . $baseSuffix;
             if (isset($schemaMap[$siblingTable])) {
                 $def = SharedRecordPolicy::resolveDefaultForTier($siblingPfx);

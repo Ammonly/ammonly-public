@@ -159,9 +159,9 @@ final readonly class RecordCapabilityEvaluator
             $users[] = $item;
         } elseif (is_string($item)) {
             $token = strtolower(trim($item));
-            if (preg_match('/^struct_([1-9]\d*)$/D', $token, $m) === 1) {
+            if (preg_match('/^(?:struct_|structure:)([1-9]\d*)$/D', $token, $m) === 1) {
                 $structures[] = (int) $m[1];
-            } elseif (preg_match('/^(?:user_)?([1-9]\d*)$/D', $token, $m) === 1) {
+            } elseif (preg_match('/^(?:user[_:])?([1-9]\d*)$/D', $token, $m) === 1) {
                 $users[] = (int) $m[1];
             }
         }

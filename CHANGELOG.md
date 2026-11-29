@@ -7,6 +7,41 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.0.2] - 2026-11-29 (Early Public Preview — Testing Only, Not for Production)
+
+> [!WARNING]
+> **Early Testing & Architecture Review Release (`v0.0.2`):** Intended strictly for sandbox evaluation and community
+> security/architecture feedback — **not for live production use**. Use `ammonly-v0.0.2.{zip,tar.gz}` for fresh
+> installations and `ammonly-update-0.0.1-to-0.0.2.zip` (+ `.sig`) for upgrading existing `0.0.1` instances.
+
+### Added
+- **Two-List System Updates & Versionless Forward-Only Hotfixes (`/panel/system/updates`)**: Separated versioned system
+  releases (List 1) from manual versionless hotfixes (List 2) uploaded via `.zip` or `https://` URL without bumping
+  platform SemVer; added `php bin/yii system:hotfix`, `./install.sh --hotfix <path|url> --tier=<tier>` for `read_only`
+  Docker stacks, and automatic `superseded` marking on subsequent full releases.
+- **Verified Seamless Updater v2 & Two-Tier TUF Keyring**: Introduced two-tier `Ed25519` keyring (`root`, `release`,
+  and path-scoped `hotfix` roles with signed `keyring_rotation.json` support), pre-parser `AMMONLY-ENVELOPE-v1:` PKZIP
+  EOCD envelope verification before `ZipArchive::open()`, isolated pre-commit `php bin/yii system:self-test` boot
+  probes, non-reverting `health_warning` runtime tracking, `flock` heartbeat maintenance locks, selective per-tier SQL
+  backups (`<= 3` retention), `.sql` drift previews from staged archives, `dm-verity` SHA-256 integrity scanning
+  (`php bin/yii system:verify-integrity`), SSRF-pinned `https://` release URL inspection, `4 MB` chunked upload
+  streaming + two-phase HTTP finalize, and `128 MB` upload/`/tmp` limits.
+- **Dynamic `TierRegistry` & N-Tier Generalization**: Replaced static `AppTier` enum bindings with a manifest-driven
+  `TierRegistry` flyweight (`profiles/<tier>/install.php`), added `core_external_id_map` schema support and extension
+  sync/bootstrap hooks, and isolated Panel-only control-plane configuration modules from workload tiers.
+
+### Fixed
+- **Safe `0.0.1 -> 0.0.2` Upgrade & Multi-Tier Isolation**: Removed implicit orphan-file deletion (deleting only paths
+  explicitly declared in signed `files.delete`), added non-invasive least-privilege `GRANT` self-healing for newly
+  created tier tables (`*_core_system_patches`), isolated per-tier `core_system_version` history in
+  `TierPhysicalTableSynchronizer`, bootstrapped TUF public keyring roles safely from `0.0.1`, and enforced strict
+  Panel-tier (`403`) guards on System Updates Web/HTMX controllers.
+- **UI Notification Layering, AI Copilot & Storefront**: Elevated `#global-toast-container` (`z-index: 1090`) on
+  `document.body` so notification prompts never render behind dashboard elements; hardened `AI Copilot` action-card URL
+  sanitization and tier routing; fixed static JS i18n bundle path resolution in `ShopExtendedServicesAssembler`.
+
+---
+
 ## [0.0.1] - 2026-11-28 (Initial Public Preview — Testing Only, Not for Production)
 
 > [!WARNING]

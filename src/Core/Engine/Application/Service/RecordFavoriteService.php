@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use InvalidArgumentException;
@@ -24,9 +25,6 @@ use PDOException;
  */
 final readonly class RecordFavoriteService
 {
-    /** @var list<string> */
-    private const array ALLOWED_PREFIXES = ['p_', 'h_', 'c_', 's_'];
-
     private string $tablePrefix;
 
     /**
@@ -38,7 +36,7 @@ final readonly class RecordFavoriteService
         ?string $tablePrefix = null
     ) {
         $resolvedPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
-        if (!in_array($resolvedPrefix, self::ALLOWED_PREFIXES, true)) {
+        if (!TierRegistry::isValidPrefix((string) ($resolvedPrefix))) {
             throw new InvalidArgumentException(sprintf('Invalid tier table prefix "%s".', $resolvedPrefix));
         }
         $this->tablePrefix = $resolvedPrefix;

@@ -8,6 +8,7 @@ namespace App\Core\Tier\Presentation\Api;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Cache\Adapter\ApcuWithFileFallbackCache;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
@@ -145,7 +146,7 @@ final readonly class ClusterNodeHandshakeApiController
         $isUserAuth = is_string($authType) && in_array($authType, ['session', 'token', 'api_token'], true);
         $issuer = $request->getAttribute('issuer_tier');
 
-        return !$isUserAuth && ($issuer === AppTier::Panel || $issuer === AppTier::Panel->value);
+        return !$isUserAuth && ($issuer === AppTier::panel() || $issuer === AppTier::panel()->value);
     }
 
     private function isAuthorizedClusterUnpair(ServerRequestInterface $request): bool
@@ -161,7 +162,7 @@ final readonly class ClusterNodeHandshakeApiController
         }
         $role = strtolower(trim($request->getHeaderLine('X-Cluster-Role')));
 
-        return $role !== '' && $role === AppTier::Panel->value;
+        return $role !== '' && $role === AppTier::panel()->value;
     }
 
     private function hasPanelNodePermission(ServerRequestInterface $request): bool
@@ -169,7 +170,7 @@ final readonly class ClusterNodeHandshakeApiController
         $actorTierAttr = $request->getAttribute('actor_tier_id');
         if (
             $this->permissionGuard === null
-            || ($actorTierAttr !== null && (int) $actorTierAttr !== AppTier::Panel->tierId())
+            || ($actorTierAttr !== null && (int) $actorTierAttr !== AppTier::panel()->tierId())
         ) {
             return false;
         }
@@ -181,7 +182,7 @@ final readonly class ClusterNodeHandshakeApiController
         if (
             !$ctx instanceof PermissionContext
             || !$ctx->isAuthenticated()
-            || $ctx->actorTierId !== AppTier::Panel->tierId()
+            || $ctx->actorTierId !== AppTier::panel()->tierId()
         ) {
             return false;
         }
@@ -196,7 +197,7 @@ final readonly class ClusterNodeHandshakeApiController
         $signature = trim($request->getHeaderLine('X-Signature'));
         $timestampRaw = trim($request->getHeaderLine('X-Timestamp'));
         $nonce = trim($request->getHeaderLine('X-Nonce'));
-        $signingKey = $this->peerKeyStore->resolvePairedSigningKey(AppTier::Panel);
+        $signingKey = $this->peerKeyStore->resolvePairedSigningKey(AppTier::panel());
         $isEligible = $signature !== ''
             && $nonce !== ''
             && $timestampRaw !== ''
@@ -221,9 +222,12 @@ final readonly class ClusterNodeHandshakeApiController
         string $signature,
     ): bool {
         $rawBody = $this->resolveRawBodyForHmac($request);
-        $signer = new TierCryptographicSigner([AppTier::Panel->value => $signingKey]);
+        $signer = new TierCryptographicSigner([AppTier::panel()->value => $signingKey]);
         $rawPath = $request->getUri()->getPath();
-        $canonicalPath = (string) preg_replace('#^/api/v1/(?:panel|helpdesk|crm|shop)(/|$)#', '/api/v1$1', $rawPath);
+        $tierAlt = implode('|', array_map(static fn(string $n) => preg_quote($n, '#'), TierRegistry::names()));
+        $canonicalPath = $tierAlt !== ''
+            ? (string) preg_replace('#^/api/v1/(?:' . $tierAlt . ')(/|$)#', '/api/v1$1', $rawPath)
+            : $rawPath;
 
         foreach (array_unique([$rawPath, $canonicalPath]) as $candidatePath) {
             $payload = TierSignaturePayload::fromRaw(
@@ -233,7 +237,7 @@ final readonly class ClusterNodeHandshakeApiController
                 $nonce,
                 $rawBody
             );
-            if (hash_equals($signer->sign(AppTier::Panel, $payload), $signature)) {
+            if (hash_equals($signer->sign(AppTier::panel(), $payload), $signature)) {
                 return true;
             }
         }

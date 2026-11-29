@@ -8,6 +8,7 @@ namespace App\Core\Process\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
@@ -254,11 +255,11 @@ final class SqlProcessMetadataRepository implements ProcessMetadataRepositoryInt
     private function sanitizePrefix(?string $prefix): string
     {
         $trimmed = $prefix !== null ? trim($prefix) : '';
-        if (in_array($trimmed, ['p_', 'h_', 'c_', 's_'], true)) {
+        if (TierRegistry::isValidPrefix((string) ($trimmed))) {
             return $trimmed;
         }
         $resolved = trim((new TierPrefixResolver())->resolvePrefix());
 
-        return in_array($resolved, ['p_', 'h_', 'c_', 's_'], true) ? $resolved : 'p_';
+        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'p_';
     }
 }

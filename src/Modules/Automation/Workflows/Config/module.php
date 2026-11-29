@@ -8,25 +8,24 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'workflows',
+    'is_configuration' => true,
     'label' => 'Workflows',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->moduleTable('workflows'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('workflows'),
     'table_alias' => 'wf',
     'route_url' => '/automation/workflows',
     'api_endpoint' => '/htmx/engine/workflows/list',
     'icon_class' => 'bi bi-diagram-3-fill',
     'has_list' => true,
-    'has_grid' => false,
-    'has_tree' => true,
-    'default_view' => 'tree',
+    'has_grid' => true,
+    'has_tree' => false,
+    'default_view' => 'list',
     'description' => 'Automation workflow and trigger engine',
     'tier' => 'panel',
-    'allowed_profiles' => array (
-      0 => 'panel',
-      1 => 'helpdesk',
-      2 => 'crm',
-    ),
+    'allowed_profiles' => [
+        'panel',
+    ],
     'menu' => [
         'parent' => 'automation',
         'parent_label' => 'Automation',

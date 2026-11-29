@@ -154,8 +154,7 @@
                                 {{- 'total_to_pay'|trans('shop')|default('Total to pay:') -}}
                             </h2>
                             <span class="shop-cart-summary__total tabular-nums"
-                                  data-price-gross="{{ payable_gross }}"
-                                  data-price-net="{{ cart.totalNet }}">
+                                  data-price-fixed="{{ payable_gross }}">
                                 {{- payable_gross|user_number(2) }} {{ cart_curr|e('html') -}}
                             </span>
                         </div>
@@ -183,7 +182,8 @@
                             <span class="shop-text-muted">
                                 {{- 'total_net_label'|trans('shop')|default('Net total:') -}}
                             </span>
-                            <span class="fw-semibold shop-text-heading tabular-nums">
+                            <span class="fw-semibold shop-text-heading tabular-nums"
+                                  data-price-fixed="{{ cart.totalNet }}">
                                 {{- cart.totalNet|user_number(2) }} {{ cart_curr|e('html') -}}
                             </span>
                         </div>
@@ -191,7 +191,8 @@
                             <span class="shop-text-muted">
                                 {{- 'vat_estimate_label'|trans('shop')|default('Estimated VAT:') -}}
                             </span>
-                            <span class="fw-semibold shop-text-heading tabular-nums">
+                            <span class="fw-semibold shop-text-heading tabular-nums"
+                                  data-price-fixed="{{ (cart.totalGross - cart.totalNet)|round(2) }}">
                                 {{- (cart.totalGross - cart.totalNet)|user_number(2) }} {{ cart_curr|e('html') -}}
                             </span>
                         </div>
@@ -201,14 +202,18 @@
                                     <i class="bi bi-magic me-1" aria-hidden="true"></i>
                                     {{- auto_promo.applied_label|e('html') -}}
                                 </span>
-                                <span class="fw-bold tabular-nums">
+                                <span class="fw-bold tabular-nums"
+                                      data-price-fixed="{{ auto_promo.discount_gross }}"
+                                      data-price-prefix="-">
                                     -{{ auto_promo.discount_gross|user_number(2) }} {{ cart_curr|e('html') }}
                                 </span>
                             </div>
                         {% elseif cart_discount_gross|default(0) > 0 %}
                             <div class="shop-summary-row small text-success">
                                 <span>{{ 'discount_label'|trans('shop')|default('Discount:') }}</span>
-                                <span class="fw-bold tabular-nums">
+                                <span class="fw-bold tabular-nums"
+                                      data-price-fixed="{{ cart_discount_gross }}"
+                                      data-price-prefix="-">
                                     -{{ cart_discount_gross|user_number(2) }} {{ cart_curr|e('html') }}
                                 </span>
                             </div>

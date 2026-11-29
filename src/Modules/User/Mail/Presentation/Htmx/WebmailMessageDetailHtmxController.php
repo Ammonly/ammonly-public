@@ -8,6 +8,7 @@ namespace App\Modules\Mail\Presentation\Htmx;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Modules\Integrations\Application\Service\EmailSecurityScanner;
 use App\Modules\Mail\Application\Contract\EmailContextAssociationServiceInterface;
@@ -317,7 +318,8 @@ final readonly class WebmailMessageDetailHtmxController
         string $folder,
         string $uid
     ): ResponseInterface {
-        $base = preg_match('#^/(panel|helpdesk|crm|shop)(?=/|$)#', $req->getUri()->getPath(), $m) === 1
+        $rx = '#^/(' . implode('|', TierRegistry::names()) . ')(?=/|$)#';
+        $base = preg_match($rx, $req->getUri()->getPath(), $m) === 1
             ? '/' . $m[1]
             : '';
         $dlUrl = $base . '/htmx/mail/message/source?mailbox_id=' . $mboxId

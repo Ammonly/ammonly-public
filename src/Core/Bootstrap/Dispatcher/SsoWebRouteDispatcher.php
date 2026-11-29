@@ -8,6 +8,7 @@ namespace App\Core\Bootstrap\Dispatcher;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Modules\User\Presentation\Web\SsoWebController;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -19,10 +20,6 @@ use Psr\Http\Message\ServerRequestInterface;
  */
 final readonly class SsoWebRouteDispatcher implements ModuleRouteDispatcherInterface
 {
-    private const string ROUTE_PATTERN =
-        '#^/(?:(?:panel|helpdesk|crm|shop)/)?auth/sso/([a-z0-9][a-z0-9\-_]{1,62})/'
-        . '(redirect|callback|acs|slo|metadata\.xml)$#';
-
     public function __construct(
         private ?SsoWebController $ssoWebController,
         private ResponseFactoryInterface $responseFactory
@@ -31,12 +28,12 @@ final readonly class SsoWebRouteDispatcher implements ModuleRouteDispatcherInter
 
     public function canDispatch(string $path): bool
     {
-        return preg_match(self::ROUTE_PATTERN, $path) === 1;
+        return preg_match($this->buildRoutePattern(), $path) === 1;
     }
 
     public function dispatch(string $path, ServerRequestInterface $request): ?ResponseInterface
     {
-        if (preg_match(self::ROUTE_PATTERN, $path, $m) !== 1) {
+        if (preg_match($this->buildRoutePattern(), $path, $m) !== 1) {
             return null;
         }
         if ($this->ssoWebController === null) {
@@ -72,6 +69,14 @@ final readonly class SsoWebRouteDispatcher implements ModuleRouteDispatcherInter
                 ? $this->ssoWebController->metadataXml($request, $slug)
                 : $this->methodNotAllowed('GET'),
         };
+    }
+
+    private function buildRoutePattern(): string
+    {
+        $tierAlt = implode('|', array_map(static fn(string $n) => preg_quote($n, '#'), TierRegistry::names()));
+
+        return '#^/(?:(?:' . $tierAlt . ')/)?auth/sso/([a-z0-9][a-z0-9\-_]{1,62})/'
+            . '(redirect|callback|acs|slo|metadata\.xml)$#';
     }
 
     private function methodNotAllowed(string $allow): ResponseInterface

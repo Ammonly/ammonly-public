@@ -13,37 +13,66 @@
         if (text !== undefined && text !== null) node.textContent = String(text);
         return node;
     };
-
     const isSafeRelativePath = (url) => {
         if (typeof url !== "string") return false;
         const clean = url.trim();
         return clean.startsWith("/") && !clean.startsWith("//") && !/[\r\n\0\t]/.test(clean);
     };
+    const trimSlashesEnd = (str) => {
+        let s = String(str || "");
+        while (s.length > 1 && s.endsWith("/")) s = s.slice(0, -1);
+        return s === "/" ? "" : s;
+    };
+    const resolveEffectiveBasePath = (base) => {
+        const raw = base !== undefined && base !== null ? base : globalThis.AmmonlyUtils?.resolveBasePath?.();
+        return trimSlashesEnd(raw);
+    };
+    const stripSubdomainTierPrefix = (clean) => {
+        const appTier = String(globalThis.document?.body?.dataset?.appTier || "").toLowerCase();
+        return appTier && appTier !== "shop" && clean.startsWith(`/${appTier}/`)
+            ? clean.slice(appTier.length + 1)
+            : clean;
+    };
 
     const prefixTierUrl = (rawUrl, basePath) => {
         if (!isSafeRelativePath(rawUrl)) return "";
         const clean = rawUrl.trim();
-        if (globalThis.AmmonlyUtils && typeof globalThis.AmmonlyUtils.prefixPath === "function") {
+        const hasExplicitBase = basePath !== undefined && basePath !== null;
+        if (!hasExplicitBase && typeof globalThis.AmmonlyUtils?.prefixPath === "function") {
             return globalThis.AmmonlyUtils.prefixPath(clean);
         }
-        const base = String(basePath || "").replace(/\/$/, "");
-        if (!base || clean === base || clean.startsWith(`${base}/`)) return clean;
-        if (/^\/(panel|helpdesk|crm|shop)(\/|$)/.test(clean)) return clean;
-        return `${base}${clean}`;
+        const base = resolveEffectiveBasePath(basePath);
+        if (!base) return stripSubdomainTierPrefix(clean);
+        if (clean === base || clean.startsWith(`${base}/`)) return clean;
+        const seg0 = clean.split("/")[1] || "";
+        const isKnownTier = Boolean(root.AmmonlyUtils?.isValidTierSlug?.(seg0))
+            || /^(?:panel|helpdesk|crm|shop)$/.test(seg0);
+        return isKnownTier ? clean : `${base}${clean}`;
+    };
+
+    const isRedundantOrApiViewUrl = (rawUrl, basePath) => {
+        if (!isSafeRelativePath(rawUrl) || /^\/(?:api|htmx)(?:\/|$|\?)/i.test(rawUrl.trim())) return true;
+        const target = prefixTierUrl(rawUrl, basePath);
+        if (!target || !globalThis.location?.pathname) return false;
+        const curPath = trimSlashesEnd(globalThis.location.pathname) || "/";
+        const curFull = `${curPath}${globalThis.location.search || ""}`;
+        const normTarget = trimSlashesEnd(target) || "/";
+        if (normTarget === curFull) return true;
+        const base = resolveEffectiveBasePath(basePath);
+        const dashPath = `${base}/dashboard`;
+        return curFull === dashPath && (normTarget === (base || "/") || normTarget === dashPath);
     };
 
     const safeNavigateUrl = (url, basePath) => {
         const target = prefixTierUrl(url, basePath);
-        if (!target) return;
+        if (!target || isRedundantOrApiViewUrl(url, basePath)) return;
         const R = globalThis.AmmonlySafeRedirector;
         if (R && typeof R.redirect === "function") R.redirect(target);
         else if (R && typeof R.safeRedirect === "function") R.safeRedirect(target, "/");
     };
 
     const renderInlineToken = (tok, opts) => {
-        if (tok.startsWith("`") && tok.endsWith("`")) {
-            return el("code", "ai-copilot-inline-code", tok.slice(1, -1));
-        }
+        if (tok.startsWith("`") && tok.endsWith("`")) return el("code", "ai-copilot-inline-code", tok.slice(1, -1));
         if (tok.startsWith("[")) {
             const closeBracket = tok.indexOf("](");
             const label = tok.slice(1, closeBracket).replaceAll("**", "");
@@ -68,15 +97,11 @@
         let lastIdx = 0;
         let match;
         while ((match = tokenRe.exec(line)) !== null) {
-            if (match.index > lastIdx) {
-                parent.appendChild(document.createTextNode(line.slice(lastIdx, match.index)));
-            }
+            if (match.index > lastIdx) parent.appendChild(document.createTextNode(line.slice(lastIdx, match.index)));
             parent.appendChild(renderInlineToken(match[0], opts));
             lastIdx = match.index + match[0].length;
         }
-        if (lastIdx < line.length) {
-            parent.appendChild(document.createTextNode(line.slice(lastIdx)));
-        }
+        if (lastIdx < line.length) parent.appendChild(document.createTextNode(line.slice(lastIdx)));
     };
 
     const renderRichText = (container, rawText, opts = {}) => {
@@ -89,24 +114,21 @@
         let listNode = null;
         let listType = "";
         const flushList = () => {
-            if (!listNode) return;
-            container.appendChild(listNode);
+            if (listNode) container.appendChild(listNode);
             listNode = null;
             listType = "";
         };
-
         lines.forEach((rawLine, idx) => {
-            const bulletMatch = /^\s*[-*]\s+(.+)$/.exec(rawLine);
-            const numMatch = /^\s*\d+\.\s+(.+)$/.exec(rawLine);
-            if (bulletMatch || numMatch) {
-                const wantType = bulletMatch ? "ul" : "ol";
+            const itemMatch = /^\s*([-*]|\d+\.)\s+(.+)$/.exec(rawLine);
+            if (itemMatch) {
+                const wantType = itemMatch[1] === "-" || itemMatch[1] === "*" ? "ul" : "ol";
                 if (listType !== wantType) {
                     flushList();
                     listNode = el(wantType, "mb-1 ps-3");
                     listType = wantType;
                 }
                 const li = el("li", "");
-                appendInlineFormatted(li, (bulletMatch || numMatch)[1], opts);
+                appendInlineFormatted(li, itemMatch[2], opts);
                 listNode.appendChild(li);
                 return;
             }
@@ -124,22 +146,17 @@
 
     const extractPlainSpeechText = (rawText, cards = [], uiAction = null) => {
         let plain = String(rawText ?? "")
-            .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-            .replace(/`([^`]+)`/g, "$1")
-            .replace(/\*\*([^*]+)\*\*/g, "$1")
-            .replace(/\*([^*\n]+)\*/g, "$1")
-            .replace(/^\s*[-*]\s+/gm, "")
-            .replace(/\s+/g, " ")
-            .trim();
+            .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/`([^`]+)`/g, "$1")
+            .replace(/\*\*([^*]+)\*\*/g, "$1").replace(/\*([^*\n]+)\*/g, "$1")
+            .replace(/^\s*[-*]\s+/gm, "").replace(/\s+/g, " ").trim();
         if (Array.isArray(cards)) {
             cards.forEach((c) => {
-                if (c && c.type === "kpi" && c.title && c.value && !plain.includes(String(c.value))) {
+                if (c?.type === "kpi" && c.title && c.value && !plain.includes(String(c.value))) {
                     plain += `${plain ? ". " : ""}${c.title}: ${c.value}`;
                 }
             });
         }
-        if (uiAction && uiAction.summary && !plain) plain = String(uiAction.summary);
-        return plain;
+        return (!plain && uiAction?.summary) ? String(uiAction.summary) : plain;
     };
 
     const appendAssistantBubble = (messagesBox, text, metaItems, opts = {}) => {
@@ -187,7 +204,7 @@
         );
         if (card.subtitle) left.appendChild(el("div", "text-body-secondary small", String(card.subtitle)));
         box.appendChild(left);
-        if (card.action_url && isSafeRelativePath(card.action_url)) {
+        if (card.action_url && !isRedundantOrApiViewUrl(card.action_url, opts.basePath)) {
             const openLbl = opts.tr ? opts.tr("open_view", "Open view") : "Open view";
             const btn = el("button", "btn btn-sm btn-outline-primary flex-shrink-0", openLbl);
             btn.type = "button";
@@ -203,7 +220,6 @@
         const rowIds = Array.isArray(card.row_ids) ? card.row_ids : [];
         const hasRowAction = Boolean(card.module && rowIds.length > 0 && typeof opts.onOpenRecord === "function");
         if (cols.length === 0 || rows.length === 0) return;
-
         const wrap = el("div", "table-responsive border rounded bg-body small");
         if (card.title) {
             wrap.appendChild(el("div", "px-2 py-1 border-bottom fw-semibold text-body-secondary", String(card.title)));
@@ -214,7 +230,6 @@
         cols.forEach((c) => hr.appendChild(el("th", "", String(c))));
         if (hasRowAction) hr.appendChild(el("th", "w-1", ""));
         thead.appendChild(hr);
-
         const tbody = el("tbody");
         const editLbl = opts.tr ? opts.tr("open_record", "Open record") : "Open record";
         rows.forEach((r, idx) => {
@@ -225,9 +240,9 @@
             const recId = Number(rowIds[idx] || 0);
             if (hasRowAction && recId > 0) {
                 const tdAct = el("td", "text-end");
-                const openBtn = el("button", "btn btn-sm btn-ghost-primary py-0 px-1");
-                openBtn.type = "button";
-                openBtn.setAttribute("title", editLbl);
+                const openBtn = Object.assign(el("button", "btn btn-sm btn-ghost-primary py-0 px-1"), {
+                    type: "button", title: editLbl,
+                });
                 openBtn.setAttribute("aria-label", editLbl);
                 openBtn.appendChild(el("i", "bi bi-box-arrow-up-right"));
                 openBtn.addEventListener("click", () => opts.onOpenRecord(card.module, recId));
@@ -251,7 +266,6 @@
         items.forEach((it) => {
             if (!it || typeof it !== "object") return;
             const pct = Math.max(0, Math.min(100, Number(it.percent ?? 0) || 0));
-            const row = el("div", "");
             const top = el("div", "d-flex justify-content-between small mb-1");
             top.append(
                 el("span", "text-truncate", String(it.label || "-")),
@@ -261,6 +275,7 @@
             const bar = el("div", "progress-bar bg-primary");
             bar.style.width = `${pct}%`;
             barWrap.appendChild(bar);
+            const row = el("div", "");
             row.append(top, barWrap);
             box.appendChild(row);
         });
@@ -282,8 +297,9 @@
         if (!tierSwitch || !tierSwitch.url) return;
         const tr = opts.tr || ((_, fb) => fb);
         const card = el("div", "p-2 border rounded bg-body d-flex align-items-center justify-content-between gap-2");
-        const btn = el("button", "btn btn-sm btn-primary", tr("switch_tier_btn", "Switch Tier"));
-        btn.type = "button";
+        const btn = Object.assign(el("button", "btn btn-sm btn-primary", tr("switch_tier_btn", "Switch Tier")), {
+            type: "button",
+        });
         btn.addEventListener("click", () => safeNavigateUrl(String(tierSwitch.url), opts.basePath));
         card.append(el("span", "small fw-semibold", `${tierSwitch.target_label || tierSwitch.target_tier}`), btn);
         messagesBox.appendChild(card);
@@ -301,9 +317,9 @@
         (Array.isArray(proposal.follow_ups) ? proposal.follow_ups : []).forEach((fu) => {
             if (!fu || !fu.code) return;
             const chkWrap = el("label", "form-check small mb-2");
-            const chk = el("input", "form-check-input");
-            chk.type = "checkbox";
-            chk.checked = Boolean(fu.default_checked);
+            const chk = Object.assign(el("input", "form-check-input"), {
+                type: "checkbox", checked: Boolean(fu.default_checked),
+            });
             chkWrap.append(chk, el("span", "form-check-label", String(fu.label || fu.code)));
             card.appendChild(chkWrap);
             followUpChecks.push({ code: String(fu.code), chk });
@@ -318,73 +334,57 @@
         const modCls = isDouble ? " ai-copilot-proposal-card--double" : "";
         const card = el("div", `ai-copilot-proposal-card p-3 vstack gap-1${modCls}`);
         const header = el("div", "d-flex align-items-center justify-content-between gap-2 mb-1");
-        const badgeText = `${proposal.http_method || "POST"} • ${proposal.target_module || ""}`;
+        const badgeLbl = `${proposal.http_method || "POST"} • ${proposal.target_module || ""}`;
         header.append(
-            el("span", "badge bg-warning-lt text-warning-emphasis", badgeText),
+            el("span", "badge bg-warning-lt text-warning-emphasis", badgeLbl),
             el("small", "text-body-secondary", proposal.target_tier || opts.tier || "")
         );
-        card.appendChild(header);
-        const sumText = proposal.summary || tr("proposal_summary_fallback", "Review proposed change:");
-        card.appendChild(el("div", "fw-semibold small mb-1", sumText));
-        if (proposal.uitype_info) {
-            card.appendChild(el("div", "small text-info-emphasis mb-1", String(proposal.uitype_info)));
-        }
-
+        const sumTxt = proposal.summary || tr("proposal_summary_fallback", "Review proposed change:");
+        card.append(header, el("div", "fw-semibold small mb-1", sumTxt));
+        const uiNote = proposal.uitype_info ? String(proposal.uitype_info) : "";
+        if (uiNote) card.appendChild(el("div", "small text-info-emphasis mb-1", uiNote));
         const followUpChecks = appendProposalWarningsAndFollowUps(card, proposal);
         const statusNote = el("div", "small text-body-secondary");
         const actions = el("div", "d-flex align-items-center gap-2 mt-1");
         const btnApprove = el("button", "btn btn-sm btn-success", tr("approve_change", "Approve & Execute"));
-        btnApprove.type = "button";
         const btnReject = el("button", "btn btn-sm btn-outline-secondary", tr("reject_change", "Cancel"));
-        btnReject.type = "button";
+        btnApprove.type = btnReject.type = "button";
         let doubleStep = false;
-
+        const armDoubleConfirm = (msg) => {
+            doubleStep = true;
+            btnApprove.textContent = tr("confirm_final", "Confirm Final Execution");
+            btnApprove.className = "btn btn-sm btn-danger";
+            statusNote.textContent = msg;
+        };
         btnApprove.addEventListener("click", async () => {
             const dblPrompt = tr("double_confirm_prompt", "High-impact operation: click Confirm to proceed.");
-            if (isDouble && !doubleStep) {
-                doubleStep = true;
-                btnApprove.textContent = tr("confirm_final", "Confirm Final Execution");
-                btnApprove.className = "btn btn-sm btn-danger";
-                statusNote.textContent = dblPrompt;
-                return;
-            }
-            btnApprove.disabled = true;
-            btnReject.disabled = true;
-            const selected = followUpChecks.filter((item) => item.chk.checked).map((item) => item.code);
+            if (isDouble && !doubleStep) return armDoubleConfirm(dblPrompt);
+            btnApprove.disabled = btnReject.disabled = true;
             const res = await opts.apiPost(`/ai/proposals/${encodeURIComponent(proposal.proposal_token)}/confirm`, {
-                selected_follow_ups: selected,
+                selected_follow_ups: followUpChecks.filter((item) => item.chk.checked).map((item) => item.code),
                 second_step_confirmed: doubleStep,
             });
             const respData = res.json?.data || {};
             if (res.ok && respData.requires_second_confirm) {
-                doubleStep = true;
-                btnApprove.disabled = false;
-                btnReject.disabled = false;
-                statusNote.textContent = String(respData.message || dblPrompt);
-                btnApprove.textContent = tr("confirm_final", "Confirm Final Execution");
-                btnApprove.className = "btn btn-sm btn-danger";
+                btnApprove.disabled = btnReject.disabled = false;
+                armDoubleConfirm(String(respData.message || dblPrompt));
             } else if (res.ok) {
                 actions.remove();
                 statusNote.className = "small text-success fw-semibold mt-2";
                 statusNote.textContent = tr("proposal_executed", "Confirmed and executed.");
             } else {
-                btnApprove.disabled = false;
-                btnReject.disabled = false;
+                btnApprove.disabled = btnReject.disabled = false;
                 statusNote.className = "small text-danger mt-2";
-                const errText = res.json?.error || tr("request_failed", "Execution failed.");
-                statusNote.textContent = String(errText);
+                statusNote.textContent = String(res.json?.error || tr("request_failed", "Execution failed."));
             }
         });
-
         btnReject.addEventListener("click", async () => {
-            btnApprove.disabled = true;
-            btnReject.disabled = true;
+            btnApprove.disabled = btnReject.disabled = true;
             await opts.apiPost(`/ai/proposals/${encodeURIComponent(proposal.proposal_token)}/reject`, {});
             actions.remove();
             statusNote.className = "small text-body-secondary mt-2";
             statusNote.textContent = tr("proposal_rejected", "Proposal cancelled.");
         });
-
         actions.append(btnApprove, btnReject);
         card.append(statusNote, actions);
         messagesBox.appendChild(card);

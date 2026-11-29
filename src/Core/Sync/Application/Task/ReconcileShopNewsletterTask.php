@@ -55,7 +55,7 @@ final readonly class ReconcileShopNewsletterTask implements CronTaskInterface
 
     private function buildDefaultPanelService(): WorkflowNewsletterSyncService
     {
-        $dbConfig = InstallerConfigLoader::resolveTierDbConfig(AppTier::Panel);
+        $dbConfig = InstallerConfigLoader::resolveTierDbConfig(AppTier::from('panel'));
         $hasCreds = trim((string) ($dbConfig['username'] ?? $dbConfig['user'] ?? '')) !== '';
         $pdo = $hasCreds
             ? (new MultiDbRouter(['default' => $dbConfig]))->getConnection('default')

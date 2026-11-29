@@ -22,6 +22,8 @@ fi
 FORWARD_ARGS=()
 EXTERNAL_MOUNTS=()
 SECRETS_ENV_ARGS=()
+HOTFIX_TARGET=""
+HOTFIX_TIER="panel"
 
 register_external_file_mount() {
     local raw_path="$1"
@@ -36,11 +38,30 @@ register_external_file_mount() {
     esac
 }
 
-for arg in "${ARGS[@]}"; do
+idx=0
+while [ "$idx" -lt "${#ARGS[@]}" ]; do
+    arg="${ARGS[$idx]}"
+    idx=$((idx + 1))
     if [ "$arg" = "-y" ] || [ "$arg" = "--yes" ]; then
         continue
     fi
     case "$arg" in
+        --hotfix=*)
+            HOTFIX_TARGET="${arg#--hotfix=}"
+            register_external_file_mount "$HOTFIX_TARGET"
+            continue
+            ;;
+        --hotfix)
+            if [ "$idx" -lt "${#ARGS[@]}" ]; then
+                HOTFIX_TARGET="${ARGS[$idx]}"
+                idx=$((idx + 1))
+                register_external_file_mount "$HOTFIX_TARGET"
+            fi
+            continue
+            ;;
+        --tier=*)
+            HOTFIX_TIER="${arg#--tier=}"
+            ;;
         --config=*)
             register_external_file_mount "${arg#--config=}"
             ;;
@@ -100,6 +121,54 @@ ensure_docker_for_clean_host() {
     exit 1
 }
 
+refresh_docker_tier_after_hotfix() {
+    local tier="$1"
+    if [ ! -f "$SCRIPT_DIR/docker-compose.generated.yml" ] || ! command -v docker >/dev/null 2>&1; then
+        return 0
+    fi
+    if [ "$tier" = "all" ]; then
+        for t in panel helpdesk crm shop; do
+            echo "[INFO] Rebuilding read-only container app_${t}..."
+            docker compose --env-file "$SCRIPT_DIR/.env.docker" -f "$SCRIPT_DIR/docker-compose.generated.yml" \
+                up -d --build "app_${t}" || true
+        done
+    else
+        echo "[INFO] Rebuilding read-only container app_${tier} and reloading Nginx ingress..."
+        docker compose --env-file "$SCRIPT_DIR/.env.docker" -f "$SCRIPT_DIR/docker-compose.generated.yml" \
+            up -d --build "app_${tier}"
+    fi
+    docker exec ammonly_ingress nginx -s reload >/dev/null 2>&1 || true
+}
+
+if [ -n "$HOTFIX_TARGET" ]; then
+    case "$HOTFIX_TIER" in
+        panel|helpdesk|crm|shop|all) ;;
+        *)
+            echo "[ERROR] Invalid --tier='$HOTFIX_TIER' (expected panel, helpdesk, crm, shop, or all)." >&2
+            exit 1
+            ;;
+    esac
+    ensure_composer_vendor
+    if has_valid_host_php; then
+        php "$SCRIPT_DIR/bin/yii" system:hotfix "$HOTFIX_TARGET" --profile="$HOTFIX_TIER" --force
+        refresh_docker_tier_after_hotfix "$HOTFIX_TIER"
+        exit 0
+    fi
+    ensure_docker_for_clean_host
+    docker build --pull --target installer -t ammonly/installer-cli:local "$SCRIPT_DIR" >/dev/null
+    docker run --rm -i \
+        --user root \
+        --network host \
+        -v "$SCRIPT_DIR:/var/www/html" \
+        "${EXTERNAL_MOUNTS[@]}" \
+        "${SECRETS_ENV_ARGS[@]}" \
+        -w /var/www/html \
+        ammonly/installer-cli:local \
+        php /var/www/html/bin/yii system:hotfix "$HOTFIX_TARGET" --profile="$HOTFIX_TIER" --force
+    refresh_docker_tier_after_hotfix "$HOTFIX_TIER"
+    exit 0
+fi
+
 if has_valid_host_php; then
     ensure_composer_vendor
     exec php "$SCRIPT_DIR/bin/install" "${FORWARD_ARGS[@]}"
@@ -116,7 +185,7 @@ fi
 PASSTHROUGH_ENV=()
 while IFS='=' read -r env_key _; do
     case "$env_key" in
-        AMMONLY_*|*_PASS|*_PASSWORD|*_SECRET|*_TOKEN)
+        AMMONLY_*|SQL_PASS_*|*_PASS|*_PASSWORD|*_SECRET|*_TOKEN)
             PASSTHROUGH_ENV+=("-e" "$env_key")
             ;;
     esac

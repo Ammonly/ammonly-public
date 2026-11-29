@@ -139,7 +139,7 @@ final class CompromisedPasswordCheckService
      */
     private function resolveIntegrationsTable(): string
     {
-        return AppTier::Panel->moduleTable('integrations');
+        return AppTier::from('panel')->moduleTable('integrations');
     }
 
     /**

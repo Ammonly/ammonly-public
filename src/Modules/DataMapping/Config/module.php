@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'data_mapping',
+    'is_configuration' => true,
     'label' => 'Data Mapping',
     'type' => 'crud',
     'id' => 1019,

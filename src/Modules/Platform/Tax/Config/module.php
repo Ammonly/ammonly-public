@@ -8,6 +8,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'taxes',
+    'is_configuration' => true,
     'label' => 'Taxes & VAT',
     'type' => 'dynamic',
     'version' => '1.0.0',

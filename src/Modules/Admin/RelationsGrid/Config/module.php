@@ -8,10 +8,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'system_relations_grid',
+    'is_configuration' => true,
     'label' => 'Relations GRID',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->coreTable('relation_grid_records'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('relation_grid_records'),
     'table_alias' => 'relgrid',
     'route_url' => '/system/relations-grid',
     'api_endpoint' => '/htmx/engine/system_relations_grid/list',
@@ -19,7 +20,7 @@ return [
     'description' => 'Gridstack widget layout relations catalog',
     'id' => 30,
     'tier' => 'panel',
-    'allowed_profiles' => ['panel', 'helpdesk', 'crm', 'shop'],
+    'allowed_profiles' => ['panel'],
     'fields' => [
         'id' => [
             'label' => 'ID',

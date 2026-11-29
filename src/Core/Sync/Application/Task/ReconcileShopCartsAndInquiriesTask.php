@@ -96,7 +96,7 @@ final readonly class ReconcileShopCartsAndInquiriesTask implements CronTaskInter
 
         $pdo = $this->pdo;
         if ($pdo === null) {
-            $dbConfig = InstallerConfigLoader::resolveTierDbConfig(AppTier::Panel);
+            $dbConfig = InstallerConfigLoader::resolveTierDbConfig(AppTier::from('panel'));
             $hasCreds = trim((string) ($dbConfig['username'] ?? $dbConfig['user'] ?? '')) !== '';
             $pdo = $hasCreds
                 ? (new MultiDbRouter(['default' => $dbConfig]))->getConnection('default')

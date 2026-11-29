@@ -19,9 +19,6 @@ interface KeyRingInterface
 {
     /**
      * Finds a key entry by its unique identifier.
-     *
-     * @param string $keyId Unique key identifier.
-     * @return KeyRingEntryDto|null Entry if found and known; null otherwise.
      */
     public function findKey(string $keyId): ?KeyRingEntryDto;
 
@@ -34,15 +31,16 @@ interface KeyRingInterface
 
     /**
      * Checks if a specific release version has been explicitly revoked via CRL.
-     *
-     * @param string $version Semantic release version.
      */
     public function isReleaseRevoked(string $version): bool;
 
     /**
+     * Checks if a specific manual hotfix patch ID has been explicitly revoked via CRL.
+     */
+    public function isPatchRevoked(string $patchId): bool;
+
+    /**
      * Checks if a key ID has been explicitly revoked.
-     *
-     * @param string $keyId Unique key identifier.
      */
     public function isKeyRevoked(string $keyId): bool;
 }

@@ -8,10 +8,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'system_sections',
+    'is_configuration' => true,
     'label' => 'Sections',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->coreTable('section_records'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('section_records'),
     'table_alias' => 'sec',
     'route_url' => '/system/sections',
     'api_endpoint' => '/htmx/engine/system_sections/list',
@@ -19,7 +20,7 @@ return [
     'description' => 'Module field sections management',
     'id' => 37,
     'tier' => 'panel',
-    'allowed_profiles' => ['panel', 'helpdesk', 'crm', 'shop'],
+    'allowed_profiles' => ['panel'],
     'fields' => [
         'id' => [
             'label' => 'ID',

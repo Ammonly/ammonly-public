@@ -8,6 +8,7 @@ namespace App\Modules\Projects\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Access\Infrastructure\Repository\SqlAccessRepository;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
@@ -374,7 +375,7 @@ final readonly class SqlProjectGanttRepository implements ProjectGanttRepository
         if ((string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'sqlite') {
             return true;
         }
-        $prefix = preg_match('/^([phcs]_)/', $table, $m) ? $m[1] : $this->tablePrefix;
+        $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($table))) ?? $this->tablePrefix;
 
         return SqlTableSchemaHelper::getTableColumns($this->pdo, $prefix . 'core_access_user_owners') !== [];
     }

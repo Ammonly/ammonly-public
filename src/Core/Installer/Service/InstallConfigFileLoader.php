@@ -18,6 +18,11 @@ use JsonException;
  */
 final readonly class InstallConfigFileLoader
 {
+    public function __construct(
+        private ?string $rootDir = null,
+    ) {
+    }
+
     /**
      * Loads and validates an InstallBlueprintDto from a JSON file path.
      */
@@ -44,7 +49,28 @@ final readonly class InstallConfigFileLoader
             throw new InvalidArgumentException('Installation configuration root must be a JSON object.');
         }
 
-        return $this->hydrateBlueprint($decoded);
+        return DockerTierManifestResolver::withScopedRoots(
+            $this->collectCandidateSearchRoots($configPath),
+            fn(): InstallBlueprintDto => $this->hydrateBlueprint($decoded)
+        );
+    }
+
+    /** @return list<string> */
+    private function collectCandidateSearchRoots(string $configPath): array
+    {
+        $roots = [];
+        if ($this->rootDir !== null && trim($this->rootDir) !== '') {
+            $roots[] = rtrim($this->rootDir, '/\\');
+        }
+        $cursor = dirname((string) (realpath($configPath) ?: $configPath));
+        for ($depth = 0; $depth < 5 && $cursor !== '' && $cursor !== dirname($cursor); $depth++) {
+            if (is_dir($cursor . '/extensions') || is_dir($cursor . '/profiles')) {
+                $roots[] = $cursor;
+            }
+            $cursor = dirname($cursor);
+        }
+
+        return array_values(array_unique($roots));
     }
 
     /**

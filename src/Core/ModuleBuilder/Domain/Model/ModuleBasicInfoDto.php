@@ -9,6 +9,7 @@ namespace App\Core\ModuleBuilder\Domain\Model;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 
 /**
  * Basic module parameters DTO.
@@ -147,9 +148,14 @@ final readonly class ModuleBasicInfoDto
      */
     private static function resolveTierPrefix(array $data): string
     {
-        $explicitPrefix = trim((string) ($data['table_prefix'] ?? $data['tablePrefix'] ?? ''));
-        if (preg_match('/^([phcsa])_(?:mod_)?$/i', $explicitPrefix, $m) === 1) {
-            return strtolower($m[1]) . '_';
+        $explicitPrefix = strtolower(trim((string) ($data['table_prefix'] ?? $data['tablePrefix'] ?? '')));
+        if ($explicitPrefix !== '') {
+            $candidate = str_ends_with($explicitPrefix, '_mod_')
+                ? substr($explicitPrefix, 0, -4)
+                : rtrim($explicitPrefix, '_') . '_';
+            if (TierRegistry::isValidPrefix($candidate) || $candidate === 'a_') {
+                return $candidate;
+            }
         }
         $tierName = (string) ($data['tier'] ?? '');
         $tier = AppTier::tryFrom($tierName) ?? AppTier::tryFromProfile($tierName);
@@ -157,7 +163,7 @@ final readonly class ModuleBasicInfoDto
             $tier = AppTier::tryFromProfile((string) AMMONLY_APP_PROFILE);
         }
 
-        return ($tier ?? AppTier::Panel)->prefix();
+        return ($tier ?? AppTier::from('panel'))->prefix();
     }
 
     private static function resolveTableAlias(string $rawAlias, string $name): string

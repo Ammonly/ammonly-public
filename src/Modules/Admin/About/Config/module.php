@@ -8,6 +8,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'about_licenses',
+    'is_configuration' => true,
     'label' => 'License',
     'type' => 'dynamic',
     'version' => '1.0.0',
@@ -16,7 +17,7 @@ return [
     'icon_class' => 'bi bi-file-earmark-code',
     'description' => 'Ammonly system license terms',
     'tier' => 'panel',
-    'allowed_profiles' => ['panel', 'helpdesk', 'crm', 'shop'],
+    'allowed_profiles' => ['panel'],
     'menu' => [
         'parent' => 'other',
         'parent_label' => 'Other',

@@ -84,8 +84,8 @@ final readonly class BrowserExtensionSessionAuthorizer
     private function isPermittedTierActor(PermissionContext $ctx): bool
     {
         $targetModule = match ($ctx->actorTierId) {
-            AppTier::Crm->tierId()      => BrowserExtensionFeaturePolicyInterface::MODULE_CONTACTS,
-            AppTier::Helpdesk->tierId() => 'tickets',
+            AppTier::crm()->tierId()      => BrowserExtensionFeaturePolicyInterface::MODULE_CONTACTS,
+            AppTier::helpdesk()->tierId() => 'tickets',
             default                     => '',
         };
         if ($targetModule === '' || !$this->featurePolicy->isFeatureEnabled()) {

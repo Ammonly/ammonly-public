@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service\Kanban;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Dto\EngineViewScopeDto;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
@@ -78,7 +79,7 @@ final readonly class KanbanScopeSqlBuilder
         string $prefix,
     ): bool {
         if (
-            ($prefix !== 'h_' && $context->actorTierId !== AppTier::Helpdesk->tierId())
+            ($prefix !== 'h_' && $context->actorTierId !== AppTier::from('helpdesk')->tierId())
             || $guard->canView($context, 'all_companies', $parentMod)
             || !array_key_exists('company_id', $parentRow)
         ) {
@@ -118,7 +119,7 @@ final readonly class KanbanScopeSqlBuilder
             $this->appendOwnerScope($table, $tableCols, $boardScope, $ctx, $guard, $whereParts, $params);
         }
         if ($viewScope !== null && $viewScope->hasParentScope()) {
-            $prefix = preg_match('/^([phcs]_)/', $table, $m) === 1 ? $m[1] : $this->tablePrefix;
+            $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($table))) ?? $this->tablePrefix;
             $this->appendParentRelationScope($prefix, $modName, $tableCols, $viewScope, $whereParts, $params);
         }
 
@@ -294,7 +295,7 @@ final readonly class KanbanScopeSqlBuilder
         string $table, array $tableCols, string $modName,
         PermissionContext $ctx, PermissionGuard $guard, array &$whereParts, array &$params,
     ): void {
-        $isHd = str_starts_with($table, 'h_') || $ctx->actorTierId === AppTier::Helpdesk->tierId();
+        $isHd = str_starts_with($table, 'h_') || $ctx->actorTierId === AppTier::from('helpdesk')->tierId();
         if (
             !$isHd
             || ($tableCols !== [] && !isset($tableCols['company_id']))
@@ -363,7 +364,7 @@ final readonly class KanbanScopeSqlBuilder
         if ((string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'sqlite') {
             return true;
         }
-        $prefix = preg_match('/^([phcs]_)/', $table, $m) === 1 ? $m[1] : $this->tablePrefix;
+        $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($table))) ?? $this->tablePrefix;
 
         return SqlTableSchemaHelper::getTableColumns($this->pdo, $prefix . 'core_access_user_owners') !== [];
     }

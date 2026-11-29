@@ -43,7 +43,8 @@ final class SqlTableSchemaHelper implements ResettableCacheInterface
 
     public static function resetMemoryState(): void
     {
-        self::resetCache();
+        self::$schemaCache = [];
+        self::$failedTables = [];
     }
 
     /**
@@ -63,15 +64,38 @@ final class SqlTableSchemaHelper implements ResettableCacheInterface
         $columns = [];
         try {
             $driver = (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+            $apcuKey = $driver === 'mysql' ? self::resolveMysqlApcuKey($validTable) : null;
+            if ($apcuKey !== null && function_exists('apcu_fetch')) {
+                $hit = false;
+                $apcuCols = apcu_fetch($apcuKey, $hit);
+                if ($hit && is_array($apcuCols) && $apcuCols !== []) {
+                    BoundedLruMap::put(self::$schemaCache, $cacheKey, $apcuCols, self::MAX_SCHEMA_TABLES, self::class);
+                    return $apcuCols;
+                }
+            }
             $columns = $driver === 'sqlite'
                 ? self::fetchSqliteColumns($pdo, $validTable)
                 : self::fetchMysqlColumns($pdo, $validTable);
+            if ($apcuKey !== null && $columns !== [] && function_exists('apcu_store')) {
+                apcu_store($apcuKey, $columns, 300);
+            }
         } catch (\Exception) {
             BoundedLruMap::put(self::$failedTables, $cacheKey, true, self::MAX_SCHEMA_TABLES, self::class);
         }
 
         BoundedLruMap::put(self::$schemaCache, $cacheKey, $columns, self::MAX_SCHEMA_TABLES, self::class);
         return $columns;
+    }
+
+    private static function resolveMysqlApcuKey(string $validTable): ?string
+    {
+        if (PHP_SAPI === 'cli' || !function_exists('apcu_enabled') || !apcu_enabled()) {
+            return null;
+        }
+        $rawEpoch = function_exists('apcu_fetch') ? apcu_fetch('ammonly_tbl_cols_epoch') : false;
+        $epoch = is_numeric($rawEpoch) && (int) $rawEpoch > 0 ? (int) $rawEpoch : 1;
+
+        return "ammonly_tbl_cols_v1:{$epoch}:{$validTable}";
     }
 
     /**
@@ -106,6 +130,11 @@ final class SqlTableSchemaHelper implements ResettableCacheInterface
     {
         self::$schemaCache = [];
         self::$failedTables = [];
+        if (function_exists('apcu_enabled') && apcu_enabled() && function_exists('apcu_store')) {
+            $rawCur = function_exists('apcu_fetch') ? apcu_fetch('ammonly_tbl_cols_epoch') : false;
+            $cur = is_numeric($rawCur) && (int) $rawCur > 0 ? (int) $rawCur : 1;
+            apcu_store('ammonly_tbl_cols_epoch', $cur + 1, 86400);
+        }
     }
 
     /**
@@ -189,15 +218,18 @@ final class SqlTableSchemaHelper implements ResettableCacheInterface
         $safeTable = SqlIdentifierValidator::quote($tableName);
         $stmt = $pdo->query("SHOW COLUMNS FROM {$safeTable}");
         if ($stmt !== false) {
-            /** @var array<int, array{Field: string, Type: string, Null: string, Default: mixed}> $rows */
+            /** @var array<int, array<string, mixed>> $rows */
             $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
             foreach ($rows as $row) {
-                $fieldName = (string) $row['Field'];
+                $fieldName = isset($row['Field']) ? (string) $row['Field'] : '';
+                if ($fieldName === '') {
+                    continue;
+                }
                 $columns[$fieldName] = [
                     'name'        => $fieldName,
-                    'type'        => (string) $row['Type'],
-                    'is_nullable' => (string) $row['Null'] === 'YES',
-                    'default'     => $row['Default'],
+                    'type'        => (string) ($row['Type'] ?? ''),
+                    'is_nullable' => ((string) ($row['Null'] ?? '')) === 'YES',
+                    'default'     => $row['Default'] ?? null,
                 ];
             }
         }

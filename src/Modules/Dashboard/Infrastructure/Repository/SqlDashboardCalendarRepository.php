@@ -39,8 +39,11 @@ final readonly class SqlDashboardCalendarRepository
     public function fetchCurrentEvents(PDO $pdo, int $userId, int $limit): array
     {
         $calTable = $this->queryBuilder->resolveTableName($pdo, 'mod_calendar_records');
-        $openStatuses = $calTable !== null ? $this->resolveActiveOpenStatuses($pdo) : [];
-        if ($calTable === null || $openStatuses === []) {
+        $cols = $calTable !== null ? $this->queryBuilder->resolveCalendarColumnMap($pdo, $calTable) : null;
+        $openStatuses = ($calTable !== null && $cols !== null)
+            ? $this->resolveActiveOpenStatuses($pdo, $cols['status'])
+            : [];
+        if ($calTable === null || $cols === null || $openStatuses === []) {
             return [];
         }
 
@@ -52,9 +55,10 @@ final readonly class SqlDashboardCalendarRepository
                 {$joinSql}
                 WHERE cal.`owner` = ?
                   AND cal.`special_access` = 1
-                  AND cal.`status` IN ({$inSql})
-                  AND (cal.`end_date` >= NOW() OR (cal.`end_date` IS NULL AND cal.`start_date` >= CURDATE()))
-                ORDER BY cal.`start_date` ASC
+                  AND cal.`{$cols['status']}` IN ({$inSql})
+                  AND (cal.`{$cols['end']}` >= NOW()
+                       OR (cal.`{$cols['end']}` IS NULL AND cal.`{$cols['start']}` >= CURDATE()))
+                ORDER BY cal.`{$cols['start']}` ASC
                 LIMIT ?";
 
         return $this->executeCalendarSelect($pdo, $sql, $userId, $statusParams, $limit, 'fetchCurrentEvents');
@@ -63,15 +67,19 @@ final readonly class SqlDashboardCalendarRepository
     public function countCurrentEvents(PDO $pdo, int $userId): int
     {
         $calTable = $this->queryBuilder->resolveTableName($pdo, 'mod_calendar_records');
-        $openStatuses = $calTable !== null ? $this->resolveActiveOpenStatuses($pdo) : [];
-        if ($calTable === null || $openStatuses === []) {
+        $cols = $calTable !== null ? $this->queryBuilder->resolveCalendarColumnMap($pdo, $calTable) : null;
+        $openStatuses = ($calTable !== null && $cols !== null)
+            ? $this->resolveActiveOpenStatuses($pdo, $cols['status'])
+            : [];
+        if ($calTable === null || $cols === null || $openStatuses === []) {
             return 0;
         }
         $quotedTable = SqlIdentifierValidator::quote($calTable);
         [$inSql, $statusParams] = self::buildPositionalIn($openStatuses);
         $sql = "SELECT COUNT(`id`) FROM {$quotedTable} cal
-                WHERE cal.`owner` = ? AND cal.`special_access` = 1 AND cal.`status` IN ({$inSql})
-                  AND (cal.`end_date` >= NOW() OR (cal.`end_date` IS NULL AND cal.`start_date` >= CURDATE()))";
+                WHERE cal.`owner` = ? AND cal.`special_access` = 1 AND cal.`{$cols['status']}` IN ({$inSql})
+                  AND (cal.`{$cols['end']}` >= NOW()
+                       OR (cal.`{$cols['end']}` IS NULL AND cal.`{$cols['start']}` >= CURDATE()))";
 
         return $this->executeCalendarCount($pdo, $sql, $userId, $statusParams, 'countCurrentEvents');
     }
@@ -80,8 +88,11 @@ final readonly class SqlDashboardCalendarRepository
     public function fetchOverdueEvents(PDO $pdo, int $userId, int $limit): array
     {
         $calTable = $this->queryBuilder->resolveTableName($pdo, 'mod_calendar_records');
-        [$condSql, $statusParams] = $calTable !== null ? $this->buildOverdueCondition($pdo) : ['', []];
-        if ($calTable === null || $condSql === '') {
+        $cols = $calTable !== null ? $this->queryBuilder->resolveCalendarColumnMap($pdo, $calTable) : null;
+        [$condSql, $statusParams] = ($calTable !== null && $cols !== null)
+            ? $this->buildOverdueCondition($pdo, $cols)
+            : ['', []];
+        if ($calTable === null || $cols === null || $condSql === '') {
             return [];
         }
 
@@ -91,7 +102,7 @@ final readonly class SqlDashboardCalendarRepository
                 FROM {$quotedTable} cal
                 {$joinSql}
                 WHERE cal.`owner` = ? AND cal.`special_access` = 1 AND ({$condSql})
-                ORDER BY cal.`end_date` ASC
+                ORDER BY cal.`{$cols['end']}` ASC
                 LIMIT ?";
 
         return $this->executeCalendarSelect($pdo, $sql, $userId, $statusParams, $limit, 'fetchOverdueEvents');
@@ -100,7 +111,10 @@ final readonly class SqlDashboardCalendarRepository
     public function countOverdueEvents(PDO $pdo, int $userId): int
     {
         $calTable = $this->queryBuilder->resolveTableName($pdo, 'mod_calendar_records');
-        [$condSql, $statusParams] = $calTable !== null ? $this->buildOverdueCondition($pdo) : ['', []];
+        $cols = $calTable !== null ? $this->queryBuilder->resolveCalendarColumnMap($pdo, $calTable) : null;
+        [$condSql, $statusParams] = ($calTable !== null && $cols !== null)
+            ? $this->buildOverdueCondition($pdo, $cols)
+            : ['', []];
         if ($calTable === null || $condSql === '') {
             return 0;
         }
@@ -279,22 +293,27 @@ final readonly class SqlDashboardCalendarRepository
     }
 
     /** @return list<string> */
-    private function resolveActiveOpenStatuses(PDO $pdo): array
+    private function resolveActiveOpenStatuses(PDO $pdo, string $statusCol = 'status'): array
     {
         $sem = new SqlPicklistSemanticsRepository($pdo, $this->tablePrefix);
-        $open = $sem->getValuesByCategories(self::PICKLIST_CALENDAR_STATUS, ['open']);
-        $overdueFlags = $sem->getValuesByMetaFlag(self::PICKLIST_CALENDAR_STATUS, 'is_overdue_flag', true);
+        $picklistName = $statusCol === 'status' ? self::PICKLIST_CALENDAR_STATUS : $statusCol;
+        $open = $sem->getValuesByCategories($picklistName, ['open']);
+        $overdueFlags = $sem->getValuesByMetaFlag($picklistName, 'is_overdue_flag', true);
 
         return array_values(array_diff($open, $overdueFlags));
     }
 
-    /** @return array{0: string, 1: list<string>} */
-    private function buildOverdueCondition(PDO $pdo): array
+    /**
+     * @param array{start: string, end: string, status: string} $cols
+     * @return array{0: string, 1: list<string>}
+     */
+    private function buildOverdueCondition(PDO $pdo, array $cols): array
     {
         $sem = new SqlPicklistSemanticsRepository($pdo, $this->tablePrefix);
-        $overdueFlags = $sem->getValuesByMetaFlag(self::PICKLIST_CALENDAR_STATUS, 'is_overdue_flag', true);
+        $picklistName = $cols['status'] === 'status' ? self::PICKLIST_CALENDAR_STATUS : $cols['status'];
+        $overdueFlags = $sem->getValuesByMetaFlag($picklistName, 'is_overdue_flag', true);
         $open = array_values(array_diff(
-            $sem->getValuesByCategories(self::PICKLIST_CALENDAR_STATUS, ['open']),
+            $sem->getValuesByCategories($picklistName, ['open']),
             $overdueFlags
         ));
 
@@ -302,12 +321,12 @@ final readonly class SqlDashboardCalendarRepository
         $params = [];
         if ($overdueFlags !== []) {
             [$inOverdue, $ovParams] = self::buildPositionalIn($overdueFlags);
-            $parts[] = "cal.`status` IN ({$inOverdue})";
+            $parts[] = "cal.`{$cols['status']}` IN ({$inOverdue})";
             $params = array_merge($params, $ovParams);
         }
         if ($open !== []) {
             [$inOpen, $opParams] = self::buildPositionalIn($open);
-            $parts[] = "(cal.`status` IN ({$inOpen}) AND cal.`end_date` < NOW())";
+            $parts[] = "(cal.`{$cols['status']}` IN ({$inOpen}) AND cal.`{$cols['end']}` < NOW())";
             $params = array_merge($params, $opParams);
         }
 

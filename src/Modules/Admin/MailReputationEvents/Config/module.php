@@ -12,7 +12,7 @@ return [
     'label' => 'Mail Reputation Events',
     'type' => 'log',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->logsTable('mail_reputation'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->logsTable('mail_reputation'),
     'table_alias' => 'mrepe',
     'route_url' => '/logs/mail-reputation',
     'api_endpoint' => '/htmx/engine/mail_reputation_events/list',

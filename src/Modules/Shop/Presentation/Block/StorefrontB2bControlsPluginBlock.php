@@ -34,11 +34,17 @@ final readonly class StorefrontB2bControlsPluginBlock extends AbstractConfigurab
         $variant = $this->resolveVariant($options);
         $baseCurr = trim((string) ($options['base_currency'] ?? 'PLN')) ?: 'PLN';
         $currencies = $this->normalizeCurrencies($options['storefront_currencies'] ?? null, $baseCurr);
+        $toggleLabel = $this->translate('shop_b2b_mode_aria', 'Toggle net or gross pricing display', 'shop');
+        $grossLabel = mb_strtoupper($this->translate('shop_b2b_gross_label', 'Gross', 'shop'));
+        $netLabel = mb_strtoupper($this->translate('shop_b2b_net_label', 'Net', 'shop'));
         $currencyLabel = $this->translate('shop_currency_aria', 'Select store currency', 'shop');
 
         $viewData = [
             'variant'        => $variant,
             'currencies'     => $currencies,
+            'toggle_label'   => $toggleLabel,
+            'gross_label'    => $grossLabel,
+            'net_label'      => $netLabel,
             'currency_label' => $currencyLabel,
         ];
 
@@ -60,13 +66,25 @@ final readonly class StorefrontB2bControlsPluginBlock extends AbstractConfigurab
             );
         }
 
+        $toggleEsc = $this->esc($toggleLabel);
+        $grossEsc = $this->esc($grossLabel);
+        $netEsc = $this->esc($netLabel);
         $currEsc = $this->esc($currencyLabel);
 
         return sprintf(
             '<div class="d-inline-flex align-items-center gap-2 ammonly-plugin-shop-b2b">'
+            . '<button type="button" class="shop-action-pill d-none d-md-inline-flex align-items-center gap-1 '
+            . 'py-1 px-2 extra-small fw-bold" data-shop-price-mode-toggle aria-pressed="false" '
+            . 'title="%s" aria-label="%s"><i class="bi bi-calculator" aria-hidden="true"></i>'
+            . '<span data-price-mode-label data-gross-label="%s" data-net-label="%s">%s</span></button>'
             . '<select class="form-select form-select-sm shop-action-pill d-none d-xl-inline-block '
             . 'w-auto py-1 px-2 extra-small fw-bold" data-shop-currency-select title="%s" aria-label="%s">%s'
             . '</select></div>',
+            $toggleEsc,
+            $toggleEsc,
+            $grossEsc,
+            $netEsc,
+            $grossEsc,
             $currEsc,
             $currEsc,
             $optsHtml

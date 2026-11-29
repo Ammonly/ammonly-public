@@ -91,7 +91,7 @@ final readonly class ShopAuthenticationPolicy implements TierAuthenticationPolic
 
     public function tier(): AppTier
     {
-        return AppTier::Shop;
+        return AppTier::from('shop');
     }
 
     /**
@@ -164,7 +164,7 @@ final readonly class ShopAuthenticationPolicy implements TierAuthenticationPolic
         }
 
         $host = $request->getUri()->getHost();
-        $baseUri = AppTier::Shop->baseUri($host);
+        $baseUri = AppTier::from('shop')->baseUri($host);
 
         return ($baseUri !== '' ? rtrim($baseUri, '/') : '/shop') . '/login';
     }

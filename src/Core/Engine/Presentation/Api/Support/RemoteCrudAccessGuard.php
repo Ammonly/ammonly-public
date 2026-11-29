@@ -51,13 +51,13 @@ final readonly class RemoteCrudAccessGuard
         ?string $safeLevel
     ): ?string {
         if (SqlModuleCatalogReader::isControlPlaneOnlyModule($moduleName)) {
-            return AppTier::Panel->value;
+            return AppTier::panel()->value;
         }
         if (
             ($rawLevel === null || trim($rawLevel) === '')
             && BootstrapModuleCatalogConfig::hasCapability($moduleName, 'menu_navigation')
         ) {
-            return AppTier::Panel->value;
+            return AppTier::panel()->value;
         }
 
         return $safeLevel;

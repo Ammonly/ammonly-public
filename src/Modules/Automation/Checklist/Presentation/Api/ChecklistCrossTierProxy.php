@@ -206,7 +206,7 @@ final readonly class ChecklistCrossTierProxy
         bool $defaultToCrmWhenUnset = true
     ): ?UserInstance {
         $safeLevel = CrossTierBoundaryGuard::assertAndResolveLevel($requestedTier, $context);
-        $effectiveLevel = $context->actorTierId === AppTier::Panel->tierId()
+        $effectiveLevel = $context->actorTierId === AppTier::panel()->tierId()
             ? $this->resolvePanelEffectiveLevel($safeLevel, $defaultToCrmWhenUnset)
             : null;
         $targetTier = $effectiveLevel !== null ? $this->resolveNonPanelTier($effectiveLevel) : null;
@@ -286,6 +286,6 @@ final readonly class ChecklistCrossTierProxy
             return $sessionLevel;
         }
 
-        return $defaultToCrmWhenUnset ? AppTier::Crm->value : null;
+        return $defaultToCrmWhenUnset ? AppTier::crm()->value : null;
     }
 }

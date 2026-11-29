@@ -87,7 +87,7 @@ class InitialUserInputResolver
                 $resolved['admin_pass'] = $passVal;
             }
         } else {
-            $label = ($tier ?? AppTier::Panel)->displayName();
+            $label = ($tier ?? AppTier::from('panel'))->displayName();
             $panelUser = (string) ($defaults['panel_user'] ?? $defaults['admin_user'] ?? 'panel');
             $panelEmail = (string) (
                 $defaults['panel_email'] ?? $defaults['admin_email'] ?? self::DEFAULT_ADMIN_EMAIL

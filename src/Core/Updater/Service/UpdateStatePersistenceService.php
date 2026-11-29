@@ -8,11 +8,13 @@ namespace App\Core\Updater\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Asset\YiiAssetManager;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Updater\Domain\Repository\SystemVersionRepositoryInterface;
 use App\Core\Updater\Dto\UpdateManifestDto;
 use App\Core\Updater\Exception\UpdaterException;
+use App\Core\Updater\Infrastructure\Repository\SqlSystemPatchRepository;
 use App\Core\Updater\Infrastructure\Repository\SqlSystemVersionRepository;
 use App\Shared\Infrastructure\Config\InstanceConfigPaths;
 use Exception;
@@ -27,7 +29,8 @@ use ZipArchive;
  * Manages tier-isolated package staging, manifest inspection, single-source DB version state, and cache purging.
  *
  * @phpstan-type StagedToken array{
- *     token:string, dir:string, zip:string, filename:string, size_bytes:int, tier:string, expires_at:int
+ *     token:string, dir:string, zip:string, filename:string, size_bytes:int,
+ *     tier:string, expires_at:int, source_type:string, source_reference:?string
  * }
  */
 final class UpdateStatePersistenceService
@@ -60,8 +63,10 @@ final class UpdateStatePersistenceService
         $file = InstanceConfigPaths::installedFile($projectRoot);
         $loaded = (is_file($file) && is_readable($file)) ? (static fn(string $p): mixed => include $p)($file) : null;
         $prof = is_array($loaded) && is_string($loaded['profile'] ?? null) ? trim($loaded['profile']) : '';
+
         return ($prof !== '' ? AppTier::tryFromProfile($prof) : null) ?? (new TierPrefixResolver())->resolveTier();
     }
+
     /** @return array{dir: string, zip: string, sig: ?string} */
     public function createImmutableStagingSnapshot(string $zipPackagePath, ?string $signaturePath = null): array
     {
@@ -95,7 +100,12 @@ final class UpdateStatePersistenceService
 
     /** @return StagedToken */
     public function stageUploadedZipForInspection(
-        string $zipPath, string $clientFilename, int $actorId, int $ttlSeconds = self::DEFAULT_STAGING_TTL_SECONDS,
+        string $zipPath,
+        string $clientFilename,
+        int $actorId,
+        int $ttlSeconds = self::DEFAULT_STAGING_TTL_SECONDS,
+        string $sourceType = 'manual_zip',
+        ?string $sourceReference = null,
     ): array {
         $this->pruneExpiredStagedTokens();
         if ($actorId <= 0 || is_link($zipPath) || !is_file($zipPath) || !is_readable($zipPath)) {
@@ -115,9 +125,13 @@ final class UpdateStatePersistenceService
         $cleanName = $this->sanitizeClientFilename($clientFilename);
         $sizeBytes = max(0, (int) (@filesize($zipTarget) ?: 0));
         $expiresAt = time() + max(60, $ttlSeconds);
+        $safeRef = $sourceReference !== null && trim($sourceReference) !== ''
+            ? substr(trim($sourceReference), 0, 500)
+            : $cleanName;
         $meta = [
             'token' => $token, 'actor_id' => $actorId, 'target_tier' => $this->activeTier->value,
-            'filename' => $cleanName, 'size_bytes' => $sizeBytes, 'created_at' => time(), 'expires_at' => $expiresAt,
+            'filename' => $cleanName, 'size_bytes' => $sizeBytes, 'created_at' => time(),
+            'expires_at' => $expiresAt, 'source_type' => $sourceType, 'source_reference' => $safeRef,
         ];
         file_put_contents($dir . self::REL_META_JSON, (string) json_encode($meta, JSON_PRETTY_PRINT));
         @chmod($dir . self::REL_META_JSON, 0600);
@@ -125,6 +139,7 @@ final class UpdateStatePersistenceService
         return [
             'token' => $token, 'dir' => $dir, 'zip' => $zipTarget, 'filename' => $cleanName,
             'size_bytes' => $sizeBytes, 'tier' => $this->activeTier->value, 'expires_at' => $expiresAt,
+            'source_type' => $sourceType, 'source_reference' => $safeRef,
         ];
     }
 
@@ -157,12 +172,14 @@ final class UpdateStatePersistenceService
             FileHelper::removeDirectory($dir);
             throw new UpdaterException('Staged update package has expired. Please upload the ZIP archive again.');
         }
+        $filename = (string) ($meta['filename'] ?? 'update-package.zip');
 
         return [
-            'token' => $cleanToken, 'dir' => $dir, 'zip' => $zipFile,
-            'filename' => (string) ($meta['filename'] ?? 'update-package.zip'),
+            'token' => $cleanToken, 'dir' => $dir, 'zip' => $zipFile, 'filename' => $filename,
             'size_bytes' => (int) ($meta['size_bytes'] ?? 0),
             'tier' => $this->activeTier->value, 'expires_at' => $expiresAt,
+            'source_type' => (string) ($meta['source_type'] ?? 'manual_zip'),
+            'source_reference' => isset($meta['source_reference']) ? (string) $meta['source_reference'] : $filename,
         ];
     }
 
@@ -235,28 +252,21 @@ final class UpdateStatePersistenceService
     {
         return $this->resolveVersionRepository()?->findCurrentVersion();
     }
-
     public function resolveCurrentEpoch(): int
     {
-        $repo = $this->resolveVersionRepository();
-
-        return $repo !== null ? $repo->getCurrentEpoch() : 1;
+        return $this->resolveVersionRepository()?->getCurrentEpoch() ?? 1;
     }
-
     public function loadInstalledManifest(): ?UpdateManifestDto
     {
         $updatesDir = $this->projectRoot . self::REL_UPDATES_DIR;
         $tierManifest = $updatesDir . self::INSTALLED_MANIFEST_PREFIX . $this->activeTier->value . self::JSON_EXT;
-        $fallbackManifest = $updatesDir . '/installed_manifest' . self::JSON_EXT;
-        $manifestFile = is_file($tierManifest) ? $tierManifest : $fallbackManifest;
+        $manifestFile = is_file($tierManifest) ? $tierManifest : ($updatesDir . '/installed_manifest' . self::JSON_EXT);
         if (!is_file($manifestFile) || !is_readable($manifestFile)) {
             return null;
         }
         $data = json_decode((string) file_get_contents($manifestFile), true);
-
         return is_array($data) ? UpdateManifestDto::fromArray($data) : null;
     }
-
     /** @param array<string, mixed> $metadata */
     public function persistVersionState(
         string $version, int $epoch, ?string $packageChecksum = null, ?string $stagingDir = null, array $metadata = [],
@@ -274,16 +284,13 @@ final class UpdateStatePersistenceService
             'status' => (string) ($metadata['status'] ?? 'installed'),
         ]);
         $mirrors = $isAllTiers && ($entry['status'] === 'installed') ? $this->resolveInstalledSiblingPrefixes() : [];
-
         return $repo instanceof SqlSystemVersionRepository
             ? $repo->recordEntry($entry, $mirrors)
             : $repo->recordEntry($entry);
     }
-
     private function copyStagedManifestsAndDetectGlobalScope(?string $stagingDir, string $stateDir): bool
     {
-        $src = $this->resolveStagedManifestSource($stagingDir);
-        if ($src === null) {
+        if (($src = $this->resolveStagedManifestSource($stagingDir)) === null) {
             return false;
         }
         @copy($src, $stateDir . self::INSTALLED_MANIFEST_PREFIX . $this->activeTier->value . self::JSON_EXT);
@@ -297,25 +304,20 @@ final class UpdateStatePersistenceService
         foreach (AppTier::cases() as $peer) {
             @copy($src, $stateDir . self::INSTALLED_MANIFEST_PREFIX . $peer->value . self::JSON_EXT);
         }
-
         return true;
     }
-
     private function resolveStagedManifestSource(?string $stagingDir): ?string
     {
         if ($stagingDir === null) {
             return null;
         }
         foreach (['/manifest', '/ammonly/manifest'] as $rel) {
-            $path = $stagingDir . $rel . self::JSON_EXT;
-            if (is_file($path)) {
+            if (is_file($path = $stagingDir . $rel . self::JSON_EXT)) {
                 return $path;
             }
         }
-
         return null;
     }
-
     /** @return list<string> */
     private function resolveInstalledSiblingPrefixes(): array
     {
@@ -329,13 +331,14 @@ final class UpdateStatePersistenceService
                 $out[] = $peer->prefix();
             }
         }
-
         return array_values(array_unique($out));
     }
 
     public function purgeCache(): void
     {
         SqlSystemVersionRepository::resetMemoryState();
+        SqlSystemPatchRepository::resetMemoryState();
+        YiiAssetManager::resetMemoryState();
         if (function_exists('opcache_reset')) {
             @opcache_reset();
         }

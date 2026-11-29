@@ -8,10 +8,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'system_filters',
+    'is_configuration' => true,
     'label' => 'Filters - List',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->coreTable('filter_records'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('filter_records'),
     'table_alias' => 'flt',
     'route_url' => '/system/filters',
     'api_endpoint' => '/htmx/engine/system_filters/list',
@@ -19,7 +20,7 @@ return [
     'description' => 'Module list view and column visibility filters',
     'id' => 11,
     'tier' => 'panel',
-    'allowed_profiles' => ['panel', 'helpdesk', 'crm', 'shop'],
+    'allowed_profiles' => ['panel'],
     'fields' => [
         'id' => [
             'label' => 'ID',

@@ -8,6 +8,7 @@ namespace App\Core\Access\Infrastructure\Compiler;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Access\Domain\Model\AccessRule;
 use App\Core\Access\Infrastructure\Repository\AccessRuleEntityHydrator;
 use App\Core\Database\Security\SqlIdentifierValidator;
@@ -245,9 +246,8 @@ final readonly class AccessRuleCompiler
 
     private function resolveStructureRelationTable(string $tableUsers): string
     {
-        $prefix = preg_match('/^([phcs]_)/i', $tableUsers, $m) === 1
-            ? strtolower($m[1])
-            : $this->tablePrefix;
+        $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($tableUsers)))
+            ?? $this->tablePrefix;
 
         return $prefix . 'rel_users_structure';
     }

@@ -8,6 +8,8 @@ namespace App\Core\Updater\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
+
 /**
  * Parses canonical CREATE TABLE and CREATE TABLE ... LIKE statements from base SQL DDL files.
  *
@@ -23,11 +25,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
  */
 final class SqlTableDefinitionParser
 {
-    private const array TIER_PREFIXES = ['p_', 'h_', 'c_', 's_'];
     private const string PREFIX_PLACEHOLDER = '{prefix}';
 
     public function __construct(
-        private readonly SqlQuoteScanner $scanner = new SqlQuoteScanner()
+        private readonly SqlQuoteScanner $scanner = new SqlQuoteScanner(),
+        private readonly ?string $projectRoot = null,
     ) {
     }
 
@@ -136,7 +138,9 @@ final class SqlTableDefinitionParser
             $createSql = (string) preg_replace('/^CREATE\s+TABLE\s+/i', 'CREATE TABLE IF NOT EXISTS ', $createSql, 1);
         }
 
-        $prefixes = str_contains($rawTableName, self::PREFIX_PLACEHOLDER) ? self::TIER_PREFIXES : [''];
+        $prefixes = str_contains($rawTableName, self::PREFIX_PLACEHOLDER)
+            ? TierRegistry::prefixes($this->projectRoot)
+            : [''];
         foreach ($prefixes as $prefix) {
             $tableName = $prefix !== '' ? str_replace(self::PREFIX_PLACEHOLDER, $prefix, $rawTableName) : $rawTableName;
             $tableBody = $prefix !== '' ? str_replace(self::PREFIX_PLACEHOLDER, $prefix, $body) : $body;

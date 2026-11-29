@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 return [
     'id'               => 135,
     'name'             => 'shop_shipping_methods',
+    'is_configuration' => true,
     'label'            => 'Shipping Methods',
     'type'             => 'crud',
     'version'          => '1.0.0',

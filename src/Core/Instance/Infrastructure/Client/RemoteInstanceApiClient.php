@@ -220,9 +220,9 @@ final readonly class RemoteInstanceApiClient implements RemoteInstanceApiClientI
                 $actorToken
             );
             $signature = $pathTier !== null
-                ? $signer->signForTarget(AppTier::Panel, $pathTier, $sigPayload)
-                : $signer->sign(AppTier::Panel, $sigPayload);
-            $headers[] = 'X-Tier-Id: ' . AppTier::Panel->value;
+                ? $signer->signForTarget(AppTier::from('panel'), $pathTier, $sigPayload)
+                : $signer->sign(AppTier::from('panel'), $sigPayload);
+            $headers[] = 'X-Tier-Id: ' . AppTier::from('panel')->value;
             $headers[] = 'X-Signature: ' . $signature;
             $headers[] = 'X-Timestamp: ' . $timestamp;
             $headers[] = 'X-Nonce: ' . $nonce;

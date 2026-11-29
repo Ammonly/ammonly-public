@@ -205,7 +205,7 @@ final readonly class AuditApiController
             $checkActions = $this->actionChainService !== null
                 && ($targetTable === null || $targetTable === self::ACTIONS_TABLE);
             if ($checkActions) {
-                $tier = AppTier::tryFromTierId($ctx->actorTierId) ?? AppTier::Panel;
+                $tier = AppTier::tryFromTierId($ctx->actorTierId) ?? AppTier::panel();
                 $actionReport = $this->actionChainService->verifyChainIntegrity($tier);
                 $reports[self::ACTIONS_TABLE] = $actionReport;
                 if ($actionReport['valid'] !== true) {

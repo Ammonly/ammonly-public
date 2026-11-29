@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Module\Domain\Contract\ArchetypeModuleManifestInterface;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 
 /**
  * Immutable value object representing an archetype or reference-derived module manifest.
@@ -94,16 +95,15 @@ final readonly class ArchetypeModuleManifest implements ArchetypeModuleManifestI
         private bool $hasCalendar = false,
         private bool $hasKanban = false,
         private array $widgets = [],
-        private array $requirements = []
+        private array $requirements = [],
+        private bool $isConfiguration = false
     ) {
         $cleanName = str_replace('_', '-', $this->name);
         $this->routeUrl = $routeUrl ?? ('/' . $cleanName);
-        $tierPrefix = match ($this->tier) {
-            'panel', 'admin' => 'p_',
-            'helpdesk' => 'h_',
-            'shop' => 's_',
-            default => 'c_',
-        };
+        $resolvedTier = ($this->tier !== null && trim($this->tier) !== '')
+            ? AppTier::tryFromProfile($this->tier)
+            : null;
+        $tierPrefix = $resolvedTier !== null ? $resolvedTier->prefix() : AppTier::from('crm')->prefix();
         $this->tableName = $tableName ?? ($this->isSchemaLess ? '' : ($tierPrefix . 'mod_' . $this->name . '_records'));
         $this->tableAlias = $tableAlias ?? substr($this->name, 0, 3);
         $this->apiEndpoint = $apiEndpoint ?? ('/htmx/engine/' . $this->name . '/list');
@@ -281,12 +281,15 @@ final readonly class ArchetypeModuleManifest implements ArchetypeModuleManifestI
             return AppTier::tryFromProfile($this->tier)?->profileName() ?? $this->tier;
         }
 
-        return match (true) {
-            str_starts_with($this->tableName, 'c_') => AppTier::Crm->profileName(),
-            str_starts_with($this->tableName, 'p_') => AppTier::Panel->profileName(),
-            str_starts_with($this->tableName, 's_') => AppTier::Shop->profileName(),
-            default => AppTier::Helpdesk->profileName(),
-        };
+        $extracted = TierRegistry::extractTablePrefix($this->tableName);
+        if ($extracted !== null) {
+            $matched = AppTier::tryFromPrefix($extracted);
+            if ($matched !== null) {
+                return $matched->profileName();
+            }
+        }
+
+        return AppTier::from('helpdesk')->profileName();
     }
 
     public function getDescription(): ?string
@@ -342,5 +345,10 @@ final readonly class ArchetypeModuleManifest implements ArchetypeModuleManifestI
     public function getRequirements(): array
     {
         return $this->requirements;
+    }
+
+    public function isConfiguration(): bool
+    {
+        return $this->isConfiguration;
     }
 }

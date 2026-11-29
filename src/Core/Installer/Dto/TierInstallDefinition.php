@@ -8,30 +8,32 @@ namespace App\Core\Installer\Dto;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Model\TierDescriptor;
+
 /**
  * Immutable Data Transfer Object defining a single architectural tier for installation.
  *
- * Loaded declaratively from profiles/{tier}/install.php configuration files.
+ * Loaded declaratively from `profiles/<tier>/install.php` or `extensions/<ext>/tiers/<tier>/install.php`.
  *
  * @package App\Core\Installer\Dto
  */
 final readonly class TierInstallDefinition
 {
     /**
-     * TierInstallDefinition constructor.
-     *
-     * @param int                  $id               Numeric tier identifier (e.g. 1, 2, 3).
-     * @param string               $name             Canonical tier machine name (e.g. 'panel', 'helpdesk', 'crm').
-     * @param string               $label            Human-readable display name.
-     * @param string               $prefix           Database table prefix with trailing underscore ('p_', 'h_', 'c_').
-     * @param string               $usersTable       Target users records table.
-     * @param string               $sessionTable     Target active session storage table.
-     * @param string               $sessionCookie    Dedicated HTTP cookie name.
-     * @param array<string, mixed> $defaultUser      Default user identity template.
-     * @param string               $sqlDir           Relative path to tier SQL schema directory.
-     * @param list<string>         $postInstallHooks List of class-names implementing PostInstallHookInterface.
-     * @param string               $usersModuleName  Identity module machine name (e.g. 'users').
-     * @param array<string, list<array<string, mixed>>> $seeds Baseline business domain seed definitions.
+     * @param int                                       $id               Numeric tier identifier.
+     * @param string                                    $name             Canonical tier machine name.
+     * @param string                                    $label            Human-readable display name.
+     * @param string                                    $prefix           Database table prefix with trailing '_'.
+     * @param string                                    $usersTable       Target users records table.
+     * @param string                                    $sessionTable     Target active session storage table.
+     * @param string                                    $sessionCookie    Dedicated HTTP cookie name.
+     * @param array<string, mixed>                      $defaultUser      Default user identity template.
+     * @param string                                    $sqlDir           Relative path to tier SQL directory.
+     * @param list<string>                              $postInstallHooks PostInstallHookInterface class names.
+     * @param string                                    $usersModuleName  Identity module machine name.
+     * @param array<string, list<array<string, mixed>>> $seeds            Baseline domain seed definitions.
+     * @param string|null                               $modulesDir       Optional relative path to tier Modules dir.
      */
     public function __construct(
         public int $id,
@@ -45,7 +47,8 @@ final readonly class TierInstallDefinition
         public string $sqlDir,
         public array $postInstallHooks = [],
         public string $usersModuleName = 'users',
-        public array $seeds = []
+        public array $seeds = [],
+        public ?string $modulesDir = null,
     ) {
     }
 
@@ -53,32 +56,32 @@ final readonly class TierInstallDefinition
      * Instantiates DTO from raw configuration array.
      *
      * @param array<string, mixed> $config Raw configuration array from install.php.
-     * @return self Populated instance.
      */
-    public static function fromArray(array $config): self
+    public static function fromArray(array $config, ?string $manifestPath = null, ?string $rootDir = null): self
     {
-        $name = strtolower(trim((string) ($config['name'] ?? 'panel')));
+        $desc = TierDescriptor::fromManifestArray($config, $manifestPath, $rootDir);
         $module = (string) ($config['users_module'] ?? '');
         if ($module === '') {
-            $module = \App\Core\Tier\Domain\Model\AppTier::tryFromProfile($name)?->usersModuleName() ?? 'users';
+            $module = AppTier::tryFromProfile($desc->name)?->usersModuleName() ?? $desc->usersModule;
         }
 
         return new self(
-            id: (int) ($config['id'] ?? 1),
-            name: $name,
-            label: (string) ($config['label'] ?? 'Panel'),
-            prefix: (string) ($config['prefix'] ?? 'p_'),
-            usersTable: (string) ($config['users_table'] ?? 'p_mod_users_records'),
-            sessionTable: (string) ($config['session_table'] ?? 'p_mod_user_sessions'),
-            sessionCookie: (string) ($config['session_cookie'] ?? 'ammonly_panel_sess'),
-            defaultUser: (array) ($config['default_user'] ?? []),
-            sqlDir: (string) ($config['sql_dir'] ?? 'profiles/' . $name . '/sql'),
+            id: $desc->id,
+            name: $desc->name,
+            label: $desc->label,
+            prefix: $desc->prefix,
+            usersTable: (string) ($config['users_table'] ?? $desc->usersTable),
+            sessionTable: (string) ($config['session_table'] ?? $desc->sessionsTable),
+            sessionCookie: (string) ($config['session_cookie'] ?? $desc->sessionCookie),
+            defaultUser: $desc->defaultUser,
+            sqlDir: $desc->sqlDir,
             postInstallHooks: array_values(array_filter(
                 (array) ($config['post_install'] ?? []),
-                static fn (mixed $h): bool => is_string($h) && class_exists($h)
+                static fn(mixed $h): bool => is_string($h) && class_exists($h)
             )),
             usersModuleName: $module,
-            seeds: (array) ($config['seeds'] ?? [])
+            seeds: $desc->seeds,
+            modulesDir: $desc->modulesDir,
         );
     }
 }

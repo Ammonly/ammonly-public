@@ -35,7 +35,7 @@ final readonly class CrossTierBoundaryGuard
         if (!$context->isAuthenticated()) {
             return self::resolveAnonymousLevel($trimmed, $context);
         }
-        if ($context->actorTierId === AppTier::Panel->tierId()) {
+        if ($context->actorTierId === AppTier::from('panel')->tierId()) {
             return $trimmed !== '' ? $trimmed : null;
         }
 
@@ -76,7 +76,7 @@ final readonly class CrossTierBoundaryGuard
      */
     public static function assertModuleTierBoundary(string $moduleName, PermissionContext $context): void
     {
-        if ($context->isAuthenticated() && $context->actorTierId === AppTier::Panel->tierId()) {
+        if ($context->isAuthenticated() && $context->actorTierId === AppTier::from('panel')->tierId()) {
             return;
         }
 

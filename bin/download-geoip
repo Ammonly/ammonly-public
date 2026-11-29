@@ -25,7 +25,7 @@ umask(0027);
 $rootDir = dirname(__DIR__);
 require_once $rootDir . '/vendor/autoload.php';
 
-use App\Core\Database\Connection\YiiDbConnectionFactory;
+use App\Core\Database\MultiDbRouter;
 use App\Core\Security\Http\SsrfGuard;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Infrastructure\Config\InstallerConfigLoader;
@@ -64,8 +64,8 @@ if (file_exists($targetFile) && !$force) {
 $loadDbGeoIpSettings = static function (): array {
     $result = ['url' => '', 'sha256' => ''];
     try {
-        $dbCfg = InstallerConfigLoader::resolveTierDbConfig(AppTier::Panel);
-        $pdo = YiiDbConnectionFactory::createPdo($dbCfg);
+        $dbCfg = InstallerConfigLoader::resolveTierDbConfig(AppTier::panel());
+        $pdo = (new MultiDbRouter(['default' => $dbCfg]))->getConnection('default');
         $stmt = $pdo->prepare(
             "SELECT `setting_key`, `setting_value` FROM `p_core_settings_records` "
             . "WHERE `setting_key` IN ('geoip_download_url', 'geoip_download_sha256')"
@@ -174,9 +174,9 @@ $verifyMmdbTrailer = static function (string $filePath): bool {
     return str_contains($tail, "\xab\xcd\xefMaxMind.com");
 };
 
-$shaValid = ($expectedSha256 === '' && $allowUnverified)
-    || ($expectedSha256 !== '' && is_file($tempFile)
-        && hash_equals(strtolower($expectedSha256), (string) hash_file('sha256', $tempFile)));
+$shaValid = $expectedSha256 === ''
+    ? $allowUnverified
+    : (is_file($tempFile) && hash_equals(strtolower($expectedSha256), (string) hash_file('sha256', $tempFile)));
 
 if (!$success || $httpCode !== 200 || !$verifyMmdbTrailer($tempFile) || !$shaValid) {
     if (is_file($tempFile)) {

@@ -12,6 +12,8 @@ use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Profile\Domain\Model\Profile;
 use App\Core\Profile\Domain\Repository\ProfileRegistryInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Shared\Infrastructure\Security\TrustedDomainService;
 use PDO;
 
@@ -126,14 +128,21 @@ final readonly class ProfileManager
     private function detectProfileFromUri(): ?string
     {
         $uri = (string) ($_SERVER['REQUEST_URI'] ?? '');
+        $pathOnly = explode('?', explode('#', $uri, 2)[0], 2)[0];
+        foreach (TierRegistry::all() as $slug => $desc) {
+            $pfx = '/' . $desc->folderName;
+            $apiPfx = '/api/v1/' . $desc->folderName;
+            if (
+                $pathOnly === $pfx
+                || str_starts_with($pathOnly, $pfx . '/')
+                || $pathOnly === $apiPfx
+                || str_starts_with($pathOnly, $apiPfx . '/')
+            ) {
+                return $slug;
+            }
+        }
 
-        return match (true) {
-            str_starts_with($uri, '/shop') || str_starts_with($uri, '/api/v1/shop') => 'shop',
-            str_starts_with($uri, '/crm') || str_starts_with($uri, '/api/v1/crm') => 'crm',
-            str_starts_with($uri, '/helpdesk') || str_starts_with($uri, '/api/v1/helpdesk') => 'helpdesk',
-            str_starts_with($uri, '/panel') || str_starts_with($uri, '/api/v1/panel') => 'panel',
-            default => null,
-        };
+        return null;
     }
 
     private function detectProfileFromHost(): ?string
@@ -144,19 +153,15 @@ final readonly class ProfileManager
         }
 
         $hostWithoutPort = strtolower((string) preg_replace('/:\d+$/', '', $host));
+        $fromTierHost = AppTier::tryFromHost($hostWithoutPort);
+        if ($fromTierHost !== null) {
+            return $fromTierHost->value;
+        }
 
-        return match (true) {
-            str_starts_with($hostWithoutPort, 'shop.')
-                || str_contains($hostWithoutPort, '.shop.') => 'shop',
-            str_starts_with($hostWithoutPort, 'helpdesk.')
-                || str_contains($hostWithoutPort, '.helpdesk.') => 'helpdesk',
-            str_starts_with($hostWithoutPort, 'crm.') || str_contains($hostWithoutPort, '.crm.') => 'crm',
-            str_starts_with($hostWithoutPort, 'panel.')
-                || str_contains($hostWithoutPort, '.panel.')
-                || str_starts_with($hostWithoutPort, 'test.')
-                || in_array($hostWithoutPort, ['localhost', '127.0.0.1', '::1'], true) => 'panel',
-            default => null,
-        };
+        return (str_starts_with($hostWithoutPort, 'test.')
+            || in_array($hostWithoutPort, ['localhost', '127.0.0.1', '::1'], true))
+            ? 'panel'
+            : null;
     }
 
     /**

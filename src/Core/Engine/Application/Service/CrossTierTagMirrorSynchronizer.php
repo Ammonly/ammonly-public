@@ -9,19 +9,19 @@ namespace App\Core\Engine\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use Closure;
 use PDO;
 use PDOException;
 
 /**
- * Synchronizes tag catalog entries across sibling tiers (`p_`, `h_`, `c_`, `s_`) strictly by
+ * Synchronizes tag catalog entries across sibling tiers strictly by
  * canonical `(module_name, group_name, value/label)` keys — never by raw auto-increment IDs.
  *
  * @package App\Core\Engine\Application\Service
  */
 final readonly class CrossTierTagMirrorSynchronizer
 {
-    private const array TIER_PREFIXES = ['p_', 'h_', 'c_', 's_'];
     private const string TAG_VALUE_SUFFIX = 'core_tag_value_records';
     private const string TAG_GROUP_SUFFIX = 'core_tag_records';
     private const string MODULE_TABLE_SUFFIX = 'core_module_records';
@@ -316,7 +316,7 @@ final readonly class CrossTierTagMirrorSynchronizer
     private function getSiblingPrefixes(): array
     {
         return array_values(array_filter(
-            self::TIER_PREFIXES,
+            TierRegistry::prefixes(),
             fn(string $prefix): bool => $prefix !== $this->tablePrefix
         ));
     }

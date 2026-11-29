@@ -8,6 +8,7 @@ namespace App\Core\Engine\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Transformer\SharedEmailsTransformer;
 use App\Core\Engine\Domain\Repository\RecordSharedEmailRepositoryInterface;
@@ -27,7 +28,6 @@ use PDOStatement;
  */
 final class SqlRecordSharedEmailRepository implements RecordSharedEmailRepositoryInterface, ResettableCacheInterface
 {
-    private const string TIER_PREFIX_PATTERN = '/^[phcs]_$/';
 
     /** @var array<int, array<string, bool>> */
     private static array $tableExistsCache = [];
@@ -150,7 +150,7 @@ final class SqlRecordSharedEmailRepository implements RecordSharedEmailRepositor
             ? $this->tablePrefix
             : (new TierPrefixResolver())->resolvePrefix($moduleName);
         $prefix = $explicitPrefix ?? $fallbackPrefix;
-        if (preg_match(self::TIER_PREFIX_PATTERN, $prefix) !== 1) {
+        if (!TierRegistry::isValidPrefix((string) ($prefix))) {
             return null;
         }
 

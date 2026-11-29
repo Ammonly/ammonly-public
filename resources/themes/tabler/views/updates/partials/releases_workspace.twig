@@ -1,0 +1,315 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/updates/partials/releases_workspace.twig
+  @description List 1 workspace for full versioned platform releases and installed release history.
+#}
+{% set tier_code = selected_tier|default('panel') %}
+<div class="row g-3 mb-3">
+    <div class="col-12 col-lg-5">
+        <div class="card h-100">
+            <div class="card-header d-flex align-items-center justify-content-between py-2">
+                <h2 class="card-title h4 m-0 d-flex align-items-center gap-2">
+                    <i class="bi bi-shield-check text-primary" aria-hidden="true"></i>
+                    <span>
+                        {{ 'Tier Installation Identity'|trans('app')|default('Tier Installation Identity') }}
+                    </span>
+                </h2>
+                <span class="badge bg-indigo-lt text-indigo text-uppercase">
+                    {{ overview.tier_name|default('Panel') }} ({{ overview.tier_prefix|default('p_') }})
+                </span>
+            </div>
+            <div class="card-body">
+                <div class="d-flex align-items-baseline justify-content-between mb-3 pb-2 border-bottom">
+                    <div>
+                        <div class="text-secondary small">
+                            {{ 'Installed System Version'|trans('app')|default('Installed System Version') }}
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="h2 m-0 font-monospace text-primary" id="current-tier-version">
+                                v{{ overview.current_version|default('0.0.1') }}
+                            </div>
+                            {% if active_hotfixes|default(0) > 0 %}
+                                <span class="badge bg-amber-lt text-amber">
+                                    +{{ active_hotfixes }}
+                                    {{ 'active hotfix(es)'|trans('app')|default('active hotfix(es)') }}
+                                </span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div class="text-end">
+                        <div class="text-secondary small">
+                            {{ 'Environment Readiness'|trans('app')|default('Environment Readiness') }}
+                        </div>
+                        {% if env_passed|default(true) %}
+                            <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">
+                                <i class="bi bi-check-circle me-1" aria-hidden="true"></i>
+                                {{ 'Ready for Update'|trans('app')|default('Ready for Update') }}
+                            </span>
+                        {% else %}
+                            <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle">
+                                <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>
+                                {{ 'Check Failed'|trans('app')|default('Check Failed') }}
+                            </span>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <div class="d-flex align-items-center justify-content-between mb-1">
+                        <span class="text-secondary small fw-medium">
+                            {{ 'System Serial Number'|trans('app')|default('System Serial Number') }}
+                        </span>
+                        {% if overview.serial_valid|default(true) %}
+                            <span class="badge bg-success-lt text-success small">
+                                <i class="bi bi-patch-check me-1" aria-hidden="true"></i>
+                                {{ 'Verified'|trans('app')|default('Verified') }}
+                            </span>
+                        {% endif %}
+                    </div>
+                    {% set serial_label = 'System Serial Number'|trans('app')|default('Serial Number') %}
+                    {% set copy_serial_label = 'Copy serial number'|trans('app')|default('Copy serial') %}
+                    <div class="input-group input-group-sm">
+                        <input type="text"
+                               id="system-serial-input"
+                               class="form-control font-monospace fw-bold"
+                               value="{{ overview.serial_number|default('')|e('html_attr') }}"
+                               readonly
+                               aria-label="{{ serial_label|e('html_attr') }}">
+                        <button type="button"
+                                class="btn btn-outline-secondary"
+                                id="btn-copy-serial"
+                                data-serial="{{ overview.serial_number|default('')|e('html_attr') }}"
+                                title="{{ copy_serial_label|e('html_attr') }}"
+                                aria-label="{{ copy_serial_label|e('html_attr') }}">
+                            <i class="bi bi-clipboard me-1" aria-hidden="true"></i>
+                            <span>{{ 'Copy'|trans('app')|default('Copy') }}</span>
+                        </button>
+                    </div>
+                    <div class="form-text small">
+                        {{ 'Unique immutable identifier generated during installation of this tier.'|trans('app') }}
+                    </div>
+                </div>
+
+                <details class="small border rounded p-2">
+                    <summary class="fw-semibold cursor-pointer">
+                        <i class="bi bi-cpu me-1" aria-hidden="true"></i>
+                        {{ 'Pre-Update Environment Diagnostics'|trans('app')|default('Pre-Update Diagnostics') }}
+                    </summary>
+                    <div class="table-responsive mt-2">
+                        <table class="table table-sm table-vcenter m-0">
+                            <thead>
+                                <tr>
+                                    <th>{{ 'Check'|trans('app')|default('Check') }}</th>
+                                    <th>{{ 'Current'|trans('app')|default('Current') }}</th>
+                                    <th>{{ 'Status'|trans('app')|default('Status') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for chk in overview.environment_report.checks|default([]) %}
+                                    <tr>
+                                        <td class="font-monospace">{{ chk.name }}</td>
+                                        <td>{{ chk.current }}</td>
+                                        <td>
+                                            {% if chk.passed %}
+                                                <span class="text-success fw-semibold">PASS</span>
+                                            {% else %}
+                                                <span class="text-danger fw-semibold">FAIL</span>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </details>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-7">
+        <div class="card h-100">
+            <div class="card-header d-flex align-items-center justify-content-between py-2">
+                <h2 class="card-title h4 m-0 d-flex align-items-center gap-2">
+                    <i class="bi bi-file-earmark-zip text-primary" aria-hidden="true"></i>
+                    <span>{{ 'Install System Release (ZIP or Link)'|trans('app') }}</span>
+                </h2>
+                <span class="badge bg-azure-lt text-azure">
+                    {{ 'Target Tier'|trans('app') }}: {{ overview.tier_name|default('Panel') }}
+                </span>
+            </div>
+            <div class="card-body">
+                <div id="update-feedback-banner"
+                     class="alert d-none mb-3"
+                     role="status"
+                     aria-live="polite"></div>
+
+                <div id="update-progress-wrap" class="d-none mb-3" aria-live="polite">
+                    <div class="d-flex justify-content-between align-items-center small mb-1">
+                        <span id="update-progress-label" class="fw-medium text-secondary"></span>
+                        <span id="update-progress-pct" class="font-monospace small">0%</span>
+                    </div>
+                    <div class="progress progress-sm">
+                        <div id="update-progress-bar"
+                             class="progress-bar progress-bar-striped progress-bar-animated bg-primary"
+                             role="progressbar"
+                             aria-valuenow="0"
+                             aria-valuemin="0"
+                             aria-valuemax="100"></div>
+                    </div>
+                </div>
+
+                {% if can_apply_update %}
+                    {% set rel_src_lbl = 'Release package source'|trans('app')|default('Release source') %}
+                    <div class="btn-group btn-group-sm mb-3"
+                         role="group"
+                         aria-label="{{ rel_src_lbl|e('html_attr') }}">
+                        <button type="button"
+                                class="btn btn-outline-primary active"
+                                id="btn-release-mode-zip"
+                                data-release-source-mode="zip">
+                            <i class="bi bi-file-earmark-zip me-1" aria-hidden="true"></i>
+                            <span>{{ 'Upload ZIP File'|trans('app')|default('Upload ZIP File') }}</span>
+                        </button>
+                        <button type="button"
+                                class="btn btn-outline-primary"
+                                id="btn-release-mode-url"
+                                data-release-source-mode="url">
+                            <i class="bi bi-link-45deg me-1" aria-hidden="true"></i>
+                            <span>{{ 'Fetch from HTTPS Link'|trans('app')|default('Fetch from HTTPS Link') }}</span>
+                        </button>
+                    </div>
+
+                    <form id="update-inspect-form" enctype="multipart/form-data" novalidate>
+                        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                        <input type="hidden" name="targetTier" value="{{ tier_code|e('html_attr') }}">
+
+                        <div class="mb-3">
+                            <label for="update-zip-input" class="form-label fw-semibold">
+                                {{ 'Select Signed Update Archive (.zip)'|trans('app') }}
+                            </label>
+                            <input type="file"
+                                   id="update-zip-input"
+                                   name="package"
+                                   class="form-control"
+                                   accept=".zip,application/zip"
+                                   required>
+                            <div class="form-text small">
+                                {{ 'Upload an Ed25519-signed Ammonly .zip package matching tier'|trans('app') }}
+                                <strong>{{ overview.tier_name|default('Panel') }}</strong>
+                                ({{ 'max upload limit'|trans('app') }}:
+                                <code>{{ overview.upload_limits.upload_max_filesize|default('100M') }}</code>).
+                            </div>
+                        </div>
+
+                        <div class="d-flex align-items-center gap-2">
+                            <button type="submit" class="btn btn-primary" id="btn-inspect-package">
+                                <i class="bi bi-search me-1" aria-hidden="true"></i>
+                                <span>{{ 'Verify & Inspect Package'|trans('app') }}</span>
+                            </button>
+                        </div>
+                    </form>
+
+                    <form id="update-inspect-url-form" class="d-none" novalidate>
+                        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                        <div class="mb-2">
+                            <label for="update-url-input" class="form-label fw-semibold">
+                                {{ 'Direct HTTPS Link to Release (.zip)'|trans('app') }}
+                            </label>
+                            <input type="url"
+                                   id="update-url-input"
+                                   name="url"
+                                   class="form-control font-monospace"
+                                   placeholder="https://..."
+                                   required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="update-sha256-input" class="form-label small text-secondary">
+                                {{ 'Expected SHA-256 Checksum (optional)'|trans('app') }}
+                            </label>
+                            <input type="text"
+                                   id="update-sha256-input"
+                                   name="expectedSha256"
+                                   class="form-control form-control-sm font-monospace"
+                                   maxlength="64"
+                                   placeholder="64-hex SHA-256">
+                        </div>
+                        <button type="submit" class="btn btn-primary" id="btn-inspect-release-url">
+                            <i class="bi bi-cloud-arrow-down me-1" aria-hidden="true"></i>
+                            <span>{{ 'Download & Inspect Link'|trans('app') }}</span>
+                        </button>
+                    </form>
+
+                    <div id="staged-preview-panel" class="d-none mt-3 pt-3 border-top">
+                        <h3 class="h5 fw-bold mb-2 d-flex align-items-center gap-2">
+                            <i class="bi bi-check2-square text-success" aria-hidden="true"></i>
+                            <span>{{ 'Package Verified — Ready to Install'|trans('app') }}</span>
+                        </h3>
+                        <div id="staged-preview-details" class="mb-3 small"></div>
+
+                        <div class="form-check mb-3">
+                            <input class="form-check-input"
+                                   type="checkbox"
+                                   id="confirm-backup-checkbox"
+                                   value="1">
+                            <label class="form-check-label small" for="confirm-backup-checkbox">
+                                {{ 'update_confirm_backup_notice'|trans('app') }}
+                            </label>
+                        </div>
+
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <button type="button"
+                                    class="btn btn-success"
+                                    id="btn-apply-staged-update"
+                                    disabled>
+                                <i class="bi bi-cloud-check me-1" aria-hidden="true"></i>
+                                <span>{{ 'Install Update Now'|trans('app') }}</span>
+                            </button>
+                            <button type="button"
+                                    class="btn btn-outline-secondary"
+                                    id="btn-cancel-staged-update">
+                                <i class="bi bi-x-circle me-1" aria-hidden="true"></i>
+                                <span>{{ 'Cancel'|trans('app')|default('Cancel') }}</span>
+                            </button>
+                        </div>
+                    </div>
+                {% else %}
+                    <div class="alert alert-secondary m-0">
+                        <i class="bi bi-lock me-1" aria-hidden="true"></i>
+                        {{ 'Your profile has read-only access to update history.'|trans('app') }}
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header d-flex align-items-center justify-content-between py-2">
+        <h2 class="card-title h4 m-0 d-flex align-items-center gap-2">
+            <i class="bi bi-clock-history text-primary" aria-hidden="true"></i>
+            <span>{{ 'Installed Updates History'|trans('app') }}</span>
+            <span class="badge bg-secondary-subtle text-secondary-emphasis">
+                {{ overview.tier_name|default('Panel') }}
+            </span>
+        </h2>
+        {% set hist_reload_url = base_path|default('')
+            ~ '/htmx/system/updates/history?tier=' ~ (tier_code|e('url')) %}
+        <button type="button"
+                class="btn btn-sm btn-outline-secondary"
+                hx-get="{{ hist_reload_url }}"
+                hx-target="#updates-history-container"
+                title="{{ 'Reload history'|trans('app')|default('Reload history')|e('html_attr') }}"
+                aria-label="{{ 'Reload history'|trans('app')|default('Reload history')|e('html_attr') }}">
+            <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>
+            <span>{{ 'Reload history'|trans('app')|default('Reload history') }}</span>
+        </button>
+    </div>
+    <div id="updates-history-container" role="region" aria-live="polite">
+        {% include 'updates/partials/history_table.twig' with {
+            'selected_tier': tier_code,
+            'history_items': history_items,
+            'history_meta': history_meta
+        } %}
+    </div>
+</div>

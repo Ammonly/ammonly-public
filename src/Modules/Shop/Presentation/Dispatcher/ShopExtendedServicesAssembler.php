@@ -340,14 +340,13 @@ final readonly class ShopExtendedServicesAssembler
     ): array {
         unset($layoutWidgetService);
         $syncDefaults = [
-            'current_locale' => $activeLang, 'current_path' => '/shop', 'shop_theme_mode' => 'light',
-            'active_menu_id' => 0, 'menu_route' => null, 'shop_ui_theme' => 'tabler',
+            'current_path' => '/shop', 'shop_theme_mode' => 'light', 'active_menu_id' => 0,
+            'menu_route' => null, 'shop_ui_theme' => 'tabler',
             'shop_preset' => $isShopContext ? $configService->themePreset() : 'clean-retail',
             'active_storefront_theme' => null, 'available_storefront_themes' => [],
             'storefront_theme_preview' => false, 'storefront_preview_pv_token' => null,
             'storefront_tokens_query' => 'v=1', 'storefront_base_style' => [], 'shop_privacy' => [],
             'language_switcher_urls' => [], 'customer_inquiries_count' => 0, 'customer_tickets_count' => 0,
-            'i18n_js_asset_path' => null,
         ];
         if (!$isShopContext) {
             return $syncDefaults + [
@@ -356,17 +355,20 @@ final readonly class ShopExtendedServicesAssembler
                 'storefront_positions' => [], 'storefront_currencies' => [],
             ];
         }
+        $syncDefaults['current_locale'] = $activeLang;
+        $syncDefaults['i18n_js_asset_path'] = \App\Core\Translation\Application\Service\JsTranslationCatalogBuilder
+            ::ensureStaticBundle($activeLang);
         $currencySvc = new \App\Modules\Shop\Application\Service\StorefrontCurrencyService($pdo, $configService);
-        $currencies = $pdo !== null
-            ? (new ShopB2bCorporatePolicyService($pdo))->listActiveCurrencies()
-            : array_map(static fn(array $c): array => [
-                'code' => $c['code'], 'symbol' => $c['symbol'],
-                'exchange_rate' => $c['rate'], 'nbp_table_no' => null,
-            ], $currencySvc->listActiveCurrencies());
+        $currencies = $pdo !== null ? (new ShopB2bCorporatePolicyService($pdo))->listActiveCurrencies() : array_map(
+            static fn(array $c): array => [
+                'code' => $c['code'], 'symbol' => $c['symbol'], 'exchange_rate' => $c['rate'], 'nbp_table_no' => null,
+            ],
+            $currencySvc->listActiveCurrencies()
+        );
 
         return $syncDefaults + [
-            'base_currency'          => $currencySvc->resolveBaseCurrencyCode(),
-            'storefront_config'      => $configService->toTwigArray($activeLang),
+            'base_currency' => $currencySvc->resolveBaseCurrencyCode(),
+            'storefront_config' => $configService->toTwigArray($activeLang),
             'storefront_header_menu' => $menuRouter->getNavigationTree('storefront_header', $activeLang),
             'storefront_footer_menu' => $menuRouter->getNavigationTree('storefront_footer', $activeLang),
             'storefront_user_menu'   => $menuRouter->getNavigationTree('storefront_user', $activeLang),

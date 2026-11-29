@@ -216,7 +216,7 @@ final readonly class WidgetMapSecuritySqlBuilder
         array &$bindings
     ): string {
         if (
-            $context->actorTierId !== AppTier::Helpdesk->tierId()
+            $context->actorTierId !== AppTier::from('helpdesk')->tierId()
             || $guard->canView($context, 'all_companies', $moduleName)
         ) {
             return '';

@@ -92,7 +92,7 @@ final readonly class ControlPlaneMutationObserver
         $entityId = preg_match('#/(\d+)(?:/|$)#', $path, $m) === 1 ? (int) $m[1] : 0;
         $rawBody = is_array($request->getParsedBody()) ? $request->getParsedBody() : [];
         $explicitTier = $this->resolveExplicitTargetTier($request, $rawBody);
-        $targetTier = $explicitTier ?? AppTier::tryFromTierId($ctx->actorTierId) ?? AppTier::Panel;
+        $targetTier = $explicitTier ?? AppTier::tryFromTierId($ctx->actorTierId) ?? AppTier::from('panel');
 
         $this->persistAndInvalidate(
             $entityType,

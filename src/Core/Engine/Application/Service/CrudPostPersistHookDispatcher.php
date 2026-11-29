@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Engine\Domain\Event\RecordLifecycleHookContext;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -73,7 +74,7 @@ final readonly class CrudPostPersistHookDispatcher
             return;
         }
 
-        $prefix = preg_match('/^([phcs]_)/', $module->tableName, $m) === 1 ? $m[1] : 'c_';
+        $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($module->tableName))) ?? 'c_';
         $repo = new SqlWorkflowDomainActionRepository($this->pdo, $prefix);
         if (
             $this->eventDispatcher instanceof SystemEventDispatcher

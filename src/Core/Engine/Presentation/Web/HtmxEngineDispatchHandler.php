@@ -81,7 +81,10 @@ final readonly class HtmxEngineDispatchHandler implements RequestHandlerInterfac
 
     private function extractModuleName(string $path): ?string
     {
-        if ($path === '/htmx/engine/media/upload') {
+        if (
+            $path === '/htmx/engine/media/upload'
+            || preg_match('#^/htmx/engine/(?:system_tags|tags)/module/\d+#i', $path) === 1
+        ) {
             return null;
         }
 
@@ -109,7 +112,7 @@ final readonly class HtmxEngineDispatchHandler implements RequestHandlerInterfac
 
     private function resolveActiveTier(ServerRequestInterface $request, int $actorTierId): AppTier
     {
-        if ($actorTierId !== AppTier::Panel->tierId()) {
+        if ($actorTierId !== AppTier::panel()->tierId()) {
             $actorTier = AppTier::tryFromTierId($actorTierId);
             if ($actorTier !== null) {
                 return $actorTier;

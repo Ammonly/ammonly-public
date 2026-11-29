@@ -8,6 +8,7 @@ namespace App\Core\RecordWidget\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -26,8 +27,6 @@ use PDOException;
 final readonly class RecordTimelineAggregatorService
 {
     public const array DEFAULT_SOURCES = ['comments', 'calendar', 'checklist', 'emails', 'audit'];
-
-    private const array VALID_PREFIXES = ['p_', 'h_', 'c_', 's_'];
     private const string SQL_FROM = 'FROM ';
     private const string MOD_AUDIT = 'logs_audit_update';
 
@@ -333,14 +332,14 @@ final readonly class RecordTimelineAggregatorService
     private function resolveActivePrefix(?string $tablePrefix, bool $useDefault = true): string
     {
         $candidate = $tablePrefix !== null ? trim($tablePrefix) : '';
-        if (in_array($candidate, self::VALID_PREFIXES, true)) {
+        if (TierRegistry::isValidPrefix((string) ($candidate))) {
             return $candidate;
         }
-        if ($useDefault && in_array($this->defaultPrefix, self::VALID_PREFIXES, true)) {
+        if ($useDefault && TierRegistry::isValidPrefix((string) ($this->defaultPrefix))) {
             return $this->defaultPrefix;
         }
         $resolved = trim((new TierPrefixResolver())->resolvePrefix());
 
-        return in_array($resolved, self::VALID_PREFIXES, true) ? $resolved : 'p_';
+        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'p_';
     }
 }

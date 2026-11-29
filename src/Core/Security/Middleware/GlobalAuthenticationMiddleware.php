@@ -64,11 +64,16 @@ final readonly class GlobalAuthenticationMiddleware implements MiddlewareInterfa
         '/api/v1/user/locale',
         '/api/v1/logs/csp-violation',
         '/api/v1/logs/js-error',
+        '/.well-known/caldav',
+        '/.well-known/carddav',
     ];
 
     private const array UNIVERSAL_PUBLIC_PREFIXES = [
         '/assets/',
         '/public/',
+        '/dav/',
+        '/api/v1/portal/',
+        '/api/v1/integrations/',
     ];
 
     private TierAuthenticationPolicyRegistry $policyRegistry;
@@ -181,7 +186,7 @@ final readonly class GlobalAuthenticationMiddleware implements MiddlewareInterfa
         $timestamp = (int) $request->getHeaderLine('X-Timestamp');
         $nonce = trim($request->getHeaderLine('X-Nonce'));
         $hasSignedHeaders = str_starts_with($request->getUri()->getPath(), '/api/v1/')
-            && strtolower(trim($request->getHeaderLine('X-Tier-Id'))) === AppTier::Panel->value
+            && strtolower(trim($request->getHeaderLine('X-Tier-Id'))) === AppTier::panel()->value
             && $sigHeader !== ''
             && $timestamp > 0
             && $nonce !== '';
@@ -220,7 +225,7 @@ final readonly class GlobalAuthenticationMiddleware implements MiddlewareInterfa
             $validator = new TierSignatureValidator(new TierCryptographicSigner());
 
             return $validator->verifyForTarget(
-                AppTier::Panel,
+                AppTier::panel(),
                 $targetTier,
                 $payload,
                 trim($request->getHeaderLine('X-Signature'))

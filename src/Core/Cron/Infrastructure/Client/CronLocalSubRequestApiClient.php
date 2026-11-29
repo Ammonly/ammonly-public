@@ -8,6 +8,7 @@ namespace App\Core\Cron\Infrastructure\Client;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Api\Client\TierApiClientInterface;
 use App\Core\Api\Client\TierApiResponse;
 use App\Core\Api\Domain\Model\ApiPlane;
@@ -119,7 +120,8 @@ final readonly class CronLocalSubRequestApiClient implements TierApiClientInterf
     private function normalizeCronSubPath(string $endpoint): string
     {
         $clean = '/' . ltrim(trim($endpoint), '/');
-        $prefixPattern = '#^/api/v1(?:/(?:panel|helpdesk|crm|shop))?(?:/(?:system|user|guest))?#';
+        $tierAlt = implode('|', array_map(static fn(string $n) => preg_quote($n, '#'), TierRegistry::names()));
+        $prefixPattern = '#^/api/v1(?:/(?:' . $tierAlt . '))?(?:/(?:system|user|guest))?#';
         $clean = (string) preg_replace($prefixPattern, '', $clean);
 
         return '/' . ltrim($clean, '/');

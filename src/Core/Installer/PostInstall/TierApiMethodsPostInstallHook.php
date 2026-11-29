@@ -36,11 +36,14 @@ final class TierApiMethodsPostInstallHook implements PostInstallHookInterface
         $safePrefix = SqlIdentifierValidator::assertIdentifier($prefix, 'table_prefix');
         $rawTierId = $tierConfig['id'] ?? 1;
         $tierId = is_numeric($rawTierId) ? (int) $rawTierId : 1;
-        $tier = AppTier::tryFromTierId($tierId) ?? AppTier::Panel;
+        $tier = AppTier::tryFromTierId($tierId) ?? AppTier::from('panel');
 
         $catalogPrefix = $this->resolveCatalogPrefix($pdo, $safePrefix);
         if ($catalogPrefix === null) {
             return;
+        }
+        if ($catalogPrefix === 'p_' && !$tier->isPanel()) {
+            $this->ensurePanelTierCatalogRow($pdo, $tier, $options);
         }
 
         $catalog = new ApiMethodCatalog();
@@ -67,6 +70,32 @@ final class TierApiMethodsPostInstallHook implements PostInstallHookInterface
             $this->syncTierApiTables($pdo, $safePrefix, $tier->tierId());
         }
         $this->compileSignedTierManifest($pdo, $tier, $options);
+    }
+
+    /** @param array<string, mixed> $options */
+    private function ensurePanelTierCatalogRow(PDO $pdo, AppTier $tier, array $options): void
+    {
+        if (!is_string($pdo->getAttribute(PDO::ATTR_DRIVER_NAME))) {
+            return;
+        }
+        try {
+            $chk = $pdo->prepare('SELECT 1 FROM `p_core_tiers` WHERE `id` = :id LIMIT 1');
+            if ($chk === false) {
+                return;
+            }
+            $chk->execute([':id' => $tier->tierId()]);
+            $exists = $chk->fetchColumn() !== false;
+            $chk->closeCursor();
+            if ($exists) {
+                return;
+            }
+            $rawRoot = $options['project_root'] ?? null;
+            $root = is_string($rawRoot) ? $rawRoot : null;
+            (new \App\Core\Tier\Infrastructure\Repository\SqlClusterTierRegistryRepository($pdo, $root))
+                ->syncInstalledTiersTopology([AppTier::from('panel'), $tier]);
+        } catch (Exception $e) {
+            error_log('[TierApiMethodsPostInstallHook] tier catalog seed notice: ' . $e->getMessage());
+        }
     }
 
     /** @param array<string, mixed> $options */

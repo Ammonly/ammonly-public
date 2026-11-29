@@ -8,6 +8,8 @@ namespace App\Core\Engine\Infrastructure\Cache;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
+
 /**
  * Safely deletes compiled metadata and runtime security cache files without error suppression.
  *
@@ -15,9 +17,6 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
  */
 final class CompiledMetadataFileCleaner
 {
-    /** @var list<string> Canonical 4-tier cache directory slugs. */
-    private const array TIER_SLUGS = ['panel', 'helpdesk', 'crm', 'shop'];
-
     /**
      * Removes a single cache file using explicit filesystem checks and diagnostic logging on failure.
      */
@@ -42,7 +41,7 @@ final class CompiledMetadataFileCleaner
     }
 
     /**
-     * Purges compiled metadata files across all 4 tier subdirectories under the cache root.
+     * Purges compiled metadata files across all registered tier subdirectories under the cache root.
      */
     public static function purgeCrossTierCaches(
         string $cacheRoot,
@@ -52,7 +51,11 @@ final class CompiledMetadataFileCleaner
         if (!is_dir($cacheRoot)) {
             return;
         }
-        foreach (self::TIER_SLUGS as $tierSlug) {
+        $slugs = TierRegistry::names();
+        foreach (glob($cacheRoot . '/*', GLOB_ONLYDIR) ?: [] as $subDir) {
+            $slugs[] = basename($subDir);
+        }
+        foreach (array_values(array_unique($slugs)) as $tierSlug) {
             $tierDir = $cacheRoot . '/' . $tierSlug;
             if (is_dir($tierDir)) {
                 self::purgeTierDirectory($tierDir, $includeSecurityBins, $logTag);

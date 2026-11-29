@@ -104,7 +104,7 @@ final readonly class ApiActorIdentity
     {
         $tier = ($apiKey->tierId !== null ? AppTier::tryFromTierId($apiKey->tierId) : null)
             ?? $fallbackTier
-            ?? AppTier::Panel;
+            ?? AppTier::from('panel');
         $boundUserId = $apiKey->resolveActorUserId();
         $profileId = $apiKey->resolveEffectiveProfileId();
         $accessId = $apiKey->resolveEffectiveAccessId();

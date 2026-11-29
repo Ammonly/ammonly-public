@@ -17,6 +17,7 @@ use App\Core\DataExchange\Domain\Model\MigrationVerifyReportDto;
 use App\Core\DataExchange\Domain\Repository\ExternalIdMapRepositoryInterface;
 use App\Core\DataExchange\Domain\Service\MigrationStepDependencySorter;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use InvalidArgumentException;
 
 /**
@@ -72,6 +73,25 @@ final readonly class ExternalMigrationPipelineRunner
         return $plugin->preflight($context);
     }
 
+    public function runReadinessAudit(
+        ExternalMigrationPluginInterface $plugin,
+        MigrationRunContextDto $context,
+    ): MigrationPreflightReportDto {
+        $auditContext = new MigrationRunContextDto(
+            sourceSystem: $context->sourceSystem,
+            rootDir: $context->rootDir,
+            dryRun: $context->dryRun,
+            truncateTarget: $context->truncateTarget,
+            onlyStep: $context->onlyStep,
+            options: [...$context->options, 'audit_readiness' => true],
+        );
+        if (method_exists($plugin, 'auditReadiness')) {
+            return $plugin->auditReadiness($auditContext);
+        }
+
+        return $plugin->preflight($auditContext);
+    }
+
     /**
      * Executes either all DAG steps in topological order or a single targeted `--only` step.
      *
@@ -116,8 +136,9 @@ final readonly class ExternalMigrationPipelineRunner
         }
 
         if (!$context->dryRun && $results !== []) {
-            $this->idMapRepository->optimizePostMigrationIndexes(['p_', 'c_']);
-            foreach ([AppTier::Panel, AppTier::Crm] as $tier) {
+            TierRegistry::setRootDir($context->rootDir);
+            $this->idMapRepository->optimizePostMigrationIndexes(TierRegistry::prefixes($context->rootDir));
+            foreach (AppTier::cases() as $tier) {
                 RuntimeCachePurgerService::purgeTier($context->rootDir, $tier, true, false);
             }
         }

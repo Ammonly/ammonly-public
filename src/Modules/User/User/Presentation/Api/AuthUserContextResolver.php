@@ -92,10 +92,11 @@ final readonly class AuthUserContextResolver
     public function canonicalUserType(AppTier $tier): string
     {
         return match ($tier) {
-            AppTier::Panel    => 'administrator',
-            AppTier::Helpdesk => 'helpdesk_user',
-            AppTier::Crm      => 'crm_user',
-            AppTier::Shop     => 'shop_customer',
+            AppTier::panel()    => 'administrator',
+            AppTier::helpdesk() => 'helpdesk_user',
+            AppTier::crm()      => 'crm_user',
+            AppTier::shop()     => 'shop_customer',
+            default             => $tier->value . '_user',
         };
     }
 

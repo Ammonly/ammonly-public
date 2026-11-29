@@ -28,7 +28,24 @@
 {% set control_col_class = control_cols >= 4 ? 'col-12 col-md-3'
     : (control_cols == 3 ? 'col-12 col-md-4' : 'col-12 col-md-6') %}
 
-{% set table_columns_count = 10 %}
+{% set builtin_inv_keys = [
+    'id', 'record_id', 'item_id', 'sort_order', 'group_name', 'item_type', 'item_name', 'comment',
+    'quantity', 'unit', 'quantity_format', 'currency', 'exchange_rate', 'currency_rate_date',
+    'currency_table_no', 'purchase_cost', 'unit_price', 'discount_percent', 'discount_amount',
+    'discount_mode', 'discount_type', 'discount_snapshot_json', 'price_after_discount',
+    'unit_price_after_discount', 'margin_percent', 'margin_amount', 'net_amount', 'tax_percent',
+    'tax_amount', 'tax_mode', 'tax_rate_id', 'tax_code', 'tax_param_json', 'gross_amount',
+    'created_at', 'updated_at', 'created_by', 'owner'
+] %}
+{% set custom_inv_fields = [] %}
+{% for f in fields|default([]) %}
+    {% set f_key = f.fieldKey|default(f.field_key|default(f.column_name|default(''))) %}
+    {% set f_active = f.isActive|default(f.is_active|default(1)) %}
+    {% if f_key != '' and f_active and f_key not in builtin_inv_keys %}
+        {% set custom_inv_fields = custom_inv_fields|merge([{'key': f_key, 'label': f.label|default(f_key)}]) %}
+    {% endif %}
+{% endfor %}
+{% set table_columns_count = 10 + (custom_inv_fields|length) %}
 {% if show_currencies and currency_mode == 'individual' %}
     {% set table_columns_count = table_columns_count + 1 %}
 {% endif %}

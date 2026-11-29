@@ -8,6 +8,8 @@ namespace App\Core\Layout\Presentation\Twig;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
+
 /**
  * Renders non-destructive `?tp=1` visual position inspector frames with Quick-Jump links
  * ("Edit Plugin" / "+ Add HTML Block") exclusively for authorized operators.
@@ -31,7 +33,8 @@ final readonly class PositionPreviewChromeRenderer
         $posEsc = htmlspecialchars($positionCode, ENT_QUOTES, 'UTF-8');
         $themeEsc = htmlspecialchars($themeName, ENT_QUOTES, 'UTF-8');
         $statusBadge = trim($html) !== '' ? 'Active' : 'Empty Slot';
-        $safeTier = in_array($tierSlug, ['panel', 'helpdesk', 'crm', 'shop'], true) ? $tierSlug : 'shop';
+        $resolvedTier = AppTier::tryFromProfile($tierSlug);
+        $safeTier = $resolvedTier !== null ? $resolvedTier->value : 'shop';
         $addUrl = sprintf(
             '/panel/system/widgets-layout/create?tier=%s&position_code=%s&widget_type=custom_html',
             rawurlencode($safeTier),

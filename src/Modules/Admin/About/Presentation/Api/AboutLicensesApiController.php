@@ -196,8 +196,8 @@ final readonly class AboutLicensesApiController
         }
 
         $reqTier = $request->getAttribute('request_tier') ?? $request->getAttribute('tier');
-        $isPanel = !($reqTier instanceof AppTier && $reqTier !== AppTier::Panel)
-            && $ctx->actorTierId === AppTier::Panel->tierId();
+        $isPanel = !($reqTier instanceof AppTier && $reqTier !== AppTier::panel())
+            && $ctx->actorTierId === AppTier::panel()->tierId();
         $canView = $isPanel
             && $this->permissionGuard !== null
             && ($this->permissionGuard->canView($ctx, 'about_licenses')

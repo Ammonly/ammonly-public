@@ -8,10 +8,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'system_actions',
+    'is_configuration' => true,
     'label' => 'Actions',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->coreTable('action_records'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('action_records'),
     'table_alias' => 'act',
     'route_url' => '/system/actions',
     'api_endpoint' => '/htmx/engine/system_actions/list',
@@ -19,7 +20,7 @@ return [
     'description' => 'System actions, toolbars, and DataGrid mass actions catalog',
     'id' => 52,
     'tier' => 'panel',
-    'allowed_profiles' => ['panel', 'helpdesk', 'crm', 'shop'],
+    'allowed_profiles' => ['panel'],
     'fields' => [
         'id' => [
             'label' => 'ID',

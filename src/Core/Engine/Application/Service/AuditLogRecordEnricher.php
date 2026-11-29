@@ -235,7 +235,7 @@ final class AuditLogRecordEnricher
         if ($context === null) {
             return true;
         }
-        $isHelpdesk = $context->actorTierId === AppTier::Helpdesk->tierId();
+        $isHelpdesk = $context->actorTierId === AppTier::from('helpdesk')->tierId();
         $hasAllCompanies = $isHelpdesk
             && $this->guard !== null
             && $this->guard->canView($context, self::VIEW_ALL_COMPANIES, $moduleName);

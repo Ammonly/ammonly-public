@@ -70,6 +70,9 @@ final class ModuleMenuRegistrar
     {
         $allowedProfiles = $manifest->getAllowedProfiles();
         $currentTier = AppTier::tryFromPrefix($this->tablePrefix);
+        if ($currentTier !== null && !$currentTier->isPanel() && $manifest->isConfiguration()) {
+            return;
+        }
         if ($currentTier !== null && !empty($allowedProfiles)
             && !$this->isProfileAllowed($allowedProfiles, $currentTier)
         ) {
@@ -92,9 +95,9 @@ final class ModuleMenuRegistrar
                 return true;
             }
             $tier = match ($p) {
-                'admin', 'panel' => AppTier::Panel,
-                'helpdesk', 'tenant' => AppTier::Helpdesk,
-                'user', 'crm' => AppTier::Crm,
+                'admin', 'panel' => AppTier::from('panel'),
+                'helpdesk', 'tenant' => AppTier::from('helpdesk'),
+                'user', 'crm' => AppTier::from('crm'),
                 default => AppTier::tryFromProfile($p),
             };
 

@@ -56,10 +56,10 @@
         try {
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
             const rawTier = document.documentElement?.getAttribute('data-tier') || '';
-            const tierSeg = ['panel', 'helpdesk', 'crm', 'shop'].includes(rawTier) ? ('/' + rawTier) : '';
+            const tierSeg = /^[a-z][a-z0-9_-]{1,23}$/.test(rawTier) ? ('/' + rawTier) : '';
             const pathname = globalThis.location?.pathname || '';
             const isGuestAuthScreen = document.querySelector('.auth-login-layout') !== null
-                || /^\/(?:(?:panel|helpdesk|crm|shop)\/)?(?:login|mfa|forgot-password|reset-password)(?:\/|$)/.test(
+                || /^\/(?:[a-z][a-z0-9_-]{1,23}\/)?(?:login|mfa|forgot-password|reset-password)(?:\/|$)/.test(
                     pathname
                 );
             const endpoint = isGuestAuthScreen

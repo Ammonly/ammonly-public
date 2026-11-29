@@ -244,13 +244,22 @@ final readonly class ShopCheckoutPriceCalculator
     /** @return list<array<string, mixed>> */
     public function mapCartItemsToTaxPayload(Cart $cart): array
     {
-        return array_values(array_map(static fn(CartItem $ci): array => [
-            'sku'              => $ci->sku,
-            'name'             => $ci->itemName,
-            'unit_price_gross' => $ci->unitPriceGross,
-            'tax_rate'         => $ci->taxRate,
-            'quantity'         => $ci->quantity,
-        ], $cart->items));
+        return array_values(array_map(static function (CartItem $ci): array {
+            $row = [
+                'sku'              => $ci->sku,
+                'name'             => $ci->itemName,
+                'item_type'        => $ci->itemType,
+                'unit_price_net'   => $ci->unitPriceNet,
+                'unit_price_gross' => $ci->unitPriceGross,
+                'tax_rate'         => $ci->taxRate,
+                'quantity'         => $ci->quantity,
+            ];
+            if (!empty($ci->attributesSnapshot['tax_calc_mode'])) {
+                $row['calculation_mode'] = (string) $ci->attributesSnapshot['tax_calc_mode'];
+            }
+
+            return $row;
+        }, $cart->items));
     }
 
     /**
@@ -281,9 +290,12 @@ final readonly class ShopCheckoutPriceCalculator
 
         return [
             'subtotal_net'         => $adjusted->subtotalNet,
+            'total_net'            => round($adjusted->totalGross - $adjusted->totalTax, 2),
             'total_tax'            => $adjusted->totalTax,
             'total_gross'          => $adjusted->totalGross,
             'original_gross'       => $res->totalGross,
+            'shipping_net'         => $adjusted->shippingNet,
+            'shipping_tax'         => $adjusted->shippingTax,
             'shipping_gross'       => $adjusted->shippingGross,
             'is_reverse_charge'    => $adjusted->isReverseCharge,
             'is_export'            => $adjusted->isExport,

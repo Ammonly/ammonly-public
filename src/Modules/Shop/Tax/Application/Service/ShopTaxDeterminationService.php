@@ -11,11 +11,16 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Modules\Shop\Tax\Application\DTO\ShopTaxCalculationRequestDto;
 use App\Modules\Shop\Tax\Application\DTO\ShopTaxCalculationResultDto;
 use App\Modules\Shop\Tax\Infrastructure\Repository\SqlShopTaxRateRepository;
+use App\Modules\Tax\Domain\Model\TaxRate;
+use App\Modules\Tax\Domain\Service\TaxEngine;
+use App\Modules\Tax\Domain\ValueObject\RoundingMethod;
+use App\Modules\Tax\Domain\ValueObject\TaxCalculationMode;
+use App\Modules\Tax\Domain\ValueObject\TaxStatus;
 use PDO;
 
 /**
  * Domain service determining applicable tax rates, reverse-charge eligibility, EU OSS destination VAT, and totals
- * from `#88 taxes` (`s_mod_tax_rates_records` / `s_mod_tax_rules_records`) and `s_core_settings_records`.
+ * via `#88 taxes` (`TaxDeterminationMatrix` + `TaxEngine`) and `s_core_settings_records`.
  *
  * @package App\Modules\Shop\Tax\Application\Service
  */
@@ -25,14 +30,17 @@ final readonly class ShopTaxDeterminationService
     private const string NOTE_EXPORT = 'Export of goods (0% VAT)';
 
     private SqlShopTaxRateRepository $taxRateRepository;
+    private TaxEngine $taxEngine;
 
     public function __construct(
         private ViesVatValidator $viesValidator = new ViesVatValidator(),
         ?PDO $pdo = null,
         private bool $euOssEnabled = false,
-        ?SqlShopTaxRateRepository $taxRateRepository = null
+        ?SqlShopTaxRateRepository $taxRateRepository = null,
+        ?TaxEngine $taxEngine = null
     ) {
         $this->taxRateRepository = $taxRateRepository ?? new SqlShopTaxRateRepository($pdo);
+        $this->taxEngine = $taxEngine ?? new TaxEngine();
     }
 
     public function lastViesConsultationNumber(): ?string
@@ -62,6 +70,7 @@ final readonly class ShopTaxDeterminationService
         $country = strtoupper(trim($request->countryCode));
         $originCountry = $this->taxRateRepository->resolveSellerOriginCountry();
         $defaultDomesticRate = $this->taxRateRepository->resolveDefaultDomesticRate();
+        $defaultCalcMode = $this->taxRateRepository->resolveDefaultCalculationMode();
         $status = $this->determineTaxStatus(
             $request->customerType,
             $country,
@@ -73,6 +82,7 @@ final readonly class ShopTaxDeterminationService
         $ossRate = (!$isZeroRate && $request->customerType !== 'b2b')
             ? $this->resolveEuOssRate($country, $originCountry)
             : null;
+        $geoZone = $this->resolveGeoZone($status, $ossRate);
         $legalNote = $status['legalNote'] ?? ($ossRate !== null ? sprintf('EU OSS VAT (%s)', $country) : null);
 
         $itemsNet = 0.0;
@@ -81,7 +91,14 @@ final readonly class ShopTaxDeterminationService
         $baskets = [];
 
         foreach ($request->items as $rawItem) {
-            $item = $this->calculateItem($rawItem, $isZeroRate, $defaultDomesticRate, $ossRate);
+            $item = $this->calculateItem($rawItem, [
+                'isZeroRate'   => $isZeroRate,
+                'defaultRate'  => $defaultDomesticRate,
+                'defaultMode'  => $defaultCalcMode,
+                'ossRate'      => $ossRate,
+                'customerType' => $request->customerType,
+                'geoZone'      => $geoZone,
+            ]);
             $itemsNet += $item['net'];
             $itemsTax += $item['tax'];
             $itemsGross += $item['gross'];
@@ -144,44 +161,159 @@ final readonly class ShopTaxDeterminationService
         return ['isReverseCharge' => false, 'isExport' => false, 'legalNote' => null];
     }
 
+    /** @param array{isReverseCharge: bool, isExport: bool, legalNote: ?string} $status */
+    private function resolveGeoZone(array $status, ?float $ossRate): string
+    {
+        if ($status['isExport']) {
+            return 'export_world';
+        }
+        if ($status['isReverseCharge']) {
+            return 'eu_vat';
+        }
+
+        return $ossRate !== null ? 'eu_consumer' : 'domestic';
+    }
+
     /**
      * @param array<string, mixed> $rawItem
+     * @param array{
+     *     isZeroRate: bool,
+     *     defaultRate: float,
+     *     defaultMode: TaxCalculationMode,
+     *     ossRate: ?float,
+     *     customerType: string,
+     *     geoZone: string
+     * } $ctx
      * @return array{net: float, tax: float, gross: float, rate: float}
      */
-    private function calculateItem(
-        array $rawItem,
-        bool $isZeroRate,
-        float $defaultDomesticRate,
-        ?float $ossRate = null
-    ): array {
-        $qty = max(1, (int) ($rawItem['quantity'] ?? 1));
-        $unitGross = max(0.0, (float) ($rawItem['unit_price_gross'] ?? $rawItem['price'] ?? 0.0));
+    private function calculateItem(array $rawItem, array $ctx): array
+    {
+        $qty = max(1.0, (float) ($rawItem['quantity'] ?? 1));
+        $itemType = in_array($rawItem['item_type'] ?? '', ['product', 'service', 'margin_goods'], true)
+            ? (string) $rawItem['item_type']
+            : 'all';
+        $matrixRate = $this->taxRateRepository->determineTaxRateForContext(
+            $ctx['customerType'],
+            $ctx['geoZone'],
+            $itemType
+        );
         $baseRate = array_key_exists('tax_rate', $rawItem) && $rawItem['tax_rate'] !== null
             ? max(0.0, (float) $rawItem['tax_rate'])
-            : $defaultDomesticRate;
+            : ($matrixRate->ratePercent ?? $ctx['defaultRate']);
+        $calcMode = $this->resolveItemCalculationMode($rawItem, $matrixRate, $ctx['defaultMode']);
+        $hasNet = isset($rawItem['unit_price_net'])
+            && is_numeric($rawItem['unit_price_net'])
+            && (float) $rawItem['unit_price_net'] > 0.0;
+        $useExclusive = $hasNet && $calcMode === TaxCalculationMode::EXCLUSIVE;
+        $unitPrice = $useExclusive
+            ? max(0.0, (float) $rawItem['unit_price_net'])
+            : max(0.0, (float) ($rawItem['unit_price_gross'] ?? $rawItem['price'] ?? 0.0));
+        $discount = $this->resolveLineDiscount($rawItem, $unitPrice, $qty);
 
-        if ($isZeroRate) {
-            $divisor = $baseRate > 0.0 ? (1.0 + ($baseRate / 100.0)) : 1.0;
-            $net = round(($unitGross * $qty) / $divisor, 2);
-            return ['net' => $net, 'tax' => 0.0, 'gross' => $net, 'rate' => 0.0];
+        if ($ctx['isZeroRate'] || ($ctx['ossRate'] !== null && $baseRate > 0.0)) {
+            return $this->calculateCrossBorderLine(
+                $unitPrice,
+                $qty,
+                $discount,
+                $baseRate,
+                $useExclusive,
+                $ctx['isZeroRate'] ? 0.0 : (float) $ctx['ossRate']
+            );
         }
 
-        if ($ossRate !== null && $baseRate > 0.0) {
-            $net = round(($unitGross * $qty) / (1.0 + ($baseRate / 100.0)), 2);
-            $gross = round($net * (1.0 + ($ossRate / 100.0)), 2);
-            return ['net' => $net, 'tax' => round($gross - $net, 2), 'gross' => $gross, 'rate' => $ossRate];
-        }
-
-        $effectiveRate = $baseRate;
-        $gross = round($unitGross * $qty, 2);
-        $net = $effectiveRate > 0.0 ? round($gross / (1.0 + ($effectiveRate / 100.0)), 2) : $gross;
+        $lineMode = $useExclusive ? TaxCalculationMode::EXCLUSIVE : TaxCalculationMode::INCLUSIVE;
+        $lineRes = $this->taxEngine->calculateLineItem(
+            unitPrice: $unitPrice,
+            quantity: $qty,
+            discountAmount: $discount,
+            taxRate: $this->buildStandardTaxRate($baseRate, $lineMode),
+            roundingMethod: RoundingMethod::HALF_UP
+        );
 
         return [
-            'net'   => $net,
-            'tax'   => round($gross - $net, 2),
-            'gross' => $gross,
-            'rate'  => $effectiveRate > 0.0 ? $effectiveRate : 0.0,
+            'net'   => $lineRes->netAmount,
+            'tax'   => $lineRes->taxAmount,
+            'gross' => $lineRes->grossAmount,
+            'rate'  => $baseRate > 0.0 ? $baseRate : 0.0,
         ];
+    }
+
+    /**
+     * @return array{net: float, tax: float, gross: float, rate: float}
+     */
+    private function calculateCrossBorderLine(
+        float $unitPrice,
+        float $qty,
+        float $discount,
+        float $baseRate,
+        bool $useExclusive,
+        float $targetRate
+    ): array {
+        $baseMode = $useExclusive ? TaxCalculationMode::EXCLUSIVE : TaxCalculationMode::INCLUSIVE;
+        $baseLine = $this->taxEngine->calculateLineItem(
+            unitPrice: $unitPrice,
+            quantity: $qty,
+            discountAmount: $discount,
+            taxRate: $this->buildStandardTaxRate($baseRate, $baseMode),
+            roundingMethod: RoundingMethod::HALF_UP
+        );
+        if ($targetRate <= 0.0) {
+            return ['net' => $baseLine->netAmount, 'tax' => 0.0, 'gross' => $baseLine->netAmount, 'rate' => 0.0];
+        }
+        $targetLine = $this->taxEngine->calculateLineItem(
+            unitPrice: $baseLine->netAmount,
+            quantity: 1.0,
+            discountAmount: 0.0,
+            taxRate: $this->buildStandardTaxRate($targetRate, TaxCalculationMode::EXCLUSIVE),
+            roundingMethod: RoundingMethod::HALF_UP
+        );
+
+        return [
+            'net'   => $targetLine->netAmount,
+            'tax'   => $targetLine->taxAmount,
+            'gross' => $targetLine->grossAmount,
+            'rate'  => $targetRate,
+        ];
+    }
+
+    /** @param array<string, mixed> $rawItem */
+    private function resolveItemCalculationMode(
+        array $rawItem,
+        ?TaxRate $matrixRate,
+        TaxCalculationMode $defaultMode
+    ): TaxCalculationMode {
+        $explicit = isset($rawItem['calculation_mode']) && is_string($rawItem['calculation_mode'])
+            ? TaxCalculationMode::tryFrom(strtolower(trim($rawItem['calculation_mode'])))
+            : null;
+
+        return $explicit ?? $matrixRate->calculationMode ?? $defaultMode;
+    }
+
+    /** @param array<string, mixed> $rawItem */
+    private function resolveLineDiscount(array $rawItem, float $unitPrice, float $qty): float
+    {
+        $rawBase = round($unitPrice * $qty, 2);
+        $discAmt = max(0.0, (float) ($rawItem['discount_amount'] ?? 0.0));
+        $discPct = min(100.0, max(0.0, (float) ($rawItem['discount_percent'] ?? 0.0)));
+        if ($discAmt <= 0.0 && $discPct > 0.0) {
+            $discAmt = round($rawBase * ($discPct / 100.0), 2);
+        }
+
+        return min($rawBase, $discAmt);
+    }
+
+    private function buildStandardTaxRate(float $ratePercent, TaxCalculationMode $mode): TaxRate
+    {
+        $cleanRate = max(0.0, round($ratePercent, 2));
+
+        return new TaxRate(
+            id: null,
+            taxCode: sprintf('VAT_%.2f', $cleanRate),
+            taxName: sprintf('VAT %.2f%%', $cleanRate),
+            ratePercent: $cleanRate,
+            calculationMode: $mode,
+            taxStatus: $cleanRate > 0.0 ? TaxStatus::STANDARD : TaxStatus::ZERO_RATED
+        );
     }
 
     /**

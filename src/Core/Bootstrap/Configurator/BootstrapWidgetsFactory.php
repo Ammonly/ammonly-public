@@ -17,11 +17,15 @@ use App\Core\Engine\Presentation\Api\GridWidgetApiController;
 use App\Core\Engine\Presentation\Api\GridWidgetManagementApiController;
 use App\Core\Engine\Presentation\Api\MediaUploadApiController;
 use App\Core\Engine\Presentation\Web\CentralEngineWebController;
+use App\Core\Grid\Widget\Application\FilterChartDataService;
+use App\Core\Grid\Widget\Application\FilterMiniListQueryService;
 use App\Core\Grid\Widget\Application\Service\WidgetTierContextResolver;
 use App\Core\Grid\Widget\Application\WidgetAggregationDataService;
 use App\Core\Grid\Widget\Application\WidgetListQueryService;
 use App\Core\Grid\Widget\Application\WidgetMapDataService;
 use App\Core\Grid\Widget\ChartWidgetRenderer;
+use App\Core\Grid\Widget\FilterChartWidget;
+use App\Core\Grid\Widget\FilterMiniListWidget;
 use App\Core\Grid\Widget\KpiSummaryWidgetRenderer;
 use App\Core\Grid\Widget\ListWidgetRenderer;
 use App\Core\Grid\Widget\MapWidgetRenderer;
@@ -212,8 +216,24 @@ final readonly class BootstrapWidgetsFactory
         );
 
         $authStatsRepo = new SqlAdminAuthStatisticsRepository($context->pdo, $context->prefix);
+        $filterMiniListService = new FilterMiniListQueryService(
+            pdo: $context->pdo,
+            metadataRepository: $context->metadataRepo,
+            guard: $permissionGuard,
+            tablePrefix: $context->prefix,
+        );
+        $filterChartService = new FilterChartDataService(
+            pdo: $context->pdo,
+            metadataRepository: $context->metadataRepo,
+            guard: $permissionGuard,
+            tablePrefix: $context->prefix,
+        );
 
         return new WidgetRegistry([
+            ...\App\Core\Installer\Service\WorkspaceExtensionBridge::getWidgetRenderers(
+                $context->pdo,
+                $context->prefix
+            ),
             new CurrentEventsWidgetRenderer($dashWidgetsService, $context->twig),
             new OverdueEventsWidgetRenderer($dashWidgetsService, $context->twig),
             new FailedLoginsWidgetRenderer($authStatsRepo, $context->twig, $permissionGuard),
@@ -230,6 +250,8 @@ final readonly class BootstrapWidgetsFactory
             new LockoutActiveThreatsWidgetRenderer(
                 $context->pdo, $context->twig, null, $context->prefix, $permissionGuard
             ),
+            new FilterMiniListWidget($filterMiniListService, $context->twig),
+            new FilterChartWidget($filterChartService, $context->twig),
             new ChartWidgetRenderer($aggregationService, $context->twig),
             new KpiSummaryWidgetRenderer(
                 $context->pdo, $context->metadataRepo, $context->twig, $permissionGuard, null, $context->prefix

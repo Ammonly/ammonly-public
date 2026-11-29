@@ -119,7 +119,7 @@ final readonly class ImpersonationPanelService
 
         $allGrantsMap = $this->impersonationService->getAllGrantsMap($activeContext);
         $configuredGrants = $this->buildConfiguredGrants($allGrantsMap, $activeContext);
-        $activeTier = AppTier::tryFromProfile($activeContext) ?? AppTier::Panel;
+        $activeTier = AppTier::tryFromProfile($activeContext) ?? AppTier::from('panel');
 
         return [
             'selected_user_id'  => $selectedUserId,

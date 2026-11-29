@@ -28,8 +28,12 @@ final class BaselineCommerceMethodRegistrar
 
     public static function register(ApiMethodCatalog $catalog): void
     {
-        $panelAndCrm = [AppTier::Panel, AppTier::Crm];
-        $crmOnly     = [AppTier::Crm];
+        $crmErpTiers = array_values(array_filter(
+            AppTier::cases(),
+            static fn(AppTier $t): bool => !$t->isPanel() && !$t->isHelpdesk() && !$t->isShop()
+        ));
+        $panelAndCrm = [AppTier::from('panel'), ...$crmErpTiers];
+        $crmOnly     = $crmErpTiers;
 
         self::registerTaxMethods($catalog, $panelAndCrm);
         self::registerDiscountMethods($catalog, $panelAndCrm);
@@ -227,7 +231,7 @@ final class BaselineCommerceMethodRegistrar
      */
     private static function registerInvoiceMethods(ApiMethodCatalog $catalog, array $crmOnly): void
     {
-        $visualizationTiers = [AppTier::Panel, AppTier::Crm, AppTier::Helpdesk, AppTier::Shop];
+        $visualizationTiers = AppTier::cases();
         $catalog->register(new ApiMethodDefinition(
             'commerce.orders.generate_invoice', 'POST', '/api/v1/orders/{id}/generate-invoice', 'Invoices',
             accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $crmOnly

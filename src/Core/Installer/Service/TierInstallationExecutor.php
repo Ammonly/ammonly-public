@@ -25,6 +25,8 @@ use App\Core\Security\Cryptography\AppSecretKeyResolver;
 use App\Core\Security\Encryption\AesGcmEncryptionService;
 use App\Core\Tier\Application\Service\TierStoragePathResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
+use App\Core\Updater\Service\DeclarativeSchemaSynchronizer;
 use App\Shared\Infrastructure\Config\InstanceConfigWriter;
 use Exception;
 use PDO;
@@ -61,6 +63,9 @@ final class TierInstallationExecutor implements TierInstallationExecutorInterfac
             . "==================================================\n\n";
 
         $pdo = $this->prepareDatabaseConnection($dbConfig, $dbname, $tierIndex === 0, $options);
+        if (!is_dir($this->rootDir . '/profiles/' . $profile)) {
+            (new DeclarativeSchemaSynchronizer($pdo, $this->rootDir))->fix();
+        }
         $this->importDatasets($context->datasetImporter, $pdo, $profile, $prefix, $options, $tierIndex === 0);
         $executedSql = $context->datasetImporter->getExecutedFilesForConnection($pdo);
         ModuleAutoRegistrar::install($pdo, $this->rootDir, $profile, 1, $prefix, $executedSql);
@@ -105,6 +110,19 @@ final class TierInstallationExecutor implements TierInstallationExecutorInterfac
     public function runDeferredCron(PDO $pdo, string $prefix, InstallerLogger $logger): void
     {
         $this->triggerInitialCron($pdo, $prefix, $logger);
+    }
+
+    public function recompileDeferredTierApi(PDO $pdo, string $profile): void
+    {
+        $tier = AppTier::tryFromProfile($profile);
+        if ($tier !== null) {
+            try {
+                $compiler = new \App\Core\Api\Application\Compiler\TierApiCompilerService($pdo, $this->rootDir);
+                $compiler->compileTier($tier);
+            } catch (Exception $e) {
+                error_log($e->getMessage());
+            }
+        }
     }
 
     /** @param array<string, mixed> $dbConfig @param array<string, mixed> $options @return array<string, mixed> */
@@ -349,6 +367,12 @@ final class TierInstallationExecutor implements TierInstallationExecutorInterfac
 
     private function isAmmonlyTableOrView(string $name): bool
     {
-        return (bool) preg_match('/^(?:p_|h_|c_|s_|a_|u_|ammonly_)/i', $name);
+        $prefixes = array_values(array_unique([
+            'p_', 'h_', 'c_', 's_', 'a_', 'u_', 'ammonly_',
+            ...TierRegistry::prefixes($this->rootDir),
+        ]));
+        $group = implode('|', array_map(static fn(string $p): string => preg_quote($p, '/'), $prefixes));
+
+        return (bool) preg_match('/^(?:' . $group . ')/i', $name);
     }
 }

@@ -13,17 +13,14 @@ use App\Core\Cache\Service\RuntimeCachePurgerService;
 use App\Core\Installer\PostInstall\BuiltInApiAccountsPostInstallHook;
 use App\Core\Installer\PostInstall\ProfilePermissionsPostInstallHook;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Updater\Security\KeyRing\KeyRingRotationService;
+use Exception;
 use InvalidArgumentException;
 use PDO;
 use PDOException;
 
 /**
  * Non-invasive declarative metadata synchronization service for live and upgraded instances.
- *
- * Inserts newly added modules, menus, sections, fields, picklists, relations, and filters
- * without overwriting customized admin labels, preserves `ON DUPLICATE KEY UPDATE` on
- * dictionary/widget/action/view catalog upserts, applies safe structural `UPDATE` statements,
- * delegates targeted repairs to {@see MetadataCatalogRepairer}, and clears caches.
  */
 final class MetadataCatalogSyncService
 {
@@ -37,34 +34,29 @@ final class MetadataCatalogSyncService
 
     /** @var list<string> */
     private const array PROFILE_METADATA_FILES = [
-        '03_settings.sql',
-        '05_modules.sql',
-        '06_menu.sql',
-        '07_layout_widgets.sql',
-        '08_mail_templates.sql',
-        '09_picklists.sql',
-        '09_transactional_mail_templates.sql',
-        '10_picklist_values.sql',
-        '10_a_picklist_values_core.sql',
-        '10_b_picklist_values_domain.sql',
-        '66_actions.sql',
+        '03_settings.sql', '05_modules.sql', '06_menu.sql',
+        '07_widgets.sql', '07_layout_widgets.sql', '08_mail_templates.sql', '09_picklists.sql',
+        '09_transactional_mail_templates.sql', '10_picklist_values.sql', '10_a_picklist_values_core.sql',
+        '10_b_picklist_values_domain.sql', '66_actions.sql',
     ];
 
     /** @var list<string> System catalog tables whose ON DUPLICATE KEY UPDATE upserts are preserved on MySQL. */
     private const array UPSERTABLE_METADATA_SUFFIXES = [
-        'core_picklist_records',
-        'core_picklist_value_records',
-        'core_action_records',
-        'core_widget_records',
-        'core_record_widget_records',
-        'core_relation_record_widget_records',
-        'core_record_view_records',
+        'core_picklist_records', 'core_picklist_value_records', 'core_action_records', 'core_widget_records',
+        'core_record_widget_records', 'core_relation_record_widget_records', 'core_record_view_records',
         'core_layout_widgets',
+    ];
+
+    /** @var list<string> Subset of upsertable catalog tables safe to upsert from module SQL files across tiers. */
+    private const array MODULE_SAFE_UPSERT_SUFFIXES = [
+        'core_widget_records', 'core_record_widget_records',
+        'core_relation_record_widget_records', 'core_record_view_records', 'core_layout_widgets',
     ];
 
     private readonly ProfilePermissionsPostInstallHook $permissionsHook;
     private readonly SqlPrefixTransformerService $prefixTransformer;
     private readonly ModuleDatasetResolver $datasetResolver;
+    private readonly bool $hasCustomDatasetResolver;
     private readonly MetadataCatalogRepairer $repairer;
 
     public function __construct(
@@ -77,6 +69,7 @@ final class MetadataCatalogSyncService
     ) {
         $this->permissionsHook = $permissionsHook ?? new ProfilePermissionsPostInstallHook();
         $this->prefixTransformer = $prefixTransformer ?? new SqlPrefixTransformerService();
+        $this->hasCustomDatasetResolver = $datasetResolver !== null;
         $this->datasetResolver = $datasetResolver ?? new ModuleDatasetResolver();
         $this->repairer = $repairer ?? new MetadataCatalogRepairer($pdo);
     }
@@ -94,7 +87,9 @@ final class MetadataCatalogSyncService
      */
     public function sync(?string $onlyProfile = null, bool $purgeCache = true): array
     {
+        KeyRingRotationService::bootstrapLegacyPreTufKeyring($this->projectRoot);
         $driver = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        $this->healTierTableGrantsIfMysql($driver);
         $existingTables = $this->fetchExistingTables($driver);
         $targets = $this->resolveTargets($onlyProfile, $existingTables);
         $summary = [
@@ -113,7 +108,12 @@ final class MetadataCatalogSyncService
             $summary['files_scanned'] += $stats['files'];
             $summary['statements_applied'] += $stats['applied'];
             $summary['repairs_applied'] += $stats['repairs'];
-
+        }
+        if ($onlyProfile === null && isset($existingTables['p_core_module_records'])) {
+            $summary['repairs_applied'] += (new MetadataCrossTierReconciler($this->pdo, $this->projectRoot))
+                ->reconcile($driver, $existingTables);
+        }
+        foreach ($targets as $profile => $tierConfig) {
             if ($purgeCache) {
                 $tier = AppTier::tryFromProfile($profile);
                 if ($tier !== null) {
@@ -121,10 +121,23 @@ final class MetadataCatalogSyncService
                     $summary['cache_cleared'] += $purgeResult['removed_files'];
                 }
             }
-            $this->rebuildTierApiArtifactsIfPresent($profile, $prefix, $tierConfig, $existingTables);
+            $this->rebuildTierApiArtifactsIfPresent($profile, $tierConfig['prefix'], $tierConfig, $existingTables);
         }
 
         return $summary;
+    }
+
+    private function healTierTableGrantsIfMysql(string $driver): void
+    {
+        if ($driver !== 'mysql') {
+            return;
+        }
+        try {
+            (new TierDatabasePrivilegeProvisioner($this->projectRoot))
+                ->grantMissingTablePrivilegesToExistingTierUsers($this->pdo);
+        } catch (Exception $e) {
+            error_log('MetadataCatalogSyncService grant self-heal skipped: ' . $e->getMessage());
+        }
     }
 
     /**
@@ -214,11 +227,15 @@ final class MetadataCatalogSyncService
         }
 
         $moduleDataset = $this->datasetResolver->resolveModuleDatasets($root, $profile);
-        foreach ($moduleDataset['metas'] as $metaFile) {
-            if (is_file($metaFile)) {
-                $files[] = $metaFile;
-            }
-        }
+        $files = array_merge(
+            $files,
+            MetadataWorkloadIsolationRepairer::filterCompatibleModuleMetas(
+                $moduleDataset['metas'],
+                $root,
+                $profile,
+                !$this->hasCustomDatasetResolver
+            )
+        );
 
         $overlaySqlFiles = glob($root . '/extensions/*/overlay/sql/' . $profile . '/*.sql') ?: [];
         natsort($overlaySqlFiles);
@@ -244,13 +261,13 @@ final class MetadataCatalogSyncService
             return 0;
         }
 
-        $cleanSql = SqlStatementSplitter::cleanComments($rawSql);
-        $statements = SqlStatementSplitter::split($cleanSql);
+        $isProfileSql = str_contains(str_replace('\\', '/', $filePath), '/profiles/');
+        $statements = SqlStatementSplitter::split(SqlStatementSplitter::cleanComments($rawSql));
         $applied = 0;
 
         foreach ($statements as $stmt) {
             $transformed = $this->prefixTransformer->transform($stmt, $prefix);
-            $rewritten = $this->rewriteMetadataStatement($transformed, $driver);
+            $rewritten = $this->rewriteMetadataStatement($transformed, $driver, $isProfileSql);
             if ($rewritten === null) {
                 continue;
             }
@@ -280,10 +297,12 @@ final class MetadataCatalogSyncService
         return is_string($raw) ? $raw : '';
     }
 
-    private function rewriteMetadataStatement(string $sql, string $driver): ?string
+    private function rewriteMetadataStatement(string $sql, string $driver, bool $isProfileSql = true): ?string
     {
         $trimmed = trim($sql);
-        if (preg_match('/^\s*UPDATE\s+`?([phcs]_core_(?:module|field)_records)`?\b/i', $trimmed) === 1) {
+        if (preg_match('/^\s*UPDATE\s+`?(\w+_core_(?:module|field)_records)`?\b/i', $trimmed, $um) === 1
+            && \App\Core\Tier\Domain\Service\TierRegistry::extractTablePrefix($um[1]) !== null
+        ) {
             return $driver === 'sqlite' ? str_replace("\\'", "''", $trimmed) : $trimmed;
         }
         if (preg_match('/^\s*INSERT\s+(?:IGNORE\s+)?INTO\s+`?(\w+)`?/i', $trimmed, $m) !== 1) {
@@ -292,7 +311,7 @@ final class MetadataCatalogSyncService
 
         $table = strtolower($m[1]);
         $hasOnDuplicate = preg_match('/\s+ON\s+DUPLICATE\s+KEY\s+UPDATE\s+/is', $trimmed) === 1;
-        if ($driver !== 'sqlite' && $hasOnDuplicate && $this->isUpsertableCatalogTable($table)) {
+        if ($driver !== 'sqlite' && $hasOnDuplicate && $this->isUpsertableCatalogTable($table, $isProfileSql)) {
             $rewritten = $trimmed;
         } else {
             $stripped = (string) preg_replace('/\s+ON\s+DUPLICATE\s+KEY\s+UPDATE\s+.*$/is', '', $trimmed);
@@ -303,11 +322,13 @@ final class MetadataCatalogSyncService
         return $driver === 'sqlite' ? str_replace("\\'", "''", $rewritten) : $rewritten;
     }
 
-    private function isUpsertableCatalogTable(string $tableName): bool
+    private function isUpsertableCatalogTable(string $tableName, bool $isProfileSql = true): bool
     {
-        $suffix = preg_replace('/^[phcs]_/', '', $tableName) ?? $tableName;
+        $prefix = \App\Core\Tier\Domain\Service\TierRegistry::extractTablePrefix($tableName);
+        $suffix = $prefix !== null ? substr($tableName, strlen($prefix)) : $tableName;
+        $allowed = $isProfileSql ? self::UPSERTABLE_METADATA_SUFFIXES : self::MODULE_SAFE_UPSERT_SUFFIXES;
 
-        return in_array($suffix, self::UPSERTABLE_METADATA_SUFFIXES, true);
+        return in_array($suffix, $allowed, true);
     }
 
     private function extractTargetTable(string $sql): ?string

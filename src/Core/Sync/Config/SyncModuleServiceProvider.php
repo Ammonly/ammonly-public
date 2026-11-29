@@ -175,7 +175,7 @@ final class SyncModuleServiceProvider implements ServiceProviderInterface
                 $peerFactory = $c->get(ClusterSyncPeerClientFactory::class);
                 return new CrmIdentityResolverService(
                     $c->has(PDO::class) ? $c->get(PDO::class) : null,
-                    $peerFactory->createOptionalForTier(AppTier::Crm),
+                    $peerFactory->createOptionalForTier(AppTier::from('crm')),
                     $c->has(PDO::class) ? $c->get(SyncIdentityMapRepositoryInterface::class) : null
                 );
             },
@@ -188,8 +188,8 @@ final class SyncModuleServiceProvider implements ServiceProviderInterface
                     $peerFactory = $c->get(ClusterSyncPeerClientFactory::class);
                     return new HttpShopOrderSyncRepository(
                         $c->get(SqlShopOrderSyncRepository::class),
-                        $peerFactory->createOptionalForTier(AppTier::Crm),
-                        $peerFactory->createOptionalForTier(AppTier::Shop)
+                        $peerFactory->createOptionalForTier(AppTier::from('crm')),
+                        $peerFactory->createOptionalForTier(AppTier::from('shop'))
                     );
                 },
             SqlWorkflowNewsletterSyncRepository::class => static fn(PDO $pdo): SqlWorkflowNewsletterSyncRepository
@@ -240,7 +240,9 @@ final class SyncModuleServiceProvider implements ServiceProviderInterface
                     $c->get(ShopNewsletterControlPlaneRelay::class)
                 ),
             SyncEligibilityGuard::class => static fn(ContainerInterface $c): SyncEligibilityGuard
-                => new SyncEligibilityGuard($c->get(ClusterSyncPeerClientFactory::class)->createForTier(AppTier::Crm)),
+                => new SyncEligibilityGuard(
+                    $c->get(ClusterSyncPeerClientFactory::class)->createForTier(AppTier::from('crm'))
+                ),
             SyncPayloadTransformer::class => static fn(ContainerInterface $c): SyncPayloadTransformer
                 => new SyncPayloadTransformer(
                     $c->get(SyncIdentityMapRepositoryInterface::class),
@@ -262,7 +264,7 @@ final class SyncModuleServiceProvider implements ServiceProviderInterface
             HelpdeskUserProvisioningService::class =>
                 static fn(ContainerInterface $c): HelpdeskUserProvisioningService
                     => new HelpdeskUserProvisioningService(
-                        $c->get(ClusterSyncPeerClientFactory::class)->createForTier(AppTier::Helpdesk),
+                        $c->get(ClusterSyncPeerClientFactory::class)->createForTier(AppTier::from('helpdesk')),
                         $c->get(SyncIdentityMapRepositoryInterface::class),
                         $c->get(SyncEligibilityGuard::class)
                     ),
@@ -280,12 +282,12 @@ final class SyncModuleServiceProvider implements ServiceProviderInterface
                     $c->get(SyncAuditRepositoryInterface::class),
                     $c->get(SyncEligibilityGuard::class),
                     $c->get(SyncPayloadTransformer::class),
-                    $peerFactory->createForTier(AppTier::Crm),
-                    $peerFactory->createForTier(AppTier::Helpdesk),
+                    $peerFactory->createForTier(AppTier::from('crm')),
+                    $peerFactory->createForTier(AppTier::from('helpdesk')),
                     $c->has(PDO::class) ? $c->get(SyncIdentityOwnershipBridgeService::class) : null,
                     $c->get(SyncRecordIdMapperService::class),
-                    $peerFactory->createOptionalForTier(AppTier::Shop),
-                    $peerFactory->createOptionalForTier(AppTier::Panel)
+                    $peerFactory->createOptionalForTier(AppTier::from('shop')),
+                    $peerFactory->createOptionalForTier(AppTier::from('panel'))
                 );
             },
             SyncOrchestratorServiceInterface::class =>

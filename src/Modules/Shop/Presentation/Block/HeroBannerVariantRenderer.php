@@ -217,13 +217,16 @@ final readonly class HeroBannerVariantRenderer
         }
         $netVal = $this->str($d, 'net_str');
         $grossVal = $this->str($d, 'gross_str');
-        $displayPrice = $netVal !== '' ? $netVal : $grossVal;
+        $displayPrice = $grossVal !== '' ? $grossVal : $netVal;
+        $displayTaxLbl = $this->str($d, 'gross_tax_label') !== ''
+            ? $this->str($d, 'gross_tax_label')
+            : $this->str($d, 'tax_label');
         $priceHtml = $displayPrice !== ''
             ? '<div class="showcase-footer"><div class="price-block"><span class="price-value tabular-nums" '
                 . 'id="showcasePrice" data-net="' . $this->esc($netVal)
                 . '" data-gross="' . $this->esc($grossVal) . '">'
                 . $this->esc($displayPrice) . self::SPAN_CLOSE
-                . '<span class="price-label" id="showcaseTaxLabel">' . $this->esc($this->str($d, 'tax_label'))
+                . '<span class="price-label" id="showcaseTaxLabel">' . $this->esc($displayTaxLbl)
                 . '</span></div></div>'
             : '';
 

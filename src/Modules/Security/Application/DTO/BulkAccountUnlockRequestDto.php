@@ -9,8 +9,10 @@ namespace App\Modules\Security\Application\DTO;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
+use Yiisoft\Validator\Result;
+use Yiisoft\Validator\Rule\Callback;
 use Yiisoft\Validator\Rule\Count;
-use Yiisoft\Validator\Rule\InEnum;
 use Yiisoft\Validator\Rule\Length;
 use Yiisoft\Validator\Rule\Required;
 
@@ -30,13 +32,19 @@ final readonly class BulkAccountUnlockRequestDto
         public array $ids = [],
         #[Length(max: 255, skipOnEmpty: true)]
         public ?string $note = null,
-        #[InEnum(
-            class: AppTier::class,
-            message: 'Tier must be panel, helpdesk, crm, or shop.',
-            skipOnEmpty: true
-        )]
+        #[Callback(method: 'validateTier', skipOnEmpty: true)]
         public ?string $tier = null,
     ) {
+    }
+
+    public function validateTier(mixed $value): Result
+    {
+        $result = new Result();
+        if (!is_string($value) || AppTier::tryFrom($value) === null) {
+            $result->addError('Tier must be one of: ' . implode(', ', TierRegistry::names()) . '.');
+        }
+
+        return $result;
     }
 
     /**

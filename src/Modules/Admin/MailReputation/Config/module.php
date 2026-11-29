@@ -12,7 +12,7 @@ return [
     'label' => 'Mail Reputation',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->moduleTable('mail_reputation'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('mail_reputation'),
     'table_alias' => 'mrep',
     'route_url' => '/mail/reputation',
     'api_endpoint' => '/htmx/engine/mail_reputation/list',

@@ -8,7 +8,7 @@ namespace App\Core\Updater\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Updater\Dto\SchemaDriftItemDto;
 use App\Shared\Infrastructure\Config\InstanceConfigPaths;
 use Exception;
@@ -16,43 +16,23 @@ use PDO;
 
 /**
  * Declarative database schema inspector and self-healing engine.
- *
  * @phpstan-import-type ParsedTable from SqlTableDefinitionParser
  * @phpstan-import-type ParsedColumn from SqlTableDefinitionParser
  * @phpstan-import-type ParsedIndex from SqlTableDefinitionParser
- * @package App\Core\Updater\Service
  */
 final class DeclarativeSchemaSynchronizer
 {
-    private const array TIER_PREFIXES = ['p_', 'h_', 'c_', 's_'];
-
-    private const array SHARED_MULTI_TIER_SUFFIXES = [
-        'core_module_records', 'core_section_records', 'core_field_records', 'core_filter_records',
-        'core_prefix_records', 'core_prefix_series_counters', 'core_relation_grid_records',
-        'core_relation_record_widget_records',
-        'core_relation_1m_records', 'core_relation_mm_records', 'core_menu_records', 'core_tiers',
-        'core_settings_records', 'core_picklist_records', 'core_picklist_value_records', 'core_tag_records',
-        'core_tag_value_records', 'core_uitype_records', 'core_widget_records', 'core_record_widget_records',
-        'core_record_view_records', 'core_action_records', 'mod_access_records', 'core_access_modules',
-        'core_access_rules', 'mod_cron_records', 'mod_integrations_records', 'mod_mail_template_records',
-        'core_view_template_records', 'core_language_records', 'core_language_associations',
-        'core_system_requirements', 'core_system_version', 'core_api_methods', 'core_tier_api_methods',
-        'core_layout_records', 'core_layout_assignments', 'core_data_mapping_records', 'mod_currencies_records',
-        'mod_discounts_records', 'mod_tax_rates_records', 'mod_tax_groups_records', 'mod_tax_group_items',
-        'mod_tax_rules_records', 'mod_pdf_template_records', 'mod_workflows_records', 'mod_checklist_records',
-        'rel_checklist_records', 'core_inventory_field_records',
-        'core_record_shared_emails', 'core_sharing_field_policies', 'core_external_id_map',
-    ];
-
+    private readonly SqlTableDefinitionParser $parser;
     private readonly SchemaDriverIntrospector $introspector;
 
     /** @param list<string>|null $explicitSqlFiles Optional explicit list of SQL files to inspect. */
     public function __construct(
         private readonly PDO $pdo,
         private readonly string $projectRoot,
-        private readonly SqlTableDefinitionParser $parser = new SqlTableDefinitionParser(),
+        ?SqlTableDefinitionParser $parser = null,
         private readonly ?array $explicitSqlFiles = null
     ) {
+        $this->parser = $parser ?? new SqlTableDefinitionParser(projectRoot: $this->projectRoot);
         $this->introspector = new SchemaDriverIntrospector($this->pdo, $this->parser);
     }
 
@@ -74,6 +54,8 @@ final class DeclarativeSchemaSynchronizer
             $root . '/profiles/*/sql/01_*.sql',
             $root . '/profiles/*/sql/*schema*.sql',
             $root . '/src/Core/*/Infrastructure/Sql/*.sql',
+            $root . '/extensions/*/tiers/*/sql/01_*.sql',
+            $root . '/extensions/*/tiers/*/sql/*schema*.sql',
             $root . '/extensions/*/overlay/sql/*/01_*.sql',
             $root . '/extensions/*/overlay/sql/*/*schema*.sql',
         ];
@@ -83,6 +65,9 @@ final class DeclarativeSchemaSynchronizer
             $root . '/src/Modules/*/*/*/Infrastructure/Sql/*.sql',
             $root . '/extensions/*/src/Modules/*/Infrastructure/Sql/*.sql',
             $root . '/extensions/*/src/Modules/*/*/Infrastructure/Sql/*.sql',
+            $root . '/extensions/*/tiers/*/sql/*.sql',
+            $root . '/extensions/*/tiers/*/Modules/*/Infrastructure/Sql/*.sql',
+            $root . '/extensions/*/tiers/*/Modules/*/*/Infrastructure/Sql/*.sql',
             $root . '/extensions/*/overlay/Modules/*/Infrastructure/Sql/*.sql',
             $root . '/extensions/*/overlay/Modules/*/*/Infrastructure/Sql/*.sql',
         ];
@@ -152,20 +137,19 @@ final class DeclarativeSchemaSynchronizer
     /** @return array<string, ParsedTable> */
     private function loadExpectedTables(): array
     {
-        $activePrefixes = $this->resolveActiveTierPrefixes();
-        $expanded = $this->expandMultiTierTables(
+        return MultiTierSchemaExpansionHelper::expandAndFilter(
             $this->parser->parseFiles($this->discoverCanonicalSqlFiles()),
-            $activePrefixes
+            $this->resolveActiveTierPrefixes(),
+            $this->projectRoot
         );
-
-        return $this->filterTablesToActivePrefixes($expanded, $activePrefixes);
     }
 
     /** @return list<string> */
     private function resolveActiveTierPrefixes(): array
     {
+        $allTierPrefixes = TierRegistry::prefixes($this->projectRoot);
         if ($this->explicitSqlFiles !== null) {
-            return self::TIER_PREFIXES;
+            return $allTierPrefixes;
         }
         $fromInstalled = $this->readInstalledFilePrefixes();
         if ($fromInstalled !== []) {
@@ -174,13 +158,17 @@ final class DeclarativeSchemaSynchronizer
         $this->introspector->resetCache();
         $live = $this->introspector->fetchLiveTables($this->introspector->getDriverName());
         $detected = [];
-        foreach (self::TIER_PREFIXES as $pfx) {
-            if (isset($live[$pfx . 'core_module_records']) || isset($live[$pfx . 'core_users'])) {
+        foreach ($allTierPrefixes as $pfx) {
+            if (
+                isset($live[$pfx . 'core_module_records'])
+                || isset($live[$pfx . 'core_users'])
+                || isset($live[$pfx . 'mod_users_records'])
+            ) {
                 $detected[] = $pfx;
             }
         }
 
-        return $detected !== [] ? $detected : self::TIER_PREFIXES;
+        return $detected !== [] ? $detected : $allTierPrefixes;
     }
 
     /** @return list<string> */
@@ -200,34 +188,13 @@ final class DeclarativeSchemaSynchronizer
         }
         $prefixes = [];
         foreach ($candidates as $name) {
-            $tier = is_string($name) ? AppTier::tryFromProfile(trim($name)) : null;
-            if ($tier !== null) {
-                $prefixes[] = $tier->prefix();
+            $desc = is_string($name) ? TierRegistry::descriptor(trim($name), $this->projectRoot) : null;
+            if ($desc !== null) {
+                $prefixes[] = $desc->prefix;
             }
         }
 
         return array_values(array_unique($prefixes));
-    }
-
-    /**
-     * @param array<string, ParsedTable> $tables
-     * @param list<string> $activePrefixes
-     * @return array<string, ParsedTable>
-     */
-    private function filterTablesToActivePrefixes(array $tables, array $activePrefixes): array
-    {
-        if (count($activePrefixes) === count(self::TIER_PREFIXES)) {
-            return $tables;
-        }
-        $allowed = array_fill_keys($activePrefixes, true);
-        $filtered = [];
-        foreach ($tables as $name => $def) {
-            if (!preg_match('/^(p_|h_|c_|s_)/', $name, $m) || isset($allowed[$m[1]])) {
-                $filtered[$name] = $def;
-            }
-        }
-
-        return $filtered;
     }
 
     /**
@@ -248,12 +215,8 @@ final class DeclarativeSchemaSynchronizer
         foreach ($expectedTables as $tableName => $tableDef) {
             if (!isset($liveTables[$tableName])) {
                 $driftItems[] = new SchemaDriftItemDto(
-                    SchemaDriftItemDto::OP_CREATE_TABLE,
-                    $tableName,
-                    $tableName,
-                    'TABLE ' . $tableName,
-                    null,
-                    $tableDef['create_sql']
+                    SchemaDriftItemDto::OP_CREATE_TABLE, $tableName, $tableName,
+                    'TABLE ' . $tableName, null, $tableDef['create_sql']
                 );
                 continue;
             }
@@ -262,50 +225,6 @@ final class DeclarativeSchemaSynchronizer
         }
 
         return $driftItems;
-    }
-
-    /**
-     * @param array<string, ParsedTable> $tables
-     * @param list<string> $activePrefixes
-     * @return array<string, ParsedTable>
-     */
-    private function expandMultiTierTables(array $tables, array $activePrefixes = self::TIER_PREFIXES): array
-    {
-        $sharedSet = array_fill_keys(self::SHARED_MULTI_TIER_SUFFIXES, true);
-        $allowedSet = array_fill_keys($activePrefixes, true);
-        foreach (array_keys($tables) as $tableName) {
-            if (!preg_match('/^(p_|h_|c_|s_)(.+)$/', $tableName, $m) || !isset($sharedSet[$m[2]])) {
-                continue;
-            }
-            $src = $tables[$tableName];
-            $srcIsActive = isset($allowedSet[$m[1]]);
-            foreach ($activePrefixes as $prefix) {
-                $tierTable = $prefix . $m[2];
-                if (isset($tables[$tierTable])) {
-                    continue;
-                }
-                $clonedIndexes = [];
-                foreach ($src['indexes'] as $idxName => $idxData) {
-                    $idxData['add_sql'] = str_replace(
-                        '`' . $tableName . '`',
-                        '`' . $tierTable . '`',
-                        $idxData['add_sql']
-                    );
-                    $clonedIndexes[$idxName] = $idxData;
-                }
-                $createSql = $srcIsActive
-                    ? sprintf('CREATE TABLE IF NOT EXISTS `%s` LIKE `%s`;', $tierTable, $tableName)
-                    : str_replace('`' . $tableName . '`', '`' . $tierTable . '`', $src['create_sql']);
-                $tables[$tierTable] = [
-                    'table_name' => $tierTable,
-                    'create_sql' => $createSql,
-                    'columns'    => $src['columns'],
-                    'indexes'    => $clonedIndexes,
-                ];
-            }
-        }
-
-        return $tables;
     }
 
     /**
@@ -322,12 +241,7 @@ final class DeclarativeSchemaSynchronizer
             if (!isset($liveCols[$colName])) {
                 $fixSql = sprintf('ALTER TABLE `%s` ADD COLUMN `%s` %s;', $tableName, $colName, $raw);
                 $drifts[] = new SchemaDriftItemDto(
-                    SchemaDriftItemDto::OP_ADD_COLUMN,
-                    $tableName,
-                    $colName,
-                    $raw,
-                    null,
-                    $fixSql
+                    SchemaDriftItemDto::OP_ADD_COLUMN, $tableName, $colName, $raw, null, $fixSql
                 );
                 continue;
             }
@@ -335,12 +249,8 @@ final class DeclarativeSchemaSynchronizer
             if ($driver !== 'sqlite' && !$this->areColumnTypesEquivalent($tableName, $colName, $colDef, $liveCol)) {
                 $fixSql = sprintf('ALTER TABLE `%s` MODIFY COLUMN `%s` %s;', $tableName, $colName, $raw);
                 $drifts[] = new SchemaDriftItemDto(
-                    SchemaDriftItemDto::OP_MODIFY_COLUMN,
-                    $tableName,
-                    $colName,
-                    $colDef['normalized_type'],
-                    $liveCol['normalized_type'],
-                    $fixSql
+                    SchemaDriftItemDto::OP_MODIFY_COLUMN, $tableName, $colName,
+                    $colDef['normalized_type'], $liveCol['normalized_type'], $fixSql
                 );
             }
         }
@@ -383,12 +293,8 @@ final class DeclarativeSchemaSynchronizer
         foreach ($expectedIndexes as $idxName => $idxDef) {
             if (!isset($liveIndexes[$idxName])) {
                 $drifts[] = new SchemaDriftItemDto(
-                    SchemaDriftItemDto::OP_ADD_INDEX,
-                    $tableName,
-                    $idxName,
-                    implode(',', $idxDef['columns']),
-                    null,
-                    $idxDef['add_sql']
+                    SchemaDriftItemDto::OP_ADD_INDEX, $tableName, $idxName,
+                    implode(',', $idxDef['columns']), null, $idxDef['add_sql']
                 );
             }
         }

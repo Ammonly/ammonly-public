@@ -319,3 +319,8 @@ html[data-spacing-density] .input-icon > .input-icon-addon:last-child ~ .form-co
     width: auto;
     min-width: 155px;
 }
+
+.z-toast,
+#global-toast-container {
+    z-index: var(--bs-toast-zindex, 1090);
+}

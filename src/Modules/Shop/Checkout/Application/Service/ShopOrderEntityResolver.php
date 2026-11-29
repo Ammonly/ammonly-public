@@ -38,7 +38,7 @@ final readonly class ShopOrderEntityResolver
         }
         $cleanData = is_array($customerContext['cleanData'] ?? null) ? $customerContext['cleanData'] : [];
         return (new VirtualTierUserProvisioner($this->pdo))->resolveOrCreateVirtualUser(
-            tier: AppTier::Shop,
+            tier: AppTier::from('shop'),
             email: (string) ($customerContext['email'] ?? ''),
             attributes: [
                 'first_name' => (string) ($customerContext['firstName'] ?? ''),

@@ -8,6 +8,7 @@ namespace App\Modules\Shop\Pages\Application\Hook;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Engine\Domain\Contract\RecordLifecycleHookInterface;
 use App\Core\Engine\Domain\Event\RecordLifecycleHookContext;
 use App\Modules\Shop\Pages\Application\Service\ContentVersionManagerService;
@@ -63,7 +64,7 @@ final readonly class CmsContentVersionLifecycleHook implements RecordLifecycleHo
             return $context->payload;
         }
 
-        $prefix = preg_match('/^([phcs]_)/', $context->module->tableName, $m) === 1 ? $m[1] : 's_';
+        $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($context->module->tableName))) ?? 's_';
         $note = $context->phase === 'after_create' ? 'Initial version' : null;
         try {
             $manager = new ContentVersionManagerService(new SqlContentVersionRepository($this->pdo, $prefix));

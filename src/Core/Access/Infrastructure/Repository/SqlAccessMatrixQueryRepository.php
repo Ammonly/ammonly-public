@@ -173,13 +173,8 @@ final readonly class SqlAccessMatrixQueryRepository
             if (preg_match('/^[\w-]{1,32}$/', $trimmed) !== 1) {
                 throw new InvalidArgumentException(sprintf('Invalid access scope: "%s".', $scope));
             }
-            $normalizedScope = match ($trimmed) {
-                '1'     => AppTier::Panel->value,
-                '2'     => AppTier::Helpdesk->value,
-                '3'     => AppTier::Crm->value,
-                '4'     => AppTier::Shop->value,
-                default => $trimmed,
-            };
+            $byId = ctype_digit($trimmed) ? AppTier::tryFromTierId((int) $trimmed) : null;
+            $normalizedScope = $byId !== null ? $byId->value : $trimmed;
         }
 
         $primary = (new TierPrefixResolver())->table('core_module_records', $normalizedScope);
@@ -201,7 +196,7 @@ final readonly class SqlAccessMatrixQueryRepository
             return $primary;
         }
 
-        foreach (['p_', 'h_', 'c_', 's_'] as $p) {
+        foreach (\App\Core\Tier\Domain\Service\TierRegistry::prefixes() as $p) {
             $cand = $p . $suffix;
             if (self::canSelectFromTable($pdo, $cand)) {
                 return $cand;

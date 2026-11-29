@@ -61,15 +61,16 @@ final class ActorApiCompilerService
         $vectorHash = $actor->computePermissionVectorHash($tierManifest->epoch, $actorEpoch);
         $filePath = $this->vectorFilePath($actor->tier, $vectorHash);
 
-        $cached = $this->manifestSigner->loadVerifiedPhpFile($filePath, $ts);
-        if ($cached !== null) {
-            $hydrated = ActorCompiledManifest::fromCompiledArray($cached);
-            if (
-                $hydrated->permissionVectorHash === $vectorHash
-                && $hydrated->isFresh($tierManifest->epoch, $actorEpoch, $ts)
-            ) {
-                return $hydrated;
-            }
+        $hydrated = $this->manifestSigner->loadOrHydrateVerifiedObject(
+            $filePath,
+            $ts,
+            static fn(array $raw): ActorCompiledManifest => ActorCompiledManifest::fromCompiledArray($raw),
+            static fn(object $m): bool => $m instanceof ActorCompiledManifest
+                && $m->permissionVectorHash === $vectorHash
+                && $m->isFresh($tierManifest->epoch, $actorEpoch, $ts)
+        );
+        if ($hydrated instanceof ActorCompiledManifest) {
+            return $hydrated;
         }
 
         return $this->compileForActorWithManifest($actor, $tierManifest, $actorEpoch, $vectorHash, $ts);

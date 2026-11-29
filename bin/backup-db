@@ -21,6 +21,6 @@ use Symfony\Component\Console\Application;
 
 $app = new Application('Ammonly Database Backup CLI', '2.0.0-engine');
 $command = new DatabaseBackupCommand($basePath);
-$app->add($command);
+$app->addCommands([$command]);
 $app->setDefaultCommand($command->getName() ?? 'system:backup-db', true);
 exit($app->run());

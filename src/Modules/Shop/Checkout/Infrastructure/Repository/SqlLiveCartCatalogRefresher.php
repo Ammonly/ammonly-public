@@ -13,6 +13,7 @@ use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
 use App\Modules\Shop\Cart\Application\Service\ShopItemPricingCascadeService;
 use App\Modules\Shop\Cart\Domain\Model\CartItem;
 use App\Modules\Shop\Checkout\Domain\Exception\ShopCheckoutException;
+use App\Modules\Shop\Tax\Infrastructure\Repository\SqlShopTaxRateRepository;
 use DateTimeImmutable;
 use PDO;
 use PDOException;
@@ -101,6 +102,11 @@ final readonly class SqlLiveCartCatalogRefresher
     ): void {
         $taxRate = (float) ($row['tax_rate'] ?? $item->taxRate);
         [$gross, $net] = [(float) $row['sales_price_gross'], (float) $row['sales_price_net']];
+        if ($gross <= 0.0 && $net > 0.0) {
+            $gross = round($net * (1.0 + (max(0.0, $taxRate) / 100.0)), 2);
+        } elseif ($net <= 0.0 && $gross > 0.0) {
+            $net = $taxRate > 0.0 ? round($gross / (1.0 + ($taxRate / 100.0)), 2) : round($gross, 2);
+        }
         if ($target['is_product'] && $item->variantId !== null) {
             [$gross, $net] = $this->resolveVariantPrice($pdo, $item, $target['id'], $gross, $net, $taxRate);
         }
@@ -124,6 +130,9 @@ final readonly class SqlLiveCartCatalogRefresher
         } elseif ((string) ($item->attributesSnapshot['price_locked'] ?? '') === '1') {
             return;
         }
+        $item->attributesSnapshot['tax_calc_mode'] = (new SqlShopTaxRateRepository($pdo))
+            ->resolveDefaultCalculationMode()
+            ->value;
         $item->unitPriceGross = $gross;
         $item->unitPriceNet = $net;
         $item->taxRate = $taxRate;

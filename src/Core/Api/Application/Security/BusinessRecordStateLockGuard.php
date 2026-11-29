@@ -8,12 +8,16 @@ namespace App\Core\Api\Application\Security;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Domain\Contract\RecordStateLockPolicyInterface;
+use App\Core\Installer\Service\WorkspaceExtensionBridge;
+use PDO;
+
 /**
  * Business-State Mutation Lock Guard (`OWASP ASVS 5.0` V8.1.2).
  *
  * Prevents direct API mutations (`PUT`, `PATCH`, `DELETE`) on records that are explicitly locked,
- * archived/deleted in `special_access`, or finalized in immutable fiscal/accounting states
- * (e.g. KSeF-submitted invoices, closed fiscal documents).
+ * archived/deleted in `special_access`, finalized in immutable fiscal/accounting states,
+ * or blocked by registered `RecordStateLockPolicyInterface` policies.
  *
  * @package App\Core\Api\Application\Security
  */
@@ -38,6 +42,21 @@ final readonly class BusinessRecordStateLockGuard
     ];
 
     /**
+     * @param list<RecordStateLockPolicyInterface> $extraPolicies
+     */
+    public function __construct(
+        private ?PDO $pdo = null,
+        private string $tablePrefix = '',
+        private array $extraPolicies = [],
+    ) {
+    }
+
+    public static function fromHandle(mixed $connection, string $tablePrefix = ''): self
+    {
+        return new self($connection instanceof PDO ? $connection : null, $tablePrefix);
+    }
+
+    /**
      * Evaluates whether a persisted record snapshot may be mutated or deleted via API.
      *
      * @param array<string, mixed> $recordSnapshot
@@ -52,12 +71,30 @@ final readonly class BusinessRecordStateLockGuard
             && isset($recordSnapshot['special_access'])
             && in_array((int) $recordSnapshot['special_access'], [2, 3], true);
 
-        return match (true) {
-            !empty($recordSnapshot['is_locked'])                  => 'RECORD_EXPLICITLY_LOCKED',
+        $builtInReason = match (true) {
+            !empty($recordSnapshot['is_locked'])                         => 'RECORD_EXPLICITLY_LOCKED',
             $this->isKsefOrFiscalFinalized($moduleName, $recordSnapshot) => 'RECORD_FISCALLY_FINALIZED',
-            $isArchivedOrDeleted                                  => 'RECORD_ARCHIVED_OR_DELETED',
-            default                                               => null,
+            $isArchivedOrDeleted                                         => 'RECORD_ARCHIVED_OR_DELETED',
+            default                                                      => null,
         };
+        if ($builtInReason !== null) {
+            return $builtInReason;
+        }
+
+        $policies = [
+            ...$this->extraPolicies,
+            ...WorkspaceExtensionBridge::getRecordStateLockPolicies($this->pdo, $this->tablePrefix),
+        ];
+        foreach ($policies as $policy) {
+            if ($policy instanceof RecordStateLockPolicyInterface) {
+                $reason = $policy->detectMutationBlockReason($moduleName, $recordSnapshot, $operation);
+                if ($reason !== null && $reason !== '') {
+                    return $reason;
+                }
+            }
+        }
+
+        return null;
     }
 
     /** @param array<string, mixed> $row */

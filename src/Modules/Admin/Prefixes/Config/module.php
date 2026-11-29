@@ -8,10 +8,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'system_prefixes',
+    'is_configuration' => true,
     'label' => 'Prefixes',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->coreTable('prefix_records'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('prefix_records'),
     'table_alias' => 'prf',
     'route_url' => '/system/prefixes',
     'api_endpoint' => '/htmx/engine/system_prefixes/list',
@@ -19,7 +20,7 @@ return [
     'description' => 'System record number prefix sequence generator catalog',
     'id' => 34,
     'tier' => 'panel',
-    'allowed_profiles' => ['panel', 'helpdesk', 'crm', 'shop'],
+    'allowed_profiles' => ['panel'],
     'fields' => [
         'id' => [
             'label' => 'ID',

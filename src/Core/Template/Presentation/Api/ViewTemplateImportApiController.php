@@ -8,6 +8,7 @@ namespace App\Core\Template\Presentation\Api;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\StepUp\Middleware\SudoModeMiddleware;
@@ -219,7 +220,8 @@ final readonly class ViewTemplateImportApiController
             : null;
         $attrTier = $request->getAttribute('tier');
         $uriPath = $request->getUri()->getPath();
-        $hasTierSegment = preg_match('#^/(?:api/v1/)?(?:panel|helpdesk|crm|shop)\b#i', $uriPath) === 1;
+        $tierAlt = implode('|', array_map(static fn(string $n) => preg_quote($n, '#'), TierRegistry::names()));
+        $hasTierSegment = $tierAlt !== '' && preg_match('#^/(?:api/v1/)?(?:' . $tierAlt . ')\b#i', $uriPath) === 1;
 
         return $explicit
             ?? ($attrTier instanceof AppTier ? $attrTier : null)

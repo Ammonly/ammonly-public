@@ -16,7 +16,8 @@
         const el = document.querySelector('.dashboard-section[data-tier], .engine-module-section[data-tier]');
         return String(el?.dataset?.tier || '').trim().toLowerCase();
     }
-    function withTierParam(url) {
+    function withTierParam(rawUrl) {
+        const url = globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(rawUrl) : rawUrl;
         const tier = resolveActiveTier();
         if (!tier) return url;
         return `${url}${url.includes('?') ? '&' : '?'}tier=${encodeURIComponent(tier)}`;
@@ -59,6 +60,9 @@
          * @param {string} moduleName Module machine name.
          */
         debounceSavePositions(moduleName) {
+            if (globalThis.AmmonlyWidgetManager?.getDeviceClass?.() === 'mobile') {
+                return;
+            }
             if (this.saveDebounceTimers.has(moduleName)) {
                 clearTimeout(this.saveDebounceTimers.get(moduleName));
             }
@@ -129,6 +133,9 @@
             }
 
             const deviceClass = mgr?.getDeviceClass() || 'desktop';
+            if (deviceClass === 'mobile') {
+                return;
+            }
             try {
                 globalThis.localStorage?.setItem(buildLocalStorageKey(moduleName, deviceClass), JSON.stringify(items));
             } catch (err) {
@@ -163,6 +170,9 @@
         async saveWidgetParams(moduleName, relationId, params) {
             const mgr = globalThis.AmmonlyWidgetManager;
             const deviceClass = mgr?.getDeviceClass() || 'desktop';
+            if (deviceClass === 'mobile') {
+                return;
+            }
             try {
                 const url = withTierParam(
                     `/api/v1/engine/${encodeURIComponent(moduleName)}/widget/${encodeURIComponent(relationId)}/params`
@@ -194,6 +204,9 @@
         async resetLayout(moduleName, allDevices = false) {
             const mgr = globalThis.AmmonlyWidgetManager;
             const deviceClass = mgr?.getDeviceClass() || 'desktop';
+            if (deviceClass === 'mobile') {
+                return;
+            }
             try {
                 if (allDevices) {
                     ['mobile', 'tablet', 'desktop'].forEach((dc) => {
@@ -242,6 +255,9 @@
         async resetSingleWidget(moduleName, relationId) {
             const mgr = globalThis.AmmonlyWidgetManager;
             const deviceClass = mgr?.getDeviceClass() || 'desktop';
+            if (deviceClass === 'mobile') {
+                return;
+            }
             try {
                 globalThis.localStorage?.removeItem(buildLocalStorageKey(moduleName, deviceClass));
             } catch (err) {
@@ -284,7 +300,9 @@
         async resetAllWidgetCache() {
             const mgr = globalThis.AmmonlyWidgetManager;
             try {
-                const res = await fetch('/api/v1/engine/widget/cache/reset', {
+                const rawReset = '/api/v1/engine/widget/cache/reset';
+                const resetUrl = globalThis.AmmonlyUtils?.prefixPath?.(rawReset) || rawReset;
+                const res = await fetch(resetUrl, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',

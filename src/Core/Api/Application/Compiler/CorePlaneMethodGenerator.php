@@ -186,7 +186,7 @@ final readonly class CorePlaneMethodGenerator
             $methods[] = $this->usrFromSpec($tier, $s);
         }
 
-        if ($tier === AppTier::Crm && isset($active['invoices'])) {
+        if (!$tier->isPanel() && !$tier->isHelpdesk() && !$tier->isShop() && isset($active['invoices'])) {
             $methods[] = new ApiMethodDefinition(
                 methodCode:          'user.invoices.ksef.submit',
                 httpMethod:          'POST',
@@ -202,7 +202,7 @@ final readonly class CorePlaneMethodGenerator
             );
         }
 
-        $ordMod = $tier === AppTier::Shop ? $this->pickActive($active, 'shop_orders', 'orders') : null;
+        $ordMod = $tier === AppTier::from('shop') ? $this->pickActive($active, 'shop_orders', 'orders') : null;
         if ($ordMod !== null) {
             $methods[] = $this->usr(
                 'user.shop.account.orders',
@@ -236,7 +236,7 @@ final readonly class CorePlaneMethodGenerator
             $methods[] = $this->gstCap($s[0], $s[1], $s[2], 'core', $tier, 'public');
         }
 
-        if ($tier === AppTier::Helpdesk && isset($active['tickets'])) {
+        if ($tier === AppTier::from('helpdesk') && isset($active['tickets'])) {
             $methods[] = $this->gstCap(
                 'guest.helpdesk.csat',
                 'POST',
@@ -245,7 +245,7 @@ final readonly class CorePlaneMethodGenerator
                 $tier,
                 'public'
             );
-        } elseif ($tier === AppTier::Crm && isset($active['calendar'])) {
+        } elseif (!$tier->isPanel() && !$tier->isHelpdesk() && !$tier->isShop() && isset($active['calendar'])) {
             $methods[] = $this->gstCap(
                 'guest.crm.calendar.rsvp',
                 'POST',
@@ -254,7 +254,7 @@ final readonly class CorePlaneMethodGenerator
                 $tier,
                 'public'
             );
-        } elseif ($tier === AppTier::Shop) {
+        } elseif ($tier === AppTier::from('shop')) {
             $methods = array_merge($methods, $this->generateShopGuestMethods($tier, $active));
         }
 

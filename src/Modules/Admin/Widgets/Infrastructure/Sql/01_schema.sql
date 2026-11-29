@@ -21,9 +21,8 @@ CREATE TABLE IF NOT EXISTS `p_core_widget_records` (
     `is_active`      TINYINT(1)   NOT NULL DEFAULT 1,
     `is_system`      TINYINT(1)   NOT NULL DEFAULT 0,
     `status`         VARCHAR(32)  NOT NULL DEFAULT 'active' COMMENT 'Widget lifecycle status',
-    `target_tier`    ENUM('panel', 'helpdesk', 'crm', 'shop', 'all')
-        NOT NULL DEFAULT 'crm'
-        COMMENT 'Target deployment tier: panel, helpdesk, crm, shop, or all',
+    `target_tier`    VARCHAR(32)  NOT NULL DEFAULT 'crm'
+        COMMENT 'Target deployment tier slug or all',
     `description`    VARCHAR(255) NULL DEFAULT NULL,
     `default_params` JSON         NULL DEFAULT NULL,
     `allowed_modules` JSON        NULL DEFAULT NULL

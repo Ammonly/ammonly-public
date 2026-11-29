@@ -32,7 +32,7 @@ final readonly class SqlWebmailCalendarInviteRepository implements WebmailCalend
         ?AppTier $activeTier = null,
         ?PermissionGuard $permissionGuard = null,
     ) {
-        $this->activeTier = $activeTier ?? (new TierPrefixResolver(AppTier::Crm))->resolveTier();
+        $this->activeTier = $activeTier ?? (new TierPrefixResolver(AppTier::from('crm')))->resolveTier();
         $this->permissionGuard = $permissionGuard;
     }
 

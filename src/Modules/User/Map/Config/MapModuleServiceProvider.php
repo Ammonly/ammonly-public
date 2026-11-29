@@ -191,7 +191,7 @@ final class MapModuleServiceProvider implements ServiceProviderInterface
         }
 
         try {
-            $table = AppTier::Panel->moduleTable('integrations');
+            $table = AppTier::from('panel')->moduleTable('integrations');
             $stmt = $pdo->prepare(
                 "SELECT status, api_url, api_key, config_parameters FROM `{$table}` "
                 . 'WHERE driver = :driver AND special_access = 1 LIMIT 1'

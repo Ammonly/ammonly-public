@@ -7,6 +7,7 @@
 <!DOCTYPE html>
 <html lang="{{ current_locale|default('pl')|e('html_attr') }}"
       data-tier="{{ active_tier|default('panel')|e('html_attr') }}"
+      data-registered-tier="1"
       data-theme="wcag"
       data-bs-theme="{{ active_theme_mode|default('light')|e('html_attr') }}"
       {% if active_theme_mode|default('light') == 'dark' %}data-wcag-contrast="high"{% endif %}

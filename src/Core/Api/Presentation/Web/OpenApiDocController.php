@@ -8,6 +8,7 @@ namespace App\Core\Api\Presentation\Web;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Api\Application\Compiler\OpenApiSpecFilterService;
 use App\Core\Api\Application\Compiler\TierApiCompilerService;
 use App\Core\Api\Application\Security\OpenApiDocAccessGuard;
@@ -68,13 +69,11 @@ final readonly class OpenApiDocController
     public static function isOpenApiDocumentationRequest(ServerRequestInterface $request): bool
     {
         $path = '/' . trim($request->getUri()->getPath(), '/');
-        $isDocRoute = preg_match(
-            '#^(/panel|/helpdesk|/crm|/shop)?/api(/(panel|helpdesk|crm|shop|all))?$#',
-            $path
-        ) === 1 || preg_match(
-            '#^/api/v1(/(panel|helpdesk|crm|shop|all))?/openapi\.json$#',
-            $path
-        ) === 1 || preg_match('#^/api/v1/(panel|helpdesk|crm|shop|all)$#', $path) === 1;
+        $tierAlt = implode('|', array_map(static fn(string $n) => preg_quote($n, '#'), TierRegistry::names()));
+        $tierOrAll = $tierAlt !== '' ? $tierAlt . '|all' : 'all';
+        $isDocRoute = preg_match('#^(?:/(?:' . $tierAlt . '))?/api(?:/(' . $tierOrAll . '))?$#', $path) === 1
+            || preg_match('#^/api/v1(?:/(' . $tierOrAll . '))?/openapi\.json$#', $path) === 1
+            || preg_match('#^/api/v1/(' . $tierOrAll . ')$#', $path) === 1;
 
         return $isDocRoute && self::hasValidDocToken($request);
     }
@@ -103,7 +102,7 @@ final readonly class OpenApiDocController
 
     private static function buildSignedTierUrl(string $prefix, AppTier|string $tier, ?int $timestamp): string
     {
-        $target = $tier instanceof AppTier ? $tier : (AppTier::tryFromProfile($tier) ?? AppTier::Panel);
+        $target = $tier instanceof AppTier ? $tier : (AppTier::tryFromProfile($tier) ?? AppTier::panel());
         $base = $prefix . $target->folderName();
         $query = self::buildSignedQuery($timestamp, $target->value);
         if ($query === '') {
@@ -192,7 +191,7 @@ final readonly class OpenApiDocController
             $payload = (new OpenApiSpecFilterService())->buildForActor($actorManifest, 'Active Actor', $serverUrl);
         } else {
             $specJson = (string) file_get_contents(self::SPEC_PATH);
-            $tier = $this->resolveTier($tierArg) ?? AppTier::Panel;
+            $tier = $this->resolveTier($tierArg) ?? AppTier::panel();
             $payload = $tierArg === 'all' ? $specJson : $this->filterTierSpec($specJson, $tier, $request);
         }
 
@@ -260,9 +259,16 @@ final readonly class OpenApiDocController
                 'description' => 'Operational SaaS CRM, sales, quotes, inventory, taxes, and accounting'],
             ['url' => "/api/v1/shop/openapi.json{$s}", 'name' => 'Tier 4: Storefront & Shop API', 'code' => 'shop',
                 'description' => 'Public storefront catalog, shopping cart, checkout and customer orders'],
-            ['url' => "/api/v1/all/openapi.json{$s}", 'name' => 'Global Complete Specification', 'code' => 'all',
-                'description' => 'Unified full specification across all tiers'],
         ];
+        foreach (AppTier::cases() as $t) {
+            if (!in_array($t->value, ['panel', 'helpdesk', 'crm', 'shop'], true)) {
+                $f = $t->folderName();
+                $all[] = ['url' => "/api/v1/{$f}/openapi.json{$s}", 'name' => "Tier {$t->tierId()}: {$t->label()} API",
+                    'code' => $t->value, 'description' => $t->description()];
+            }
+        }
+        $all[] = ['url' => "/api/v1/all/openapi.json{$s}", 'name' => 'Global Complete Specification', 'code' => 'all',
+            'description' => 'Unified full specification across all tiers'];
         if ($restrictToTier === null) {
             return $all;
         }
@@ -294,16 +300,22 @@ final readonly class OpenApiDocController
 
         if (isset($spec['info']) && is_array($spec['info'])) {
             $spec['info']['title'] = match ($tier) {
-                AppTier::Panel    => 'Ammonly Panel & Platform API v1',
-                AppTier::Helpdesk => 'Ammonly Helpdesk API v1',
-                AppTier::Crm      => 'Ammonly CRM API v1',
-                AppTier::Shop     => 'Ammonly Storefront & E-commerce API v1',
+                AppTier::panel()    => 'Ammonly Panel & Platform API v1',
+                AppTier::helpdesk() => 'Ammonly Helpdesk API v1',
+                AppTier::crm()      => 'Ammonly CRM API v1',
+                AppTier::shop()     => 'Ammonly Storefront & E-commerce API v1',
+                default             => 'Ammonly ' . $tier->displayName() . ' API v1',
             };
             $spec['info']['description'] = match ($tier) {
-                AppTier::Panel    => 'Administrative control plane, identity, access control, audit and dictionaries.',
-                AppTier::Helpdesk => 'Customer ticketing, support service, email communication and knowledge base.',
-                AppTier::Crm      => 'Operational SaaS CRM, quotations, sales pipeline, inventory and invoicing.',
-                AppTier::Shop     => 'Public storefront catalog, shopping cart, checkout and customer orders.',
+                AppTier::panel()    => 'Administrative control plane, identity, access control, '
+                    . 'audit and dictionaries.',
+                AppTier::helpdesk() => 'Customer ticketing, support service, email communication '
+                    . 'and knowledge base.',
+                AppTier::crm()      => 'Operational SaaS CRM, quotations, sales pipeline, '
+                    . 'inventory and invoicing.',
+                AppTier::shop()     => 'Public storefront catalog, shopping cart, checkout '
+                    . 'and customer orders.',
+                default             => $tier->description(),
             };
         }
 
@@ -330,7 +342,8 @@ final readonly class OpenApiDocController
         AppTier $tier,
         ?TierCompiledManifest $compiled = null
     ): bool {
-        $engineRegex = '#^/api/v1/(?:(?:panel|helpdesk|crm|shop)/)?'
+        $tierAlt = implode('|', array_map(static fn(string $n) => preg_quote($n, '#'), TierRegistry::names()));
+        $engineRegex = '#^/api/v1/(?:(?:' . $tierAlt . ')/)?'
             . '(?:(?:system|user|guest)/)?engine/([a-z0-9_]+)(?:/|$)#';
         if (
             $compiled !== null
@@ -342,10 +355,11 @@ final readonly class OpenApiDocController
         }
 
         return match ($tier) {
-            AppTier::Panel    => !$this->isCrmExclusivePath($path),
-            AppTier::Helpdesk => !$this->isAdminOnlyPath($path) && !$this->isCrmCommerceOnlyPath($path),
-            AppTier::Crm      => !$this->isAdminOnlyPath($path),
-            AppTier::Shop     => str_starts_with($path, '/api/v1/shop'),
+            AppTier::panel()    => !$this->isCrmExclusivePath($path),
+            AppTier::helpdesk() => !$this->isAdminOnlyPath($path) && !$this->isCrmCommerceOnlyPath($path),
+            AppTier::crm()      => !$this->isAdminOnlyPath($path),
+            AppTier::shop()     => str_starts_with($path, '/api/v1/shop'),
+            default             => !$this->isAdminOnlyPath($path),
         };
     }
 

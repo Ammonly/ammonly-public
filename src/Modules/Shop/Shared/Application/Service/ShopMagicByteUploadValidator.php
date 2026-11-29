@@ -69,7 +69,7 @@ final readonly class ShopMagicByteUploadValidator
         $cleanName = substr(trim($baseName, '_') ?: 'upload', 0, 64) . '.' . $safeExt;
         $storageType = $detectedProfile === 'image' ? 'image' : 'pdf';
         $stored = $this->storageService->storeGeneratedFile(
-            AppTier::Shop,
+            AppTier::from('shop'),
             $storageType,
             $cleanName,
             $bytes,

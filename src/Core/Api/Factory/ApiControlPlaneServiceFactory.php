@@ -74,16 +74,25 @@ final readonly class ApiControlPlaneServiceFactory
             return null;
         }
         $pdo = self::extractPdo($engineApi);
+        $crud = $engineApi->getCrudService();
+        $prefix = (new \App\Core\Tier\Application\Service\TierPrefixResolver(pdo: $pdo))->resolvePrefix();
         $hashChain = $pdo !== null ? new ActionAuditHashChainService($pdo) : null;
+        $extHandlers = \App\Core\Installer\Service\WorkspaceExtensionBridge::getDomainActionHandlers(
+            $pdo,
+            $prefix,
+            $crud,
+            $guard
+        );
 
         return new CentralEngineActionApiController(
             $factory,
             $guard,
             [
+                ...$extHandlers,
                 new EngineRecordLifecycleActionHandler(
-                    $engineApi->getCrudService(),
+                    $crud,
                     $guard,
-                    new BusinessRecordStateLockGuard(),
+                    new BusinessRecordStateLockGuard($pdo, $prefix),
                     $hashChain
                 ),
             ]

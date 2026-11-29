@@ -109,6 +109,8 @@
                             'module_id': record_id|default(null),
                             'module_name': module.name,
                             'target_module_name': tab.target_module_name|default(''),
+                            'tab_target_field_key': tab.target_field_key|default(''),
+                            'tab_relation_1m_id': tab.relation_1m_id|default(0),
                             'tab_id': tab.id,
                             'tab_label': tab.label,
                             'is_first_tab': loop.first,

@@ -12,8 +12,8 @@ use App\Core\Installer\Contract\ShellCommandRunnerInterface;
 use App\Core\Installer\Dto\InstallBlueprintDto;
 use App\Core\Installer\Infrastructure\NativeShellCommandRunner;
 use App\Core\Installer\InstallerException;
+use App\Core\Installer\Service\DockerTierManifestResolver;
 use App\Core\Installer\Service\InstallerFileSystemHelper;
-use App\Core\Tier\Domain\Model\AppTier;
 use Closure;
 
 /**
@@ -22,13 +22,11 @@ use Closure;
  */
 final readonly class DockerRuntimeVolumeSynchronizer
 {
-    private const array SCHEMA_INSTALL_SQL_ENV_KEYS = [
-        'SQL_PASS_PANEL', 'SQL_PASS_HELPDESK', 'SQL_PASS_CRM', 'SQL_PASS_SHOP', 'SQL_PASS_SCHEMA_ADMIN',
-    ];
     private const array PANEL_CODE_DIRS = ['bin', 'profiles', 'public', 'resources', 'runtime', 'src', 'vendor'];
 
     private ShellCommandRunnerInterface $commandRunner;
     private TierContainerConfigScoper $configScoper;
+    private DockerTierManifestResolver $tierResolver;
     private ?Closure $sleepCallback;
     private ?Closure $networkProbe;
 
@@ -42,11 +40,13 @@ final readonly class DockerRuntimeVolumeSynchronizer
         ?callable $sleepCallback = null,
         ?callable $networkProbe = null,
         ?TierContainerConfigScoper $configScoper = null,
+        ?DockerTierManifestResolver $tierResolver = null,
     ) {
         $this->commandRunner = $commandRunner ?? new NativeShellCommandRunner();
         $this->sleepCallback = $sleepCallback !== null ? Closure::fromCallable($sleepCallback) : null;
         $this->networkProbe = $networkProbe !== null ? Closure::fromCallable($networkProbe) : null;
         $this->configScoper = $configScoper ?? new TierContainerConfigScoper();
+        $this->tierResolver = $tierResolver ?? new DockerTierManifestResolver($this->rootDir);
     }
 
     /** Polls `ammonly_mysql` until InnoDB accepts authenticated connections. */
@@ -94,7 +94,10 @@ final readonly class DockerRuntimeVolumeSynchronizer
         InstallerFileSystemHelper::ensureDirectory($rootClean . '/config/settings', 0750);
         InstallerFileSystemHelper::ensureDirectory($rootClean . '/storage', 0755);
         InstallerFileSystemHelper::ensureDirectory($rootClean . '/storage/cluster', 0750);
-        $primaryTier = $blueprint->enabledTiers[0] ?? 'panel';
+        $primaryTier = DockerTierManifestResolver::assertSafeTierIdentifier($blueprint->enabledTiers[0] ?? 'panel');
+        $fileEnv = DockerTierManifestResolver::parseEnvFile($envPath);
+        $forwardedEnvKeys = $this->resolveSchemaInstallEnvKeys($blueprint, $fileEnv);
+
         $cliFlags = [
             'docker', 'compose', '--env-file', $envPath, '-f', $composePath,
             'run', '--build', '--rm', '--no-deps', '--user', 'root',
@@ -105,15 +108,15 @@ final readonly class DockerRuntimeVolumeSynchronizer
             '-v', $rootClean . '/storage/cluster:/var/www/html/storage/cluster',
             '-e', 'AMMONLY_ADMIN_PASS', '-e', 'AMMONLY_DB_ADMIN_PASS',
         ];
-        foreach (self::SCHEMA_INSTALL_SQL_ENV_KEYS as $sqlEnvKey) {
+        foreach ($forwardedEnvKeys as $sqlEnvKey) {
             array_push($cliFlags, '-e', $sqlEnvKey);
         }
         $cliFlags = array_merge($cliFlags, [
             'app_' . $primaryTier, 'php', '/var/www/html/bin/install', '--blueprint',
-            '--tiers=' . implode(',', $blueprint->enabledTiers), '--topology=' . $blueprint->topologyMode,
-            '--email=' . $blueprint->adminEmail, '--host=' . $blueprint->dbHost,
-            '--port=' . (string) $blueprint->dbPort, '--db=' . $blueprint->dbName,
-            '--db-admin-user=' . $blueprint->dbAdminUser,
+            '--tiers=' . implode(',', $blueprint->enabledTiers),
+            '--topology=' . $blueprint->topologyMode, '--email=' . $blueprint->adminEmail,
+            '--host=' . $blueprint->dbHost, '--port=' . (string) $blueprint->dbPort,
+            '--db=' . $blueprint->dbName, '--db-admin-user=' . $blueprint->dbAdminUser,
         ]);
         if (!empty($localOpts['force'])) {
             $cliFlags[] = '--force';
@@ -121,12 +124,11 @@ final readonly class DockerRuntimeVolumeSynchronizer
         $cliFlags = array_merge($cliFlags, $this->buildOptionalSchemaFlags($blueprint, $localOpts));
         $cliFlags[] = count($blueprint->enabledTiers) > 1 ? '--default' : ('--tier=' . $primaryTier);
 
-        $fileEnv = $this->readEnvFile($envPath);
         $secretEnv = [
             'AMMONLY_ADMIN_PASS'    => (string) ($localOpts['pass'] ?? ''),
             'AMMONLY_DB_ADMIN_PASS' => (string) ($localOpts['db-admin-pass'] ?? ''),
         ];
-        foreach (self::SCHEMA_INSTALL_SQL_ENV_KEYS as $sqlEnvKey) {
+        foreach ($forwardedEnvKeys as $sqlEnvKey) {
             $val = $fileEnv[$sqlEnvKey] ?? (string) ($_ENV[$sqlEnvKey] ?? (getenv($sqlEnvKey) ?: ''));
             if ($val !== '') {
                 $secretEnv[$sqlEnvKey] = $val;
@@ -144,10 +146,27 @@ final readonly class DockerRuntimeVolumeSynchronizer
         return $res['exitCode'];
     }
 
-    /**
-     * @param array<string, mixed> $localOpts
-     * @return list<string>
-     */
+    /** @param array<string, string> $fileEnv @return list<string> */
+    private function resolveSchemaInstallEnvKeys(InstallBlueprintDto $blueprint, array $fileEnv): array
+    {
+        $keys = [DockerStackTemplateGenerator::SCHEMA_ADMIN_ENV_KEY => true];
+        $knownTiers = array_values(array_unique([
+            ...array_keys($this->tierResolver->discoverAll()),
+            ...$blueprint->enabledTiers,
+        ]));
+        foreach ($knownTiers as $tier) {
+            $keys[DockerStackTemplateGenerator::resolveSqlPassEnvKey($tier)] = true;
+        }
+        foreach (array_keys($fileEnv) as $envKey) {
+            if (preg_match('/\A(?:SQL_PASS_|AMMONLY_EXT_)[A-Z0-9_]{1,48}\z/', $envKey) === 1) {
+                $keys[$envKey] = true;
+            }
+        }
+
+        return array_keys($keys);
+    }
+
+    /** @param array<string, mixed> $localOpts @return list<string> */
     private function buildOptionalSchemaFlags(InstallBlueprintDto $blueprint, array $localOpts): array
     {
         $flags = ['--no-cleanup'];
@@ -203,11 +222,11 @@ final readonly class DockerRuntimeVolumeSynchronizer
 
     private function syncTierContainerStorage(string $tier, string $storageDir): void
     {
-        $tierEnum = AppTier::tryFromProfile($tier);
-        if ($tierEnum === null) {
+        $desc = $this->tierResolver->resolve($tier);
+        if ($desc === null) {
             throw new InstallerException(sprintf("Unsupported tier '%s' for Docker volume synchronization.", $tier));
         }
-        $safeTier = $tierEnum->profileName();
+        $safeTier = $desc->name;
         $container = 'ammonly_' . $safeTier;
         $this->repairTierVolumeOwnership($safeTier);
         $scopedFiles = $this->configScoper->renderScopedConfigs($this->rootDir, $safeTier);
@@ -223,7 +242,7 @@ final readonly class DockerRuntimeVolumeSynchronizer
                     sprintf("Failed to copy scoped '%s' into container '%s'", $fileName, $container)
                 );
             }
-            $this->stageAndCopyClusterAssets($safeTier, $storageDir, $stagingDir, $container);
+            $this->stageAndCopyClusterAssets($desc->isPanel, $storageDir, $stagingDir, $container);
         } finally {
             InstallerFileSystemHelper::removeDirectoryRecursive($stagingDir);
         }
@@ -268,10 +287,10 @@ final readonly class DockerRuntimeVolumeSynchronizer
     }
 
     private function stageAndCopyClusterAssets(
-        string $safeTier, string $storageDir, string $stagingDir, string $container,
+        bool $isPanel, string $storageDir, string $stagingDir, string $container,
     ): void {
         $clusterFiles = ['cluster_ca.crt' => 0640, 'node_cert_fingerprint.txt' => 0640];
-        if ($safeTier === 'panel') {
+        if ($isPanel) {
             $clusterFiles += [
                 'paired_peers.json' => 0600, 'node_identity.key' => 0600, 'node_identity.pub.json' => 0640,
             ];
@@ -311,23 +330,6 @@ final readonly class DockerRuntimeVolumeSynchronizer
         }
     }
 
-    /** @return array<string, string> */
-    private function readEnvFile(string $path): array
-    {
-        if (!is_file($path) || !is_readable($path)) {
-            return [];
-        }
-        $parsed = [];
-        foreach (file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
-            $trimmed = trim($line);
-            if ($trimmed !== '' && !str_starts_with($trimmed, '#') && str_contains($trimmed, '=')) {
-                [$k, $v] = explode('=', $trimmed, 2);
-                $parsed[trim($k)] = trim($v);
-            }
-        }
-        return $parsed;
-    }
-
     private function registerHostCronJobs(InstallBlueprintDto $blueprint): void
     {
         if (preg_match('/[\r\n\0]/', $this->rootDir) === 1) {
@@ -335,11 +337,11 @@ final readonly class DockerRuntimeVolumeSynchronizer
         }
         $cronLines = [];
         foreach ($blueprint->enabledTiers as $tier) {
-            $tierEnum = AppTier::tryFromProfile($tier);
-            if ($tierEnum === null) {
+            $desc = $this->tierResolver->resolve($tier);
+            if ($desc === null) {
                 throw new InstallerException(sprintf("Unsupported tier '%s' in host CRON registration.", $tier));
             }
-            $safeTier = $tierEnum->profileName();
+            $safeTier = $desc->name;
             $cronLines[] = "* * * * * docker exec ammonly_{$safeTier} php bin/cron --tier={$safeTier} >/dev/null 2>&1";
         }
         if ($blueprint->tlsMode === InstallBlueprintDto::TLS_LETSENCRYPT) {

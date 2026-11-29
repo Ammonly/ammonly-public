@@ -35,7 +35,16 @@
     }
 
     function resolveTierSlug() {
-        const tierId = document.getElementById("item-editor-tier-id")?.value || "1";
+        const sel = document.getElementById("item-editor-tier-id");
+        const selectedOpt = sel?.selectedOptions?.[0]
+            || Array.from(sel?.options || []).find((o) => String(o.value) === String(sel?.value || ""));
+        if (selectedOpt?.dataset?.tierSlug) {
+            return selectedOpt.dataset.tierSlug;
+        }
+        const tierId = sel?.value || "1";
+        if (globalThis.AmmonlyUtils?.resolveTierSlug) {
+            return globalThis.AmmonlyUtils.resolveTierSlug(tierId, "panel");
+        }
         return ({ "1": "panel", "2": "helpdesk", "3": "crm", "4": "shop" })[String(tierId)] || "panel";
     }
 

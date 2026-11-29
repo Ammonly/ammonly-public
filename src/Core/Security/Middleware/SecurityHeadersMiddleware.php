@@ -112,8 +112,11 @@ final readonly class SecurityHeadersMiddleware implements MiddlewareInterface
             ->withHeader('X-XSS-Protection', '0')
             ->withHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
             ->withHeader('Cross-Origin-Opener-Policy', 'same-origin')
-            ->withHeader('Cross-Origin-Resource-Policy', 'same-origin')
             ->withHeader('Permissions-Policy', implode(', ', $permissionsPolicy));
+
+        if (!$enrichedResponse->hasHeader('Cross-Origin-Resource-Policy')) {
+            $enrichedResponse = $enrichedResponse->withHeader('Cross-Origin-Resource-Policy', 'same-origin');
+        }
 
         if (!$enrichedResponse->hasHeader('X-Frame-Options')) {
             $enrichedResponse = $enrichedResponse->withHeader('X-Frame-Options', 'SAMEORIGIN');

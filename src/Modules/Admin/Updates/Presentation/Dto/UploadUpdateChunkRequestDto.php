@@ -8,8 +8,9 @@ namespace App\Modules\Admin\Updates\Presentation\Dto;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Application\Validator\TierInputValidator;
 use Yiisoft\Hydrator\Attribute\Parameter\Trim;
-use Yiisoft\Validator\Rule\In;
+use Yiisoft\Validator\Rule\Callback;
 use Yiisoft\Validator\Rule\Number;
 use Yiisoft\Validator\Rule\Regex;
 use Yiisoft\Validator\Rule\Required;
@@ -35,7 +36,7 @@ final readonly class UploadUpdateChunkRequestDto
         #[Regex('/\A[\w.-]+\.zip\z/i', message: 'Filename must end with .zip and contain safe characters.')]
         public string $fileName = '',
         #[Trim]
-        #[In(['panel', 'helpdesk', 'crm', 'shop'], skipOnEmpty: true)]
+        #[Callback(callback: [TierInputValidator::class, 'validateCanonicalTier'], skipOnEmpty: true)]
         public ?string $targetTier = null,
     ) {
     }

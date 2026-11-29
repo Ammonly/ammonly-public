@@ -126,9 +126,17 @@ final readonly class SqlShopOrderRepository implements ShopOrderRepositoryInterf
             $baseRate = $item->taxRate >= 0.0 ? $item->taxRate : 0.0;
             $taxRate = $zeroRated ? 0.0 : $baseRate;
             $unitGross = $item->unitPriceGross;
-            $unitNet = round($unitGross / (1.0 + ($baseRate / 100.0)), 2);
+            $unitNet = $item->unitPriceNet > 0.0
+                ? round($item->unitPriceNet, 2)
+                : round($unitGross / (1.0 + ($baseRate / 100.0)), 2);
             $effectiveUnitGross = $zeroRated ? $unitNet : $unitGross;
-            $totalGross = round($effectiveUnitGross * $item->quantity, 2);
+            $isExclusive = !$zeroRated
+                && (($item->attributesSnapshot['tax_calc_mode'] ?? '') === 'exclusive')
+                && $unitNet > 0.0;
+            $netLine = round($unitNet * $item->quantity, 2);
+            $totalGross = $isExclusive
+                ? round($netLine + round($netLine * ($taxRate / 100.0), 2), 2)
+                : round($effectiveUnitGross * $item->quantity, 2);
 
             $stmt->execute([
                 ':oid'   => $orderId,

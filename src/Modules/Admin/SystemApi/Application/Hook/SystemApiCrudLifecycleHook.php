@@ -8,6 +8,7 @@ namespace App\Modules\Admin\SystemApi\Application\Hook;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Api\Domain\Model\ApiPlane;
 use App\Core\Engine\Domain\Contract\RecordLifecycleHookInterface;
 use App\Core\Engine\Domain\Event\RecordLifecycleHookContext;
@@ -82,7 +83,7 @@ final readonly class SystemApiCrudLifecycleHook implements RecordLifecycleHookIn
         }
         $this->assertValidBindings($payload, $tierId, $plane);
 
-        $tierCode = (AppTier::tryFromTierId($tierId) ?? AppTier::Panel)->value;
+        $tierCode = (AppTier::tryFromTierId($tierId) ?? AppTier::from('panel'))->value;
         $prefix = sprintf('amk_%s_%s_%s', $tierCode, $plane, bin2hex(random_bytes(3)));
         $rawKey = $prefix . '.' . bin2hex(random_bytes(24));
         $payload['key_prefix'] = $prefix;
@@ -188,13 +189,9 @@ final readonly class SystemApiCrudLifecycleHook implements RecordLifecycleHookIn
 
     private function resolveTargetTierId(RecordLifecycleHookContext $ctx): int
     {
-        if (preg_match('/^([phcs]_)/', $ctx->module->tableName, $m) === 1) {
-            return match ($m[1]) {
-                'h_' => 2,
-                'c_' => 3,
-                's_' => 4,
-                default => 1,
-            };
+        $prefix = TierRegistry::extractTablePrefix($ctx->module->tableName);
+        if ($prefix !== null) {
+            return \App\Core\Tier\Domain\Model\AppTier::fromPrefix($prefix)->tierId();
         }
 
         return max(1, $ctx->actorContext->actorTierId);

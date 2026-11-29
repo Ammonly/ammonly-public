@@ -8,6 +8,7 @@ namespace App\Core\Api\Domain\Model;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Tier\Domain\Model\AppTier;
 
 /**
@@ -170,7 +171,7 @@ final readonly class TierCompiledManifest
      */
     public static function fromCompiledArray(array $raw): self
     {
-        $tier = AppTier::tryFromProfile((string) ($raw['tier'] ?? 'panel')) ?? AppTier::Panel;
+        $tier = AppTier::tryFromProfile((string) ($raw['tier'] ?? 'panel')) ?? AppTier::from('panel');
 
         return new self(
             tier:                 $tier,
@@ -230,7 +231,10 @@ final readonly class TierCompiledManifest
         if (str_starts_with($clean, 'api/v1/')) {
             $clean = substr($clean, strlen('api/v1/'));
         }
-        $clean = (string) preg_replace('#^(?:panel|helpdesk|crm|shop)(?:/|$)#', '', $clean);
+        $tierAlt = implode('|', array_map(static fn(string $n) => preg_quote($n, '#'), TierRegistry::names()));
+        if ($tierAlt !== '') {
+            $clean = (string) preg_replace('#^(?:' . $tierAlt . ')(?:/|$)#', '', $clean);
+        }
         if (str_starts_with($clean, $plane->value . '/')) {
             $clean = substr($clean, strlen($plane->value) + 1);
         } elseif ($clean === $plane->value) {

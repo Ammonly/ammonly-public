@@ -71,7 +71,6 @@ final readonly class InventoryBootstrapProvider
         $fieldRepo = new SqlInventoryFieldRepository($pdo, $prefix, $instanceContextManager, $userPdo);
         $recordRepo = new SqlInventoryRecordRepository($pdo, $instanceContextManager, $userPdo);
         $schemaEngine = new InventorySchemaEngine($pdo, $instanceContextManager, $userPdo);
-        $inventoryService = new InventoryApplicationService($fieldRepo, $metadataRepo, $schemaEngine, $recordRepo);
         $calculationService = new InventoryCalculationService();
 
         $crudService = ($options['crudService'] ?? null) instanceof UniversalCrudServiceInterface
@@ -86,6 +85,14 @@ final readonly class InventoryBootstrapProvider
                 $permissionGuard = $fallbackGuard;
             }
         }
+        $inventoryService = new InventoryApplicationService(
+            $fieldRepo,
+            $metadataRepo,
+            $schemaEngine,
+            $recordRepo,
+            $permissionGuard,
+            $userPdo ?? $pdo
+        );
         $profileName = isset($sec->activeProfile) ? $sec->activeProfile->name : 'crm';
         $providedFactory = $options['contextFactory'] ?? null;
         $contextFactory = null;

@@ -17,6 +17,7 @@ use App\Core\Settings\Domain\Repository\SettingsRepositoryInterface;
 use App\Core\Settings\Infrastructure\Repository\SqlSettingsRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use InvalidArgumentException;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use PDO;
@@ -31,7 +32,6 @@ use PDOException;
  */
 readonly class CleanupExpiredSessionsTask implements CronTaskInterface
 {
-    private const array TIER_PREFIXES = ['p_', 'h_', 'c_', 's_'];
     private const int DEFAULT_IDLE_LIFETIME_SECONDS = 7200;
     private const int DEFAULT_ABSOLUTE_LIFETIME_SECONDS = 43200;
 
@@ -98,7 +98,7 @@ readonly class CleanupExpiredSessionsTask implements CronTaskInterface
     private function runAcrossAllTiers(PDO $pdo): string
     {
         $totalDeleted = 0;
-        foreach (self::TIER_PREFIXES as $prefix) {
+        foreach (TierRegistry::prefixes() as $prefix) {
             try {
                 $lifetime = $this->resolveLifetime($pdo, $prefix);
                 $absoluteLifetime = $this->resolveAbsoluteLifetime($pdo, $prefix);
@@ -114,7 +114,7 @@ readonly class CleanupExpiredSessionsTask implements CronTaskInterface
             }
         }
 
-        $tierList = implode(', ', array_map(static fn(AppTier $tier): string => $tier->value, AppTier::allTiers()));
+        $tierList = implode(', ', array_map(static fn(AppTier $tier): string => $tier->value, AppTier::cases()));
 
         return sprintf(
             'Cleaned up %d expired user session(s) across all active tiers (%s).',

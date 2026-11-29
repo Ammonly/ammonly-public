@@ -88,7 +88,7 @@ final class UiPreferencesContract implements ResettableCacheInterface
     }
     public static function isValidTier(mixed $v): bool
     {
-        return is_string($v) && in_array($v, self::ALLOWED_TIERS, true);
+        return is_string($v) && $v !== '' && AppTier::tryFrom($v) !== null;
     }
     public static function isValidThemeMode(mixed $v): bool
     {
@@ -121,7 +121,7 @@ final class UiPreferencesContract implements ResettableCacheInterface
     public static function resolveTierName(mixed ...$candidates): string
     {
         foreach ($candidates as $candidate) {
-            $val = $candidate instanceof BackedEnum ? $candidate->value : $candidate;
+            $val = ($candidate instanceof AppTier || $candidate instanceof BackedEnum) ? $candidate->value : $candidate;
             if (is_string($val) && self::isValidTier($val)) {
                 return $val;
             }
@@ -129,7 +129,7 @@ final class UiPreferencesContract implements ResettableCacheInterface
         return self::DEFAULT_TIER;
     }
 
-    /** Resolves canonical tier slug ('panel'|'helpdesk'|'crm'|'shop') from request, URI, or trusted host. */
+    /** Resolves canonical tier slug from request, URI, or trusted host. */
     public static function resolveTier(
         ?ServerRequestInterface $request = null,
         ?SessionInterface $session = null
@@ -144,7 +144,8 @@ final class UiPreferencesContract implements ResettableCacheInterface
 
     private static function resolveTierFromAttributes(?ServerRequestInterface $request): ?string
     {
-        $attrVal = ($a = $request?->getAttribute('tier')) instanceof BackedEnum ? $a->value : $a;
+        $a = $request?->getAttribute('tier');
+        $attrVal = ($a instanceof AppTier || $a instanceof BackedEnum) ? $a->value : $a;
         if (is_string($attrVal) && self::isValidTier($attrVal)) {
             return $attrVal;
         }
@@ -383,12 +384,6 @@ final class UiPreferencesContract implements ResettableCacheInterface
     }
     private static function extractTierFromHost(string $host): ?string
     {
-        $clean = strtolower(trim(explode(':', $host)[0]));
-        foreach (self::ALLOWED_TIERS as $tier) {
-            if (str_starts_with($clean, $tier . '.') || str_contains($clean, '.' . $tier . '.')) {
-                return $tier;
-            }
-        }
-        return null;
+        return AppTier::tryFromHost($host)?->value;
     }
 }

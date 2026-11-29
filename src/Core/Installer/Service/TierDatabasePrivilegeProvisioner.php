@@ -10,65 +10,41 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Installer\InstallerException;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use Exception;
 use PDO;
 
 /**
- * Provisions Least-Privilege database access per application tier plus dedicated schema DDL account.
- *
- * Enforces strict boundary isolation:
- * - Panel (`usr_panel`): Restrictive DML access solely to tables prefixed with `p_`.
- * - Helpdesk (`usr_helpdesk`): Restrictive DML access solely to tables prefixed with `h_`.
- * - CRM (`usr_crm`): Restrictive DML access solely to tables prefixed with `c_`.
- * - Shop (`usr_shop`): Restrictive DML access solely to tables prefixed with `s_`.
- * - Schema Admin (`usr_schema_admin`): Database-scoped DDL + DML + GRANT OPTION (Panel/host only).
- *
- * @package App\Core\Installer\Service
+ * Provisions least-privilege database access per application tier (`usr_panel`, `usr_helpdesk`, `usr_crm`, `usr_shop`)
+ * plus the database-scoped schema DDL account (`usr_schema_admin`).
  */
 readonly class TierDatabasePrivilegeProvisioner
 {
     public const string CONTROL_PLANE_PRIVILEGES = 'SELECT, INSERT, UPDATE, DELETE';
-
     public const string SCHEMA_ADMIN_USER = 'usr_schema_admin';
-
     public const string SCHEMA_ADMIN_PRIVILEGES =
         'SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, DROP, CREATE VIEW, SHOW VIEW, REFERENCES';
-
     private const string ERR_UNKNOWN = 'Unknown error';
 
-    /**
-     * Highly sensitive Control Plane tables strictly inaccessible by non-control-plane tier database users.
-     */
+    /** Highly sensitive Control Plane tables strictly inaccessible by non-control-plane tier database users. */
     public const array FORBIDDEN_TIER_TABLES = [
-        'p_core_settings_records',
-        'p_core_api_tokens_records',
-        'p_core_encryption_keys',
-        'p_logs_user_auth_records',
-        'p_logs_sessions_records',
-        'p_mod_user_sessions',
-        'p_mod_mail_smtp_records',
-        'p_mod_mail_servers_records',
-        'p_mod_users_records',
-        'p_mod_user_mfa_tokens',
-        'p_mod_user_mfa_recovery_codes',
-        'p_mod_user_impersonation_grants',
+        'p_core_settings_records', 'p_core_api_tokens_records', 'p_core_encryption_keys',
+        'p_logs_user_auth_records', 'p_logs_sessions_records', 'p_mod_user_sessions',
+        'p_mod_mail_smtp_records', 'p_mod_mail_servers_records', 'p_mod_users_records',
+        'p_mod_user_mfa_tokens', 'p_mod_user_mfa_recovery_codes', 'p_mod_user_impersonation_grants',
         'p_mod_user_password_resets_records',
     ];
 
     private TierDatabaseCredentialConfigResolver $credentialResolver;
 
-    public function __construct(?string $rootDir = null)
+    public function __construct(private ?string $rootDir = null)
     {
-        $this->credentialResolver = new TierDatabaseCredentialConfigResolver($rootDir);
+        $this->credentialResolver = new TierDatabaseCredentialConfigResolver($this->rootDir);
     }
 
     /**
-     * Provisions tier-specific database credentials, least-privilege table grants, and `usr_schema_admin`.
-     *
-     * @param PDO                  $adminPdo     Privileged PDO connection with GRANT OPTION.
-     * @param string               $databaseName Physical database name (e.g. ammonly_dev).
-     * @param array<string, mixed> $tierConfigs  Optional custom tier user definitions.
-     * @param list<string>|null    $enabledTiers Optional subset of enabled tiers; disabled tier DB users are dropped.
+     * @param array<string, mixed> $tierConfigs
+     * @param list<string>|null    $enabledTiers
      * @return array<string, array{user: string, tables_count: int, status: string, configured_password: string}>
      */
     public function provision(
@@ -142,6 +118,55 @@ readonly class TierDatabasePrivilegeProvisioner
     }
 
     /**
+     * Grants least-privilege DML on newly created tier tables to existing tier accounts without altering passwords.
+     */
+    public function grantMissingTablePrivilegesToExistingTierUsers(
+        PDO $adminPdo,
+        ?string $databaseName = null
+    ): int {
+        $dbName = $this->resolveMysqlDatabaseName($adminPdo, $databaseName);
+        if ($dbName === null) {
+            return 0;
+        }
+
+        $allTables = $this->fetchTables($adminPdo, $dbName);
+        $configs = $this->credentialResolver->resolveTierConfigs(
+            [],
+            $this->credentialResolver->loadExistingDatabaseConfig()
+        );
+        $grantedTotal = 0;
+
+        foreach ($configs as $tierDef) {
+            $username = $tierDef['user'];
+            if (SqlIdentifierValidator::isValid($username)) {
+                $grantedTotal += $this->grantAdditiveUserTables(
+                    $adminPdo,
+                    $dbName,
+                    $username,
+                    $this->filterAllowedTierTables($username, $allTables, $tierDef['prefixes'])
+                );
+            }
+        }
+
+        return $grantedTotal;
+    }
+
+    private function resolveMysqlDatabaseName(PDO $pdo, ?string $databaseName): ?string
+    {
+        if ((string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql' || $pdo->inTransaction()) {
+            return null;
+        }
+        $candidate = $databaseName !== null ? trim($databaseName) : '';
+        if ($candidate === '') {
+            $stmt = $pdo->query('SELECT DATABASE();');
+            $raw = $stmt !== false ? $stmt->fetchColumn() : false;
+            $candidate = is_string($raw) ? trim($raw) : '';
+        }
+
+        return $candidate !== '' && SqlIdentifierValidator::isValid($candidate) ? $candidate : null;
+    }
+
+    /**
      * @return list<string>
      */
     private function fetchTables(PDO $pdo, string $databaseName): array
@@ -180,30 +205,25 @@ readonly class TierDatabasePrivilegeProvisioner
 
     private function dropUserAcrossAllHosts(PDO $pdo, string $username): void
     {
-        SqlIdentifierValidator::assertIdentifier($username, 'db_user');
-        $hosts = ['%', 'localhost', '127.0.0.1', '::1'];
-        foreach ($this->discoverExistingUserHosts($pdo, $username) as $discoveredHost) {
-            if (!in_array($discoveredHost, $hosts, true)) {
-                $hosts[] = $discoveredHost;
-            }
-        }
-        foreach ($hosts as $host) {
-            $quotedHost = $pdo->quote($host);
-            if ($quotedHost !== false && $quotedHost !== '') {
-                $pdo->exec("DROP USER IF EXISTS '{$username}'@{$quotedHost};");
-            }
-        }
+        $this->dropUserMatchingHosts($pdo, $username, ['%', 'localhost', '127.0.0.1', '::1'], false);
     }
 
     private function dropStaleLocalHostAccounts(PDO $pdo, string $username): void
     {
-        $staleHosts = ['localhost', '127.0.0.1', '::1'];
+        $this->dropUserMatchingHosts($pdo, $username, ['localhost', '127.0.0.1', '::1'], true);
+    }
+
+    /** @param list<string> $seedHosts */
+    private function dropUserMatchingHosts(PDO $pdo, string $username, array $seedHosts, bool $skipWildcard): void
+    {
+        SqlIdentifierValidator::assertIdentifier($username, 'db_user');
+        $hosts = $seedHosts;
         foreach ($this->discoverExistingUserHosts($pdo, $username) as $discoveredHost) {
-            if ($discoveredHost !== '%' && !in_array($discoveredHost, $staleHosts, true)) {
-                $staleHosts[] = $discoveredHost;
+            if ((!$skipWildcard || $discoveredHost !== '%') && !in_array($discoveredHost, $hosts, true)) {
+                $hosts[] = $discoveredHost;
             }
         }
-        foreach ($staleHosts as $host) {
+        foreach ($hosts as $host) {
             $quotedHost = $pdo->quote($host);
             if ($quotedHost !== false && $quotedHost !== '') {
                 $pdo->exec("DROP USER IF EXISTS '{$username}'@{$quotedHost};");
@@ -271,41 +291,17 @@ readonly class TierDatabasePrivilegeProvisioner
 
         $isPanelUser = $username === 'usr_panel'
             || (in_array('p_', $allowedPrefixes, true) && count($allowedPrefixes) === 1);
-        $validTierPrefixes = $isPanelUser ? ['p_'] : ['h_', 'c_', 's_'];
-        $safePrefixes = array_values(array_filter(
-            $allowedPrefixes,
-            static fn(string $p): bool => in_array($p, $validTierPrefixes, true)
-        ));
-
+        $matchedTables = $this->filterAllowedTierTables($username, $allTables, $allowedPrefixes);
+        $privs = self::CONTROL_PLANE_PRIVILEGES;
         $count = 0;
-        foreach ($allTables as $table) {
-            if (!SqlIdentifierValidator::isValid($table)) {
-                continue;
-            }
-            $isForbiddenTable = str_starts_with($table, 'p_')
-                || in_array($table, self::FORBIDDEN_TIER_TABLES, true);
-            if (!$isPanelUser && $isForbiddenTable) {
-                continue;
-            }
 
-            $matches = array_any($safePrefixes, static fn(string $p): bool => str_starts_with($table, $p));
-            if (!$matches) {
-                continue;
-            }
-
-            $privs = self::CONTROL_PLANE_PRIVILEGES;
+        foreach ($matchedTables as $table) {
             $quotedTable = SqlIdentifierValidator::quote($table);
             $grantRes = $pdo->exec("GRANT {$privs} ON {$quotedDb}.{$quotedTable} TO '{$username}'@'%';");
             if ($grantRes === false) {
                 $err = $pdo->errorInfo();
-                throw new InstallerException(
-                    sprintf(
-                        "Failed to grant privileges on %s to '%s': %s",
-                        $table,
-                        $username,
-                        $err[2] ?? self::ERR_UNKNOWN
-                    )
-                );
+                $msg = sprintf("Failed to grant privileges on %s to '%s': %s", $table, $username, $err[2] ?? 'Unknown');
+                throw new InstallerException($msg);
             }
             $count++;
         }
@@ -315,6 +311,59 @@ readonly class TierDatabasePrivilegeProvisioner
         }
 
         return $count;
+    }
+
+    /**
+     * @param list<string> $allTables
+     * @param list<string> $allowedPrefixes
+     * @return list<string>
+     */
+    private function filterAllowedTierTables(string $username, array $allTables, array $allowedPrefixes): array
+    {
+        $isPanelUser = $username === 'usr_panel'
+            || (in_array('p_', $allowedPrefixes, true) && count($allowedPrefixes) === 1);
+        $validTierPrefixes = $isPanelUser ? ['p_'] : TierRegistry::workloadPrefixes($this->rootDir);
+        $safePrefixes = array_values(array_filter(
+            $allowedPrefixes,
+            static fn(string $p): bool => in_array($p, $validTierPrefixes, true)
+        ));
+        $matched = [];
+
+        foreach ($allTables as $table) {
+            $isForbidden = !$isPanelUser
+                && (str_starts_with($table, 'p_') || in_array($table, self::FORBIDDEN_TIER_TABLES, true));
+            if (
+                SqlIdentifierValidator::isValid($table)
+                && !$isForbidden
+                && array_any($safePrefixes, static fn(string $p): bool => str_starts_with($table, $p))
+            ) {
+                $matched[] = $table;
+            }
+        }
+
+        return $matched;
+    }
+
+    /** @param list<string> $tables */
+    private function grantAdditiveUserTables(PDO $pdo, string $databaseName, string $username, array $tables): int
+    {
+        $quotedDb = SqlIdentifierValidator::quote($databaseName);
+        $privs = self::CONTROL_PLANE_PRIVILEGES;
+        $granted = 0;
+
+        foreach ($tables as $table) {
+            $quotedTable = SqlIdentifierValidator::quote($table);
+            try {
+                if ($pdo->exec("GRANT {$privs} ON {$quotedDb}.{$quotedTable} TO '{$username}'@'%';") === false) {
+                    break;
+                }
+                $granted++;
+            } catch (Exception) {
+                break;
+            }
+        }
+
+        return $granted;
     }
 
     private function revokeAllPrivilegesSafely(PDO $pdo, string $username): void

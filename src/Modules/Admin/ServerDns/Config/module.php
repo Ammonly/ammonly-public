@@ -8,10 +8,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'server_dns',
+    'is_configuration' => true,
     'label' => 'DNS Servers',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->moduleTable('server_dns'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('server_dns'),
     'table_alias' => 'dns',
     'route_url' => '/server/dns',
     'api_endpoint' => '/htmx/engine/server_dns/list',

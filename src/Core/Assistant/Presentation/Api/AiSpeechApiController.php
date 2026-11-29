@@ -94,6 +94,6 @@ final readonly class AiSpeechApiController
             }
         }
 
-        return AppTier::tryFromTierId($ctx->actorTierId) ?? AppTier::Panel;
+        return AppTier::tryFromTierId($ctx->actorTierId) ?? AppTier::panel();
     }
 }

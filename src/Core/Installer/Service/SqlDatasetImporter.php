@@ -12,6 +12,7 @@ use App\Core\Installer\Domain\Exception\SqlDatasetImportException;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 use PDOException;
 use PDOStatement;
@@ -151,18 +152,28 @@ class SqlDatasetImporter implements ResettableCacheInterface
     /** @param array<string, array<string, mixed>> $datasets */
     private function appendProfileDatasets(string $rootDir, string $profile, array &$datasets): void
     {
-        $canonical = AppTier::tryFromProfile($profile)?->profileName() ?? $profile;
+        $desc = TierRegistry::descriptor($profile, $rootDir);
+        $canonical = $desc !== null ? $desc->name : (AppTier::tryFromProfile($profile)?->profileName() ?? $profile);
         $profileDir = $rootDir . self::PROFILES_DIR . $canonical . '/sql';
+        if (!is_dir($profileDir) && $desc !== null && $desc->sqlDir !== '') {
+            $extSqlDir = rtrim($rootDir, '/\\') . '/' . ltrim($desc->sqlDir, '/\\');
+            if (is_dir($extSqlDir)) {
+                $profileDir = $extSqlDir;
+            }
+        }
         if (!is_dir($profileDir)) {
             $altDir = $rootDir . self::PROFILES_DIR . $profile . '/sql';
             $profileDir = is_dir($altDir) ? $altDir : $rootDir . '/database/sql/profiles/' . $canonical;
         }
 
-        if (is_dir($profileDir)) {
+        if (is_dir($profileDir) && !empty(glob($profileDir . self::SQL_GLOB_PATTERN) ?: [])) {
             $datasets['Profile Data (' . $canonical . ')'] = [
                 'dir' => $profileDir, 'fallback' => '',
                 'enforce_tier_prefix' => true,
             ];
+            return;
+        }
+        if ($desc !== null && $desc->isExtensionTier) {
             return;
         }
 

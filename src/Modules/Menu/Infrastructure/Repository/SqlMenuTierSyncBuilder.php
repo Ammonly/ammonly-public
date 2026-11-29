@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use Exception;
 use PDO;
 
@@ -37,6 +38,13 @@ final readonly class SqlMenuTierSyncBuilder
         3 => 'c_core_menu_records',
         4 => 's_core_menu_records',
     ];
+
+    public static function resolveTierMenuTable(int $tierId): ?string
+    {
+        $tier = AppTier::tryFromTierId($tierId);
+
+        return ($tier !== null && !$tier->isPanel()) ? $tier->menuTable() : (self::TIER_TABLES[$tierId] ?? null);
+    }
 
     public static function buildSelectColumnsSql(PDO $pdo, string $tableName): string
     {
@@ -124,7 +132,8 @@ final readonly class SqlMenuTierSyncBuilder
     /** @return list<array<string, mixed>> */
     public static function fetchRemoteTemplatesCatalog(int $targetTierId): array
     {
-        $slug = match ($targetTierId) { 2 => 'helpdesk', 3 => 'crm', 4 => 'shop', default => 'panel' };
+        $resolvedTier = AppTier::tryFromTierId($targetTierId);
+        $slug = $resolvedTier !== null ? $resolvedTier->value : 'panel';
         $inst = \App\Core\Engine\Application\Service\SystemLevelResolver::resolveCrossTierInstance($slug);
         if ($inst === null) {
             return [];

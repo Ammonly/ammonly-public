@@ -8,6 +8,7 @@ namespace App\Modules\Automation\Checklist\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
@@ -20,7 +21,6 @@ use PDOException;
 /** PDO repository for Checklist definitions and persistent execution relations. */
 final readonly class SqlChecklistRepository implements ChecklistRepositoryInterface
 {
-    private const array ALLOWED_PREFIXES = ['p_', 'h_', 'c_', 's_'];
     private const array ALLOWED_COLORS = [
         'primary', 'secondary', 'success', 'danger', 'warning', 'info', 'blue', 'azure', 'indigo',
         'purple', 'pink', 'red', 'orange', 'yellow', 'lime', 'green', 'teal', 'cyan',
@@ -47,7 +47,7 @@ final readonly class SqlChecklistRepository implements ChecklistRepositoryInterf
     public function __construct(private PDO $pdo, ?string $tablePrefix = null)
     {
         $resolved = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
-        $this->defaultPrefix = SqlIdentifierValidator::assertWhitelisted($resolved, self::ALLOWED_PREFIXES);
+        $this->defaultPrefix = SqlIdentifierValidator::assertWhitelisted($resolved, TierRegistry::prefixes());
     }
 
     public function hasActiveItemsForModule(string $targetModule, ?string $prefixOverride = null): bool
@@ -376,7 +376,7 @@ final readonly class SqlChecklistRepository implements ChecklistRepositoryInterf
     private function resolveTable(string $suffix, ?string $prefixOverride): string
     {
         $prefix = $prefixOverride !== null && $prefixOverride !== ''
-            ? SqlIdentifierValidator::assertWhitelisted($prefixOverride, self::ALLOWED_PREFIXES)
+            ? SqlIdentifierValidator::assertWhitelisted($prefixOverride, TierRegistry::prefixes())
             : $this->defaultPrefix;
         return SqlIdentifierValidator::quote($prefix . $suffix);
     }

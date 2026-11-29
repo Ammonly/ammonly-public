@@ -28,8 +28,8 @@ VALUES
 (9509, 160, 'employee', 'Position', '#6c757d', 90, 1, 0, 1, 1),
 
 -- Picklist 161: record_active_status
-(270, 161, 'active', 'Active', 'success', 10, 1, 1, 1, 1),
-(271, 161, 'inactive', 'Inactive', 'warning', 20, 1, 0, 1, 1)
+(1190, 161, 'active', 'Active', 'success', 10, 1, 1, 1, 1),
+(1191, 161, 'inactive', 'Inactive', 'warning', 20, 1, 0, 1, 1)
 ON DUPLICATE KEY UPDATE
     `label` = VALUES(`label`),
     `color` = VALUES(`color`),

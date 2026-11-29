@@ -8,17 +8,18 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'logs_audit_create',
+    'is_configuration' => true,
     'label' => 'Audit: Create',
     'type' => 'log',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->logsTable('audit_create'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->logsTable('audit_create'),
     'table_alias' => 'ac',
     'route_url' => '/logs/audit/create',
     'api_endpoint' => '/htmx/engine/logs_audit_create/list',
     'icon_class' => 'bi bi-plus-circle',
     'description' => 'Audit log for record creation operations',
     'tier' => 'panel',
-    'allowed_profiles' => ['panel', 'helpdesk', 'crm', 'shop'],
+    'allowed_profiles' => ['panel'],
     'menu' => [
         'parent' => 'other',
         'parent_label' => 'Other',

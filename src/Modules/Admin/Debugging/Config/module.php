@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 return [
     'id' => 115,
     'name' => 'system_debugging',
+    'is_configuration' => true,
     'label' => 'Debugging & Logs',
     'type' => 'dynamic',
     'version' => '1.0.0',

@@ -30,7 +30,7 @@ final readonly class SqlWebAuthnCredentialRepository implements WebAuthnCredenti
         ?string $tablePrefix = null
     ) {
         $resolvedPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
-        $safePrefix = AppTier::tryFromPrefix($resolvedPrefix)?->prefix() ?? AppTier::Panel->prefix();
+        $safePrefix = AppTier::tryFromPrefix($resolvedPrefix)?->prefix() ?? AppTier::from('panel')->prefix();
         $this->table = $safePrefix . 'mod_user_webauthn_credentials';
     }
 

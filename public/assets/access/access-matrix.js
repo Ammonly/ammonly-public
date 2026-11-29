@@ -13,9 +13,12 @@
 
     function resolveInitialTierId() {
         const p = new URLSearchParams(globalThis.location.search);
-        const r = (p.get("tier") || p.get("tier_id") || "").toLowerCase();
-        if (r === "3" || r === "crm" || r === "user") return "3";
-        if (r === "2" || r === "helpdesk" || r === "tenant") return "2";
+        const r = (p.get("tier") || p.get("tier_id") || document.body?.dataset?.activeTierId || "").toLowerCase();
+        if (globalThis.AmmonlyUtils?.resolveTierId) return globalThis.AmmonlyUtils.resolveTierId(r, "1");
+        if (/^\d+$/.test(r) && Number.parseInt(r, 10) >= 1) return r;
+        if (r === "shop") return "4";
+        if (r === "crm" || r === "user") return "3";
+        if (r === "helpdesk" || r === "tenant") return "2";
         return "1";
     }
 
@@ -157,22 +160,19 @@
 
     /** Updates tier badge pill counts based on rendered rows. */
     function updateTierCounts() {
-        const counts = { "1": 0, "2": 0, "3": 0, all: 0 };
+        const counts = new Map([["1", 0], ["2", 0], ["3", 0], ["4", 0]]);
+        let total = 0;
         document.querySelectorAll(".module-row").forEach((row) => {
             const tid = row instanceof HTMLElement ? String(row.dataset.tierId || "1") : "1";
-            if (counts[tid] !== undefined) {
-                counts[tid]++;
-            }
-            counts.all++;
+            counts.set(tid, (counts.get(tid) || 0) + 1);
+            total++;
         });
-        const p1 = document.getElementById("access-tier-pill-1");
-        const p2 = document.getElementById("access-tier-pill-2");
-        const p3 = document.getElementById("access-tier-pill-3");
+        counts.forEach((val, tid) => {
+            const pill = document.getElementById(`access-tier-pill-${tid}`);
+            if (pill) { pill.textContent = String(val); }
+        });
         const pAll = document.getElementById("access-tier-pill-all");
-        if (p1) { p1.textContent = String(counts["1"]); }
-        if (p2) { p2.textContent = String(counts["2"]); }
-        if (p3) { p3.textContent = String(counts["3"]); }
-        if (pAll) { pAll.textContent = String(counts.all); }
+        if (pAll) { pAll.textContent = String(total); }
     }
 
     /** Filters module table rows based on tier tab, text search, and module type. */

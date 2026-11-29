@@ -17,8 +17,9 @@ use App\Core\DataExchange\Domain\Model\MigrationStepResultDto;
 use App\Core\DataExchange\Domain\Model\MigrationVerifyReportDto;
 use App\Core\DataExchange\Infrastructure\Repository\SqlExternalIdMapRepository;
 use App\Core\Installer\Service\ExtensionOverlayProvisioner;
-use App\Core\Installer\Service\TierInstallCatalog;
 use App\Core\Installer\Service\WorkspaceExtensionBridge;
+use App\Core\Tier\Domain\Model\TierDescriptor;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use Exception;
 use PDO;
 use Symfony\Component\Console\Command\Command;
@@ -55,6 +56,12 @@ final class DataMigrateConsoleCommand extends Command
             ->setDescription('Runs external data migration preflight, topological DAG steps, and reconciliation.')
             ->addOption('source', 's', InputOption::VALUE_REQUIRED, 'Registered external source system key', '')
             ->addOption('preflight', null, InputOption::VALUE_NONE, 'Run read-only source schema & access preflight')
+            ->addOption(
+                'audit-readiness',
+                null,
+                InputOption::VALUE_NONE,
+                'Audit 1:1 source-to-target schema and module readiness'
+            )
             ->addOption('all', null, InputOption::VALUE_NONE, 'Execute all registered DAG steps in topological order')
             ->addOption('only', null, InputOption::VALUE_REQUIRED, 'Execute a single migration step by key', '')
             ->addOption('truncate-target', null, InputOption::VALUE_NONE, 'Truncate target tables for selected step(s)')
@@ -97,6 +104,7 @@ final class DataMigrateConsoleCommand extends Command
             $this->synchronizeOverlays($pdo, (string) $input->getOption('tiers'), $io);
         }
         $hasAction = (bool) $input->getOption('preflight')
+            || (bool) $input->getOption('audit-readiness')
             || (bool) $input->getOption('all')
             || trim((string) $input->getOption('only')) !== ''
             || (bool) $input->getOption('verify');
@@ -115,9 +123,8 @@ final class DataMigrateConsoleCommand extends Command
 
     private function synchronizeOverlays(PDO $pdo, string $rawTiers, SymfonyStyle $io): void
     {
-        $catalog = new TierInstallCatalog();
-        $allDefs = $catalog->discover($this->basePath);
-        $subset = $catalog->resolveSubset($rawTiers, $allDefs, array_keys($allDefs)) ?? array_values($allDefs);
+        $allDefs = TierRegistry::all($this->basePath);
+        $subset = $this->resolveOverlayTierSubset($rawTiers, $allDefs);
         $summary = (new ExtensionOverlayProvisioner($this->basePath))->provision($pdo, $subset, [
             'with-extensions' => true,
         ]);
@@ -129,9 +136,29 @@ final class DataMigrateConsoleCommand extends Command
         ));
     }
 
+    /**
+     * @param array<string, TierDescriptor> $allDefs
+     * @return list<TierDescriptor>
+     */
+    private function resolveOverlayTierSubset(string $rawTiers, array $allDefs): array
+    {
+        $selected = [];
+        foreach (explode(',', strtolower($rawTiers)) as $part) {
+            $name = trim($part);
+            if ($name !== '' && isset($allDefs[$name])) {
+                $selected[$name] = $allDefs[$name];
+            }
+        }
+
+        return $selected !== [] ? array_values($selected) : array_values($allDefs);
+    }
+
     private function failMissingAction(SymfonyStyle $io): int
     {
-        $io->error('Specify at least one action: --preflight, --all, --only=<step>, --verify, or --sync-overlay.');
+        $io->error(
+            'Specify at least one action: --preflight, --audit-readiness, --all, --only=<step>, '
+            . '--verify, or --sync-overlay.'
+        );
 
         return Command::FAILURE;
     }
@@ -142,28 +169,31 @@ final class DataMigrateConsoleCommand extends Command
         $runner = new ExternalMigrationPipelineRunner(new SqlExternalIdMapRepository($pdo));
         $plugin = $runner->resolvePlugin($plugins, (string) $input->getOption('source'));
         $onlyStep = trim((string) $input->getOption('only'));
+        $auditReadiness = (bool) $input->getOption('audit-readiness');
         $context = new MigrationRunContextDto(
             sourceSystem: $plugin->getSourceSystemKey(),
             rootDir: $this->basePath,
             dryRun: (bool) $input->getOption('dry-run'),
             truncateTarget: (bool) $input->getOption('truncate-target'),
             onlyStep: $onlyStep !== '' ? $onlyStep : null,
+            options: $auditReadiness ? ['audit_readiness' => true] : [],
         );
 
-        if (
-            (bool) $input->getOption('preflight')
-            && !$this->executeAndRenderPreflight($runner, $plugin, $context, $io)
-        ) {
-            return Command::FAILURE;
+        $passed = true;
+        if ((bool) $input->getOption('preflight')) {
+            $passed = $this->executeAndRenderPreflight($runner, $plugin, $context, $io);
         }
-        if ((bool) $input->getOption('all') || $onlyStep !== '') {
+        if ($passed && $auditReadiness) {
+            $passed = $this->executeAndRenderReadinessAudit($runner, $plugin, $context, $io);
+        }
+        if ($passed && ((bool) $input->getOption('all') || $onlyStep !== '')) {
             $this->executeAndRenderSteps($runner, $plugin, $context, $io);
         }
-        if ((bool) $input->getOption('verify') && !$this->executeAndRenderVerify($runner, $plugin, $context, $io)) {
-            return Command::FAILURE;
+        if ($passed && (bool) $input->getOption('verify')) {
+            $passed = $this->executeAndRenderVerify($runner, $plugin, $context, $io);
         }
 
-        return Command::SUCCESS;
+        return $passed ? Command::SUCCESS : Command::FAILURE;
     }
 
     private function executeAndRenderPreflight(
@@ -173,14 +203,30 @@ final class DataMigrateConsoleCommand extends Command
         SymfonyStyle $io,
     ): bool {
         $report = $runner->runPreflight($plugin, $context);
-        $this->renderPreflightReport($report, $io);
+        $this->renderPreflightReport($report, $io, 'External Source Preflight', 'Source preflight');
 
         return $report->passed;
     }
 
-    private function renderPreflightReport(MigrationPreflightReportDto $report, SymfonyStyle $io): void
-    {
-        $io->section(sprintf('External Source Preflight [%s]', $report->sourceSystem));
+    private function executeAndRenderReadinessAudit(
+        ExternalMigrationPipelineRunner $runner,
+        ExternalMigrationPluginInterface $plugin,
+        MigrationRunContextDto $context,
+        SymfonyStyle $io,
+    ): bool {
+        $report = $runner->runReadinessAudit($plugin, $context);
+        $this->renderPreflightReport($report, $io, 'Migration Readiness Audit', 'Migration readiness audit');
+
+        return $report->passed;
+    }
+
+    private function renderPreflightReport(
+        MigrationPreflightReportDto $report,
+        SymfonyStyle $io,
+        string $title = 'External Source Preflight',
+        string $summaryLabel = 'Source preflight',
+    ): void {
+        $io->section(sprintf('%s [%s]', $title, $report->sourceSystem));
         $rows = [];
         foreach ($report->checks as $chk) {
             $rows[] = [$chk['passed'] ? 'PASS' : 'FAIL', $chk['check'], $chk['detail']];
@@ -192,8 +238,8 @@ final class DataMigrateConsoleCommand extends Command
             $io->warning($warn);
         }
         $report->passed
-            ? $io->success('Source preflight passed.')
-            : $io->error('Source preflight failed.');
+            ? $io->success($summaryLabel . ' passed.')
+            : $io->error($summaryLabel . ' failed.');
     }
 
     private function executeAndRenderSteps(

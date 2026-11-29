@@ -243,7 +243,7 @@ final class ProcessPdfQueueTask implements CronTaskInterface
         string $zipPath,
         string $tempDir
     ): array {
-        $tier = AppTier::tryFromTierId((int) ($task['actor_tier_id'] ?? 3)) ?? AppTier::Crm;
+        $tier = AppTier::tryFromTierId((int) ($task['actor_tier_id'] ?? 3)) ?? AppTier::from('crm');
         $actorId = isset($task['created_by']) ? (int) $task['created_by'] : null;
         $storage = $this->storageService ?? new TierFileStorageService($this->pdo);
         $rawZip = is_file($zipPath) ? file_get_contents($zipPath) : false;

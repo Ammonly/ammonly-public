@@ -276,7 +276,7 @@ final readonly class PdfWebAccessGuard
     /** @return array{0: ?string, 1: string} */
     private function resolveTierOverride(ServerRequestInterface $request, PermissionContext $ctx): array
     {
-        if ($ctx->actorTierId !== AppTier::Panel->tierId()) {
+        if ($ctx->actorTierId !== AppTier::panel()->tierId()) {
             return [AppTier::tryFromTierId($ctx->actorTierId)?->prefix(), ''];
         }
         $query = $request->getQueryParams();
@@ -286,7 +286,7 @@ final readonly class PdfWebAccessGuard
             return [$explicitTier->prefix(), '?tier=' . rawurlencode($explicitTier->folderName())];
         }
         $activeTier = $this->tierContext?->getActiveTier($request);
-        $suffix = ($activeTier !== null && $activeTier !== AppTier::Panel)
+        $suffix = ($activeTier !== null && $activeTier !== AppTier::panel())
             ? '?tier=' . rawurlencode($activeTier->folderName())
             : '';
 

@@ -150,9 +150,22 @@ final readonly class QueryStatusCountAggregator
      * @param array<string, mixed> $params   Bound parameter map.
      * @return int Matching count.
      */
-    public function executeCountQuery(string $fromSql, string $joinSql, string $whereSql, array $params): int
-    {
-        $countSql  = sprintf('SELECT COUNT(*) FROM %s %s %s', $fromSql, $joinSql, $whereSql);
+    public function executeCountQuery(
+        string $fromSql,
+        string $joinSql,
+        string $whereSql,
+        array $params,
+        ?int $maxRows = null,
+    ): int {
+        $countSql = ($maxRows !== null && $maxRows > 0)
+            ? sprintf(
+                'SELECT COUNT(*) FROM (SELECT 1 FROM %s %s %s LIMIT %d) AS _bounded_cnt',
+                $fromSql,
+                $joinSql,
+                $whereSql,
+                $maxRows
+            )
+            : sprintf('SELECT COUNT(*) FROM %s %s %s', $fromSql, $joinSql, $whereSql);
         $countStmt = $this->pdo->prepare($countSql);
         $countStmt->execute($params);
         return (int) $countStmt->fetchColumn();

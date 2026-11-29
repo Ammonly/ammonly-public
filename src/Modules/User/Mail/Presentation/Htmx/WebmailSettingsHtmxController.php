@@ -8,6 +8,7 @@ namespace App\Modules\Mail\Presentation\Htmx;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\Encryption\EncryptionServiceInterface;
@@ -81,7 +82,8 @@ final readonly class WebmailSettingsHtmxController
             }
             $this->circuitBreaker->recordSuccess($targetId);
             $basePath = '';
-            if (preg_match('#^/(panel|helpdesk|crm|shop)(?=/|$)#', $request->getUri()->getPath(), $m) === 1) {
+            $rx = '#^/(' . implode('|', TierRegistry::names()) . ')(?=/|$)#';
+            if (preg_match($rx, $request->getUri()->getPath(), $m) === 1) {
                 $basePath = '/' . $m[1];
             } elseif ((string) getenv('APP_TIER') !== '') {
                 $basePath = (new TierPrefixResolver())->resolveTier()->baseUri();

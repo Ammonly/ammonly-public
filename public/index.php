@@ -8,6 +8,7 @@ define('AMMONLY_APP', true);
 
 use App\Core\Bootstrap\ApplicationBootstrap;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Shared\Infrastructure\Config\InstanceConfigPaths;
 use App\Shared\Infrastructure\Security\TrustedDomainService;
 use Nyholm\Psr7\Factory\Psr17Factory;
@@ -20,7 +21,6 @@ const ROUTE_DASHBOARD = '/dashboard';
 const ROUTE_PANEL = '/panel';
 const CONTENT_TYPE_TEXT_PLAIN = 'text/plain; charset=UTF-8';
 const CONTENT_TYPE_JSON = 'application/json';
-const REGEX_TIER_API_PREFIX = '#^/api/v1/(panel|crm|helpdesk|shop)(/|$)#';
 const BODY_CROSS_TIER_API_MISMATCH = '{"status":"error","message":"Cross-tier API path mismatch."}';
 
 $psr17Factory = new Psr17Factory();
@@ -156,24 +156,29 @@ if (!$isInstalled && !$isAssetsPath) {
         }
     }
 
+    $allFolderTierMap = [];
+    foreach (TierRegistry::all($rootDir) as $tierSlug => $tierDesc) {
+        $allFolderTierMap[$tierDesc->folderName] = [
+            'profile' => $tierSlug,
+            'tier'    => AppTier::from($tierSlug),
+        ];
+    }
+    $tierFolderAlternation = implode(
+        '|',
+        array_map(static fn(string $f): string => preg_quote($f, '#'), array_keys($allFolderTierMap))
+    );
+    $tierApiPrefixRegex = '#^/api/v1/(' . $tierFolderAlternation . ')(/|$)#';
     $folderTierMap = [];
     $inferredTier = null;
 
-    // 4. Resolve active tier via subdomain manifest or folder prefix (/panel, /crm, /helpdesk, /shop)
+    // 4. Resolve active tier via subdomain manifest or folder prefix
     if (!isset($response)) {
-        $allFolderTierMap = [
-            'panel'    => ['profile' => 'panel',    'tier' => AppTier::Panel],
-            'crm'      => ['profile' => 'crm',      'tier' => AppTier::Crm],
-            'helpdesk' => ['profile' => 'helpdesk', 'tier' => AppTier::Helpdesk],
-            'shop'     => ['profile' => 'shop',     'tier' => AppTier::Shop],
-        ];
-
         $enabledList = is_array($topologyManifest['enabled_tiers'] ?? null)
             ? array_map('strval', $topologyManifest['enabled_tiers'])
             : array_keys($allFolderTierMap);
 
         foreach ($allFolderTierMap as $k => $v) {
-            if (in_array($k, $enabledList, true)) {
+            if (in_array($k, $enabledList, true) || in_array($v['profile'], $enabledList, true)) {
                 $folderTierMap[$k] = $v;
             }
         }
@@ -183,7 +188,7 @@ if (!$isInstalled && !$isAssetsPath) {
             $pfx = '/' . $candidateFolder;
             $targetsCandidate = $safeRelPath === $pfx
                 || str_starts_with($safeRelPath, $pfx . '/')
-                || preg_match('#^/api/v1/' . $candidateFolder . '(/|$)#', $safeRelPath) === 1;
+                || preg_match('#^/api/v1/' . preg_quote($candidateFolder, '#') . '(/|$)#', $safeRelPath) === 1;
             if (!isset($folderTierMap[$candidateFolder]) && $targetsCandidate) {
                 $response = $psr17Factory->createResponse(404)
                     ->withHeader('Content-Type', CONTENT_TYPE_TEXT_PLAIN);
@@ -203,10 +208,10 @@ if (!$isInstalled && !$isAssetsPath) {
                 if ($cleanHost !== '' && $cleanHost === $reqHost && isset($folderTierMap[$tierKey])) {
                     $matchedTier = true;
                     $info = $folderTierMap[$tierKey];
-                    $defaultSub = $tierKey === 'shop' ? '/' : ROUTE_DASHBOARD;
+                    $defaultSub = $info['tier']->isStorefront() ? '/' : ROUTE_DASHBOARD;
                     $subPath = $safeRelPath === '/' ? $defaultSub : $safeRelPath;
                     if (
-                        preg_match(REGEX_TIER_API_PREFIX, $subPath, $apiMatch)
+                        preg_match($tierApiPrefixRegex, $subPath, $apiMatch)
                         && $apiMatch[1] !== $tierKey
                     ) {
                         $response = $psr17Factory->createResponse(403)
@@ -225,17 +230,17 @@ if (!$isInstalled && !$isAssetsPath) {
             }
         }
 
-        // 4b. Single-domain folder prefix routing (/panel, /crm, /helpdesk, /shop)
+        // 4b. Single-domain folder prefix routing
         if (!$matchedTier && !isset($response)) {
             foreach ($folderTierMap as $folder => $info) {
                 $prefix = '/' . $folder;
                 if ($safeRelPath === $prefix || str_starts_with($safeRelPath, $prefix . '/')) {
                     $matchedTier = true;
                     $trimmed = substr($safeRelPath, strlen($prefix));
-                    $defaultSubPath = $folder === 'shop' ? '/' : ROUTE_DASHBOARD;
+                    $defaultSubPath = $info['tier']->isStorefront() ? '/' : ROUTE_DASHBOARD;
                     $subPath = ($trimmed === '' || $trimmed === '/') ? $defaultSubPath : $trimmed;
                     if (
-                        preg_match(REGEX_TIER_API_PREFIX, $subPath, $apiMatch)
+                        preg_match($tierApiPrefixRegex, $subPath, $apiMatch)
                         && $apiMatch[1] !== $folder
                     ) {
                         $response = $psr17Factory->createResponse(403)
@@ -257,7 +262,7 @@ if (!$isInstalled && !$isAssetsPath) {
         if (!$matchedTier && !isset($response)) {
             $inferredTier = null;
             if (
-                preg_match(REGEX_TIER_API_PREFIX, $safeRelPath, $m)
+                preg_match($tierApiPrefixRegex, $safeRelPath, $m)
                 && isset($folderTierMap[$m[1]])
             ) {
                 $inferredTier = $folderTierMap[$m[1]];
@@ -296,7 +301,7 @@ if (!$isInstalled && !$isAssetsPath) {
 
             if (
                 $inferredTier !== null
-                && preg_match(REGEX_TIER_API_PREFIX, $safeRelPath, $apiMatch)
+                && preg_match($tierApiPrefixRegex, $safeRelPath, $apiMatch)
                 && $apiMatch[1] !== $inferredTier['profile']
             ) {
                 $response = $psr17Factory->createResponse(403)

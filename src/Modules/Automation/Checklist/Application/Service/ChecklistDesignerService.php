@@ -299,15 +299,15 @@ final readonly class ChecklistDesignerService
         if (!$hostTier->isPanel()) {
             return [$hostTier, $hostTier->prefix()];
         }
-        if ($safeLevel === null && $context->actorTierId === AppTier::Panel->tierId()) {
+        if ($safeLevel === null && $context->actorTierId === AppTier::from('panel')->tierId()) {
             $sessionLevel = SystemLevelResolver::resolveSessionLevel(AppTier::PREFIX_PANEL);
             $safeLevel = ($sessionLevel !== null && $sessionLevel !== 'panel' && $sessionLevel !== 'admin')
                 ? $sessionLevel
-                : AppTier::Crm->value;
+                : AppTier::from('crm')->value;
         }
         $tier = ($safeLevel !== null ? AppTier::tryFromProfile($safeLevel) : null)
             ?? AppTier::tryFromTierId($context->actorTierId)
-            ?? AppTier::Crm;
+            ?? AppTier::from('crm');
 
         return [$tier, $tier->prefix()];
     }

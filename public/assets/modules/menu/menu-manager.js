@@ -11,10 +11,16 @@
 (() => {
     function resolveInitialTierId() {
         const p = new URLSearchParams(globalThis.location.search);
-        const r = (p.get("tier") || p.get("tier_id") || p.get("level") || "").toLowerCase();
-        if (r === "4" || r === "shop" || r === "s") return 4;
-        if (r === "3" || r === "crm" || r === "user" || r === "c") return 3;
-        if (r === "2" || r === "helpdesk" || r === "tenant" || r === "h") return 2;
+        const r = (
+            p.get("tier") || p.get("tier_id") || p.get("level") || document.body?.dataset?.activeTierId || ""
+        ).toLowerCase();
+        if (globalThis.AmmonlyUtils?.resolveTierId) {
+            return Number.parseInt(globalThis.AmmonlyUtils.resolveTierId(r, "1"), 10) || 1;
+        }
+        if (/^\d+$/.test(r)) return Number.parseInt(r, 10) || 1;
+        if (r === "shop" || r === "s") return 4;
+        if (r === "crm" || r === "user" || r === "c") return 3;
+        if (r === "helpdesk" || r === "tenant" || r === "h") return 2;
         return 1;
     }
 

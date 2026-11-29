@@ -8,7 +8,8 @@ namespace App\Core\Template\Presentation\Dto;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use Yiisoft\Validator\Rule\In;
+use App\Core\Tier\Application\Validator\TierInputValidator;
+use Yiisoft\Validator\Rule\Callback;
 use Yiisoft\Validator\Rule\Regex;
 
 /**
@@ -19,7 +20,7 @@ final readonly class ImportTemplatePackageRequestDto
     public function __construct(
         #[Regex('/^[a-z0-9_-]{2,48}$/i', message: 'Invalid template slug format.', skipOnEmpty: true)]
         public ?string $slug = null,
-        #[In(['panel', 'helpdesk', 'crm', 'shop'], message: 'Invalid target tier.', skipOnEmpty: true)]
+        #[Callback(callback: [TierInputValidator::class, 'validateCanonicalTier'], skipOnEmpty: true)]
         public ?string $targetTier = null,
     ) {
     }

@@ -73,7 +73,7 @@ final readonly class ExtensionPackageManagerService
         $moduleId = $isCrud ? $this->repository->registerCrudModule($manifest, $userId) : 0;
         if ($isCrud && $moduleId > 0 && $this->pdo !== null) {
             $target = \App\Core\Tier\Domain\Model\AppTier::tryFromProfile($manifest->getTier())
-                ?? \App\Core\Tier\Domain\Model\AppTier::Panel;
+                ?? \App\Core\Tier\Domain\Model\AppTier::from('panel');
             \App\Core\Api\Application\Security\ControlPlaneMutationObserver::fromPdo($this->pdo)->recordMutation(
                 'extension_package', $moduleId, 'extension.install',
                 ['package_name' => $manifest->getName(), 'version' => $manifest->getVersion()], $target, null, true

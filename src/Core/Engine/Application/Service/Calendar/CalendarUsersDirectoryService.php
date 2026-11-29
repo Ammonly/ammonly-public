@@ -306,7 +306,7 @@ final readonly class CalendarUsersDirectoryService
     ): bool {
         $userTable = "{$prefix}mod_users_records";
         if (
-            ($prefix !== 'h_' && $context->actorTierId !== AppTier::Helpdesk->tierId())
+            ($prefix !== 'h_' && $context->actorTierId !== AppTier::from('helpdesk')->tierId())
             || $guard->canView($context, 'all_companies', $moduleName)
         ) {
             return true;

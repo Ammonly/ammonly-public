@@ -9,6 +9,7 @@ namespace App\Core\Installer\Orchestrator;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Installer\Dto\InstallBlueprintDto;
+use App\Core\Installer\Service\DockerTierManifestResolver;
 
 /**
  * Renders Nginx TLS ingress configuration (`nginx-gateway.generated.conf`) scoped to enabled tiers
@@ -17,20 +18,30 @@ use App\Core\Installer\Dto\InstallBlueprintDto;
  */
 final readonly class DockerNginxConfigRenderer
 {
+    private DockerTierManifestResolver $tierResolver;
+
+    public function __construct(?DockerTierManifestResolver $tierResolver = null)
+    {
+        $this->tierResolver = $tierResolver ?? new DockerTierManifestResolver();
+    }
+
     /** @param array<string, mixed> $tlsMeta */
     public function render(InstallBlueprintDto $blueprint, array $tlsMeta): string
     {
         $tiers = $blueprint->enabledTiers;
         $certPath = (string) ($tlsMeta['container_cert_path'] ?? '/etc/ammonly/tls/fullchain.pem');
         $keyPath = (string) ($tlsMeta['container_key_path'] ?? '/etc/ammonly/tls/privkey.pem');
-        $defaultPool = 'php_' . ($tiers[0] ?? 'panel');
+        $firstTier = isset($tiers[0]) ? DockerTierManifestResolver::assertSafeTierIdentifier($tiers[0]) : 'panel';
+        $defaultPool = 'php_' . $firstTier;
         $acme = "        location /.well-known/acme-challenge/ { root /var/www/certbot; allow all; }\n";
 
         $upstreams = [];
         $uriMaps = [];
-        foreach ($tiers as $tier) {
+        foreach ($tiers as $rawTier) {
+            $desc = $this->tierResolver->resolveOrFallback($rawTier);
+            $tier = $desc->name;
             $upstreams[] = "    upstream php_{$tier} {\n        server app_{$tier}:9000;\n        keepalive 16;\n    }";
-            $uriMaps[] = "        ~^/({$tier}|api/v1/{$tier})(/|\\?|$) php_{$tier};";
+            $uriMaps[] = $this->renderTierUriMapLine($tier, $desc->routeSegment);
         }
 
         $httpRedirects = $this->renderPort80RedirectBlocks($blueprint, $acme);
@@ -52,6 +63,18 @@ final readonly class DockerNginxConfigRenderer
             . "    ssl_certificate_key {$keyPath};\n" . $serverBlocks . "}\n";
     }
 
+    private function renderTierUriMapLine(string $tier, string $routeSegment): string
+    {
+        $patterns = array_values(array_unique([
+            $routeSegment,
+            $tier,
+            'api/v1/' . $routeSegment,
+            'api/v1/' . $tier,
+        ]));
+
+        return '        ~^/(' . implode('|', $patterns) . ")(/|\\?|$) php_{$tier};";
+    }
+
     private function renderPort80RedirectBlocks(InstallBlueprintDto $blueprint, string $acme): string
     {
         $hosts = $this->collectCanonicalHttpHosts($blueprint);
@@ -70,7 +93,8 @@ final readonly class DockerNginxConfigRenderer
         $hosts = [];
         $baseHost = $blueprint->baseDomain ?: 'localhost';
         if ($blueprint->routingMode === InstallBlueprintDto::ROUTING_SUBDOMAINS) {
-            foreach ($blueprint->enabledTiers as $tier) {
+            foreach ($blueprint->enabledTiers as $rawTier) {
+                $tier = DockerTierManifestResolver::assertSafeTierIdentifier($rawTier);
                 $tierHost = $blueprint->tierDomains[$tier] ?? ($tier . '.' . $baseHost);
                 $clean = (string) preg_replace('/:\d+$/', '', trim($tierHost));
                 if ($clean !== '') {
@@ -106,7 +130,8 @@ final readonly class DockerNginxConfigRenderer
     {
         $blocks = [];
         $isFirst = true;
-        foreach ($blueprint->enabledTiers as $tier) {
+        foreach ($blueprint->enabledTiers as $rawTier) {
+            $tier = DockerTierManifestResolver::assertSafeTierIdentifier($rawTier);
             $domain = $blueprint->tierDomains[$tier] ?? ($tier . '.' . $blueprint->baseDomain);
             $defaultFlag = $isFirst ? ' default_server' : '';
             $isFirst = false;

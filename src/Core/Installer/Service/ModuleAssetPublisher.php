@@ -180,9 +180,12 @@ final readonly class ModuleAssetPublisher
         }
         $manifest = require $manifestFile;
         $allowed = is_array($manifest) ? (array) ($manifest['profiles'] ?? $manifest['allowed_profiles'] ?? []) : [];
-        $isEnabled = is_array($manifest)
-            && ($manifest['auto_install'] ?? true) !== false
-            && ($allowed === [] || in_array($profile, $allowed, true));
+        $lowerAllowed = array_map(static fn(mixed $p): string => strtolower((string) $p), $allowed);
+        $lowerProfile = strtolower($profile);
+        $matchesProfile = $lowerAllowed === []
+            || in_array('all', $lowerAllowed, true)
+            || in_array($lowerProfile, $lowerAllowed, true);
+        $isEnabled = is_array($manifest) && ($manifest['auto_install'] ?? true) !== false && $matchesProfile;
         if (!$isEnabled) {
             return null;
         }

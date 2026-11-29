@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\Relation\RelationMmFieldResolver;
+use App\Core\Engine\Application\Service\Relation\RelationMmPivotSchemaResolver;
 use App\Core\Engine\Application\Service\Relation\RelationMmQueryResolver;
 use App\Core\Engine\Application\Service\Relation\RelationMmRecordAuthorizer;
 use App\Core\Engine\Domain\Model\FieldMetadata;
@@ -102,15 +103,19 @@ final readonly class RelationMmManager
             $sourceRecordId,
             $targetModule,
             $allFields,
-            $context
+            $context,
+            $info
         );
 
+        $pivotResolver = new RelationMmPivotSchemaResolver($this->fieldResolver);
+        $joinCondition = $pivotResolver->buildRelatedJoinCondition($info);
+
         $sql = sprintf(
-            'SELECT %s FROM %s AS rel JOIN %s AS t ON t.`id` = rel.%s %s ORDER BY t.`id` DESC LIMIT %d',
+            'SELECT %s FROM %s AS rel JOIN %s AS t ON %s %s ORDER BY t.`id` DESC LIMIT %d',
             $this->buildTargetSelectClause($visibleFields),
             SqlIdentifierValidator::quote($info['table']),
             SqlIdentifierValidator::quote($targetModule->tableName),
-            SqlIdentifierValidator::quote($info['target_col']),
+            $joinCondition,
             $whereSql,
             $safeLimit
         );
@@ -245,21 +250,9 @@ final readonly class RelationMmManager
 
         /** @var RelationMmMetadata $relation */
         $info = $this->resolveRelationIdentifiers($sourceModule, $targetModule, $relation);
-        $insertKeyword = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
-            ? 'INSERT OR IGNORE'
-            : 'INSERT IGNORE';
-        $sql = sprintf(
-            '%s INTO %s (%s, %s) VALUES (:source_id, :target_id)',
-            $insertKeyword,
-            SqlIdentifierValidator::quote($info['table']),
-            SqlIdentifierValidator::quote($info['source_col']),
-            SqlIdentifierValidator::quote($info['target_col'])
-        );
 
-        return $this->pdo->prepare($sql)->execute([
-            ':source_id' => $sourceRecordId,
-            ':target_id' => $targetRecordId,
-        ]);
+        return (new RelationMmPivotSchemaResolver($this->fieldResolver))
+            ->executeLink($this->pdo, $info, $sourceRecordId, $targetRecordId);
     }
 
     /** Unlinks a target record from a source record after BOLA verification on both records. */
@@ -284,17 +277,9 @@ final readonly class RelationMmManager
 
         /** @var RelationMmMetadata $relation */
         $info = $this->resolveRelationIdentifiers($sourceModule, $targetModule, $relation);
-        $sql = sprintf(
-            'DELETE FROM %s WHERE %s = :source_id AND %s = :target_id',
-            SqlIdentifierValidator::quote($info['table']),
-            SqlIdentifierValidator::quote($info['source_col']),
-            SqlIdentifierValidator::quote($info['target_col'])
-        );
 
-        return $this->pdo->prepare($sql)->execute([
-            ':source_id' => $sourceRecordId,
-            ':target_id' => $targetRecordId,
-        ]);
+        return (new RelationMmPivotSchemaResolver($this->fieldResolver))
+            ->executeUnlink($this->pdo, $info, $sourceRecordId, $targetRecordId);
     }
 
     /** Resolves foreign key column name based on module name. */
@@ -360,21 +345,25 @@ final readonly class RelationMmManager
         return [$validKeys, $searchableCols !== [] ? $searchableCols : [self::COL_TARGET_ID]];
     }
 
-    /** @return array{source_col: string, target_col: string, table: string} */
+    /**
+     * @return array{
+     *     mode: string,
+     *     table: string,
+     *     source_col: string,
+     *     target_col: string,
+     *     source_module: string,
+     *     target_module: string,
+     *     fixed_mod_col: string|null,
+     *     fixed_mod_val: string|null
+     * }
+     */
     private function resolveRelationIdentifiers(
         ModuleMetadata $sourceModule,
         ModuleMetadata $targetModule,
         RelationMmMetadata $relation,
     ): array {
-        return [
-            'source_col' => SqlIdentifierValidator::assertIdentifier(
-                $this->fieldResolver->resolveForeignKeyColumn($sourceModule->name)
-            ),
-            'target_col' => SqlIdentifierValidator::assertIdentifier(
-                $this->fieldResolver->resolveForeignKeyColumn($targetModule->name)
-            ),
-            'table' => SqlIdentifierValidator::assertIdentifier($relation->intermediateTable),
-        ];
+        return (new RelationMmPivotSchemaResolver($this->fieldResolver))
+            ->resolve($this->pdo, $sourceModule, $targetModule, $relation);
     }
 
     /** @param array<int, FieldMetadata> $visibleFields */

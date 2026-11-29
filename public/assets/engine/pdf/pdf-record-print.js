@@ -46,6 +46,11 @@
 
         const recordId = selectTpl.dataset.recordId || "";
         const moduleName = selectTpl.dataset.module || "tickets";
+        const modalRoot = document.getElementById("modal-print-record");
+        let basePath = selectTpl.dataset.basePath || modalRoot?.dataset.basePath || "";
+        while (basePath.endsWith("/")) {
+            basePath = basePath.slice(0, -1);
+        }
 
         const updateDownloadUrl = () => {
             const templateId = selectTpl.value;
@@ -53,7 +58,7 @@
                 return;
             }
             const filename = normalizePdfFilename(filenameInput);
-            let downloadUrl = "/pdf/download/" + encodeURIComponent(templateId)
+            let downloadUrl = basePath + "/pdf/download/" + encodeURIComponent(templateId)
                 + "/" + encodeURIComponent(recordId) + "?module=" + encodeURIComponent(moduleName);
             if (filename !== "") {
                 downloadUrl += "&filename=" + encodeURIComponent(filename);
@@ -67,7 +72,7 @@
             if (!templateId) {
                 return;
             }
-            iframe.src = "/htmx/pdf/preview/" + encodeURIComponent(templateId)
+            iframe.src = basePath + "/htmx/pdf/preview/" + encodeURIComponent(templateId)
                 + "/" + encodeURIComponent(recordId) + "?module=" + encodeURIComponent(moduleName);
             updateDownloadUrl();
         };

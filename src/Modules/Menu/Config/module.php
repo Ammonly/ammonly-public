@@ -8,10 +8,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'system_menu',
+    'is_configuration' => true,
     'label' => 'Menu',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->menuTable(),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->menuTable(),
     'table_alias' => 'mn',
     'route_url' => '/system/menu',
     'api_endpoint' => '/htmx/engine/system_menu/list',
@@ -21,7 +22,7 @@ return [
     'has_grid' => false,
     'has_tree' => true,
     'default_view' => 'tree',
-    'allowed_profiles' => ['panel', 'helpdesk', 'crm', 'shop'],
+    'allowed_profiles' => ['panel'],
     'profiles' => array (
       0 => 'panel',
       1 => 'helpdesk',

@@ -14,7 +14,9 @@ use App\Core\Installer\Service\ModuleAssetPublisher;
 use App\Core\Installer\Service\TierPhysicalTableSynchronizer;
 use App\Core\Tier\Application\Service\TierStoragePathResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Updater\Dto\UpdateManifestDto;
 use App\Core\Updater\Exception\UpdaterException;
+use App\Core\Updater\Infrastructure\Repository\SqlSystemPatchRepository;
 use Exception;
 use PDO;
 use RuntimeException;
@@ -47,6 +49,91 @@ final class PostUpdateFinalizerService
         private readonly string $profile = 'panel',
         private readonly ?MetadataCatalogSyncService $metadataSyncService = null,
     ) {
+    }
+
+    public function getSchemaSynchronizer(): ?DeclarativeSchemaSynchronizer
+    {
+        return $this->schemaSynchronizer
+            ?? ($this->pdo !== null ? new DeclarativeSchemaSynchronizer($this->pdo, $this->projectRoot) : null);
+    }
+
+    /** @return array{0: ?DatabaseBackupService, 1: ?string} */
+    public static function createSelectiveTierBackup(
+        ?PDO $pdo,
+        ?self $finalizer,
+        ?DatabaseBackupService $explicitService,
+        AppTier $tier,
+        string $version,
+        string $backupDir,
+        callable $report,
+    ): array {
+        if ($explicitService !== null) {
+            $report('db_backup', 'Creating pre-update database SQL snapshot...');
+
+            return [$explicitService, $explicitService->createBackup('pre_update_' . $version)];
+        }
+        $tierTables = self::discoverAffectedTierTables($pdo, $finalizer, $tier);
+        if ($pdo === null || $tierTables === []) {
+            if ($pdo !== null && $finalizer?->getSchemaSynchronizer() !== null) {
+                $report('db_backup', 'Skipping SQL snapshot: 0 declarative DDL changes detected for active tier.');
+            }
+
+            return [null, null];
+        }
+
+        $report('db_backup', 'Creating selective tier SQL snapshot of affected tables...');
+        $dbBackup = new DatabaseBackupService($pdo, $backupDir);
+
+        return [$dbBackup, $dbBackup->createSelectiveBackup($tierTables, 'pre_update_' . $version)];
+    }
+
+    /** @return list<string> */
+    private static function discoverAffectedTierTables(?PDO $pdo, ?self $finalizer, AppTier $tier): array
+    {
+        $sync = ($pdo !== null && $finalizer !== null) ? $finalizer->getSchemaSynchronizer() : null;
+        if ($sync === null) {
+            return [];
+        }
+        $tables = [];
+        foreach ($sync->check() as $item) {
+            if (str_starts_with($item->tableName, $tier->prefix())) {
+                $tables[] = $item->tableName;
+            }
+        }
+
+        return $tables;
+    }
+
+    public static function supersedeCoveredHotfixes(?PDO $pdo, UpdateManifestDto $manifest, AppTier $tier): void
+    {
+        if ($pdo === null) {
+            return;
+        }
+        $paths = array_map(static fn(array $f): string => $f['target_path'], $manifest->filesAddOrUpdate);
+        (new SqlSystemPatchRepository($pdo, $tier->prefix()))->markSupersededByRelease(
+            $manifest->version,
+            [...$paths, ...$manifest->filesDelete]
+        );
+    }
+
+    public static function verifyArchivePackageBindings(UpdateManifestDto $manifest, string $immutableZip): void
+    {
+        if ($manifest->packageSha256 !== null) {
+            $expectedSha = strtolower(trim($manifest->packageSha256));
+            $actualSha = hash_file('sha256', $immutableZip);
+            $validSha = preg_match('/^[a-f\d]{64}$/', $expectedSha) === 1
+                && $actualSha !== false
+                && hash_equals($expectedSha, strtolower($actualSha));
+            if (!$validSha) {
+                throw new UpdaterException('Manifest package_sha256 does not match the update archive digest.');
+            }
+        }
+        if ($manifest->packageSize !== null) {
+            $actualSize = filesize($immutableZip);
+            if ($manifest->packageSize < 0 || $actualSize === false || $actualSize !== $manifest->packageSize) {
+                throw new UpdaterException('Manifest package_size does not match the update archive size.');
+            }
+        }
     }
 
     /**

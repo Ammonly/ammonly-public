@@ -14,6 +14,7 @@ use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 
 /**
@@ -51,6 +52,12 @@ class EngineModuleTierGuard implements ResettableCacheInterface
         return SqlModuleCatalogReader::getControlPlaneOnlyModules($pdo);
     }
 
+    /** @return list<string> */
+    public static function getConfigurationModules(?PDO $pdo = null): array
+    {
+        return SqlModuleCatalogReader::getConfigurationModules($pdo);
+    }
+
     public function __construct(?PDO $pdo = null)
     {
         $this->pdo = SqlModuleCatalogReader::resolveEffectivePdo($pdo);
@@ -73,6 +80,7 @@ class EngineModuleTierGuard implements ResettableCacheInterface
         }
 
         return !SqlModuleCatalogReader::isControlPlaneOnlyModule($cleanName, $this->pdo)
+            && !SqlModuleCatalogReader::isConfigurationModule($cleanName, $this->pdo)
             && $this->evaluateTierModuleAllowance($tier->tierId(), $cleanName);
     }
 
@@ -82,31 +90,26 @@ class EngineModuleTierGuard implements ResettableCacheInterface
     public function extractModuleNameFromPath(string $path): ?string
     {
         $clean = '/' . ltrim($path, '/');
+        $tierAlt = implode('|', array_map(static fn(string $n): string => preg_quote($n, '#'), TierRegistry::names()));
         $withoutPlane = (string) preg_replace(
-            '#^/api/v1/(?:(?:panel|helpdesk|crm|shop)/)?(?:(?:system|user|guest)/)?#i',
+            '#^/api/v1/(?:(?:' . $tierAlt . ')/)?(?:(?:system|user|guest)/)?#i',
             '/api/v1/',
             $clean
         );
-        if (
-            preg_match('#^/api/v1/(?:records|modules|engine)/([a-zA-Z0-9_-]+)#', $withoutPlane, $m) === 1
-            || preg_match(
-                '#^/api/v1/comments/(?!mentions(?:/|$))([a-zA-Z][a-zA-Z0-9_-]*)/\d+#',
-                $withoutPlane,
-                $m
-            ) === 1
-        ) {
-            return $m[1];
+        if (preg_match('#^/api/v1/engine/(?:system_tags|tags)/(?:module|record)/\d+#i', $withoutPlane) === 1) {
+            return null;
         }
-        if (
-            preg_match('#^/api/v1/inventory/fields/([a-zA-Z0-9_-]+)#', $withoutPlane, $m) === 1
-            || preg_match(
-                '#^/api/v1/inventory/(?!calculate(?:/|$)|fields(?:/|$)|items(?:/|$))([a-zA-Z0-9_-]+)/\d+#',
-                $withoutPlane,
-                $m
-            ) === 1
-            || preg_match('#^/api/v1/([a-zA-Z0-9_-]+)/kanban(?:/|$)#', $withoutPlane, $m) === 1
-        ) {
-            return $m[1];
+        $patterns = [
+            '#^/api/v1/(?:records|modules|engine)/([a-zA-Z0-9_-]+)#',
+            '#^/api/v1/comments/(?!mentions(?:/|$))([a-zA-Z][a-zA-Z0-9_-]*)/\d+#',
+            '#^/api/v1/inventory/fields/([a-zA-Z0-9_-]+)#',
+            '#^/api/v1/inventory/(?!calculate(?:/|$)|fields(?:/|$)|items(?:/|$))([a-zA-Z0-9_-]+)/\d+#',
+            '#^/api/v1/([a-zA-Z0-9_-]+)/kanban(?:/|$)#',
+        ];
+        foreach ($patterns as $pattern) {
+            if (preg_match($pattern, $withoutPlane, $m) === 1) {
+                return $m[1];
+            }
         }
 
         return null;

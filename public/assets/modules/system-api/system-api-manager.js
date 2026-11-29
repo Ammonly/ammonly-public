@@ -132,7 +132,14 @@
         const bodyTier = document.body?.dataset ? document.body.dataset.appTier : "";
         const fromDom = String(container.dataset.tier || bodyTier || "").trim().toLowerCase();
         const candidate = fromUrl || fromDom || "panel";
-        return ["panel", "helpdesk", "crm", "shop"].includes(candidate) ? candidate : "panel";
+        if (
+            ["panel", "helpdesk", "crm", "shop"].includes(candidate)
+            || root.AmmonlyUtils?.isValidTierSlug?.(candidate)
+            || (/^[a-z][a-z0-9_-]{1,31}$/.test(candidate) && fromDom === candidate)
+        ) {
+            return candidate;
+        }
+        return "panel";
     }
 
     function createStudioContext(container, R) {

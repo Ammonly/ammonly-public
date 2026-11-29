@@ -8,21 +8,22 @@
  */
 (function () {
     const tr = (key, fallback) => {
-        if (globalThis.AmmonlyUtils && typeof globalThis.AmmonlyUtils.t === "function") {
+        const scopedKey = `ai_copilot.${key}`;
+        if (typeof globalThis.AmmonlyUtils?.t === "function") {
+            const sVal = globalThis.AmmonlyUtils.t(scopedKey);
+            if (sVal && sVal !== scopedKey) return sVal;
             const val = globalThis.AmmonlyUtils.t(key);
             if (val && val !== key) return val;
         }
         const dict = globalThis.__AMMONLY_I18N__;
-        return (dict && typeof dict === "object" && (dict[`ai_copilot.${key}`] || dict[key])) || fallback;
+        return (dict && typeof dict === "object" && (dict[scopedKey] || dict[key])) || fallback;
     };
-
     const el = (tag, cls, text) => {
         const node = document.createElement(tag);
         if (cls) node.className = cls;
         if (text !== undefined && text !== null) node.textContent = String(text);
         return node;
     };
-
     const resolveCsrfToken = () => document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
     const resolveBasePath = () => String(document.body?.dataset?.basePath || "").replace(/\/$/, "");
     const resolveApiBase = (drawer) => drawer?.dataset?.aiApiBase || `${resolveBasePath()}/api/v1`;
@@ -41,10 +42,11 @@
         const json = await resp.json().catch(() => ({ success: false, error: `HTTP ${resp.status}` }));
         return { status: resp.status, ok: resp.ok && json.success !== false, json };
     };
-
     const normalizeSlugFromPathParts = (parts) => {
-        const tiers = new Set(["panel", "helpdesk", "crm", "shop"]);
-        const trimmed = parts.length > 0 && tiers.has(parts[0]) ? parts.slice(1) : parts;
+        const isTier0 = parts.length > 0 && (["panel", "helpdesk", "crm", "shop"].includes(parts[0])
+            || Boolean(globalThis.AmmonlyUtils?.isValidTierSlug?.(parts[0]))
+            || parts[0] === String(document.body?.dataset?.appTier || "").toLowerCase());
+        const trimmed = isTier0 ? parts.slice(1) : parts;
         const clean = trimmed.filter((p) => !/^\d+$/.test(p) && !["edit", "create", "view"].includes(p));
         return clean.length > 0 ? clean.join("_").replaceAll("-", "_") : "";
     };
@@ -56,13 +58,9 @@
         const pathParts = pathname.split("/").filter(Boolean);
         const numPart = [...pathParts].reverse().find((p) => /^\d+$/.test(p));
         const recordId = numPart ? Number.parseInt(numPart, 10) : 0;
-        const moduleSlug = modFromDom || normalizeSlugFromPathParts(pathParts);
-        if (!moduleSlug || ["login", "logout", "api"].includes(moduleSlug)) return null;
-        return {
-            module: moduleSlug.slice(0, 64),
-            record_id: recordId > 0 ? recordId : null,
-            path: pathname.slice(0, 160),
-        };
+        const mod = modFromDom || normalizeSlugFromPathParts(pathParts);
+        if (!mod || ["login", "logout", "api"].includes(mod)) return null;
+        return { module: mod.slice(0, 64), record_id: recordId > 0 ? recordId : null, path: pathname.slice(0, 160) };
     };
 
     const appendHumanBubble = (messagesBox, text) => {
@@ -90,25 +88,20 @@
 
     const renderAssistantTurn = (ctx, text, hints = [], cards = [], uiAction = null, speakIfAuto = false) => {
         const R = globalThis.AmmonlyAiRenderer;
-        if (!R) {
-            renderFallbackAssistantBubble(ctx.messagesBox, text, hints);
-            return;
-        }
+        if (!R) return renderFallbackAssistantBubble(ctx.messagesBox, text, hints);
         const bubble = R.appendAssistantBubble(ctx.messagesBox, text, hints, {
             basePath: ctx.basePath, tr, cards, uiAction,
             onSpeakToggle: ctx.speech ? (plain, btn) => ctx.speech.speak(plain, btn) : null,
         });
         if (speakIfAuto && ctx.speech?.isAutoReadEnabled()) {
             const plain = R.extractPlainSpeechText(text, cards, uiAction);
-            const ttsBtn = bubble ? bubble.querySelector(".ai-copilot-tts-btn") : null;
-            if (plain) ctx.speech.speak(plain, ttsBtn);
+            if (plain) ctx.speech.speak(plain, bubble ? bubble.querySelector(".ai-copilot-tts-btn") : null);
         }
     };
 
     const createVoiceBridge = (dom, maxChars, apiPost) => {
         const speech = globalThis.AmmonlyAiSpeech?.createSpeechController({
-            tr,
-            getLocale: () => document.documentElement?.lang || "pl",
+            tr, getLocale: () => document.documentElement?.lang || "pl",
             getAssistantId: () => (dom.assistantSelect?.value ? Number.parseInt(dom.assistantSelect.value, 10) : null),
             apiPost,
             onTranscript: (text) => {
@@ -134,26 +127,37 @@
         return speech;
     };
 
-    const createThreadController = (ctx) => {
-        const refreshThreads = async () => {
-            const aiId = ctx.dom.assistantSelect ? ctx.dom.assistantSelect.value : "";
-            const q = aiId ? `?ai_user_id=${encodeURIComponent(aiId)}` : "";
-            const res = await apiFetch(ctx.apiBase, ctx.tier, `/ai/threads${q}`, "GET");
-            const sel = ctx.dom.threadSelect;
-            if (!res.ok || !sel) return;
-            const firstOpt = sel.querySelector('option[value=""]');
-            sel.replaceChildren();
-            if (firstOpt) sel.appendChild(firstOpt);
-            (res.json.data?.items || []).forEach((t) => {
-                const opt = el("option", "", t.title || t.thread_uuid);
-                opt.value = t.thread_uuid;
-                sel.appendChild(opt);
-            });
-            sel.value = ctx.state.activeThreadUuid;
-            if (ctx.dom.btnArchiveThread) ctx.dom.btnArchiveThread.hidden = !ctx.state.activeThreadUuid;
-        };
+    const extractThreadTurns = (data) => {
+        if (Array.isArray(data?.turns)) return data.turns;
+        if (typeof data?.turns_json !== "string") return [];
+        try {
+            const parsed = JSON.parse(data.turns_json);
+            return Array.isArray(parsed) ? parsed : [];
+        } catch { return []; }
+    };
 
-        const resetConversationUi = () => {
+    const renderCardsWithRecordOpener = (ctx, cards) => {
+        globalThis.AmmonlyAiRenderer?.renderUiCardsInto(ctx.messagesBox, cards, {
+            basePath: ctx.basePath, tr,
+            onOpenRecord: (mod, recId) => globalThis.AmmonlyAiWorkspace?.executeUiAction({
+                action_type: "record_form", mode: "edit", module: mod, record_id: recId,
+                modal_url: `/${mod}/${recId}/edit?modal=1`, full_page_url: `/${mod}/${recId}/edit`, prefill: {},
+            }, ctx.workspaceHelpers, false),
+        });
+    };
+
+    const createThreadController = (ctx) => {
+        const storageKey = `ammonly_ai_thread_${ctx.tier}`;
+        const persistThread = (uuid) => {
+            try {
+                if (uuid) globalThis.sessionStorage?.setItem(storageKey, uuid);
+                else globalThis.sessionStorage?.removeItem(storageKey);
+            } catch (e) { if (e) return; }
+        };
+        const readStoredThread = () => {
+            try { return globalThis.sessionStorage?.getItem(storageKey) || ""; } catch { return ""; }
+        };
+        const clearConversationDom = () => {
             ctx.state.activeThreadUuid = "";
             ctx.speech?.stopSpeaking();
             if (ctx.dom.threadSelect) ctx.dom.threadSelect.value = "";
@@ -163,31 +167,55 @@
                 else ch.remove();
             });
         };
+        const resetConversationUi = () => { persistThread(""); clearConversationDom(); };
 
         const loadThreadHistory = async (uuid) => {
-            resetConversationUi();
-            if (!uuid) return;
+            clearConversationDom();
+            if (!uuid) return persistThread("");
             ctx.state.activeThreadUuid = uuid;
+            persistThread(uuid);
             if (ctx.dom.threadSelect) ctx.dom.threadSelect.value = uuid;
             if (ctx.dom.btnArchiveThread) ctx.dom.btnArchiveThread.hidden = false;
             const res = await apiFetch(ctx.apiBase, ctx.tier, `/ai/threads/${encodeURIComponent(uuid)}`, "GET");
             if (!res.ok || !res.json.data) return;
-            let turns = [];
-            try { turns = JSON.parse(res.json.data.turns_json || "[]"); } catch (e) { turns = e ? [] : []; }
-            turns.forEach((turn) => {
+            extractThreadTurns(res.json.data).forEach((turn) => {
+                const meta = turn.meta || {};
                 if (turn.role === "assistant") {
-                    renderAssistantTurn(ctx, turn.content || "", turn.meta?.hints || [], turn.meta?.ui_cards || []);
+                    renderAssistantTurn(ctx, turn.content || "", meta.hints || [], meta.ui_cards || [], meta.ui_action);
                 } else {
                     appendHumanBubble(ctx.messagesBox, turn.content || "");
                 }
-                if (turn.meta?.ui_cards) {
-                    globalThis.AmmonlyAiRenderer?.renderUiCardsInto(ctx.messagesBox, turn.meta.ui_cards, {
-                        basePath: ctx.basePath, tr,
-                    });
+                if (Array.isArray(meta.ui_cards) && meta.ui_cards.length > 0) {
+                    renderCardsWithRecordOpener(ctx, meta.ui_cards);
+                }
+                if (meta.ui_action) {
+                    globalThis.AmmonlyAiWorkspace?.renderActionSummaryCard?.(
+                        ctx.messagesBox, meta.ui_action, ctx.workspaceHelpers
+                    );
                 }
             });
         };
-        return { refreshThreads, resetConversationUi, loadThreadHistory };
+
+        const refreshThreads = async () => {
+            const aiId = ctx.dom.assistantSelect ? ctx.dom.assistantSelect.value : "";
+            const querySuffix = aiId ? `?ai_user_id=${encodeURIComponent(aiId)}` : "";
+            const res = await apiFetch(ctx.apiBase, ctx.tier, `/ai/threads${querySuffix}`, "GET");
+            const sel = ctx.dom.threadSelect;
+            if (!res.ok || !sel) return;
+            const firstOpt = sel.querySelector('option[value=""]');
+            sel.replaceChildren(...(firstOpt ? [firstOpt] : []));
+            const items = res.json.data?.items || [];
+            items.forEach((t) => {
+                const opt = el("option", "", t.title || t.thread_uuid);
+                opt.value = t.thread_uuid;
+                sel.appendChild(opt);
+            });
+            const stored = !ctx.state.activeThreadUuid ? readStoredThread() : "";
+            if (stored && items.some((t) => t.thread_uuid === stored)) return loadThreadHistory(stored);
+            sel.value = ctx.state.activeThreadUuid;
+            if (ctx.dom.btnArchiveThread) ctx.dom.btnArchiveThread.hidden = !ctx.state.activeThreadUuid;
+        };
+        return { refreshThreads, resetConversationUi, loadThreadHistory, persistThread };
     };
 
     const buildChatRequestPayload = (ctx, promptText) => {
@@ -196,17 +224,13 @@
         const att = ctx.state.attachedContext;
         const clip = ctx.state.attachedWebClip;
         return {
-            prompt: promptText,
-            ai_user_id: rawAiId ? Number.parseInt(rawAiId, 10) : null,
+            prompt: promptText, ai_user_id: rawAiId ? Number.parseInt(rawAiId, 10) : null,
             thread_uuid: ctx.state.activeThreadUuid || null,
-            context_module: att ? att.module : null,
-            context_record_id: att ? att.record_id : null,
-            open_form_module: liveForm ? liveForm.module : null,
-            open_form_mode: liveForm ? liveForm.mode : null,
+            context_module: att ? att.module : null, context_record_id: att ? att.record_id : null,
+            open_form_module: liveForm ? liveForm.module : null, open_form_mode: liveForm ? liveForm.mode : null,
             open_form_record_id: liveForm ? liveForm.record_id : null,
             open_form_values: liveForm ? liveForm.values : null,
-            external_clip: clip ? clip.text : null,
-            external_clip_url: clip ? (clip.url || null) : null,
+            external_clip: clip ? clip.text : null, external_clip_url: clip ? (clip.url || null) : null,
             locale: document.documentElement?.lang || "pl",
         };
     };
@@ -214,6 +238,7 @@
     const renderResponseArtifacts = async (ctx, data) => {
         if (data.thread_uuid) {
             ctx.state.activeThreadUuid = data.thread_uuid;
+            ctx.threads.persistThread?.(data.thread_uuid);
             ctx.threads.refreshThreads();
         }
         if (data.message) {
@@ -221,13 +246,7 @@
         }
         const R = globalThis.AmmonlyAiRenderer;
         if (R) {
-            R.renderUiCardsInto(ctx.messagesBox, data.ui_cards || [], {
-                basePath: ctx.basePath, tr,
-                onOpenRecord: (mod, recId) => globalThis.AmmonlyAiWorkspace?.executeUiAction({
-                    action_type: "record_form", mode: "edit", module: mod, record_id: recId,
-                    modal_url: `/${mod}/${recId}/edit?modal=1`, full_page_url: `/${mod}/${recId}/edit`, prefill: {},
-                }, ctx.workspaceHelpers, false),
-            });
+            renderCardsWithRecordOpener(ctx, data.ui_cards || []);
             R.renderTierSwitchCardInto(ctx.messagesBox, data.tier_switch, { basePath: ctx.basePath, tr });
             if (data.proposal) {
                 R.renderProposalCardInto(ctx.messagesBox, data.proposal, { apiPost: ctx.apiPost, tier: ctx.tier, tr });
@@ -256,11 +275,8 @@
             const res = await ctx.apiPost("/ai/chat/messages", payload);
             if (loadingBar) loadingBar.hidden = true;
             if (sendBtn) sendBtn.disabled = false;
-            if (!res.ok || !res.json.data) {
-                renderAssistantTurn(ctx, res.json?.error || tr("request_failed", "Request could not be completed."));
-                return;
-            }
-            await renderResponseArtifacts(ctx, res.json.data);
+            if (res.ok && res.json.data) await renderResponseArtifacts(ctx, res.json.data);
+            else renderAssistantTurn(ctx, res.json?.error || tr("request_failed", "Request could not be completed."));
         });
     };
 
@@ -268,11 +284,9 @@
         const { dom, state } = ctx;
         const syncWebClipPill = () => {
             if (!dom.webClipPill || !dom.webClipText) return;
-            dom.webClipPill.hidden = !state.attachedWebClip;
-            if (state.attachedWebClip) {
-                const c = state.attachedWebClip;
-                dom.webClipText.textContent = (c.title || c.url || c.text || "").slice(0, 48);
-            }
+            const c = state.attachedWebClip;
+            dom.webClipPill.hidden = !c;
+            if (c) dom.webClipText.textContent = (c.title || c.url || c.text || "").slice(0, 48);
         };
         ctx.clearWebClip = () => { state.attachedWebClip = null; syncWebClipPill(); };
         dom.btnDetachWebClip?.addEventListener("click", ctx.clearWebClip);
@@ -280,15 +294,13 @@
             const text = String(ev?.detail?.text || "").trim().slice(0, 6000);
             if (!text) return;
             state.attachedWebClip = {
-                text,
-                url: String(ev.detail?.url || "").trim().slice(0, 2048),
+                text, url: String(ev.detail?.url || "").trim().slice(0, 2048),
                 title: String(ev.detail?.title || "").trim().slice(0, 120),
             };
             syncWebClipPill();
             if (dom.promptInput && !dom.promptInput.value.trim()) {
                 dom.promptInput.value = tr(
-                    "webclip_default_prompt",
-                    "Analyze the attached web clip and prepare the appropriate record form."
+                    "webclip_default_prompt", "Analyze the attached web clip and prepare the appropriate record form."
                 );
                 if (dom.charCounter) dom.charCounter.textContent = `${dom.promptInput.value.length} / ${ctx.maxChars}`;
             }
@@ -299,12 +311,10 @@
         const { dom, state, threads } = ctx;
         const syncContextPill = () => {
             if (!dom.ctxPill || !dom.ctxText) return;
-            dom.ctxPill.hidden = !state.attachedContext?.module;
-            if (state.attachedContext?.module) {
-                const a = state.attachedContext;
-                const recSuffix = a.record_id ? ` #${a.record_id}` : "";
-                dom.ctxText.textContent = `${a.module}${recSuffix}`;
-            }
+            const a = state.attachedContext;
+            dom.ctxPill.hidden = !a?.module;
+            const recSuffix = a?.record_id ? ` #${a.record_id}` : "";
+            if (a?.module) dom.ctxText.textContent = `${a.module}${recSuffix}`;
         };
         syncContextPill();
         dom.btnDetachCtx?.addEventListener("click", () => { state.attachedContext = null; syncContextPill(); });
@@ -337,6 +347,18 @@
         });
     };
 
+    const DOM_SELECTORS = [
+        ["assistantSelect", "#ai-copilot-assistant-select"], ["threadSelect", "#ai-copilot-thread-select"],
+        ["btnNewThread", "#btn-ai-copilot-new-thread"], ["btnArchiveThread", "#btn-ai-copilot-archive-thread"],
+        ["btnTtsAuto", "#btn-ai-copilot-tts-auto"], ["btnMic", "#btn-ai-copilot-mic"],
+        ["voiceStatus", "#ai-copilot-voice-status"], ["messagesBox", "#ai-copilot-messages"],
+        ["loadingBar", "#ai-copilot-loading"], ["form", "#ai-copilot-form"], ["promptInput", "#ai-copilot-prompt"],
+        ["charCounter", "#ai-copilot-char-counter"], ["sendBtn", "#btn-ai-copilot-send"],
+        ["ctxPill", "#ai-copilot-context-pill"], ["ctxText", "#ai-copilot-context-text"],
+        ["btnDetachCtx", "#btn-ai-copilot-detach-context"], ["openFormPill", "#ai-copilot-open-form-pill"],
+        ["openFormText", "#ai-copilot-open-form-text"], ["webClipPill", "#ai-copilot-webclip-pill"],
+        ["webClipText", "#ai-copilot-webclip-text"], ["btnDetachWebClip", "#btn-ai-copilot-detach-webclip"],
+    ];
     const initDrawer = () => {
         const drawer = document.getElementById("aiCopilotDrawer");
         if (!drawer || drawer.dataset.aiCopilotBound === "1") return;
@@ -346,37 +368,19 @@
         const tier = resolveTier(drawer);
         const maxChars = Number.parseInt(drawer.dataset.aiMaxChars || "4000", 10) || 4000;
         const apiPost = (path, payload) => apiFetch(apiBase, tier, path, "POST", payload);
-        const dom = Object.fromEntries([
-            ["assistantSelect", "#ai-copilot-assistant-select"], ["threadSelect", "#ai-copilot-thread-select"],
-            ["btnNewThread", "#btn-ai-copilot-new-thread"], ["btnArchiveThread", "#btn-ai-copilot-archive-thread"],
-            ["btnTtsAuto", "#btn-ai-copilot-tts-auto"], ["btnMic", "#btn-ai-copilot-mic"],
-            ["voiceStatus", "#ai-copilot-voice-status"], ["messagesBox", "#ai-copilot-messages"],
-            ["loadingBar", "#ai-copilot-loading"], ["form", "#ai-copilot-form"],
-            ["promptInput", "#ai-copilot-prompt"], ["charCounter", "#ai-copilot-char-counter"],
-            ["sendBtn", "#btn-ai-copilot-send"], ["ctxPill", "#ai-copilot-context-pill"],
-            ["ctxText", "#ai-copilot-context-text"], ["btnDetachCtx", "#btn-ai-copilot-detach-context"],
-            ["openFormPill", "#ai-copilot-open-form-pill"], ["openFormText", "#ai-copilot-open-form-text"],
-            ["webClipPill", "#ai-copilot-webclip-pill"], ["webClipText", "#ai-copilot-webclip-text"],
-            ["btnDetachWebClip", "#btn-ai-copilot-detach-webclip"],
-        ].map(([k, sel]) => [k, drawer.querySelector(sel)]));
-
+        const dom = Object.fromEntries(DOM_SELECTORS.map(([k, sel]) => [k, drawer.querySelector(sel)]));
         const state = {
             activeThreadUuid: "", attachedContext: detectPageContext(), activeOpenForm: null, attachedWebClip: null,
         };
         const updateOpenFormIndicator = (snap) => {
             state.activeOpenForm = snap || null;
             if (!dom.openFormPill || !dom.openFormText) return;
-            const hasForm = Boolean(state.activeOpenForm?.module);
-            dom.openFormPill.hidden = !hasForm;
-            if (hasForm) {
-                const modeLbl = state.activeOpenForm.mode || "create";
-                dom.openFormText.textContent = `${state.activeOpenForm.module} (${modeLbl})`;
-            }
+            dom.openFormPill.hidden = !snap?.module;
+            if (snap?.module) dom.openFormText.textContent = `${snap.module} (${snap.mode || "create"})`;
         };
         const ctx = {
-            basePath, apiBase, tier, maxChars, apiPost, dom,
-            messagesBox: dom.messagesBox, state, speech: createVoiceBridge(dom, maxChars, apiPost),
-            updateOpenFormIndicator, clearWebClip: () => {},
+            basePath, apiBase, tier, maxChars, apiPost, dom, messagesBox: dom.messagesBox,
+            state, speech: createVoiceBridge(dom, maxChars, apiPost), updateOpenFormIndicator, clearWebClip: () => {},
         };
         ctx.workspaceHelpers = {
             basePath, tr, messagesBox: dom.messagesBox, getCsrfToken: resolveCsrfToken,

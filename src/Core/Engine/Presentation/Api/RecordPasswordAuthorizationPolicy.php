@@ -63,7 +63,7 @@ final readonly class RecordPasswordAuthorizationPolicy
             return $resolvedTier->value . self::USERS_SUFFIX;
         }
 
-        $actorTier = $context->actorTierId !== AppTier::Panel->tierId() && !str_contains($module, '.')
+        $actorTier = $context->actorTierId !== AppTier::panel()->tierId() && !str_contains($module, '.')
             ? AppTier::tryFromTierId($context->actorTierId)
             : null;
 
@@ -73,10 +73,10 @@ final readonly class RecordPasswordAuthorizationPolicy
     public function resolveTargetTier(string $effectiveModule): AppTier
     {
         return match ($effectiveModule) {
-            self::MODULE_HELPDESK_USERS => AppTier::Helpdesk,
-            'crm.users', 'system_users' => AppTier::Crm,
-            'shop.users' => AppTier::Shop,
-            default => AppTier::Panel,
+            self::MODULE_HELPDESK_USERS => AppTier::helpdesk(),
+            'crm.users', 'system_users' => AppTier::crm(),
+            'shop.users' => AppTier::shop(),
+            default => AppTier::panel(),
         };
     }
 
@@ -146,7 +146,7 @@ final readonly class RecordPasswordAuthorizationPolicy
     /** @param array<string, mixed>|null $target */
     public function checkAccountMutationPolicy(AppTier $targetTier, int $id, ?array $target): ?string
     {
-        $isSystemAccount = ($targetTier === AppTier::Panel && $id === 1)
+        $isSystemAccount = ($targetTier === AppTier::panel() && $id === 1)
             || ($target !== null && strtolower((string) ($target['username'] ?? '')) === 'system');
         if ($isSystemAccount) {
             return 'System account password cannot be modified.';
@@ -169,7 +169,7 @@ final readonly class RecordPasswordAuthorizationPolicy
         if ($this->verifyReAuthSession($context, $currentPassword)) {
             return true;
         }
-        $actorModule = (AppTier::tryFromTierId($context->actorTierId) ?? AppTier::Panel)->value . self::USERS_SUFFIX;
+        $actorModule = (AppTier::tryFromTierId($context->actorTierId) ?? AppTier::panel())->value . self::USERS_SUFFIX;
 
         return $currentPassword !== ''
             && $this->passwordRepository !== null

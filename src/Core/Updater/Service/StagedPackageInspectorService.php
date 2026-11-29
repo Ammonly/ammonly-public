@@ -12,16 +12,23 @@ use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Updater\Contract\KeyRingInterface;
 use App\Core\Updater\Contract\UpdatePolicyInterface;
 use App\Core\Updater\Domain\Repository\SystemVersionRepositoryInterface;
+use App\Core\Updater\Dto\KeyRingEntryDto;
 use App\Core\Updater\Dto\StagedUpdatePreviewDto;
 use App\Core\Updater\Dto\UpdateManifestDto;
 use App\Core\Updater\Exception\UpdaterException;
+use App\Core\Updater\Security\KeyRing\KeyRingRotationService;
 use App\Core\Updater\Security\ZipSecurityGuard;
 use App\Core\Updater\Validator\ManifestValidator;
 use Exception;
 use PDO;
+use Yiisoft\Files\FileHelper;
+use ZipArchive;
 
 /**
- * Performs non-destructive Step 1 inspection of manually uploaded ZIP update archives for a specific tier installation.
+ * Performs non-destructive Step 1 inspection of manually uploaded or HTTPS-fetched ZIP update archives.
+ *
+ * Verifies pre-parser PKZIP EOCD envelope, TUF keyring rotation preview, dynamic disk space requirements,
+ * and true SQL schema drift extracted directly from `.sql` files inside the candidate `.zip`.
  *
  * @package App\Core\Updater\Service
  */
@@ -41,26 +48,42 @@ final readonly class StagedPackageInspectorService
     }
 
     /**
-     * Stages and inspects an uploaded `.zip` file for the active installation tier without mutating live files or DB.
+     * Stages and inspects an archive for the active installation tier without mutating live files or DB.
      *
-     * @throws UpdaterException When the archive violates structural security invariants.
+     * @throws UpdaterException When the archive violates structural or cryptographic envelope invariants.
      */
     public function inspectUploadedArchive(
         string $uploadedZipPath,
         string $clientFilename,
         int $actorId,
         ?AppTier $explicitTier = null,
+        string $sourceType = 'manual_zip',
+        ?string $sourceReference = null,
     ): StagedUpdatePreviewDto {
         $effectiveTier = $explicitTier
             ?? $this->targetTier
             ?? UpdateStatePersistenceService::detectInstalledTier($this->projectRoot);
         $stateService = new UpdateStatePersistenceService($this->projectRoot, $this->pdo, null, $effectiveTier);
         $security = $this->securityGuard ?? new ZipSecurityGuard();
-        $staged = $stateService->stageUploadedZipForInspection($uploadedZipPath, $clientFilename, $actorId);
+        $staged = $stateService->stageUploadedZipForInspection(
+            $uploadedZipPath,
+            $clientFilename,
+            $actorId,
+            UpdateStatePersistenceService::DEFAULT_STAGING_TTL_SECONDS,
+            $sourceType,
+            $sourceReference
+        );
 
         try {
-            $security->validateArchive($staged['zip']);
+            $effectiveRing = (new KeyRingRotationService())->verifyEnvelopeAndRotateIfPresent(
+                $staged['zip'],
+                $this->keyRing,
+                $security,
+                [KeyRingEntryDto::ROLE_RELEASE],
+                null
+            );
             $manifest = $stateService->readManifestFromZip($staged['zip']);
+            $uncompressedBytes = $this->sumArchiveUncompressedBytes($staged['zip']);
         } catch (Exception $e) {
             $stateService->cleanStagingForToken($staged['dir']);
             if ($e instanceof UpdaterException) {
@@ -74,28 +97,34 @@ final readonly class StagedPackageInspectorService
         $currentEpoch = $stateService->resolveCurrentEpoch();
 
         $validator = new ManifestValidator(
-            keyRing: $this->keyRing,
+            keyRing: $effectiveRing,
             policy: $this->policy,
             requireSignature: $this->requireSignature
         );
-        $validationErrors = $validator->validate($manifest, $currentVersion, $currentEpoch, $effectiveTier->value);
+        $validationErrors = $manifest->isHotfix()
+            ? ['Hotfix packages do not carry a system version and must be installed via the Manual Hotfixes tab.']
+            : [];
+        $validationErrors = [...$validationErrors, ...$validator->validate(
+            $manifest,
+            $currentVersion,
+            $currentEpoch,
+            $effectiveTier->value
+        )];
 
-        $checker = $this->preUpdateCheck ?? $this->createDefaultPreUpdateChecker($manifest, $staged['size_bytes']);
+        $requiredDiskBytes = PreUpdateCheckService::computeRequiredDiskBytes($staged['size_bytes'], $uncompressedBytes);
+        $checker = $this->preUpdateCheck
+            ?? $this->createDefaultPreUpdateChecker($manifest, $requiredDiskBytes, $staged['size_bytes']);
         $envReport = $checker->checkEnvironment();
         if (!$envReport['passed']) {
             $validationErrors[] = 'One or more pre-update server environment checks failed.';
         }
 
+        $schemaChanges = $this->estimateSchemaChangesCount($staged['zip'], $manifest, $staged['dir']);
         $rawHash = is_file($staged['zip']) ? hash_file('sha256', $staged['zip']) : false;
         $packageSha256 = is_string($rawHash) ? $rawHash : '';
         if ($validationErrors !== []) {
             $stateService->cleanStagingForToken($staged['dir']);
         }
-
-        $fileOps = new FileOperationsService($this->projectRoot, $security);
-        $prevManifest = $stateService->loadInstalledManifest();
-        $orphaned = $prevManifest !== null ? $fileOps->computeOrphanedFiles($manifest, $prevManifest) : [];
-        $deleteCount = count(array_unique(array_merge($manifest->filesDelete, $orphaned)));
 
         return new StagedUpdatePreviewDto(
             stagingToken: $validationErrors === [] ? $staged['token'] : '',
@@ -112,13 +141,34 @@ final readonly class StagedPackageInspectorService
             phpMin: $manifest->phpMin,
             signingKeyId: $this->resolvePrimarySigningKeyId($manifest),
             filesToUpdateCount: count($manifest->filesAddOrUpdate),
-            filesToDeleteCount: $deleteCount,
-            schemaChangesCount: $this->estimateSchemaChangesCount(),
+            filesToDeleteCount: count(array_unique($manifest->filesDelete)),
+            schemaChangesCount: $schemaChanges,
             readyToInstall: $validationErrors === [],
             validationErrors: $validationErrors,
             environmentReport: $envReport,
             expiresAt: $staged['expires_at'],
         );
+    }
+
+    private function sumArchiveUncompressedBytes(string $zipPath): int
+    {
+        $zip = new ZipArchive();
+        if ($zip->open($zipPath, ZipArchive::RDONLY) !== true) {
+            return 0;
+        }
+        $total = 0;
+        try {
+            for ($i = 0; $i < $zip->numFiles; $i++) {
+                $stat = $zip->statIndex($i);
+                if (is_array($stat) && isset($stat['size'])) {
+                    $total += max(0, (int) $stat['size']);
+                }
+            }
+        } finally {
+            $zip->close();
+        }
+
+        return $total;
     }
 
     private function resolvePrimarySigningKeyId(UpdateManifestDto $manifest): ?string
@@ -132,24 +182,145 @@ final readonly class StagedPackageInspectorService
         return null;
     }
 
-    private function estimateSchemaChangesCount(): int
-    {
-        $sync = $this->schemaSynchronizer
-            ?? ($this->pdo !== null ? new DeclarativeSchemaSynchronizer($this->pdo, $this->projectRoot) : null);
-        if ($sync === null) {
+    private function estimateSchemaChangesCount(
+        string $zipPath,
+        UpdateManifestDto $manifest,
+        string $stagedDir,
+    ): int {
+        if ($this->schemaSynchronizer !== null) {
+            return $this->runInjectedSchemaCheck($this->schemaSynchronizer);
+        }
+        if ($this->pdo === null) {
             return 0;
         }
 
+        $sqlPreviewDir = $stagedDir . '/sql_preview';
+        $driftCount = 0;
+        try {
+            $effectiveSqlFiles = $this->buildOverlaySqlFileList($zipPath, $manifest, $sqlPreviewDir);
+            $sync = new DeclarativeSchemaSynchronizer(
+                $this->pdo,
+                $this->projectRoot,
+                explicitSqlFiles: $effectiveSqlFiles
+            );
+            $driftCount = count($sync->check());
+        } catch (Exception $e) {
+            error_log('[StagedPackageInspector] ZIP SQL preview skipped: ' . $e->getMessage());
+        } finally {
+            if (is_dir($sqlPreviewDir)) {
+                FileHelper::removeDirectory($sqlPreviewDir);
+            }
+        }
+
+        return $driftCount;
+    }
+
+    private function runInjectedSchemaCheck(DeclarativeSchemaSynchronizer $sync): int
+    {
         try {
             return count($sync->check());
         } catch (Exception $e) {
             error_log('[StagedPackageInspector] Schema check skipped: ' . $e->getMessage());
+
             return 0;
         }
     }
 
+    /** @return list<string> */
+    private function buildOverlaySqlFileList(
+        string $zipPath,
+        UpdateManifestDto $manifest,
+        string $sqlPreviewDir,
+    ): array {
+        $root = rtrim(str_replace('\\', '/', $this->projectRoot), '/');
+        $baseFiles = $this->pdo !== null
+            ? (new DeclarativeSchemaSynchronizer($this->pdo, $this->projectRoot))->discoverCanonicalSqlFiles()
+            : [];
+        $deletedRel = array_fill_keys(
+            array_map(static fn (string $p): string => ltrim(str_replace('\\', '/', $p), '/'), $manifest->filesDelete),
+            true
+        );
+
+        /** @var array<string, string> $byRelPath */
+        $byRelPath = [];
+        foreach ($baseFiles as $absFile) {
+            $normAbs = str_replace('\\', '/', $absFile);
+            $rel = str_starts_with($normAbs, $root . '/') ? substr($normAbs, strlen($root) + 1) : $normAbs;
+            if (!isset($deletedRel[$rel])) {
+                $byRelPath[$rel] = $absFile;
+            }
+        }
+
+        foreach ($this->extractCanonicalSqlFromZip($zipPath, $manifest, $sqlPreviewDir) as $rel => $previewAbs) {
+            $byRelPath[$rel] = $previewAbs;
+        }
+
+        $merged = array_values($byRelPath);
+        sort($merged);
+
+        return $merged;
+    }
+
+    /** @return array<string, string> */
+    private function extractCanonicalSqlFromZip(
+        string $zipPath,
+        UpdateManifestDto $manifest,
+        string $sqlPreviewDir,
+    ): array {
+        $sqlTargets = [];
+        foreach ($manifest->filesAddOrUpdate as $item) {
+            $rel = ltrim(str_replace('\\', '/', $item['target_path']), '/');
+            if (str_ends_with(strtolower($rel), '.sql')) {
+                $sqlTargets[] = $rel;
+            }
+        }
+        if ($sqlTargets === []) {
+            return [];
+        }
+
+        $zip = new ZipArchive();
+        if ($zip->open($zipPath, ZipArchive::RDONLY) !== true) {
+            return [];
+        }
+        FileHelper::ensureDirectory($sqlPreviewDir, 0700);
+        $extracted = [];
+        try {
+            foreach ($sqlTargets as $idx => $rel) {
+                $raw = $zip->getFromName($rel);
+                if ($raw === false) {
+                    $raw = $zip->getFromName('ammonly/' . $rel);
+                }
+                if (is_string($raw) && $this->isCanonicalDdlSql($rel, $raw)) {
+                    $dest = $sqlPreviewDir . '/preview_' . $idx . '_' . basename($rel);
+                    file_put_contents($dest, $raw);
+                    $extracted[$rel] = $dest;
+                }
+            }
+        } finally {
+            $zip->close();
+        }
+
+        return $extracted;
+    }
+
+    private function isCanonicalDdlSql(string $relPath, string $sqlContents): bool
+    {
+        if (
+            preg_match('#\Aprofiles/[^/]+/sql/(?:01_[^/]*|[^/]*schema[^/]*)\.sql\z#i', $relPath) === 1
+            || preg_match('#\Asrc/Core/[^/]+/Infrastructure/Sql/[^/]+\.sql\z#i', $relPath) === 1
+        ) {
+            return true;
+        }
+
+        $hasDdlMarker = str_contains(strtolower(basename($relPath)), 'schema')
+            || stripos($sqlContents, 'CREATE TABLE') !== false;
+
+        return preg_match('#\Asrc/Modules/.+/Infrastructure/Sql/[^/]+\.sql\z#i', $relPath) === 1 && $hasDdlMarker;
+    }
+
     private function createDefaultPreUpdateChecker(
         UpdateManifestDto $manifest,
+        int $requiredDiskBytes,
         int $archiveSizeBytes = 0,
     ): PreUpdateCheckService {
         $needsSodium = extension_loaded('sodium')
@@ -163,6 +334,7 @@ final readonly class StagedPackageInspectorService
             projectRoot: $this->projectRoot,
             minPhpVersion: $manifest->phpMin,
             requiredExtensions: $exts,
+            minFreeDiskBytes: $requiredDiskBytes,
             pdo: $this->pdo,
             archiveSizeBytes: $archiveSizeBytes
         );

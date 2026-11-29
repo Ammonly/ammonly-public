@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Engine\Application\Persistence\UniversalPersistenceManager;
 use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
@@ -83,7 +84,8 @@ final readonly class UniversalRecordReader
         $this->securityPolicy->assertRecordReadOwnership($module, $context, $snapshot);
 
         if ($module->isIdentityModule() || ModuleMetadata::matchesBootstrapCapability($moduleName, 'identity')) {
-            $tblPrefix = preg_match('/^([ptcshau]_)/', $module->tableName, $m) ? $m[1] : null;
+            $tblPrefix = TierRegistry::extractTablePrefix($module->tableName)
+                ?? (preg_match('/^([ptcshau]_)/', $module->tableName, $m) === 1 ? $m[1] : null);
             $snapshot['structures'] = $this->structureService->fetchUserStructureIds($id, $tblPrefix);
         }
 
@@ -201,9 +203,8 @@ final readonly class UniversalRecordReader
     ): array {
         foreach ($fields as $field) {
             if ($field->fieldKey === 'is_favorite' || $field->uitypeName === 'favorite') {
-                $prefix = preg_match('/^([phcs]_)/', $tableName, $m) === 1
-                    ? $m[1]
-                    : (new TierPrefixResolver())->resolvePrefix();
+                $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($tableName)))
+                    ?? (new TierPrefixResolver())->resolvePrefix();
                 $favTable = $prefix . 'core_record_favorites';
                 $favStmt = $this->persistence->getPdo()->prepare(
                     "SELECT 1 FROM `{$favTable}` "

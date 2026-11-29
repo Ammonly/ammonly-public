@@ -52,16 +52,56 @@
         return grouped + "," + decPart;
     }
 
-    function clearLegacyPriceModePref() {
-        try {
-            root.localStorage?.removeItem?.(STORAGE_MODE_KEY);
-        } catch (err) {
-            root.console?.debug?.("B2B storage cleanup skipped:", err);
-        }
+    function syncHeroControls(doc, cleanMode) {
+        const isGross = cleanMode === "gross";
+        doc.querySelectorAll("[data-hero-tax-toggle]").forEach(function syncToggle(toggle) {
+            toggle.setAttribute("aria-checked", isGross ? "true" : "false");
+            toggle.querySelectorAll(".tax-option").forEach(function syncOpt(opt) {
+                opt.classList?.toggle("active", opt.dataset?.mode === cleanMode);
+            });
+        });
+        doc.querySelectorAll("[data-hero-price]").forEach(function syncHeroPrice(el) {
+            if (el.dataset?.priceGross !== undefined) {
+                return;
+            }
+            const nextTxt = isGross ? el.dataset?.gross : el.dataset?.net;
+            if (nextTxt) {
+                el.textContent = nextTxt;
+            }
+        });
+        doc.querySelectorAll("[data-hero-tax-label]").forEach(function syncHeroLbl(lbl) {
+            const nextLbl = isGross ? lbl.dataset?.grossLabel : lbl.dataset?.netLabel;
+            if (nextLbl) {
+                lbl.textContent = nextLbl;
+            }
+        });
     }
 
-    function applyPriceDisplayMode(doc, _mode, rate, currencyCode) {
-        const cleanMode = "gross";
+    function syncModeButtonsAndTags(doc, cleanMode) {
+        const isNet = cleanMode === "net";
+        doc.querySelectorAll("[data-shop-price-mode-toggle]").forEach(function updateBtn(btn) {
+            btn.setAttribute("aria-pressed", isNet ? "true" : "false");
+            const badge = btn.querySelector("[data-price-mode-label]");
+            if (!badge) {
+                return;
+            }
+            const fallbackGross = translateShop("shop_b2b_gross_label", "GROSS").toUpperCase();
+            const fallbackNet = translateShop("shop_b2b_net_label", "NET").toUpperCase();
+            badge.textContent = isNet
+                ? (badge.dataset?.netLabel || fallbackNet)
+                : (badge.dataset?.grossLabel || fallbackGross);
+        });
+        doc.querySelectorAll("[data-price-mode-tag]").forEach(function updateTag(tag) {
+            const nextTxt = isNet ? tag.dataset?.netLabel : tag.dataset?.grossLabel;
+            if (nextTxt) {
+                tag.textContent = nextTxt;
+            }
+        });
+        syncHeroControls(doc, cleanMode);
+    }
+
+    function applyPriceDisplayMode(doc, mode, rate, currencyCode) {
+        const cleanMode = mode === "net" ? "net" : "gross";
         const numRate = Number.parseFloat(String(rate || "1")) || 1;
         const safeRate = numRate > 0 ? numRate : 1;
         const baseCurr = resolveBaseCurrency(doc);
@@ -70,29 +110,49 @@
         if (doc.body) {
             doc.body.dataset.priceDisplay = cleanMode;
             doc.body.dataset.activeCurrency = code;
+            doc.body.dataset.activeRate = String(safeRate);
         }
+        syncModeButtonsAndTags(doc, cleanMode);
 
         doc.querySelectorAll("[data-price-gross]").forEach(function convertNode(el) {
-            const baseAmount = Number.parseFloat(el.dataset.priceGross || "0");
-            if (Number.isNaN(baseAmount)) {
-                return;
+            const useNet = cleanMode === "net" && el.dataset.priceNet !== undefined && el.dataset.priceNet !== "";
+            const baseAmount = useNet
+                ? Number.parseFloat(el.dataset.priceNet)
+                : Number.parseFloat(el.dataset.priceGross || "0");
+            if (!Number.isNaN(baseAmount)) {
+                const converted = code === baseCurr ? baseAmount : (baseAmount / safeRate);
+                el.textContent = formatPriceAmount(converted) + " " + code;
             }
-            const converted = code === baseCurr ? baseAmount : (baseAmount / safeRate);
-            el.textContent = formatPriceAmount(converted) + " " + code;
         });
 
         doc.querySelectorAll("[data-price-net-sub]").forEach(function convertSubNode(el) {
-            const rawSub = Number.parseFloat(el.dataset.priceNetSub || "0");
+            const useGrossSub = cleanMode === "net"
+                && el.dataset.priceGrossSub !== undefined
+                && el.dataset.priceGrossSub !== "";
+            const rawSub = useGrossSub
+                ? Number.parseFloat(el.dataset.priceGrossSub)
+                : Number.parseFloat(el.dataset.priceNetSub || "0");
             if (Number.isNaN(rawSub)) {
                 return;
             }
             const convertedSub = code === baseCurr ? rawSub : (rawSub / safeRate);
-            if (el.dataset && el.dataset.priceNoSuffix === "1") {
+            if (el.dataset?.priceNoSuffix === "1") {
                 el.textContent = formatPriceAmount(convertedSub) + " " + code;
                 return;
             }
-            const suffix = translateShop("shop_price_net_suffix", "net");
+            const suffix = useGrossSub
+                ? translateShop("shop_price_gross_suffix", "gross")
+                : translateShop("shop_price_net_suffix", "net");
             el.textContent = formatPriceAmount(convertedSub) + " " + code + " " + suffix;
+        });
+
+        doc.querySelectorAll("[data-price-fixed]").forEach(function convertFixedNode(el) {
+            const rawFixed = Number.parseFloat(el.dataset.priceFixed || "0");
+            if (!Number.isNaN(rawFixed)) {
+                const convertedFixed = code === baseCurr ? rawFixed : (rawFixed / safeRate);
+                const prefix = el.dataset?.pricePrefix || "";
+                el.textContent = prefix + formatPriceAmount(convertedFixed) + " " + code;
+            }
         });
     }
 
@@ -216,20 +276,47 @@
         copyBtn.setAttribute("data-copied", "1");
     }
 
+    let activeState = { doc: null, mode: "gross", curr: "PLN", rate: 1 };
+
+    function setPriceMode(nextMode) {
+        const clean = nextMode === "net" ? "net" : "gross";
+        activeState.mode = clean;
+        writePref(STORAGE_MODE_KEY, "ammonly_price_mode", clean);
+        if (activeState.doc) {
+            applyPriceDisplayMode(activeState.doc, activeState.mode, activeState.rate, activeState.curr);
+        }
+    }
+
+    function refresh(targetDoc) {
+        const d = targetDoc || activeState.doc;
+        if (d) {
+            applyPriceDisplayMode(d, activeState.mode, activeState.rate, activeState.curr);
+        }
+    }
+
     function bindB2bControls(doc) {
         if (!doc) {
             return;
         }
-        clearLegacyPriceModePref();
         const baseCurr = resolveBaseCurrency(doc);
-        const currentMode = "gross";
-        let currentCurr = readPref(STORAGE_CURR_KEY, baseCurr);
-        let currentRate = resolveSelectedRate(doc, currentCurr);
-        applyPriceDisplayMode(doc, currentMode, currentRate, currentCurr);
+        const storedMode = readPref(STORAGE_MODE_KEY, "gross");
+        activeState = {
+            doc,
+            mode: storedMode === "net" ? "net" : "gross",
+            curr: readPref(STORAGE_CURR_KEY, baseCurr),
+            rate: 1,
+        };
+        activeState.rate = resolveSelectedRate(doc, activeState.curr);
+        applyPriceDisplayMode(doc, activeState.mode, activeState.rate, activeState.curr);
 
         doc.addEventListener("click", function onB2bClick(ev) {
             const target = ev.target;
             if (!target?.closest) {
+                return;
+            }
+            if (target.closest("[data-shop-price-mode-toggle]")) {
+                ev.preventDefault();
+                setPriceMode(activeState.mode === "net" ? "gross" : "net");
                 return;
             }
             const bulkBtn = target.closest("[data-b2b-bulk-add-btn]");
@@ -245,27 +332,32 @@
         });
 
         doc.addEventListener("change", function onCurrChange(ev) {
-            const sel = ev.target && ev.target.matches && ev.target.matches("[data-shop-currency-select]")
-                ? ev.target
-                : null;
+            const sel = ev.target?.matches?.("[data-shop-currency-select]") ? ev.target : null;
             if (!sel) {
                 return;
             }
-            currentCurr = String(sel.value || baseCurr).toUpperCase();
+            activeState.curr = String(sel.value || baseCurr).toUpperCase();
             const opt = sel.options[sel.selectedIndex];
-            currentRate = opt ? (Number.parseFloat(opt.dataset.rate || "1") || 1) : 1;
-            writePref(STORAGE_CURR_KEY, "ammonly_currency", currentCurr);
-            applyPriceDisplayMode(doc, currentMode, currentRate, currentCurr);
+            activeState.rate = opt ? (Number.parseFloat(opt.dataset.rate || "1") || 1) : 1;
+            doc.querySelectorAll("[data-shop-currency-select]").forEach((otherSel) => {
+                if (otherSel !== sel) {
+                    otherSel.value = activeState.curr;
+                }
+            });
+            writePref(STORAGE_CURR_KEY, "ammonly_currency", activeState.curr);
+            applyPriceDisplayMode(doc, activeState.mode, activeState.rate, activeState.curr);
         });
 
         doc.addEventListener("htmx:afterSettle", function onHtmxSettle() {
-            applyPriceDisplayMode(doc, currentMode, currentRate, currentCurr);
+            applyPriceDisplayMode(doc, activeState.mode, activeState.rate, activeState.curr);
         });
     }
 
     root.AmmonlyShopB2bSwitcher = {
         applyPriceDisplayMode: applyPriceDisplayMode,
         bindB2bControls: bindB2bControls,
+        setPriceMode: setPriceMode,
+        refresh: refresh,
         submitB2bMatrixBulkAdd: submitB2bMatrixBulkAdd
     };
 

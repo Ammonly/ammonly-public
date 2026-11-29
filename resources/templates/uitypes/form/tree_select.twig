@@ -12,6 +12,14 @@
 {% endif %}
 {% set tree_options_json = (field.filterOptions is not empty) ? (field.filterOptions|json_encode(15)) : '[]' %}
 
+{% set resolved_labels = record[field.fieldKey ~ '_labels']|default([]) %}
+{% if is_readonly_mode and resolved_labels is iterable and resolved_labels is not empty %}
+    <div class="d-flex flex-wrap gap-1 align-items-center py-1">
+        {% for lbl in resolved_labels %}
+            <span class="badge bg-primary-lt text-primary">{{ lbl }}</span>
+        {% endfor %}
+    </div>
+{% else %}
 <div class="tree-select-wrapper w-100 js-tree-select-wrapper"
      id="tree-select-wrapper-{{ field.fieldKey|e('html_attr') }}"
      data-field-key="{{ field.fieldKey|e('html_attr') }}"
@@ -28,3 +36,4 @@
 
     <div class="js-tree-select-mount w-100"></div>
 </div>
+{% endif %}

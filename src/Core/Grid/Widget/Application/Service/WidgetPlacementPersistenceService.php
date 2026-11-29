@@ -322,7 +322,7 @@ final readonly class WidgetPlacementPersistenceService implements WidgetPlacemen
         $activeTier = AppTier::tryFromPrefix($this->tablePrefix);
         if (
             $activeTier !== null
-            && $context->actorTierId !== AppTier::Panel->tierId()
+            && $context->actorTierId !== AppTier::from('panel')->tierId()
             && $activeTier->tierId() !== $context->actorTierId
         ) {
             throw new PermissionDeniedException(

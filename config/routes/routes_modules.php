@@ -9,6 +9,7 @@ namespace App\Config\Web;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Bootstrap\Configurator\ModuleDiRegistry;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Tier\Presentation\Web\ServerInstancesWebController;
 use App\Modules\About\Presentation\Web\AboutLicensesWebController;
 use App\Modules\About\Presentation\Web\AboutRequirementsWebController;
@@ -24,9 +25,26 @@ $activeProfile = defined('AMMONLY_APP_PROFILE')
     ? (string) AMMONLY_APP_PROFILE
     : (string) $envProfile;
 
+$extRouteCandidates = [];
+foreach (TierRegistry::extensionTierModuleDirs($rootDir, (string) $activeProfile) as $extModDir) {
+    array_push(
+        $extRouteCandidates,
+        ...(glob($extModDir . '/*/*/Config/routes.php') ?: []),
+        ...(glob($extModDir . '/*/Config/routes.php') ?: []),
+    );
+}
+foreach (glob($rootDir . '/extensions/*/overlay/Modules', GLOB_ONLYDIR) ?: [] as $overlayModDir) {
+    array_push(
+        $extRouteCandidates,
+        ...(glob($overlayModDir . '/*/*/Config/routes.php') ?: []),
+        ...(glob($overlayModDir . '/*/Config/routes.php') ?: []),
+    );
+}
+
 $moduleRouteFiles = array_unique([
     ...(glob($rootDir . '/src/Modules/*/*/Config/routes.php') ?: []),
     ...(glob($rootDir . '/src/Modules/*/Config/routes.php') ?: []),
+    ...$extRouteCandidates,
 ]);
 natsort($moduleRouteFiles);
 

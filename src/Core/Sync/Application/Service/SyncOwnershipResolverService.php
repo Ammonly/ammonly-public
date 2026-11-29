@@ -76,7 +76,7 @@ final readonly class SyncOwnershipResolverService
         $dirPolicy = $overridePolicy ?? $this->loadDirectionPolicy(
             $sourceTier, $targetTier, $sourceModule, $targetModule
         );
-        $tierObj = AppTier::tryFromProfile(strtolower(trim($targetTier))) ?? AppTier::Crm;
+        $tierObj = AppTier::tryFromProfile(strtolower(trim($targetTier))) ?? AppTier::from('crm');
         $fieldGov = $this->sharingPolicy?->getEffectivePolicy($tierObj->tierId(), $targetModule);
         $sharedCfg = is_array($dirPolicy['shared_with'] ?? null) ? $dirPolicy['shared_with'] : [];
         $ownerCfg = is_array($dirPolicy['owner'] ?? null) ? $dirPolicy['owner'] : [];

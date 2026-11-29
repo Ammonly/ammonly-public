@@ -8,10 +8,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name'             => 'logs_ai_chat',
+    'is_configuration' => true,
     'label'            => 'AI Chat Logs',
     'type'             => 'log',
     'version'          => '1.0.0',
-    'table_name'       => \App\Core\Tier\Domain\Model\AppTier::Panel->logsTable('ai_chat'),
+    'table_name'       => \App\Core\Tier\Domain\Model\AppTier::from('panel')->logsTable('ai_chat'),
     'table_alias'      => 'laic',
     'route_url'        => '/logs/ai-chat',
     'api_endpoint'     => '/htmx/engine/logs_ai_chat/list',

@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
+use App\Core\Tier\Domain\Service\TierRegistry;
 
 /**
  * Module Metadata Hydrator.
@@ -77,8 +78,11 @@ final readonly class ModuleMetadataHydrator
             defaultView:            (string) ($row['default_view'] ?? 'list'),
             defaultCreateMode:      (string) ($row['default_create_mode'] ?? 'standard'),
             createPresentationMode: (string) ($row['create_presentation_mode'] ?? 'page'),
-            extensionTabs:          $this->tabCatalog->resolveTabs($name, $type, $hasInventory),
-            allowedHosts:           $this->resolveAllowedHosts($row['allowed_hosts'] ?? null),
+            extensionTabs:          $this->resolveExtensionTabs($name, $type, $hasInventory, $row),
+            allowedHosts:           $this->resolveAllowedHosts(
+                $row['allowed_hosts'] ?? null,
+                $row['tier_id'] ?? null
+            ),
             tier:                   (string) ($row['tier'] ?? 'panel'),
             isPanelManaged:         $isPanelManaged,
             tierModules:            $this->resolveTierModules(
@@ -87,6 +91,11 @@ final readonly class ModuleMetadataHydrator
                 $row['tier_modules'] ?? ($assets['tier_modules'] ?? null)
             ),
             isControlPlaneOnly:     $this->resolveBool($row, 'is_control_plane_only'),
+            isConfiguration:        $this->resolveBool(
+                $row,
+                'is_configuration',
+                ModuleMetadata::isBootstrapConfigurationModule($name)
+            ),
             hasNestedSet:           $this->resolveBool($row, 'has_nested_set'),
             hasEmailThread:         $this->resolveBool($row, 'has_email_thread'),
             workspacePartial:       $workspacePartial !== '' ? $workspacePartial : null,
@@ -158,9 +167,53 @@ final readonly class ModuleMetadataHydrator
             return $explicit;
         }
 
-        return $isPanelManaged
-            ? ['panel' => $name, 'helpdesk' => $name, 'crm' => $name, 'shop' => $name]
-            : [];
+        if (!$isPanelManaged) {
+            return [];
+        }
+        $map = [];
+        foreach (TierRegistry::names() as $tierName) {
+            $map[$tierName] = $name;
+        }
+
+        return $map;
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return array<int, array<string, mixed>>
+     */
+    private function resolveExtensionTabs(string $name, string $type, bool $hasInventory, array $row): array
+    {
+        $defaults = $this->tabCatalog->resolveTabs($name, $type, $hasInventory);
+        $rawCustom = $row['extension_tabs'] ?? $row['extension_tabs_json'] ?? null;
+        $decoded = null;
+        if (is_string($rawCustom) && trim($rawCustom) !== '') {
+            $decoded = json_decode($rawCustom, true);
+        } elseif (is_array($rawCustom)) {
+            $decoded = $rawCustom;
+        }
+        if (!is_array($decoded) || $decoded === []) {
+            return $defaults;
+        }
+
+        $timelineTab = null;
+        $byId = [];
+        foreach ([...$defaults, ...$decoded] as $item) {
+            if (!is_array($item) || empty($item['id']) || !is_string($item['id'])) {
+                continue;
+            }
+            if ($item['id'] === 'timeline') {
+                $timelineTab = $item;
+            } else {
+                $byId[$item['id']] = $item;
+            }
+        }
+        $merged = array_values($byId);
+        if ($timelineTab !== null) {
+            $merged[] = $timelineTab;
+        }
+
+        return $merged;
     }
 
     /** @return array<string, string> */
@@ -216,7 +269,7 @@ final readonly class ModuleMetadataHydrator
      * @param mixed $rawHosts Raw allowed hosts payload.
      * @return list<int|string> Allowed hosts array.
      */
-    public function resolveAllowedHosts(mixed $rawHosts): array
+    public function resolveAllowedHosts(mixed $rawHosts, mixed $rawTierId = null): array
     {
         if (is_array($rawHosts)) {
             return array_values($rawHosts);
@@ -229,6 +282,8 @@ final readonly class ModuleMetadataHydrator
             }
         }
 
-        return [1];
+        $tierId = is_numeric($rawTierId) ? (int) $rawTierId : 1;
+
+        return [$tierId > 1 ? $tierId : 1];
     }
 }

@@ -145,7 +145,7 @@ readonly class AuditRetentionService
     ): array {
         $targetPrefixes = $prefixes ?? array_map(
             static fn(AppTier $tier): string => $tier->prefix(),
-            AppTier::allTiers()
+            AppTier::cases()
         );
 
         $aggregated = [];

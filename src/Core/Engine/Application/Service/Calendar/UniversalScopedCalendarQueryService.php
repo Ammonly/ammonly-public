@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service\Calendar;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Dto\EngineViewScopeDto;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
@@ -26,7 +27,6 @@ use PDOException;
 /** Universal date-range calendar projection service for ANY module possessing declared temporal columns. */
 final readonly class UniversalScopedCalendarQueryService
 {
-    private const array VALID_PREFIXES = ['p_', 'h_', 'c_', 's_'];
 
     private string $defaultPrefix;
     private ?PermissionGuard $guard;
@@ -39,10 +39,10 @@ final readonly class UniversalScopedCalendarQueryService
         ?SecurityFilterClauseBuilder $securityFilterBuilder = null,
     ) {
         $this->guard = $guard;
-        $resolved = $defaultPrefix !== null && in_array(trim($defaultPrefix), self::VALID_PREFIXES, true)
+        $resolved = $defaultPrefix !== null && TierRegistry::isValidPrefix((string) (trim($defaultPrefix)))
             ? trim($defaultPrefix)
             : trim((new TierPrefixResolver())->resolvePrefix());
-        $this->defaultPrefix = in_array($resolved, self::VALID_PREFIXES, true) ? $resolved : 'p_';
+        $this->defaultPrefix = TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'p_';
         $this->securityFilterBuilder = $securityFilterBuilder ?? new SecurityFilterClauseBuilder(null, null, $pdo);
     }
 
@@ -112,7 +112,7 @@ final readonly class UniversalScopedCalendarQueryService
             return null;
         }
 
-        if ($context->actorTierId === AppTier::Panel->tierId()) {
+        if ($context->actorTierId === AppTier::from('panel')->tierId()) {
             return $this->defaultPrefix;
         }
 
@@ -172,7 +172,7 @@ final readonly class UniversalScopedCalendarQueryService
     ): bool {
         if (
             $this->guard === null
-            || ($activePrefix !== 'h_' && $context->actorTierId !== AppTier::Helpdesk->tierId())
+            || ($activePrefix !== 'h_' && $context->actorTierId !== AppTier::from('helpdesk')->tierId())
             || $this->guard->canView($context, 'all_companies', $parentMod)
             || !array_key_exists('company_id', $parentRow)
         ) {

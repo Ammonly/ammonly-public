@@ -22,6 +22,8 @@ use Psr\Http\Server\RequestHandlerInterface;
  */
 final readonly class MaintenanceModeMiddleware implements MiddlewareInterface
 {
+    public const string SELF_TEST_ATTRIBUTE = 'updater_self_test_probe';
+
     public function __construct(
         private MaintenanceModeLockService $lockService,
         private ResponseFactoryInterface $responseFactory,
@@ -30,7 +32,11 @@ final readonly class MaintenanceModeMiddleware implements MiddlewareInterface
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
-        if (!$this->lockService->isActive() || $this->isIsolatedUpdateFinalizeRequest($request)) {
+        if (
+            $request->getAttribute(self::SELF_TEST_ATTRIBUTE) === true
+            || !$this->lockService->isActive()
+            || $this->isIsolatedUpdateFinalizeRequest($request)
+        ) {
             return $handler->handle($request);
         }
 

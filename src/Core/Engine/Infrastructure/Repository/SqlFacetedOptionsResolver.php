@@ -8,6 +8,7 @@ namespace App\Core\Engine\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\FieldMetadata;
@@ -26,7 +27,6 @@ use PDO;
 final readonly class SqlFacetedOptionsResolver
 {
     private const int DEFAULT_SAFETY_CEILING = 5000;
-    private const string TIER_PREFIX_PATTERN = '/^[phcs]_$/';
 
     private string $tablePrefix;
     private SqlFacetedRelationQueryHelper $relationHelper;
@@ -111,15 +111,9 @@ final readonly class SqlFacetedOptionsResolver
             return null;
         }
 
-        $options = [];
-        foreach ($field->filterOptions as $val => $label) {
-            $options[] = [
-                'id'    => (string) $val,
-                'label' => (string) $label,
-            ];
-        }
+        $options = Support\FacetedFilterOptionsNormalizer::flatten($field->filterOptions);
 
-        return $options;
+        return $options !== [] ? $options : null;
     }
 
     /**
@@ -369,7 +363,7 @@ final readonly class SqlFacetedOptionsResolver
 
     private static function assertValidTierPrefix(string $prefix): string
     {
-        if (preg_match(self::TIER_PREFIX_PATTERN, $prefix) !== 1) {
+        if (!TierRegistry::isValidPrefix((string) ($prefix))) {
             throw new InvalidArgumentException(sprintf('Invalid tier table prefix "%s".', $prefix));
         }
 

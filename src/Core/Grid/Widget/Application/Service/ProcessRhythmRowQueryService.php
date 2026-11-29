@@ -108,7 +108,7 @@ final readonly class ProcessRhythmRowQueryService
         array &$params
     ): bool {
         if (
-            $context->actorTierId !== AppTier::Helpdesk->tierId()
+            $context->actorTierId !== AppTier::from('helpdesk')->tierId()
             || $guard->canView($context, 'all_companies', $modName)
         ) {
             return true;

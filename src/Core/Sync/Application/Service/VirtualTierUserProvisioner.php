@@ -63,7 +63,7 @@ final readonly class VirtualTierUserProvisioner
     ): ?int {
         $cleanEmail = strtolower(trim($email));
         $tierObj = $tier instanceof AppTier ? $tier : AppTier::tryFromProfile(strtolower(trim($tier)));
-        $isAllowedTier = $tierObj === AppTier::Shop || $tierObj === AppTier::Helpdesk;
+        $isAllowedTier = $tierObj === AppTier::from('shop') || $tierObj === AppTier::from('helpdesk');
         if ($cleanEmail === '' || filter_var($cleanEmail, FILTER_VALIDATE_EMAIL) === false || !$isAllowedTier) {
             return null;
         }
@@ -244,9 +244,9 @@ final readonly class VirtualTierUserProvisioner
             'company_name'   => $this->nullIfEmpty($attributes['company_name'] ?? null),
             'vat_id'         => $this->nullIfEmpty($attributes['vat_id'] ?? null),
             'account_type'   => (string) ($attributes['account_type'] ?? 'b2c'),
-            'locale'         => (string) ($attributes['locale'] ?? ($tier === AppTier::Shop ? 'pl-PL' : 'pl')),
+            'locale'         => (string) ($attributes['locale'] ?? ($tier === AppTier::from('shop') ? 'pl-PL' : 'pl')),
             'role'           => 'customer',
-            'profile_id'     => $tier === AppTier::Shop ? 1 : 2,
+            'profile_id'     => $tier === AppTier::from('shop') ? 1 : 2,
             'access_id'      => 2,
             'created_by'     => 1,
             'owner'          => 1,

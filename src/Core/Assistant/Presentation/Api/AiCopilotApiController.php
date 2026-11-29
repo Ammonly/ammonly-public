@@ -325,13 +325,13 @@ final readonly class AiCopilotApiController
             }
         }
 
-        return AppTier::tryFromTierId($ctx->actorTierId) ?? AppTier::Panel;
+        return AppTier::tryFromTierId($ctx->actorTierId) ?? AppTier::panel();
     }
 
     private function resolveAdminManagedTier(ServerRequestInterface $req, PermissionContext $ctx): AppTier
     {
-        if ($ctx->actorTierId !== AppTier::Panel->tierId()) {
-            return AppTier::tryFromTierId($ctx->actorTierId) ?? AppTier::Panel;
+        if ($ctx->actorTierId !== AppTier::panel()->tierId()) {
+            return AppTier::tryFromTierId($ctx->actorTierId) ?? AppTier::panel();
         }
         $q = $req->getQueryParams();
         $candidates = [
@@ -348,7 +348,7 @@ final readonly class AiCopilotApiController
             }
         }
 
-        return AppTier::Panel;
+        return AppTier::panel();
     }
 
     /**

@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service\Kanban;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Model\Support\FieldUiConfiguration;
 use App\Core\Engine\Infrastructure\Metadata\BootstrapModuleCatalogConfig;
@@ -25,7 +26,6 @@ use PDOException;
  */
 final readonly class KanbanModuleConfigResolver
 {
-    private const array VALID_PREFIXES = ['p_', 'h_', 'c_', 's_'];
 
     private string $tablePrefix;
 
@@ -33,10 +33,10 @@ final readonly class KanbanModuleConfigResolver
         private PDO $pdo,
         ?string $tablePrefix = null,
     ) {
-        $resolved = $tablePrefix !== null && in_array(trim($tablePrefix), self::VALID_PREFIXES, true)
+        $resolved = $tablePrefix !== null && TierRegistry::isValidPrefix((string) (trim($tablePrefix)))
             ? trim($tablePrefix)
             : trim((new TierPrefixResolver())->resolvePrefix());
-        $this->tablePrefix = in_array($resolved, self::VALID_PREFIXES, true) ? $resolved : 'p_';
+        $this->tablePrefix = TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'p_';
     }
 
     /**

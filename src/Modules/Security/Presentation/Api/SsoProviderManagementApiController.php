@@ -295,7 +295,7 @@ final readonly class SsoProviderManagementApiController
 
     private function isCrossTierAllowed(PermissionContext $context, int $targetTierId): bool
     {
-        return $context->actorTierId === AppTier::Panel->tierId() || $targetTierId === $context->actorTierId;
+        return $context->actorTierId === AppTier::panel()->tierId() || $targetTierId === $context->actorTierId;
     }
 
     private function canRead(PermissionContext $context): bool
@@ -337,7 +337,7 @@ final readonly class SsoProviderManagementApiController
         $query = $request->getQueryParams();
         $tierId = (int) ($query['tier_id'] ?? 1);
 
-        return ($tierId >= 1 && $tierId <= 4) ? $tierId : 1;
+        return AppTier::tryFromTierId($tierId)?->tierId() ?? 1;
     }
 
     private function hydrateConfig(
@@ -358,7 +358,7 @@ final readonly class SsoProviderManagementApiController
         $signingKey = trim($dto->spSigningKey) !== '' ? trim($dto->spSigningKey) : $existing?->spSigningKey;
 
         return new SsoProviderConfig(
-            id: $id, tierId: ($dto->tierId >= 1 && $dto->tierId <= 4) ? $dto->tierId : 1,
+            id: $id, tierId: AppTier::tryFromTierId($dto->tierId)?->tierId() ?? 1,
             slug: strtolower(trim($dto->slug)), protocol: SsoProtocol::from($dto->protocol),
             displayName: trim($dto->displayName),
             iconClass: trim($dto->iconClass) !== '' ? trim($dto->iconClass) : 'bi bi-shield-lock',

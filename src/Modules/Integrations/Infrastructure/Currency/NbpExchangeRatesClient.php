@@ -99,7 +99,7 @@ final readonly class NbpExchangeRatesClient implements ExchangeRatesProviderInte
         }
 
         try {
-            $tbl = AppTier::Panel->moduleTable('integrations');
+            $tbl = AppTier::from('panel')->moduleTable('integrations');
             $stmt = $this->pdo->prepare(
                 "SELECT status, api_url FROM `{$tbl}` "
                 . 'WHERE driver = :driver AND special_access = 1 LIMIT 1'

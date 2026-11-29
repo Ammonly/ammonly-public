@@ -254,17 +254,40 @@ final readonly class RelationOptionsSearchService
         foreach ($rows as $row) {
             $id = (int) $row['id'];
             $title = $this->resolveTitle($permittedFields, $row, $id);
+            $safeRow = $this->stripSensitiveRowFields($row);
             $items[] = [
                 'id'       => $id,
                 'label'    => $title,
-                'sublabel' => $this->resolveSublabel($row),
+                'sublabel' => $this->resolveSublabel($safeRow),
                 'value'    => $id,
                 'text'     => $title,
-                'row'      => $row,
+                'row'      => $safeRow,
             ];
         }
 
         return $items;
+    }
+
+    /**
+     * Strips secret/credential columns from lookup option rows (`OWASP ASVS 5.0` V2/V3).
+     *
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    private function stripSensitiveRowFields(array $row): array
+    {
+        $denylist = [
+            'password_hash', 'legacy_password_hash', 'password', 'mfa_secret', 'mfa_backup_codes',
+            'recovery_codes', 'totp_secret', 'two_factor_secret', 'api_key', 'api_key_hash', 'key_hash',
+            'secret_key', 'private_key', 'client_secret', 'webhook_secret', 'smtp_password', 'imap_password',
+            'token', 'remember_token', 'reset_token', 'password_reset_token', 'session_token',
+            'access_token', 'refresh_token', 'unlock_token', 'auth_secret',
+        ];
+        foreach ($denylist as $key) {
+            unset($row[$key]);
+        }
+
+        return $row;
     }
 
     /** @param array<string, mixed> $row */

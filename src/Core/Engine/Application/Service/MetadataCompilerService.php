@@ -372,6 +372,8 @@ final readonly class MetadataCompilerService
             return true;
         }
 
-        return $currTier !== $activeTier && !($currTier === AppTier::Crm && $candTier === AppTier::Helpdesk);
+        $isCrmToHelpdesk = $currTier === AppTier::from('crm') && $candTier === AppTier::from('helpdesk');
+
+        return $currTier !== $activeTier && !$isCrmToHelpdesk;
     }
 }

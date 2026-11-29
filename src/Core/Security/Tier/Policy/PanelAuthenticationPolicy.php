@@ -56,7 +56,7 @@ final readonly class PanelAuthenticationPolicy implements TierAuthenticationPoli
 
     public function tier(): AppTier
     {
-        return AppTier::Panel;
+        return AppTier::from('panel');
     }
 
     public function isPublicRoute(string $path, ServerRequestInterface $request): bool
@@ -86,7 +86,7 @@ final readonly class PanelAuthenticationPolicy implements TierAuthenticationPoli
         }
 
         $host = $request->getUri()->getHost();
-        return AppTier::Panel->baseUri($host) . '/login';
+        return AppTier::from('panel')->baseUri($host) . '/login';
     }
 
     public function isValidApiToken(string $token, ServerRequestInterface $request): bool

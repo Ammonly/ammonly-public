@@ -12,6 +12,7 @@ use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use PDOException;
 
@@ -279,7 +280,9 @@ final readonly class RecordTimelineSourceLoader
     ): array {
         $table = $this->findTierTable($prefix . 'logs_audit_update_records');
         $cols = $this->getTableColumns($table);
-        $qualifiedMod = (self::PREFIX_TIER_SLUG[$prefix] ?? 'panel') . '.' . $mod;
+        $tierObj = AppTier::tryFromPrefix($prefix);
+        $tierSlug = $tierObj !== null ? $tierObj->value : (self::PREFIX_TIER_SLUG[$prefix] ?? 'panel');
+        $qualifiedMod = $tierSlug . '.' . $mod;
         $params = [':mod' => $mod, ':qmod' => $qualifiedMod, ':rid' => $recordId];
         $hdSuffix = ($table !== null && isset($cols['module_name'], $cols['record_id']))
             ? $this->securityFilter->buildHelpdeskCompanySuffix(

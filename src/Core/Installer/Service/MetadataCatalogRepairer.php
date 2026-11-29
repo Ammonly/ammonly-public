@@ -12,14 +12,7 @@ use App\Core\Database\Security\SqlIdentifierValidator;
 use PDO;
 use PDOException;
 
-/**
- * Applies deterministic structural catalog repairs on upgraded live databases.
- *
- * Keeps customized admin labels untouched while fixing legacy system-field UItypes,
- * picklist ID collisions (`opportunities`, `process_targets`), phantom fields
- * (`system_record_views`), module capability flags (`opportunities`, `workflows`,
- * `process_targets`, `inquiries`, `carts`, `shop_inquiries`), and CRM Sales navigation.
- */
+/** Applies deterministic structural catalog repairs on upgraded live databases. */
 final class MetadataCatalogRepairer
 {
     private const string OPPORTUNITIES_PROCESS_CONFIG =
@@ -40,6 +33,12 @@ final class MetadataCatalogRepairer
         '{"avatar_field":null,"title_fields":["first_name","last_name"],'
         . '"subtitle_field":"job_title","badge_field":"helpdesk_role",'
         . '"body_fields":["organizations","email","phone","address_city","tags","owner"],'
+        . '"density":"standard","show_labels":false,"hide_empty":true,"show_quick_actions":true}';
+
+    private const string SHOP_CONTACTS_CARDS_CONFIG =
+        '{"avatar_field":null,"title_fields":["first_name","last_name"],'
+        . '"subtitle_field":"job_title","badge_field":"status",'
+        . '"body_fields":["email","phone","address_city"],'
         . '"density":"standard","show_labels":false,"hide_empty":true,"show_quick_actions":true}';
 
     private const array SALES_MENU_LAYOUT = [
@@ -74,6 +73,11 @@ final class MetadataCatalogRepairer
         $repairs = 0;
         $repairs += $this->repairFieldsAndSections($safePrefix, $driver, $existingTables);
         $repairs += $this->repairModuleCapabilities($safePrefix, $driver, $existingTables);
+        $repairs += (new MetadataWorkloadIsolationRepairer($this->pdo))->repairTier(
+            $safePrefix,
+            $driver,
+            $existingTables
+        );
         $repairs += $this->repairSalesMenu($safePrefix, $existingTables);
 
         return $repairs;
@@ -96,7 +100,8 @@ final class MetadataCatalogRepairer
                 . "WHERE `module_id` IN (86, 66, 69) AND `field_key` = 'status' AND `label` = 'Access'"
             );
             $repairs += $this->execAffected(
-                "DELETE FROM {$qFields} WHERE `module_id` = 1083 AND `field_key` = 'is_active'"
+                "DELETE FROM {$qFields} WHERE (`module_id` = 1083 AND `field_key` = 'is_active') "
+                . "OR (`module_id` = 83 AND `field_key` = 'code')"
             );
             $fieldCols = $this->fetchTableColumns($fieldsTable, $driver);
             if (isset($fieldCols['picklist_id'])) {
@@ -197,6 +202,15 @@ final class MetadataCatalogRepairer
                 ['has_list' => 1, 'has_grid' => 1, 'has_tree' => 0, 'default_view' => 'list'],
                 "(`id` = 65 OR `name` = 'workflows')"
             );
+            $repairs += $this->updateColumns(
+                $modulesTable,
+                $cols,
+                [
+                    'tier_id' => 1, 'tier' => 'panel', 'is_panel_managed' => 1,
+                    'is_configuration' => 1, 'has_tree' => 1, 'has_nested_set' => 1,
+                ],
+                "(`id` = 94 AND `name` = 'categories')"
+            );
         } else {
             $repairs += $this->execAffected(
                 "DELETE FROM {$qModules} WHERE `name` IN ('workflows', 'system_record_views')"
@@ -232,7 +246,13 @@ final class MetadataCatalogRepairer
             $modulesTable,
             $cols,
             ['has_cards' => 1, 'cards_config_json' => self::CONTACTS_CARDS_CONFIG],
-            "`name` IN ('contacts', 'shop_contacts')"
+            "`name` = 'contacts'"
+        );
+        $repairs += $this->updateColumns(
+            $modulesTable,
+            $cols,
+            ['has_cards' => 1, 'cards_config_json' => self::SHOP_CONTACTS_CARDS_CONFIG],
+            "`name` = 'shop_contacts'"
         );
 
         return $repairs;
@@ -241,16 +261,13 @@ final class MetadataCatalogRepairer
     /** @param array<string, bool> $cols */
     private function repairCrmModules(string $modulesTable, array $cols): int
     {
-        $repairs = 0;
-        $repairs += $this->updateColumns(
-            $modulesTable,
-            $cols,
+        $repairs = $this->updateColumns(
+            $modulesTable, $cols,
             ['has_kanban' => 1, 'kanban_field_name' => 'inquiry_status', 'route_url' => '/inquiries'],
             "(`id` = 102 OR `name` = 'inquiries')"
         );
         $repairs += $this->updateColumns(
-            $modulesTable,
-            $cols,
+            $modulesTable, $cols,
             ['has_inventory' => 1, 'has_kanban' => 1, 'kanban_field_name' => 'cart_status', 'route_url' => '/carts'],
             "(`id` = 103 OR `name` = 'carts')"
         );
@@ -264,14 +281,10 @@ final class MetadataCatalogRepairer
             ],
             "(`id` = 86 OR `name` = 'opportunities')"
         );
-        $repairs += $this->updateColumns(
-            $modulesTable,
-            $cols,
-            ['route_url' => '/process-targets', 'has_list' => 1, 'is_active' => 1],
-            '`id` = 109'
-        );
 
-        return $repairs;
+        return $repairs + $this->updateColumns(
+            $modulesTable, $cols, ['route_url' => '/process-targets', 'has_list' => 1, 'is_active' => 1], '`id` = 109'
+        );
     }
 
     /** @param array<string, bool> $existingTables */

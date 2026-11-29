@@ -49,7 +49,7 @@ final readonly class ShopEwalletEscrowReleaseCronJob implements CronTaskInterfac
         }
         $pdo = $this->source instanceof PDO
             ? $this->source
-            : FallbackPdoResolver::resolveTierConnection(AppTier::Shop, $basePdo);
+            : FallbackPdoResolver::resolveTierConnection(AppTier::from('shop'), $basePdo);
 
         return new ShopEwalletService($pdo);
     }

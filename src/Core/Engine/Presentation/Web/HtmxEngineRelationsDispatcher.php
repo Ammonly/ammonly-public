@@ -42,7 +42,24 @@ final readonly class HtmxEngineRelationsDispatcher
     {
         return $this->routeGridRelations($r, $ctx)
             ?? $this->routeModuleRelations($r, $ctx)
+            ?? $this->routeRelation1m($r, $ctx)
             ?? $this->routeRelationMm($r, $ctx);
+    }
+
+    private function routeRelation1m(ServerRequestInterface $r, PermissionContext $ctx): ?ResponseInterface
+    {
+        $path = $this->parent->getPath();
+        if (preg_match('#^/htmx/engine/([a-z0-9_]+)/(\d+)/relations-1m/([a-z0-9_]+)$#', $path, $m) !== 1) {
+            return null;
+        }
+        if ($r->getMethod() !== 'GET') {
+            return $this->parent->getFactory()->createResponse(405);
+        }
+
+        return (new Support\Relation1mHtmxTableRenderer(
+            $this->parent->getEngineApi()->getCrudService(),
+            $this->parent->getFactory()
+        ))->render($r, $m[1], (int) $m[2], $m[3], $ctx);
     }
 
     /**

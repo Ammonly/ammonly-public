@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\Merge\RecordMergeRelationRelinker;
@@ -85,7 +86,7 @@ final readonly class UniversalRecordMergeService
         $ownTx = !$this->pdo->inTransaction() && $this->pdo->beginTransaction();
         try {
             $relinkedCount = 0;
-            $tierPrefix = preg_match('/^([phcs]_)/', $tableName, $m) ? $m[1] : '';
+            $tierPrefix = TierRegistry::extractTablePrefix(strtolower((string) ($tableName))) ?? '';
             $moduleId = $this->relinker->resolveModuleId($moduleName, $tableName);
 
             foreach ($cleanMergedIds as $sourceId) {

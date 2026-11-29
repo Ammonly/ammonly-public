@@ -65,7 +65,7 @@ final class SqlSharingFieldPolicyRepository implements SharingFieldPolicyReposit
     /** {@inheritdoc} */
     public function findPoliciesForTier(int $tierId): array
     {
-        $safeTierId = ($tierId >= 1 && $tierId <= 4) ? $tierId : 1;
+        $safeTierId = AppTier::tryFromTierId($tierId)?->tierId() ?? 1;
         $cacheKey = spl_object_id($this->pdo) . ':' . $safeTierId;
         $cached = BoundedLruMap::get(self::$tierPoliciesCache, $cacheKey);
         if (is_array($cached)) {
@@ -86,8 +86,8 @@ final class SqlSharingFieldPolicyRepository implements SharingFieldPolicyReposit
     /** {@inheritdoc} */
     public function fetchCrudModulesForTier(int $tierId): array
     {
-        $safeTierId = ($tierId >= 1 && $tierId <= 4) ? $tierId : 1;
-        $prefix = (AppTier::tryFromTierId($safeTierId) ?? AppTier::Panel)->prefix();
+        $safeTierId = AppTier::tryFromTierId($tierId)?->tierId() ?? 1;
+        $prefix = (AppTier::tryFromTierId($safeTierId) ?? AppTier::from('panel'))->prefix();
         $candidates = array_values(array_unique([$prefix . 'core_module_records', 'p_core_module_records']));
 
         foreach ($candidates as $modTable) {
@@ -247,7 +247,7 @@ final class SqlSharingFieldPolicyRepository implements SharingFieldPolicyReposit
 
     private function resolvePolicyTable(int $tierId): ?string
     {
-        $prefix = (AppTier::tryFromTierId($tierId) ?? AppTier::Panel)->prefix();
+        $prefix = (AppTier::tryFromTierId($tierId) ?? AppTier::from('panel'))->prefix();
         $candidates = array_values(array_unique([
             $prefix . 'core_sharing_field_policies',
             'p_core_sharing_field_policies',

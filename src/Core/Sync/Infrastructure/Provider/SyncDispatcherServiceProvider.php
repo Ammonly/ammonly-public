@@ -68,8 +68,8 @@ final readonly class SyncDispatcherServiceProvider
 
         $resolvedKeyStore = $peerKeyStore ?? new ClusterPeerKeyStore();
         $peerClientFactory = new ClusterSyncPeerClientFactory($resolvedKeyStore);
-        $crmClient = $peerClientFactory->createForTier(AppTier::Crm, allowLocalSystemFallback: false);
-        $hdClient = $peerClientFactory->createForTier(AppTier::Helpdesk, allowLocalSystemFallback: false);
+        $crmClient = $peerClientFactory->createForTier(AppTier::from('crm'), allowLocalSystemFallback: false);
+        $hdClient = $peerClientFactory->createForTier(AppTier::from('helpdesk'), allowLocalSystemFallback: false);
 
         $eligibility = new SyncEligibilityGuard($crmClient);
         $transformer = new SyncPayloadTransformer($identityMap, $actorRepo);

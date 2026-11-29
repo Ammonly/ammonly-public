@@ -105,7 +105,7 @@ final readonly class SearchModuleResolver
     public function resolveActiveHostId(): int
     {
         $effectiveProfile = ($this->instanceContextManager !== null && $this->instanceContextManager->isRemote())
-            ? AppTier::Crm->profileName()
+            ? AppTier::from('crm')->profileName()
             : $this->appProfile;
 
         return AppTier::fromProfile($effectiveProfile)->tierId();

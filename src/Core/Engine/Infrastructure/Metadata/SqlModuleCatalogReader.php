@@ -14,6 +14,7 @@ use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 use PDOException;
 
@@ -78,6 +79,22 @@ final class SqlModuleCatalogReader implements ResettableCacheInterface
     public static function getControlPlaneOnlyModules(?PDO $pdo = null): array
     {
         return SqlModuleTierInspector::getControlPlaneOnlyModules($pdo);
+    }
+
+    public static function isConfigurationModule(string $moduleName, ?PDO $pdo = null): bool
+    {
+        $clean = self::normalizeModuleName($moduleName);
+        if (str_contains($clean, '.')) {
+            $clean = substr($clean, (int) strpos($clean, '.') + 1);
+        }
+
+        return $clean !== '' && in_array($clean, self::getConfigurationModules($pdo), true);
+    }
+
+    /** @return list<string> */
+    public static function getConfigurationModules(?PDO $pdo = null): array
+    {
+        return SqlModuleTierInspector::getConfigurationModules($pdo);
     }
 
     /** @return list<int> */
@@ -276,6 +293,9 @@ final class SqlModuleCatalogReader implements ResettableCacheInterface
         $matched = [];
         foreach (SqlModuleTierInspector::loadActiveModuleTableRows($pdo, self::PANEL_MODULE_TABLE) as $row) {
             if (strtolower(trim((string) ($row['name'] ?? ''))) === $clean) {
+                if (!empty($row['is_panel_managed']) && empty($row['is_control_plane_only'])) {
+                    return null;
+                }
                 $tier = self::extractTierFromModuleRow($row);
                 if ($tier !== null) {
                     $matched[$tier->value] = $tier;
@@ -350,9 +370,9 @@ final class SqlModuleCatalogReader implements ResettableCacheInterface
 
     private static function normalizePrefix(?string $prefix): string
     {
-        $trimmed = trim((string) ($prefix ?? ''));
+        $trimmed = strtolower(trim((string) ($prefix ?? '')));
         $candidate = $trimmed !== '' ? rtrim($trimmed, '_') . '_' : 'p_';
 
-        return preg_match('/^[phcs]_$/', $candidate) === 1 ? $candidate : 'p_';
+        return TierRegistry::isValidPrefix($candidate) ? $candidate : 'p_';
     }
 }

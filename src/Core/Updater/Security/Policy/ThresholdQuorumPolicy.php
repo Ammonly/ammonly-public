@@ -48,8 +48,13 @@ final class ThresholdQuorumPolicy implements UpdatePolicyInterface
     ): array {
         $errors = [];
 
-        if ($keyRing->isReleaseRevoked($manifest->version)) {
+        if (!$manifest->isHotfix() && $keyRing->isReleaseRevoked($manifest->version)) {
             $errors[] = sprintf('Release version %s has been revoked and cannot be installed.', $manifest->version);
+            return $errors;
+        }
+
+        if ($manifest->isHotfix() && $manifest->patchId !== null && $keyRing->isPatchRevoked($manifest->patchId)) {
+            $errors[] = sprintf('Hotfix "%s" has been revoked and cannot be installed.', $manifest->patchId);
             return $errors;
         }
 
@@ -132,7 +137,7 @@ final class ThresholdQuorumPolicy implements UpdatePolicyInterface
         $satisfiedRoles = [];
 
         foreach ($manifest->signatures as $sig) {
-            [$sigError, $role] = $this->verifySingleSignature($sig, $payload, $keyRing, $registry);
+            [$sigError, $role] = $this->verifySingleSignature($sig, $manifest, $payload, $keyRing, $registry);
             if ($sigError !== null) {
                 $errors[] = $sigError;
                 continue;
@@ -163,6 +168,7 @@ final class ThresholdQuorumPolicy implements UpdatePolicyInterface
     /** @return array{0: ?string, 1: ?string} */
     private function verifySingleSignature(
         ManifestSignatureDto $sig,
+        UpdateManifestDto $manifest,
         string $payload,
         KeyRingInterface $keyRing,
         SignatureAlgorithmRegistry $registry
@@ -189,12 +195,38 @@ final class ThresholdQuorumPolicy implements UpdatePolicyInterface
 
         $resolvedAlgo = strtolower(trim($keyEntry->algorithm));
         $handler = $registry->find($resolvedAlgo);
-        if ($handler === null) {
-            return [sprintf('Unsupported signature algorithm "%s" for key "%s".', $sig->algorithm, $sig->keyId), null];
+        $cryptoError = match (true) {
+            $handler === null
+                => sprintf('Unsupported signature algorithm "%s" for key "%s".', $sig->algorithm, $sig->keyId),
+            !$handler->verify($payload, $sig->signature, $keyEntry->publicKey)
+                => sprintf('Cryptographic signature verification failed for key ID "%s".', $sig->keyId),
+            default => null,
+        };
+        if ($cryptoError !== null) {
+            return [$cryptoError, null];
+        }
+        $pathViolation = $this->findDisallowedManifestPath($manifest, $keyEntry);
+
+        return $pathViolation !== null
+            ? [sprintf('Key ID "%s" is not authorized to modify path "%s".', $sig->keyId, $pathViolation), null]
+            : [null, $keyEntry->role];
+    }
+
+    private function findDisallowedManifestPath(UpdateManifestDto $manifest, KeyRingEntryDto $keyEntry): ?string
+    {
+        if ($keyEntry->allowedPaths === []) {
+            return null;
+        }
+        $allPaths = [
+            ...array_map(static fn (array $item): string => $item['target_path'], $manifest->filesAddOrUpdate),
+            ...$manifest->filesDelete,
+        ];
+        foreach ($allPaths as $path) {
+            if (!$keyEntry->isPathAllowed($path)) {
+                return $path;
+            }
         }
 
-        return $handler->verify($payload, $sig->signature, $keyEntry->publicKey)
-            ? [null, $keyEntry->role]
-            : [sprintf('Cryptographic signature verification failed for key ID "%s".', $sig->keyId), null];
+        return null;
     }
 }

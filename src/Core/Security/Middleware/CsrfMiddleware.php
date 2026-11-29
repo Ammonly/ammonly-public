@@ -56,7 +56,11 @@ readonly class CsrfMiddleware implements MiddlewareInterface
     {
         $method = strtoupper($request->getMethod());
         $path = $request->getUri()->getPath();
-        $isExemptPath = $path === '/api/v1/logs/csp-violation' || $path === '/api/v1/logs/js-error';
+        $isExemptPath = $path === '/api/v1/logs/csp-violation'
+            || $path === '/api/v1/logs/js-error'
+            || $path === '/.well-known/caldav'
+            || $path === '/.well-known/carddav'
+            || preg_match('#^(?:/[a-z][a-z0-9_-]{0,31})?/dav(?:/|$)#i', $path) === 1;
 
         if ($isExemptPath) {
             return $handler->handle($request);

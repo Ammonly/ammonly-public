@@ -102,7 +102,7 @@ final readonly class ShopCustomerRegistrationMailerService
                 ipAddress: $ipAddress,
                 userAgent: substr(strip_tags($userAgent), 0, 512),
                 userType: 'shop_customer',
-                actorTierId: AppTier::Shop->tierId()
+                actorTierId: AppTier::from('shop')->tierId()
             );
         } catch (Exception $e) {
             error_log('[ShopCustomerRegistrationMailerService] Token persistence failed: ' . $e->getMessage());
@@ -168,7 +168,7 @@ final readonly class ShopCustomerRegistrationMailerService
                 ipAddress: $ipAddress,
                 userAgent: substr(strip_tags($userAgent), 0, 512),
                 userType: 'shop_customer',
-                actorTierId: AppTier::Shop->tierId()
+                actorTierId: AppTier::from('shop')->tierId()
             );
         } catch (Exception $e) {
             error_log('[ShopCustomerRegistrationMailerService] Guest token error: ' . $e->getMessage());

@@ -195,7 +195,9 @@
                                                 title="{{ inc_lbl|e('html_attr') }}">+</button>
                                     </form>
                                 </div>
-                                <span class="small fw-bold shop-text-heading tabular-nums text-nowrap">
+                                <span class="small fw-bold shop-text-heading tabular-nums text-nowrap"
+                                      data-price-gross="{{ item.totalGross }}"
+                                      data-price-net="{{ item.totalNet() }}">
                                     {{- item.totalGross|number_format(2, ',', ' ') }} {{ mc_curr|e('html') -}}
                                 </span>
                             </div>
@@ -272,7 +274,8 @@
         <div class="border-top pt-3 mt-3">
             <div class="d-flex justify-content-between extra-small shop-text-muted mb-1">
                 <span>{{ 'total_net_label'|trans('shop')|default('Net total:') }}</span>
-                <span class="tabular-nums shop-text-heading">
+                <span class="tabular-nums shop-text-heading"
+                      data-price-fixed="{{ active_cart.totalNet }}">
                     {{- active_cart.totalNet|number_format(2, ',', ' ') }} {{ mc_curr|e('html') -}}
                 </span>
             </div>
@@ -281,8 +284,7 @@
                     {{- 'total_to_pay'|trans('shop')|default('Total to pay:') -}}
                 </span>
                 <span class="h4 fw-extrabold shop-text-heading tabular-nums m-0"
-                      data-price-gross="{{ active_cart.totalGross }}"
-                      data-price-net="{{ active_cart.totalNet }}">
+                      data-price-fixed="{{ active_cart.totalGross }}">
                     {{- active_cart.totalGross|number_format(2, ',', ' ') }} {{ mc_curr|e('html') -}}
                 </span>
             </div>

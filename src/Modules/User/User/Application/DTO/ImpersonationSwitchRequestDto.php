@@ -8,8 +8,9 @@ namespace App\Modules\User\Application\DTO;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Application\Validator\TierInputValidator;
+use Yiisoft\Validator\Rule\Callback;
 use Yiisoft\Validator\Rule\Length;
-use Yiisoft\Validator\Rule\Regex;
 
 /**
  * Validated request DTO for user impersonation switch context selection.
@@ -21,10 +22,7 @@ final readonly class ImpersonationSwitchRequestDto
     public function __construct(
         #[MapField('context', 'tier')]
         #[Length(max: 32)]
-        #[Regex(
-            pattern: '/^(?:|panel|helpdesk|crm|shop|admin|user|local)$/i',
-            message: 'Invalid impersonation target context.'
-        )]
+        #[Callback(callback: [TierInputValidator::class, 'validateImpersonationContext'])]
         public string $context = '',
     ) {
     }

@@ -15,22 +15,15 @@ use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Infrastructure\Security\TrustedDomainService;
 
 /**
- * Centralized Instance & Database Configuration Loader.
- *
- * Aggregates database, domain, and external bootstrap integration settings from
- * `config/settings/{database,api,integrations}.php` (falling back to `.example.php`
- * defaults prior to initial installation) with static request-scoped caching.
- *
- * @package App\Shared\Infrastructure\Config
+ * Aggregates database, domain, and bootstrap integration settings from
+ * `config/settings/{database,api,integrations}.php` with `.example.php` fallbacks.
  */
 final class InstallerConfigLoader implements ResettableCacheInterface
 {
     /** @var array<string, array<string, mixed>> */
     private static array $fileLoadedData = [];
-
     /** @var array<string, mixed>|null */
     private static ?array $cachedFileConfig = null;
-
     /** @var array<string, mixed>|null */
     private static ?array $config = null;
 
@@ -42,11 +35,7 @@ final class InstallerConfigLoader implements ResettableCacheInterface
         }
     }
 
-    /**
-     * Loads and caches instance database, domain, and bootstrap integration configuration.
-     *
-     * @return array<string, mixed> Configuration dictionary.
-     */
+    /** @return array<string, mixed> */
     public static function load(): array
     {
         if (self::$config !== null) {
@@ -141,15 +130,26 @@ final class InstallerConfigLoader implements ResettableCacheInterface
     {
         $profilePrefix = self::resolveProfilePrefixFromEnv();
         if ($profilePrefix !== null) {
-            return $profilePrefix === AppTier::Crm->prefix();
+            return self::isCrmWorkloadTier(AppTier::tryFromPrefix($profilePrefix));
         }
 
         $host = ClientIpResolver::fromEnvironment()->resolveServerHost($_SERVER);
         if ($host !== '' && (new TrustedDomainService())->isHostTrusted($host)) {
-            return AppTier::tryFromHost($host)?->isCrm() === true;
+            return self::isCrmWorkloadTier(AppTier::tryFromHost($host));
         }
 
         return false;
+    }
+
+    private static function isCrmWorkloadTier(?AppTier $tier): bool
+    {
+        if ($tier === null || $tier->isPanel() || $tier->isHelpdesk()) {
+            return false;
+        }
+        $desc = \App\Core\Tier\Domain\Service\TierRegistry::descriptor($tier->value);
+        $isStorefront = $desc !== null ? $desc->hasCapability('storefront') : $tier->isShop();
+
+        return !$isStorefront;
     }
 
     /**
@@ -274,10 +274,16 @@ final class InstallerConfigLoader implements ResettableCacheInterface
         }
 
         $envUser = self::readFirstEnvValue('DB_USER', 'DB_USERNAME');
-        $isForeignTierUser = $targetTier !== null
-            && $envUser !== null
-            && preg_match('/^usr_(panel|helpdesk|crm|shop)$/', $envUser, $tierMatch) === 1
-            && $tierMatch[1] !== $targetTier->value;
+        $envUserTier = null;
+        if (
+            $envUser !== null
+            && preg_match('/^usr_([a-z0-9_]+)$/', $envUser, $tierMatch) === 1
+            && $tierMatch[1] !== 'schema_admin'
+        ) {
+            $envUserTier = AppTier::tryFrom($tierMatch[1])
+                ?? AppTier::tryFrom(str_replace('_', '-', $tierMatch[1]));
+        }
+        $isForeignTierUser = $targetTier !== null && $envUserTier !== null && $envUserTier !== $targetTier;
         if (!$isForeignTierUser && $envUser !== null && $envUser !== '') {
             $db['username'] = $envUser;
         }

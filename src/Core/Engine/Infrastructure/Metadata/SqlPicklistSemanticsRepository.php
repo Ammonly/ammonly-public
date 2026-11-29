@@ -8,6 +8,7 @@ namespace App\Core\Engine\Infrastructure\Metadata;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
@@ -29,7 +30,6 @@ use PDOException;
 final class SqlPicklistSemanticsRepository implements ResettableCacheInterface
 {
     private const int MAX_CACHE_ENTRIES = 256;
-    private const string PREFIX_PATTERN = '/^[phcs]_$/';
     private const string DEFAULT_CATEGORY = 'open';
     private const string DEFAULT_COLOR = 'secondary';
     private const string DEFAULT_HEX = '#4299e1';
@@ -382,7 +382,7 @@ final class SqlPicklistSemanticsRepository implements ResettableCacheInterface
         $candidate = $trimmed === ''
             ? (new TierPrefixResolver())->resolvePrefix()
             : rtrim($trimmed, '_') . '_';
-        if (preg_match(self::PREFIX_PATTERN, $candidate) !== 1) {
+        if (!TierRegistry::isValidPrefix((string) ($candidate))) {
             throw new InvalidArgumentException(
                 sprintf('Invalid tier table prefix "%s". Expected one of p_, h_, c_, s_.', $prefix ?? $candidate)
             );

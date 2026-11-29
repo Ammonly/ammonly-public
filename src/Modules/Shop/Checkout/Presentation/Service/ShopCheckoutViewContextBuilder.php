@@ -16,6 +16,7 @@ use App\Modules\Shop\Cart\Application\Service\ShopEwalletService;
 use App\Modules\Shop\Cart\Domain\Model\Cart;
 use App\Modules\Shop\Cart\Infrastructure\Repository\SqlShopCartWalletAndSavedRepository;
 use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
+use App\Modules\Shop\Checkout\Application\Service\ShopCheckoutPriceCalculator;
 use App\Modules\Shop\Checkout\Application\Service\ShopOrderEntityResolver;
 use App\Modules\Shop\Checkout\Application\Service\ShopShippingMatrixAndPaymentService;
 use App\Modules\Shop\Checkout\Infrastructure\Repository\SqlShopShippingAndPaymentMethodRepository;
@@ -25,6 +26,7 @@ use App\Modules\Shop\Customer\Application\Service\ShopCustomerAddressBookService
 use App\Modules\Shop\Customer\Domain\Model\ShopCustomer;
 use App\Modules\Shop\Infrastructure\Repository\SqlStorefrontLayoutRepository;
 use App\Modules\Shop\Presentation\Service\StorefrontThemeModeResolver;
+use App\Modules\Shop\Tax\Application\Service\ShopTaxDeterminationService;
 use PDO;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Session\SessionInterface;
@@ -71,32 +73,30 @@ final readonly class ShopCheckoutViewContextBuilder
         $orderType = ($customer->vatId !== null && trim($customer->vatId) !== '') ? 'b2b' : 'b2c';
 
         return array_merge($base, [
-            'first_name'      => (string) ($def['first_name'] ?? $customer->firstName ?? ''),
-            'last_name'       => (string) ($def['last_name'] ?? $customer->lastName ?? ''),
-            'email'           => $customer->email,
-            'phone'           => (string) ($def['phone'] ?? $customer->phone ?? ''),
-            'street'           => (string) ($def['street'] ?? ''),
-            'building_number'  => (string) ($def['building_number'] ?? ''),
+            'first_name' => (string) ($def['first_name'] ?? $customer->firstName ?? ''),
+            'last_name' => (string) ($def['last_name'] ?? $customer->lastName ?? ''),
+            'email' => $customer->email,
+            'phone' => (string) ($def['phone'] ?? $customer->phone ?? ''),
+            'street' => (string) ($def['street'] ?? ''),
+            'building_number' => (string) ($def['building_number'] ?? ''),
             'apartment_number' => (string) ($def['apartment_number'] ?? ''),
-            'postal_code'      => (string) ($def['postal_code'] ?? ''),
-            'city'            => (string) ($def['city'] ?? ''),
-            'country'         => (string) ($def['country_code'] ?? 'PL'),
-            'paczkomat_code'  => (string) ($def['paczkomat_code'] ?? ''),
-            'company_name'    => (string) ($def['company_name'] ?? $customer->companyName ?? ''),
-            'vat_id'          => (string) ($def['vat_id'] ?? $customer->vatId ?? ''),
-            'order_type'      => $orderType,
+            'postal_code' => (string) ($def['postal_code'] ?? ''),
+            'city' => (string) ($def['city'] ?? ''),
+            'country' => (string) ($def['country_code'] ?? 'PL'),
+            'paczkomat_code' => (string) ($def['paczkomat_code'] ?? ''),
+            'company_name' => (string) ($def['company_name'] ?? $customer->companyName ?? ''),
+            'vat_id' => (string) ($def['vat_id'] ?? $customer->vatId ?? ''),
+            'order_type' => $orderType,
         ]);
     }
 
     public function resolveEffectiveCouponCode(string $postedRaw, Cart $cart): string
     {
         $posted = trim($postedRaw);
-        if ($posted !== '') {
-            return $posted;
-        }
         $sess = trim((string) ($this->session?->get('applied_coupon') ?? ''));
-        if ($sess !== '') {
-            return $sess;
+        $candidate = $posted !== '' ? $posted : $sess;
+        if ($candidate !== '') {
+            return $candidate;
         }
 
         return $cart->id > 0
@@ -112,9 +112,6 @@ final readonly class ShopCheckoutViewContextBuilder
     }
 
     /**
-     * Validates country, shipping method (`allowed_countries_json`), payment method (`cod` cap, B2B/B2C),
-     * and optional inline account registration password dynamically against database configuration.
-     *
      * @param array<string, mixed> $formData
      * @return array<int|string, string>
      */
@@ -298,8 +295,17 @@ final readonly class ShopCheckoutViewContextBuilder
                 $couponCode, $cart->totalGross, $cart->items, $customer?->id, $previewEmail
             )
             : null;
-        $autoPromo = (new ShopAutomaticPromotionService($this->pdo, $this->discountEngine))
-            ->evaluateAutomaticCartPromotions($cart->totalGross, $cart->items);
+        $autoPromoSvc = new ShopAutomaticPromotionService($this->pdo, $this->discountEngine);
+        $autoPromo = $autoPromoSvc->evaluateAutomaticCartPromotions($cart->totalGross, $cart->items);
+        $lockerPrice = isset($logistics['locker_price_gross']) ? (float) $logistics['locker_price_gross'] : null;
+        $checkoutCalc = (new ShopCheckoutPriceCalculator(
+            new ShopTaxDeterminationService(pdo: $this->pdo),
+            $cfg,
+            null,
+            $autoPromoSvc,
+            null,
+            $methodRepo
+        ))->recalculate($cart, $formData, $couponCalc, $couponCode, $lockerPrice);
 
         $styleConfig = $this->resolveCheckoutStyleConfig($request, $resolved);
         $normalizedErrors = $this->normalizeFieldErrors($errors);
@@ -326,6 +332,7 @@ final readonly class ShopCheckoutViewContextBuilder
                 'ewallet_summary'            => $ewallet,
                 'coupon_calc'                => $couponCalc,
                 'auto_promo'                 => $autoPromo,
+                'checkout_calc'              => $checkoutCalc,
                 'form_data'                  => $formData,
                 'field_errors'               => $normalizedErrors,
                 'error_msg'                  => $errorMsg,
@@ -358,23 +365,16 @@ final readonly class ShopCheckoutViewContextBuilder
     }
 
     /**
-     * Normalizes validator camelCase and nested array errors into flat snake_case field error messages.
-     *
      * @param array<int|string, mixed> $errors
      * @return array<string, string>
      */
     private function normalizeFieldErrors(array $errors): array
     {
         $camelToSnake = [
-            'firstName'      => 'first_name',
-            'lastName'       => 'last_name',
-            'postalCode'     => 'postal_code',
-            'buildingNumber' => 'building_number',
-            'vatId'          => 'vat_id',
-            'companyName'    => 'company_name',
-            'shippingMethod' => 'shipping_method',
-            'paymentMethod'  => 'payment_method',
-            'termsAccepted'  => 'terms_accepted',
+            'firstName' => 'first_name', 'lastName' => 'last_name', 'postalCode' => 'postal_code',
+            'buildingNumber' => 'building_number', 'vatId' => 'vat_id', 'companyName' => 'company_name',
+            'shippingMethod' => 'shipping_method', 'paymentMethod' => 'payment_method',
+            'termsAccepted' => 'terms_accepted',
         ];
         $flat = [];
         foreach ($errors as $key => $val) {

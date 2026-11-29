@@ -111,6 +111,10 @@ final readonly class TwoPhaseUpdateCoordinatorService
             $nowMs = (int) round(hrtime(true) / 1_000_000);
             $durationMs = max(1, $nowMs - (int) ($state['started_ms'] ?? $nowMs));
             $recordId = $this->recordFinalizedVersion($stateService, $tier, $state, $schemaChanges, $durationMs, $log);
+            $installedManifest = $stateService->loadInstalledManifest();
+            if ($installedManifest !== null) {
+                PostUpdateFinalizerService::supersedeCoveredHotfixes($this->pdo, $installedManifest, $tier);
+            }
             $stateService->purgeCache();
             @unlink($tokenFile);
 

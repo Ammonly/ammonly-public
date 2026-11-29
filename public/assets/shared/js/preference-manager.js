@@ -53,19 +53,15 @@
      * @returns {string} Tier identifier.
      */
     function resolveTier() {
-        const fromBody = document.body?.dataset.appTier;
-        if (fromBody) {
-            return fromBody;
+        const fromDom = document.body?.dataset?.appTier
+            || document.documentElement?.getAttribute?.("data-tier")
+            || document.getElementById?.("sidebar-menu-accordion")?.dataset?.appTier;
+        if (fromDom) {
+            return fromDom;
         }
-        const path = globalThis.location?.pathname || "";
-        if (path.startsWith("/helpdesk") || path.startsWith("/api/v1/helpdesk")) {
-            return "helpdesk";
-        }
-        if (path.startsWith("/crm") || path.startsWith("/api/v1/crm")) {
-            return "crm";
-        }
-        if (path.startsWith("/shop") || path.startsWith("/api/v1/shop")) {
-            return "shop";
+        const base = globalThis.AmmonlyUtils?.resolveBasePath?.() || "";
+        if (base.startsWith("/") && base.length > 1) {
+            return base.slice(1);
         }
         return "panel";
     }
@@ -76,6 +72,9 @@
      * @returns {string} Versioned preferences endpoint.
      */
     function resolveApiEndpoint() {
+        if (typeof globalThis.AmmonlyUtils?.prefixPath === "function") {
+            return globalThis.AmmonlyUtils.prefixPath(API_ENDPOINT);
+        }
         const basePath = document.body?.dataset.basePath || "";
         return `${basePath}${API_ENDPOINT}`;
     }
@@ -212,7 +211,7 @@
     async function clearMyCache() {
         const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
         try {
-            const response = await fetch(`${API_ENDPOINT}/clear-my-cache`, {
+            const response = await fetch(`${resolveApiEndpoint()}/clear-my-cache`, {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",

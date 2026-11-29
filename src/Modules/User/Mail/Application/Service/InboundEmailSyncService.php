@@ -77,7 +77,7 @@ final readonly class InboundEmailSyncService implements InboundEmailSyncServiceI
 
         $projectRoot = dirname(__DIR__, 6);
         $templateDir = $projectRoot . '/resources/templates';
-        $activeTier = AppTier::tryFromPrefix($this->tablePrefix) ?? AppTier::Crm;
+        $activeTier = AppTier::tryFromPrefix($this->tablePrefix) ?? AppTier::from('crm');
         $twigCacheDir = (new TierStoragePathResolver())->getTwigCachePath($projectRoot, $activeTier);
         if (!is_dir($twigCacheDir)) {
             set_error_handler(static fn(): bool => true);

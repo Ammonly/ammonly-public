@@ -8,10 +8,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'mail_smtp',
+    'is_configuration' => true,
     'label' => 'SMTP Servers',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->moduleTable('mail_smtp'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('mail_smtp'),
     'table_alias' => 'ms',
     'route_url' => '/mail/smtp',
     'api_endpoint' => '/htmx/engine/mail_smtp/list',

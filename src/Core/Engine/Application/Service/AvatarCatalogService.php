@@ -291,7 +291,7 @@ final readonly class AvatarCatalogService implements AvatarCatalogServiceInterfa
         PermissionContext $context,
         array &$params,
     ): ?string {
-        $canBypass = $context->actorTierId !== AppTier::Helpdesk->tierId()
+        $canBypass = $context->actorTierId !== AppTier::from('helpdesk')->tierId()
             || ($this->permissionGuard !== null
                 && $this->permissionGuard->canView($context, 'all_companies', $moduleName));
         if ($canBypass) {

@@ -265,8 +265,8 @@
         form.dataset.formInitialized = "1";
 
         form.addEventListener("submit", handleFormSubmit);
-        form.addEventListener("input", () => markFormDirty(form));
-        form.addEventListener("change", () => markFormDirty(form));
+        form.addEventListener("input", () => { markFormDirty(form); evaluateDeclarativeDependencies(form); });
+        form.addEventListener("change", () => { markFormDirty(form); evaluateDeclarativeDependencies(form); });
 
         try {
             root.AmmonlyRecordFormTomSelect?.initAll();
@@ -281,9 +281,73 @@
         try {
             root.AmmonlyRecordFormWidgets?.initUnifiedFormContainers(form);
             root.AmmonlyRecordFormWidgets?.applySessionPrefill(form);
+            evaluateDeclarativeDependencies(form);
         } catch (err) {
             console.warn("[AmmonlyRecordForm] Widgets init warning:", err);
         }
+    }
+
+    function matchesFieldDepRule(rule, actual) {
+        const expected = String(rule.source_value ?? rule.expected_value ?? rule.value ?? "").trim();
+        const op = String(rule.operator || "eq").toLowerCase();
+        if (op === "neq" || op === "!=") return actual !== expected;
+        if (op === "not_empty") return actual !== "";
+        if (op === "empty") return actual === "";
+        return actual === expected;
+    }
+
+    function applySingleFieldDepRule(form, rule, readVal) {
+        const src = String(rule.source_field || rule.controlling_field || "").trim();
+        const tgt = String(rule.target_field || "").trim();
+        if (!src || !tgt) return;
+        const matched = matchesFieldDepRule(rule, readVal(src));
+        const action = String(rule.action || rule.effect || "").toLowerCase();
+        const selector = `[data-field-row="${CSS.escape(tgt)}"], [data-field-key="${CSS.escape(tgt)}"]`;
+        const row = form.querySelector(selector)?.closest(".engine-field-row, .mb-2, .col-12") || null;
+        if (action === "hide" || action === "show") {
+            row?.classList.toggle("d-none", action === "hide" ? matched : !matched);
+        }
+        const input = form.querySelector(`[name="${CSS.escape(tgt)}"]`);
+        if ((action === "mandatory" || action === "require" || rule.is_mandatory) && input) {
+            input.required = matched;
+        }
+    }
+
+    function resolvePicklistAllowed(pRule, srcVal) {
+        const rawMap = pRule.mapping_json || pRule.allowed_values_json || pRule.target_values;
+        const parsed = typeof rawMap === "string" ? JSON.parse(rawMap || "{}") : (rawMap || {});
+        if (pRule.source_value) {
+            return String(pRule.source_value) === srcVal && Array.isArray(parsed) ? parsed.map(String) : null;
+        }
+        return Array.isArray(parsed?.[srcVal]) ? parsed[srcVal].map(String) : null;
+    }
+
+    function evaluateDeclarativeDependencies(form) {
+        const holder = form.querySelector(".js-declarative-dependencies");
+        if (!holder) return;
+        let fieldDeps = [];
+        let picklistDeps = [];
+        try {
+            fieldDeps = JSON.parse(holder.dataset.fieldDependencies || "[]") || [];
+            picklistDeps = JSON.parse(holder.dataset.picklistDependencies || "[]") || [];
+        } catch { return; }
+        const readVal = (name) => {
+            const el = form.elements?.namedItem?.(name) || form.querySelector(`[name="${CSS.escape(name)}"]`);
+            if (!el) return "";
+            if (el.type === "checkbox") return el.checked ? "1" : "0";
+            return String(el.value ?? "").trim();
+        };
+        fieldDeps.forEach((rule) => applySingleFieldDepRule(form, rule, readVal));
+        picklistDeps.forEach((pRule) => {
+            const src = String(pRule.source_field || "").trim();
+            const tgt = String(pRule.target_field || "").trim();
+            const select = tgt ? form.querySelector(`select[name="${CSS.escape(tgt)}"]`) : null;
+            const allowed = src && select ? resolvePicklistAllowed(pRule, readVal(src)) : null;
+            if (!allowed || !select) return;
+            Array.from(select.options).forEach((opt) => {
+                if (opt.value !== "") opt.hidden = !allowed.includes(opt.value);
+            });
+        });
     }
 
     function init() {

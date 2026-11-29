@@ -272,7 +272,7 @@ final readonly class SqlAdministratorSecurityHistoryRepository implements
     private function resolveUsersTable(): string
     {
         $prefix = (new TierPrefixResolver())->resolvePrefix();
-        $tier = AppTier::tryFromPrefix($prefix) ?? AppTier::Panel;
+        $tier = AppTier::tryFromPrefix($prefix) ?? AppTier::from('panel');
 
         return $tier->usersTable();
     }

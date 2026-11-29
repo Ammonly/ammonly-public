@@ -142,9 +142,7 @@ final class BulkActionJobHandler implements JobHandlerInterface
         } catch (Exception $e) {
             error_log('[BulkActionJobHandler] Actor lookup notice: ' . $e->getMessage());
         }
-        $tierId = match ($this->tablePrefix) {
-            'h_' => 2, 'c_' => 3, 's_' => 4, default => 1,
-        };
+        $tierId = \App\Core\Tier\Domain\Model\AppTier::tryFromPrefix($this->tablePrefix)?->tierId() ?? 1;
 
         return new PermissionContext(
             $actorId, '127.0.0.1', false, true,

@@ -116,22 +116,32 @@ final readonly class SystemUpdatesRouteDispatcher implements ModuleRouteDispatch
             return null;
         }
 
-        if ($normalizedPath === '/htmx/system/updates/history') {
-            return $this->executeProtected(
-                $request,
-                static fn(ServerRequestInterface $req) => $ctrl->historyPartial($req)
-            );
+        $action = $this->resolveHtmxAction($normalizedPath, $ctrl);
+
+        return $action !== null ? $this->executeProtected($request, $action) : null;
+    }
+
+    /**
+     * @return (callable(ServerRequestInterface): ResponseInterface)|null
+     */
+    private function resolveHtmxAction(string $normalizedPath, SystemUpdatesHtmxController $ctrl): ?callable
+    {
+        $action = match ($normalizedPath) {
+            '/htmx/system/updates/history'  => static fn(ServerRequestInterface $req) => $ctrl->historyPartial($req),
+            '/htmx/system/updates/hotfixes' => static fn(ServerRequestInterface $req) => $ctrl->hotfixesPartial($req),
+            default                         => null,
+        };
+        $hfRegex = '#^/htmx/system/updates/hotfix-log-modal/(\d+)$#';
+        $relRegex = '#^/htmx/system/updates/log-modal/(\d+)$#';
+        if ($action === null && preg_match($hfRegex, $normalizedPath, $hm) === 1) {
+            $hotfixId = (int) $hm[1];
+            $action = static fn(ServerRequestInterface $req) => $ctrl->hotfixLogModal($hotfixId, $req);
+        } elseif ($action === null && preg_match($relRegex, $normalizedPath, $m) === 1) {
+            $recordId = (int) $m[1];
+            $action = static fn(ServerRequestInterface $req) => $ctrl->logModal($recordId, $req);
         }
 
-        $hasModalMatch = preg_match('#^/htmx/system/updates/log-modal/(\d+)$#', $normalizedPath, $m) === 1;
-        $recordId = $hasModalMatch ? (int) $m[1] : 0;
-
-        return $hasModalMatch
-            ? $this->executeProtected(
-                $request,
-                static fn(ServerRequestInterface $req) => $ctrl->logModal($recordId, $req)
-            )
-            : null;
+        return $action;
     }
 
     /**

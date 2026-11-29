@@ -8,6 +8,7 @@ namespace App\Modules\Security\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\FallbackPdoResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -25,7 +26,6 @@ use PDOException;
 final readonly class SqlAccountLockoutStatisticsRepository implements AccountLockoutStatisticsRepositoryInterface
 {
     private const string DATETIME_FORMAT = 'Y-m-d H:i:s';
-    private const array ALLOWED_PREFIXES = ['p_', 'h_', 'c_', 's_'];
 
     private string $tablePrefix;
 
@@ -34,7 +34,7 @@ final readonly class SqlAccountLockoutStatisticsRepository implements AccountLoc
         ?string $tablePrefix = null
     ) {
         $candidate = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
-        $this->tablePrefix = in_array($candidate, self::ALLOWED_PREFIXES, true) ? $candidate : 'p_';
+        $this->tablePrefix = TierRegistry::isValidPrefix((string) ($candidate)) ? $candidate : 'p_';
     }
 
     public function forTier(AppTier $tier): self

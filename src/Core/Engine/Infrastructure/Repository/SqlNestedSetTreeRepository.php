@@ -8,6 +8,7 @@ namespace App\Core\Engine\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Infrastructure\Metadata\BootstrapModuleCatalogConfig;
@@ -25,14 +26,13 @@ use PDOException;
 final readonly class SqlNestedSetTreeRepository
 {
     private const string SQL_AND = ' AND ';
-    private const string PREFIX_PATTERN = '/^[phcs]_$/';
 
     private string $tablePrefix;
 
     public function __construct(private PDO $pdo, ?string $tablePrefix = null)
     {
         $prefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
-        if (preg_match(self::PREFIX_PATTERN, $prefix) !== 1) {
+        if (!TierRegistry::isValidPrefix((string) ($prefix))) {
             throw new InvalidArgumentException(
                 sprintf('Invalid tier table prefix "%s". Expected one of p_, h_, c_, s_.', $prefix)
             );

@@ -13,6 +13,7 @@ use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 use PDOException;
 
@@ -24,13 +25,15 @@ final class SqlModuleTierInspector implements ResettableCacheInterface
 {
     private const int MAX_CACHE_ENTRIES = 256;
     private const string PANEL_MODULE_TABLE = 'p_core_module_records';
-    private const array TIER_PREFIXES = ['p_', 'h_', 'c_', 's_'];
 
     /** @var array<string, list<int>> */
     private static array $allowedTiersCache = [];
 
     /** @var array<string, list<string>> */
     private static array $controlPlaneCache = [];
+
+    /** @var array<string, list<string>> */
+    private static array $configurationCache = [];
 
     /** @var array<string, list<array<string, mixed>>> */
     private static array $tableRowsCache = [];
@@ -39,6 +42,7 @@ final class SqlModuleTierInspector implements ResettableCacheInterface
     {
         self::$allowedTiersCache = [];
         self::$controlPlaneCache = [];
+        self::$configurationCache = [];
         self::$tableRowsCache = [];
     }
 
@@ -59,7 +63,7 @@ final class SqlModuleTierInspector implements ResettableCacheInterface
         }
         $wanted = [
             'id', 'name', 'system_key', 'tier', 'tier_id',
-            'table_name', 'is_panel_managed', 'is_control_plane_only',
+            'table_name', 'is_panel_managed', 'is_control_plane_only', 'is_configuration',
         ];
         $selectCols = array_values(array_intersect($wanted, array_keys($cols)));
         $colSql = implode(', ', array_map(static fn(string $c): string => "`{$c}`", $selectCols));
@@ -103,6 +107,31 @@ final class SqlModuleTierInspector implements ResettableCacheInterface
         return $resolved;
     }
 
+    /** @return list<string> */
+    public static function getConfigurationModules(?PDO $pdo = null): array
+    {
+        $effectivePdo = SqlModuleCatalogReader::resolveEffectivePdo($pdo);
+        $fallback = BootstrapModuleCatalogConfig::getStringList('configuration_modules');
+        if ($effectivePdo === null || !SqlModuleCatalogReader::isRealDriver($effectivePdo)) {
+            return $fallback;
+        }
+
+        $cacheKey = (string) spl_object_id($effectivePdo);
+        $cached = BoundedLruMap::get(self::$configurationCache, $cacheKey);
+        if (is_array($cached)) {
+            return $cached;
+        }
+
+        $cols = SqlTableSchemaHelper::getTableColumns($effectivePdo, self::PANEL_MODULE_TABLE);
+        $names = isset($cols['name'], $cols['is_configuration'])
+            ? self::queryFlaggedModuleNames($effectivePdo, 'is_configuration')
+            : [];
+        $resolved = array_values(array_unique(array_merge($fallback, $names)));
+        BoundedLruMap::put(self::$configurationCache, $cacheKey, $resolved, self::MAX_CACHE_ENTRIES, self::class);
+
+        return $resolved;
+    }
+
     /** @return list<int> */
     public static function resolveAllowedTiers(
         string $cleanModuleName,
@@ -136,7 +165,7 @@ final class SqlModuleTierInspector implements ResettableCacheInterface
         $tables = $isSqlite
             ? array_values(array_unique([
                 $safePrefix . 'core_module_records',
-                ...array_map(static fn(string $p): string => $p . 'core_module_records', self::TIER_PREFIXES),
+                ...array_map(static fn(string $p): string => $p . 'core_module_records', TierRegistry::prefixes()),
             ]))
             : [$safePrefix . 'core_module_records'];
         $anyTableFound = false;
@@ -162,7 +191,8 @@ final class SqlModuleTierInspector implements ResettableCacheInterface
         }
         $bootstrapTiers = BootstrapModuleCatalogConfig::resolveAllowedTiers($clean);
         if ($isPanelManaged) {
-            $tiers = array_merge($tiers, $bootstrapTiers !== [] ? $bootstrapTiers : [1, 2, 3, 4]);
+            $allIds = array_values(array_map(static fn($d): int => $d->id, TierRegistry::all()));
+            $tiers = array_merge($tiers, $bootstrapTiers !== [] ? $bootstrapTiers : $allIds);
         } elseif ($tiers === [] || $tiers === [1]) {
             $tiers = array_merge($tiers, $bootstrapTiers);
         }
@@ -188,7 +218,7 @@ final class SqlModuleTierInspector implements ResettableCacheInterface
             if ($rowName !== $clean && $rowName !== $alt) {
                 continue;
             }
-            if (!empty($row['is_control_plane_only'])) {
+            if (self::isControlPlaneIsolatedRow($row)) {
                 return ['tiers' => [1], 'panel_managed' => false, 'control_plane_only' => true];
             }
             $panelManaged = $panelManaged || !empty($row['is_panel_managed']);
@@ -201,6 +231,12 @@ final class SqlModuleTierInspector implements ResettableCacheInterface
         }
 
         return ['tiers' => $tiers, 'panel_managed' => $panelManaged, 'control_plane_only' => false];
+    }
+
+    /** @param array<string, mixed> $row */
+    private static function isControlPlaneIsolatedRow(array $row): bool
+    {
+        return !empty($row['is_control_plane_only']) || !empty($row['is_configuration']);
     }
 
     /** @return list<int> */
@@ -244,9 +280,15 @@ final class SqlModuleTierInspector implements ResettableCacheInterface
     /** @return list<string> */
     private static function queryControlPlaneNames(PDO $pdo): array
     {
+        return self::queryFlaggedModuleNames($pdo, 'is_control_plane_only');
+    }
+
+    /** @return list<string> */
+    private static function queryFlaggedModuleNames(PDO $pdo, string $flagColumn): array
+    {
         $names = [];
         foreach (self::loadActiveModuleTableRows($pdo, self::PANEL_MODULE_TABLE) as $row) {
-            if (!empty($row['is_control_plane_only'])) {
+            if (!empty($row[$flagColumn])) {
                 $name = trim((string) ($row['name'] ?? ''));
                 if ($name !== '') {
                     $names[] = $name;
@@ -255,5 +297,25 @@ final class SqlModuleTierInspector implements ResettableCacheInterface
         }
 
         return array_values(array_unique($names));
+    }
+
+    public static function persistConfigurationFlagIfSupported(
+        PDO $pdo,
+        string $quotedTable,
+        string $name,
+        int $tierId
+    ): void {
+        if (!SqlModuleCatalogReader::isRealDriver($pdo)) {
+            return;
+        }
+        try {
+            $stmt = $pdo->prepare(
+                "UPDATE {$quotedTable} SET `is_configuration` = 1 WHERE `name` = :name AND `tier_id` = :tier_id"
+            );
+            $stmt->execute([':name' => $name, ':tier_id' => $tierId]);
+            self::resetMemoryState();
+        } catch (PDOException $e) {
+            error_log('[SqlModuleTierInspector::persistConfigurationFlagIfSupported] ' . $e->getMessage());
+        }
     }
 }

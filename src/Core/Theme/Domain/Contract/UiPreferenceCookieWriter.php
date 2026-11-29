@@ -41,7 +41,8 @@ final readonly class UiPreferenceCookieWriter
         int $maxAge = UiPreferencesContract::COOKIE_TTL_SECONDS,
         ?string $tier = null
     ): string {
-        $isPrefixed = preg_match('/^ammonly_(panel|helpdesk|crm|shop)_/', $name) === 1;
+        $isPrefixed = preg_match('/^ammonly_([a-z][a-z0-9_-]{1,23})_/', $name, $m) === 1
+            && UiPreferencesContract::isValidTier($m[1]);
         $resolvedName = $isPrefixed
             ? $name
             : self::cookieName($name, $tier ?? UiPreferencesContract::DEFAULT_TIER);

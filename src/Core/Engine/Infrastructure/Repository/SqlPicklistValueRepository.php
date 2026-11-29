@@ -8,6 +8,7 @@ namespace App\Core\Engine\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Repository\PicklistValueRepositoryInterface;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
@@ -24,7 +25,6 @@ final class SqlPicklistValueRepository implements PicklistValueRepositoryInterfa
 {
     private const int MAX_PICKLIST_CACHE = 128;
     private const int MAX_VALUE_CACHE = 512;
-    private const string PREFIX_PATTERN = '/^[phcs]_$/';
     private const string WHERE_ID_PICKLIST = 'WHERE id = :id AND picklist_id = :pid';
 
     /** @var array<string, array<int, array<string, mixed>>> */
@@ -40,7 +40,7 @@ final class SqlPicklistValueRepository implements PicklistValueRepositoryInterfa
         ?string $tablePrefix = null
     ) {
         $prefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
-        if (preg_match(self::PREFIX_PATTERN, $prefix) !== 1) {
+        if (!TierRegistry::isValidPrefix((string) ($prefix))) {
             throw new InvalidArgumentException(
                 sprintf('Invalid tier table prefix "%s". Expected one of p_, h_, c_, s_.', $prefix)
             );

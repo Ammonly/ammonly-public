@@ -223,7 +223,14 @@ final class InventoryCalculationService
      */
     public function resolveExchangeRate(array $body, string $currencyCode, array $currencies): float
     {
-        $baseCurrency = InventoryExchangeRateResolver::resolveConfiguredBaseCurrency($this->defaultCurrency);
+        $baseCurrency = null;
+        foreach ($currencies as $curr) {
+            if (!empty($curr['is_base']) && !empty($curr['code']) && is_string($curr['code'])) {
+                $baseCurrency = strtoupper(trim($curr['code']));
+                break;
+            }
+        }
+        $baseCurrency ??= InventoryExchangeRateResolver::resolveConfiguredBaseCurrency($this->defaultCurrency);
 
         return $this->exchangeRateResolver->resolveExchangeRate($body, $currencyCode, $currencies, $baseCurrency);
     }

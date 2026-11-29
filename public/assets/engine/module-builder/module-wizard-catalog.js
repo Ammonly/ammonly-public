@@ -195,8 +195,20 @@
     }
 
     function resolveTierPrefix(tier) {
+        const slug = String(tier || 'crm').trim().toLowerCase();
+        const mwSelect = typeof document !== 'undefined' ? document.getElementById('mw-tier') : null;
+        const mwOpt = Array.from(mwSelect?.options || []).find((o) => String(o.value).toLowerCase() === slug);
+        if (mwOpt?.dataset?.prefix) {
+            return mwOpt.dataset.prefix;
+        }
         const map = { panel: 'p_', helpdesk: 'h_', crm: 'c_', shop: 's_' };
-        return map[String(tier || 'crm').toLowerCase()] || 'c_';
+        if (map[slug]) {
+            return map[slug];
+        }
+        if (globalThis.AmmonlyUtils?.isValidTierSlug?.(slug) && globalThis.AmmonlyUtils?.resolveTierPrefix) {
+            return globalThis.AmmonlyUtils.resolveTierPrefix(slug, 'c_');
+        }
+        return 'c_';
     }
 
     function findTypeMeta(typeKey) {

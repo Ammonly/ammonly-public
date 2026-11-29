@@ -33,13 +33,16 @@ CREATE TABLE IF NOT EXISTS `p_core_module_records` (
     `table_name`               VARCHAR(64)  NULL DEFAULT NULL,
     `table_alias`              VARCHAR(16)  NULL DEFAULT NULL,
     `primary_key`              VARCHAR(32)  NOT NULL DEFAULT 'id',
-    `tier_id`                  TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '1=panel, 2=helpdesk, 3=crm, 4=shop',
-    `tier`                     ENUM('panel', 'helpdesk', 'crm', 'shop') NOT NULL DEFAULT 'panel'
-        COMMENT 'Level: panel, helpdesk, crm, shop',
+    `tier_id`                  TINYINT UNSIGNED NOT NULL DEFAULT 1
+        COMMENT 'Numeric tier identifier from p_core_tiers',
+    `tier`                     VARCHAR(32)  NOT NULL DEFAULT 'panel'
+        COMMENT 'Canonical tier slug (panel or workload tier)',
     `is_panel_managed`         TINYINT(1)   NOT NULL DEFAULT 0
         COMMENT '1=Managed per tier from Panel, 0=Single tier',
     `is_control_plane_only`    TINYINT(1)   NOT NULL DEFAULT 0
         COMMENT '1=Restricted strictly to Panel control plane',
+    `is_configuration`         TINYINT(1)   NOT NULL DEFAULT 0
+        COMMENT '1=Configuration module handled exclusively in Panel',
     `has_nested_set`           TINYINT(1)   NOT NULL DEFAULT 0
         COMMENT '1=Uses nested-set lft/rgt/depth hierarchy rebuild',
     `has_email_thread`         TINYINT(1)   NOT NULL DEFAULT 0
@@ -77,6 +80,7 @@ CREATE TABLE IF NOT EXISTS `p_core_module_records` (
     KEY `idx_module_system_key`            (`system_key`),
     KEY `idx_module_is_panel_managed`      (`is_panel_managed`),
     KEY `idx_module_control_plane_only`    (`is_control_plane_only`),
+    KEY `idx_module_is_configuration`      (`is_configuration`),
     KEY `idx_module_tier_id`               (`tier_id`),
     KEY `idx_module_tier`                  (`tier`),
     KEY `idx_module_type`                  (`type`),

@@ -77,15 +77,15 @@ final readonly class StorefrontRequestContextSynchronizer
 
         $requestForTheme = $request->withAttribute('storefront_deny_pref_cookies', $denyPrefCookies);
         $ts = $this->resolveThemeAndPresetState($request, $requestForTheme, $menuRoute?->storefrontThemeId);
-        $uiTheme = $this->resolveUiTheme($requestForTheme, $denyPrefCookies);
+        $requestForPrivacy = $requestForTheme->withAttribute('storefront_theme_mode', $ts['theme_mode']);
+        $uiTheme = $this->resolveUiTheme($requestForPrivacy, $denyPrefCookies);
         $widgetVisitorContext = array_merge($visitorContext, [
-            'preset'       => $ts['preset'],
-            'hero_variant' => (string) ($ts['base_style']['hero_variant'] ?? 'orbital_3d'),
+            'preset' => $ts['preset'], 'hero_variant' => (string) ($ts['base_style']['hero_variant'] ?? 'orbital_3d'),
         ]);
 
         $this->publishTwigGlobals($path, $locale, $allowed, $widgetVisitorContext, $menuRoute?->menuItemId, [
             'query' => $request->getQueryParams(), 'theme_mode' => $ts['theme_mode'], 'ui_theme' => $uiTheme,
-            'preset' => $ts['preset'], 'privacy' => $privacy->buildLightweightContext($requestForTheme, $customerId),
+            'preset' => $ts['preset'], 'privacy' => $privacy->buildLightweightContext($requestForPrivacy, $customerId),
             'storefront_theme' => $ts['active_theme'], 'base_style' => $ts['base_style'],
             'is_preview' => $ts['is_preview'], 'pv_token' => $ts['pv_token'], 'tokens_query' => $ts['tokens_query'],
             'available_themes' => $this->templateResolver?->listStorefrontThemes() ?? [],

@@ -21,9 +21,10 @@
     let catalogCache = null;
 
     function resolveTierApiPrefix() {
-        const path = globalThis.location?.pathname || "";
-        const match = /^\/(panel|crm|helpdesk|shop)(\/|$)/.exec(path);
-        return match ? `/api/v1/${match[1]}` : "/api/v1";
+        const base = globalThis.AmmonlyUtils?.resolveBasePath?.() || "";
+        if (base.length > 1) return `/api/v1/${base.slice(1)}`;
+        const m = /^\/(panel|crm|helpdesk|shop)(\/|$)/.exec(globalThis.location?.pathname || "");
+        return m ? `/api/v1/${m[1]}` : "/api/v1";
     }
 
     function initAvatarPicker() {

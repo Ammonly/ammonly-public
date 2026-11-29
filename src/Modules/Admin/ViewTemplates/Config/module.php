@@ -9,6 +9,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 return [
     'id' => 1080,
     'name' => 'view_templates',
+    'is_configuration' => true,
     'label' => 'Templates',
     'type' => 'crud',
     'table_name' => 'p_core_view_template_records',
@@ -21,7 +22,7 @@ return [
     'description' => 'Joomla-style universal view templates and WYSIWYG layout definitions',
     'tier' => 'panel',
     'is_panel_managed' => true,
-    'allowed_profiles' => ['panel', 'helpdesk', 'crm', 'shop'],
+    'allowed_profiles' => ['panel'],
     'menu' => [
         'parent' => 'navigation',
         'parent_label' => 'Navigation & Appearance',

@@ -65,8 +65,13 @@ final readonly class BrowserExtensionApiFactory
         try {
             $pdo = $engineApi->getPdo();
             $crudService = $engineApi->getCrudService();
-            $activeTier = (new TierPrefixResolver(pdo: $pdo))->resolveTier();
-            $prefix = $activeTier === AppTier::Helpdesk ? AppTier::PREFIX_HELPDESK : AppTier::PREFIX_CRM;
+            $tierContext = defined('AMMONLY_APP_PROFILE')
+                ? (string) AMMONLY_APP_PROFILE
+                : (string) ($_SERVER['REQUEST_URI'] ?? '');
+            $activeTier = $tierContext !== ''
+                ? (AppTier::tryFromProfile($tierContext) ?? AppTier::fromPath($tierContext))
+                : (new TierPrefixResolver(pdo: $pdo))->resolveTier();
+            $prefix = $activeTier->prefix();
             $pairingRepo = new SqlBrowserExtensionPairingRepository($pdo, null, $prefix);
             $candidateLookup = new SqlBrowserExtensionCandidateLookup($pdo, $prefix);
             $importService = new BrowserExtensionContactImportService($crudService, $guard, $candidateLookup);

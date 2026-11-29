@@ -30,9 +30,10 @@ final readonly class SqlSyncIdentityOwnershipRepository implements SyncIdentityO
     ) {
     }
 
-    public function findSystemUserIdByUsername(string $username, AppTier $tier = AppTier::Helpdesk): ?int
+    public function findSystemUserIdByUsername(string $username, ?AppTier $tier = null): ?int
     {
-        foreach ($this->resolveUserTablesForTier($tier) as $table) {
+        $effectiveTier = $tier ?? AppTier::from('helpdesk');
+        foreach ($this->resolveUserTablesForTier($effectiveTier) as $table) {
             if (!$this->hasTable($table)) {
                 continue;
             }
@@ -283,9 +284,10 @@ final readonly class SqlSyncIdentityOwnershipRepository implements SyncIdentityO
         return ($foundCid !== null && (int) $foundCid > 0) ? (int) $foundCid : null;
     }
 
-    public function resolveUserFullName(int $userId, string $fallback, AppTier $tier = AppTier::Crm): string
+    public function resolveUserFullName(int $userId, string $fallback, ?AppTier $tier = null): string
     {
-        foreach ($this->resolveUserTablesForTier($tier) as $uTable) {
+        $effectiveTier = $tier ?? AppTier::from('crm');
+        foreach ($this->resolveUserTablesForTier($effectiveTier) as $uTable) {
             if (!$this->hasTable($uTable)) {
                 continue;
             }
@@ -313,7 +315,7 @@ final readonly class SqlSyncIdentityOwnershipRepository implements SyncIdentityO
      */
     private function resolveUserTablesForTier(AppTier $tier): array
     {
-        return $tier === AppTier::Panel
+        return $tier === AppTier::from('panel')
             ? ['p_mod_users_records', 'p_core_user_records']
             : [$tier->usersTable()];
     }

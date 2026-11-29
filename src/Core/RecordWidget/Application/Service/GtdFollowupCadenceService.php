@@ -8,6 +8,7 @@ namespace App\Core\RecordWidget\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
@@ -34,7 +35,6 @@ final readonly class GtdFollowupCadenceService
     private const string MOD_CALENDAR = 'calendar';
     private const string COL_COMPANY_ID = 'company_id';
     private const string COL_SPECIAL_ACCESS = 'special_access';
-    private const array VALID_PREFIXES = ['p_', 'h_', 'c_', 's_'];
     private const array REF_COLUMNS = ['process_ref', 'related_party_ref', 'subprocess_ref'];
 
     private string $defaultPrefix;
@@ -356,14 +356,14 @@ final readonly class GtdFollowupCadenceService
     private function resolveActivePrefix(?string $tablePrefix, bool $useDefault = true): string
     {
         $candidate = $tablePrefix !== null ? trim($tablePrefix) : '';
-        if (in_array($candidate, self::VALID_PREFIXES, true)) {
+        if (TierRegistry::isValidPrefix((string) ($candidate))) {
             return $candidate;
         }
-        if ($useDefault && in_array($this->defaultPrefix, self::VALID_PREFIXES, true)) {
+        if ($useDefault && TierRegistry::isValidPrefix((string) ($this->defaultPrefix))) {
             return $this->defaultPrefix;
         }
         $resolved = trim((new TierPrefixResolver())->resolvePrefix());
 
-        return in_array($resolved, self::VALID_PREFIXES, true) ? $resolved : 'p_';
+        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'p_';
     }
 }

@@ -8,6 +8,7 @@ namespace App\Core\ModuleBuilder\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\ModuleBuilder\Domain\Exception\ModuleBuilderException;
 use App\Core\ModuleBuilder\Domain\Model\ModuleBasicInfoDto;
@@ -23,8 +24,6 @@ use PDO;
  */
 final readonly class ModuleDefinitionValidator
 {
-    private const array CANONICAL_TIERS = ['panel', 'helpdesk', 'crm', 'shop'];
-
     public function __construct(
         private PDO $pdo,
         private string $tablePrefix,
@@ -167,7 +166,7 @@ final readonly class ModuleDefinitionValidator
         }
 
         $cleanDeclared = strtolower(trim($declaredTier));
-        if (in_array($cleanDeclared, self::CANONICAL_TIERS, true)) {
+        if ($cleanDeclared !== '') {
             $canonical = AppTier::tryFrom($cleanDeclared);
             if ($canonical !== null) {
                 return $canonical;
@@ -176,16 +175,14 @@ final readonly class ModuleDefinitionValidator
 
         return AppTier::tryFromPrefix(strtolower($this->tablePrefix))
             ?? AppTier::tryFromProfile($cleanDeclared)
-            ?? AppTier::Crm;
+            ?? AppTier::from('crm');
     }
 
     private function tryTierFromTableName(string $tableName): ?AppTier
     {
-        if (preg_match('/^([phcs])_/i', $tableName, $m) !== 1) {
-            return null;
-        }
+        $prefix = TierRegistry::extractTablePrefix(strtolower($tableName));
 
-        return AppTier::tryFromPrefix(strtolower($m[1]) . '_');
+        return $prefix !== null ? AppTier::tryFromPrefix($prefix) : null;
     }
 
     private function isProtectedCoreModule(string $name, string $tableName): bool
@@ -224,10 +221,9 @@ final readonly class ModuleDefinitionValidator
                 PhysicalTableDdlBuilder::MAX_BASE_TABLE_NAME_LENGTH
             ));
         }
-        if (
-            preg_match('/^([phcsa]_)/i', $tableName, $m) === 1
-            && strtolower($m[1]) !== strtolower($this->tablePrefix)
-        ) {
+        $detectedPrefix = TierRegistry::extractTablePrefix($tableName)
+            ?? (preg_match('/^(a_)/i', $tableName) === 1 ? 'a_' : null);
+        if ($detectedPrefix !== null && $detectedPrefix !== strtolower($this->tablePrefix)) {
             throw new ModuleBuilderException("Cross-tier table_name '{$tableName}' is forbidden.");
         }
         if (strtolower($basic->type) === 'dynamic' && $tableName !== $canonical) {

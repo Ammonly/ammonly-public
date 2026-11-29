@@ -8,6 +8,7 @@ namespace App\Core\ModuleBuilder\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\FallbackPdoResolver;
 use App\Core\Database\MultiDbRouter;
 use App\Core\Database\Security\SqlIdentifierValidator;
@@ -93,14 +94,9 @@ final readonly class ModuleProvisioningService
         ) {
             return;
         }
-        $prefix = strtolower(substr($tableName, 0, 2));
-        $tierUser = match ($prefix) {
-            'p_' => 'usr_panel',
-            'h_' => 'usr_helpdesk',
-            'c_' => 'usr_crm',
-            's_' => 'usr_shop',
-            default => null,
-        };
+        $prefix = \App\Core\Tier\Domain\Service\TierRegistry::extractTablePrefix(strtolower($tableName));
+        $tier = $prefix !== null ? \App\Core\Tier\Domain\Model\AppTier::tryFromPrefix($prefix) : null;
+        $tierUser = $tier !== null ? ('usr_' . $tier->value) : null;
         if ($tierUser === null) {
             return;
         }
@@ -200,9 +196,10 @@ final readonly class ModuleProvisioningService
             error_log($e->getMessage());
         }
 
-        if ($tableName !== null && preg_match('/^([phcs]_)/i', $tableName, $m) === 1) {
+        $tblPrefix = $tableName !== null ? TierRegistry::extractTablePrefix(strtolower($tableName)) : null;
+        if ($tblPrefix !== null) {
             try {
-                $tier = AppTier::tryFromPrefix($m[1]);
+                $tier = AppTier::tryFromPrefix($tblPrefix);
                 if ($tier !== null) {
                     $tierPdo = $this->resolveTierPdo($tier);
                     $tierMenuTable = $tier->prefix() . 'core_menu_records';
@@ -243,8 +240,9 @@ final readonly class ModuleProvisioningService
     private function resolveMenuTarget(ModuleBasicInfoDto $basic): array
     {
         $targetTier = null;
-        if (preg_match('/^([phcs]_)/i', $basic->tableName, $m) === 1) {
-            $targetTier = AppTier::tryFromPrefix($m[1]);
+        $tblPrefix = TierRegistry::extractTablePrefix(strtolower($basic->tableName));
+        if ($tblPrefix !== null) {
+            $targetTier = AppTier::tryFromPrefix($tblPrefix);
         }
         if ($targetTier === null && $basic->tier !== '') {
             $targetTier = AppTier::tryFromProfile($basic->tier);

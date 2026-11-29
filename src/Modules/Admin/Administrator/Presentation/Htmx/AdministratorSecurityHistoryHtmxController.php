@@ -188,7 +188,7 @@ final readonly class AdministratorSecurityHistoryHtmxController
 
         $record = $this->resolveTargetRecord($targetAdminId);
         $allowed = $this->permissionGuard !== null
-            && $rawCtx->actorTierId === AppTier::Panel->tierId()
+            && $rawCtx->actorTierId === AppTier::panel()->tierId()
             && $this->hasHistoryCapability($rawCtx)
             && $this->permissionGuard->canRecord($rawCtx, $record, 'view');
 

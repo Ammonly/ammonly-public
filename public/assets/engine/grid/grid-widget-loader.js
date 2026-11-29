@@ -51,11 +51,7 @@
         }, 3500);
     }
 
-    /**
-     * Handles resize of downstream chart and map engines inside a resized widget.
-     *
-     * @param {HTMLElement|null} el Widget element.
-     */
+    /** Handles resize of downstream chart and map engines inside a resized widget. */
     function handleWidgetResize(el) {
         if (el && globalThis.AmmonlyChartWidgetEngine) {
             const chartEls = el.querySelectorAll('.ammonly-chart-container, .ammonly-chart-canvas');
@@ -85,12 +81,7 @@
         gridstackInstances: new Map(),
         showToast: showToast,
 
-        /**
-         * Initializes or retrieves GridStack instance for the given module container.
-         *
-         * @param {string} moduleName Module machine name.
-         * @returns {object|null} GridStack instance or null.
-         */
+        /** Initializes or retrieves GridStack instance for the given module container. */
         getGridStack(moduleName) {
             if (this.gridstackInstances.has(moduleName)) {
                 return this.gridstackInstances.get(moduleName);
@@ -199,13 +190,7 @@
             }
         },
 
-        /**
-         * Resolves the effective grid filter ID from parameter, active tab, or URL query.
-         *
-         * @param {string} moduleName Module machine name.
-         * @param {number|null} gridFilterId Explicit filter ID or null.
-         * @returns {number|null} Resolved filter ID.
-         */
+        /** Resolves the effective grid filter ID from parameter, active tab, or URL query. */
         resolveEffectiveFilterId(moduleName, gridFilterId) {
             if (gridFilterId !== null) return gridFilterId;
             const activeTab = document.querySelector(
@@ -249,6 +234,8 @@
             }
         },
 
+        loadSeqByModule: new Map(),
+
         /** Loads all widgets for the given module and optional grid filter. */
         async loadGridWidgets(moduleName, gridFilterId = null, retryCount = 0) {
             const gridElement = document.getElementById(`gridstack-${moduleName}`);
@@ -262,7 +249,19 @@
             const grid = this.getGridStack(moduleName);
             if (!grid) return;
 
+            const seq = (this.loadSeqByModule.get(moduleName) || 0) + 1;
+            this.loadSeqByModule.set(moduleName, seq);
+            globalThis.AmmonlyWidgetTileFetcher?.abortAll?.();
+
             const placeholder = document.getElementById(`gridstack-empty-${moduleName}`);
+            this.updatePlaceholder(placeholder, true);
+            grid.removeAll(true);
+            gridElement.querySelectorAll('.grid-stack-item, .js-grid-tab-loading').forEach((el) => el.remove());
+            const loadingEl = document.createElement('div');
+            loadingEl.className = 'js-grid-tab-loading text-center py-5 text-muted w-100';
+            loadingEl.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status"></span>Loading...';
+            gridElement.appendChild(loadingEl);
+
             const deviceClass = this.getDeviceClass();
             const effectiveFilterId = typeof this.resolveEffectiveFilterId === 'function'
                 ? this.resolveEffectiveFilterId(moduleName, gridFilterId)
@@ -296,6 +295,9 @@
                     },
                     credentials: 'same-origin'
                 });
+                if (this.loadSeqByModule.get(moduleName) !== seq) {
+                    return;
+                }
 
                 if (response.status === 401) {
                     const redirector = globalThis.AmmonlySafeRedirector || globalThis.top?.AmmonlySafeRedirector;
@@ -312,6 +314,10 @@
                 }
 
                 const result = await response.json();
+                if (this.loadSeqByModule.get(moduleName) !== seq) {
+                    return;
+                }
+                loadingEl.remove();
                 const widgets = result?.data?.widgets || [];
 
                 grid.removeAll(true);
@@ -327,6 +333,10 @@
                 this.initEngines(gridElement);
             } catch (err) {
                 console.error(`Failed loading widgets for ${moduleName}:`, err);
+            } finally {
+                if (this.loadSeqByModule.get(moduleName) === seq) {
+                    loadingEl.remove();
+                }
             }
         },
 
@@ -366,7 +376,10 @@
             }
         },
 
-        debounceSavePositions: (mod) => globalThis.AmmonlyWidgetStorage?.debounceSavePositions(mod),
+        debounceSavePositions(mod) {
+            if (this.getDeviceClass() === 'mobile') return;
+            globalThis.AmmonlyWidgetStorage?.debounceSavePositions(mod);
+        },
         savePositions: (mod) => globalThis.AmmonlyWidgetStorage?.savePositions(mod),
         saveWidgetParams: (mod, rel, par) => globalThis.AmmonlyWidgetStorage?.saveWidgetParams(mod, rel, par),
         resetLayout: (mod, all) => globalThis.AmmonlyWidgetStorage?.resetLayout(mod, all),

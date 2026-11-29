@@ -8,6 +8,7 @@ namespace App\Modules\About\Application\DataSource;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\FallbackPdoResolver;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -81,7 +82,7 @@ final readonly class NotificationsDynamicDataProvider extends AbstractInMemoryDa
         $pdo = $context->isAuthenticated() ? $this->resolvePdo() : null;
         $prefix = $this->tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $table = $prefix . 'mod_notifications_records';
-        if ($pdo === null || !preg_match('/^[phcs]_mod_notifications_records$/', $table)) {
+        if ($pdo === null || !TierRegistry::isValidPrefix($prefix)) {
             return [];
         }
 

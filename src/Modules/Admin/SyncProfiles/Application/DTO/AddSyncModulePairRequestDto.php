@@ -8,6 +8,8 @@ namespace App\Modules\Admin\SyncProfiles\Application\DTO;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Application\Validator\TierInputValidator;
+use Yiisoft\Validator\Rule\Callback;
 use Yiisoft\Validator\Rule\In;
 use Yiisoft\Validator\Rule\Length;
 use Yiisoft\Validator\Rule\Regex;
@@ -28,9 +30,9 @@ final readonly class AddSyncModulePairRequestDto
         public string $targetModule = '',
         #[In(['bidirectional', 'source_to_target', 'target_to_source', 'crm_to_helpdesk', 'helpdesk_to_crm'])]
         public string $direction = 'bidirectional',
-        #[In(['panel', 'helpdesk', 'crm', 'shop'])]
+        #[Callback(callback: [TierInputValidator::class, 'validateCanonicalTier'])]
         public string $sourceTier = 'crm',
-        #[In(['panel', 'helpdesk', 'crm', 'shop'])]
+        #[Callback(callback: [TierInputValidator::class, 'validateCanonicalTier'])]
         public string $targetTier = 'helpdesk',
     ) {
     }

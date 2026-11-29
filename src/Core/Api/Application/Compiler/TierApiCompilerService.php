@@ -132,13 +132,16 @@ final class TierApiCompilerService
     {
         $ts = $now ?? time();
         $expectedEpoch = $this->readCurrentTierEpoch($tier);
-        $loaded = $this->manifestSigner->loadVerifiedPhpFile($this->manifestFilePath($tier), $ts);
-
-        if ($loaded !== null) {
-            $manifest = TierCompiledManifest::fromCompiledArray($loaded);
-            if ($manifest->tier === $tier && $manifest->isFresh($expectedEpoch, $ts)) {
-                return $manifest;
-            }
+        $cached = $this->manifestSigner->loadOrHydrateVerifiedObject(
+            $this->manifestFilePath($tier),
+            $ts,
+            static fn(array $raw): TierCompiledManifest => TierCompiledManifest::fromCompiledArray($raw),
+            static fn(object $m): bool => $m instanceof TierCompiledManifest
+                && $m->tier->value === $tier->value
+                && $m->isFresh($expectedEpoch, $ts)
+        );
+        if ($cached instanceof TierCompiledManifest) {
+            return $cached;
         }
 
         return $this->compileTier($tier, $ts, false);

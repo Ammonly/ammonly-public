@@ -8,6 +8,7 @@ namespace App\Core\Engine\Presentation\Web\Support;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Api\Application\Security\BusinessRecordStateLockGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
@@ -16,19 +17,17 @@ use App\Core\Engine\Domain\Model\RecordStatus;
 use App\Shared\Utils\JsonArrayHelper;
 
 /**
- * Validates record edit permissions and system record immutability.
+ * Validates record edit permissions and system/business-state record immutability.
  *
  * @package App\Core\Engine\Presentation\Web\Support
  */
 final readonly class RecordEditPermissionGuard
 {
-    /**
-     * RecordEditPermissionGuard constructor.
-     *
-     * @param PermissionGuard|null $permissionGuard Optional capability permission guard.
-     */
     public function __construct(
-        private ?PermissionGuard $permissionGuard = null
+        private ?PermissionGuard $permissionGuard = null,
+        private ?object $connectionHandle = null,
+        private string $tablePrefix = '',
+        private ?BusinessRecordStateLockGuard $stateLockGuard = null,
     ) {
     }
 
@@ -82,6 +81,14 @@ final readonly class RecordEditPermissionGuard
             throw PermissionDeniedException::superuserRequired($moduleName);
         }
         $this->assertNotLockedByAnotherUser($moduleName, $record, $context, $guard);
+        $lockGuard = $this->stateLockGuard
+            ?? BusinessRecordStateLockGuard::fromHandle($this->connectionHandle, $this->tablePrefix);
+        $lockReason = $lockGuard->detectMutationBlockReason($moduleName, $record, 'edit');
+        if ($lockReason !== null && $lockReason !== 'RECORD_EXPLICITLY_LOCKED') {
+            throw new PermissionDeniedException(
+                sprintf('Record in module "%s" is locked (%s) and cannot be modified.', $moduleName, $lockReason)
+            );
+        }
         if (ModuleMetadata::matchesBootstrapCapability($moduleName, 'filter_definition')) {
             $this->assertSystemFilterEditable($record, $context, $guard);
         }

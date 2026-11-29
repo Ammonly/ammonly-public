@@ -14,11 +14,12 @@ use PDO;
 use UnexpectedValueException;
 
 /**
- * Creates and streams portable SQL backups of the application database schema and data.
+ * Creates and streams portable full or tier-selective SQL backups of database schema and data.
  */
 final class DatabaseBackupService
 {
     private const string SNAPSHOT_HEADER_PREFIX = '-- Ammonly Database Backup';
+    private const string SELECTIVE_HEADER_PREFIX = '-- Ammonly Selective Database Backup';
     private const string SNAPSHOT_FOOTER_MARKER = '-- Ammonly Database Backup COMPLETE';
     private const string IDENTIFIER_PATTERN = '/^\w+$/';
     private const int DEFAULT_INSERT_BATCH_SIZE = 200;
@@ -34,8 +35,45 @@ final class DatabaseBackupService
     /** @throws UnexpectedValueException If backup directory or file cannot be written. */
     public function createBackup(?string $label = null): string
     {
-        $safeLabel = $label !== null ? '_' . (preg_replace('/[^a-zA-Z0-9._-]/', '_', $label) ?? 'snapshot') : '';
-        $fileName = sprintf('db_backup_%s%s.sql', date('Ymd_His'), $safeLabel);
+        $driver = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+
+        return $this->writeTablesBackupSnapshot(
+            $this->discoverBaseTables($driver),
+            self::SNAPSHOT_HEADER_PREFIX,
+            $driver,
+            $label
+        );
+    }
+
+    /** @param list<string> $targetTables */
+    public function createSelectiveBackup(array $targetTables, ?string $label = null): ?string
+    {
+        if ($targetTables === []) {
+            return null;
+        }
+        $driver = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        $liveSet = array_fill_keys($this->discoverBaseTables($driver), true);
+        $selected = [];
+        foreach (array_values(array_unique($targetTables)) as $table) {
+            if (preg_match(self::IDENTIFIER_PATTERN, $table) === 1 && isset($liveSet[$table])) {
+                $selected[] = $table;
+            }
+        }
+
+        return $selected === []
+            ? null
+            : $this->writeTablesBackupSnapshot($selected, self::SELECTIVE_HEADER_PREFIX, $driver, $label);
+    }
+
+    /** @param list<string> $tables */
+    private function writeTablesBackupSnapshot(
+        array $tables,
+        string $headerPrefix,
+        string $driver,
+        ?string $label = null,
+    ): string {
+        $safeLabel = $label !== null ? '_' . (preg_replace('/[^\w.-]/', '_', $label) ?? 'snapshot') : '';
+        $fileName = sprintf('db_backup_%s_%s%s.sql', date('Ymd_His'), bin2hex(random_bytes(4)), $safeLabel);
         $filePath = rtrim($this->backupDirectory, '/\\') . '/' . $fileName;
         try {
             AtomicFileWriter::ensureSafeDirectory($this->backupDirectory, 0700);
@@ -44,16 +82,15 @@ final class DatabaseBackupService
             throw new UnexpectedValueException($e->getMessage(), 0, $e);
         }
 
-        $startedSnapshotTx = false;
+        $startedTx = false;
         $completed = false;
         try {
-            $driver = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
-            $startedSnapshotTx = $this->beginConsistentReadSnapshot($driver);
-            $this->writeStrict($handle, self::SNAPSHOT_HEADER_PREFIX . ' (' . date('c') . ")\n");
+            $startedTx = $this->beginConsistentReadSnapshot($driver);
+            $this->writeStrict($handle, $headerPrefix . ' (' . date('c') . ")\n");
             if ($driver !== 'sqlite') {
                 $this->writeStrict($handle, "SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS = 0;\n\n");
             }
-            foreach ($this->discoverBaseTables($driver) as $table) {
+            foreach ($tables as $table) {
                 $this->dumpTable($handle, $table, $driver);
             }
             if ($driver !== 'sqlite') {
@@ -65,7 +102,7 @@ final class DatabaseBackupService
             }
             $completed = true;
         } finally {
-            $this->endConsistentReadSnapshot($startedSnapshotTx);
+            $this->endConsistentReadSnapshot($startedTx);
             fclose($handle);
             if (!$completed) {
                 AtomicFileWriter::unlinkQuietly($filePath);
@@ -97,7 +134,7 @@ final class DatabaseBackupService
         }
     }
 
-    /** @throws UnexpectedValueException If backup file does not exist, is a symlink, empty, or restoration fails. */
+    /** @throws UnexpectedValueException If backup file is invalid or restoration fails. */
     public function restoreBackup(string $backupFilePath): int
     {
         if (is_link($backupFilePath)) {
@@ -121,6 +158,7 @@ final class DatabaseBackupService
             if ($isFullSnapshot) {
                 $executed += $this->dropTablesAbsentFromSnapshot($driver, $snapshotTables);
             }
+
             return $executed;
         } finally {
             fclose($handle);
@@ -131,15 +169,12 @@ final class DatabaseBackupService
     /** @param resource $handle */
     private function assertSnapshotIntegrity($handle, string $backupFilePath): bool
     {
-        $firstLine = fgets($handle);
-        $isFull = is_string($firstLine)
-            && str_starts_with(ltrim($firstLine, "\xEF\xBB\xBF"), self::SNAPSHOT_HEADER_PREFIX);
-        if ($isFull) {
+        $trimmed = is_string($firstLine = fgets($handle)) ? ltrim($firstLine, "\xEF\xBB\xBF") : '';
+        $isFull = str_starts_with($trimmed, self::SNAPSHOT_HEADER_PREFIX);
+        if ($isFull || str_starts_with($trimmed, self::SELECTIVE_HEADER_PREFIX)) {
             fseek($handle, 0, SEEK_END);
-            $tailOffset = max(0, (int) ftell($handle) - 256);
-            fseek($handle, $tailOffset);
-            $tail = (string) stream_get_contents($handle);
-            if (!str_contains($tail, self::SNAPSHOT_FOOTER_MARKER)) {
+            fseek($handle, max(0, (int) ftell($handle) - 256));
+            if (!str_contains((string) stream_get_contents($handle), self::SNAPSHOT_FOOTER_MARKER)) {
                 fclose($handle);
                 throw new UnexpectedValueException(
                     "Database backup snapshot is truncated or missing completion footer: {$backupFilePath}"
@@ -147,6 +182,7 @@ final class DatabaseBackupService
             }
         }
         rewind($handle);
+
         return $isFull;
     }
 
@@ -154,6 +190,7 @@ final class DatabaseBackupService
     {
         if ($driver === 'sqlite') {
             $this->pdo->exec($enabled ? 'PRAGMA foreign_keys = ON' : 'PRAGMA foreign_keys = OFF');
+
             return;
         }
         $this->pdo->exec($enabled ? 'SET FOREIGN_KEY_CHECKS = 1' : 'SET FOREIGN_KEY_CHECKS = 0');
@@ -171,9 +208,7 @@ final class DatabaseBackupService
         $snapshotTables = [];
         $droppedTables = [];
         while (($line = fgets($handle)) !== false) {
-            if (trim($line) !== '') {
-                $hasContent = true;
-            }
+            $hasContent = $hasContent || trim($line) !== '';
             foreach ($this->scanner->consumeStreamLine($line, $state) as $statement) {
                 $this->executeRestoreStatement($statement, $snapshotTables, $droppedTables);
                 $executed++;
@@ -183,6 +218,7 @@ final class DatabaseBackupService
             $this->executeRestoreStatement(trim($state['current']), $snapshotTables, $droppedTables);
             $executed++;
         }
+
         return [$executed, $hasContent, $snapshotTables];
     }
 
@@ -195,18 +231,12 @@ final class DatabaseBackupService
         if (preg_match('/^DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?`?(\w+)`?/i', $statement, $m)) {
             $snapshotTables[$m[1]] = true;
             $droppedTables[$m[1]] = true;
-            $this->pdo->exec($statement);
-            return;
-        }
-        if (preg_match('/^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?`?(\w+)`?/i', $statement, $m)) {
-            $tableName = $m[1];
-            $snapshotTables[$tableName] = true;
-            if (!isset($droppedTables[$tableName])) {
-                $this->pdo->exec(sprintf('DROP TABLE IF EXISTS `%s`', $tableName));
-                $droppedTables[$tableName] = true;
+        } elseif (preg_match('/^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?`?(\w+)`?/i', $statement, $m)) {
+            $snapshotTables[$m[1]] = true;
+            if (!isset($droppedTables[$m[1]])) {
+                $this->pdo->exec(sprintf('DROP TABLE IF EXISTS `%s`', $m[1]));
+                $droppedTables[$m[1]] = true;
             }
-            $this->pdo->exec($statement);
-            return;
         }
         $this->pdo->exec($statement);
     }
@@ -230,13 +260,10 @@ final class DatabaseBackupService
         $tables = [];
         try {
             if ($driver === 'sqlite') {
-                $stmt = $this->pdo->query(
-                    "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
-                );
-                if ($stmt === false) {
-                    return [];
-                }
-                return array_values(array_filter(
+                $sql = "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name";
+                $stmt = $this->pdo->query($sql);
+
+                return $stmt === false ? [] : array_values(array_filter(
                     $stmt->fetchAll(PDO::FETCH_COLUMN),
                     static fn (mixed $v): bool => is_string($v) && $v !== ''
                 ));
@@ -250,6 +277,7 @@ final class DatabaseBackupService
         } catch (Exception $e) {
             error_log('[DatabaseBackupService] Table discovery failed: ' . $e->getMessage());
         }
+
         return $tables;
     }
 
@@ -259,19 +287,13 @@ final class DatabaseBackupService
         if (preg_match(self::IDENTIFIER_PATTERN, $table) !== 1) {
             return;
         }
-        $createSql = $this->fetchCreateTableStatement($table, $driver);
-        if ($createSql !== null) {
+        if (($createSql = $this->fetchCreateTableStatement($table, $driver)) !== null) {
             $this->writeStrict($handle, "-- Table: {$table}\nDROP TABLE IF EXISTS `{$table}`;\n{$createSql};\n\n");
         }
-        $tableColumns = $this->fetchTableColumnNames($table, $driver);
-        if ($tableColumns === []) {
-            return;
-        }
-        $columnSql = implode(', ', array_map(
-            static fn (string $col): string => '`' . str_replace('`', '``', $col) . '`',
-            $tableColumns
-        ));
-        $stmt = $this->pdo->query("SELECT {$columnSql} FROM `{$table}`");
+        $cols = $this->fetchTableColumnNames($table, $driver);
+        $quotedCols = array_map(static fn (string $c): string => '`' . str_replace('`', '``', $c) . '`', $cols);
+        $colSql = implode(', ', $quotedCols);
+        $stmt = $colSql !== '' ? $this->pdo->query("SELECT {$colSql} FROM `{$table}`") : false;
         if ($stmt === false) {
             return;
         }
@@ -281,34 +303,25 @@ final class DatabaseBackupService
             if (!is_array($row) || $row === []) {
                 continue;
             }
-            $values = array_map(fn (mixed $val): string => $this->formatSqlValue($val, $driver), array_values($row));
-            $tuples[] = '(' . implode(', ', $values) . ')';
+            $vals = array_map(fn (mixed $v): string => $this->formatSqlValue($v, $driver), array_values($row));
+            $tuples[] = '(' . implode(', ', $vals) . ')';
             if (count($tuples) >= $batchSize) {
-                $this->writeInsertBatch($handle, $table, $columnSql, $tuples);
+                $valSql = implode(",\n", $tuples);
+                $this->writeStrict($handle, "INSERT INTO `{$table}` ({$colSql}) VALUES {$valSql};\n");
                 $tuples = [];
             }
         }
         if ($tuples !== []) {
-            $this->writeInsertBatch($handle, $table, $columnSql, $tuples);
+            $valSql = implode(",\n", $tuples);
+            $this->writeStrict($handle, "INSERT INTO `{$table}` ({$colSql}) VALUES {$valSql};\n");
         }
         $this->writeStrict($handle, "\n");
-    }
-
-    /**
-     * @param resource $handle
-     * @param list<string> $tuples
-     */
-    private function writeInsertBatch($handle, string $table, string $columnSql, array $tuples): void
-    {
-        $sql = sprintf("INSERT INTO `%s` (%s) VALUES %s;\n", $table, $columnSql, implode(",\n", $tuples));
-        $this->writeStrict($handle, $sql);
     }
 
     /** @param resource $handle */
     private function writeStrict($handle, string $chunk): void
     {
-        $written = fwrite($handle, $chunk);
-        if ($written === false || $written !== strlen($chunk)) {
+        if (($w = fwrite($handle, $chunk)) === false || $w !== strlen($chunk)) {
             throw new UnexpectedValueException('Failed to write complete database backup stream chunk.');
         }
     }
@@ -317,22 +330,20 @@ final class DatabaseBackupService
     {
         try {
             if ($driver === 'sqlite') {
-                $stmt = $this->pdo->prepare(
-                    "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = :name LIMIT 1"
-                );
-                $stmt->execute([':name' => $table]);
+                $stmt = $this->pdo->prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = :n LIMIT 1");
+                $stmt->execute([':n' => $table]);
                 $sql = $stmt->fetchColumn();
                 return is_string($sql) && $sql !== '' ? $sql : null;
             }
             $stmt = $this->pdo->query("SHOW CREATE TABLE `{$table}`");
             $row = $stmt !== false ? $stmt->fetch(PDO::FETCH_NUM) : false;
-            if (is_array($row) && isset($row[1]) && is_string($row[1])) {
-                return (string) preg_replace('/^CREATE TABLE /i', 'CREATE TABLE IF NOT EXISTS ', $row[1], 1);
-            }
+            return (is_array($row) && isset($row[1]) && is_string($row[1]))
+                ? (string) preg_replace('/^CREATE TABLE /i', 'CREATE TABLE IF NOT EXISTS ', $row[1], 1)
+                : null;
         } catch (Exception $e) {
             error_log('[DatabaseBackupService] Create table inspect failed: ' . $e->getMessage());
+            return null;
         }
-        return null;
     }
 
     /** @return list<string> */
@@ -377,8 +388,7 @@ final class DatabaseBackupService
         }
         $strVal = (string) $value;
         if (str_contains($strVal, "\0") || !mb_check_encoding($strVal, 'UTF-8')) {
-            $hex = bin2hex($strVal);
-            return $driver === 'sqlite' ? "X'{$hex}'" : "0x{$hex}";
+            return ($driver === 'sqlite' ? "X'" : '0x') . bin2hex($strVal) . ($driver === 'sqlite' ? "'" : '');
         }
         $quoted = $this->pdo->quote($strVal);
         if ($quoted === false) {

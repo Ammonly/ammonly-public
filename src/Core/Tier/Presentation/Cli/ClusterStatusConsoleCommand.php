@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Installer\Service\TopologyManifestWriter;
 use App\Core\Tier\Application\Service\ClusterPairingService;
 use App\Core\Tier\Application\Service\NodeClusterIdentityService;
+use App\Core\Tier\Domain\Model\AppTier;
 use Exception;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -142,8 +143,8 @@ final class ClusterStatusConsoleCommand extends Command
         try {
             $service = $this->pairingService ?? new ClusterPairingService(null, $this->basePath);
             $probes = [];
-            foreach ([1, 2, 3, 4] as $tierId) {
-                $probes[] = $service->pingNode($tierId);
+            foreach (AppTier::cases() as $registeredTier) {
+                $probes[] = $service->pingNode($registeredTier->tierId());
             }
             return $probes;
         } catch (Exception $e) {

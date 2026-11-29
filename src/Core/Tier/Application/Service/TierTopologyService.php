@@ -65,7 +65,7 @@ final readonly class TierTopologyService
 
         $defaults = array_map(
             static fn(AppTier $tier): TierTopologyDto => TierTopologyDto::fromTier($tier),
-            AppTier::allTiers()
+            AppTier::cases()
         );
 
         return $this->applyFilter($defaults, $statusFilter, $resolvedTier, true);

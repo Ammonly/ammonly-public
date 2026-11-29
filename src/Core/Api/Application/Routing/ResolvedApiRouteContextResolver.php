@@ -82,7 +82,7 @@ final readonly class ResolvedApiRouteContextResolver
         $tierRes = $this->tierResolver->resolve(
             $overridePath !== null ? $request->withUri($request->getUri()->withPath($rawPath)) : $request
         );
-        $tier = $tierRes->tier ?? AppTier::Panel;
+        $tier = $tierRes->tier ?? AppTier::from('panel');
         $tierStripped = $tierRes->normalizedPath !== '' ? $tierRes->normalizedPath : $rawPath;
 
         [$plane, $handlerPath, $isExplicit] = $this->classifyPlaneAndHandlerPath($rawPath, $tierStripped, $tier);
@@ -105,7 +105,7 @@ final readonly class ResolvedApiRouteContextResolver
     private function classifyPlaneAndHandlerPath(string $rawPath, string $tierStripped, AppTier $tier): array
     {
         if (preg_match('#^/api/v1/(system|user|guest)(?:/(.*))?$#', $tierStripped, $m) === 1) {
-            $hasTierSegment = preg_match('#^/api/v1/(?:panel|helpdesk|crm|shop)/#', $rawPath) === 1;
+            $hasTierSegment = $this->tierResolver->resolveTierFromPath($rawPath) !== null;
             return $this->classifyExplicitSegment($m[1], $m[2] ?? '', $hasTierSegment, $tier);
         }
 
@@ -149,7 +149,7 @@ final readonly class ResolvedApiRouteContextResolver
         if ($firstSeg === 'locale') {
             return [ApiPlane::Guest, self::API_V1_PREFIX . 'user/locale', false];
         }
-        if ($tier === AppTier::Shop && $firstSeg === 'account') {
+        if ($tier === AppTier::from('shop') && $firstSeg === 'account') {
             return [ApiPlane::User, self::API_V1_PREFIX . self::SHOP_SEGMENT . ltrim($rest, '/'), true];
         }
         $keepUserPrefix = in_array($firstSeg, self::LEGACY_USER_RESOURCE_PREFIXES, true);
@@ -188,7 +188,7 @@ final readonly class ResolvedApiRouteContextResolver
             'orders/', 'tax/', 'vat/', 'contact', 'webhooks/',
         ];
         if (
-            $tier === AppTier::Shop
+            $tier === AppTier::from('shop')
             && !str_starts_with($rest, self::SHOP_SEGMENT)
             && array_any($shopPrefixes, static fn(string $p): bool => $rest === $p || str_starts_with($rest, $p))
         ) {

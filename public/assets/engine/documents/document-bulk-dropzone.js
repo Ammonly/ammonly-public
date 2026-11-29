@@ -100,7 +100,9 @@
 
     function setupBulkListDropzone() {
         const pathname = globalThis.location?.pathname || "";
-        const isDocumentsRoute = /^(\/(?:crm|helpdesk|shop|panel))?\/documents(\/|$)/.test(pathname);
+        const base = globalThis.AmmonlyUtils?.resolveBasePath?.() || "";
+        const isDocumentsRoute = (base !== "" && new RegExp(`^${base}\\/documents(?:\\/|$)`).test(pathname))
+            || /^(\/(?:crm|helpdesk|shop|panel))?\/documents(\/|$)/.test(pathname);
         const isDetailOrEdit = /\/documents\/\d+/.test(pathname);
 
         if (!isDocumentsRoute || isDetailOrEdit) {

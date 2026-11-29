@@ -37,7 +37,7 @@ final class ProfilePermissionsPostInstallHook implements PostInstallHookInterfac
     {
         $safePrefix = SqlIdentifierValidator::assertIdentifier($prefix, 'table_prefix');
         $rawTierId = $tierConfig['id'] ?? 1;
-        $tier = AppTier::tryFromTierId(is_numeric($rawTierId) ? (int) $rawTierId : 1) ?? AppTier::Panel;
+        $tier = AppTier::tryFromTierId(is_numeric($rawTierId) ? (int) $rawTierId : 1) ?? AppTier::from('panel');
         $tierId = $tier->tierId();
         $profileName = $tier->profileName();
         $label = is_string($tierConfig['label'] ?? null) ? $tierConfig['label'] : 'Ammonly';

@@ -154,6 +154,9 @@ final readonly class InventoryRowHydrator
      */
     private function enrichItemFromCatalog(array $item, array $catData): array
     {
+        if (trim((string) ($item['item_name'] ?? '')) === '' && !empty($catData['name'])) {
+            $item['item_name'] = (string) $catData['name'];
+        }
         if (empty($item['item_type']) && !empty($catData['type'])) {
             $item['item_type'] = (string) $catData['type'];
         }

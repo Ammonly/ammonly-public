@@ -58,14 +58,17 @@ final class SqlRecordCoOwnerRepository implements RecordCoOwnerRepositoryInterfa
     public function findCoOwnerIds(string $moduleName, int $recordId): array
     {
         $target = $this->resolver->resolveTarget($moduleName);
-        if ($target['table'] === null) {
+        if ($target['table'] === null || !$this->resolver->hasColumn($target['table'], 'user_id')) {
             return [];
         }
 
+        $ownerTypeClause = $this->resolver->hasColumn($target['table'], 'owner_type')
+            ? self::SQL_WHERE_USER_OWNER
+            : '';
         if ($target['isDedicated']) {
             $sql = sprintf(
                 'SELECT `user_id` FROM `%s` WHERE `record_id` = :record_id '
-                . self::SQL_WHERE_USER_OWNER
+                . $ownerTypeClause
                 . 'ORDER BY `user_id` ASC',
                 $target['table']
             );
@@ -74,7 +77,7 @@ final class SqlRecordCoOwnerRepository implements RecordCoOwnerRepositoryInterfa
             $sql = sprintf(
                 'SELECT `user_id` FROM `%s` '
                 . self::SQL_WHERE_MODULE_AND_RECORD
-                . self::SQL_WHERE_USER_OWNER
+                . $ownerTypeClause
                 . 'ORDER BY `user_id` ASC',
                 $target['table']
             );
@@ -102,7 +105,11 @@ final class SqlRecordCoOwnerRepository implements RecordCoOwnerRepositoryInterfa
     public function findCoOwnerStructureIds(string $moduleName, int $recordId): array
     {
         $target = $this->resolver->resolveTarget($moduleName);
-        if ($target['table'] === null) {
+        if (
+            $target['table'] === null
+            || !$this->resolver->hasColumn($target['table'], 'owner_type')
+            || !$this->resolver->hasColumn($target['table'], 'structure_id')
+        ) {
             return [];
         }
 
@@ -147,7 +154,11 @@ final class SqlRecordCoOwnerRepository implements RecordCoOwnerRepositoryInterfa
     public function syncStructureCoOwners(string $moduleName, int $recordId, array $structureIds): void
     {
         $target = $this->resolver->resolveTarget($moduleName);
-        if ($target['table'] === null) {
+        if (
+            $target['table'] === null
+            || !$this->resolver->hasColumn($target['table'], 'owner_type')
+            || !$this->resolver->hasColumn($target['table'], 'structure_id')
+        ) {
             return;
         }
 
@@ -157,42 +168,57 @@ final class SqlRecordCoOwnerRepository implements RecordCoOwnerRepositoryInterfa
             static fn(int $id): bool => $id > 0
         )));
 
-        $toAdd    = array_diff($targetIds, $currentIds);
-        $toRemove = array_diff($currentIds, $targetIds);
+        $tbl = $target['table'];
+        $ded = $target['isDedicated'];
+        $this->deleteRemovedStructureCoOwners($tbl, $ded, $moduleName, $recordId, array_diff($currentIds, $targetIds));
+        $this->insertAddedStructureCoOwners($tbl, $ded, $moduleName, $recordId, array_diff($targetIds, $currentIds));
+    }
 
-        if ($toRemove !== []) {
-            $delSql = $target['isDedicated']
-                ? sprintf(
-                    'DELETE FROM `%s` WHERE `record_id` = :record_id '
-                    . "AND `owner_type` = 'structure' AND `structure_id` = :structure_id",
-                    $target['table']
-                )
-                : sprintf(
-                    'DELETE FROM `%s` ' . self::SQL_WHERE_MODULE_AND_RECORD
-                    . "AND `owner_type` = 'structure' AND `structure_id` = :structure_id",
-                    $target['table']
-                );
-
-            $delStmt = $this->pdo->prepare($delSql);
-            foreach ($toRemove as $delId) {
-                $params = [':record_id' => $recordId, ':structure_id' => $delId];
-                if (!$target['isDedicated']) {
-                    $params[':module_name'] = $moduleName;
-                }
-                $delStmt->execute($params);
-            }
+    /** @param array<int> $toRemove */
+    private function deleteRemovedStructureCoOwners(
+        string $table,
+        bool $isDedicated,
+        string $moduleName,
+        int $recordId,
+        array $toRemove,
+    ): void {
+        if ($toRemove === []) {
+            return;
         }
-
-        if ($toAdd !== []) {
-            $insSql = $this->resolver->buildInsertSql($target['table'], $target['isDedicated'], true);
-            $insStmt = $this->pdo->prepare($insSql);
-            foreach ($toAdd as $addId) {
-                $params = [':record_id' => $recordId, ':structure_id' => $addId];
-                if (!$target['isDedicated']) {
-                    $params[':module_name'] = $moduleName;
-                }
-                $insStmt->execute($params);
+        $where = $isDedicated ? 'WHERE `record_id` = :record_id ' : (self::SQL_WHERE_MODULE_AND_RECORD);
+        $delSql = sprintf(
+            "DELETE FROM `%s` %sAND `owner_type` = 'structure' AND `structure_id` = :structure_id",
+            $table,
+            $where
+        );
+        $delStmt = $this->pdo->prepare($delSql);
+        foreach ($toRemove as $delId) {
+            $params = [':record_id' => $recordId, ':structure_id' => $delId];
+            if (!$isDedicated) {
+                $params[':module_name'] = $moduleName;
             }
+            $delStmt->execute($params);
+        }
+    }
+
+    /** @param array<int> $toAdd */
+    private function insertAddedStructureCoOwners(
+        string $table,
+        bool $isDedicated,
+        string $moduleName,
+        int $recordId,
+        array $toAdd,
+    ): void {
+        if ($toAdd === []) {
+            return;
+        }
+        $insStmt = $this->pdo->prepare($this->resolver->buildInsertSql($table, $isDedicated, true));
+        foreach ($toAdd as $addId) {
+            $params = [':record_id' => $recordId, ':structure_id' => $addId];
+            if (!$isDedicated) {
+                $params[':module_name'] = $moduleName;
+            }
+            $insStmt->execute($params);
         }
     }
 
@@ -317,10 +343,13 @@ final class SqlRecordCoOwnerRepository implements RecordCoOwnerRepositoryInterfa
             return false;
         }
 
+        $ownerTypeClause = $this->resolver->hasColumn($target['table'], 'owner_type')
+            ? self::SQL_WHERE_USER_OWNER
+            : '';
         if ($target['isDedicated']) {
             $sql = sprintf(
                 'SELECT 1 FROM `%s` WHERE `record_id` = :record_id '
-                . self::SQL_WHERE_USER_OWNER
+                . $ownerTypeClause
                 . 'AND `user_id` = :user_id LIMIT 1',
                 $target['table']
             );
@@ -329,7 +358,7 @@ final class SqlRecordCoOwnerRepository implements RecordCoOwnerRepositoryInterfa
             $sql = sprintf(
                 'SELECT 1 FROM `%s` '
                 . self::SQL_WHERE_MODULE_AND_RECORD
-                . self::SQL_WHERE_USER_OWNER
+                . $ownerTypeClause
                 . 'AND `user_id` = :user_id LIMIT 1',
                 $target['table']
             );

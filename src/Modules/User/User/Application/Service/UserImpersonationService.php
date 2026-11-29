@@ -294,12 +294,12 @@ final class UserImpersonationService implements ResettableCacheInterface
     public function resolveUserRepositoryForTier(AppTier $tier): ?UserRepositoryInterface
     {
         return match ($tier) {
-            AppTier::Panel => $this->userRepository,
-            AppTier::Crm   => $this->userUserRepository
+            AppTier::from('panel') => $this->userRepository,
+            AppTier::from('crm')   => $this->userUserRepository
                 ?? ($this->userRepository instanceof SqlUserRepository
-                    ? $this->userRepository->forTier(AppTier::Crm)
+                    ? $this->userRepository->forTier(AppTier::from('crm'))
                     : null),
-            AppTier::Helpdesk, AppTier::Shop => $this->userRepository instanceof SqlUserRepository
+            default => $this->userRepository instanceof SqlUserRepository
                 ? $this->userRepository->forTier($tier)
                 : null,
         };
@@ -314,7 +314,7 @@ final class UserImpersonationService implements ResettableCacheInterface
             }
         }
         if ($this->isUserContext($context)) {
-            return AppTier::Crm;
+            return AppTier::from('crm');
         }
 
         return $this->activeTier;
@@ -341,7 +341,7 @@ final class UserImpersonationService implements ResettableCacheInterface
             return $this->userGrantsRepository;
         }
         if ($this->grantsRepository instanceof SqlUserImpersonationRepository) {
-            return $this->grantsRepository->forTier(AppTier::Crm);
+            return $this->grantsRepository->forTier(AppTier::from('crm'));
         }
         $userPdo = FallbackPdoResolver::resolveUserConnection();
 
@@ -371,7 +371,7 @@ final class UserImpersonationService implements ResettableCacheInterface
             return $this->userUserRepository;
         }
         if ($this->userRepository instanceof SqlUserRepository) {
-            return $this->userRepository->forTier(AppTier::Crm);
+            return $this->userRepository->forTier(AppTier::from('crm'));
         }
         $userPdo = FallbackPdoResolver::resolveUserConnection();
 

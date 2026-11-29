@@ -8,10 +8,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'system_uitypes',
+    'is_configuration' => true,
     'label' => 'UiTypes',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->coreTable('uitype_records'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('uitype_records'),
     'table_alias' => 'u',
     'route_url' => '/system/uitypes',
     'api_endpoint' => '/htmx/engine/system_uitypes/list',
@@ -19,7 +20,7 @@ return [
     'description' => 'UI input field types catalog',
     'id' => 3,
     'tier' => 'panel',
-    'allowed_profiles' => ['panel', 'helpdesk', 'crm', 'shop'],
+    'allowed_profiles' => ['panel'],
     'fields' => [
         'id' => [
             'label' => 'ID',

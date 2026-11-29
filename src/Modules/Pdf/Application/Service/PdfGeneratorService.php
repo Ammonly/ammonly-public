@@ -71,9 +71,12 @@ final class PdfGeneratorService implements PdfGeneratorServiceInterface
             ? $this->resolver->resolveListContext($moduleName, [$recordId], $user, $permCtx, $permGuard)
             : $this->resolver->resolveContext($moduleName, $recordId, $overrides, $user, $permCtx, $permGuard);
 
-        $bodyHtml = $this->compiler->render($template->bodyHtml, $context);
-        $headerHtml = $template->headerHtml !== null ? $this->compiler->render($template->headerHtml, $context) : '';
-        $footerHtml = $template->footerHtml !== null ? $this->compiler->render($template->footerHtml, $context) : '';
+        [$bodyHtml, $headerHtml, $footerHtml] = $this->compileTemplateParts(
+            $template,
+            $moduleName,
+            $recordId,
+            $context,
+        );
 
         if (!empty($options['filename'])) {
             $rawName = str_replace(["\r", "\n", "\0", '/', '\\'], '_', basename((string) $options['filename']));
@@ -162,7 +165,8 @@ final class PdfGeneratorService implements PdfGeneratorServiceInterface
             $aggregatedBodies = [];
             foreach ($recordIds as $recId) {
                 $context = $this->resolver->resolveContext($moduleName, (int) $recId, [], $user, $permCtx, $permGuard);
-                $aggregatedBodies[] = $this->compiler->render($template->bodyHtml, $context);
+                [$singleBody] = $this->compileTemplateParts($template, $moduleName, (int) $recId, $context);
+                $aggregatedBodies[] = $singleBody;
             }
             $pageBreak = '<div class="pdf-page-break" style="page-break-after: always; break-after: page;"></div>';
             $fullBody = implode($pageBreak, $aggregatedBodies);
@@ -210,9 +214,12 @@ final class PdfGeneratorService implements PdfGeneratorServiceInterface
 
         [$permCtx, $permGuard] = $this->extractPermissionScope($options);
         $context = $this->resolver->resolveContext($moduleName, $recordId, [], $user, $permCtx, $permGuard);
-        $bodyHtml = $this->compiler->render($template->bodyHtml, $context);
-        $headerHtml = $template->headerHtml !== null ? $this->compiler->render($template->headerHtml, $context) : '';
-        $footerHtml = $template->footerHtml !== null ? $this->compiler->render($template->footerHtml, $context) : '';
+        [$bodyHtml, $headerHtml, $footerHtml] = $this->compileTemplateParts(
+            $template,
+            $moduleName,
+            $recordId,
+            $context,
+        );
 
         return (new HtmlPrintRendererDriver())->renderPdf($bodyHtml, [
             'format'         => $template->pageFormat,
@@ -244,5 +251,39 @@ final class PdfGeneratorService implements PdfGeneratorServiceInterface
         unset($options['permission_context'], $options['permission_guard']);
 
         return [$permCtx, $permGuard, $options];
+    }
+
+    /**
+     * @param array<string, mixed> $context
+     * @return array{0: string, 1: string, 2: string}
+     */
+    private function compileTemplateParts(
+        object $template,
+        string $moduleName,
+        int $recordId,
+        array $context
+    ): array {
+        $custom = \App\Core\Installer\Service\WorkspaceExtensionBridge::renderPdfTemplate(
+            $template,
+            $moduleName,
+            $recordId,
+            $context,
+            $this->pdo,
+            $this->tablePrefix
+        );
+        if (is_array($custom) && isset($custom['body_html']) && is_string($custom['body_html'])) {
+            return [
+                $custom['body_html'],
+                isset($custom['header_html']) && is_string($custom['header_html']) ? $custom['header_html'] : '',
+                isset($custom['footer_html']) && is_string($custom['footer_html']) ? $custom['footer_html'] : '',
+            ];
+        }
+
+        /** @var \App\Modules\Pdf\Domain\Model\PdfTemplate $template */
+        $body = $this->compiler->render($template->bodyHtml, $context);
+        $header = $template->headerHtml !== null ? $this->compiler->render($template->headerHtml, $context) : '';
+        $footer = $template->footerHtml !== null ? $this->compiler->render($template->footerHtml, $context) : '';
+
+        return [$body, $header, $footer];
     }
 }

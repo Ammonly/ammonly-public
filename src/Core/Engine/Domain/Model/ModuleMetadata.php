@@ -8,6 +8,7 @@ namespace App\Core\Engine\Domain\Model;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Engine\Domain\Model\Support\ModuleFeaturesTrait;
 use App\Core\Engine\Domain\Model\Support\ModuleMetadataHydrator;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
@@ -76,6 +77,7 @@ final readonly class ModuleMetadata implements ResettableCacheInterface
         public readonly bool    $isPanelManaged = false,
         public readonly array   $tierModules = [],
         public readonly bool    $isControlPlaneOnly = false,
+        public readonly bool    $isConfiguration = false,
         public readonly bool    $hasNestedSet = false,
         public readonly bool    $hasEmailThread = false,
         public readonly ?string $workspacePartial = null,
@@ -110,15 +112,17 @@ final readonly class ModuleMetadata implements ResettableCacheInterface
     /** Resolves application tier for this module. */
     public function getTier(): AppTier
     {
-        return match (substr($this->tableName, 0, 2)) {
-            'p_'    => AppTier::Panel,
-            'h_'    => AppTier::Helpdesk,
-            'c_'    => AppTier::Crm,
-            's_'    => AppTier::Shop,
-            default => AppTier::tryFromProfile($this->tier)
-                ?? AppTier::tryFromPrefix($this->tableName)
-                ?? AppTier::Panel,
-        };
+        $prefix = TierRegistry::extractTablePrefix($this->tableName);
+        if ($prefix !== null) {
+            $fromPrefix = AppTier::tryFromPrefix($prefix);
+            if ($fromPrefix !== null) {
+                return $fromPrefix;
+            }
+        }
+
+        return AppTier::tryFromProfile($this->tier)
+            ?? AppTier::tryFromPrefix($this->tableName)
+            ?? AppTier::from('panel');
     }
 
     public function isUserModule(): bool
@@ -146,6 +150,17 @@ final readonly class ModuleMetadata implements ResettableCacheInterface
         return $this->isPanelManaged;
     }
 
+    public function supportsTicketEmailPreview(): bool
+    {
+        if ($this->name !== 'tickets' && !str_ends_with($this->name, '_tickets')) {
+            return false;
+        }
+
+        return $this->hasEmailThread
+            || $this->isHelpdesk()
+            || TierRegistry::extractTablePrefix($this->tableName) === null;
+    }
+
     public function hasTierSwitcher(): bool
     {
         return $this->isPanelManaged || $this->tierModules !== [];
@@ -158,12 +173,12 @@ final readonly class ModuleMetadata implements ResettableCacheInterface
             return $this->tierModules;
         }
         if ($this->isPanelManaged) {
-            return [
-                'panel'    => $this->name,
-                'helpdesk' => $this->name,
-                'crm'      => $this->name,
-                'shop'     => $this->name,
-            ];
+            $map = [];
+            foreach (TierRegistry::names() as $tierName) {
+                $map[$tierName] = $this->name;
+            }
+
+            return $map;
         }
         return [];
     }
@@ -223,6 +238,9 @@ final readonly class ModuleMetadata implements ResettableCacheInterface
 
         foreach ($current as $tab) {
             $tid = (string) ($tab['id'] ?? '');
+            if ($tid === '') {
+                continue;
+            }
             if ($tid === 'timeline') {
                 $timelineTab = $tab;
             } else {
@@ -232,7 +250,14 @@ final readonly class ModuleMetadata implements ResettableCacheInterface
 
         foreach ($additionalTabs as $addTab) {
             $tid = (string) ($addTab['id'] ?? '');
-            $tabMap[$tid] = $addTab;
+            if ($tid === '') {
+                continue;
+            }
+            if ($tid === 'timeline') {
+                $timelineTab = $addTab;
+            } else {
+                $tabMap[$tid] = $addTab;
+            }
         }
 
         $merged = array_values($tabMap);
@@ -328,8 +353,8 @@ final readonly class ModuleMetadata implements ResettableCacheInterface
         if ($tier === null || !$this->hasTierSwitcher() || $this->tableName === '') {
             return $this->tableName;
         }
-        if (preg_match('/^[phcs]_(.+)$/', $this->tableName, $matches) === 1) {
-            return $tier->prefix() . $matches[1];
+        if (TierRegistry::extractTablePrefix($this->tableName) !== null) {
+            return TierRegistry::replaceTablePrefix($this->tableName, $tier->prefix());
         }
 
         return $this->tableName;

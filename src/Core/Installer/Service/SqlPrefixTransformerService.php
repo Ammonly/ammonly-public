@@ -8,21 +8,20 @@ namespace App\Core\Installer\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
+
 /**
  * Transforms database table, index, and constraint prefixes across SQL scripts.
  *
  * Ensures canonical DDL and DML scripts can be dynamically bound to any architectural
- * tier prefix ('p_' for Panel, 'h_' for Helpdesk, 'c_' for CRM, 's_' for Shop)
- * without hardcoding or schema mutation.
+ * tier prefix without hardcoding or schema mutation.
  *
  * @package App\Core\Installer\Service
  */
 final class SqlPrefixTransformerService
 {
-    /** @var string Pattern matching table, index, or constraint identifiers with tier prefixes. */
-    private const string TABLE_PREFIX_PATTERN =
-        '/(?<!\w)(idx_|uk_|fk_)?([phstuca]_)(core|mod|rel|sys|logs|demo)_(\w+)/';
-
+    /** @var list<string> Legacy and baseline prefix tokens recognized alongside registered tier prefixes. */
+    private const array BASELINE_PREFIXES = ['p_', 'h_', 's_', 't_', 'u_', 'c_', 'a_'];
 
     /**
      * Transforms SQL text by substituting table and index prefixes with target prefix.
@@ -38,8 +37,12 @@ final class SqlPrefixTransformerService
             return $sql;
         }
 
+        $prefixes = array_values(array_unique([...self::BASELINE_PREFIXES, ...TierRegistry::prefixes()]));
+        $prefixGroup = implode('|', array_map(static fn(string $p): string => preg_quote($p, '/'), $prefixes));
+        $pattern = '/(?<!\w)(idx_|uk_|fk_)?(' . $prefixGroup . ')(core|mod|rel|sys|logs|demo)_(\w+)/';
+
         $replaced = preg_replace_callback(
-            self::TABLE_PREFIX_PATTERN,
+            $pattern,
             static function (array $matches) use ($normalizedPrefix): string {
                 $qualifier = $matches[1];
                 $type = $matches[3];

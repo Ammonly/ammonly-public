@@ -11,6 +11,7 @@ use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
 use App\Core\Security\Path\SafeStoragePathResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use InvalidArgumentException;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
@@ -237,6 +238,7 @@ final class ModuleDiRegistry implements ResettableCacheInterface
         $diFiles = array_unique([
             ...(glob($basePath . '/src/Modules/*/*/Config/di.php') ?: []),
             ...(glob($basePath . '/src/Modules/*/Config/di.php') ?: []),
+            ...self::globExtensionModuleConfigFiles($basePath, $effectiveProfile, 'di.php'),
         ]);
         natsort($diFiles);
 
@@ -268,6 +270,7 @@ final class ModuleDiRegistry implements ResettableCacheInterface
         $providerFiles = array_unique([
             ...(glob($basePath . '/src/Modules/*/*/Config/*ServiceProvider.php') ?: []),
             ...(glob($basePath . '/src/Modules/*/Config/*ServiceProvider.php') ?: []),
+            ...self::globExtensionModuleConfigFiles($basePath, $effectiveProfile, '*ServiceProvider.php'),
         ]);
         natsort($providerFiles);
 
@@ -286,6 +289,28 @@ final class ModuleDiRegistry implements ResettableCacheInterface
                 }
             }
         }
+    }
+
+    /** @return list<string> */
+    private static function globExtensionModuleConfigFiles(
+        string $basePath,
+        ?string $effectiveProfile,
+        string $filenamePattern,
+    ): array {
+        $roots = [
+            ...TierRegistry::extensionTierModuleDirs($basePath, $effectiveProfile),
+            ...(glob($basePath . '/extensions/*/overlay/Modules', GLOB_ONLYDIR) ?: []),
+        ];
+        $found = [];
+        foreach ($roots as $modRoot) {
+            array_push(
+                $found,
+                ...(glob($modRoot . '/*/*/Config/' . $filenamePattern) ?: []),
+                ...(glob($modRoot . '/*/Config/' . $filenamePattern) ?: []),
+            );
+        }
+
+        return $found;
     }
 
     /**

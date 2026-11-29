@@ -13,6 +13,7 @@ use App\Core\DataExchange\Domain\Repository\ExternalIdMapRepositoryInterface;
 use App\Core\Installer\Service\TierPhysicalTableSynchronizer;
 use App\Core\Search\Application\Service\SearchIndexOptimizer;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use Exception;
 use PDO;
 
@@ -22,7 +23,6 @@ use PDO;
 final readonly class SqlExternalIdMapRepository implements ExternalIdMapRepositoryInterface
 {
     private const string MAP_SUFFIX = 'core_external_id_map';
-    private const array ALL_PREFIXES = ['p_', 'h_', 'c_', 's_'];
     private const string WHERE_SOURCE_ENTITY = 'WHERE `source_system` = :sys AND `source_entity` = :ent ';
 
     public function __construct(
@@ -33,7 +33,7 @@ final readonly class SqlExternalIdMapRepository implements ExternalIdMapReposito
     public function ensureSchemaExists(): void
     {
         $isSqlite = $this->isSqlite();
-        foreach (self::ALL_PREFIXES as $prefix) {
+        foreach (TierRegistry::prefixes() as $prefix) {
             $table = $prefix . self::MAP_SUFFIX;
             if ($isSqlite) {
                 $this->pdo->exec(
@@ -42,7 +42,7 @@ final readonly class SqlExternalIdMapRepository implements ExternalIdMapReposito
                     . '`source_system` VARCHAR(64) NOT NULL, '
                     . '`source_entity` VARCHAR(96) NOT NULL, '
                     . '`source_id` VARCHAR(128) NOT NULL, '
-                    . "`target_tier` VARCHAR(16) NOT NULL DEFAULT 'crm', "
+                    . "`target_tier` VARCHAR(32) NOT NULL DEFAULT 'crm', "
                     . '`target_module` VARCHAR(96) NOT NULL, '
                     . '`target_id` INTEGER NOT NULL, '
                     . '`payload_hash` CHAR(64) NULL DEFAULT NULL, '
@@ -60,7 +60,7 @@ final readonly class SqlExternalIdMapRepository implements ExternalIdMapReposito
                 . '`source_system` VARCHAR(64) NOT NULL, '
                 . '`source_entity` VARCHAR(96) NOT NULL, '
                 . '`source_id` VARCHAR(128) NOT NULL, '
-                . "`target_tier` VARCHAR(16) NOT NULL DEFAULT 'crm', "
+                . "`target_tier` VARCHAR(32) NOT NULL DEFAULT 'crm', "
                 . '`target_module` VARCHAR(96) NOT NULL, '
                 . '`target_id` BIGINT UNSIGNED NOT NULL, '
                 . '`payload_hash` CHAR(64) NULL DEFAULT NULL, '
@@ -173,7 +173,7 @@ final readonly class SqlExternalIdMapRepository implements ExternalIdMapReposito
         $inList = implode(', ', $placeholders);
 
         $deleted = 0;
-        foreach (self::ALL_PREFIXES as $prefix) {
+        foreach (TierRegistry::prefixes() as $prefix) {
             $table = $prefix . self::MAP_SUFFIX;
             if (!$this->tableExists($table)) {
                 continue;

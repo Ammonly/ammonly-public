@@ -266,7 +266,7 @@ final readonly class SettingsApiController implements SettingsSourceProviderInte
         }
 
         return $guard->canView($ctx, self::CAP_SETTINGS_SYS, 'system')
-            || $guard->canView($ctx, self::CAP_SETTINGS_MOD, AppTier::Panel->value)
+            || $guard->canView($ctx, self::CAP_SETTINGS_MOD, AppTier::panel()->value)
             || $guard->canAction($ctx, self::CAP_SETTINGS_SYS)
             || $guard->canTool($ctx, self::CAP_SETTINGS_SYS);
     }

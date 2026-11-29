@@ -94,8 +94,11 @@ final readonly class UniversalCalendarService
         $params = array_merge($filterParams, [':start' => $start, ':end' => $end]);
         $safeAlias = SqlIdentifierValidator::quote($tableAlias);
         $safeTable = SqlIdentifierValidator::quote($tableName);
-        $where = "({$safeAlias}.`start_date` <= :end) AND ({$safeAlias}.`end_date` >= :start)";
         $cols = array_keys(SqlTableSchemaHelper::getTableColumns($pdo, $tableName));
+        $calCols = $this->scopeGuard->resolveCalendarColumnMap($module, $cols);
+        $startColSql = SqlIdentifierValidator::quote($calCols['start_col']);
+        $endColSql = SqlIdentifierValidator::quote($calCols['end_col']);
+        $where = "({$safeAlias}.{$startColSql} <= :end) AND ({$safeAlias}.{$endColSql} >= :start)";
         if ($cols === [] || in_array('special_access', $cols, true)) {
             $where .= " AND ({$safeAlias}.`special_access` = 1)";
         }
@@ -122,7 +125,7 @@ final readonly class UniversalCalendarService
         $selectCols = $this->scopeGuard->buildCalendarSelectColumns($safeAlias, $cols);
         $limit = max(1, min(5000, RuntimeSettingResolver::getInt('calendar_event_limit', $pdo, $prefix, 5000)));
         $sql = "SELECT {$selectCols} FROM {$safeTable} {$safeAlias} "
-            . "WHERE {$where} ORDER BY {$safeAlias}.`start_date` ASC LIMIT {$limit}";
+            . "WHERE {$where} ORDER BY {$safeAlias}.{$startColSql} ASC LIMIT {$limit}";
 
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);

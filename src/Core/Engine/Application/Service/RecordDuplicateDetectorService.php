@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
@@ -29,7 +30,6 @@ use PDO;
  */
 final readonly class RecordDuplicateDetectorService
 {
-    private const array VALID_PREFIXES = ['p_', 'h_', 'c_', 's_'];
     private const array CANDIDATE_KEYS = [
         'tax_identifier',
         'vat_number',
@@ -225,7 +225,7 @@ final readonly class RecordDuplicateDetectorService
         $requestedLevel = null;
         if ($tablePrefix !== null && trim($tablePrefix) !== '') {
             $candidate = trim($tablePrefix);
-            if (!in_array($candidate, self::VALID_PREFIXES, true)) {
+            if (!TierRegistry::isValidPrefix((string) ($candidate))) {
                 throw new PermissionDeniedException(sprintf('Invalid tier table prefix "%s".', $candidate));
             }
             $tier = AppTier::tryFromPrefix($candidate)
@@ -247,7 +247,7 @@ final readonly class RecordDuplicateDetectorService
     private function assertHelpdeskCompanyBound(string $mod, int $recordId, PermissionContext $context): void
     {
         if (
-            $context->actorTierId === AppTier::Helpdesk->tierId()
+            $context->actorTierId === AppTier::from('helpdesk')->tierId()
             && !($this->guard?->canView($context, 'all_companies', $mod) ?? false)
             && ($context->actorCompanyId === null || $context->actorCompanyId <= 0)
         ) {
@@ -259,7 +259,7 @@ final readonly class RecordDuplicateDetectorService
     {
         if ($defaultPrefix !== null && trim($defaultPrefix) !== '') {
             $candidate = trim($defaultPrefix);
-            if (!in_array($candidate, self::VALID_PREFIXES, true)) {
+            if (!TierRegistry::isValidPrefix((string) ($candidate))) {
                 throw new InvalidArgumentException(sprintf('Invalid default table prefix "%s".', $candidate));
             }
 
@@ -267,6 +267,6 @@ final readonly class RecordDuplicateDetectorService
         }
         $resolved = trim((new TierPrefixResolver())->resolvePrefix());
 
-        return in_array($resolved, self::VALID_PREFIXES, true) ? $resolved : 'p_';
+        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'p_';
     }
 }

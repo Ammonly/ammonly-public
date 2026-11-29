@@ -59,6 +59,22 @@ final readonly class SqlAiAtlasMetadataReader
         return $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
     }
 
+    /** @return array<string, string> */
+    public function fetchModuleRouteMap(string $prefix): array
+    {
+        $routes = [];
+        foreach ($this->fetchActiveModules($prefix) as $row) {
+            $name = strtolower(trim((string) ($row['name'] ?? '')));
+            if ($name === '') {
+                continue;
+            }
+            $rawRoute = trim((string) ($row['route_url'] ?? ''));
+            $routes[$name] = '/' . ltrim($rawRoute !== '' ? $rawRoute : ('/' . $name), '/');
+        }
+
+        return $routes;
+    }
+
     /**
      * @param list<int> $moduleIds
      * @return array<int, list<array<string, mixed>>>
@@ -95,19 +111,33 @@ final readonly class SqlAiAtlasMetadataReader
     {
         $menuTable = $prefix . 'core_menu_records';
         $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $menuTable);
-        if (!isset($cols['label'], $cols['url'])) {
+        $urlCol = '';
+        if (isset($cols['route_url'])) {
+            $urlCol = 'route_url';
+        } elseif (isset($cols['url'])) {
+            $urlCol = 'url';
+        }
+        if (!isset($cols['label']) || $urlCol === '') {
             return [];
         }
 
-        $select = ['`id`', '`label`', '`url`'];
+        $quotedUrlCol = SqlIdentifierValidator::quote($urlCol);
+        $select = ['`id`', '`label`', "{$quotedUrlCol} AS `route_url`"];
         if (isset($cols['parent_id'])) {
             $select[] = '`parent_id`';
         }
         if (isset($cols['module_name'])) {
             $select[] = '`module_name`';
         }
+        $conds = [];
+        if (isset($cols['is_active'])) {
+            $conds[] = '`is_active` = 1';
+        }
+        if (isset($cols['special_access'])) {
+            $conds[] = '`special_access` = 1';
+        }
         $quoted = SqlIdentifierValidator::quote($menuTable);
-        $where = isset($cols['is_active']) ? 'WHERE `is_active` = 1 ' : '';
+        $where = $conds !== [] ? 'WHERE ' . implode(' AND ', $conds) . ' ' : '';
         $stmt = $this->pdo->query(
             sprintf('SELECT %s FROM %s %sORDER BY `id` ASC LIMIT 250', implode(', ', $select), $quoted, $where)
         );
@@ -173,7 +203,7 @@ final readonly class SqlAiAtlasMetadataReader
      */
     private function formatMenuBreadcrumb(array $row, string $mod, array $labelsById): string
     {
-        $url = trim((string) ($row['url'] ?? ''));
+        $url = trim((string) ($row['route_url'] ?? $row['url'] ?? ''));
         $parentId = (int) ($row['parent_id'] ?? 0);
         $parentLbl = $parentId > 0 ? ($labelsById[$parentId] ?? '') : '';
         $lbl = trim((string) ($row['label'] ?? $mod));
@@ -189,7 +219,7 @@ final readonly class SqlAiAtlasMetadataReader
         if ($mod !== '') {
             return $mod;
         }
-        $url = trim((string) ($row['url'] ?? ''));
+        $url = trim((string) ($row['route_url'] ?? $row['url'] ?? ''));
         if ($url === '' || $url === '#') {
             return '';
         }

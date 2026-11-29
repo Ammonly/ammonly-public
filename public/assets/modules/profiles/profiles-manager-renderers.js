@@ -34,21 +34,19 @@
     }
 
     function updateTierCounts(cachedMatrix) {
-        const counts = { 1: 0, 2: 0, 3: 0, all: cachedMatrix.length };
+        const counts = new Map([[1, 0], [2, 0], [3, 0], [4, 0]]);
         cachedMatrix.forEach((m) => {
             const tid = Number.parseInt(m.tier_id, 10);
-            if (counts[tid] !== undefined) {
-                counts[tid] += 1;
+            if (!Number.isNaN(tid)) {
+                counts.set(tid, (counts.get(tid) || 0) + 1);
             }
         });
-        const p1 = document.getElementById("profiles-tier-pill-1");
-        const p2 = document.getElementById("profiles-tier-pill-2");
-        const p3 = document.getElementById("profiles-tier-pill-3");
+        counts.forEach((val, tid) => {
+            const pill = document.getElementById(`profiles-tier-pill-${tid}`);
+            if (pill) { pill.textContent = String(val); }
+        });
         const pAll = document.getElementById("profiles-tier-pill-all");
-        if (p1) { p1.textContent = String(counts[1]); }
-        if (p2) { p2.textContent = String(counts[2]); }
-        if (p3) { p3.textContent = String(counts[3]); }
-        if (pAll) { pAll.textContent = String(counts.all); }
+        if (pAll) { pAll.textContent = String(cachedMatrix.length); }
     }
 
     function renderSwitch(action, moduleName, isChecked, isEnabled = true, mfaOp = "", mfaActive = false) {

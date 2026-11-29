@@ -160,15 +160,18 @@ final readonly class AccountLockoutsHtmxController
             }
         }
 
-        if ($context !== null && $context->actorTierId >= 1 && $context->actorTierId <= 4) {
-            return AppTier::fromTierId($context->actorTierId);
+        if ($context !== null) {
+            $actorTier = AppTier::tryFromTierId($context->actorTierId);
+            if ($actorTier !== null) {
+                return $actorTier;
+            }
         }
 
         $effective = SystemLevelResolver::resolveEffectiveLevel(
             is_string($rawTier) ? trim($rawTier) : null
         );
 
-        return AppTier::tryFromProfile($effective) ?? AppTier::Panel;
+        return AppTier::tryFromProfile($effective) ?? AppTier::panel();
     }
 
     private function resolveContext(?ServerRequestInterface $request): ?PermissionContext

@@ -136,9 +136,9 @@ final class OrganizationDomainService
 
         $candidates = array_unique([
             $this->tablePrefix . 'mod_structure_records',
-            AppTier::Crm->moduleTable('structure'),
-            AppTier::Helpdesk->moduleTable('structure'),
-            AppTier::Panel->moduleTable('structure'),
+            AppTier::from('crm')->moduleTable('structure'),
+            AppTier::from('helpdesk')->moduleTable('structure'),
+            AppTier::from('panel')->moduleTable('structure'),
         ]);
 
         $domains = [];

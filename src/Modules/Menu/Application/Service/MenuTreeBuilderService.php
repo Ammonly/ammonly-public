@@ -249,12 +249,12 @@ final readonly class MenuTreeBuilderService implements MenuTreeBuilderInterface
     private function isHeaderAccessibleForTier(MenuItem $item, AppTier $tier): bool
     {
         $label = strtolower(trim($item->getLabel()));
-        $disallowed = match ($tier) {
-            AppTier::Panel    => ['helpdesk', 'crm', 'shop'],
-            AppTier::Helpdesk => ['panel', 'crm', 'shop'],
-            AppTier::Crm      => ['panel', 'helpdesk', 'shop'],
-            AppTier::Shop     => ['panel', 'helpdesk', 'crm'],
-        };
+        $disallowed = [];
+        foreach (AppTier::cases() as $candidateTier) {
+            if ($candidateTier !== $tier) {
+                $disallowed[] = $candidateTier->value;
+            }
+        }
 
         return !in_array($label, $disallowed, true);
     }
@@ -271,23 +271,25 @@ final readonly class MenuTreeBuilderService implements MenuTreeBuilderInterface
         if ($normalized === '' || $normalized === '/') {
             return false;
         }
-
         $module = $modulesByRoute[$normalized] ?? null;
         if ($module !== null) {
             return $this->isModulePermittedForTier($module, $activeHostId, $tier)
                 && $this->canUserViewModule($module->name);
         }
-
         $slug = str_replace('-', '_', trim($normalized, '/'));
         $mappedSlug = $slug === 'mail' ? 'webmail' : $slug;
+        $tierAllowed = $tier->isPanel()
+            || (!SqlModuleCatalogReader::isConfigurationModule($mappedSlug)
+                && SqlModuleCatalogReader::isCommonModule($mappedSlug));
 
-        return ($tier->isPanel() || SqlModuleCatalogReader::isCommonModule($mappedSlug))
-            && $this->canUserViewModule($mappedSlug);
+        return $tierAllowed && $this->canUserViewModule($mappedSlug);
     }
 
     private function isModulePermittedForTier(ModuleMetadata $module, int $activeHostId, AppTier $tier): bool
     {
         $isPanelBound = $module->isControlPlaneOnly
+            || $module->isConfiguration
+            || SqlModuleCatalogReader::isConfigurationModule($module->name)
             || ($module->tableName !== '' && $module->getTier()->isPanel() && !$module->isPanelManaged());
         if (!$tier->isPanel() && $isPanelBound) {
             return false;

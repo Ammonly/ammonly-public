@@ -285,7 +285,7 @@ final readonly class SystemApiInspectorController
         }
         $attrTier = $request->getAttribute('app_tier');
 
-        return $attrTier instanceof AppTier ? $attrTier : AppTier::Panel;
+        return $attrTier instanceof AppTier ? $attrTier : AppTier::panel();
     }
 
     /** @param array<string, mixed> $body */
@@ -365,14 +365,14 @@ final readonly class SystemApiInspectorController
 
     private function canViewPanel(PermissionContext $ctx): bool
     {
-        return $ctx->isAuthenticated() && $ctx->actorTierId === AppTier::Panel->tierId()
+        return $ctx->isAuthenticated() && $ctx->actorTierId === AppTier::panel()->tierId()
             && $this->permissionGuard !== null
             && $this->permissionGuard->canView($ctx, self::MODULE_NAME, self::MODULE_NAME);
     }
 
     private function canActionPanel(PermissionContext $ctx, string $action): bool
     {
-        return $ctx->isAuthenticated() && $ctx->actorTierId === AppTier::Panel->tierId()
+        return $ctx->isAuthenticated() && $ctx->actorTierId === AppTier::panel()->tierId()
             && $this->permissionGuard !== null
             && $this->permissionGuard->canAction($ctx, $action, self::MODULE_NAME);
     }

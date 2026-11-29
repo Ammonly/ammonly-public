@@ -8,7 +8,7 @@ INSERT INTO `p_core_filter_records`
  `per_page`,`is_default`,`is_system`,`scope`,`conditions`,`co_owners`,`created_by`,`owner`)
 VALUES
 (1, 'all','All', 'bi bi-boxes',
- '["label","name","type","tier","is_panel_managed","route_url","version","special_access"]',
+ '["label","name","type","tier","is_panel_managed","is_configuration","route_url","version","special_access"]',
  'label','ASC',15,1,1,'public',NULL,NULL,1,1),
 (2, 'all','All', 'bi bi-list-nested',
  '["label","target_tier_id","route_url","icon_class","sort_order","special_access"]',

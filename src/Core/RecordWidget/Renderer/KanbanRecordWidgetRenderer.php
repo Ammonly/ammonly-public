@@ -8,6 +8,7 @@ namespace App\Core\RecordWidget\Renderer;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\RecordWidget\Domain\Model\RecordWidgetMetadata;
 use App\Core\RecordWidget\RecordWidgetRendererInterface;
@@ -99,7 +100,8 @@ final class KanbanRecordWidgetRenderer implements RecordWidgetRendererInterface
         if ($attr !== '' && $attr !== '/') {
             return '/' . trim($attr, '/');
         }
-        if (preg_match('#^/(panel|helpdesk|crm|shop)(?=/|$)#', $request->getUri()->getPath(), $m) === 1) {
+        $tierAlt = implode('|', array_map(static fn(string $n) => preg_quote($n, '#'), TierRegistry::names()));
+        if ($tierAlt !== '' && preg_match('#^/(' . $tierAlt . ')(?=/|$)#', $request->getUri()->getPath(), $m) === 1) {
             return '/' . $m[1];
         }
 

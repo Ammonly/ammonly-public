@@ -8,6 +8,7 @@ namespace App\Core\RecordWidget\Renderer;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\RecordWidget\Application\Service\RecordTimelineAggregatorService;
@@ -108,7 +109,7 @@ final readonly class TimelineWidgetRenderer implements RecordWidgetRendererInter
     private function resolvePrefix(ServerRequestInterface $request, PermissionContext $context): ?string
     {
         $attr = trim((string) ($request->getAttribute('table_prefix') ?? $request->getAttribute('tier_prefix') ?? ''));
-        if (in_array($attr, ['p_', 'h_', 'c_', 's_'], true)) {
+        if (TierRegistry::isValidPrefix((string) ($attr))) {
             return $attr;
         }
         $tier = AppTier::tryFromTierId($context->actorTierId);

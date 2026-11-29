@@ -8,6 +8,7 @@ namespace App\Core\Grid\Widget;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\Kanban\KanbanBatchSignalsLoader;
@@ -32,7 +33,6 @@ use Psr\Http\Message\ServerRequestInterface;
 final readonly class ProcessRhythmWidgetRenderer implements WidgetRendererInterface
 {
     public const string WIDGET_NAME = 'process_rhythm_assistant';
-    private const array VALID_PREFIXES = ['p_', 'h_', 'c_', 's_'];
     private const string SPAN_CLOSE = '</span>';
 
     private string $defaultPrefix;
@@ -318,7 +318,8 @@ final readonly class ProcessRhythmWidgetRenderer implements WidgetRendererInterf
             return '/' . trim($attr, '/');
         }
         $uriPath = $request->getUri()->getPath();
-        if (preg_match('#^/(panel|helpdesk|crm|shop)(?=/|$)#', $uriPath, $m) === 1) {
+        $tierAlt = implode('|', array_map(static fn(string $n) => preg_quote($n, '#'), TierRegistry::names()));
+        if ($tierAlt !== '' && preg_match('#^/(' . $tierAlt . ')(?=/|$)#', $uriPath, $m) === 1) {
             return '/' . $m[1];
         }
 
@@ -339,15 +340,15 @@ final readonly class ProcessRhythmWidgetRenderer implements WidgetRendererInterf
     private function resolveActivePrefix(?string $tablePrefix, bool $useDefault = true): string
     {
         $candidate = $tablePrefix !== null ? trim($tablePrefix) : '';
-        if (in_array($candidate, self::VALID_PREFIXES, true)) {
+        if (TierRegistry::isValidPrefix((string) ($candidate))) {
             return $candidate;
         }
-        if ($useDefault && in_array($this->defaultPrefix, self::VALID_PREFIXES, true)) {
+        if ($useDefault && TierRegistry::isValidPrefix((string) ($this->defaultPrefix))) {
             return $this->defaultPrefix;
         }
         $resolved = trim((new TierPrefixResolver())->resolvePrefix());
 
-        return in_array($resolved, self::VALID_PREFIXES, true) ? $resolved : 'p_';
+        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'p_';
     }
 
     private function esc(string $val): string

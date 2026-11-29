@@ -390,7 +390,7 @@ final class SystemUpdateConsoleCommand extends Command
             pdo: $pdo,
             postUpdateFinalizer: $finalizer,
             requireDetachedEnvelope: false,
-            targetTier: AppTier::tryFromProfile($resolvedProfile) ?? AppTier::Panel
+            targetTier: AppTier::tryFromProfile($resolvedProfile) ?? AppTier::from('panel')
         );
     }
 }

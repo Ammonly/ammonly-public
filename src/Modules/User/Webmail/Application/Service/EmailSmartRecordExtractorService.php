@@ -44,7 +44,7 @@ final readonly class EmailSmartRecordExtractorService
         $this->permissionGuard = $permissionGuard;
         $this->prefixGenerator = $prefixGenerator
             ?? new PrefixGeneratorService(new SqlPrefixRepository($this->pdo));
-        $this->tierPrefix = $tierPrefix ?? (new TierPrefixResolver(AppTier::Crm))->resolvePrefix();
+        $this->tierPrefix = $tierPrefix ?? (new TierPrefixResolver(AppTier::from('crm')))->resolvePrefix();
         $this->repository = $repository ?? new SqlEmailSmartRecordRepository($this->pdo, $this->tierPrefix);
         $this->entityCreator = new EmailSmartEntityCreator($this->pdo, $this->tierPrefix, $this->repository);
     }

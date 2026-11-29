@@ -56,7 +56,7 @@ final readonly class ShopCustomerAuthAuditService
             requestId: $this->extractHeaderOrNull($request, 'X-Request-Id'),
             loginIdentifier: $this->normalizeIdentifier($customer->email),
             userType: self::USER_TYPE_CUSTOMER,
-            actorTierId: AppTier::Shop->tierId(),
+            actorTierId: AppTier::from('shop')->tierId(),
             eventType: $eventType,
             authMethod: 'password',
             acceptLanguage: $this->extractHeaderOrNull($request, 'Accept-Language'),
@@ -81,7 +81,7 @@ final readonly class ShopCustomerAuthAuditService
             requestId: $request !== null ? $this->extractHeaderOrNull($request, 'X-Request-Id') : null,
             loginIdentifier: $email !== null ? $this->normalizeIdentifier($email) : null,
             userType: self::USER_TYPE_CUSTOMER,
-            actorTierId: AppTier::Shop->tierId(),
+            actorTierId: AppTier::from('shop')->tierId(),
             eventType: 'logout',
             authMethod: 'password',
             acceptLanguage: $request !== null ? $this->extractHeaderOrNull($request, 'Accept-Language') : null,
@@ -110,7 +110,7 @@ final readonly class ShopCustomerAuthAuditService
             requestId: null,
             loginIdentifier: $this->normalizeIdentifier($identifier),
             userType: self::USER_TYPE_CUSTOMER,
-            actorTierId: AppTier::Shop->tierId(),
+            actorTierId: AppTier::from('shop')->tierId(),
         ));
     }
 

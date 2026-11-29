@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\MultiDbRouter;
 use App\Core\Exception\DatabaseConnectionException;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Shared\Infrastructure\Config\InstallerConfigLoader;
 use PDO;
 use PDOException;
@@ -18,9 +19,8 @@ use PDOException;
 /**
  * Multi-tier PDO connection pool for the Panel Control Plane (`ammonly_panel`).
  *
- * Routes `p_*`, `h_*`, `c_*`, and `s_*` SQL queries to their isolated MariaDB tier credentials
- * (`usr_panel`, `usr_helpdesk`, `usr_crm`, `usr_shop`) without cross-tier SQL JOINs, while falling
- * back transparently to `$primaryPdo` in single-PDO SQLite unit tests.
+ * Routes per-tier SQL queries to their isolated MariaDB tier credentials without cross-tier SQL JOINs,
+ * while falling back transparently to `$primaryPdo` in single-PDO SQLite unit tests.
  *
  * @package App\Core\Sync\Infrastructure\Repository
  */
@@ -29,20 +29,32 @@ final readonly class PanelShopTierConnectionPool
     private PDO $helpdeskPdo;
     private PDO $crmPdo;
     private PDO $shopPdo;
+    /** @var array<string, PDO> Keyed by canonical table prefix (e.g. 'c_' => PDO). */
+    private array $pdosByPrefix;
 
+    /**
+     * @param array<string, PDO> $extraPdosByPrefix
+     */
     public function __construct(
         private PDO $panelPdo,
         ?PDO $crmPdo = null,
         ?PDO $shopPdo = null,
-        ?PDO $helpdeskPdo = null
+        ?PDO $helpdeskPdo = null,
+        array $extraPdosByPrefix = [],
     ) {
         $this->crmPdo = $crmPdo ?? $panelPdo;
         $this->shopPdo = $shopPdo ?? $panelPdo;
         $this->helpdeskPdo = $helpdeskPdo ?? $panelPdo;
+        $this->pdosByPrefix = array_merge([
+            'p_' => $this->panelPdo,
+            'c_' => $this->crmPdo,
+            's_' => $this->shopPdo,
+            'h_' => $this->helpdeskPdo,
+        ], $extraPdosByPrefix);
     }
 
     /**
-     * Resolves isolated Panel, Helpdesk, CRM, and Shop PDO connections when running on Panel.
+     * Resolves isolated per-tier PDO connections when running on Panel.
      *
      * @param array<string, mixed>|null $config Optional configuration override for deterministic unit tests.
      */
@@ -58,20 +70,25 @@ final readonly class PanelShopTierConnectionPool
             return new self($primaryPdo, $primaryPdo, $primaryPdo, $primaryPdo);
         }
 
-        $panelPdo = isset($tiers['panel']) && is_array($tiers['panel'])
-            ? self::openTierPdo(AppTier::Panel, $rootConfig, $primaryPdo)
-            : $primaryPdo;
-        $crmPdo = isset($tiers['crm']) && is_array($tiers['crm'])
-            ? self::openTierPdo(AppTier::Crm, $rootConfig, $primaryPdo)
-            : $primaryPdo;
-        $shopPdo = isset($tiers['shop']) && is_array($tiers['shop'])
-            ? self::openTierPdo(AppTier::Shop, $rootConfig, $primaryPdo)
-            : $primaryPdo;
-        $helpdeskPdo = isset($tiers['helpdesk']) && is_array($tiers['helpdesk'])
-            ? self::openTierPdo(AppTier::Helpdesk, $rootConfig, $primaryPdo)
+        $resolve = static fn(AppTier $t): PDO => is_array($tiers[$t->value] ?? null)
+            ? self::openTierPdo($t, $rootConfig, $primaryPdo)
             : $primaryPdo;
 
-        return new self($panelPdo, $crmPdo, $shopPdo, $helpdeskPdo);
+        $extra = [];
+        foreach (AppTier::cases() as $registeredTier) {
+            $slug = $registeredTier->value;
+            if (!in_array($slug, ['panel', 'crm', 'shop', 'helpdesk'], true) && is_array($tiers[$slug] ?? null)) {
+                $extra[$registeredTier->prefix()] = self::openTierPdo($registeredTier, $rootConfig, $primaryPdo);
+            }
+        }
+
+        return new self(
+            $resolve(AppTier::from('panel')),
+            $resolve(AppTier::from('crm')),
+            $resolve(AppTier::from('shop')),
+            $resolve(AppTier::from('helpdesk')),
+            $extra
+        );
     }
 
     public function panel(): PDO
@@ -96,19 +113,22 @@ final readonly class PanelShopTierConnectionPool
 
     public function pdoForTable(string $table): PDO
     {
-        $prefix = substr(trim($table), 0, 2);
+        $prefix = TierRegistry::extractTablePrefix($table);
+        if ($prefix !== null && isset($this->pdosByPrefix[$prefix])) {
+            return $this->pdosByPrefix[$prefix];
+        }
 
-        return match ($prefix) {
-            'c_'    => $this->crmPdo,
-            'h_'    => $this->helpdeskPdo,
-            's_'    => $this->shopPdo,
-            default => $this->panelPdo,
-        };
+        return $this->panelPdo;
     }
 
     public function pdoForSql(string $sql): PDO
     {
-        if (preg_match('/`([phcs]_\w+)`/', $sql, $matches) === 1) {
+        $escapedPrefixes = array_map(
+            static fn(string $p): string => preg_quote($p, '/'),
+            TierRegistry::prefixes()
+        );
+        $pattern = '/`((?:' . implode('|', $escapedPrefixes) . ')\w+)`/';
+        if (preg_match($pattern, $sql, $matches) === 1) {
             return $this->pdoForTable($matches[1]);
         }
 
@@ -120,7 +140,7 @@ final readonly class PanelShopTierConnectionPool
     {
         $seen = [];
         $unique = [];
-        foreach ([$this->panelPdo, $this->crmPdo, $this->shopPdo, $this->helpdeskPdo] as $conn) {
+        foreach ($this->pdosByPrefix as $conn) {
             $oid = spl_object_id($conn);
             if (!isset($seen[$oid])) {
                 $seen[$oid] = true;

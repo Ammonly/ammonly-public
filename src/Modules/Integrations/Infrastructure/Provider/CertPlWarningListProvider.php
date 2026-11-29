@@ -335,7 +335,7 @@ final readonly class CertPlWarningListProvider
         if ($this->pdo === null) {
             return 'CERT Polska warning list sync skipped: no database connection.';
         }
-        $table = AppTier::Panel->moduleTable('integrations');
+        $table = AppTier::from('panel')->moduleTable('integrations');
         $stmt = $this->pdo->prepare(
             "SELECT `id`, `api_url`, `config_parameters` FROM `{$table}` "
             . "WHERE `driver` = 'cert_pl_warnings' AND `status` = 'active' AND `special_access` = 1 LIMIT 1"

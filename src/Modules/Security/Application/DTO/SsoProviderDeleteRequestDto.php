@@ -8,7 +8,8 @@ namespace App\Modules\Security\Application\DTO;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use Yiisoft\Validator\Rule\In;
+use App\Core\Tier\Application\Validator\TierInputValidator;
+use Yiisoft\Validator\Rule\Callback;
 use Yiisoft\Validator\Rule\Length;
 
 /**
@@ -16,7 +17,7 @@ use Yiisoft\Validator\Rule\Length;
  */
 final class SsoProviderDeleteRequestDto
 {
-    #[In([1, 2, 3, 4], strict: false, message: 'tier_id must be between 1 and 4.')]
+    #[Callback(callback: [TierInputValidator::class, 'validateTierId'])]
     public int $tierId = 1;
 
     #[Length(max: 256)]

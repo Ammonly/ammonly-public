@@ -57,9 +57,9 @@ final readonly class PermissionContextFactory implements ResettableCacheInterfac
     ): PermissionContext {
         $ipAddress = ($this->ipResolver ?? ClientIpResolver::fromEnvironment())->resolve($request);
         $activeScope = $this->resolveEffectiveProfile($request);
-        $tier = AppTier::tryFromProfile($activeScope) ?? AppTier::Panel;
+        $tier = AppTier::tryFromProfile($activeScope) ?? AppTier::from('panel');
         $attrTierId = $request->getAttribute('actor_tier_id');
-        $actorTierId = is_int($attrTierId) && $attrTierId >= 1 && $attrTierId <= 4
+        $actorTierId = is_int($attrTierId) && AppTier::tryFromTierId($attrTierId) !== null
             ? $attrTierId
             : $tier->tierId();
 

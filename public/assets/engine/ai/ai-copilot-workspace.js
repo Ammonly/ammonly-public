@@ -239,41 +239,28 @@
         const existing = Array.isArray(uiAction.existing_values) ? uiAction.existing_values : [];
         if (existing.length > 0) body.appendChild(buildPicklistExistingPills(existing, tr));
 
+        const mkLbl = (txt, htmlFor) => Object.assign(el("label", "form-label fw-semibold", txt), { htmlFor });
         const prop = uiAction.proposed_value || {};
         const lblWrap = el("div", "");
-        const lblTitle = el("label", "form-label fw-semibold", tr("value_label_field", "Display Label"));
-        lblTitle.setAttribute("for", "ai-pk-label-input");
-        const lblInput = el("input", "form-control ai-prefilled-input");
-        lblInput.id = "ai-pk-label-input";
-        lblInput.type = "text";
-        lblInput.value = String(prop.label || "");
-        lblWrap.append(lblTitle, lblInput);
-
+        const lblInput = Object.assign(el("input", "form-control ai-prefilled-input"), {
+            id: "ai-pk-label-input", type: "text", value: String(prop.label || ""),
+        });
+        lblWrap.append(mkLbl(tr("value_label_field", "Display Label"), "ai-pk-label-input"), lblInput);
         const keyWrap = el("div", "");
-        const keyTitle = el("label", "form-label fw-semibold", tr("value_key_field", "System Key (slug)"));
-        keyTitle.setAttribute("for", "ai-pk-key-input");
-        const keyInput = el("input", "form-control font-monospace ai-prefilled-input");
-        keyInput.id = "ai-pk-key-input";
-        keyInput.type = "text";
-        keyInput.value = String(prop.value || slugifyKey(prop.label));
+        const keyInput = Object.assign(el("input", "form-control font-monospace ai-prefilled-input"), {
+            id: "ai-pk-key-input", type: "text", value: String(prop.value || slugifyKey(prop.label)),
+        });
         lblInput.addEventListener("input", () => {
             if (!keyInput.dataset.manual) keyInput.value = slugifyKey(lblInput.value);
         });
         keyInput.addEventListener("input", () => { keyInput.dataset.manual = "1"; });
-        keyWrap.append(keyTitle, keyInput);
-
+        keyWrap.append(mkLbl(tr("value_key_field", "System Key (slug)"), "ai-pk-key-input"), keyInput);
         const colorWrap = el("div", "");
-        const colorTitle = el("label", "form-label fw-semibold", tr("badge_color_field", "Badge Color"));
-        colorTitle.setAttribute("for", "ai-pk-color-select");
-        const colorSelect = el("select", "form-select form-select-sm");
-        colorSelect.id = "ai-pk-color-select";
-        PICKLIST_COLORS.forEach((c) => {
-            const opt = el("option", "", c || "default");
-            opt.value = c;
-            if (c === (prop.color || "")) opt.selected = true;
-            colorSelect.appendChild(opt);
-        });
-        colorWrap.append(colorTitle, colorSelect);
+        const colorSelect = Object.assign(el("select", "form-select form-select-sm"), { id: "ai-pk-color-select" });
+        PICKLIST_COLORS.forEach((c) => colorSelect.appendChild(
+            Object.assign(el("option", "", c || "default"), { value: c, selected: c === (prop.color || "") })
+        ));
+        colorWrap.append(mkLbl(tr("badge_color_field", "Badge Color"), "ai-pk-color-select"), colorSelect);
 
         const errBox = el("div", "alert alert-danger py-1 px-2 small mb-0");
         errBox.hidden = true;
@@ -393,6 +380,7 @@
 
     root.AmmonlyAiWorkspace = Object.freeze({
         executeUiAction,
+        renderActionSummaryCard,
         getOpenFormSnapshot,
         syncSplitScreenState,
     });

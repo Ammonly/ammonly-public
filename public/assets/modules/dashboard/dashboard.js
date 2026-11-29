@@ -25,7 +25,9 @@
 
     async function toggleWidget(widgetKey, enable) {
         try {
-            const res = await fetch('/api/v1/dashboard/widgets/toggle', {
+            const rawToggle = '/api/v1/dashboard/widgets/toggle';
+            const toggleUrl = globalThis.AmmonlyUtils?.prefixPath?.(rawToggle) || rawToggle;
+            const res = await fetch(toggleUrl, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',

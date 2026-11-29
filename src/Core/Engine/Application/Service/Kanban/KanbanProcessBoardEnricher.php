@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service\Kanban;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Engine\Application\Dto\EngineViewScopeDto;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -35,10 +36,10 @@ final readonly class KanbanProcessBoardEnricher
         ?KanbanBatchSignalsLoader $signalsLoader = null,
         ?PermissionGuard $guard = null,
     ) {
-        $resolved = $tablePrefix !== null && in_array(trim($tablePrefix), ['p_', 'h_', 'c_', 's_'], true)
+        $resolved = $tablePrefix !== null && TierRegistry::isValidPrefix((string) (trim($tablePrefix)))
             ? trim($tablePrefix)
             : trim((new TierPrefixResolver())->resolvePrefix());
-        $this->tablePrefix = in_array($resolved, ['p_', 'h_', 'c_', 's_'], true) ? $resolved : 'p_';
+        $this->tablePrefix = TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'p_';
         $this->signalsLoader = $signalsLoader ?? new KanbanBatchSignalsLoader($pdo, $this->tablePrefix);
         $this->guard = $guard;
     }
@@ -57,7 +58,7 @@ final readonly class KanbanProcessBoardEnricher
     ): array {
         $activeGuard = $guard ?? $this->guard;
         $table = (string) ($modConfig['table'] ?? '');
-        $prefix = preg_match('/^([phcs]_)/', $table, $m) === 1 ? $m[1] : $this->tablePrefix;
+        $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($table))) ?? $this->tablePrefix;
         $procRepo = new SqlProcessMetadataRepository($this->pdo, $prefix);
         $procConfig = $procRepo->findModuleProcessConfig($scope->targetModule, $prefix);
         $statusField = (string) ($boardData['status_field'] ?? $procConfig->stageField ?? 'status');

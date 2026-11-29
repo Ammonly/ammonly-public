@@ -12,6 +12,7 @@ use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Tier\Application\Service\Contract\TierPrefixResolverInterface;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Shared\Infrastructure\Security\TrustedDomainService;
 use PDO;
 
@@ -21,10 +22,13 @@ use PDO;
  */
 final class TierPrefixResolver implements TierPrefixResolverInterface
 {
+    private AppTier $defaultTier;
+
     public function __construct(
-        private AppTier $defaultTier = AppTier::Panel,
+        ?AppTier $defaultTier = null,
         private readonly ?PDO $pdo = null
     ) {
+        $this->defaultTier = $defaultTier ?? AppTier::from('panel');
     }
 
     public function setDefaultTier(AppTier $tier): void
@@ -53,27 +57,21 @@ final class TierPrefixResolver implements TierPrefixResolverInterface
         }
 
         $clean = strtolower(trim($context));
+        $byPrefix = AppTier::tryFromPrefix($clean) ?? AppTier::tryFromProfile($clean);
 
-        return match ($clean) {
-            'panel', 'p_', 'p' => AppTier::PREFIX_PANEL,
-            'helpdesk', 'h_', 'h' => AppTier::PREFIX_HELPDESK,
-            'crm', 'c_', 'c' => AppTier::PREFIX_CRM,
-            'shop', 's_', 's' => AppTier::PREFIX_SHOP,
-            default => $this->resolveTier($context)->prefix(),
-        };
+        return $byPrefix !== null ? $byPrefix->prefix() : $this->resolveTier($context)->prefix();
     }
 
     /** {@inheritdoc} */
     public function table(string $tableName, ?string $context = null): string
     {
         $clean = trim($tableName);
-        if (preg_match('/^[phcs]_/', $clean) === 1) {
-            $prefix = $this->resolvePrefix($context);
-
-            return preg_replace('/^[phcs]_/', $prefix, $clean) ?? $clean;
+        $prefix = $this->resolvePrefix($context);
+        if (TierRegistry::extractTablePrefix($clean) !== null) {
+            return TierRegistry::replaceTablePrefix($clean, $prefix);
         }
 
-        return $this->resolvePrefix($context) . $clean;
+        return $prefix . $clean;
     }
 
     /** {@inheritdoc} */
@@ -83,14 +81,8 @@ final class TierPrefixResolver implements TierPrefixResolverInterface
         if ($clean === '') {
             return null;
         }
-
-        $byPrefix = match (substr($clean, 0, 2)) {
-            'p_'    => AppTier::Panel,
-            'h_'    => AppTier::Helpdesk,
-            'c_'    => AppTier::Crm,
-            's_'    => AppTier::Shop,
-            default => null,
-        };
+        $leading = TierRegistry::extractTablePrefix($clean);
+        $byPrefix = $leading !== null ? AppTier::tryFromPrefix($leading) : null;
 
         return $byPrefix ?? $this->resolveTierFromModuleName($clean);
     }
@@ -125,22 +117,23 @@ final class TierPrefixResolver implements TierPrefixResolverInterface
 
     private function resolveTierFromAlias(string $clean): ?AppTier
     {
-        return match (true) {
-            in_array($clean, ['panel', 'p', AppTier::PREFIX_PANEL], true) => AppTier::Panel,
-            in_array($clean, ['helpdesk', 'h', AppTier::PREFIX_HELPDESK], true) => AppTier::Helpdesk,
-            in_array($clean, ['crm', 'c', AppTier::PREFIX_CRM], true) => AppTier::Crm,
-            in_array($clean, ['shop', 's', AppTier::PREFIX_SHOP], true) => AppTier::Shop,
-            default => null,
-        };
+        return AppTier::tryFrom($clean) ?? AppTier::tryFromPrefix($clean) ?? AppTier::tryFromProfile($clean);
     }
 
     private function resolveTierFromModuleName(string $clean): ?AppTier
     {
-        if (preg_match('/^([phcs])_/', $clean, $matches) === 1) {
-            return AppTier::tryFromPrefix($matches[1]);
+        $leading = TierRegistry::extractTablePrefix($clean);
+        if ($leading !== null && !str_contains(substr($clean, strlen($leading)), 'mod_')) {
+            $byLeading = AppTier::tryFromPrefix($leading);
+            if ($byLeading !== null) {
+                return $byLeading;
+            }
+        }
+        if ($leading !== null) {
+            return AppTier::tryFromPrefix($leading);
         }
 
-        $cleanMod = preg_replace('/^(p_|h_|c_|s_)(mod_)?/', '', $clean) ?? $clean;
+        $cleanMod = preg_replace('/^mod_/', '', $clean) ?? $clean;
         $cleanMod = preg_replace('/_records$/', '', $cleanMod) ?? $cleanMod;
 
         return SqlModuleCatalogReader::findModuleTier($cleanMod, $this->pdo);

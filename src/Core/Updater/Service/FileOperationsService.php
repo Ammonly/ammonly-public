@@ -142,10 +142,7 @@ final class FileOperationsService
             }
         }
 
-        $orphanedFiles = $previousManifest !== null
-            ? $this->computeOrphanedFiles($manifest, $previousManifest)
-            : [];
-        $filesToDelete = array_values(array_unique(array_merge($manifest->filesDelete, $orphanedFiles)));
+        $filesToDelete = array_values(array_unique($manifest->filesDelete));
         $deleted = $this->deleteObsoleteFiles($filesToDelete);
 
         return [

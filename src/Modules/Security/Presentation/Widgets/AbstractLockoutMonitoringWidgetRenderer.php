@@ -62,7 +62,7 @@ abstract readonly class AbstractLockoutMonitoringWidgetRenderer implements Decla
 
     protected function resolveActiveTier(ServerRequestInterface $request, PermissionContext $context): AppTier
     {
-        if ($context->actorTierId === AppTier::Panel->tierId()) {
+        if ($context->actorTierId === AppTier::panel()->tierId()) {
             $query = $request->getQueryParams();
             $rawTier = isset($query['tier']) && is_string($query['tier']) ? trim($query['tier']) : '';
             if ($rawTier !== '') {
@@ -75,7 +75,7 @@ abstract readonly class AbstractLockoutMonitoringWidgetRenderer implements Decla
 
         return AppTier::tryFromTierId($context->actorTierId)
             ?? AppTier::tryFromPrefix($this->defaultPrefix)
-            ?? AppTier::Panel;
+            ?? AppTier::panel();
     }
 
     protected function resolveScopedStats(

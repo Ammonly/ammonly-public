@@ -8,6 +8,7 @@ namespace App\Modules\Integrations\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Security\Encryption\AesGcmEncryptionService;
@@ -39,7 +40,6 @@ use PDOException;
 final readonly class EntityRegistryLookupService
 {
     private const int MAX_RESPONSE_BYTES = 5_242_880;
-    private const array VALID_PREFIXES = ['p_', 'h_', 'c_', 's_'];
     private const array DEFAULT_FIELD_MAP = [
         'legal_name'     => 'name',
         'tax_identifier' => 'tax_identifier',
@@ -346,12 +346,12 @@ final readonly class EntityRegistryLookupService
     private function resolvePrefix(?string $tablePrefix): string
     {
         $candidate = $tablePrefix !== null ? trim($tablePrefix) : '';
-        if (in_array($candidate, self::VALID_PREFIXES, true)) {
+        if (TierRegistry::isValidPrefix((string) ($candidate))) {
             return $candidate;
         }
         $resolved = trim((new TierPrefixResolver())->resolvePrefix());
 
-        return in_array($resolved, self::VALID_PREFIXES, true) ? $resolved : 'p_';
+        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'p_';
     }
 
     private function resolveIntegrationApiKey(mixed $rawKey): ?string

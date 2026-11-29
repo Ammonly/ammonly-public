@@ -39,7 +39,8 @@ final class SqlCustomerRepository implements CustomerRepositoryInterface
 
     public function __construct(private readonly PDO $pdo, ?string $tablePrefix = null)
     {
-        $resolved = $tablePrefix ?? (new TierPrefixResolver(AppTier::Helpdesk, $this->pdo))->resolvePrefix('users');
+        $resolved = $tablePrefix
+            ?? (new TierPrefixResolver(AppTier::from('helpdesk'), $this->pdo))->resolvePrefix('users');
         $this->prefix = SqlIdentifierValidator::assertIdentifier($resolved);
         $this->tableName = $this->prefix . 'mod_users_records';
         $this->quotedTable = SqlIdentifierValidator::quote($this->tableName);

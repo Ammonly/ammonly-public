@@ -39,7 +39,7 @@ final class BaselineAdministrationMethodRegistrar
      */
     private static function registerAccessEndpoints(ApiMethodCatalog $catalog, array $allTiers): void
     {
-        $panelOnly = [AppTier::Panel];
+        $panelOnly = [AppTier::from('panel')];
 
         $catalog->register(new ApiMethodDefinition(
             'system.access.matrix', 'GET', '/api/v1/access/matrix', 'Access',
@@ -79,7 +79,7 @@ final class BaselineAdministrationMethodRegistrar
 
     private static function registerAccessDefinitionEndpoints(ApiMethodCatalog $catalog): void
     {
-        $panelOnly = [AppTier::Panel];
+        $panelOnly = [AppTier::from('panel')];
 
         $catalog->register(new ApiMethodDefinition(
             'system.access_definitions.list', 'GET', '/api/v1/access-definitions', 'Access',
@@ -137,7 +137,7 @@ final class BaselineAdministrationMethodRegistrar
      */
     private static function registerProfileEndpoints(ApiMethodCatalog $catalog, array $allTiers): void
     {
-        $panelOnly = [AppTier::Panel];
+        $panelOnly = [AppTier::from('panel')];
 
         $catalog->register(new ApiMethodDefinition(
             'system.profiles.list', 'GET', '/api/v1/profiles', 'Profiles',
@@ -182,7 +182,7 @@ final class BaselineAdministrationMethodRegistrar
      */
     private static function registerStructureEndpoints(ApiMethodCatalog $catalog, array $allTiers): void
     {
-        $panelOnly = [AppTier::Panel];
+        $panelOnly = [AppTier::from('panel')];
 
         $catalog->register(new ApiMethodDefinition(
             'system.structure.tree', 'GET', '/api/v1/structure/tree', 'Structure',
@@ -216,7 +216,7 @@ final class BaselineAdministrationMethodRegistrar
 
     private static function registerModuleBuilderEndpoints(ApiMethodCatalog $catalog): void
     {
-        $panelOnly = [AppTier::Panel];
+        $panelOnly = [AppTier::from('panel')];
 
         $catalog->register(new ApiMethodDefinition(
             'system.builder.options', 'GET', '/api/v1/system/module-builder/metadata-options', 'ModuleBuilder',
@@ -254,7 +254,7 @@ final class BaselineAdministrationMethodRegistrar
 
     private static function registerPlatformOpsEndpoints(ApiMethodCatalog $catalog): void
     {
-        $panelOnly = [AppTier::Panel];
+        $panelOnly = [AppTier::from('panel')];
         $allTiers  = AppTier::cases();
 
         $catalog->register(new ApiMethodDefinition(
@@ -312,7 +312,7 @@ final class BaselineAdministrationMethodRegistrar
 
     private static function registerClusterTopologyEndpoints(ApiMethodCatalog $catalog): void
     {
-        $panelOnly = [AppTier::Panel];
+        $panelOnly = [AppTier::from('panel')];
         $allTiers  = AppTier::cases();
 
         $catalog->register(new ApiMethodDefinition(
@@ -361,7 +361,7 @@ final class BaselineAdministrationMethodRegistrar
 
     private static function registerDebuggingEndpoints(ApiMethodCatalog $catalog): void
     {
-        $panelOnly = [AppTier::Panel];
+        $panelOnly = [AppTier::from('panel')];
         foreach ([
             ['system.debugging.tiers', 'GET', '/api/v1/debugging/tiers'],
             ['system.debugging.tier', 'GET', '/api/v1/debugging/tier/{tier}'],

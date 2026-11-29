@@ -94,10 +94,10 @@ final class SqlStructureRepository implements StructureRepositoryInterface, Rese
             ? []
             : array_unique([
                 $primary,
-                AppTier::Panel->moduleTable('structure'),
-                AppTier::Helpdesk->moduleTable('structure'),
-                AppTier::Crm->moduleTable('structure'),
-                AppTier::Shop->moduleTable('structure'),
+                AppTier::from('panel')->moduleTable('structure'),
+                AppTier::from('helpdesk')->moduleTable('structure'),
+                AppTier::from('crm')->moduleTable('structure'),
+                AppTier::from('shop')->moduleTable('structure'),
             ]);
         foreach ($candidates as $table) {
             if ($this->tableExists($table)) {

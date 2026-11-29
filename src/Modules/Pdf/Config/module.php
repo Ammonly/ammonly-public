@@ -8,10 +8,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'pdf_templates',
+    'is_configuration' => true,
     'label' => 'PDF Templates',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->moduleTable('pdf_template'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('pdf_template'),
     'table_alias' => 'ptpl',
     'route_url' => '/pdf-templates',
     'api_endpoint' => '/htmx/engine/pdf_templates/list',

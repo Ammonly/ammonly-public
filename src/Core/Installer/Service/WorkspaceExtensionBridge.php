@@ -11,13 +11,18 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Bootstrap\Configurator\BootstrapRouteDispatcher;
 use App\Core\Bootstrap\Dispatcher\ModuleRouteDispatcherInterface;
 use App\Core\DataExchange\Domain\Contract\ExternalMigrationPluginInterface;
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
+use App\Core\Engine\Domain\Contract\DomainActionHandlerInterface;
+use App\Core\Engine\Domain\Contract\RecordLifecycleHookInterface;
+use App\Core\Engine\Domain\Contract\RecordStateLockPolicyInterface;
+use App\Core\Grid\Widget\WidgetRendererInterface;
 use Exception;
 use PDO;
+use Symfony\Component\Console\Command\Command;
 
 /**
  * Generic bridge connecting core runtime and installer lifecycle hooks to optional extensions in `extensions/*`.
- *
- * Keeps core source files 100% vendor-neutral without hardcoded repository URLs or private extension namespaces.
  */
 final class WorkspaceExtensionBridge
 {
@@ -38,7 +43,6 @@ final class WorkspaceExtensionBridge
     {
         return rtrim($rootDir, '/\\') . self::EXTENSIONS_SUBDIR;
     }
-
     public static function reset(bool $allowDefaultDiscovery = true): void
     {
         self::$registeredRunners = [];
@@ -46,37 +50,25 @@ final class WorkspaceExtensionBridge
     }
 
     /**
-     * Discovers extension directories under `extensions/*`, loads `autoload.php` and `extension.php` manifests.
-     *
      * @return list<array{
-     *     dir: string,
-     *     runner_class: string,
-     *     config_file: string,
-     *     cli_script: string,
-     *     auto_overlay: bool
+     *     dir: string, runner_class: string, config_file: string, cli_script: string, auto_overlay: bool
      * }>
      * @phpstan-impure
      */
     public static function discoverExtensions(string $rootDir): array
     {
         $extRoot = self::getExtensionsRoot($rootDir);
-        if (!is_dir($extRoot)) {
-            return [];
-        }
-
-        $entries = scandir($extRoot);
+        $entries = is_dir($extRoot) ? scandir($extRoot) : false;
         if ($entries === false) {
             return [];
         }
-
         sort($entries);
         $descriptors = [];
         foreach ($entries as $entry) {
             if ($entry === '.' || $entry === '..' || str_starts_with($entry, '.')) {
                 continue;
             }
-            $dir = $extRoot . '/' . $entry;
-            $descriptor = self::loadSingleExtensionDirectory($dir);
+            $descriptor = self::loadSingleExtensionDirectory($extRoot . '/' . $entry);
             if ($descriptor !== null) {
                 $descriptors[] = $descriptor;
             }
@@ -91,67 +83,36 @@ final class WorkspaceExtensionBridge
         return self::discoverExtensions($rootDir) !== [];
     }
 
-    /**
-     * Resolves optional standalone CLI provisioner script registered by a workspace extension.
-     */
     public static function resolveCliProvisionerScript(string $rootDir): ?string
     {
         foreach (self::discoverExtensions($rootDir) as $desc) {
-            $script = $desc[self::CLI_SCRIPT_KEY];
-            if ($script !== '' && is_file($script)) {
-                return $script;
+            if ($desc[self::CLI_SCRIPT_KEY] !== '' && is_file($desc[self::CLI_SCRIPT_KEY])) {
+                return $desc[self::CLI_SCRIPT_KEY];
             }
         }
-
         return null;
     }
 
-    /**
-     * Merges optional configuration arrays exported by discovered workspace extensions.
-     *
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     public static function loadConfig(string $rootDir): array
     {
         $merged = [];
         foreach (self::discoverExtensions($rootDir) as $desc) {
             $cfgFile = $desc[self::CONFIG_FILE_KEY];
-            if ($cfgFile !== '' && is_file($cfgFile)) {
-                $loaded = require $cfgFile;
-                if (is_array($loaded)) {
-                    $merged = array_replace_recursive($merged, $loaded);
-                }
+            if ($cfgFile !== '' && is_file($cfgFile) && is_array($loaded = require $cfgFile)) {
+                $merged = array_replace_recursive($merged, $loaded);
             }
         }
-
         return $merged;
     }
 
-    /**
-     * Returns additional Symfony Console commands registered by loaded workspace extensions.
-     *
-     * @return list<\Symfony\Component\Console\Command\Command>
-     */
+    /** @return list<Command> */
     public static function getConsoleCommands(): array
     {
-        self::ensureDefaultDiscoveredIfEmpty();
-        $commands = [];
-        foreach (self::$registeredRunners as $runnerClass) {
-            $callable = [$runnerClass, 'getConsoleCommands'];
-            if (is_callable($callable)) {
-                $res = $callable();
-                if (is_array($res)) {
-                    $commands = [...$commands, ...array_values($res)];
-                }
-            }
-        }
-
-        return $commands;
+        /** @var list<Command> */
+        return self::collectTypedHookItems('getConsoleCommands', Command::class, null);
     }
 
-    /**
-     * Returns the first optional security fallback provider registered by a workspace extension, if any.
-     */
     public static function getSecurityFallbackProvider(): ?object
     {
         self::ensureDefaultDiscoveredIfEmpty();
@@ -168,60 +129,128 @@ final class WorkspaceExtensionBridge
         return null;
     }
 
-    /**
-     * Returns optional HTTP route dispatchers registered by loaded workspace extensions.
-     *
-     * @return list<ModuleRouteDispatcherInterface>
-     */
+    /** @return list<ModuleRouteDispatcherInterface> */
     public static function getRouteDispatchers(BootstrapRouteDispatcher $dispatcher): array
     {
+        /** @var list<ModuleRouteDispatcherInterface> */
+        return self::collectTypedHookItems(
+            'getRouteDispatchers',
+            ModuleRouteDispatcherInterface::class,
+            null,
+            $dispatcher
+        );
+    }
+
+    /** @return list<WidgetRendererInterface> */
+    public static function getWidgetRenderers(PDO $pdo, string $tablePrefix): array
+    {
+        /** @var list<WidgetRendererInterface> */
+        return self::collectTypedHookItems(
+            'getWidgetRenderers',
+            WidgetRendererInterface::class,
+            null,
+            $pdo,
+            $tablePrefix
+        );
+    }
+
+    /** @return list<RecordLifecycleHookInterface> */
+    public static function getRecordLifecycleHooks(PDO $pdo, string $tablePrefix): array
+    {
+        /** @var list<RecordLifecycleHookInterface> */
+        return self::collectTypedHookItems(
+            'getRecordLifecycleHooks',
+            RecordLifecycleHookInterface::class,
+            null,
+            $pdo,
+            $tablePrefix
+        );
+    }
+
+    /** @return list<DomainActionHandlerInterface> */
+    public static function getDomainActionHandlers(
+        ?PDO $pdo,
+        string $tablePrefix,
+        ?UniversalCrudServiceInterface $crudService = null,
+        ?PermissionGuard $guard = null,
+    ): array {
+        /** @var list<DomainActionHandlerInterface> */
+        return self::collectTypedHookItems(
+            'getDomainActionHandlers',
+            DomainActionHandlerInterface::class,
+            null,
+            $pdo,
+            $tablePrefix,
+            $crudService,
+            $guard
+        );
+    }
+
+    /** @return list<RecordStateLockPolicyInterface> */
+    public static function getRecordStateLockPolicies(?PDO $pdo = null, string $tablePrefix = ''): array
+    {
+        /** @var list<RecordStateLockPolicyInterface> */
+        return self::collectTypedHookItems(
+            'getRecordStateLockPolicies',
+            RecordStateLockPolicyInterface::class,
+            null,
+            $pdo,
+            $tablePrefix
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $context
+     * @return array<string, mixed>|null
+     */
+    public static function renderPdfTemplate(
+        object $template,
+        string $moduleName,
+        int $recordId,
+        array $context,
+        ?PDO $pdo = null,
+        ?string $tablePrefix = null,
+    ): ?array {
         self::ensureDefaultDiscoveredIfEmpty();
-        $dispatchers = [];
         foreach (self::$registeredRunners as $runnerClass) {
-            $callable = [$runnerClass, 'getRouteDispatchers'];
-            if (!is_callable($callable)) {
-                continue;
-            }
-            $res = $callable($dispatcher);
-            if (!is_array($res)) {
-                continue;
-            }
-            foreach ($res as $item) {
-                if ($item instanceof ModuleRouteDispatcherInterface) {
-                    $dispatchers[] = $item;
+            try {
+                $callable = [$runnerClass, 'renderPdfTemplate'];
+                if (is_callable($callable)) {
+                    $res = $callable($template, $moduleName, $recordId, $context, $pdo, $tablePrefix);
+                    if (is_array($res) && isset($res['body_html']) && is_string($res['body_html'])) {
+                        return $res;
+                    }
                 }
+            } catch (Exception $e) {
+                error_log('[WorkspaceExtensionBridge] renderPdfTemplate error: ' . $e->getMessage());
             }
         }
 
-        return $dispatchers;
+        return null;
     }
 
     public static function installOptionalModules(PDO $pdo, string $rootDir): void
     {
         self::invokeRunnerHook('installOptionalModules', $rootDir, $pdo, $rootDir);
     }
-
     public static function uninstallOptionalModules(PDO $pdo, string $rootDir): void
     {
         self::invokeRunnerHook('uninstallOptionalModules', $rootDir, $pdo, $rootDir);
     }
+    private static function ensureDefaultDiscoveredIfEmpty(): void
+    {
+        if (self::$registeredRunners === [] && self::$allowDefaultDiscovery) {
+            self::discoverExtensions(dirname(__DIR__, 4));
+        }
+    }
 
-    /**
-     * @param array<string, mixed> $options
-     */
+    /** @param array<string, mixed> $options */
     public static function runPostInstall(
-        PDO $pdo,
-        string $rootDir,
-        string $profile,
-        string $prefix,
-        array $options = []
+        PDO $pdo, string $rootDir, string $profile, string $prefix, array $options = []
     ): void {
         self::invokeRunnerHook('runForTier', $rootDir, $pdo, $rootDir, $profile, $prefix, $options);
     }
 
-    /**
-     * Checks whether any discovered workspace extension opts into automatic production overlay installation.
-     */
     public static function hasAutoOverlayExtensions(string $rootDir): bool
     {
         foreach (self::discoverExtensions($rootDir) as $desc) {
@@ -233,129 +262,123 @@ final class WorkspaceExtensionBridge
         return false;
     }
 
-    /**
-     * Executes production overlay hooks registered by workspace extensions for a specific tier.
-     *
-     * @param array<string, mixed> $options
-     */
+    /** @param array<string, mixed> $options */
     public static function runOverlayForTier(
-        PDO $pdo,
-        string $rootDir,
-        string $profile,
-        string $prefix,
-        array $options = []
+        PDO $pdo, string $rootDir, string $profile, string $prefix, array $options = []
     ): void {
         self::invokeRunnerHook('installOverlayForTier', $rootDir, $pdo, $rootDir, $profile, $prefix, $options);
     }
 
-    /**
-     * Collects external data migration plugins registered by loaded workspace extensions.
-     *
-     * @return list<ExternalMigrationPluginInterface>
-     */
+    /** @return list<mixed> */
+    public static function getAnalyticalReports(
+        string $rootDir, string $tierName = '', string $tablePrefix = '',
+    ): array {
+        return self::collectHookItems('getAnalyticalReports', $rootDir, $rootDir, $tierName, $tablePrefix);
+    }
+
+    /** @return list<ExternalMigrationPluginInterface> */
     public static function getMigrationSourcePlugins(PDO $targetPdo, string $rootDir): array
     {
-        self::discoverExtensions($rootDir);
-        $plugins = [];
+        /** @var list<ExternalMigrationPluginInterface> */
+        return self::collectTypedHookItems(
+            'getMigrationSourcePlugins',
+            ExternalMigrationPluginInterface::class,
+            $rootDir,
+            $targetPdo,
+            $rootDir
+        );
+    }
+
+    /**
+     * @param class-string $interfaceClass
+     * @return list<object>
+     */
+    private static function collectTypedHookItems(
+        string $method, string $interfaceClass, ?string $rootDir, mixed ...$args,
+    ): array {
+        if ($rootDir === null) {
+            self::ensureDefaultDiscoveredIfEmpty();
+        }
+        $items = self::collectHookItems($method, $rootDir, ...$args);
+
+        return array_values(array_filter(
+            $items,
+            static fn(mixed $item): bool => is_object($item) && is_a($item, $interfaceClass)
+        ));
+    }
+
+    /** @return list<mixed> */
+    private static function collectHookItems(string $method, ?string $rootDir, mixed ...$args): array
+    {
+        if ($rootDir !== null) {
+            self::discoverExtensions($rootDir);
+        }
+        $collected = [];
         foreach (self::$registeredRunners as $runnerClass) {
             try {
-                $callable = [$runnerClass, 'getMigrationSourcePlugins'];
-                if (!is_callable($callable)) {
-                    continue;
-                }
-                $res = $callable($targetPdo, $rootDir);
-                if (!is_array($res)) {
-                    continue;
-                }
-                foreach ($res as $plugin) {
-                    if ($plugin instanceof ExternalMigrationPluginInterface) {
-                        $plugins[] = $plugin;
+                $callable = [$runnerClass, $method];
+                if (is_callable($callable)) {
+                    $res = $callable(...$args);
+                    if (is_array($res)) {
+                        $collected = [...$collected, ...array_values($res)];
                     }
                 }
             } catch (Exception $e) {
-                error_log(
-                    sprintf('[WorkspaceExtensionBridge] Migration plugin discovery error: %s', $e->getMessage())
-                );
+                error_log(sprintf('[WorkspaceExtensionBridge] Hook %s error: %s', $method, $e->getMessage()));
             }
         }
 
-        return $plugins;
+        return $collected;
     }
 
     /**
      * @return array{
-     *     dir: string,
-     *     runner_class: string,
-     *     config_file: string,
-     *     cli_script: string,
-     *     auto_overlay: bool
+     *     dir: string, runner_class: string, config_file: string, cli_script: string, auto_overlay: bool
      * }|null
      */
     private static function loadSingleExtensionDirectory(string $dir): ?array
     {
-        if (!is_dir($dir)) {
-            return null;
-        }
-
         $autoload = $dir . self::AUTOLOAD_FILENAME;
         $manifest = $dir . self::MANIFEST_FILENAME;
-        if (!is_file($autoload) && !is_file($manifest)) {
+        if (!is_dir($dir) || (!is_file($autoload) && !is_file($manifest))) {
             return null;
         }
-
         if (is_file($autoload)) {
             require_once $autoload;
         }
-
         $parsed = self::parseManifestFile($manifest);
         self::registerRunnerIfPresent($parsed[self::RUNNER_CLASS_KEY]);
 
         return ['dir' => $dir, ...$parsed];
     }
 
-    /**
-     * @return array{runner_class: string, config_file: string, cli_script: string, auto_overlay: bool}
-     */
+    /** @return array{runner_class: string, config_file: string, cli_script: string, auto_overlay: bool} */
     private static function parseManifestFile(string $manifest): array
     {
         $raw = is_file($manifest) ? include $manifest : null;
         if (!is_array($raw)) {
             return [
-                self::RUNNER_CLASS_KEY => '',
-                self::CONFIG_FILE_KEY => '',
-                self::CLI_SCRIPT_KEY => '',
-                self::AUTO_OVERLAY_KEY => false,
+                self::RUNNER_CLASS_KEY => '', self::CONFIG_FILE_KEY => '',
+                self::CLI_SCRIPT_KEY => '', self::AUTO_OVERLAY_KEY => false,
             ];
         }
+        $str = static fn(string $k): string => is_string($raw[$k] ?? null) ? $raw[$k] : '';
 
         return [
-            self::RUNNER_CLASS_KEY => self::readStringKey($raw, self::RUNNER_CLASS_KEY),
-            self::CONFIG_FILE_KEY => self::readStringKey($raw, self::CONFIG_FILE_KEY),
-            self::CLI_SCRIPT_KEY => self::readStringKey($raw, self::CLI_SCRIPT_KEY),
+            self::RUNNER_CLASS_KEY => $str(self::RUNNER_CLASS_KEY),
+            self::CONFIG_FILE_KEY => $str(self::CONFIG_FILE_KEY),
+            self::CLI_SCRIPT_KEY => $str(self::CLI_SCRIPT_KEY),
             self::AUTO_OVERLAY_KEY => (bool) ($raw[self::AUTO_OVERLAY_KEY] ?? false),
         ];
     }
 
-    /** @param array<mixed, mixed> $raw */
-    private static function readStringKey(array $raw, string $key): string
-    {
-        return is_string($raw[$key] ?? null) ? $raw[$key] : '';
-    }
-
     private static function registerRunnerIfPresent(string $runnerClass): void
     {
-        if ($runnerClass === '' || !class_exists($runnerClass)) {
-            return;
-        }
-        if (!in_array($runnerClass, self::$registeredRunners, true)) {
+        $valid = $runnerClass !== ''
+            && class_exists($runnerClass)
+            && !in_array($runnerClass, self::$registeredRunners, true);
+        if ($valid) {
             self::$registeredRunners[] = $runnerClass;
-        }
-    }
-
-    private static function ensureDefaultDiscoveredIfEmpty(): void
-    {
-        if (self::$registeredRunners === [] && self::$allowDefaultDiscovery) {
-            self::discoverExtensions(dirname(__DIR__, 4));
         }
     }
 
@@ -369,7 +392,7 @@ final class WorkspaceExtensionBridge
                     $callable(...$args);
                 }
             } catch (Exception $e) {
-                error_log(sprintf('[WorkspaceExtensionBridge] Hook %s execution error: %s', $method, $e->getMessage()));
+                error_log(sprintf('[WorkspaceExtensionBridge] Hook %s error: %s', $method, $e->getMessage()));
             }
         }
     }

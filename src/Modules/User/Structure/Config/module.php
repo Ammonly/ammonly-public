@@ -10,11 +10,12 @@ $icon = 'bi bi-diagram-3';
 
 return [
     'name' => 'system_structure',
+    'is_configuration' => true,
     'label' => 'Structure',
     'type' => 'crud',
     'archetype' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->moduleTable('structure'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('structure'),
     'table_alias' => 'str',
     'route_url' => '/structure',
     'api_endpoint' => '/htmx/engine/system_structure/list',

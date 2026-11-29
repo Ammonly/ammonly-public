@@ -9,9 +9,15 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Api\Middleware\ApiTokenMiddleware;
 use App\Core\Api\Presentation\Web\OpenApiDocController;
 use App\Core\Security\Middleware\RateLimiterMiddleware;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Tier\Presentation\Api\ServerInstancesApiController;
 use App\Modules\Logs\Presentation\Api\JsErrorLogApiController;
 use Yiisoft\Router\Route;
+
+$tierPattern = implode('|', [
+    ...array_map(static fn(string $name): string => preg_quote($name, '/'), TierRegistry::names()),
+    'all',
+]);
 
 return [
     Route::get('/api')
@@ -22,19 +28,19 @@ return [
         ->action([OpenApiDocController::class, 'ui'])
         ->name('api_doc_ui_slash'),
 
-    Route::get('/api/{tierName:panel|helpdesk|crm|shop|all}')
+    Route::get(sprintf('/api/{tierName:%s}', $tierPattern))
         ->action([OpenApiDocController::class, 'ui'])
         ->name('api_doc_tier_ui'),
 
-    Route::get('/api/{tierName:panel|helpdesk|crm|shop|all}/')
+    Route::get(sprintf('/api/{tierName:%s}/', $tierPattern))
         ->action([OpenApiDocController::class, 'ui'])
         ->name('api_doc_tier_ui_slash'),
 
-    Route::get('/api/v1/{tierName:panel|helpdesk|crm|shop|all}')
+    Route::get(sprintf('/api/v1/{tierName:%s}', $tierPattern))
         ->action([OpenApiDocController::class, 'jsonSpec'])
         ->name('openapi_tier_root_spec'),
 
-    Route::get('/api/v1/{tierName:panel|helpdesk|crm|shop|all}/')
+    Route::get(sprintf('/api/v1/{tierName:%s}/', $tierPattern))
         ->action([OpenApiDocController::class, 'jsonSpec'])
         ->name('openapi_tier_root_spec_slash'),
 
@@ -42,7 +48,7 @@ return [
         ->action([OpenApiDocController::class, 'jsonSpec'])
         ->name('openapi_spec'),
 
-    Route::get('/api/v1/{tierName:panel|helpdesk|crm|shop|all}/openapi.json')
+    Route::get(sprintf('/api/v1/{tierName:%s}/openapi.json', $tierPattern))
         ->action([OpenApiDocController::class, 'jsonSpec'])
         ->name('openapi_tier_spec'),
 

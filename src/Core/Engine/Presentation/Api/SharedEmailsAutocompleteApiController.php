@@ -46,11 +46,11 @@ final readonly class SharedEmailsAutocompleteApiController
             ], 401);
         }
 
-        [$canContacts, $canUsers] = $context->actorTierId === AppTier::Shop->tierId()
+        [$canContacts, $canUsers] = $context->actorTierId === AppTier::shop()->tierId()
             ? [false, false]
             : $this->resolveDirectoryVisibility($context);
         if (!$canContacts && !$canUsers) {
-            $msg = $context->actorTierId === AppTier::Shop->tierId()
+            $msg = $context->actorTierId === AppTier::shop()->tierId()
                 ? 'Directory autocomplete is forbidden on storefront.'
                 : 'Insufficient directory read permissions.';
 

@@ -299,7 +299,7 @@ final readonly class SqlMenuManagementRepository implements MenuManagementReposi
     public function syncTierPhysicalTable(int $tierId, ?int $deletedId = null): void
     {
         SqlMenuRepository::resetCache();
-        $tierTable = SqlMenuTierSyncBuilder::TIER_TABLES[$tierId] ?? null;
+        $tierTable = SqlMenuTierSyncBuilder::resolveTierMenuTable($tierId);
         if ($tierTable === null) {
             return;
         }
@@ -311,10 +311,7 @@ final readonly class SqlMenuManagementRepository implements MenuManagementReposi
             $cols = SqlMenuTierSyncBuilder::resolveSyncColumns($this->pdo, self::TABLE_NAME, $tierTable);
             if ($cols !== []) {
                 $upsertSql = SqlMenuTierSyncBuilder::buildUpsertSyncSql(
-                    $this->pdo,
-                    self::TABLE_NAME,
-                    $tierTable,
-                    $cols
+                    $this->pdo, self::TABLE_NAME, $tierTable, $cols
                 );
                 $this->pdo->prepare($upsertSql)->execute([':tier_id' => $tierId]);
             }
@@ -325,7 +322,7 @@ final readonly class SqlMenuManagementRepository implements MenuManagementReposi
 
     public function fetchTemplatesCatalog(int $targetTierId = 1): array
     {
-        $prefix = match ($targetTierId) { 2 => 'h_', 3 => 'c_', 4 => 's_', default => 'p_' };
+        $prefix = \App\Core\Tier\Domain\Model\AppTier::tryFromTierId($targetTierId)?->prefix() ?? 'p_';
         $rows = $this->queryCatalogRows(
             'SELECT `id`, `name`, `code` AS `template_key`, `view_type` AS `target_type`, `layout_mode` '
             . "FROM `{$prefix}core_view_template_records` WHERE `is_active` = 1 AND `special_access` = 1 "

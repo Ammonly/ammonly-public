@@ -82,23 +82,26 @@ final readonly class CommerceRouteDispatcher implements ModuleRouteDispatcherInt
         if ($this->htmxDispatcher->canDispatch($path)) {
             return $this->htmxDispatcher->dispatch($path, $request);
         }
+        if (preg_match('#^/quotes/(\d+)/convert-to-order$#', $path, $m) === 1) {
+            return $this->dispatchQuoteConversionRoute((int) $m[1], $request);
+        }
 
-        return match (true) {
-            $path === '/settings/tax' => $this->dispatchTaxWebRoute($request),
-            $path === '/settings/discount' => $this->dispatchDiscountWebRoute($request),
-            $path === '/settings/data-mapping' => $this->dispatchDataMappingWebRoute($request),
-            $path === '/settings/currencies' || $path === '/tools/currencies' =>
-                $this->dispatchCurrenciesWebRoute($request),
-            $path === '/settings/currencies/add' =>
-                $this->dispatchCurrenciesAddRoute($request),
-            $path === '/settings/currencies/delete' =>
-                $this->dispatchCurrenciesDeleteRoute($request),
-            (bool) preg_match('#^/settings/modules/(\d+)/inventory-fields$#', $path, $m) =>
-                $this->dispatchInventoryFieldsWebRoute((int) $m[1], $request),
-            (bool) preg_match('#^/quotes/(\d+)/convert-to-order$#', $path, $m) =>
-                $this->dispatchQuoteConversionRoute((int) $m[1], $request),
-            default => null,
-        };
+        return ActiveTierRequestResolver::resolve($request)->isPanel()
+            ? match (true) {
+                $path === '/settings/tax' => $this->dispatchTaxWebRoute($request),
+                $path === '/settings/discount' => $this->dispatchDiscountWebRoute($request),
+                $path === '/settings/data-mapping' => $this->dispatchDataMappingWebRoute($request),
+                $path === '/settings/currencies' || $path === '/tools/currencies' =>
+                    $this->dispatchCurrenciesWebRoute($request),
+                $path === '/settings/currencies/add' =>
+                    $this->dispatchCurrenciesAddRoute($request),
+                $path === '/settings/currencies/delete' =>
+                    $this->dispatchCurrenciesDeleteRoute($request),
+                (bool) preg_match('#^/settings/modules/(\d+)/inventory-fields$#', $path, $m) =>
+                    $this->dispatchInventoryFieldsWebRoute((int) $m[1], $request),
+                default => null,
+            }
+            : $this->psr17Factory->createResponse(403);
     }
 
     private function dispatchTaxWebRoute(ServerRequestInterface $request): ResponseInterface

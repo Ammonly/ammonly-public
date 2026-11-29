@@ -25,6 +25,9 @@ final class BaselineThreePlaneMethodRegistrar
     private const string ROUTE_SYS_LANG_TRANS = '/api/v1/system/languages/{id}/translations';
     private const string ROUTE_SYS_LANG_TRANS_ID = '/api/v1/system/languages/{id}/translations/{translationId}';
     private const string ROUTE_MOD_INV_FIELDS_ID = '/api/v1/modules/inventory-fields/{id}';
+    private const string ROUTE_UPDATES_INTEGRITY = '/api/v1/system/updates/verify-integrity';
+    private const string ROUTE_UPDATES_INSPECT_URL = '/api/v1/system/updates/inspect-url';
+    private const string ROUTE_HOTFIX_URL = '/api/v1/system/updates/hotfixes/inspect-url';
 
     /**
      * @param list<AppTier> $allTiers
@@ -40,7 +43,7 @@ final class BaselineThreePlaneMethodRegistrar
     /** @param list<AppTier> $allTiers */
     private static function registerSystemPlaneMethods(ApiMethodCatalog $catalog, array $allTiers): void
     {
-        $panel = [AppTier::Panel];
+        $panel = [AppTier::from('panel')];
         $sysSpecs = [
             ['system.plane.health', 'GET', '/api/v1/system/health', $allTiers, false, null],
             ['system.sync.outbox', 'GET', '/api/v1/system/sync/outbox', $allTiers, false, 'system'],
@@ -79,13 +82,20 @@ final class BaselineThreePlaneMethodRegistrar
             ['system.builder.suggest_get', 'GET', '/api/v1/system/module-builder/suggest-field', $panel, true, null],
             ['system.view_templates.import', 'POST', '/api/v1/system/view-templates/import', $panel, true, null],
             ['system.updates.overview', 'GET', '/api/v1/system/updates', $panel, true, null],
+            ['system.updates.verify_integrity', 'POST', self::ROUTE_UPDATES_INTEGRITY, $panel, true, null],
             ['system.updates.history', 'GET', '/api/v1/system/updates/history', $panel, true, null],
             ['system.updates.history_detail', 'GET', '/api/v1/system/updates/history/{id}', $panel, true, null],
             ['system.updates.inspect', 'POST', '/api/v1/system/updates/inspect', $panel, true, null],
             ['system.updates.upload_chunk', 'POST', '/api/v1/system/updates/upload-chunk', $panel, true, null],
+            ['system.updates.inspect_url', 'POST', self::ROUTE_UPDATES_INSPECT_URL, $panel, true, null],
             ['system.updates.apply', 'POST', '/api/v1/system/updates/apply', $panel, true, null],
             ['system.updates.finalize', 'POST', '/api/v1/system/updates/finalize', $panel, true, null],
             ['system.updates.discard_staged', 'DELETE', '/api/v1/system/updates/staged/{token}', $panel, true, null],
+            ['system.updates.hotfixes.list', 'GET', '/api/v1/system/updates/hotfixes', $panel, true, null],
+            ['system.updates.hotfixes.detail', 'GET', '/api/v1/system/updates/hotfixes/{id}', $panel, true, null],
+            ['system.updates.hotfixes.inspect', 'POST', '/api/v1/system/updates/hotfixes/inspect', $panel, true, null],
+            ['system.updates.hotfixes.inspect_url', 'POST', self::ROUTE_HOTFIX_URL, $panel, true, null],
+            ['system.updates.hotfixes.apply', 'POST', '/api/v1/system/updates/hotfixes/apply', $panel, true, null],
             ['system.lang.trans.list', 'GET', self::ROUTE_SYS_LANG_TRANS, $panel, true, null],
             ['system.lang.trans.create', 'POST', self::ROUTE_SYS_LANG_TRANS, $panel, true, null],
             ['system.lang.trans.update', 'PUT', self::ROUTE_SYS_LANG_TRANS_ID, $panel, true, null],
@@ -159,7 +169,7 @@ final class BaselineThreePlaneMethodRegistrar
             ));
         }
 
-        $shopTiers = [AppTier::Shop, AppTier::Panel];
+        $shopTiers = [AppTier::from('shop'), AppTier::from('panel')];
         $shopGuest = [
             ['shop.products.list', 'GET', '/api/v1/shop/products'],
             ['shop.products.slug', 'GET', '/api/v1/shop/products/{slug}'],

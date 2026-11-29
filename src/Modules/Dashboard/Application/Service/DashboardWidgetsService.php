@@ -55,7 +55,7 @@ final readonly class DashboardWidgetsService implements DashboardWidgetsServiceI
     ) {
         $tierResolver = new TierPrefixResolver();
         $this->tablePrefix = $tablePrefix ?? $tierResolver->resolvePrefix('calendar');
-        $this->appProfile = $appProfile ?? AppTier::Crm->profileName();
+        $this->appProfile = $appProfile ?? AppTier::from('crm')->profileName();
         $this->widgetCatalogRepo = $widgetCatalogRepo
             ?? new SqlDashboardWidgetCatalogRepository($this->tablePrefix);
         $this->calendarDataLoader = $calendarDataLoader

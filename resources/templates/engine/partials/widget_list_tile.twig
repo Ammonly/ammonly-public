@@ -158,8 +158,9 @@
                     </td>
                     {% endfor %}
                     <td class="text-end pe-2 py-2">
-                        {% if list_data.route_url and row.id is defined %}
-                        <a href="{{ list_data.route_url }}/{{ row.id }}"
+                        {% set recordBaseUrl = list_data.record_base_url|default(list_data.route_url|split('?')[0]) %}
+                        {% if recordBaseUrl and row.id is defined %}
+                        <a href="{{ recordBaseUrl }}/{{ row.id }}"
                            class="btn btn-icon btn-sm btn-ghost-primary"
                            title="{{ 'open'|trans('action')|default('Open') }}"
                            aria-label="{{ 'open'|trans('action')|default('Open') }}">

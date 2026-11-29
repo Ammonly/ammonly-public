@@ -45,7 +45,7 @@ final readonly class ApiAccountProvisioningService
         ?string $requestId = null,
     ): ProvisionedApiAccountResult {
         $this->assertValidProvisioningPolicy($dto);
-        $tier = AppTier::tryFromTierId($dto->tierId) ?? AppTier::Panel;
+        $tier = AppTier::tryFromTierId($dto->tierId) ?? AppTier::from('panel');
         [$keyPrefix, $rawApiKey, $keyHash, $rawSecret, $secretHash] = $this->generateCredentials(
             $tier,
             $dto->apiPlane,
@@ -176,7 +176,7 @@ final readonly class ApiAccountProvisioningService
             throw ApiAccountProvisioningException::builtInSystemAccountProtected('credential_rotation');
         }
 
-        $tier = AppTier::tryFromTierId($tierId) ?? AppTier::Panel;
+        $tier = AppTier::tryFromTierId($tierId) ?? AppTier::from('panel');
         [$keyPrefix, $rawApiKey, $keyHash, $rawSecret, $secretHash] = $this->generateCredentials(
             $tier,
             $plane,

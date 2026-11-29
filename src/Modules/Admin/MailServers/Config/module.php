@@ -8,10 +8,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'mail_servers',
+    'is_configuration' => true,
     'label' => 'Mail Servers',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->moduleTable('mail_servers'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('mail_servers'),
     'table_alias' => 'msrv',
     'route_url' => '/mail/servers',
     'api_endpoint' => '/htmx/engine/mail_servers/list',

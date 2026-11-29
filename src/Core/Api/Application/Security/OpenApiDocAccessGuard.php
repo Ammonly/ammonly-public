@@ -8,6 +8,7 @@ namespace App\Core\Api\Application\Security;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -168,7 +169,7 @@ final readonly class OpenApiDocAccessGuard
             return $requestedTier->value;
         }
 
-        return $isAllTiers ? '' : AppTier::Panel->value;
+        return $isAllTiers ? '' : AppTier::from('panel')->value;
     }
 
     private static function resolveCrossTierDenial(AppTier $actorTier, ?string $requestedTier): ?string
@@ -189,10 +190,12 @@ final readonly class OpenApiDocAccessGuard
     {
         $isGlobalScope = $scope === 'any' || $scope === 'all';
         $path = '/' . trim($request->getUri()->getPath(), '/');
+        $tierAlt = implode('|', array_map(static fn(string $n) => preg_quote($n, '#'), TierRegistry::names()));
+        $tierOrAll = $tierAlt !== '' ? $tierAlt . '|all' : 'all';
         if (
-            preg_match('#^/api/v1/(panel|helpdesk|crm|shop|all)(?:/openapi\.json)?$#', $path, $m) === 1
-            || preg_match('#^(?:/panel|/helpdesk|/crm|/shop)?/api/(panel|helpdesk|crm|shop|all)$#', $path, $m) === 1
-            || preg_match('#^/(panel|helpdesk|crm|shop)/api$#', $path, $m) === 1
+            preg_match('#^/api/v1/(' . $tierOrAll . ')(?:/openapi\.json)?$#', $path, $m) === 1
+            || preg_match('#^(?:/(?:' . $tierAlt . '))?/api/(' . $tierOrAll . ')$#', $path, $m) === 1
+            || ($tierAlt !== '' && preg_match('#^/(' . $tierAlt . ')/api$#', $path, $m) === 1)
         ) {
             return $isGlobalScope || $m[1] === $scope;
         }

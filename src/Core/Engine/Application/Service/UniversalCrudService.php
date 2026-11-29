@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Engine\Application\Navigation\RecordNavigationServiceInterface;
 use App\Core\Engine\Application\Persistence\UniversalPersistenceManager;
 use App\Core\Engine\Application\Query\UniversalQueryBuilder;
@@ -202,7 +203,7 @@ final readonly class UniversalCrudService implements UniversalCrudServiceInterfa
         $snapshot = $this->persistence->fetchSnapshot($module, $id, $fields);
         $this->components->securityPolicy->assertNotSystemRecord($moduleName, $snapshot, 'deleted');
         $this->assertRecordWritePermission($module, $snapshot, $context, 'delete');
-        $tblPrefix = preg_match('/^([phcs]_)/', $module->tableName, $m) ? $m[1] : null;
+        $tblPrefix = TierRegistry::extractTablePrefix(strtolower((string) ($module->tableName)));
         if ($module->isStructureModule()) {
             $this->components->structureService->assertStructureCanBeDeleted($id, $tblPrefix);
         } elseif ($module->isIdentityModule()) {
@@ -348,7 +349,8 @@ final readonly class UniversalCrudService implements UniversalCrudServiceInterfa
         if (!$module->isIdentityModule() || (!isset($safeInput['structures']) && !isset($data['structures']))
             || !$this->guard->canField($context, $module->name, 'structures', 'write')
         ) { return; }
-        $tblPrefix = preg_match('/^([ptcshau]_)/', $module->tableName, $m) ? $m[1] : null;
+        $tblPrefix = TierRegistry::extractTablePrefix($module->tableName)
+            ?? (preg_match('/^([ptcshau]_)/', $module->tableName, $m) === 1 ? $m[1] : null);
         $this->components->structureService->syncUserStructures(
             $id, $safeInput['structures'] ?? $data['structures'], $tblPrefix
         );

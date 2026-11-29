@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Query;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
@@ -232,7 +233,7 @@ final readonly class EssentialProjectionResolver
     {
         $safeAlias = SqlIdentifierValidator::assertIdentifier($module->tableAlias);
         $safePk = SqlIdentifierValidator::assertIdentifier($pkCol);
-        $prefix = preg_match('/^([phcs]_)/', $module->tableName, $m) === 1 ? $m[1] : $this->tablePrefix;
+        $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($module->tableName))) ?? $this->tablePrefix;
         $favTable = SqlIdentifierValidator::quote($prefix . 'core_record_favorites');
 
         return sprintf(

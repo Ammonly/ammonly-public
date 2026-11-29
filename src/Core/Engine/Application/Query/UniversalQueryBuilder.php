@@ -85,6 +85,52 @@ final readonly class UniversalQueryBuilder
         bool $applyOwner,
         ?array $securityFields = null,
     ): GridResult {
+        return $this->executeListQuery(
+            $module,
+            $fields,
+            $filter,
+            $gridRequest,
+            $context,
+            $applyOwner,
+            ['security_fields' => $securityFields, 'include_facets' => true]
+        );
+    }
+
+    /** @param array<int, FieldMetadata> $fields */
+    public function buildAndExecuteWithoutFacets(
+        ModuleMetadata $module,
+        array $fields,
+        FilterMetadata $filter,
+        GridRequest $gridRequest,
+        PermissionContext $context,
+        bool $applyOwner,
+    ): GridResult {
+        return $this->executeListQuery(
+            $module,
+            $fields,
+            $filter,
+            $gridRequest,
+            $context,
+            $applyOwner,
+            ['security_fields' => null, 'include_facets' => false]
+        );
+    }
+
+    /**
+     * @param array<int, FieldMetadata>                                                 $fields
+     * @param array{security_fields: ?array<int, FieldMetadata>, include_facets: bool} $options
+     */
+    private function executeListQuery(
+        ModuleMetadata $module,
+        array $fields,
+        FilterMetadata $filter,
+        GridRequest $gridRequest,
+        PermissionContext $context,
+        bool $applyOwner,
+        array $options,
+    ): GridResult {
+        $securityFields = $options['security_fields'];
+        $includeFacets = $options['include_facets'];
         $allSecurityFields = $securityFields ?? $fields;
         $visibleFields = $this->joinBuilder->filterVisible($fields, $filter, $module);
         $selectExprs = $this->joinBuilder->buildSelectExpressions($visibleFields);
@@ -129,23 +175,28 @@ final readonly class UniversalQueryBuilder
         );
         $selectSql = implode(', ', $selectExprs);
 
-        [$total, $statusCounts, $availableLetters] = $this->countAggregator->resolveCounts(
-            $module,
-            $fields,
-            $filter,
-            $gridRequest,
-            [
-                'context'        => $context,
-                'applyOwner'     => $applyOwner,
-                'relFields'      => $neededRelFields,
-                'securityFields' => $allSecurityFields,
-            ],
-            [
-                'from'   => $fromSql,
-                'where'  => $whereSql,
-                'params' => $params,
-            ]
-        );
+        $total = 0;
+        $statusCounts = ['system' => 0, 'available' => 0, 'archived' => 0, 'deleted' => 0];
+        $availableLetters = null;
+        if ($includeFacets) {
+            [$total, $statusCounts, $availableLetters] = $this->countAggregator->resolveCounts(
+                $module,
+                $fields,
+                $filter,
+                $gridRequest,
+                [
+                    'context'        => $context,
+                    'applyOwner'     => $applyOwner,
+                    'relFields'      => $neededRelFields,
+                    'securityFields' => $allSecurityFields,
+                ],
+                [
+                    'from'   => $fromSql,
+                    'where'  => $whereSql,
+                    'params' => $params,
+                ]
+            );
+        }
 
         [$limit, $offset] = $this->orderBuilder->resolveLimitOffset($gridRequest);
         $pkCol = SqlIdentifierValidator::assertIdentifier($module->primaryKey !== '' ? $module->primaryKey : 'id');
@@ -165,6 +216,18 @@ final readonly class UniversalQueryBuilder
             $params
         );
 
+        if (!$includeFacets) {
+            $total = $this->resolveFacetFreeTotal(
+                $module,
+                $neededRelFields,
+                $fromSql,
+                $whereSql,
+                $params,
+                ['rows_count' => count($rows), 'limit' => $limit, 'offset' => $offset]
+            );
+            $statusCounts = ['system' => 0, 'available' => $total, 'archived' => 0, 'deleted' => 0];
+        }
+
         return new GridResult(
             rows: $rows,
             totalRecords: $total,
@@ -173,6 +236,31 @@ final readonly class UniversalQueryBuilder
             statusCounts: $statusCounts,
             availableLetters: $availableLetters,
         );
+    }
+
+    /**
+     * @param array<int, FieldMetadata>                        $neededRelFields
+     * @param array<string, mixed>                             $params
+     * @param array{rows_count: int, limit: int, offset: int}  $page
+     */
+    private function resolveFacetFreeTotal(
+        ModuleMetadata $module,
+        array $neededRelFields,
+        string $fromSql,
+        string $whereSql,
+        array $params,
+        array $page,
+    ): int {
+        if ($page['offset'] === 0 && $page['rows_count'] < $page['limit']) {
+            return $page['rows_count'];
+        }
+        $countJoinFields = array_filter(
+            $neededRelFields,
+            static fn(FieldMetadata $f): bool => str_contains($whereSql, 'rel_' . $f->fieldKey)
+        );
+        $countJoinSql = $this->relationResolver->buildJoins($countJoinFields, $module->tableAlias);
+
+        return $this->countAggregator->executeCountQuery($fromSql, $countJoinSql, $whereSql, $params, 1000);
     }
 
     /**

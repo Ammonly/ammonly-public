@@ -86,7 +86,7 @@
                 </div>
                 <div class="col-12 col-md-3">
                     <label class="form-label fw-semibold" for="wf-wiz-source-tier">Source Tier</label>
-                    {% set tier_cases = enum_cases('App\\Core\\Tier\\Domain\\Model\\AppTier') %}
+                    {% set tier_cases = admin_all_tiers() %}
                     <select class="form-select" id="wf-wiz-source-tier">
                         {% for tier_case in tier_cases %}
                             <option value="{{ tier_case.value }}" {{ tier_case.value == 'crm' ? 'selected' : '' }}>

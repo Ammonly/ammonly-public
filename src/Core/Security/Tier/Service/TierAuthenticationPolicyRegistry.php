@@ -14,6 +14,7 @@ use App\Core\Security\Tier\Policy\CrmAuthenticationPolicy;
 use App\Core\Security\Tier\Policy\HelpdeskAuthenticationPolicy;
 use App\Core\Security\Tier\Policy\PanelAuthenticationPolicy;
 use App\Core\Security\Tier\Policy\ShopAuthenticationPolicy;
+use App\Core\Security\Tier\Policy\WorkloadTierAuthenticationPolicy;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use Psr\Http\Message\ServerRequestInterface;
@@ -61,7 +62,8 @@ final class TierAuthenticationPolicyRegistry
 
     public function get(AppTier $tier): TierAuthenticationPolicyInterface
     {
-        return $this->policies[$tier->value] ?? new PanelAuthenticationPolicy();
+        return $this->policies[$tier->value]
+            ?? ($tier->isPanel() ? new PanelAuthenticationPolicy() : new WorkloadTierAuthenticationPolicy($tier));
     }
 
     public function resolvePolicy(ServerRequestInterface $request): TierAuthenticationPolicyInterface
@@ -101,8 +103,15 @@ final class TierAuthenticationPolicyRegistry
 
     private function resolveExplicitPathOrHostTier(string $lookupPath, string $host): ?AppTier
     {
-        if (preg_match('#^/(panel|helpdesk|crm|shop)(/|$)#i', $lookupPath, $matches) === 1) {
-            $explicitPathTier = AppTier::tryFromProfile(strtolower($matches[1]));
+        if (preg_match('#^/api/v1/([a-z][a-z0-9_-]{0,31})(?:/|$)#i', $lookupPath, $m) === 1) {
+            $apiTier = AppTier::tryFrom(strtolower($m[1]));
+            if ($apiTier !== null) {
+                return $apiTier;
+            }
+        }
+        $firstSegment = strtolower(explode('/', ltrim($lookupPath, '/'), 2)[0] ?? '');
+        if ($firstSegment !== '') {
+            $explicitPathTier = AppTier::tryFrom($firstSegment);
             if ($explicitPathTier !== null) {
                 return $explicitPathTier;
             }

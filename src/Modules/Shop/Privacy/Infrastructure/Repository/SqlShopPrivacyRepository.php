@@ -50,7 +50,7 @@ final readonly class SqlShopPrivacyRepository
                     LIMIT :lim";
             $stmt = $this->pdo->prepare($sql);
             $stmt->bindValue(':uid', $customerId, PDO::PARAM_INT);
-            $stmt->bindValue(':tier', AppTier::Shop->tierId(), PDO::PARAM_INT);
+            $stmt->bindValue(':tier', AppTier::from('shop')->tierId(), PDO::PARAM_INT);
             $stmt->bindValue(':utype', 'customer');
             $stmt->bindValue(':lim', $boundedLimit, PDO::PARAM_INT);
             $stmt->execute();

@@ -18,8 +18,10 @@ return [
     'api_endpoint' => '/htmx/engine/categories/list',
     'icon_class' => 'bi bi-diagram-3',
     'description' => 'Catalog of content, product, and service categories in the system',
-    'tier' => 'crm',
-    'allowed_profiles' => ['panel', 'helpdesk', 'crm', 'shop'],
+    'tier' => 'panel',
+    'is_configuration' => true,
+    'has_tree' => true,
+    'allowed_profiles' => ['all'],
     'menu' => null,
     'dependencies' => [],
     'permissions' => [

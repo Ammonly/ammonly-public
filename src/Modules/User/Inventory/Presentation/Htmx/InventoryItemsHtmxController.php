@@ -93,13 +93,14 @@ final class InventoryItemsHtmxController
 
         $module = $this->metadataRepository->findModule($moduleName);
         $items = $this->recordSynchronizer->loadRecordItems(
-            $moduleName, (int) $module->id, $recordId, $fields, $this->inventoryService
+            $moduleName, (int) $module->id, $recordId, $fields, $this->inventoryService, $ctx
         );
         $items = $items === []
             ? [$this->calculationService->createDefaultItemRow(10, 'product')]
             : $this->rowHydrator->ensureGroupNames($items);
 
         $features = $this->viewModelBuilder->detectActiveFeatures();
+        $items = $this->hydrateMissingCatalogNames($items, $features);
         $modes = $this->viewModelBuilder->loadRecordModes((string) $module->tableName, $recordId);
         $modes['enable_discounts'] = $features['discounts'] && $modes['discount_mode'] !== 'disabled';
         $modes['enable_taxes'] = $features['taxes'] && $modes['tax_mode'] !== 'disabled';
@@ -337,5 +338,40 @@ final class InventoryItemsHtmxController
         $response->getBody()->write($html);
 
         return $response;
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $items
+     * @param array<string, bool>              $features
+     * @return array<int, array<string, mixed>>
+     */
+    private function hydrateMissingCatalogNames(array $items, array $features): array
+    {
+        if ($items === []) {
+            return [];
+        }
+        $catalog = $this->catalogProvider->getCatalogItems(
+            $features['products'] ?? false,
+            $features['services'] ?? false,
+            $features['digitals'] ?? false
+        );
+        $byId = [];
+        foreach ($catalog as $cat) {
+            $cid = (int) ($cat['id'] ?? 0);
+            if ($cid > 0) {
+                $byId[((string) ($cat['type'] ?? 'product')) . ':' . $cid] = (string) ($cat['name'] ?? '');
+                $byId[$cid] = (string) ($cat['name'] ?? '');
+            }
+        }
+        foreach ($items as &$row) {
+            $iid = (int) ($row['item_id'] ?? 0);
+            if (trim((string) ($row['item_name'] ?? '')) === '' && $iid > 0) {
+                $itype = (string) ($row['item_type'] ?? 'product');
+                $row['item_name'] = $byId["{$itype}:{$iid}"] ?? $byId[$iid] ?? '';
+            }
+        }
+        unset($row);
+
+        return $items;
     }
 }

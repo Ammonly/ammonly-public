@@ -8,10 +8,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'system_widgets',
+    'is_configuration' => true,
     'label' => 'Widgets - Grid',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->coreTable('widget_records'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('widget_records'),
     'table_alias' => 'wdg',
     'route_url' => '/system/widgets',
     'api_endpoint' => '/htmx/engine/system_widgets/list',
@@ -19,7 +20,7 @@ return [
     'description' => 'Universal UI widgets and components catalog',
     'id' => 29,
     'tier' => 'panel',
-    'allowed_profiles' => ['panel', 'helpdesk', 'crm', 'shop'],
+    'allowed_profiles' => ['panel'],
     'fields' => [
         'id' => [
             'label' => 'ID',

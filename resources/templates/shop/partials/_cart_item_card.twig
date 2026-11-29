@@ -60,10 +60,9 @@
             {% if item.sku %}
                 <span class="shop-cart-item-card__sku">{{ item.sku|e('html') }}</span>
             {% endif %}
-            <span>
-                {{- 'cart_item_unit_price'|trans('shop', {
-                    'price': item.unitPriceGross|user_number(2) ~ ' ' ~ cart_curr
-                }) -}}
+            <span data-price-gross="{{ item.unitPriceGross }}"
+                  data-price-net="{{ item.unitPriceNet }}">
+                {{- item.unitPriceGross|user_number(2) }} {{ cart_curr|e('html') -}}
             </span>
         </div>
 
@@ -137,7 +136,9 @@
             </form>
 
             <div class="shop-cart-item-card__price-actions">
-                <div class="shop-cart-item-card__line-total tabular-nums">
+                <div class="shop-cart-item-card__line-total tabular-nums"
+                     data-price-gross="{{ item.totalGross }}"
+                     data-price-net="{{ item.totalNet() }}">
                     {{- item.totalGross|user_number(2) }} {{ cart_curr|e('html') -}}
                 </div>
                 <div class="d-inline-flex align-items-center gap-1">

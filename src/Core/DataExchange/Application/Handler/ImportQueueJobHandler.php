@@ -53,7 +53,7 @@ final class ImportQueueJobHandler implements JobHandlerInterface
     ) {
         $rawPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $this->tablePrefix = SqlIdentifierValidator::assertIdentifier($rawPrefix);
-        $tierCode = (AppTier::tryFromPrefix($this->tablePrefix) ?? AppTier::Panel)->value;
+        $tierCode = (AppTier::tryFromPrefix($this->tablePrefix) ?? AppTier::from('panel'))->value;
         $this->stagingPathResolver = $stagingPathResolver ?? new ImportStagingPathResolver(null, $tierCode);
     }
 
@@ -183,7 +183,7 @@ final class ImportQueueJobHandler implements JobHandlerInterface
             : [];
         $tier = AppTier::tryFromPrefix($this->tablePrefix)
             ?? AppTier::tryFromTierId((int) ($payload['tier_id'] ?? 1))
-            ?? AppTier::Panel;
+            ?? AppTier::from('panel');
 
         return new PermissionContext(
             actorUserId: $ownerId,

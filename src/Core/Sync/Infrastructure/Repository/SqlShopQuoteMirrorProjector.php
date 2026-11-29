@@ -356,7 +356,7 @@ final readonly class SqlShopQuoteMirrorProjector
         }
 
         return $provisioner->resolveOrCreateVirtualUser(
-            AppTier::Shop,
+            AppTier::from('shop'),
             (string) $contact['email'],
             [
                 'first_name' => isset($contact['first_name']) ? (string) $contact['first_name'] : null,

@@ -8,6 +8,7 @@ namespace App\Core\RecordView\Application\Provider;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\RecordView\Application\Service\Relation360PortfolioHydrator;
@@ -103,10 +104,10 @@ final readonly class Record360WorkspaceViewProvider implements RecordViewProvide
         if ($mapped !== null) {
             return $mapped;
         }
-        $candidate = ($this->defaultPrefix !== null && in_array($this->defaultPrefix, ['p_', 'h_', 'c_', 's_'], true))
+        $candidate = ($this->defaultPrefix !== null && TierRegistry::isValidPrefix((string) ($this->defaultPrefix)))
             ? $this->defaultPrefix
             : trim((new TierPrefixResolver())->resolvePrefix());
 
-        return in_array($candidate, ['p_', 'h_', 'c_', 's_'], true) ? $candidate : 'c_';
+        return TierRegistry::isValidPrefix((string) ($candidate)) ? $candidate : 'c_';
     }
 }

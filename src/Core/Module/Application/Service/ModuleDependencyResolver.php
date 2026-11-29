@@ -8,6 +8,7 @@ namespace App\Core\Module\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Infrastructure\Metadata\BootstrapModuleCatalogConfig;
 use App\Core\Module\Domain\Contract\ExtensionManifestInterface;
 use App\Core\Module\Domain\Exception\CyclicDependencyException;
 use App\Core\Module\Domain\Exception\MissingDependencyException;
@@ -34,7 +35,7 @@ final readonly class ModuleDependencyResolver
         }
 
         $menuModuleName = self::resolveMenuModuleName($filtered);
-        [$inDegree, $adj] = $this->buildDependencyGraph($filtered, $menuModuleName);
+        [$inDegree, $adj] = $this->buildDependencyGraph($filtered, $menuModuleName, $activeProfile);
 
         return $this->topologicalSort($filtered, $inDegree, $adj);
     }
@@ -61,34 +62,62 @@ final readonly class ModuleDependencyResolver
      *
      * @param array<string, ExtensionManifestInterface> $filtered
      * @param string|null $menuModuleName
+     * @param string|null $activeProfile
      * @return array{array<string, int>, array<string, list<string>>}
      */
-    private function buildDependencyGraph(array $filtered, ?string $menuModuleName): array
-    {
-        $inDegree = [];
-        $adj = [];
-        foreach ($filtered as $name => $manifest) {
-            $inDegree[$name] = 0;
-            $adj[$name] = [];
-        }
+    private function buildDependencyGraph(
+        array $filtered,
+        ?string $menuModuleName,
+        ?string $activeProfile = null,
+    ): array {
+        $inDegree = array_fill_keys(array_keys($filtered), 0);
+        $adj = array_fill_keys(array_keys($filtered), []);
+        $configModules = $this->resolveSatisfiedConfigurationModules($activeProfile);
 
         foreach ($filtered as $name => $manifest) {
-            $deps = $manifest->getDependencies();
-            $hasMenu = method_exists($manifest, 'getMenu') && $manifest->getMenu() !== null;
-            if ($menuModuleName !== null && $name !== $menuModuleName && $hasMenu
-                && !in_array($menuModuleName, $deps, true)) {
-                $deps[] = $menuModuleName;
-            }
-            foreach ($deps as $dep) {
-                if (!isset($filtered[$dep])) {
+            foreach ($this->collectRequiredDependencies($name, $manifest, $menuModuleName) as $dep) {
+                if (isset($filtered[$dep])) {
+                    $adj[$dep][] = $name;
+                    $inDegree[$name]++;
+                    continue;
+                }
+                if (!in_array($dep, $configModules, true)) {
                     throw new MissingDependencyException($name, $dep);
                 }
-                $adj[$dep][] = $name;
-                $inDegree[$name]++;
             }
         }
 
         return [$inDegree, $adj];
+    }
+
+    /** @return list<string> */
+    private function resolveSatisfiedConfigurationModules(?string $activeProfile): array
+    {
+        if ($activeProfile === null || strtolower($activeProfile) === 'panel') {
+            return [];
+        }
+
+        return BootstrapModuleCatalogConfig::getStringList('configuration_modules');
+    }
+
+    /** @return list<string> */
+    private function collectRequiredDependencies(
+        string $name,
+        ExtensionManifestInterface $manifest,
+        ?string $menuModuleName,
+    ): array {
+        $deps = $manifest->getDependencies();
+        $hasMenu = method_exists($manifest, 'getMenu') && $manifest->getMenu() !== null;
+        if (
+            $menuModuleName !== null
+            && $name !== $menuModuleName
+            && $hasMenu
+            && !in_array($menuModuleName, $deps, true)
+        ) {
+            $deps[] = $menuModuleName;
+        }
+
+        return $deps;
     }
 
     /**
@@ -149,9 +178,13 @@ final readonly class ModuleDependencyResolver
         }
 
         $result = [];
+        $lowerProfile = strtolower($activeProfile);
         foreach ($manifests as $name => $manifest) {
-            $allowed = $manifest->getAllowedProfiles();
-            if (empty($allowed) || in_array($activeProfile, $allowed, true)) {
+            $allowed = array_map(
+                static fn(mixed $p): string => strtolower((string) $p),
+                $manifest->getAllowedProfiles()
+            );
+            if ($allowed === [] || in_array('all', $allowed, true) || in_array($lowerProfile, $allowed, true)) {
                 $result[$name] = $manifest;
             }
         }

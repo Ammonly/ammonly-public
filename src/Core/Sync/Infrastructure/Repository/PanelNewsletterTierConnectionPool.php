@@ -57,10 +57,10 @@ final readonly class PanelNewsletterTierConnectionPool
         }
 
         $crmPdo = isset($tiers['crm']) && is_array($tiers['crm'])
-            ? self::openTierPdo(AppTier::Crm, $rootConfig, $primaryPdo)
+            ? self::openTierPdo(AppTier::from('crm'), $rootConfig, $primaryPdo)
             : $primaryPdo;
         $shopPdo = isset($tiers['shop']) && is_array($tiers['shop'])
-            ? self::openTierPdo(AppTier::Shop, $rootConfig, $primaryPdo)
+            ? self::openTierPdo(AppTier::from('shop'), $rootConfig, $primaryPdo)
             : $primaryPdo;
 
         return new self($primaryPdo, $crmPdo, $shopPdo);

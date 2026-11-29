@@ -65,8 +65,10 @@
 
         {# Right: Document Action Icons & Record Detail Actions Dropdown #}
         <div class="d-flex align-items-center gap-2 flex-shrink-0 ms-auto">
-            {% if record_id and module.name|lower in ['quotes', 'orders', 'invoices'] %}
+            {% set is_doc_module = module.name|lower in ['quotes', 'orders', 'invoices'] %}
+            {% if record_id and (is_doc_module or has_pdf_templates|default(false)) %}
                 <div class="d-flex align-items-center gap-1 record-header-doc-actions">
+                    {% if is_doc_module or module.hasInventory|default(false) %}
                     <button type="button"
                             class="btn btn-icon btn-sm btn-ghost-secondary btn-inventory-toggle-fullscreen"
                             id="btn-header-fullscreen-record-{{ record_id }}"
@@ -76,6 +78,7 @@
                             aria-label="{{ 'Full screen'|trans }}">
                         <i class="bi bi-arrows-fullscreen fs-4 btn-fs-icon" aria-hidden="true"></i>
                     </button>
+                    {% endif %}
                     <button type="button"
                             class="btn btn-icon btn-sm btn-ghost-secondary"
                             id="btn-header-print-record-{{ record_id }}"

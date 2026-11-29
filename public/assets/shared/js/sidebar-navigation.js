@@ -158,42 +158,39 @@
      * @param {boolean} allowCleanMatch Whether to allow de-scoped module matching.
      * @returns {boolean} True if route should be considered active.
      */
+    function collectKnownSidebarTierSlugs() {
+        const knownSlugs = new Set(["panel", "helpdesk", "crm", "shop"]);
+        const dynTier = String(
+            document.getElementById("sidebar-menu-accordion")?.dataset?.appTier
+            || document.body?.dataset?.appTier
+            || document.documentElement?.getAttribute("data-tier")
+            || ""
+        ).trim().toLowerCase();
+        if (/^[a-z][a-z0-9_-]{1,31}$/.test(dynTier)) knownSlugs.add(dynTier);
+        const switcher = document.getElementById("sidebar-tier-switcher");
+        Array.from(switcher?.options || []).forEach((opt) => {
+            const v = String(opt?.value || "").trim().toLowerCase();
+            if (/^[a-z][a-z0-9_-]{1,31}$/.test(v)) knownSlugs.add(v);
+        });
+        return knownSlugs;
+    }
+
+    function matchesNormalizedTierRoute(href, currentPath) {
+        const tierRe = new RegExp(`^\\/(${Array.from(collectKnownSidebarTierSlugs()).join("|")})\\/`);
+        const normHref = href.replace(tierRe, "/");
+        const normCurrent = currentPath.replace(tierRe, "/");
+        if (normHref === "/" || normHref === "/dashboard") return false;
+        if (normCurrent !== normHref && !normCurrent.startsWith(normHref + "/")) return false;
+        const currentTier = (tierRe.exec(currentPath) || [])[1] || "";
+        const hrefTier = (tierRe.exec(href) || [])[1] || "";
+        return !(currentTier && hrefTier && currentTier !== hrefTier);
+    }
+
     function isRouteMatch(href, currentPath, allowCleanMatch) {
-        if (!href || href === "#") {
-            return false;
-        }
-
-        if (href === currentPath) {
-            return true;
-        }
-
-        if (href !== "/" && href !== "/dashboard" && currentPath.startsWith(href + "/")) {
-            return true;
-        }
-
-        if (!allowCleanMatch) {
-            return false;
-        }
-
-        const clean = (p) => p.replace(/^\/(panel|helpdesk|crm|shop)\//, "/");
-        const normHref = clean(href);
-        const normCurrent = clean(currentPath);
-
-        if (normHref === "/" || normHref === "/dashboard") {
-            return false;
-        }
-
-        const isPrefix = normCurrent === normHref || normCurrent.startsWith(normHref + "/");
-        if (!isPrefix) {
-            return false;
-        }
-
-        const tierOf = (p) => (p.match(/^\/(panel|helpdesk|crm|shop)\//) || [])[1] || "";
-        const currentTier = tierOf(currentPath);
-        const hrefTier = tierOf(href);
-        if (currentTier && hrefTier && currentTier !== hrefTier) {
-            return false;
-        }
+        if (!href || href === "#") return false;
+        if (href === currentPath) return true;
+        if (href !== "/" && href !== "/dashboard" && currentPath.startsWith(href + "/")) return true;
+        if (!allowCleanMatch || !matchesNormalizedTierRoute(href, currentPath)) return false;
 
         return true;
     }

@@ -64,6 +64,12 @@
         });
     }
 
+    function getActiveDomThemeMode() {
+        const htmlDark = document.documentElement?.dataset?.bsTheme === "dark";
+        const bodyDark = Boolean(document.body?.classList?.contains?.("shop-body-dark"));
+        return htmlDark || bodyDark ? "dark" : "light";
+    }
+
     function applyThemeDom(themeMode) {
         const cleanMode = themeMode === "light" ? "light" : "dark";
         if (document.body) {
@@ -108,16 +114,19 @@
         setTextAll("[data-shop-privacy-cart-token]", cartToken);
     }
 
-    function syncPreferenceTexts(prefs, consent) {
-        if (prefs.theme_mode) { applyThemeDom(prefs.theme_mode); }
+    function syncPreferenceTexts(prefs, consent, applyTheme = false) {
+        if (applyTheme && prefs.theme_mode) { applyThemeDom(prefs.theme_mode); }
         const persistText = prefs.persisted_in_cookies
             ? t("privacy_storage_session_cookie", "Server session + preference cookies")
             : t("privacy_storage_session_only", "Server session only");
+        const activeThemeLabel = applyTheme
+            ? String(prefs.theme_mode || getActiveDomThemeMode())
+            : getActiveDomThemeMode();
         [
             ["[data-shop-privacy-cookie-mode]", String(consent.mode || "essential")],
             ["[data-shop-privacy-pref-persistence]", persistText],
             ["[data-shop-privacy-pref-locale]", String(prefs.locale || "pl").toUpperCase()],
-            ["[data-shop-privacy-pref-theme]", String(prefs.theme_mode || "dark")],
+            ["[data-shop-privacy-pref-theme]", activeThemeLabel],
             ["[data-shop-privacy-pref-ui]", String(prefs.ui_theme || "tabler")],
         ].forEach(([sel, val]) => setTextAll(sel, val));
     }
@@ -131,7 +140,7 @@
         });
     }
 
-    function syncFromSnapshot(privacy) {
+    function syncFromSnapshot(privacy, options = {}) {
         if (!privacy || typeof privacy !== "object") { return; }
         const consent = privacy.consent || {};
         if (document.body?.dataset) { document.body.dataset.shopConsentDecided = consent.decided ? "1" : "0"; }
@@ -139,7 +148,7 @@
         if (banner && consent.decided) { banner.hidden = true; }
         syncCheckboxes(consent);
         syncCartUi(privacy.clearable_data?.cart || {});
-        syncPreferenceTexts(privacy.preferences || {}, consent);
+        syncPreferenceTexts(privacy.preferences || {}, consent, Boolean(options?.applyTheme));
         syncNewsletterUi(privacy.newsletter);
     }
 
@@ -247,11 +256,12 @@
         }
     }
 
-    async function submitAndSync(endpoint, payload, okKey, okFallback, onOk) {
+    async function submitAndSync(endpoint, payload, okKey, okFallback, opts = {}) {
+        const cfg = typeof opts === "function" ? { onOk: opts } : (opts || {});
         const data = await postJson(endpoint, payload);
         if (data?.ok) {
-            onOk?.(data);
-            syncFromSnapshot(data.privacy);
+            cfg.onOk?.(data);
+            syncFromSnapshot(data.privacy, { applyTheme: Boolean(cfg.applyTheme) });
             showStatus(t(okKey, okFallback), "success");
         } else {
             showStatus(String(data?.error || t("privacy_save_error", "Unable to save privacy settings.")), "error");
@@ -276,14 +286,17 @@
         const nextLocale = String(form.querySelector('[name="locale"]')?.value || "").trim().toLowerCase();
         const payload = {
             locale: nextLocale,
-            theme_mode: String(form.querySelector('[name="theme_mode"]')?.value || "dark").trim(),
+            theme_mode: String(form.querySelector('[name="theme_mode"]')?.value || getActiveDomThemeMode()).trim(),
             ui_theme: String(form.querySelector('[name="ui_theme"]')?.value || "tabler").trim(),
         };
         await submitAndSync(endpoint, payload, "privacy_prefs_saved", "Storefront preferences updated in your session.",
-            () => {
-                if (nextLocale !== "" && prevLocale !== "" && nextLocale !== prevLocale) {
-                    globalThis.location?.reload?.();
-                }
+            {
+                applyTheme: true,
+                onOk: () => {
+                    if (nextLocale !== "" && prevLocale !== "" && nextLocale !== prevLocale) {
+                        globalThis.location?.reload?.();
+                    }
+                },
             });
     }
 
@@ -307,8 +320,11 @@
             return;
         }
         await submitAndSync(btn.dataset.endpoint || getEndpoints().clearUrl, { scope },
-            "privacy_data_cleared", "Selected optional data has been cleared.", () => {
-                if (scope === "all_optional") { clearLocalAndNotify("", false); }
+            "privacy_data_cleared", "Selected optional data has been cleared.", {
+                applyTheme: scope === "preferences" || scope === "all_optional",
+                onOk: () => {
+                    if (scope === "all_optional") { clearLocalAndNotify("", false); }
+                },
             });
     }
 

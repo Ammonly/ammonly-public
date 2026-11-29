@@ -93,7 +93,7 @@ final readonly class ImpersonationSessionManager
         $this->session->set(self::SESSION_IMPERSONATOR_ID, $actorUserId);
         $this->session->set(self::SESSION_STARTED_AT, time());
 
-        $targetTier = $this->resolveTargetTier($targetContext) ?? AppTier::Panel;
+        $targetTier = $this->resolveTargetTier($targetContext) ?? AppTier::from('panel');
         $targetSessionData = $this->buildTargetSessionData($targetUser, $targetTier);
         if ($targetTier->isCrm()) {
             $this->session->set(self::SESSION_USER_USER, $targetSessionData);
@@ -164,7 +164,7 @@ final readonly class ImpersonationSessionManager
         if ($actorUserId > 0) {
             $impArr = is_array($impersonator) ? $impersonator : [];
             $impTier = AppTier::tryFromProfile((string) ($impArr['user_tier'] ?? ''))
-                ?? ((bool) ($impArr['is_user_user'] ?? false) ? AppTier::Crm : AppTier::Panel);
+                ?? ((bool) ($impArr['is_user_user'] ?? false) ? AppTier::from('crm') : AppTier::from('panel'));
             $this->recordImpersonationAuthEvent(
                 $impTier, $actorUserId, (string) ($impArr['username'] ?? ''), 'impersonation_stop', $request
             );
@@ -224,14 +224,14 @@ final readonly class ImpersonationSessionManager
             }
         }
 
-        return (bool) ($currentUserSession['is_user_user'] ?? false) ? AppTier::Crm : AppTier::Panel;
+        return (bool) ($currentUserSession['is_user_user'] ?? false) ? AppTier::from('crm') : AppTier::from('panel');
     }
 
     private function resolveTargetTier(string $targetContext): ?AppTier
     {
         $clean = strtolower(trim($targetContext));
         if ($clean === '' || $clean === 'local') {
-            return AppTier::Panel;
+            return AppTier::from('panel');
         }
 
         return AppTier::tryFromProfile($clean);
@@ -263,8 +263,11 @@ final readonly class ImpersonationSessionManager
             return;
         }
         $userType = match ($tier) {
-            AppTier::Panel => 'administrator', AppTier::Helpdesk => 'customer',
-            AppTier::Crm => 'user', AppTier::Shop => 'shop_customer',
+            AppTier::from('panel')    => 'administrator',
+            AppTier::from('helpdesk') => 'customer',
+            AppTier::from('crm')      => 'user',
+            AppTier::from('shop')     => 'shop_customer',
+            default             => 'user',
         };
         $sid = $this->session->getId() ?? '';
         $repo->logAuthAttempt(new AuthAttemptLog(

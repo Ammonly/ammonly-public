@@ -8,7 +8,9 @@ namespace App\Core\Engine\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
@@ -21,7 +23,6 @@ use PDO;
  */
 final class CoOwnerTableResolver implements ResettableCacheInterface
 {
-    private const string TIER_PREFIX_PATTERN = '/^[phcs]_$/';
 
     /** @var array<string, bool> */
     private static array $tableExistsCache = [];
@@ -32,7 +33,7 @@ final class CoOwnerTableResolver implements ResettableCacheInterface
         private readonly PDO $pdo,
         ?string $tablePrefix = null,
     ) {
-        if ($tablePrefix !== null && preg_match(self::TIER_PREFIX_PATTERN, $tablePrefix) !== 1) {
+        if ($tablePrefix !== null && !TierRegistry::isValidPrefix((string) ($tablePrefix))) {
             throw new InvalidArgumentException(sprintf('Invalid tier table prefix "%s".', $tablePrefix));
         }
         $this->tablePrefix = $tablePrefix;
@@ -59,7 +60,7 @@ final class CoOwnerTableResolver implements ResettableCacheInterface
     public function resolveTarget(string $moduleName, ?string $preferredPrefix = null): array
     {
         $prefix = $preferredPrefix ?? $this->tablePrefix ?? (new TierPrefixResolver())->resolvePrefix($moduleName);
-        if (preg_match(self::TIER_PREFIX_PATTERN, $prefix) !== 1) {
+        if (!TierRegistry::isValidPrefix((string) ($prefix))) {
             throw new InvalidArgumentException(sprintf('Invalid tier table prefix "%s".', $prefix));
         }
 
@@ -100,6 +101,9 @@ final class CoOwnerTableResolver implements ResettableCacheInterface
         $clause = $driver === 'sqlite' ? 'INSERT OR IGNORE INTO' : 'INSERT IGNORE INTO';
 
         if ($isDedicated) {
+            if (!$this->hasColumn($table, 'owner_type')) {
+                return sprintf('%s %s (`record_id`, `user_id`) VALUES (:record_id, :user_id)', $clause, $safeTable);
+            }
             $type = $isStructure ? "'structure'" : "'user'";
             $userCol = $isStructure ? 'NULL' : ':user_id';
             $structCol = $isStructure ? ':structure_id' : 'NULL';
@@ -113,20 +117,15 @@ final class CoOwnerTableResolver implements ResettableCacheInterface
             );
         }
 
-        if ($isStructure) {
-            return sprintf(
-                '%s %s (`module_name`, `record_id`, `owner_type`, `user_id`, `structure_id`) '
-                . "VALUES (:module_name, :record_id, 'structure', NULL, :structure_id)",
-                $clause,
-                $safeTable
-            );
-        }
+        $valuesSql = $isStructure
+            ? "(:module_name, :record_id, 'structure', NULL, :structure_id)"
+            : "(:module_name, :record_id, 'user', :user_id, NULL)";
 
         return sprintf(
-            '%s %s (`module_name`, `record_id`, `owner_type`, `user_id`, `structure_id`) '
-            . "VALUES (:module_name, :record_id, 'user', :user_id, NULL)",
+            '%s %s (`module_name`, `record_id`, `owner_type`, `user_id`, `structure_id`) VALUES %s',
             $clause,
-            $safeTable
+            $safeTable,
+            $valuesSql
         );
     }
 
@@ -153,5 +152,15 @@ final class CoOwnerTableResolver implements ResettableCacheInterface
 
         BoundedLruMap::put(self::$tableExistsCache, $cacheKey, $exists, 256, self::class);
         return $exists;
+    }
+
+    public function hasColumn(string $tableName, string $column): bool
+    {
+        if (!SqlIdentifierValidator::isValid($tableName) || !SqlIdentifierValidator::isValid($column)) {
+            return false;
+        }
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $tableName);
+
+        return $cols === [] || isset($cols[$column]);
     }
 }

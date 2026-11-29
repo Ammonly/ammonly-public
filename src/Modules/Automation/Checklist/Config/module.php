@@ -9,10 +9,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 return [
     'id' => 108,
     'name' => 'checklist',
+    'is_configuration' => true,
     'label' => 'Checklist',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->moduleTable('checklist'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('checklist'),
     'table_alias' => 'chk',
     'route_url' => '/automation/checklist',
     'api_endpoint' => '/htmx/engine/checklist/list',

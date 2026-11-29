@@ -228,6 +228,7 @@ final readonly class RelationMmQueryResolver
      * @param ModuleMetadata            $targetModule   Target module metadata.
      * @param array<int, FieldMetadata> $fields         Target module field definitions.
      * @param PermissionContext|null    $context        Active security context.
+     * @param array<string, mixed>      $relationInfo   Optional resolved pivot metadata.
      * @return array{0: string, 1: array<string, mixed>} WHERE SQL and parameters.
      */
     public function buildRelatedRecordsWhere(
@@ -236,12 +237,17 @@ final readonly class RelationMmQueryResolver
         ModuleMetadata $targetModule,
         array $fields,
         ?PermissionContext $context,
+        array $relationInfo = [],
     ): array {
         $params = [':source_id' => $sourceRecordId];
-        $conditions = [
-            'rel.' . SqlIdentifierValidator::quote($sourceCol) . ' = :source_id',
-            $this->resolveSecurityCondition($targetModule, $fields, $context, $params),
-        ];
+        $conditions = RelationMmPivotSchemaResolver::buildRelatedPivotConditions(
+            $sourceCol,
+            $sourceRecordId,
+            $targetModule->name,
+            $relationInfo,
+            $params,
+        );
+        $conditions[] = $this->resolveSecurityCondition($targetModule, $fields, $context, $params);
 
         return ['WHERE ' . implode(self::SQL_AND, $conditions), $params];
     }
@@ -249,7 +255,7 @@ final readonly class RelationMmQueryResolver
     /**
      * Builds WHERE clause and bound parameters for available records query.
      *
-     * @param array{table: string, source_col: string, target_col: string, source_id: int} $relationInfo
+     * @param array<string, mixed> $relationInfo
      * @param array{
      *     column_filters?: array<string, mixed>,
      *     valid_keys?: array<string, bool>,
@@ -268,14 +274,17 @@ final readonly class RelationMmQueryResolver
         array $fields,
         ?PermissionContext $context,
     ): array {
-        $params = [':source_id' => (int) $relationInfo['source_id']];
+        $sourceId = (int) ($relationInfo['source_id'] ?? 0);
+        $params = [':source_id' => $sourceId];
+        $notInSql = RelationMmPivotSchemaResolver::buildAvailableNotInSubquery(
+            $relationInfo,
+            $sourceId,
+            $targetModule->name,
+            $params,
+        );
+
         $conditions = [
-            sprintf(
-                't.`id` NOT IN (SELECT rel.%s FROM %s AS rel WHERE rel.%s = :source_id)',
-                SqlIdentifierValidator::quote($relationInfo['target_col']),
-                SqlIdentifierValidator::quote($relationInfo['table']),
-                SqlIdentifierValidator::quote($relationInfo['source_col'])
-            ),
+            $notInSql,
             $this->resolveSecurityCondition($targetModule, $fields, $context, $params),
         ];
 

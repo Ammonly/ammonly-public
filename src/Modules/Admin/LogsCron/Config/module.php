@@ -8,10 +8,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'logs_cron',
+    'is_configuration' => true,
     'label' => 'Cron Logs',
     'type' => 'log',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->logsTable('cron'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->logsTable('cron'),
     'table_alias' => 'lc',
     'route_url' => '/logs/cron',
     'api_endpoint' => '/htmx/engine/logs_cron/list',

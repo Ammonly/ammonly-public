@@ -77,7 +77,7 @@ final readonly class BlueprintInstallationCoordinator
             : 'crm';
         $tierName = strtolower(trim((string) ($options['tier'] ?? ($options['p'] ?? $defaultTier))));
         $tier = AppTier::tryFromProfile($tierName);
-        if ($tier === null || $tier === AppTier::Panel) {
+        if ($tier === null || $tier === AppTier::from('panel')) {
             fwrite(STDERR, "Error: --join-token requires a non-panel tier ('crm', 'helpdesk', or 'shop').\n");
             return 1;
         }

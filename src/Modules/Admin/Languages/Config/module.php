@@ -11,10 +11,11 @@ $translateIcon = 'bi bi-translate';
 return [
     'id' => 17,
     'name' => 'system_languages',
+    'is_configuration' => true,
     'label' => 'Languages',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->coreTable('language_records'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('language_records'),
     'table_alias' => 'lang',
     'primary_key' => 'id',
     'route_url' => '/system/languages',
@@ -27,7 +28,7 @@ return [
     'has_list' => true,
     'has_grid' => false,
     'has_tree' => true,
-    'allowed_profiles' => ['panel', 'helpdesk', 'crm', 'shop'],
+    'allowed_profiles' => ['panel'],
     'sections' => [
         [
             'id' => 1701,

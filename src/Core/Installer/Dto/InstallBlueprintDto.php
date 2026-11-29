@@ -8,7 +8,7 @@ namespace App\Core\Installer\Dto;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Installer\Service\DockerTierManifestResolver;
 use InvalidArgumentException;
 use Yiisoft\Validator\Rule\Regex;
 
@@ -31,7 +31,6 @@ final readonly class InstallBlueprintDto
     public const string TLS_CLUSTER_CA = 'cluster-ca';
     public const string TLS_CUSTOM_PEM = 'custom-pem';
 
-    private const array CANONICAL_TIER_ORDER = ['panel', 'helpdesk', 'crm', 'shop'];
     private const string ENV_VAR_NAME_REGEX = '/\A[A-Z_][A-Z0-9_]{1,63}\z/';
     private const string DB_NAME_REGEX = '/\A\w{1,64}\z/';
 
@@ -225,27 +224,32 @@ final readonly class InstallBlueprintDto
      */
     private function normalizeAndValidateTiers(array $rawTiers, string $topology): array
     {
-        $unique = [];
+        $resolver = new DockerTierManifestResolver();
+        $discovered = $resolver->discoverAll();
+        $selected = [];
         foreach ($rawTiers as $raw) {
             $tier = strtolower(trim($raw));
             if ($tier === '') {
                 continue;
             }
-            if (AppTier::tryFromProfile($tier) === null) {
+            $desc = $discovered[$tier] ?? $resolver->resolve($tier);
+            if ($desc === null) {
                 throw new InvalidArgumentException(sprintf("Unknown tier '%s' in enabled_tiers.", $raw));
             }
-            $unique[$tier] = true;
+            $selected[$desc->name] = $desc;
         }
 
-        $ordered = [];
-        foreach (self::CANONICAL_TIER_ORDER as $canonical) {
-            if (isset($unique[$canonical])) {
-                $ordered[] = $canonical;
-            }
-        }
-        if ($ordered === []) {
+        if ($selected === []) {
             throw new InvalidArgumentException('At least one tier must be selected for installation.');
         }
+
+        uasort(
+            $selected,
+            static fn(DockerTierDescriptor $a, DockerTierDescriptor $b): int => $a->id <=> $b->id
+                ?: ($a->name <=> $b->name)
+        );
+        $ordered = array_keys($selected);
+
         if ($topology === self::TOPOLOGY_STANDALONE_NODE && count($ordered) !== 1) {
             throw new InvalidArgumentException('Standalone-node mode installs exactly one tier per server.');
         }

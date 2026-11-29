@@ -214,7 +214,7 @@ final readonly class InvoicesApiController
             return $authError;
         }
         $tier = AppTier::tryFromTierId($context->actorTierId);
-        $allowed = $tier === AppTier::Crm && (
+        $allowed = $tier === AppTier::crm() && (
             $this->permissionGuard?->canAction($context, 'create', self::MODULE_INVOICES) === true
             || $this->permissionGuard?->canAction($context, 'generate_invoice', 'orders') === true
         );

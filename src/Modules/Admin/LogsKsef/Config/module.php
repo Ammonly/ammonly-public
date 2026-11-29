@@ -14,7 +14,7 @@ return [
     'label' => 'KSeF Sync Logs',
     'type' => 'log',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->logsTable('ksef_sync'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->logsTable('ksef_sync'),
     'table_alias' => 'klog',
     'route_url' => '/logs/ksef',
     'api_endpoint' => '/htmx/engine/ksef_sync_logs/list',

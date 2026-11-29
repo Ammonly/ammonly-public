@@ -8,6 +8,7 @@ namespace App\Core\Engine\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Exception\PrefixNotFoundException;
 use App\Core\Engine\Domain\Model\PrefixMetadata;
@@ -28,7 +29,6 @@ final readonly class SqlPrefixRepository implements SeriesAwarePrefixRepositoryI
     private const string PREFIX_COLUMNS = 'id, module_id, field_id, name, prefix, postfix, '
         . 'pattern, leading_zeros, start_number, current_number, step, reset_frequency, '
         . 'last_reset_date, picklist_field_id, is_active, description';
-    private const string PREFIX_PATTERN = '/^[phcs]_$/';
     private const string SQL_FOR_UPDATE = ' FOR UPDATE';
     private const string SQL_WHERE_ID = 'WHERE id = :id';
 
@@ -45,7 +45,7 @@ final readonly class SqlPrefixRepository implements SeriesAwarePrefixRepositoryI
         ?string $tablePrefix = null,
     ) {
         $prefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
-        if (preg_match(self::PREFIX_PATTERN, $prefix) !== 1) {
+        if (!TierRegistry::isValidPrefix((string) ($prefix))) {
             throw new InvalidArgumentException(
                 sprintf('Invalid tier table prefix "%s". Expected one of p_, h_, c_, s_.', $prefix)
             );

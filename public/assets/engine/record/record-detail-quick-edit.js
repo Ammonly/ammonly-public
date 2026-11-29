@@ -14,6 +14,8 @@
         "date", "date_picker", "boolean", "toggle", "boolean_toggle", "ip_address"
     ]);
     function resolveTierPrefix() {
+        const base = globalThis.AmmonlyUtils?.resolveBasePath?.() || document.body?.dataset?.basePath || "";
+        if (base) return base;
         const match = /^\/(panel|crm|helpdesk|shop)(?:\/|$)/.exec(globalThis.location?.pathname || "");
         return match ? `/${match[1]}` : "";
     }

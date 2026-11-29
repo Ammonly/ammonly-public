@@ -285,7 +285,7 @@ final readonly class SqlAiIntegrationRepository
 
     private function deriveTierSubkey(AppTier $tier): ?string
     {
-        if ($tier === AppTier::Panel) {
+        if ($tier === AppTier::from('panel')) {
             return null;
         }
         $master = AppSecretKeyResolver::resolveMasterKey();

@@ -25,9 +25,10 @@ final readonly class SqlCoreSyncInboxRepository
 
     public function __construct(
         private PDO $pdo,
-        AppTier|string $tierOrPrefix = AppTier::Panel,
+        AppTier|string|null $tierOrPrefix = null,
     ) {
-        $rawPrefix = $tierOrPrefix instanceof AppTier ? $tierOrPrefix->prefix() : $tierOrPrefix;
+        $effective = $tierOrPrefix ?? AppTier::from('panel');
+        $rawPrefix = $effective instanceof AppTier ? $effective->prefix() : $effective;
         $this->tableName = SqlIdentifierValidator::assertIdentifier($rawPrefix) . 'core_sync_inbox';
     }
 

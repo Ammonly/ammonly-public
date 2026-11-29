@@ -8,10 +8,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'user_password_resets',
+    'is_configuration' => true,
     'label' => 'Password Reset',
     'type' => 'log',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->moduleTable('user_password_resets'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('user_password_resets'),
     'table_alias' => 'upr',
     'route_url' => '/security/password-resets',
     'api_endpoint' => '/htmx/engine/user_password_resets/list',

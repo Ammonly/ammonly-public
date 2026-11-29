@@ -55,7 +55,7 @@ final readonly class FilterCustomizationGuard
         CrossTierBoundaryGuard::assertModuleTierBoundary($moduleName, $ctx);
         $module = $this->metadataRepo->findModule($moduleName);
         if (
-            $ctx->actorTierId !== AppTier::Panel->tierId()
+            $ctx->actorTierId !== AppTier::panel()->tierId()
             && !$module->isPanelManaged()
             && $module->tableName !== ''
             && $module->getTier()->tierId() !== $ctx->actorTierId

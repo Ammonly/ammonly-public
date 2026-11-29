@@ -42,7 +42,7 @@ final readonly class SqlWebmailRecipientRepository
         private ?PermissionGuard $permissionGuard = null,
         ?SecurityFilterClauseBuilder $securityFilterBuilder = null,
     ) {
-        $this->activeTier = $activeTier ?? (new TierPrefixResolver(AppTier::Crm))->resolveTier();
+        $this->activeTier = $activeTier ?? (new TierPrefixResolver(AppTier::from('crm')))->resolveTier();
         $this->securityFilterBuilder = $securityFilterBuilder
             ?? new SecurityFilterClauseBuilder(null, null, $this->pdo);
     }

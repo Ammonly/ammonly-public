@@ -16,6 +16,7 @@ use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use Exception;
 use PDO;
 
@@ -29,14 +30,18 @@ final class PolymorphicRelationLabelResolver implements ResettableCacheInterface
 {
     /** @var list<string> Candidate label columns in priority order. */
     private const array LABEL_KEYS = [
-        'invoice_number', 'order_number', 'quote_number', 'name', 'title', 'subject',
-        'company_name', 'product_name', 'service_name', 'digital_name', 'sold_item_name', 'username',
+        'invoice_number', 'invoice_no', 'order_number', 'salesorder_no', 'quote_number', 'quote_no',
+        'name', 'accountname', 'vendorname', 'title', 'subject', 'ticket_title', 'notes_title',
+        'company_name', 'contract_name', 'project_name', 'projectname', 'potentialname', 'campaignname',
+        'product_name', 'productname', 'service_name', 'servicename', 'digital_name', 'sold_item_name',
+        'stage_name', 'projectmilestonename', 'task_name', 'projecttaskname',
+        'ticket_no', 'contract_no', 'number', 'code', 'label', 'username',
     ];
 
     /** @var list<string> Candidate physical columns selected when loading labels. */
     private const array CANDIDATE_COLUMNS = [
-        'invoice_number', 'order_number', 'quote_number', 'name', 'title', 'subject', 'company_name',
-        'product_name', 'service_name', 'digital_name', 'sold_item_name', 'first_name', 'last_name', 'username',
+        ...self::LABEL_KEYS,
+        'first_name', 'last_name', 'firstname', 'lastname',
     ];
 
     private readonly ScopedRecordLabelBatchLoader $batchLoader;
@@ -48,48 +53,28 @@ final class PolymorphicRelationLabelResolver implements ResettableCacheInterface
         $this->batchLoader = $batchLoader ?? new ScopedRecordLabelBatchLoader($guard);
     }
 
-    public static function clearCache(): void
-    {
-        ScopedRecordLabelBatchLoader::clearCache();
-    }
+    public static function clearCache(): void { ScopedRecordLabelBatchLoader::clearCache(); }
 
-    public static function resetMemoryState(): void
-    {
-        self::clearCache();
-    }
+    public static function resetMemoryState(): void { self::clearCache(); }
 
     public function resolve(
-        PDO $pdo,
-        mixed $val,
-        MetadataRepositoryInterface $metadata,
-        ?PermissionContext $context = null,
+        PDO $pdo, mixed $val, MetadataRepositoryInterface $metadata, ?PermissionContext $context = null,
     ): ?string {
         $parsed = PolymorphicRelationTransformer::parse($val);
         if ($parsed === null || $parsed['module'] === '' || $parsed['id'] <= 0) {
             return null;
         }
-
-        $resolved = $this->batchResolveByModules(
-            $pdo,
-            [$parsed['module'] => [$parsed['id']]],
-            $metadata,
-            $context
-        );
+        $resolved = $this->batchResolveByModules($pdo, [$parsed['module'] => [$parsed['id']]], $metadata, $context);
 
         return $resolved[$parsed['module']][$parsed['id']] ?? null;
     }
 
     /**
-     * Batch-resolves display labels grouped by module name (1 SQL query per target table).
-     *
      * @param array<string, list<int>> $idsByModule
      * @return array<string, array<int, string>>
      */
     public function batchResolveByModules(
-        PDO $pdo,
-        array $idsByModule,
-        MetadataRepositoryInterface $metadata,
-        ?PermissionContext $context = null,
+        PDO $pdo, array $idsByModule, MetadataRepositoryInterface $metadata, ?PermissionContext $context = null,
     ): array {
         $result = [];
         foreach ($idsByModule as $moduleName => $ids) {
@@ -115,10 +100,7 @@ final class PolymorphicRelationLabelResolver implements ResettableCacheInterface
      * @return list<array<string, mixed>>
      */
     public function batchEnrich(
-        PDO $pdo,
-        array $rows,
-        array $polyFields,
-        MetadataRepositoryInterface $metadata,
+        PDO $pdo, array $rows, array $polyFields, MetadataRepositoryInterface $metadata,
         ?PermissionContext $context = null,
     ): array {
         $rows = $this->hydrateFromDedicatedRelationTable($pdo, $rows, $polyFields, $metadata);
@@ -127,9 +109,11 @@ final class PolymorphicRelationLabelResolver implements ResettableCacheInterface
             return $rows;
         }
 
-        $resolved = $this->batchResolveByModules($pdo, $neededByModule, $metadata, $context);
-
-        return $this->applyLabelsToRows($rows, $polyFields, $resolved);
+        return $this->applyLabelsToRows(
+            $rows,
+            $polyFields,
+            $this->batchResolveByModules($pdo, $neededByModule, $metadata, $context)
+        );
     }
 
     /**
@@ -209,7 +193,7 @@ final class PolymorphicRelationLabelResolver implements ResettableCacheInterface
                 $pdo,
                 ['table' => $mod->tableName, 'pk' => $pk, 'cols' => $cols, 'module' => $moduleName],
                 $ids,
-                fn(array $row, string $idKey): string => $this->deriveRowLabel($row, (int) $idKey),
+                fn(array $row, string $idKey): string => $this->deriveRowLabel($row, (int) $idKey, $fields),
                 $context
             );
             foreach ($loaded as $idKey => $label) {
@@ -225,33 +209,88 @@ final class PolymorphicRelationLabelResolver implements ResettableCacheInterface
         return $labels;
     }
 
+    /**
+     * @param array<string, mixed> $row
+     * @param list<FieldMetadata>  $fields
+     */
+    public function deriveRowLabel(array $row, int $id, array $fields = []): string
+    {
+        $fromFields = $this->deriveFieldTitleLabel($row, $fields);
+        if ($fromFields !== null) {
+            return $fromFields;
+        }
+        $fromPerson = $this->derivePersonFullName($row);
+        if ($fromPerson !== null) {
+            return $fromPerson;
+        }
+
+        return $this->deriveFallbackColumnLabel($row, $fields) ?? ('#' . $id);
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @param list<FieldMetadata>  $fields
+     */
+    private function deriveFieldTitleLabel(array $row, array $fields): ?string
+    {
+        $subtitle = '';
+        foreach ($fields as $field) {
+            if ($field->isSubtitle && !empty($row[$field->fieldKey])) {
+                $subtitle = trim((string) $row[$field->fieldKey]);
+                break;
+            }
+        }
+        foreach ($fields as $field) {
+            if ($field->isTitle && !empty($row[$field->fieldKey])) {
+                $val = trim((string) $row[$field->fieldKey]);
+                $isSurname = in_array($field->fieldKey, ['last_name', 'lastname'], true);
+                return ($isSurname && $subtitle !== '') ? trim($subtitle . ' ' . $val) : $val;
+            }
+        }
+
+        return null;
+    }
+
     /** @param array<string, mixed> $row */
-    public function deriveRowLabel(array $row, int $id): string
+    private function derivePersonFullName(array $row): ?string
     {
         if (!empty($row['first_name']) || !empty($row['last_name'])) {
             return trim(($row['first_name'] ?? '') . ' ' . ($row['last_name'] ?? ''));
         }
+        if (!empty($row['firstname']) || !empty($row['lastname'])) {
+            return trim(($row['firstname'] ?? '') . ' ' . ($row['lastname'] ?? ''));
+        }
 
+        return null;
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @param list<FieldMetadata>  $fields
+     */
+    private function deriveFallbackColumnLabel(array $row, array $fields): ?string
+    {
         foreach (self::LABEL_KEYS as $key) {
             if (!empty($row[$key])) {
                 return (string) $row[$key];
             }
         }
+        foreach ($fields as $field) {
+            if ($field->isTitleField() && !empty($row[$field->fieldKey])) {
+                return trim((string) $row[$field->fieldKey]);
+            }
+        }
 
-        return '#' . $id;
+        return null;
     }
 
-    /**
-     * @param list<FieldMetadata> $fields
-     * @return list<string>
-     */
+    /** @param list<FieldMetadata> $fields @return list<string> */
     private function resolveLabelColumns(ModuleMetadata $module, array $fields): array
     {
         $pk = $module->primaryKey !== '' ? $module->primaryKey : 'id';
         if ($fields === []) {
             return array_values(array_unique(array_merge([$pk], self::CANDIDATE_COLUMNS)));
         }
-
         $physicalFields = array_values(array_filter(
             $fields,
             fn(FieldMetadata $f): bool => !$this->isNonPhysicalField($f)
@@ -272,9 +311,6 @@ final class PolymorphicRelationLabelResolver implements ResettableCacheInterface
         return array_values(array_unique($cols));
     }
 
-    /**
-     * Determines whether a field is virtual, relational, or non-persisted in the main table.
-     */
     private function isNonPhysicalField(FieldMetadata $field): bool
     {
         return in_array($field->fieldKey, ['is_favorite', 'structures', 'is_pinned'], true)
@@ -283,29 +319,26 @@ final class PolymorphicRelationLabelResolver implements ResettableCacheInterface
     }
 
     /**
-     * Hydrates polymorphic relation values from dedicated indexed relation table.
-     *
      * @param list<array<string, mixed>> $rows
      * @param list<FieldMetadata>        $polyFields
      * @return list<array<string, mixed>>
      */
     private function hydrateFromDedicatedRelationTable(
-        PDO $pdo,
-        array $rows,
-        array $polyFields,
-        MetadataRepositoryInterface $metadata
+        PDO $pdo, array $rows, array $polyFields, MetadataRepositoryInterface $metadata
     ): array {
-        if ($rows === [] || $polyFields === []) {
-            return $rows;
-        }
-
-        $recordIds = $this->collectMissingRecordIds($rows, $polyFields);
+        $recordIds = ($rows !== [] && $polyFields !== []) ? $this->collectMissingRecordIds($rows, $polyFields) : [];
         if ($recordIds === []) {
             return $rows;
         }
-
-        $manager = new PolymorphicRelationManager();
-        $relations = $manager->batchFetchRelations($pdo, $polyFields[0]->moduleId, $recordIds);
+        $srcPrefix = null;
+        try {
+            $srcMod = $metadata->findModuleById($polyFields[0]->moduleId);
+            $srcPrefix = TierRegistry::extractTablePrefix($srcMod->tableName);
+        } catch (Exception) {
+            $srcPrefix = null;
+        }
+        $relations = (new PolymorphicRelationManager($srcPrefix))
+            ->batchFetchRelations($pdo, $polyFields[0]->moduleId, $recordIds);
         if ($relations !== []) {
             $this->applyResolvedRelations($rows, $relations, $metadata);
         }
@@ -314,8 +347,6 @@ final class PolymorphicRelationLabelResolver implements ResettableCacheInterface
     }
 
     /**
-     * Collects record IDs with missing polymorphic relation keys.
-     *
      * @param list<array<string, mixed>> $rows
      * @param list<FieldMetadata>        $polyFields
      * @return list<int>
@@ -340,15 +371,11 @@ final class PolymorphicRelationLabelResolver implements ResettableCacheInterface
     }
 
     /**
-     * Applies batch resolved relations to row fields.
-     *
-     * @param list<array<string, mixed>>                                                  $rows
+     * @param list<array<string, mixed>>                                                    $rows
      * @param array<int, array<string, array{target_module_id: int, target_record_id: int}>> $relations
      */
     private function applyResolvedRelations(
-        array &$rows,
-        array $relations,
-        MetadataRepositoryInterface $metadata
+        array &$rows, array $relations, MetadataRepositoryInterface $metadata
     ): void {
         foreach ($rows as &$row) {
             $id = (int) ($row['id'] ?? 0);

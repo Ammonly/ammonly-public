@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service\Kanban;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -22,16 +23,15 @@ use PDOException;
  */
 final readonly class KanbanCardEnricher
 {
-    private const array VALID_PREFIXES = ['p_', 'h_', 'c_', 's_'];
 
     private string $tablePrefix;
 
     public function __construct(private PDO $pdo, ?string $tablePrefix = null)
     {
-        $resolved = $tablePrefix !== null && in_array(trim($tablePrefix), self::VALID_PREFIXES, true)
+        $resolved = $tablePrefix !== null && TierRegistry::isValidPrefix((string) (trim($tablePrefix)))
             ? trim($tablePrefix)
             : trim((new TierPrefixResolver())->resolvePrefix());
-        $this->tablePrefix = in_array($resolved, self::VALID_PREFIXES, true) ? $resolved : 'p_';
+        $this->tablePrefix = TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'p_';
     }
 
     public function detectPriorityPicklistId(int $moduleId): int
@@ -172,7 +172,7 @@ final readonly class KanbanCardEnricher
         string $table, array $field, ?PermissionContext $context, ?PermissionGuard $guard,
         array &$where, array &$params,
     ): bool {
-        $isHd = str_starts_with($table, 'h_') || $context?->actorTierId === AppTier::Helpdesk->tierId();
+        $isHd = str_starts_with($table, 'h_') || $context?->actorTierId === AppTier::from('helpdesk')->tierId();
         if (!$isHd || !SqlTableSchemaHelper::hasColumn($this->pdo, $table, 'company_id')) {
             return true;
         }

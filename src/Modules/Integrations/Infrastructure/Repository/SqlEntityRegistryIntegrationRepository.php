@@ -8,6 +8,7 @@ namespace App\Modules\Integrations\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
@@ -21,7 +22,6 @@ use PDOException;
  */
 final readonly class SqlEntityRegistryIntegrationRepository
 {
-    private const array VALID_PREFIXES = ['p_', 'h_', 'c_', 's_'];
 
     private string $tablePrefix;
 
@@ -69,12 +69,12 @@ final readonly class SqlEntityRegistryIntegrationRepository
     private function resolvePrefix(?string $tablePrefix): string
     {
         $candidate = $tablePrefix !== null ? trim($tablePrefix) : '';
-        if (in_array($candidate, self::VALID_PREFIXES, true)) {
+        if (TierRegistry::isValidPrefix((string) ($candidate))) {
             return $candidate;
         }
 
         $resolved = trim((new TierPrefixResolver())->resolvePrefix());
 
-        return in_array($resolved, self::VALID_PREFIXES, true) ? $resolved : 'p_';
+        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'p_';
     }
 }

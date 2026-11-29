@@ -8,10 +8,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
     'name' => 'sync_profiles',
+    'is_configuration' => true,
     'label' => 'Sync Profiles',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => \App\Core\Tier\Domain\Model\AppTier::Panel->moduleTable('sync_profiles'),
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('sync_profiles'),
     'table_alias' => 'sync',
     'route_url' => '/sync/profiles',
     'api_endpoint' => '/htmx/engine/sync_profiles/list',

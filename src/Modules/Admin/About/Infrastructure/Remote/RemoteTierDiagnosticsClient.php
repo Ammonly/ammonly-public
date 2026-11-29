@@ -57,7 +57,7 @@ final readonly class RemoteTierDiagnosticsClient implements RemoteTierDiagnostic
             }
         }
 
-        if ($tier === AppTier::Panel) {
+        if ($tier === AppTier::from('panel')) {
             $report = $this->localDiagnostics->runDiagnostics($filterCategory, $forceRefresh);
             $report['meta'] = [
                 'tier' => $tier->value, 'tier_name' => $tier->displayName(), 'is_remote' => false,
@@ -295,14 +295,14 @@ final readonly class RemoteTierDiagnosticsClient implements RemoteTierDiagnostic
             $normalizedPath = $pathTier !== null
                 ? $tierResolver->stripTierPrefixFromPath($rawPath, $pathTier) : $rawPath;
             $pairedSignKey = $resolvedTier !== null ? $peerKeyStore->resolvePairedSigningKey($resolvedTier) : null;
-            $keys = $pairedSignKey !== null ? [AppTier::Panel->value => $pairedSignKey] : [];
+            $keys = $pairedSignKey !== null ? [AppTier::from('panel')->value => $pairedSignKey] : [];
             $signer = new TierCryptographicSigner($keys, $peerKeyStore);
             $timestamp = time();
             $nonce = $signer->generateNonce();
             $query = SafeUriParser::extractQuery($url) ?? '';
             $sigPayload = TierSignaturePayload::fromRaw('GET', $normalizedPath, $timestamp, $nonce, '', $query);
-            $headers[] = 'X-Tier-Id: ' . AppTier::Panel->value;
-            $headers[] = 'X-Signature: ' . $signer->sign(AppTier::Panel, $sigPayload);
+            $headers[] = 'X-Tier-Id: ' . AppTier::from('panel')->value;
+            $headers[] = 'X-Signature: ' . $signer->sign(AppTier::from('panel'), $sigPayload);
             $headers[] = 'X-Timestamp: ' . $timestamp;
             $headers[] = 'X-Nonce: ' . $nonce;
         } catch (RuntimeException $e) {

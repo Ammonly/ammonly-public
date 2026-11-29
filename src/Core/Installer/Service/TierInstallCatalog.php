@@ -32,12 +32,16 @@ final class TierInstallCatalog implements ResettableCacheInterface
      */
     public function discover(string $rootDir): array
     {
-        $pattern = rtrim($rootDir, '/\\') . '/profiles/*/install.php';
-        $files = glob($pattern) ?: [];
+        $cleanRoot = rtrim(str_replace('\\', '/', $rootDir), '/');
+        $files = [
+            ...(glob($cleanRoot . '/profiles/*/install.php') ?: []),
+            ...(glob($cleanRoot . '/extensions/*/tiers/*/install.php') ?: []),
+        ];
+        sort($files);
 
         $discovered = [];
         foreach ($files as $file) {
-            if (!is_file($file)) {
+            if (!is_file($file) || is_link($file)) {
                 continue;
             }
 
@@ -45,12 +49,12 @@ final class TierInstallCatalog implements ResettableCacheInterface
                 /** @var mixed $loaded */
                 $loaded = (static fn(string $f): mixed => include $f)($file);
                 if (is_array($loaded)) {
-                    BoundedLruMap::put(self::$loadedConfigs, $file, $loaded, 16, self::class);
+                    BoundedLruMap::put(self::$loadedConfigs, $file, $loaded, 32, self::class);
                 }
             }
             $config = self::$loadedConfigs[$file] ?? null;
             if (is_array($config)) {
-                $definition = TierInstallDefinition::fromArray($config);
+                $definition = TierInstallDefinition::fromArray($config, $file, $cleanRoot);
                 $discovered[$definition->name] = $definition;
             }
         }

@@ -143,7 +143,7 @@ final readonly class AccessWebController
             return null;
         }
 
-        return ($safeScope === null || $safeScope === '') ? AppTier::Panel->value : $safeScope;
+        return ($safeScope === null || $safeScope === '') ? AppTier::panel()->value : $safeScope;
     }
 
     /**

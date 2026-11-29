@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service\Calendar;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Query\Clause\UniversalFilterClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
@@ -38,7 +39,7 @@ final readonly class CalendarAccessScopeGuard
         ?string $tableHint,
         string $moduleName
     ): string {
-        $hintPrefix = ($tableHint !== null && preg_match('/^([phcs]_)/', $tableHint, $m) === 1) ? $m[1] : null;
+        $hintPrefix = $tableHint !== null ? TierRegistry::extractTablePrefix($tableHint) : null;
         $actorTier = AppTier::tryFromTierId($context->actorTierId);
         if ($actorTier === null) {
             throw PermissionDeniedException::superuserRequired($moduleName);
@@ -133,7 +134,7 @@ final readonly class CalendarAccessScopeGuard
         string $activePrefix
     ): void {
         if (
-            ($activePrefix !== 'h_' && $context->actorTierId !== AppTier::Helpdesk->tierId())
+            ($activePrefix !== 'h_' && $context->actorTierId !== AppTier::from('helpdesk')->tierId())
             || $this->guard->canView($context, 'all_companies', $moduleName)
             || !array_key_exists('company_id', $row)
         ) {
@@ -158,7 +159,7 @@ final readonly class CalendarAccessScopeGuard
         array &$params,
     ): bool {
         if (
-            (!str_starts_with($table, 'h_') && $context->actorTierId !== AppTier::Helpdesk->tierId())
+            (!str_starts_with($table, 'h_') && $context->actorTierId !== AppTier::from('helpdesk')->tierId())
             || $this->guard->canView($context, 'all_companies', $moduleName)
         ) {
             return true;
@@ -175,6 +176,90 @@ final readonly class CalendarAccessScopeGuard
         return true;
     }
 
+    /**
+     * Resolves physical start/end date & time columns for a calendar-enabled module.
+     *
+     * @param list<string> $existingCols
+     * @return array{start_col: string, end_col: string, start_time_col: string|null, end_time_col: string|null}
+     */
+    public function resolveCalendarColumnMap(ModuleMetadata $module, array $existingCols): array
+    {
+        $configured = $this->resolveConfiguredCalendarColumns($module, $existingCols);
+        if ($configured !== null) {
+            return $configured;
+        }
+        if ($existingCols === [] || in_array('start_date', $existingCols, true)) {
+            $endCol = ($existingCols === [] || in_array('end_date', $existingCols, true)) ? 'end_date' : 'start_date';
+            return [
+                'start_col' => 'start_date', 'end_col' => $endCol,
+                'start_time_col' => null, 'end_time_col' => null,
+            ];
+        }
+
+        return $this->resolveFallbackCalendarColumns($existingCols);
+    }
+
+    /**
+     * @param list<string> $existingCols
+     * @return array{start_col: string, end_col: string, start_time_col: string|null, end_time_col: string|null}|null
+     */
+    private function resolveConfiguredCalendarColumns(ModuleMetadata $module, array $existingCols): ?array
+    {
+        $cfgStart = trim((string) ($module->calendarConfig['start_column'] ?? ''));
+        $cfgEnd = trim((string) ($module->calendarConfig['end_column'] ?? ''));
+        $validStart = $cfgStart !== ''
+            && SqlIdentifierValidator::isValid($cfgStart)
+            && ($existingCols === [] || in_array($cfgStart, $existingCols, true));
+        if (!$validStart) {
+            return null;
+        }
+        $validEnd = $cfgEnd !== ''
+            && SqlIdentifierValidator::isValid($cfgEnd)
+            && ($existingCols === [] || in_array($cfgEnd, $existingCols, true));
+
+        return [
+            'start_col'      => $cfgStart,
+            'end_col'        => $validEnd ? $cfgEnd : $cfgStart,
+            'start_time_col' => in_array('time_start', $existingCols, true) ? 'time_start' : null,
+            'end_time_col'   => in_array('time_end', $existingCols, true) ? 'time_end' : null,
+        ];
+    }
+
+    /**
+     * @param list<string> $existingCols
+     * @return array{start_col: string, end_col: string, start_time_col: string|null, end_time_col: string|null}
+     */
+    private function resolveFallbackCalendarColumns(array $existingCols): array
+    {
+        if (in_array('date_start', $existingCols, true)) {
+            $endCol = 'date_start';
+            if (in_array('due_date', $existingCols, true)) {
+                $endCol = 'due_date';
+            } elseif (in_array('end_date', $existingCols, true)) {
+                $endCol = 'end_date';
+            }
+            return [
+                'start_col'      => 'date_start',
+                'end_col'        => $endCol,
+                'start_time_col' => in_array('time_start', $existingCols, true) ? 'time_start' : null,
+                'end_time_col'   => in_array('time_end', $existingCols, true) ? 'time_end' : null,
+            ];
+        }
+        foreach (['event_date', 'scheduled_at', 'created_at'] as $candidate) {
+            if (in_array($candidate, $existingCols, true)) {
+                return [
+                    'start_col' => $candidate, 'end_col' => $candidate,
+                    'start_time_col' => null, 'end_time_col' => null,
+                ];
+            }
+        }
+
+        return [
+            'start_col' => 'start_date', 'end_col' => 'end_date',
+            'start_time_col' => null, 'end_time_col' => null,
+        ];
+    }
+
     /** @param list<string> $existingCols */
     public function buildCalendarSelectColumns(string $safeAlias, array $existingCols): string
     {
@@ -183,14 +268,23 @@ final readonly class CalendarAccessScopeGuard
             'meeting_url', 'event_type', 'status', 'color', 'company_id', 'contact_id',
             'priority', 'description', 'owner',
         ];
-        $optional = ['owner_type', 'co_owners', 'shared_with', 'special_access'];
-        $selected = $base;
-        if ($existingCols !== []) {
-            foreach ($optional as $opt) {
-                if (in_array($opt, $existingCols, true)) {
-                    $selected[] = $opt;
-                }
+        $optional = [
+            'title', 'name', 'date_start', 'time_start', 'due_date', 'time_end',
+            'activitytype', 'activitystatus', 'allday', 'owner_type', 'co_owners',
+            'shared_with', 'special_access',
+        ];
+        if ($existingCols === []) {
+            return implode(', ', array_map(static fn(string $c): string => "{$safeAlias}.`{$c}`", $base));
+        }
+
+        $selected = [];
+        foreach ([...$base, ...$optional] as $col) {
+            if (in_array($col, $existingCols, true) && !in_array($col, $selected, true)) {
+                $selected[] = $col;
             }
+        }
+        if ($selected === []) {
+            $selected = ['id'];
         }
 
         return implode(', ', array_map(static fn(string $c): string => "{$safeAlias}.`{$c}`", $selected));
@@ -238,10 +332,9 @@ final readonly class CalendarAccessScopeGuard
         );
         $cleanWhere = trim((string) preg_replace('/^\s*WHERE\s+/i', '', $rawWhere));
 
-        if (
-            ($context->actorTierId === AppTier::Helpdesk->tierId() || str_starts_with($scopedModule->tableName, 'h_'))
-            && !$this->guard->canView($context, 'all_companies', $scopedModule->name)
-        ) {
+        $isHelpdeskScope = $context->actorTierId === AppTier::from('helpdesk')->tierId()
+            || str_starts_with($scopedModule->tableName, 'h_');
+        if ($isHelpdeskScope && !$this->guard->canView($context, 'all_companies', $scopedModule->name)) {
             if ($context->actorCompanyId === null || $context->actorCompanyId <= 0) {
                 return ['1 = 0', $params, $filterName];
             }

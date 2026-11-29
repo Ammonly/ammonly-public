@@ -14,6 +14,7 @@ use App\Core\Module\Domain\Contract\ExtensionManifestInterface;
 use App\Core\Module\Domain\Exception\InvalidManifestException;
 use App\Core\Module\Domain\Model\ArchetypeModuleManifest;
 use App\Core\Module\Domain\Model\CrudModuleManifest;
+use App\Core\Tier\Domain\Service\TierRegistry;
 
 /**
  * Service responsible for discovering and loading real module manifests (`crud`, `dynamic`, `log`) from disk or arrays.
@@ -171,7 +172,8 @@ final class ModuleManifestLoader implements ResettableCacheInterface
             actions: array_values((array) ($data['actions'] ?? [])),
             tierModules: $this->resolveTierModules($data['tier_modules'] ?? null),
             widgets: array_values(self::optArray($data['widgets'] ?? null)),
-            requirements: self::optArray($data['requirements'] ?? null)
+            requirements: self::optArray($data['requirements'] ?? null),
+            isConfiguration: self::optBool($data['is_configuration'] ?? null, false)
         );
     }
 
@@ -261,7 +263,8 @@ final class ModuleManifestLoader implements ResettableCacheInterface
             hasCalendar: self::optBool($data['has_calendar'] ?? null, false),
             hasKanban: self::optBool($data['has_kanban'] ?? null, false),
             widgets: array_values(self::optArray($data['widgets'] ?? null)),
-            requirements: self::optArray($data['requirements'] ?? null)
+            requirements: self::optArray($data['requirements'] ?? null),
+            isConfiguration: self::optBool($data['is_configuration'] ?? null, false)
         );
     }
 
@@ -314,13 +317,15 @@ final class ModuleManifestLoader implements ResettableCacheInterface
             return $rawTier;
         }
         $table = (string) $tableName;
+        if ($table !== '') {
+            foreach (TierRegistry::all() as $desc) {
+                if (str_starts_with($table, $desc->prefix)) {
+                    return $desc->name;
+                }
+            }
+        }
 
-        return match (true) {
-            str_starts_with($table, 'p_') => 'panel',
-            str_starts_with($table, 'h_') => 'helpdesk',
-            str_starts_with($table, 's_') => 'shop',
-            default => 'crm',
-        };
+        return 'crm';
     }
 
     private function resolveDefaultView(mixed $rawView, mixed $type): string

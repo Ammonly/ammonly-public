@@ -52,10 +52,27 @@ final class CartItem
     }
 
     /**
-     * Recalculates total gross based on quantity and unit gross price.
+     * Recalculates line gross total using exclusive net+VAT math when configured, or unit gross fallback.
      */
     public function recalculate(): void
     {
+        $calcMode = strtolower(trim((string) ($this->attributesSnapshot['tax_calc_mode'] ?? '')));
+        if ($calcMode === 'exclusive' && $this->unitPriceNet > 0.0) {
+            $net = $this->totalNet();
+            $tax = $this->taxRate > 0.0 ? round($net * ($this->taxRate / 100.0), 2) : 0.0;
+            $this->totalGross = round($net + $tax, 2);
+            return;
+        }
         $this->totalGross = round($this->unitPriceGross * $this->quantity, 2);
+    }
+
+    public function totalNet(): float
+    {
+        return round($this->unitPriceNet * $this->quantity, 2);
+    }
+
+    public function totalTax(): float
+    {
+        return round($this->totalGross - $this->totalNet(), 2);
     }
 }

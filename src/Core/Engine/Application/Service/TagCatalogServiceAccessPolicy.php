@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
@@ -49,7 +50,7 @@ final readonly class TagCatalogServiceAccessPolicy
         string $tablePrefix,
         private ?PermissionGuard $permissionGuard = null,
     ) {
-        if (!in_array($tablePrefix, self::ALLOWED_PREFIXES, true)) {
+        if (!TierRegistry::isValidPrefix((string) ($tablePrefix))) {
             throw new InvalidArgumentException('Invalid table prefix for tag catalog service.');
         }
         $this->tablePrefix = $tablePrefix;
@@ -249,7 +250,7 @@ final readonly class TagCatalogServiceAccessPolicy
         }
 
         if (
-            $context->actorTierId !== AppTier::Helpdesk->tierId()
+            $context->actorTierId !== AppTier::from('helpdesk')->tierId()
             || ($this->permissionGuard?->canView($context, 'all_companies', $modName) ?? false)
         ) {
             return;

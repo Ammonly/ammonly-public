@@ -208,7 +208,7 @@ final readonly class SystemApiAuditAndRollbackController
     private function canViewPanel(PermissionContext $ctx): bool
     {
         return $ctx->isAuthenticated()
-            && $ctx->actorTierId === AppTier::Panel->tierId()
+            && $ctx->actorTierId === AppTier::panel()->tierId()
             && $this->permissionGuard !== null
             && $this->permissionGuard->canView($ctx, self::MODULE_NAME, self::MODULE_NAME);
     }
@@ -216,7 +216,7 @@ final readonly class SystemApiAuditAndRollbackController
     private function canActionPanel(PermissionContext $ctx, string $action): bool
     {
         return $ctx->isAuthenticated()
-            && $ctx->actorTierId === AppTier::Panel->tierId()
+            && $ctx->actorTierId === AppTier::panel()->tierId()
             && $this->permissionGuard !== null
             && $this->permissionGuard->canAction($ctx, $action, self::MODULE_NAME);
     }
@@ -233,6 +233,6 @@ final readonly class SystemApiAuditAndRollbackController
     {
         $raw = (string) ($request->getQueryParams()['tier'] ?? '');
 
-        return ($raw !== '' ? AppTier::tryFromProfile($raw) : null) ?? AppTier::Panel;
+        return ($raw !== '' ? AppTier::tryFromProfile($raw) : null) ?? AppTier::panel();
     }
 }

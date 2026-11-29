@@ -8,9 +8,9 @@ namespace App\Core\Settings\Application\Dto;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Application\Validator\TierInputValidator;
 use Yiisoft\Validator\Result;
 use Yiisoft\Validator\Rule\Callback;
-use Yiisoft\Validator\Rule\In;
 use Yiisoft\Validator\Rule\Length;
 
 /**
@@ -26,8 +26,8 @@ final class UpdateSettingDto
     #[Callback(method: 'validateValueProvided')]
     public string|int|float|bool|null $value = null;
 
-    #[In(['panel', 'helpdesk', 'crm', 'shop'], skipOnEmpty: true, message: 'Invalid target tier.')]
-    #[Length(max: 16, skipOnEmpty: true)]
+    #[Callback(callback: [TierInputValidator::class, 'validateCanonicalTier'], skipOnEmpty: true)]
+    #[Length(max: 32, skipOnEmpty: true)]
     public ?string $tier = null;
 
     public function __construct(

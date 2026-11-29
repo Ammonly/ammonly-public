@@ -117,9 +117,10 @@ final readonly class AiOutputAndPromptSanitizer
     /**
      * Sanitizes and bounds structured `ui_cards` (`kpi`, `table`, `breakdown`) emitted by LLM responses.
      *
+     * @param array<string, string> $moduleRoutes Canonical `module_name => route_url` map for the active tier.
      * @return list<array<string, mixed>>
      */
-    public function sanitizeUiCards(mixed $raw): array
+    public function sanitizeUiCards(mixed $raw, array $moduleRoutes = []): array
     {
         if (!is_array($raw)) {
             return [];
@@ -127,7 +128,7 @@ final readonly class AiOutputAndPromptSanitizer
         $cards = [];
         foreach (array_slice($raw, 0, 4) as $card) {
             if (is_array($card) && in_array($card['type'] ?? '', ['table', 'kpi', 'breakdown'], true)) {
-                $cards[] = $this->sanitizeSingleUiCard($card);
+                $cards[] = $this->sanitizeSingleUiCard($card, $moduleRoutes);
             }
         }
 
@@ -135,16 +136,15 @@ final readonly class AiOutputAndPromptSanitizer
     }
 
     /**
-     * @param array<string, mixed> $card
+     * @param array<string, mixed>  $card
+     * @param array<string, string> $moduleRoutes
      * @return array<string, mixed>
      */
-    private function sanitizeSingleUiCard(array $card): array
+    private function sanitizeSingleUiCard(array $card, array $moduleRoutes): array
     {
+        $rawMod = isset($card['module']) ? strtolower(preg_replace('/\W/', '', (string) $card['module']) ?? '') : '';
         $rawUrl = is_string($card['action_url'] ?? null) ? trim($card['action_url']) : '';
-        $safeUrl = ($rawUrl !== '' && str_starts_with($rawUrl, '/') && $this->isSafeLinkTarget($rawUrl))
-            ? $rawUrl
-            : null;
-        $rawMod = isset($card['module']) ? (preg_replace('/\W/', '', (string) $card['module']) ?? '') : '';
+        $safeUrl = $this->resolveSafeCardActionUrl($rawUrl, $rawMod, $moduleRoutes);
 
         return [
             'type'       => (string) $card['type'],
@@ -158,6 +158,30 @@ final readonly class AiOutputAndPromptSanitizer
             'row_ids'    => is_array($card['row_ids'] ?? null) ? array_map('intval', $card['row_ids']) : [],
             'items'      => is_array($card['items'] ?? null) ? array_slice($card['items'], 0, 8) : [],
         ];
+    }
+
+    /** @param array<string, string> $moduleRoutes */
+    private function resolveSafeCardActionUrl(string $rawUrl, string $cardMod, array $moduleRoutes): ?string
+    {
+        if ($rawUrl === '' || !str_starts_with($rawUrl, '/') || !$this->isSafeLinkTarget($rawUrl)) {
+            return null;
+        }
+        [$pathPart, $queryPart] = array_pad(explode('?', explode('#', $rawUrl, 2)[0], 2), 2, '');
+        if (preg_match('#^/(?:api|htmx)(?:/|$)#i', $pathPart) === 1) {
+            return ($cardMod !== '' && isset($moduleRoutes[$cardMod])) ? $moduleRoutes[$cardMod] : null;
+        }
+
+        $dePrefixed = preg_replace('#^/(?:panel|helpdesk|crm)(?=/|$)#i', '', $pathPart) ?? $pathPart;
+        $cleanPath = $dePrefixed !== '' ? $dePrefixed : '/';
+        if (preg_match('#^/([a-z0-9_]+)$#i', $cleanPath, $m) === 1) {
+            $slug = strtolower($m[1]);
+            if (isset($moduleRoutes[$slug])) {
+                $cleanPath = $moduleRoutes[$slug];
+            }
+        }
+        $candidate = $queryPart !== '' ? "{$cleanPath}?{$queryPart}" : $cleanPath;
+
+        return $this->isSafeLinkTarget($candidate) ? $candidate : null;
     }
 
     private function isSafeLinkTarget(string $url): bool

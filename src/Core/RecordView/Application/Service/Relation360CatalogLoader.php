@@ -8,6 +8,7 @@ namespace App\Core\RecordView\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use PDO;
@@ -58,7 +59,7 @@ final readonly class Relation360CatalogLoader
         $rawTable = (string) ($modRow['table_name'] ?? $modRow['target_table'] ?? '');
         $candidates = [];
         if ($rawTable !== '') {
-            $candidates[] = (string) preg_replace('/^[phcs]_/', $prefix, $rawTable);
+            $candidates[] = TierRegistry::replaceTablePrefix($rawTable, $prefix);
         }
         $candidates[] = $prefix . 'mod_' . $modName . '_records';
         foreach (array_unique($candidates) as $cand) {

@@ -33,7 +33,7 @@ if (PHP_SAPI !== 'cli') {
     exit(1);
 }
 
-$argvList = isset($argv) && is_array($argv) ? $argv : ($_SERVER['argv'] ?? []);
+$argvList = isset($argv) ? $argv : (is_array($_SERVER['argv'] ?? null) ? $_SERVER['argv'] : []);
 $tierArg = null;
 $runAllTiers = false;
 
@@ -47,7 +47,7 @@ foreach ($argvList as $idx => $arg) {
     }
 }
 
-/** @var list<AppTier> $targetTiers */
+/** @var list<\App\Core\Tier\Domain\Model\AppTier> $targetTiers */
 $targetTiers = [];
 if ($runAllTiers) {
     $targetTiers = AppTier::cases();

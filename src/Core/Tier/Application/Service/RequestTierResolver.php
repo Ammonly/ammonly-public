@@ -72,18 +72,12 @@ class RequestTierResolver
     }
 
     /**
-     * Resolves tier directly from URL path segment (e.g. /api/v1/crm/* -> AppTier::Crm).
+     * Resolves tier directly from URL path segment (e.g. /api/v1/crm/* -> AppTier::crm()).
      */
     public function resolveTierFromPath(string $path): ?AppTier
     {
-        $tiers = [
-            'panel'    => AppTier::Panel,
-            'helpdesk' => AppTier::Helpdesk,
-            'crm'      => AppTier::Crm,
-            'shop'     => AppTier::Shop,
-        ];
-
-        foreach ($tiers as $folder => $tier) {
+        foreach (AppTier::cases() as $tier) {
+            $folder = $tier->folderName();
             $pfx = self::API_V1_PREFIX . $folder;
             if ($path === $pfx || str_starts_with($path, $pfx . '/')) {
                 return $tier;
@@ -178,7 +172,7 @@ class RequestTierResolver
 
         if ($clean === '' || $clean === 'localhost' || $clean === '127.0.0.1') {
             return (defined('AMMONLY_APP_PROFILE') ? AppTier::tryFromProfile(AMMONLY_APP_PROFILE) : null)
-                ?? AppTier::Panel;
+                ?? AppTier::from('panel');
         }
 
         return null;

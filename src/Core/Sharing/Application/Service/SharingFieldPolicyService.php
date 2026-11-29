@@ -46,7 +46,7 @@ final readonly class SharingFieldPolicyService
      */
     public function getEffectivePolicy(int $tierId, string $moduleName): SharingFieldPolicy
     {
-        $safeTierId = ($tierId >= 1 && $tierId <= 4) ? $tierId : 1;
+        $safeTierId = AppTier::tryFromTierId($tierId)?->tierId() ?? 1;
         $persisted = $this->repository->findPolicy($safeTierId, $moduleName);
 
         return $persisted ?? SharingFieldPolicy::allEnabled($safeTierId, $moduleName);
@@ -151,9 +151,9 @@ final readonly class SharingFieldPolicyService
     public function resolveTier(string|int $tier): AppTier
     {
         if (is_int($tier) || ctype_digit((string) $tier)) {
-            return AppTier::tryFromTierId((int) $tier) ?? AppTier::Panel;
+            return AppTier::tryFromTierId((int) $tier) ?? AppTier::from('panel');
         }
 
-        return AppTier::tryFromProfile(strtolower(trim($tier))) ?? AppTier::Panel;
+        return AppTier::tryFromProfile(strtolower(trim($tier))) ?? AppTier::from('panel');
     }
 }

@@ -8,6 +8,7 @@ namespace App\Modules\Map\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Security\Http\SsrfGuard;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
@@ -25,7 +26,6 @@ use PDO;
  */
 final class IpGeolocationService implements IpGeolocationServiceInterface
 {
-    private const array ALLOWED_PREFIXES = ['p_', 'h_', 'c_', 's_'];
     private const string DEFAULT_FALLBACK_URL = '';
     private const string CACHE_COLUMNS =
         '(`ip_address`, `country_code`, `country_name`, `city_name`, `latitude`, `longitude`, `timezone`, `hits`)';
@@ -47,7 +47,7 @@ final class IpGeolocationService implements IpGeolocationServiceInterface
     ) {
         $this->httpRequester = $httpRequester;
         $resolved = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
-        $this->tablePrefix = in_array($resolved, self::ALLOWED_PREFIXES, true) ? $resolved : 'c_';
+        $this->tablePrefix = TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'c_';
     }
 
     /**

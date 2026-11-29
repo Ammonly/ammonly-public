@@ -91,7 +91,7 @@ final readonly class SyncMonitorWebController
         if (
             !$ctx instanceof PermissionContext
             || !$ctx->isAuthenticated()
-            || $ctx->actorTierId !== AppTier::Panel->tierId()
+            || $ctx->actorTierId !== AppTier::panel()->tierId()
             || $this->permissionGuard === null
         ) {
             return false;

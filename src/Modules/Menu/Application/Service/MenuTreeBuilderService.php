@@ -68,114 +68,7 @@ final readonly class MenuTreeBuilderService implements MenuTreeBuilderInterface
         $allModules = $this->metadataRepo->findAllActiveModules();
         $modulesByRoute = TierModuleRouteIndex::build($allModules, $tier);
 
-        $filtered = $this->filterMenuItemsRecursively($tree, $modulesByRoute, $activeHostId, $tier);
-
-        return $this->appendUnassignedModules($filtered, $allModules, $activeHostId, $tier);
-    }
-
-    /**
-     * @param list<MenuItem>                $tree
-     * @param array<string, ModuleMetadata> $allModules
-     * @return list<MenuItem>
-     */
-    private function appendUnassignedModules(
-        array $tree,
-        array $allModules,
-        int $activeHostId,
-        AppTier $tier
-    ): array {
-        $existingRoutes = [];
-        $this->collectExistingRoutes($tree, $existingRoutes);
-
-        $unassigned = [];
-        foreach ($allModules as $mod) {
-            if ($this->shouldSkipUnassignedModule($mod, $existingRoutes, $activeHostId, $tier)) {
-                continue;
-            }
-            $existingRoutes['/' . trim($mod->routeUrl, '/')] = true;
-            $unassigned[] = new MenuItem(
-                null,
-                null,
-                'view',
-                $mod->label,
-                $mod->routeUrl,
-                $mod->iconClass !== '' ? $mod->iconClass : 'bi bi-boxes',
-                100
-            );
-        }
-
-        return $unassigned === [] ? $tree : $this->attachUnassignedToOtherGroup($tree, $unassigned);
-    }
-
-    /** @param array<string, bool> $existingRoutes */
-    private function shouldSkipUnassignedModule(
-        ModuleMetadata $mod,
-        array $existingRoutes,
-        int $activeHostId,
-        AppTier $tier
-    ): bool {
-        $norm = '/' . trim($mod->routeUrl, '/');
-        if ($norm === '/' || isset($existingRoutes[$norm]) || $mod->getTier() !== $tier) {
-            return true;
-        }
-
-        return !$this->isModulePermittedForTier($mod, $activeHostId, $tier) || !$this->canUserViewModule($mod->name);
-    }
-
-    /** @param list<MenuItem> $items @param array<string, bool> $routes */
-    private function collectExistingRoutes(array $items, array &$routes): void
-    {
-        foreach ($items as $item) {
-            $r = $item->getRouteUrl();
-            if ($r !== null && $r !== '') {
-                $routes['/' . trim($r, '/')] = true;
-            }
-            $this->collectExistingRoutes($item->getChildren(), $routes);
-        }
-    }
-
-    /**
-     * @param list<MenuItem> $tree
-     * @param list<MenuItem> $unassigned
-     * @return list<MenuItem>
-     */
-    private function attachUnassignedToOtherGroup(array $tree, array $unassigned): array
-    {
-        foreach ($tree as $topItem) {
-            if ($topItem->getType() === 'header' || $topItem->getType() === 'category') {
-                $updated = $this->updateTopHeaderChildren($topItem, $unassigned);
-
-                return array_map(
-                    static fn(MenuItem $i): MenuItem => $i === $topItem ? $updated : $i,
-                    $tree
-                );
-            }
-        }
-
-        $other = new MenuItem(9900, null, 'group', 'Other', null, 'bi bi-three-dots', 9900);
-
-        return [...$tree, $other->withChildren($unassigned)];
-    }
-
-    /** @param list<MenuItem> $unassigned */
-    private function updateTopHeaderChildren(MenuItem $topItem, array $unassigned): MenuItem
-    {
-        $found = false;
-        $newChildren = [];
-        foreach ($topItem->getChildren() as $c) {
-            if ($c->getType() === 'group' && ($c->getLabel() === 'Other' || $c->getId() === 9900)) {
-                $found = true;
-                $newChildren[] = $c->withChildren([...$c->getChildren(), ...$unassigned]);
-            } else {
-                $newChildren[] = $c;
-            }
-        }
-        if (!$found) {
-            $other = new MenuItem(9900, $topItem->getId(), 'group', 'Other', null, 'bi bi-three-dots', 9900);
-            $newChildren[] = $other->withChildren($unassigned);
-        }
-
-        return $topItem->withChildren($newChildren);
+        return $this->filterMenuItemsRecursively($tree, $modulesByRoute, $activeHostId, $tier);
     }
 
     /**
@@ -278,9 +171,10 @@ final readonly class MenuTreeBuilderService implements MenuTreeBuilderInterface
         }
         $slug = str_replace('-', '_', trim($normalized, '/'));
         $mappedSlug = $slug === 'mail' ? 'webmail' : $slug;
-        $tierAllowed = $tier->isPanel()
-            || (!SqlModuleCatalogReader::isConfigurationModule($mappedSlug)
-                && SqlModuleCatalogReader::isCommonModule($mappedSlug));
+        $tierAllowed = \App\Core\Tier\Application\Policy\TierAccessPolicy::isModuleOperationalOnTier(
+            $tier,
+            $mappedSlug
+        );
 
         return $tierAllowed && $this->canUserViewModule($mappedSlug);
     }
@@ -317,7 +211,8 @@ final readonly class MenuTreeBuilderService implements MenuTreeBuilderInterface
     private function isHostAllowed(ModuleMetadata $module, int $activeHostId, AppTier $tier): bool
     {
         return $module->isAvailableForHost($activeHostId)
-            || ($tier->isCrm() && $module->isAvailableForHost(2));
+            || ($tier->isCrm() && $module->isAvailableForHost(2))
+            || $tier->allowsOperationalModule($module->name);
     }
 
     /** @return array<string, mixed> */

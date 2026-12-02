@@ -234,6 +234,6 @@ final readonly class ShopNewsletterMailerService
     {
         $clean = strtolower(substr(trim($locale), 0, 2));
 
-        return in_array($clean, ['pl', 'en'], true) ? $clean : 'pl';
+        return preg_match('/^[a-z]{2}$/', $clean) === 1 ? $clean : $this->configService->defaultLocale();
     }
 }

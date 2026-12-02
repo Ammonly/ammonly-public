@@ -73,7 +73,7 @@ return [
     'Storefront: Atelier Editorial' => 'Sklep: Atelier Editorial',
     'Storefront: Pulse Bento' => 'Sklep: Pulse Bento',
     'Storefront: WCAG 2.2 AAA' => 'Sklep: WCAG 2.2 AAA',
-    'Cassiopeia (Joomla Site)' => 'Cassiopeia (Szablon Joomla)',
+    'Custom Imported Shell' => 'Własny zaimportowany szablon',
     'Default' => 'Domyślny',
     'Auto (Context-Aware)' => 'Automatyczny (kontekstowy)',
     'Compact' => 'Kompaktowy',

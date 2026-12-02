@@ -8,8 +8,11 @@ namespace App\Core\Access\Application\Dto;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use Yiisoft\Hydrator\Attribute\Parameter\Data;
 use Yiisoft\Hydrator\Attribute\Parameter\Trim;
+use Yiisoft\Validator\Result;
+use Yiisoft\Validator\Rule\Callback;
 use Yiisoft\Validator\Rule\In;
 use Yiisoft\Validator\Rule\Regex;
 use Yiisoft\Validator\Rule\Required;
@@ -36,15 +39,33 @@ final readonly class UpdateModuleAccessLevelDto
         #[In(self::ALLOWED_LEVELS, message: 'Field access_level must be a valid access level.')]
         public string $accessLevel = '',
         #[Trim]
-        #[In(self::ALLOWED_SCOPES, skipOnEmpty: true)]
+        #[Callback([self::class, 'validateScope'], skipOnEmpty: true)]
         public ?string $scope = null,
         #[Trim]
-        #[In(self::ALLOWED_SCOPES, skipOnEmpty: true)]
+        #[Callback([self::class, 'validateScope'], skipOnEmpty: true)]
         public ?string $tier = null,
         #[Trim]
-        #[In(self::ALLOWED_SCOPES, skipOnEmpty: true)]
+        #[Callback([self::class, 'validateScope'], skipOnEmpty: true)]
         public ?string $level = null,
     ) {
+    }
+
+    /** @return list<string> */
+    public static function allowedScopes(): array
+    {
+        $ids = [1, ...array_values(TierRegistry::workloadPrefixIdMap())];
+
+        return array_values(array_unique([...TierRegistry::names(), 'admin', 'user', ...array_map('strval', $ids)]));
+    }
+
+    public static function validateScope(mixed $value): Result
+    {
+        $result = new Result();
+        if (!is_string($value) || !in_array(trim($value), self::allowedScopes(), true)) {
+            $result->addError('Invalid tier scope.');
+        }
+
+        return $result;
     }
 
     public function resolveRequestedScope(): ?string

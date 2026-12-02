@@ -10,13 +10,15 @@
 {% set sum_ord_cls = summary_side == 'left' ? 'order-lg-1' : 'order-lg-2' %}
 {% set pos_ctx = {
     'menu_item_id': 0,
-    'language_code': current_locale|default('pl'),
+    'language_code': current_locale|default('en'),
     'cart_count': cart_count|default(0)
 } %}
 {% set sf_cfg = storefront_config|default({}) %}
 {% set free_thresh = sf_cfg.free_shipping_threshold|default(0) %}
 {% set ret_days = sf_cfg.return_window_days|default(14) %}
-{% set sum_curr = cart.currency|default(base_currency|default(sf_cfg.currency|default(''))) %}
+{% set sum_curr = active_currency|default(
+    cart.currency|default(base_currency|default(sf_cfg.currency|default('EUR')))
+) %}
 {% set sum_errs = field_errors|default({}) %}
 
 <div class="col-12 col-lg-4 {{ sum_ord_cls }}">
@@ -194,10 +196,10 @@
         </div>
 
         {% if sf_cfg.require_terms_acceptance|default(true) %}
-            {% set terms_href = sf_cfg.terms_url|default(chk_base ~ '/regulamin') %}
-            {% set privacy_href = sf_cfg.privacy_url|default(chk_base ~ '/polityka-prywatnosci') %}
-            {% set terms_modal = sf_cfg.terms_modal_url|default(chk_base ~ '/legal/regulamin') %}
-            {% set returns_modal = sf_cfg.returns_modal_url|default(chk_base ~ '/legal/zwroty-i-reklamacje') %}
+            {% set terms_href = sf_cfg.terms_url|default(chk_base ~ '/terms') %}
+            {% set privacy_href = sf_cfg.privacy_url|default(chk_base ~ '/privacy-policy') %}
+            {% set terms_modal = sf_cfg.terms_modal_url|default(chk_base ~ '/legal/terms') %}
+            {% set returns_modal = sf_cfg.returns_modal_url|default(chk_base ~ '/legal/returns-and-complaints') %}
             {% set err_terms = sum_errs.terms_accepted|default('') %}
             <div class="p-3 rounded-3 shop-surface-inset mb-3">
                 <div class="form-check m-0">
@@ -344,11 +346,15 @@
             <div class="shop-payment-trust-strip"
                  aria-label="{{ ('checkout_trust_payment_methods'|trans('shop')
                      |default('Supported payment methods'))|e('html_attr') }}">
-                <span class="shop-payment-pill">
-                    <i class="bi bi-credit-card-2-front" aria-hidden="true"></i>VISA / MC
-                </span>
-                <span class="shop-payment-pill"><i class="bi bi-lightning-charge" aria-hidden="true"></i>BLIK</span>
-                <span class="shop-payment-pill"><i class="bi bi-bank" aria-hidden="true"></i>IBAN</span>
+                {% for pm_trust in payment_methods|default([]) %}
+                    {% set pm_t_ico = pm_trust.is_instant|default(false)
+                        ? 'bi-lightning-charge'
+                        : (pm_trust.code == 'cod' ? 'bi-cash-coin' : 'bi-bank') %}
+                    <span class="shop-payment-pill">
+                        <i class="bi {{ pm_t_ico }}" aria-hidden="true"></i>
+                        {{- pm_trust.name|default(pm_trust.code|upper)|e('html') -}}
+                    </span>
+                {% endfor %}
                 <span class="shop-payment-pill"><i class="bi bi-lock" aria-hidden="true"></i>SSL</span>
             </div>
         </div>

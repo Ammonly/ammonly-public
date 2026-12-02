@@ -9,7 +9,7 @@ namespace App\Core\Layout\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 /**
- * Resolves canonical Joomla 6 (Atum / Cassiopeia) fallback positions so imported templates
+ * Resolves canonical layout slot fallback positions so imported shell templates
  * seamlessly render Ammonly seeded UI/CMS plugins without duplicating native slots.
  *
  * @package App\Core\Layout\Application\Service
@@ -17,7 +17,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 final readonly class PositionFallbackResolver
 {
     /** @var array<string, list<string>> */
-    private const array JOOMLA6_FALLBACK_MAP = [
+    private const array CANONICAL_SLOT_FALLBACK_MAP = [
         'menu'     => ['sidebar-left'],
         'sidebar'  => ['sidebar-left'],
         'banner'   => ['hero-banner'],
@@ -30,27 +30,27 @@ final readonly class PositionFallbackResolver
     ];
 
     /**
-     * Returns canonical Ammonly fallback position codes for a Joomla 6 position name.
+     * Returns canonical Ammonly fallback position codes for a layout slot position name.
      *
      * @return list<string>
      */
-    public static function resolveJoomlaFallbacks(string $positionCode): array
+    public static function resolveCanonicalFallbacks(string $positionCode): array
     {
         $clean = strtolower(trim($positionCode));
 
-        return self::JOOMLA6_FALLBACK_MAP[$clean] ?? [];
+        return self::CANONICAL_SLOT_FALLBACK_MAP[$clean] ?? [];
     }
 
     /**
-     * Checks whether a position expression references any position that benefits from Joomla 6 fallback mapping.
+     * Checks whether a position expression references any position that benefits from canonical slot fallback mapping.
      */
-    public static function expressionHasJoomlaFallbacks(string $expression): bool
+    public static function expressionHasCanonicalFallbacks(string $expression): bool
     {
         if (preg_match_all('/[\w-]+/', strtolower($expression), $matches) < 1) {
             return false;
         }
         foreach ($matches[0] as $token) {
-            if (isset(self::JOOMLA6_FALLBACK_MAP[$token])) {
+            if (isset(self::CANONICAL_SLOT_FALLBACK_MAP[$token])) {
                 return true;
             }
         }
@@ -59,7 +59,7 @@ final readonly class PositionFallbackResolver
     }
 
     /**
-     * Extracts sanitized fallback positions from runtime options (`fallback_positions` or `joomla_fallback`).
+     * Extracts sanitized fallback positions from runtime options (`fallback_positions` or `slot_fallback`).
      *
      * @param array<string, mixed> $options
      * @return list<string>
@@ -101,8 +101,8 @@ final readonly class PositionFallbackResolver
             $candidates = explode(',', $explicit);
         }
 
-        if (($options['joomla_fallback'] ?? false) === true) {
-            $candidates = array_merge($candidates, self::resolveJoomlaFallbacks($primaryPosition));
+        if (($options['slot_fallback'] ?? false) === true) {
+            $candidates = array_merge($candidates, self::resolveCanonicalFallbacks($primaryPosition));
         }
 
         return $candidates;

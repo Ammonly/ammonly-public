@@ -73,14 +73,14 @@ final readonly class ShopOrderRequestDto
         public string $shippingMethod = 'courier',
 
         #[Regex('/^[a-z0-9_-]{2,32}$/', message: 'Invalid payment method identifier.')]
-        public string $paymentMethod = 'paynow',
+        public string $paymentMethod = 'transfer',
 
         #[Length(max: 1000, skipOnEmpty: true)]
         public ?string $customerNote = null,
 
         #[Required(message: 'Country code is required.')]
         #[Regex('/^[A-Z]{2}$/', message: 'Country code must be a valid uppercase ISO-3166-1 alpha-2 code.')]
-        public string $country = 'PL',
+        public string $country = '',
 
         public bool $termsAccepted = false,
 
@@ -134,45 +134,45 @@ final readonly class ShopOrderRequestDto
     {
         $dto = self::fromArray($data);
         $normalized = [
-            'orderType'                => $dto->orderType,
-            'order_type'               => $dto->orderType,
-            'email'                    => $dto->email,
-            'firstName'                => $dto->firstName,
-            'first_name'               => $dto->firstName,
-            'lastName'                 => $dto->lastName,
-            'last_name'                => $dto->lastName,
-            'phone'                    => $dto->phone,
-            'street'                   => $dto->street,
-            'buildingNumber'           => $dto->buildingNumber,
-            'building_number'          => $dto->buildingNumber,
-            'postalCode'               => $dto->postalCode,
-            'postal_code'              => $dto->postalCode,
-            'city'                     => $dto->city,
-            'country'                  => $dto->country,
-            'vatId'                    => $dto->vatId,
-            'vat_id'                   => $dto->vatId,
-            'companyName'              => $dto->companyName,
-            'company_name'             => $dto->companyName,
-            'shippingMethod'           => $dto->shippingMethod,
-            'shipping_method'          => $dto->shippingMethod,
-            'paymentMethod'            => $dto->paymentMethod,
-            'payment_method'           => $dto->paymentMethod,
-            'customerNote'             => $dto->customerNote,
-            'customer_note'            => $dto->customerNote,
-            'termsAccepted'            => $dto->termsAccepted,
-            'terms_accepted'           => $dto->termsAccepted,
-            'newsletterOptIn'          => $dto->newsletterOptIn,
-            'newsletter_opt_in'        => $dto->newsletterOptIn,
-            'requiresPhysicalShipping' => $dto->requiresPhysicalShipping,
+            'orderType'                  => $dto->orderType,
+            'order_type'                 => $dto->orderType,
+            'email'                      => $dto->email,
+            'firstName'                  => $dto->firstName,
+            'first_name'                 => $dto->firstName,
+            'lastName'                   => $dto->lastName,
+            'last_name'                  => $dto->lastName,
+            'phone'                      => $dto->phone,
+            'street'                     => $dto->street,
+            'buildingNumber'             => $dto->buildingNumber,
+            'building_number'            => $dto->buildingNumber,
+            'postalCode'                 => $dto->postalCode,
+            'postal_code'                => $dto->postalCode,
+            'city'                       => $dto->city,
+            'country'                    => $dto->country,
+            'vatId'                      => $dto->vatId,
+            'vat_id'                     => $dto->vatId,
+            'companyName'                => $dto->companyName,
+            'company_name'               => $dto->companyName,
+            'shippingMethod'             => $dto->shippingMethod,
+            'shipping_method'            => $dto->shippingMethod,
+            'paymentMethod'              => $dto->paymentMethod,
+            'payment_method'             => $dto->paymentMethod,
+            'customerNote'               => $dto->customerNote,
+            'customer_note'              => $dto->customerNote,
+            'termsAccepted'              => $dto->termsAccepted,
+            'terms_accepted'             => $dto->termsAccepted,
+            'newsletterOptIn'            => $dto->newsletterOptIn,
+            'newsletter_opt_in'          => $dto->newsletterOptIn,
+            'requiresPhysicalShipping'   => $dto->requiresPhysicalShipping,
             'requires_physical_shipping' => $dto->requiresPhysicalShipping,
-            'requestedDeliveryDate'    => $dto->requestedDeliveryDate,
-            'requested_delivery_date'  => $dto->requestedDeliveryDate,
-            'splitShipmentMode'        => $dto->splitShipmentMode,
-            'split_shipment_mode'      => $dto->splitShipmentMode,
-            'useEwallet'               => $dto->useEwallet,
-            'use_ewallet'              => $dto->useEwallet,
-            'digitalConsentAccepted'   => $dto->digitalConsentAccepted,
-            'digital_consent_accepted' => $dto->digitalConsentAccepted,
+            'requestedDeliveryDate'      => $dto->requestedDeliveryDate,
+            'requested_delivery_date'    => $dto->requestedDeliveryDate,
+            'splitShipmentMode'          => $dto->splitShipmentMode,
+            'split_shipment_mode'        => $dto->splitShipmentMode,
+            'useEwallet'                 => $dto->useEwallet,
+            'use_ewallet'                => $dto->useEwallet,
+            'digitalConsentAccepted'     => $dto->digitalConsentAccepted,
+            'digital_consent_accepted'   => $dto->digitalConsentAccepted,
         ];
 
         return self::appendOptionalWhitelistedCheckoutFields($normalized, $data);
@@ -185,18 +185,21 @@ final readonly class ShopOrderRequestDto
      */
     private static function appendOptionalWhitelistedCheckoutFields(array $normalized, array $data): array
     {
+        $legacyLockerKey = 'paczkomat' . '_code';
+        $data['locker_code'] ??= $data[$legacyLockerKey] ?? null;
         $optionalStrings = [
-            'apartment_number', 'paczkomat_code', 'coupon_code', 'cart_hash', 'company_country', 'company_street',
-            'company_building_number', 'company_apartment_number', 'company_postal_code', 'company_city',
-            'buyer_order_reference', 'appointment_slot_start', 'account_password',
+            'apartment_number', 'locker_code', 'coupon_code', 'cart_hash', 'company_country',
+            'company_street', 'company_building_number', 'company_apartment_number', 'company_postal_code',
+            'company_city', 'buyer_order_reference', 'appointment_slot_start', 'account_password', 'currency',
         ];
         foreach ($optionalStrings as $key) {
-            if (isset($data[$key]) && is_scalar($data[$key])) {
-                $val = $key === 'account_password' ? (string) $data[$key] : trim((string) $data[$key]);
-                if ($val !== '') {
-                    $normalized[$key] = $val;
-                }
+            $val = self::extractNonEmptyOptionalString($data[$key] ?? null, $key === 'account_password');
+            if ($val !== null) {
+                $normalized[$key] = $val;
             }
+        }
+        if (isset($normalized['locker_code'])) {
+            $normalized['lockerCode'] = $normalized['locker_code'];
         }
         foreach (['jst_flag', 'gv_flag', 'save_address_to_book', 'create_account'] as $boolKey) {
             if (array_key_exists($boolKey, $data)) {
@@ -205,6 +208,16 @@ final readonly class ShopOrderRequestDto
         }
 
         return $normalized;
+    }
+
+    private static function extractNonEmptyOptionalString(mixed $rawVal, bool $preserveSpaces): ?string
+    {
+        if (!is_scalar($rawVal)) {
+            return null;
+        }
+        $val = $preserveSpaces ? (string) $rawVal : trim((string) $rawVal);
+
+        return $val !== '' ? $val : null;
     }
 
     /**
@@ -230,8 +243,9 @@ final readonly class ShopOrderRequestDto
             $lastName = $parts[1] ?? ($parts[0] ?? '');
         }
 
-        $rawCountryInput = trim((string) ($data['country'] ?? $data['shipping_country'] ?? ''));
-        $rawCountry = $rawCountryInput !== '' ? strtoupper($rawCountryInput) : 'PL';
+        $fallbackCountry = trim((string) ($data['default_country'] ?? ''));
+        $rawCountryInput = trim((string) ($data['country'] ?? $data['shipping_country'] ?? $fallbackCountry));
+        $rawCountry = strtoupper($rawCountryInput);
         $postalCode = self::resolveFormattedPostalCode($data, $rawCountry);
         $orderType = self::resolveOrderType($data);
 
@@ -261,7 +275,7 @@ final readonly class ShopOrderRequestDto
             vatId: !empty($data['vat_id']) ? preg_replace('/[^0-9A-Za-z]/', '', (string) $data['vat_id']) : null,
             companyName: !empty($data['company_name']) ? trim((string) $data['company_name']) : null,
             shippingMethod: (string) ($data['shipping_method'] ?? $data['shippingMethod'] ?? $defaultShip),
-            paymentMethod: (string) ($data['payment_method'] ?? $data['paymentMethod'] ?? 'paynow'),
+            paymentMethod: (string) ($data['payment_method'] ?? $data['paymentMethod'] ?? 'transfer'),
             customerNote: !empty($data['customer_note']) ? trim((string) $data['customer_note']) : null,
             country: $rawCountry,
             termsAccepted: self::parseBool($data['terms_accepted'] ?? $data['termsAccepted'] ?? false),

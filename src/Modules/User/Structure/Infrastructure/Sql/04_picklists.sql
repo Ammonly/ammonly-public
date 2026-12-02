@@ -17,15 +17,15 @@ INSERT INTO `p_core_picklist_value_records`
 (`id`, `picklist_id`, `value`, `label`, `color`, `sort_order`, `is_active`, `is_default`, `created_by`, `owner`)
 VALUES
 -- Picklist 160: structure_type
-(9501, 160, 'headquarters', 'Headquarters', '#0d6efd', 10, 1, 0, 1, 1),
-(9502, 160, 'branch', 'Branch', '#20c997', 20, 1, 0, 1, 1),
-(9503, 160, 'affiliate', 'Subsidiary', '#6610f2', 30, 1, 0, 1, 1),
-(9504, 160, 'department', 'Department', '#0dcaf0', 40, 1, 1, 1, 1),
-(9505, 160, 'division', 'Division / Section', '#198754', 50, 1, 0, 1, 1),
-(9506, 160, 'director', 'Directorship', '#ffc107', 60, 1, 0, 1, 1),
-(9507, 160, 'manager', 'Management', '#fd7e14', 70, 1, 0, 1, 1),
-(9508, 160, 'team', 'Team', '#d63384', 80, 1, 0, 1, 1),
-(9509, 160, 'employee', 'Position', '#6c757d', 90, 1, 0, 1, 1),
+(9501, 160, 'headquarters', 'Headquarters', 'primary', 10, 1, 0, 1, 1),
+(9502, 160, 'branch', 'Branch', 'success', 20, 1, 0, 1, 1),
+(9503, 160, 'affiliate', 'Subsidiary', 'purple', 30, 1, 0, 1, 1),
+(9504, 160, 'department', 'Department', 'info', 40, 1, 1, 1, 1),
+(9505, 160, 'division', 'Division / Section', 'azure', 50, 1, 0, 1, 1),
+(9506, 160, 'director', 'Directorship', 'warning', 60, 1, 0, 1, 1),
+(9507, 160, 'manager', 'Management', 'danger', 70, 1, 0, 1, 1),
+(9508, 160, 'team', 'Team', 'primary', 80, 1, 0, 1, 1),
+(9509, 160, 'employee', 'Position', 'secondary', 90, 1, 0, 1, 1),
 
 -- Picklist 161: record_active_status
 (1190, 161, 'active', 'Active', 'success', 10, 1, 1, 1, 1),

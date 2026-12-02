@@ -11,7 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Layout\Presentation\Block\AbstractConfigurablePluginBlock;
 
 /**
- * Atomic Storefront B2B Net/Gross & NBP Multi-Currency Controls UI Plugin Block (`status` position).
+ * Atomic Storefront B2B Net/Gross & Multi-Currency Controls UI Plugin Block (`status` position).
  *
  * Allows pure B2C storefronts to toggle off B2B pricing controls via `#1081 layout_widgets` without
  * modifying template source files.
@@ -32,7 +32,7 @@ final readonly class StorefrontB2bControlsPluginBlock extends AbstractConfigurab
     public function render(array $options = []): string
     {
         $variant = $this->resolveVariant($options);
-        $baseCurr = trim((string) ($options['base_currency'] ?? 'PLN')) ?: 'PLN';
+        $baseCurr = trim((string) ($options['base_currency'] ?? 'EUR')) ?: 'EUR';
         $currencies = $this->normalizeCurrencies($options['storefront_currencies'] ?? null, $baseCurr);
         $toggleLabel = $this->translate('shop_b2b_mode_aria', 'Toggle net or gross pricing display', 'shop');
         $grossLabel = mb_strtoupper($this->translate('shop_b2b_gross_label', 'Gross', 'shop'));

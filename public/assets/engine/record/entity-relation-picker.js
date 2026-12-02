@@ -87,10 +87,13 @@
                     if (hasSelectedEntity(ts)) {
                         return callback();
                     }
-                    const urlToUse = selectEl.dataset.autocompleteUrl || autocompleteUrl;
-                    if (!urlToUse || query.length < 2) {
+                    const rawUrl = selectEl.dataset.autocompleteUrl || autocompleteUrl;
+                    if (!rawUrl || query.length < 2) {
                         return callback();
                     }
+                    const urlToUse = globalThis.AmmonlyUtils?.prefixPath
+                        ? globalThis.AmmonlyUtils.prefixPath(rawUrl)
+                        : rawUrl;
                     const separator = urlToUse.includes('?') ? '&' : '?';
                     const fetchUrl = `${urlToUse}${separator}q=${encodeURIComponent(query)}&limit=20`;
 

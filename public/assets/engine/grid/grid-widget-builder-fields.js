@@ -17,16 +17,13 @@
             ".dashboard-section[data-tier], .engine-module-section[data-tier]"
         )?.dataset?.tier || "";
         const tier = (m?.[1] ? decodeURIComponent(m[1]) : domTier).trim().toLowerCase();
-        if (!tier) return url;
-        const sep = url.includes("?") ? "&" : "?";
-        return `${url}${sep}tier=${encodeURIComponent(tier)}`;
+        const prefixed = globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(url) : url;
+        if (!tier) return prefixed;
+        return `${prefixed}${prefixed.includes("?") ? "&" : "?"}tier=${encodeURIComponent(tier)}`;
     }
     const escapeHtml = (v) => String(v ?? "")
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;")
-        .replaceAll("'", "&#39;");
+        .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
     let cachedFieldsData = null;
 
     /**
@@ -34,59 +31,48 @@
      *
      * @param {HTMLSelectElement} selectEl Select element to populate.
      * @param {string} preselectedModule Module to select by default.
+     * @param {boolean} [lockToModule] Whether to lock selection to preselectedModule.
      */
-    async function loadAvailableSources(selectEl, preselectedModule) {
+    async function loadAvailableSources(selectEl, preselectedModule, lockToModule) {
         try {
             const response = await fetch(withTierParam("/api/v1/engine/widgets/available-sources"), {
                 headers: { Accept: "application/json" },
             });
-            if (!response.ok) {
-                return;
-            }
-
+            if (!response.ok) return;
             const json = await response.json();
-            if (!json.status || !Array.isArray(json.data.sources)) {
-                return;
-            }
+            if (!json.status || !Array.isArray(json.data.sources)) return;
 
+            const desiredMod = preselectedModule && preselectedModule !== "dashboard" ? preselectedModule : "";
             selectEl.innerHTML = '<option value="">' + __t("-- Select source module --") + '</option>';
             json.data.sources.forEach((src) => {
                 const opt = document.createElement("option");
                 opt.value = src.name;
                 opt.textContent = src.label;
-                if (src.name === preselectedModule) {
-                    opt.selected = true;
-                }
+                if (desiredMod && src.name === desiredMod) opt.selected = true;
                 selectEl.appendChild(opt);
             });
 
-            const isLocked = Boolean(preselectedModule && preselectedModule !== "dashboard");
-            if (isLocked) {
-                if (preselectedModule && !Array.from(selectEl.options).some((o) => o.value === preselectedModule)) {
+            if (desiredMod) {
+                if (!Array.from(selectEl.options || []).some((o) => o.value === desiredMod)) {
                     const fallbackOpt = document.createElement("option");
-                    fallbackOpt.value = preselectedModule;
-                    fallbackOpt.textContent = preselectedModule;
+                    fallbackOpt.value = desiredMod;
+                    fallbackOpt.textContent = desiredMod;
                     fallbackOpt.selected = true;
                     selectEl.appendChild(fallbackOpt);
                 }
-                selectEl.value = preselectedModule;
-                selectEl.disabled = true;
-                selectEl.setAttribute("aria-readonly", "true");
-                selectEl.classList.add("bg-body-secondary");
+                selectEl.value = desiredMod;
             } else {
-                selectEl.disabled = false;
-                selectEl.removeAttribute("aria-readonly");
-                selectEl.classList.remove("bg-body-secondary");
+                selectEl.value = "";
             }
 
-            const lockedHint = document.getElementById("widget-source-module-locked-hint");
-            if (lockedHint) {
-                lockedHint.classList.toggle("d-none", !isLocked);
-            }
+            const isLocked = lockToModule !== undefined ? Boolean(lockToModule && desiredMod) : Boolean(desiredMod);
+            selectEl.disabled = isLocked;
+            if (isLocked) selectEl.setAttribute("aria-readonly", "true");
+            else selectEl.removeAttribute("aria-readonly");
+            selectEl.classList?.toggle?.("bg-body-secondary", isLocked);
+            document.getElementById("widget-source-module-locked-hint")?.classList.toggle("d-none", !isLocked);
 
-            if (selectEl.value) {
-                onSourceModuleChanged(selectEl.value);
-            }
+            await onSourceModuleChanged(selectEl.value);
         } catch (err) {
             console.error("[WidgetBuilderFields] Failed to load available sources:", err);
         }

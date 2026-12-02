@@ -120,9 +120,10 @@ final readonly class PluginArchetypeRegistry
         ],
         'categories_tree' => [
             'bi bi-diagram-3',
-            'Renders the storefront catalog or blog category tree or visual image tiles.',
+            'Renders N-level category/subcategory or Knowledge Base tree starting from any root category.',
             '/categories', 'Manage Categories',
-            ['default', 'tiles', 'compact'], ['mode'],
+            ['default', 'tiles', 'compact', 'kb_sidebar'],
+            ['mode', 'root_category_id', 'max_depth', 'show_articles_in_tree', 'show_counts', 'expand_mode'],
         ],
         'store_identity' => [
             'bi bi-building-check',
@@ -241,16 +242,11 @@ final readonly class PluginArchetypeRegistry
     public static function extractHtmlContent(array $record): string
     {
         $direct = trim((string) ($record['content_html'] ?? ''));
-
         return $direct !== ''
-            ? $direct
-            : trim((string) (($p = self::extractParamsArray($record))['html'] ?? $p['content'] ?? ''));
+            ? $direct : trim((string) (($p = self::extractParamsArray($record))['html'] ?? $p['content'] ?? ''));
     }
 
-    /**
-     * @param array<string, mixed> $record
-     * @return array<string, mixed>
-     */
+    /** @param array<string, mixed> $record @return array<string, mixed> */
     public static function extractParamsArray(array $record): array
     {
         foreach (['params_json', 'config_json'] as $key) {
@@ -262,7 +258,6 @@ final readonly class PluginArchetypeRegistry
                 return $decoded;
             }
         }
-
         return [];
     }
 

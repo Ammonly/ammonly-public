@@ -61,6 +61,9 @@ final readonly class HtmxEngineDispatchHandler implements RequestHandlerInterfac
     public function handle(ServerRequestInterface $r): ResponseInterface
     {
         $ctx = $this->parent->getContextFactory()->createFromRequest($r);
+        if (strtoupper($r->getMethod()) === 'GET' && session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
         $moduleName = $this->extractModuleName($this->parent->getPath());
         if ($moduleName !== null && !$this->isModuleAllowedForTier($r, $ctx, $moduleName)) {
             return $this->parent->getFactory()->createResponse(403);
@@ -100,10 +103,13 @@ final readonly class HtmxEngineDispatchHandler implements RequestHandlerInterfac
         PermissionContext $ctx,
         string $moduleName
     ): bool {
-        $activeTier = $this->resolveActiveTier($request, $ctx->actorTierId);
-        if ($activeTier->isPanel()) {
+        $hasExplicitTierContext = $ctx->actorTierId !== AppTier::panel()->tierId()
+            || $this->resolveTierFromServerAttribute($request) !== null
+            || $this->resolveTierFromScopeOrHost($request) !== null;
+        if (!$hasExplicitTierContext) {
             return true;
         }
+        $activeTier = $this->resolveActiveTier($request, $ctx->actorTierId);
 
         return $this->parent->getEngineApi()
             ->getModuleTierGuard()
@@ -121,6 +127,7 @@ final readonly class HtmxEngineDispatchHandler implements RequestHandlerInterfac
 
         return $this->resolveTierFromServerAttribute($request)
             ?? $this->resolveTierFromScopeOrHost($request)
+            ?? AppTier::tryFromPrefix($this->parent->getEngineApi()->getTablePrefix())
             ?? (new TierPrefixResolver())->resolveTier();
     }
 

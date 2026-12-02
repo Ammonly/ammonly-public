@@ -13,7 +13,7 @@ use App\Modules\Shop\Catalog\Infrastructure\Repository\SqlSmartSearchFinderRepos
 use PDO;
 
 /**
- * Unified CMS & Storefront Smart Search Service inspired by Joomla 6 com_finder.
+ * Unified CMS & Storefront Smart Search Service.
  *
  * Searches across CMS Articles, Categories, Storefront Products, and Services
  * while enforcing language filtering and 3-tier view_access ('guest', 'public', 'private').
@@ -82,7 +82,7 @@ final readonly class SmartSearchFinderService
         $services = $this->searchServices($cleanQuery, $safeLimit, $visitorContext, $categoryMap);
         $allItems = array_merge($articles, $categories, $products, $services);
         if ($allItems === []) {
-            $this->repository->recordZeroResultQuery($cleanQuery, $languageCode !== '*' ? $languageCode : 'pl');
+            $this->repository->recordZeroResultQuery($cleanQuery, $languageCode !== '*' ? $languageCode : 'en');
         }
 
         return [
@@ -196,7 +196,7 @@ final readonly class SmartSearchFinderService
                 'is_available'  => !isset($row['is_for_sale']) || (bool) $row['is_for_sale'],
                 'has_variants'  => !empty($row['has_variants']),
                 'price'         => (float) ($row['sales_price_gross'] ?? 0),
-                'currency'      => (string) ($row['currency'] ?? 'PLN'),
+                'currency'      => (string) ($row['currency'] ?? 'EUR'),
             ];
         }
 
@@ -235,7 +235,7 @@ final readonly class SmartSearchFinderService
                 'sku'           => isset($row['sku']) ? (string) $row['sku'] : null,
                 'thumbnail_url' => isset($row['thumbnail_url']) ? (string) $row['thumbnail_url'] : null,
                 'price'         => (float) ($row['sales_price_gross'] ?? 0),
-                'currency'      => (string) ($row['currency'] ?? 'PLN'),
+                'currency'      => (string) ($row['currency'] ?? 'EUR'),
             ];
         }
 

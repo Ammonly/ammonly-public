@@ -1,0 +1,30 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/cms/_partials/breadcrumbs.twig
+  @description Universal 4-Tier breadcrumb trail for CMS articles, blog categories, hubs, and directory views.
+#}
+{% set rootPath = base_path|default('/shop') %}
+{% set crumbs = breadcrumbs|default([]) %}
+<nav aria-label="{{ 'breadcrumbs_label'|trans('cms')|default('Breadcrumb navigation')|e('html_attr') }}"
+     class="mb-4">
+    <ol class="breadcrumb mb-0">
+        {% if crumbs is not empty %}
+            {% for crumb in crumbs %}
+                {% if loop.last %}
+                    <li class="breadcrumb-item active" aria-current="page">{{ crumb.label|e('html') }}</li>
+                {% else %}
+                    <li class="breadcrumb-item">
+                        <a href="{{ crumb.url|default(rootPath)|e('html_attr') }}">{{ crumb.label|e('html') }}</a>
+                    </li>
+                {% endif %}
+            {% endfor %}
+        {% else %}
+            <li class="breadcrumb-item">
+                <a href="{{ rootPath|e('html_attr') }}">{{ (active_tier|default('shop'))|capitalize|e('html') }}</a>
+            </li>
+            {% if current_label is defined and current_label %}
+                <li class="breadcrumb-item active" aria-current="page">{{ current_label|e('html') }}</li>
+            {% endif %}
+        {% endif %}
+    </ol>
+</nav>

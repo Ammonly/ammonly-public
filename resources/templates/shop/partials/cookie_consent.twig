@@ -5,7 +5,7 @@
 #}
 {% if storefront_config.cookie_banner_enabled|default(true) %}
     {% set base_url = shop_base|default(base_path|default('/shop')) %}
-    {% set priv_url = (storefront_config.privacy_url|default(base_url ~ '/polityka-prywatnosci'))
+    {% set priv_url = (storefront_config.privacy_url|default(base_url ~ '/privacy-policy'))
         |safe_storefront_url(base_url) %}
     {% set priv_ctx = shop_privacy|default({}) %}
     {% set priv_ep = priv_ctx.endpoints|default({}) %}

@@ -12,130 +12,78 @@
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     function collectHeaderColumnMeta(th, acc) {
         const fieldKey = th.dataset.field;
-        if (!fieldKey) {
-            return;
-        }
+        if (!fieldKey) return;
         acc.columns.push(fieldKey);
         acc.types[fieldKey] = th.dataset.uitype || 'default';
         acc.labels[fieldKey] = th.childNodes[0]?.textContent?.trim() || fieldKey;
-        if (th.dataset.readonly === '1') {
-            acc.readonlyCols[fieldKey] = true;
-        }
-        if (th.dataset.isTitle === '1') {
-            acc.titleCols[fieldKey] = true;
-        }
+        if (th.dataset.readonly === '1') acc.readonlyCols[fieldKey] = true;
+        if (th.dataset.isTitle === '1') acc.titleCols[fieldKey] = true;
         if (th.dataset.canViewRelation !== undefined) {
             acc.canViewRelations[fieldKey] = th.dataset.canViewRelation === '1';
         }
-        if (th.dataset.relationModule) {
-            acc.relModules[fieldKey] = th.dataset.relationModule;
-        }
+        if (th.dataset.relationModule) acc.relModules[fieldKey] = th.dataset.relationModule;
     }
 
     function getTableColumns(moduleName) {
         const acc = {
-            columns: [],
-            types: {},
-            relModules: {},
-            labels: {},
-            readonlyCols: {},
-            titleCols: {},
-            canViewRelations: {},
+            columns: [], types: {}, relModules: {}, labels: {}, readonlyCols: {}, titleCols: {}, canViewRelations: {},
         };
         const table = document.getElementById(`grid-table-${moduleName}`);
-        if (!table) {
-            return acc;
-        }
-        for (const th of table.querySelectorAll('thead th[data-field]')) {
-            collectHeaderColumnMeta(th, acc);
-        }
+        if (!table) return acc;
+        for (const th of table.querySelectorAll('thead th[data-field]')) collectHeaderColumnMeta(th, acc);
         return acc;
     }
 
     function renderRows(tableBody, records, moduleName, state) {
         if (records.length === 0) {
             const tr = document.createElement('tr');
-            const td = document.createElement('td');
+            const td = Object.assign(document.createElement('td'), { className: 'text-center py-5 text-secondary' });
             td.setAttribute('colspan', '25');
-            td.className = 'text-center py-5 text-secondary';
-            const icon = document.createElement('i');
-            icon.className = 'bi bi-inbox fs-3 d-block mb-2';
+            const icon = Object.assign(document.createElement('i'), { className: 'bi bi-inbox fs-3 d-block mb-2' });
             icon.setAttribute('aria-hidden', 'true');
-            td.appendChild(icon);
-            td.appendChild(document.createTextNode('No records found.'));
+            td.append(icon, document.createTextNode(__t('No records found.')));
             tr.appendChild(td);
             tableBody.replaceChildren(tr);
             return;
         }
-
         const {
-            columns: columnKeys,
-            types: columnUiTypees,
-            relModules: columnRelModules,
-            labels: columnLabels,
-            readonlyCols: columnReadonly,
-            titleCols: columnIsTitle,
-            canViewRelations: columnCanViewRel,
+            columns: columnKeys, types: columnUiTypees, relModules: columnRelModules, labels: columnLabels,
+            readonlyCols: columnReadonly, titleCols: columnIsTitle, canViewRelations: columnCanViewRel,
         } = getTableColumns(moduleName);
-        if (state && typeof state === 'object') {
-            state.columnIsTitle = columnIsTitle;
-        }
+        if (state && typeof state === 'object') state.columnIsTitle = columnIsTitle;
         const fragment = document.createDocumentFragment();
-
         for (const record of records) {
             if (globalThis.AmmonlyGridFormatter?.createRowElement) {
-                fragment.appendChild(
-                    globalThis.AmmonlyGridFormatter.createRowElement(
-                        record,
-                        columnKeys,
-                        columnUiTypees,
-                        state,
-                        columnRelModules,
-                        columnLabels,
-                        columnReadonly,
-                        columnCanViewRel
-                    )
-                );
+                fragment.appendChild(globalThis.AmmonlyGridFormatter.createRowElement(
+                    record, columnKeys, columnUiTypees, state, columnRelModules,
+                    columnLabels, columnReadonly, columnCanViewRel
+                ));
             }
         }
-
         tableBody.replaceChildren(fragment);
     }
 
     function renderPagination(paginationId, state, handlePaginationClick) {
         const paginationEl = document.getElementById(paginationId);
-        if (!paginationEl) {
-            return;
-        }
-
+        if (!paginationEl) return;
         const { page, totalPages } = state;
         const fragment = document.createDocumentFragment();
 
         const addPageItem = (label, targetPage, disabled, active, title = '') => {
-            const li = document.createElement('li');
-            li.className = `page-item${disabled ? ' disabled' : ''}${active ? ' active' : ''}`;
-            const a = document.createElement('a');
-            a.className = 'page-link';
-            a.href = '#';
-            a.setAttribute('aria-label', title || `Go to page ${targetPage}`);
-            if (title) {
-                a.title = title;
-            }
+            const li = Object.assign(document.createElement('li'), {
+                className: `page-item${disabled ? ' disabled' : ''}${active ? ' active' : ''}`,
+            });
+            const a = Object.assign(document.createElement('a'), { className: 'page-link', href: '#' });
+            a.setAttribute('aria-label', title || `${__t('Page')} ${targetPage}`);
+            if (title) a.title = title;
             a.dataset.page = String(targetPage);
-            if (active) {
-                a.setAttribute('aria-current', 'page');
-            }
+            if (active) a.setAttribute('aria-current', 'page');
             if (typeof label === 'string' && label.includes('<')) {
                 const icon = document.createElement('i');
-                if (label.includes('chevron-double-left')) {
-                    icon.className = 'bi bi-chevron-double-left';
-                } else if (label.includes('chevron-left')) {
-                    icon.className = 'bi bi-chevron-left';
-                } else if (label.includes('chevron-double-right')) {
-                    icon.className = 'bi bi-chevron-double-right';
-                } else if (label.includes('chevron-right')) {
-                    icon.className = 'bi bi-chevron-right';
-                }
+                if (label.includes('chevron-double-left')) icon.className = 'bi bi-chevron-double-left';
+                else if (label.includes('chevron-left')) icon.className = 'bi bi-chevron-left';
+                else if (label.includes('chevron-double-right')) icon.className = 'bi bi-chevron-double-right';
+                else if (label.includes('chevron-right')) icon.className = 'bi bi-chevron-right';
                 icon.setAttribute('aria-hidden', 'true');
                 a.appendChild(icon);
             } else {
@@ -145,44 +93,16 @@
             fragment.appendChild(li);
         };
 
-        addPageItem(
-            '<i class="bi bi-chevron-double-left" aria-hidden="true"></i>',
-            1,
-            page <= 1,
-            false,
-            'First page'
-        );
-        addPageItem(
-            '<i class="bi bi-chevron-left" aria-hidden="true"></i>',
-            page - 1,
-            page <= 1,
-            false,
-            'Previous page'
-        );
-
+        addPageItem('<i class="bi bi-chevron-double-left"></i>', 1, page <= 1, false, __t('First page'));
+        addPageItem('<i class="bi bi-chevron-left"></i>', page - 1, page <= 1, false, __t('Previous page'));
         const windowSize = 5;
         let start = Math.max(1, page - Math.floor(windowSize / 2));
-        let end   = Math.min(totalPages, start + windowSize - 1);
-        start     = Math.max(1, end - windowSize + 1);
-
-        for (let i = start; i <= end; i++) {
-            addPageItem(String(i), i, false, i === page, `Page ${i}`);
-        }
-
-        addPageItem(
-            '<i class="bi bi-chevron-right" aria-hidden="true"></i>',
-            page + 1,
-            page >= totalPages,
-            false,
-            'Next page'
-        );
-        addPageItem(
-            '<i class="bi bi-chevron-double-right" aria-hidden="true"></i>',
-            totalPages,
-            page >= totalPages,
-            false,
-            'Last page'
-        );
+        const end = Math.min(totalPages, start + windowSize - 1);
+        start = Math.max(1, end - windowSize + 1);
+        for (let i = start; i <= end; i++) addPageItem(String(i), i, false, i === page, `${__t('Page')} ${i}`);
+        addPageItem('<i class="bi bi-chevron-right"></i>', page + 1, page >= totalPages, false, __t('Next page'));
+        const lastIcon = '<i class="bi bi-chevron-double-right"></i>';
+        addPageItem(lastIcon, totalPages, page >= totalPages, false, __t('Last page'));
 
         paginationEl.replaceChildren(fragment);
         paginationEl.addEventListener('click', handlePaginationClick);
@@ -190,18 +110,15 @@
 
     function renderInfo(infoId, state) {
         const infoEl = document.getElementById(infoId);
-        if (!infoEl) {
-            return;
-        }
-
+        if (!infoEl) return;
         if (state.total === 0) {
-            infoEl.textContent = '0 records';
+            infoEl.textContent = __t('0 records');
             return;
         }
-
         const start = ((state.page - 1) * state.limit) + 1;
-        const end   = Math.min(state.total, state.page * state.limit);
-        infoEl.textContent = `${start}–${end} ${__t("of")} ${state.total.toLocaleString()}`;
+        const end = Math.min(state.total, state.page * state.limit);
+        const locale = (typeof document !== 'undefined' && document.documentElement?.lang) || undefined;
+        infoEl.textContent = `${start}–${end} ${__t('of')} ${state.total.toLocaleString(locale)}`;
     }
 
     function updateSegmentedGlider(container, moduleName) {

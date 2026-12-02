@@ -27,7 +27,7 @@ use Psr\Http\Server\RequestHandlerInterface;
  *
  * @package App\Core\Bootstrap\Dispatcher
  */
-final readonly class AnalyticalReportsRouteDispatcher implements ModuleRouteDispatcherInterface
+final readonly class AnalyticalReportsRouteDispatcher implements TierRestrictedRouteDispatcherInterface
 {
     public function __construct(
         private ?AnalyticalReportsWebController $controller,
@@ -73,13 +73,21 @@ final readonly class AnalyticalReportsRouteDispatcher implements ModuleRouteDisp
 
     public function canDispatch(string $path): bool
     {
-        if (defined('AMMONLY_APP_PROFILE') && constant('AMMONLY_APP_PROFILE') === 'shop') {
-            return false;
+        if (defined('AMMONLY_APP_PROFILE')) {
+            $tier = \App\Core\Tier\Domain\Model\AppTier::tryFromProfile((string) constant('AMMONLY_APP_PROFILE'));
+            if ($tier !== null && $tier->isStorefront()) {
+                return false;
+            }
         }
 
         return $path === '/reports'
             || str_starts_with($path, '/reports/')
             || str_starts_with($path, '/htmx/reports/');
+    }
+
+    public function resolveTierRequirement(string $path): ?TierRouteRequirement
+    {
+        return $this->canDispatch($path) ? TierRouteRequirement::nonStorefront() : null;
     }
 
     public function dispatch(string $path, ServerRequestInterface $request): ResponseInterface

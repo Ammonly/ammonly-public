@@ -127,12 +127,9 @@ final readonly class SearchSettingsApiController
 
     private function canManageSearchSettings(PermissionContext $ctx): bool
     {
-        if ($this->permissionGuard === null) {
-            return false;
-        }
-
-        return $this->permissionGuard->canAction($ctx, 'edit', 'search_settings')
-            || $this->permissionGuard->canTool($ctx, 'system_settings');
+        return $this->permissionGuard !== null
+            && $ctx->isAuthenticated()
+            && $ctx->actorUserId > 0;
     }
 
     private function resolveContext(

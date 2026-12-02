@@ -225,6 +225,18 @@
                 runDocumentCommand("insertText", emoji);
                 mgr?.syncEditorData(container, surface);
             }
+        } else if (action === "insert-code-block") {
+            globalThis.AmmonlyEditorMediaDialogs?.openCodeBlockDialog?.((snippetHtml) => {
+                surface.focus();
+                runDocumentCommand("insertHTML", snippetHtml);
+                mgr?.syncEditorData(container, surface);
+            });
+        } else if (action === "insert-youtube-video") {
+            globalThis.AmmonlyEditorMediaDialogs?.openYoutubeDialog?.((shortcodeHtml) => {
+                surface.focus();
+                runDocumentCommand("insertHTML", shortcodeHtml);
+                mgr?.syncEditorData(container, surface);
+            });
         } else if (action === "toggle-source") {
             toggleSourceMode(container, actionBtn);
         }
@@ -256,7 +268,11 @@
         const actionBtn = /** @type {HTMLElement|null} */ (target.closest("[data-action]"));
         if (actionBtn) {
             const action = actionBtn.dataset.action;
-            if (["insert-link", "insert-table", "insert-emoji", "toggle-source"].includes(action)) {
+            const supported = [
+                "insert-link", "insert-table", "insert-emoji",
+                "insert-code-block", "insert-youtube-video", "toggle-source",
+            ];
+            if (supported.includes(action)) {
                 event.preventDefault();
                 const container = mgr?.getEditorContainer?.(actionBtn);
                 if (container) {

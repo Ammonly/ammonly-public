@@ -38,59 +38,37 @@
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
 }
 
-.dashboard-widget .card-header,
-.widget-calendar-card .card-header,
-.widget-chart-card .card-header,
-.widget-list-card .card-header,
-.widget-map-card .card-header,
-.grid-stack-item .card-header {
-    min-height: 38px;
-    height: 38px;
-    max-height: 38px;
-    padding: 0.25rem 0.65rem;
-    box-sizing: border-box;
-    position: relative;
-    z-index: 30;
-    cursor: grab;
-    user-select: none;
+.dashboard-widget .card-header, .widget-calendar-card .card-header,
+.widget-chart-card .card-header, .widget-list-card .card-header,
+.widget-map-card .card-header, .grid-stack-item .card-header {
+    min-height: 38px; height: 38px; max-height: 38px;
+    padding: 0.25rem 0.65rem; box-sizing: border-box;
+    position: relative; z-index: 30; cursor: grab; user-select: none;
 }
 
-.dashboard-widget .card-header:active,
-.widget-calendar-card .card-header:active,
-.widget-chart-card .card-header:active,
-.widget-list-card .card-header:active,
-.widget-map-card .card-header:active,
-.grid-stack-item .card-header:active,
-.widget-header-draggable:active,
-.widget-drag-handle:active {
+.dashboard-widget .card-header:active, .widget-calendar-card .card-header:active,
+.widget-chart-card .card-header:active, .widget-list-card .card-header:active,
+.widget-map-card .card-header:active, .grid-stack-item .card-header:active,
+.widget-header-draggable:active, .widget-drag-handle:active {
     cursor: grabbing;
 }
 
-.grid-stack-item .card-header .widget-title,
-.grid-stack-item .card-header .widget-range-badge,
-.grid-stack-item .card-header .widget-counter-badge,
-.grid-stack-item .card-header .widget-title-icon,
+.grid-stack-item .card-header .widget-title, .grid-stack-item .card-header .widget-range-badge,
+.grid-stack-item .card-header .widget-counter-badge, .grid-stack-item .card-header .widget-title-icon,
 .grid-stack-item .card-header .text-primary,
 .widget-drag-handle > *:not(.dropdown):not(button):not(a):not(.btn) {
     pointer-events: none;
 }
 
-.grid-stack-item .card-header .dropdown,
-.grid-stack-item .card-header .btn,
-.grid-stack-item .card-header button,
-.grid-stack-item .card-header a {
-    pointer-events: auto;
-    cursor: pointer;
+.grid-stack-item .card-header .dropdown, .grid-stack-item .card-header .btn,
+.grid-stack-item .card-header button, .grid-stack-item .card-header a {
+    pointer-events: auto; cursor: pointer;
 }
 
-.dashboard-widget .card-body,
-.widget-calendar-card .card-body,
-.widget-chart-card .card-body,
-.widget-list-card .card-body,
-.widget-map-card .card-body,
-.grid-stack-item .card-body {
-    position: relative;
-    z-index: 1;
+.dashboard-widget .card-body, .widget-calendar-card .card-body,
+.widget-chart-card .card-body, .widget-list-card .card-body,
+.widget-map-card .card-body, .grid-stack-item .card-body {
+    position: relative; z-index: 1;
 }
 
 .grid-stack-item:has(.dropdown-menu.show),
@@ -99,8 +77,8 @@
     z-index: 100;
 }
 
-.grid-stack-item:has(.dropdown-menu.show) > .grid-stack-item-content,
-.grid-stack-item.widget-dropdown-open > .grid-stack-item-content {
+.grid-stack > .grid-stack-item:has(.dropdown-menu.show) > .grid-stack-item-content,
+.grid-stack > .grid-stack-item.widget-dropdown-open > .grid-stack-item-content {
     overflow: visible;
 }
 
@@ -230,10 +208,13 @@
 .dashboard-widget__body {
     flex: 1 1 auto;
     min-height: 0;
-    max-height: 240px;
     overflow-y: auto;
-    overflow-x: hidden;
+    overflow-x: auto;
     scroll-margin-top: 80px;
+    scrollbar-width: thin;
+    scrollbar-color:
+        color-mix(in oklab, var(--tblr-body-color) 45%, transparent)
+        color-mix(in oklab, var(--tblr-body-color) 8%, transparent);
 }
 
 .dashboard-widget__footer {
@@ -251,11 +232,22 @@
 /* Scrollbar polish */
 .dashboard-widget__body::-webkit-scrollbar {
     width: 6px;
+    height: 6px;
+}
+
+.dashboard-widget__body::-webkit-scrollbar-track {
+    background-color: color-mix(in oklab, var(--tblr-body-color) 8%, transparent);
 }
 
 .dashboard-widget__body::-webkit-scrollbar-thumb {
-    background: var(--tblr-border-color, rgba(0, 0, 0, 0.15));
+    border: 0;
+    background-clip: border-box;
+    background-color: color-mix(in oklab, var(--tblr-body-color) 45%, transparent);
     border-radius: 3px;
+}
+
+.dashboard-widget__body::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in oklab, var(--tblr-body-color) 65%, transparent);
 }
 
 /* ==========================================================================

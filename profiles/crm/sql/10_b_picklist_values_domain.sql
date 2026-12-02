@@ -72,7 +72,7 @@ VALUES
 (603, 120, 'business_trip', 'Business Trip',          40, 'info',      'bi bi-car-front',           0, 1, 1, 1),
 (604, 120, 'vacation',      'Vacation Leave',           50, 'success',   'bi bi-sun',                 0, 1, 1, 1),
 (605, 120, 'unpaid_leave',  'Unpaid Leave', 60, 'dark',      'bi bi-calendar-x',          0, 1, 1, 1),
-(650, 120, 'sick_leave',    'Sick Leave',      70, 'danger',    'bi bi-bandaid',             0, 1, 1, 1),
+(606, 120, 'sick_leave',    'Sick Leave',      70, 'danger',    'bi bi-bandaid',             0, 1, 1, 1),
 -- Picklist 92: user_all_day_hours
 (610, 92, '4',  '4h',  10, 'secondary', 'bi bi-clock', 0, 1, 1, 1),
 (611, 92, '8',  '8h',  20, 'primary',   'bi bi-clock', 1, 1, 1, 1),
@@ -157,6 +157,14 @@ VALUES
 (9612, 182, 'cert_pl_warnings', 'CERT Polska Warning List v2', 100, 'danger', 'bi bi-shield-exclamation',  0, 1, 1, 1),
 (9613, 182, 'dns_rbl',       'DNS RBL / DBL Reputation',   105, 'warning', 'bi bi-hdd-network',            0, 1, 1, 1),
 (9614, 182, 'oauth2',        'OAuth 2.0 Mail Provider (XOAUTH2)', 110, 'info', 'bi bi-shield-lock',        0, 1, 1, 1),
+(9630, 182, 'nbp_rates_a',   'National Bank of Poland (NBP Table A)', 115, 'success', 'bi bi-bank',        0, 1, 1, 1),
+(9631, 182, 'ecb_rates',     'European Central Bank (ECB Daily XML)', 120, 'primary', 'bi bi-bank2',       0, 1, 1, 1),
+(9632, 182, 'vies_vat',      'EU VIES VAT Registry',       125, 'teal',    'bi bi-building-check',         0, 1, 1, 1),
+(9633, 182, 'mf_whitelist',  'MF White List (VAT Registry)', 130, 'teal',  'bi bi-shield-check',           0, 1, 1, 1),
+(9634, 182, 'indexnow',      'IndexNow Instant Search Ping', 135, 'azure', 'bi bi-lightning-charge',       0, 1, 1, 1),
+(9635, 182, 'ceneo_feed',    'Ceneo XML Catalog Feed',     140, 'warning', 'bi bi-rss',                    0, 1, 1, 1),
+(9636, 182, 'google_merchant_feed', 'Google Merchant Center RSS Feed', 145, 'primary', 'bi bi-google',     0, 1, 1, 1),
+(9637, 182, 'ai_commerce_feed', 'AI Commerce Product JSON Feed', 150, 'purple', 'bi bi-cpu',               0, 1, 1, 1),
 -- Picklist 183: queue_job_type
 (1060, 183, 'email_send',        'Email Dispatch',       10, 'primary',   'bi bi-envelope',                1, 1, 1, 1),
 (1061, 183, 'picklist_reassign', 'Picklist Reassign',    20, 'info',      'bi bi-arrow-repeat',            0, 1, 1, 1),

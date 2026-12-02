@@ -1,0 +1,221 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\Cms\Presentation\Dispatcher;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Bootstrap\Configurator\BootstrapRouteDispatcher;
+use App\Core\Bootstrap\Dispatcher\ActiveTierRequestResolver;
+use App\Core\Bootstrap\Dispatcher\ModuleRouteDispatcherInterface;
+use App\Core\Cms\Application\Service\CategoryHierarchyRouter;
+use App\Core\Cms\Domain\Contract\TierCmsDataProviderInterface;
+use App\Core\Cms\Infrastructure\Repository\SqlTierCmsDataRepository;
+use App\Core\Cms\Presentation\Web\TierCmsWebController;
+use App\Core\Engine\Application\Security\PermissionContextFactory;
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Template\Application\Service\TierShellTemplateResolver;
+use App\Core\Template\Application\Service\ViewTemplateResolverService;
+use App\Core\Template\Infrastructure\Repository\SqlViewTemplateRepository;
+use App\Core\Tier\Domain\Model\AppTier;
+use Psr\Http\Message\ResponseFactoryInterface;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Server\MiddlewareInterface;
+use Psr\Http\Server\RequestHandlerInterface;
+use Twig\Environment as TwigEnvironment;
+
+/**
+ * Tier-isolated Web Route Dispatcher enabling predefined CMS Menu Views (Blog, Knowledge Base Hub,
+ * FAQ Accordion, Contact Card, Directory Cards, Landing Canvas, Tagged & Archived items)
+ * across authenticated backoffice/portal tiers (`panel`, `helpdesk`, `crm`).
+ */
+final readonly class TierCmsRouteDispatcher implements ModuleRouteDispatcherInterface
+{
+    private const array RESERVED_PREFIXES = [
+        'api', 'htmx', 'assets', 'auth', 'login', 'logout', 'install', 'health', 'system',
+    ];
+
+    /**
+     * @param \Closure(AppTier): TierCmsDataProviderInterface    $providerFactory
+     * @param \Closure(AppTier): ?ViewTemplateResolverService    $templateResolverFactory
+     * @param \Closure(AppTier): ?TierShellTemplateResolver      $shellResolverFactory
+     */
+    public function __construct(
+        private \Closure $providerFactory,
+        private TwigEnvironment $twig,
+        private ResponseFactoryInterface $responseFactory,
+        private PermissionContextFactory $contextFactory,
+        private MiddlewareInterface $authMiddleware,
+        private ?PermissionGuard $permissionGuard = null,
+        private ?\Closure $templateResolverFactory = null,
+        private ?\Closure $shellResolverFactory = null,
+        private ?string $appProfile = null,
+    ) {
+    }
+
+    public static function fromRouteDispatcher(BootstrapRouteDispatcher $d): self
+    {
+        $pdo = $d->centralEngineApiController->getCrudService()->getPersistenceManager()->getPdo();
+        $twig = $d->twig ?? throw new \InvalidArgumentException('TwigEnvironment is required.');
+
+        return new self(
+            providerFactory: static fn(AppTier $t): TierCmsDataProviderInterface =>
+                new SqlTierCmsDataRepository($pdo, $t),
+            twig: $twig,
+            responseFactory: $d->psr17Factory,
+            contextFactory: $d->contextFactory,
+            authMiddleware: $d->authMiddleware,
+            permissionGuard: $d->resolvePermissionGuard(),
+            templateResolverFactory: static fn(AppTier $t): ViewTemplateResolverService =>
+                new ViewTemplateResolverService(new SqlViewTemplateRepository($pdo, $t->prefix())),
+            shellResolverFactory: static fn(AppTier $t): TierShellTemplateResolver =>
+                new TierShellTemplateResolver($pdo, null, $t),
+            appProfile: $d->appProfile,
+        );
+    }
+
+    public function canDispatch(string $path): bool
+    {
+        $clean = trim($path, '/');
+        if ($clean === '' || $clean === 'dashboard') {
+            return false;
+        }
+        $first = strtolower(explode('/', $clean, 2)[0]);
+
+        return !in_array($first, self::RESERVED_PREFIXES, true);
+    }
+
+    public function dispatch(string $path, ServerRequestInterface $request): ?ResponseInterface
+    {
+        $method = strtoupper($request->getMethod());
+        $activeTier = ActiveTierRequestResolver::resolve($request, $this->appProfile);
+        if (($method !== 'GET' && $method !== 'HEAD') || $activeTier->isStorefront()) {
+            return null;
+        }
+
+        $provider = ($this->providerFactory)($activeTier);
+        $basePrefix = '/' . $activeTier->folderName();
+        $norm = $this->normalizeTierPath($path, $basePrefix);
+        $probeCtx = ['is_authenticated' => true, 'user_id' => 1];
+        $hierRouter = new CategoryHierarchyRouter($provider, $provider, $basePrefix);
+        $hasCmsMatch = $this->matchesAnyCmsRoute($norm, $path, $basePrefix, $provider, $hierRouter, $probeCtx);
+        if (!$hasCmsMatch) {
+            return null;
+        }
+
+        return $this->authMiddleware->process(
+            $request,
+            new class(
+                $activeTier, $norm, $path, $basePrefix, $provider, $hierRouter,
+                $this->twig, $this->responseFactory, $this->contextFactory,
+                $this->permissionGuard, $this->templateResolverFactory, $this->shellResolverFactory
+            ) implements RequestHandlerInterface {
+                public function __construct(
+                    private readonly AppTier $tier,
+                    private readonly string $norm,
+                    private readonly string $rawPath,
+                    private readonly string $basePrefix,
+                    private readonly TierCmsDataProviderInterface $provider,
+                    private readonly CategoryHierarchyRouter $hierRouter,
+                    private readonly TwigEnvironment $twig,
+                    private readonly ResponseFactoryInterface $psr17,
+                    private readonly PermissionContextFactory $ctxFactory,
+                    private readonly ?PermissionGuard $guard,
+                    private readonly ?\Closure $tplFactory,
+                    private readonly ?\Closure $shellFactory,
+                ) {
+                }
+
+                public function handle(ServerRequestInterface $req): ResponseInterface
+                {
+                    $ctx = $this->ctxFactory->createFromRequest($req);
+                    if (
+                        $this->guard === null
+                        || !$ctx->isAuthenticated()
+                        || $ctx->actorTierId !== $this->tier->tierId()
+                    ) {
+                        return $this->psr17->createResponse(403);
+                    }
+                    $visitorCtx = [
+                        'is_authenticated' => true,
+                        'user_id'          => $ctx->actorUserId,
+                        'company_id'       => $ctx->actorCompanyId,
+                    ];
+                    $route = $this->provider->resolveByPathOrUrl($this->rawPath, '*', $visitorCtx)
+                        ?? $this->provider->resolveByPathOrUrl($this->norm, '*', $visitorCtx);
+                    $modToCheck = $route?->moduleName();
+                    if (
+                        $modToCheck !== null
+                        && $modToCheck !== ''
+                        && !in_array($modToCheck, ['shop_pages', 'pages'], true)
+                        && !$this->guard->canView($ctx, $modToCheck)
+                    ) {
+                        return $this->psr17->createResponse(403);
+                    }
+
+                    $shell = $this->shellFactory !== null ? ($this->shellFactory)($this->tier) : null;
+                    $shellTwig = $shell !== null
+                        ? $shell->resolveActiveShell(null, null)['main_twig_template']
+                        : 'layouts/admin_main.twig';
+                    $tplResolver = $this->tplFactory !== null ? ($this->tplFactory)($this->tier) : null;
+                    $webCtrl = new TierCmsWebController(
+                        $this->provider, $this->twig, $this->psr17, $this->tier,
+                        $tplResolver, $this->hierRouter, null, $shellTwig
+                    );
+                    $cmsDispatcher = new CmsMenuRouteDispatcher(
+                        $webCtrl, $this->psr17, $this->provider, $this->hierRouter,
+                        $this->provider, null, $this->basePrefix
+                    );
+                    $enrichedReq = $req->withAttribute('visitor_context', $visitorCtx)
+                        ->withAttribute('base_path', $this->basePrefix);
+
+                    return $cmsDispatcher->dispatchDynamicRoute(
+                        $this->norm, $this->rawPath, $this->basePrefix, $enrichedReq, '*', ucfirst($this->tier->value)
+                    ) ?? $this->psr17->createResponse(404);
+                }
+            }
+        );
+    }
+
+    /** @param array<string, mixed> $probeCtx */
+    private function matchesAnyCmsRoute(
+        string $norm,
+        string $rawPath,
+        string $basePrefix,
+        TierCmsDataProviderInterface $provider,
+        CategoryHierarchyRouter $hierRouter,
+        array $probeCtx,
+    ): bool {
+        if (
+            str_starts_with($norm, '/cms/tag/')
+            || str_starts_with($norm, '/cms/page/')
+            || in_array($norm, ['/cms/tags', '/cms/search', '/cms/featured'], true)
+            || str_starts_with($norm, '/cms/archive')
+            || preg_match('#^/cms/contact/\d+/vcard$#', $norm) === 1
+        ) {
+            return true;
+        }
+        if ($provider->resolveByPathOrUrl($rawPath, '*', $probeCtx) !== null
+            || $provider->resolveByPathOrUrl($norm, '*', $probeCtx) !== null
+        ) {
+            return true;
+        }
+
+        return $hierRouter->matchHierarchicalPath($rawPath, '*', $basePrefix, $probeCtx) !== null
+            || $hierRouter->matchHierarchicalPath($basePrefix . $norm, '*', $basePrefix, $probeCtx) !== null;
+    }
+
+    private function normalizeTierPath(string $path, string $basePrefix): string
+    {
+        $clean = '/' . ltrim($path, '/');
+        if ($clean === $basePrefix || $clean === $basePrefix . '/') {
+            return '/';
+        }
+
+        return str_starts_with($clean, $basePrefix . '/') ? substr($clean, strlen($basePrefix)) : $clean;
+    }
+}

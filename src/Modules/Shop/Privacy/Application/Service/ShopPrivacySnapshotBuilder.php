@@ -114,7 +114,7 @@ final readonly class ShopPrivacySnapshotBuilder
      */
     private function resolveCartSummary(string $cartToken, ?int $customerId): array
     {
-        $currency = $this->configService?->defaultCurrency() ?? 'PLN';
+        $currency = $this->configService?->defaultCurrency() ?? 'EUR';
         if ($this->cartService === null || ($cartToken === '' && $customerId === null)) {
             return $this->emptyCartSummary($cartToken, $currency);
         }

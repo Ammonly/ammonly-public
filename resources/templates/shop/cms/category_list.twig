@@ -16,22 +16,63 @@
     : (rawCatHtag in allowed_heading_tags ? rawCatHtag : 'h1') %}
 {% set descPos = category.descriptionPosition|default('above') %}
 {% set containerClass = style_config.container_size|default('container-xl') %}
+{% set sidePos = sidebar_position|default(category.sidebarPosition|default('none')) %}
+{% set menuLineage = menu_route.effectiveLineageIds()|default(menu_route.menuLineageIds|default([])) %}
+{% set pos_ctx = (pos_ctx|default({}))|merge({
+    'menu_item_id': menu_route.menuItemId|default(0),
+    'menu_lineage_ids': menuLineage,
+    'active_menu_category_id': menu_route.targetEntityId|default(category.id|default(0)),
+    'active_category_id': category.id|default(0),
+    'language_code': current_locale|default('en'),
+    'current_path': current_path|default(''),
+    'current_slug': category.slug|default('')
+}) %}
+{% set sb_ctx = pos_ctx|merge({'chrome': shop_default_chrome|default('card')}) %}
+{% set hasLeft = sidePos in ['left', 'both'] and has_position('sidebar-left', 'shop', pos_ctx) %}
+{% set hasRight = sidePos in ['right', 'both'] and has_position('sidebar-right', 'shop', pos_ctx) %}
+{% set showSidebar = hasLeft or hasRight %}
 
 {% block title %}{{ (page_title|default(catTitle))|e('html') }}{% endblock %}
 
 {% block content %}
 <div class="{{ containerClass|e('html_attr') }} py-4 py-md-5">
     {% if style_config.show_breadcrumbs|default(true) %}
-        <nav aria-label="breadcrumb" class="mb-4">
+        <nav aria-label="Breadcrumb" class="mb-4">
             <ol class="breadcrumb mb-0">
-                <li class="breadcrumb-item">
-                    <a href="/shop">{{ 'breadcrumb_store'|trans('shop')|default('Store') }}</a>
-                </li>
-                <li class="breadcrumb-item active" aria-current="page">{{ catTitle|e('html') }}</li>
+                {% if breadcrumbs|default([]) is not empty %}
+                    {% for crumb in breadcrumbs %}
+                        {% if loop.last %}
+                            <li class="breadcrumb-item active" aria-current="page">{{ crumb.label|e('html') }}</li>
+                        {% else %}
+                            <li class="breadcrumb-item">
+                                <a href="{{ crumb.url|safe_storefront_url('/shop')|e('html_attr') }}">
+                                    {{- crumb.label|e('html') -}}
+                                </a>
+                            </li>
+                        {% endif %}
+                    {% endfor %}
+                {% else %}
+                    <li class="breadcrumb-item">
+                        <a href="/shop">{{ 'breadcrumb_store'|trans('shop')|default('Store') }}</a>
+                    </li>
+                    <li class="breadcrumb-item active" aria-current="page">{{ catTitle|e('html') }}</li>
+                {% endif %}
             </ol>
         </nav>
     {% endif %}
 
+    <div class="row g-4">
+        {% if showSidebar %}
+            <aside class="col-12 col-lg-3 {{ sidePos == 'right' ? 'order-lg-2' : 'order-lg-1' }}"
+                   aria-label="{{ 'cms_category_sidebar'|trans('shop')|default('Category sidebar')|e('html_attr') }}">
+                <div class="shop-toc-sticky">
+                    {{ render_position(hasRight and not hasLeft ? 'sidebar-right' : 'sidebar-left', 'shop', sb_ctx) }}
+                </div>
+            </aside>
+        {% endif %}
+        <div class="{{ showSidebar
+            ? ('col-12 col-lg-9 ' ~ (sidePos == 'right' ? 'order-lg-1' : 'order-lg-2'))
+            : 'col-12' }}">
     <section class="shop-surface-card rounded-4 overflow-hidden">
         <header class="p-4 border-bottom shop-border-subtle d-flex flex-wrap
                        justify-content-between align-items-center gap-3">
@@ -70,9 +111,10 @@
                 </thead>
                 <tbody>
                     {% for article in articles|default([]) %}
+                        {% set art_href = article_urls[article.id]|default('/shop/page/' ~ (article.slug|e('url'))) %}
                         <tr>
                             <td class="ps-4 py-3">
-                                <a href="/shop/{{ article.slug|e('url') }}"
+                                <a href="{{ art_href|safe_storefront_url('/shop')|e('html_attr') }}"
                                    class="fw-bold shop-text-heading text-decoration-none d-block">
                                     {{ article.title|e('html') }}
                                 </a>
@@ -113,5 +155,7 @@
             </footer>
         {% endif %}
     </section>
+        </div>
+    </div>
 </div>
 {% endblock %}

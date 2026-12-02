@@ -40,7 +40,9 @@ VALUES
 (18, 'telemetry_geoip_backfill', 'Telemetry IP Geolocation Retroactive Backfill',
  'App\\Core\\Cron\\Application\\Task\\BackfillTelemetryGeoIpTask', '*/30 * * * *', 180, 1, 1, 1),
 (19, 'ai_chat_log_cleanup', 'AI Copilot Logs & Expired Proposals Retention Purge',
- 'App\\Core\\Assistant\\Application\\Task\\PruneAiChatLogsTask', '15 3 * * *', 300, 1, 1, 1)
+ 'App\\Core\\Assistant\\Application\\Task\\PruneAiChatLogsTask', '15 3 * * *', 300, 1, 1, 1),
+(20, 'currency_rates_sync', 'Daily Exchange Rates Synchronization (NBP / ECB)',
+ 'App\\Modules\\Currencies\\Application\\Task\\SyncCurrencyRatesTask', '30 16 * * 1-5', 120, 1, 1, 1)
 ON DUPLICATE KEY UPDATE
   `name` = VALUES(`name`),
   `label` = VALUES(`label`),

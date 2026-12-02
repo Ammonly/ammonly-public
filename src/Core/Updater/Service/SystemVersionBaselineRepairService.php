@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Installer\Service\InstallerReleaseVersionResolver;
 use App\Core\Installer\Service\TierCatalogTableSyncHelper;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Updater\Domain\Repository\SystemVersionRepositoryInterface;
 use App\Core\Updater\Infrastructure\Repository\SqlSystemVersionRepository;
 use App\Shared\Infrastructure\Config\InstanceConfigPaths;
@@ -24,11 +25,6 @@ use PDOException;
  */
 final readonly class SystemVersionBaselineRepairService
 {
-    /** @var array<string, string> */
-    private const array TIER_PREFIX_MAP = [
-        'panel' => 'p_', 'helpdesk' => 'h_', 'crm' => 'c_', 'shop' => 's_',
-    ];
-
     private const string SAFE_SEMVER_REGEX = '/\A\d+\.\d+\.\d+(?:-[\w.-]+)?\z/';
     private const string VER_TABLE_SUFFIX = 'core_system_version';
     private const string PANEL_VER_TABLE = 'p_core_system_version';
@@ -47,7 +43,8 @@ final readonly class SystemVersionBaselineRepairService
         $repairs = $this->repairUpdatesMenuPlacement($pdo, $tables, $schemaMap[self::MENU_TABLE] ?? []);
         $coHosted = self::resolveCoHostedTierPrefixes($pdo, $projectRoot, $tables);
 
-        foreach (self::TIER_PREFIX_MAP as $profile => $prefix) {
+        foreach (TierRegistry::all($projectRoot) as $profile => $desc) {
+            $prefix = $desc->prefix;
             $verTable = $prefix . self::VER_TABLE_SUFFIX;
             $installed = $prefix === 'p_'
                 || isset($tables[$prefix . 'core_module_records'])
@@ -69,18 +66,12 @@ final readonly class SystemVersionBaselineRepairService
 
     /** @param array<string, bool>|null $knownTables */
     public function ensureInitialInstallBaseline(
-        PDO $pdo,
-        string $projectRoot,
-        string $prefix,
-        string $profile,
-        bool $isFreshInstall = false,
-        ?array $knownTables = null,
+        PDO $pdo, string $projectRoot, string $prefix, string $profile,
+        bool $isFreshInstall = false, ?array $knownTables = null,
     ): bool {
         $verTable = $prefix . self::VER_TABLE_SUFFIX;
         $tables = $knownTables ?? self::loadLowerTableSet($pdo);
-        if (
-            !SqlIdentifierValidator::isValid($verTable)
-            || !isset($tables[strtolower($verTable)])
+        if (!SqlIdentifierValidator::isValid($verTable) || !isset($tables[strtolower($verTable)])
             || self::hasInitialInstallRow($pdo, $verTable)
         ) {
             return false;
@@ -168,9 +159,9 @@ final readonly class SystemVersionBaselineRepairService
             : [];
         $prefixes = [];
         foreach (is_array($rawList) ? $rawList : [] as $prof) {
-            $norm = is_string($prof) ? strtolower(trim($prof)) : '';
-            if (isset(self::TIER_PREFIX_MAP[$norm])) {
-                $prefixes[] = self::TIER_PREFIX_MAP[$norm];
+            $desc = is_string($prof) ? TierRegistry::descriptor($prof, $projectRoot) : null;
+            if ($desc !== null) {
+                $prefixes[] = $desc->prefix;
             }
         }
         if ($prefixes !== [] || $pdo === null || $installedCfg === null) {
@@ -179,7 +170,8 @@ final readonly class SystemVersionBaselineRepairService
         $apiCfg = self::readPhpConfigSafe(InstanceConfigPaths::apiFile($projectRoot));
         $extTiers = is_array($apiCfg['domains']['tiers'] ?? null) ? $apiCfg['domains']['tiers'] : [];
         $tables = $existingTables ?? self::loadLowerTableSet($pdo);
-        foreach (self::TIER_PREFIX_MAP as $profile => $prefix) {
+        foreach (TierRegistry::all($projectRoot) as $profile => $desc) {
+            $prefix = $desc->prefix;
             $hasExtUrl = is_string($extTiers[$profile] ?? null) && trim($extTiers[$profile]) !== '';
             $hasLocal = isset($tables[$prefix . self::VER_TABLE_SUFFIX], $tables[$prefix . 'core_module_records']);
             if (!$hasExtUrl && $hasLocal) {
@@ -306,8 +298,9 @@ final readonly class SystemVersionBaselineRepairService
                 . "AND `special_access` = 1 AND `operation_type` != 'initial_install' ORDER BY `installed_at` ASC"
             );
             $repo = new SqlSystemVersionRepository($pdo, $prefix);
+            $tierSlugs = TierRegistry::names($projectRoot);
             foreach ($pStmt !== false ? $pStmt->fetchAll(PDO::FETCH_ASSOC) : [] as $row) {
-                if ($this->shouldMirrorPanelReleaseRow($row, $existing)) {
+                if ($this->shouldMirrorPanelReleaseRow($row, $existing, $tierSlugs)) {
                     $row['profile'] = $profile;
                     $row['status'] = self::STATUS_INSTALLED;
                     if ($repo->recordEntry($row) > 0) {
@@ -323,14 +316,18 @@ final readonly class SystemVersionBaselineRepairService
         return $added;
     }
 
-    /** @param array<string, bool> $existing */
-    private function shouldMirrorPanelReleaseRow(mixed $row, array $existing): bool
+    /**
+     * @param array<string, bool> $existing
+     * @param list<string>        $tierSlugs
+     */
+    private function shouldMirrorPanelReleaseRow(mixed $row, array $existing, array $tierSlugs): bool
     {
         $ver = is_array($row) ? trim((string) ($row['version'] ?? '')) : '';
         $pkg = is_array($row) ? strtolower((string) ($row['package_filename'] ?? '')) : '';
+        $tierAlt = implode('|', array_map(static fn(string $s): string => preg_quote($s, '/'), $tierSlugs));
 
         return $ver !== '' && !isset($existing[$ver])
-            && ($pkg === '' || preg_match('/^(?:panel|helpdesk|crm|shop)[-_]/', $pkg) !== 1);
+            && ($pkg === '' || $tierAlt === '' || preg_match('/^(?:' . $tierAlt . ')[-_]/', $pkg) !== 1);
     }
 
     private function normalizeTierProfileColumn(PDO $pdo, string $verTable, string $profile): int

@@ -15,7 +15,7 @@
 {% set c_base = shop_base|default('/shop') %}
 {% set pos_ctx = {
     'menu_item_id': 0,
-    'language_code': current_locale|default('pl'),
+    'language_code': current_locale|default('en'),
     'cart_count': cart_count|default(0)
 } %}
 <div class="{{ container_cls|e('html_attr') }} py-4">

@@ -21,14 +21,48 @@
     const STORAGE_KEY = "keyboard_custom_shortcuts";
     const SINGLE_KEY_STORAGE = "keyboard_single_key_enabled";
 
-    function executeGlobalSearchAction() {
-        const search = document.getElementById("topbar-global-search");
-        if (search) {
-            search.focus();
-            search.select();
-        } else {
-            document.getElementById("btn-topbar-mobile-search")?.click();
+    function isVisibleSearchInput(el) {
+        if (!el || el.hidden || el.classList?.contains("d-none") || el.closest?.(".d-none")) {
+            return false;
         }
+        return el.offsetParent !== null;
+    }
+
+    function findVisibleTopbarSearchInput() {
+        const candidates = document.querySelectorAll("#topbar-global-search, #shop-search-input");
+        for (const candidate of candidates) {
+            if (isVisibleSearchInput(candidate)) {
+                return candidate;
+            }
+        }
+        const fallbackSearch = document.getElementById("topbar-global-search");
+        return isVisibleSearchInput(fallbackSearch) ? fallbackSearch : null;
+    }
+
+    function executeGlobalSearchAction() {
+        if (typeof globalThis.AmmonlyGlobalSearch?.toggle === "function") {
+            globalThis.AmmonlyGlobalSearch.toggle();
+            return;
+        }
+        const modalEl = document.getElementById("global-search-modal");
+        if (modalEl && globalThis.bootstrap?.Modal) {
+            const modalInst = globalThis.bootstrap.Modal.getOrCreateInstance(modalEl);
+            if (modalEl.classList?.contains("show")) {
+                modalInst.hide();
+            } else {
+                modalInst.show();
+            }
+            return;
+        }
+        const visibleSearch = findVisibleTopbarSearchInput();
+        if (visibleSearch) {
+            visibleSearch.focus();
+            visibleSearch.select?.();
+            return;
+        }
+        const mobileBtn = document.getElementById("btn-topbar-mobile-search")
+            || document.getElementById("btn-mobile-search");
+        mobileBtn?.click?.();
     }
 
     function executeNavigateOrClick(btnId, fallbackPath) {
@@ -77,10 +111,10 @@
         {
             id: "global_search",
             name: "Global search",
-            description: "Focuses the header search input or opens the search modal.",
+            description: "Opens or toggles the global search command palette.",
             category: "Navigation",
             defaultChord: "Ctrl+K",
-            allowInInput: false,
+            allowInInput: true,
             execute: executeGlobalSearchAction,
         },
         {

@@ -205,12 +205,10 @@ final class JsTranslationCatalogBuilder implements ResettableCacheInterface
 
         $targetDir = dirname($absFile);
         if (!is_dir($targetDir) || !is_writable($targetDir)) {
-            return is_file($absFile) ? $relPath : null;
+            return null;
         }
 
-        $written = self::writeBundleFile($normLocale, $baseDir, $absFile);
-
-        return ($written || is_file($absFile)) ? $relPath : null;
+        return self::writeBundleFile($normLocale, $baseDir, $absFile) ? $relPath : null;
     }
 
     private static function writeBundleFile(string $normLocale, string $baseDir, string $absFile): bool

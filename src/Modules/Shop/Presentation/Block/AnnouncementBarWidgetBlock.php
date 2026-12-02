@@ -170,7 +170,7 @@ final readonly class AnnouncementBarWidgetBlock implements BlockInterface
             return null;
         }
         $cartTotal = max(0.0, (float) ($options['cart_total'] ?? 0));
-        $currency = strtoupper(trim((string) ($options['currency'] ?? 'PLN')));
+        $currency = strtoupper(trim((string) ($options['currency'] ?? 'EUR')));
         $pct = (int) min(100, max(0, round(($cartTotal / $threshold) * 100)));
         if ($cartTotal >= $threshold) {
             $label = ShopBlockSupport::t(

@@ -18,7 +18,7 @@ return [
     'label' => 'Ammonly Storefront WCAG 2.2 AAA — Accessible Commerce',
     'theme_name' => 'wcag',
     'version' => '2.0.0',
-    'allowed_profiles' => ['shop'],
+    'allowed_profiles' => ['@storefront'],
     'assets' => [
         'css' => ['shop.min.css'],
         'js' => ['ammonly-core.min.js'],
@@ -88,7 +88,7 @@ return [
             'layout_json' => '{"zones":["topbar","brand","menu","search","status","banner","top-a","top-b",'
                 . '"breadcrumbs","main-top","content-main","main-bottom","bottom-a","bottom-b","footer"]}',
             'description' => 'WCAG 2.2 AAA architectural high-contrast storefront with 2px solid borders, '
-                . 'strict >= 7:1 contrast tokens, zero shadows, and canonical Joomla 6 Cassiopeia positions.',
+                . 'strict >= 7:1 contrast tokens, zero shadows, and canonical layout slot positions.',
             'is_default' => 0,
             'is_active' => 1,
         ],

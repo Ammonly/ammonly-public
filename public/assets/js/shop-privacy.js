@@ -108,7 +108,7 @@
             });
             setTextAll("[data-shop-privacy-cart-count]", label);
         }
-        const cartTotal = `${Number(cart.total_gross || 0).toFixed(2)} ${String(cart.currency || "PLN")}`;
+        const cartTotal = `${Number(cart.total_gross || 0).toFixed(2)} ${String(cart.currency || "EUR")}`;
         const cartToken = cart.token_masked ? String(cart.token_masked) : t("privacy_none", "None");
         setTextAll("[data-shop-privacy-cart-total]", cartTotal);
         setTextAll("[data-shop-privacy-cart-token]", cartToken);

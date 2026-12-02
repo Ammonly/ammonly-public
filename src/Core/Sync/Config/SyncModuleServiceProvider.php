@@ -21,11 +21,8 @@ use App\Core\Sync\Application\Listener\SyncRecordLifecycleListener;
 use App\Core\Sync\Application\Service\{
     CrmIdentityResolverService,
     HelpdeskUserProvisioningService,
-    ShopNewsletterControlPlaneRelay,
-    ShopOrderControlPlaneRelay,
     ShopOrderCrmSyncService,
     ShopSyncOutboxService,
-    StorefrontControlPlaneRelay,
     SyncActorRegistryService,
     SyncChangeJournalService,
     SyncEligibilityGuard,
@@ -204,40 +201,31 @@ final class SyncModuleServiceProvider implements ServiceProviderInterface
     private function getDomainAndApplicationServiceDefinitions(): array
     {
         return [
-            StorefrontControlPlaneRelay::class => static fn(): StorefrontControlPlaneRelay
-                => StorefrontControlPlaneRelay::fromEnvironment(),
             ShopSyncOutboxService::class => static fn(ContainerInterface $c): ShopSyncOutboxService
                 => new ShopSyncOutboxService(
                     $c->get(ShopSyncOutboxRepositoryInterface::class),
-                    $c->get(StorefrontControlPlaneRelay::class),
                     $c->has(PDO::class) ? $c->get(PDO::class) : null
                 ),
             ShopOrderStatusSyncMapper::class => static fn(ContainerInterface $c): ShopOrderStatusSyncMapper
                 => new ShopOrderStatusSyncMapper($c->get(DeclarativeSyncCatalogReaderInterface::class)),
             ShopOrderCrmPayloadBuilder::class => static fn(ContainerInterface $c): ShopOrderCrmPayloadBuilder
                 => new ShopOrderCrmPayloadBuilder($c->get(ShopOrderStatusSyncMapper::class)),
-            ShopOrderControlPlaneRelay::class => static fn(ContainerInterface $c): ShopOrderControlPlaneRelay
-                => new ShopOrderControlPlaneRelay(null, $c->get(StorefrontControlPlaneRelay::class)),
             ShopOrderCrmSyncService::class => static fn(ContainerInterface $c): ShopOrderCrmSyncService
                 => new ShopOrderCrmSyncService(
                     $c->get(ShopOrderSyncRepositoryInterface::class),
                     $c->get(SyncIdentityMapRepositoryInterface::class),
                     $c->get(SyncAuditRepositoryInterface::class),
                     $c->get(ShopOrderStatusSyncMapper::class),
-                    $c->get(ShopOrderCrmPayloadBuilder::class),
-                    $c->get(ShopOrderControlPlaneRelay::class)
+                    $c->get(ShopOrderCrmPayloadBuilder::class)
                 ),
             NewsletterCrossTierPayloadBuilder::class => static fn(): NewsletterCrossTierPayloadBuilder
                 => new NewsletterCrossTierPayloadBuilder(),
-            ShopNewsletterControlPlaneRelay::class => static fn(ContainerInterface $c): ShopNewsletterControlPlaneRelay
-                => new ShopNewsletterControlPlaneRelay(null, $c->get(StorefrontControlPlaneRelay::class)),
             WorkflowNewsletterSyncService::class => static fn(ContainerInterface $c): WorkflowNewsletterSyncService
                 => new WorkflowNewsletterSyncService(
                     $c->get(WorkflowNewsletterSyncRepositoryInterface::class),
                     $c->get(SyncIdentityMapRepositoryInterface::class),
                     $c->get(SyncAuditRepositoryInterface::class),
-                    $c->get(NewsletterCrossTierPayloadBuilder::class),
-                    $c->get(ShopNewsletterControlPlaneRelay::class)
+                    $c->get(NewsletterCrossTierPayloadBuilder::class)
                 ),
             SyncEligibilityGuard::class => static fn(ContainerInterface $c): SyncEligibilityGuard
                 => new SyncEligibilityGuard(

@@ -30,4 +30,11 @@ return [
     'wishlist_toast_merged'      => 'Saved items synced with your account',
     'wishlist_view_variant_hint' => 'Choose variant on product page',
     'wishlist_actions_aria'      => 'Wishlist item actions',
+    'knowledge_base_eyebrow'     => 'Knowledge Base & Documentation',
+    'kb_search_placeholder'      => 'Search guides, tutorials, commands...',
+    'kb_recent_guides'           => 'Articles & Guides in this Section',
+    'cms_category_sidebar'       => 'Category navigation sidebar',
+    'kb_copy_code'               => 'Copy',
+    'kb_code_copied'             => 'Copied!',
+    'kb_copy_failed'             => 'Copy failed',
 ];

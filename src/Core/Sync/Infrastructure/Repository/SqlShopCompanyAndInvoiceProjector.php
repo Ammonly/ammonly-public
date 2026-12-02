@@ -93,11 +93,11 @@ final readonly class SqlShopCompanyAndInvoiceProjector
     {
         $crmId = (int) $r['id'];
         $vat = trim((string) ($r['tax_identifier'] ?? ''));
-        $cc = strtoupper(trim((string) ($r['address_country'] ?? 'PL')));
+        $cc = strtoupper(trim((string) ($r['address_country'] ?? '')));
         $sa = ((int) ($r['special_access'] ?? 1) === 1 && (string) ($r['status'] ?? 'active') !== 'inactive') ? 1 : 0;
         $params = [
             ':cid' => $crmId, ':nm' => (string) $r['name'], ':vat' => $vat,
-            ':cc' => strlen($cc) === 2 ? $cc : 'PL', ':str' => $r['address_street'] ?? null,
+            ':cc' => strlen($cc) === 2 ? $cc : '', ':str' => $r['address_street'] ?? null,
             ':bld' => $r['address_building_number'] ?? null, ':apt' => $r['address_apartment_number'] ?? null,
             ':pst' => $r['address_postal_code'] ?? null, ':cty' => $r['address_city'] ?? null,
             ':em' => $r['email'] ?? null, ':ph' => $r['phone'] ?? null,
@@ -223,14 +223,14 @@ final readonly class SqlShopCompanyAndInvoiceProjector
         }
 
         $targetAccess = $this->resolveTargetAccess($isActiveShared, $crmAccess);
-        $cc = strtoupper(trim((string) ($r['address_country'] ?? 'PL')));
+        $cc = strtoupper(trim((string) ($r['address_country'] ?? '')));
         $params = [
             ':cid' => $crmId, ':scmp' => $shopCompId, ':b2b' => ($shopCompId !== null && $isActiveShared) ? 1 : 0,
             ':fn' => (string) $r['first_name'], ':ln' => (string) $r['last_name'], ':em' => $email,
             ':ph' => $r['phone'] ?? null, ':str' => $r['address_street'] ?? null,
             ':bld' => $r['address_building_number'] ?? null, ':apt' => $r['address_apartment_number'] ?? null,
             ':pst' => $r['address_postal_code'] ?? null, ':cty' => $r['address_city'] ?? null,
-            ':cc' => strlen($cc) === 2 ? $cc : 'PL', ':sa' => $targetAccess,
+            ':cc' => strlen($cc) === 2 ? $cc : '', ':sa' => $targetAccess,
         ];
         if ($existingId > 0) {
             $shopPdo->prepare(

@@ -173,7 +173,7 @@ final readonly class ShopB2bQuotesAndSharedCartsService
         }
 
         return [
-            'currency'        => (string) ($row['currency'] ?? 'PLN'),
+            'currency'        => (string) ($row['currency'] ?? 'EUR'),
             'is_price_locked' => !empty($row['is_price_locked']),
             'items'           => $items,
         ];

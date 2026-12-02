@@ -176,7 +176,6 @@ final readonly class ShopElectronicWithdrawalService
         }
         (new \App\Core\Sync\Application\Service\ShopSyncOutboxService(
             new \App\Core\Sync\Infrastructure\Repository\SqlShopSyncOutboxRepository($this->pdo),
-            null,
             $this->pdo
         ))->enqueueImmediateSync('shop_return', $returnId, 'create');
 

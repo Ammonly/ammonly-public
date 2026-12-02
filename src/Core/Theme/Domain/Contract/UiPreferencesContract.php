@@ -9,7 +9,7 @@ namespace App\Core\Theme\Domain\Contract;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
 use App\Core\Security\Http\ClientIpResolver;
-use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\{Model\AppTier, Service\TierRegistry};
 use BackedEnum;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -86,9 +86,15 @@ final class UiPreferencesContract implements ResettableCacheInterface
         }
         return self::$dynamicTierThemes[self::resolveTierName($tier)] ?? self::ALLOWED_THEMES;
     }
+    /** @return list<string> */
+    public static function allowedTiers(): array
+    {
+        return TierRegistry::names();
+    }
     public static function isValidTier(mixed $v): bool
     {
-        return is_string($v) && $v !== '' && AppTier::tryFrom($v) !== null;
+        return is_string($v) && $v !== ''
+            && (in_array($v, TierRegistry::names(), true) || AppTier::tryFrom($v) !== null);
     }
     public static function isValidThemeMode(mixed $v): bool
     {
@@ -113,8 +119,7 @@ final class UiPreferencesContract implements ResettableCacheInterface
     /** @param list<string> $allowedLocales */
     public static function isValidLocale(mixed $value, array $allowedLocales = self::ALLOWED_LOCALES): bool
     {
-        return is_string($value)
-            && preg_match('/^[a-z]{2}$/', $value) === 1
+        return is_string($value) && preg_match('/^[a-z]{2}$/', $value) === 1
             && ($allowedLocales === [] || in_array($value, $allowedLocales, true));
     }
 
@@ -129,17 +134,13 @@ final class UiPreferencesContract implements ResettableCacheInterface
         return self::DEFAULT_TIER;
     }
 
-    /** Resolves canonical tier slug from request, URI, or trusted host. */
     public static function resolveTier(
-        ?ServerRequestInterface $request = null,
-        ?SessionInterface $session = null
+        ?ServerRequestInterface $request = null, ?SessionInterface $session = null,
     ): string {
         unset($session);
         $prof = defined('AMMONLY_APP_PROFILE') ? strtolower(trim((string) AMMONLY_APP_PROFILE)) : '';
-        return self::resolveTierFromAttributes($request)
-            ?? self::resolveTierFromUriAndHost($request)
-            ?? (self::isValidTier($prof) ? $prof : null)
-            ?? self::DEFAULT_TIER;
+        return self::resolveTierFromAttributes($request) ?? self::resolveTierFromUriAndHost($request)
+            ?? (self::isValidTier($prof) ? $prof : null) ?? self::DEFAULT_TIER;
     }
 
     private static function resolveTierFromAttributes(?ServerRequestInterface $request): ?string
@@ -244,24 +245,18 @@ final class UiPreferencesContract implements ResettableCacheInterface
      * @return array{theme: string, theme_mode: string, ui_mode: string, font_size: string, locale: string}
      */
     public static function resolveGuestPreferences(
-        ?ServerRequestInterface $request,
-        ?SessionInterface $session,
-        string $fallbackDevice = self::DEFAULT_DEVICE,
-        array $allowedLocales = []
+        ?ServerRequestInterface $request, ?SessionInterface $session,
+        string $fallbackDevice = self::DEFAULT_DEVICE, array $allowedLocales = []
     ): array {
         $t = self::resolveTier($request, $session);
-        $q = $request?->getQueryParams() ?? [];
-        $c = $request?->getCookieParams() ?? [];
+        [$q, $c] = [$request?->getQueryParams() ?? [], $request?->getCookieParams() ?? []];
         $rc = static fn(string $k): ?string => self::readTierCookie($c, $k, $t);
         $sg = static fn(string $k): mixed => $session?->get($k);
         $qLoc = $q['lang'] ?? ($q['locale'] ?? null);
         $rawSLoc = (string) ($sg(self::SESSION_LOCALE) ?? ($rc(self::COOKIE_LOCALE) ?? ''));
         $sLoc = ($rawSLoc === '' || self::isValidLocale($rawSLoc, $allowedLocales)) ? $rawSLoc : '';
-        $qTh = $q['theme'] ?? ($q['ui_theme'] ?? null);
-        $qDv = $q['device'] ?? ($q['ui_mode'] ?? null);
-        $qTm = $q['theme_mode'] ?? null;
-        $qFs = $q['font_size'] ?? null;
-        $fb = $fallbackDevice;
+        [$qTh, $qDv] = [$q['theme'] ?? ($q['ui_theme'] ?? null), $q['device'] ?? ($q['ui_mode'] ?? null)];
+        [$qTm, $qFs, $fb] = [$q['theme_mode'] ?? null, $q['font_size'] ?? null, $fallbackDevice];
         return [
             'theme'      => self::resolveThemeForTier($t, $qTh, $sg(self::SESSION_THEME), $rc(self::COOKIE_THEME)),
             'theme_mode' => self::resolveThemeMode($qTm, $sg(self::SESSION_THEME_MODE), $rc(self::COOKIE_THEME_MODE)),

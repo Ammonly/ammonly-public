@@ -22,13 +22,13 @@ final class ShopViesVerifyRequestDto
     #[Required(message: 'Country code is required.')]
     #[Length(exactly: 2)]
     #[Regex('/^[A-Z]{2}$/', message: 'Country code must be a valid uppercase ISO-3166-1 alpha-2 code.')]
-    public string $countryCode = 'PL';
+    public string $countryCode = '';
 
     #[Length(max: 64)]
     public string $vatId = '';
 
     public function __construct(
-        string $countryCode = 'PL',
+        string $countryCode = '',
         string $vatId = ''
     ) {
         $this->countryCode = strtoupper(trim($countryCode));

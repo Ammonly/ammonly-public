@@ -11,7 +11,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Bootstrap\Configurator\BootstrapRouteDispatcher;
 use App\Core\Security\Captcha\PowChallengeService;
 use App\Core\Security\Cryptography\AppSecretKeyResolver;
-use App\Core\Sync\Application\Service\ShopNewsletterControlPlaneRelay;
+use App\Core\Sync\Application\Service\ShopSyncOutboxService;
+use App\Core\Sync\Infrastructure\Repository\SqlShopSyncOutboxRepository;
 use App\Modules\Mail\Application\Service\SystemMailSenderService;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
 use App\Modules\Shop\Cart\Application\Service\ShopCartService;
@@ -64,7 +65,8 @@ final class ShopNewsletterAssembler
         PDO $pdo,
         BootstrapRouteDispatcher $d,
         array $services,
-        ?TranslatorInterface $translator = null
+        ?TranslatorInterface $translator = null,
+        ?ShopSyncOutboxService $outboxService = null
     ): array {
         $twig = $d->twig ?? new TwigEnvironment(new ArrayLoader([]));
         $repository = new SqlShopNewsletterRepository($pdo, 's_');
@@ -77,27 +79,27 @@ final class ShopNewsletterAssembler
             new TrustedDomainService(),
             $translator
         );
-        $relay = ShopNewsletterControlPlaneRelay::fromEnvironment();
+        $outbox = $outboxService ?? new ShopSyncOutboxService(new SqlShopSyncOutboxRepository($pdo), $pdo);
 
         $newsletterService = new ShopNewsletterService(
             $repository,
             $tokenService,
             $mailerService,
             $services['config'],
-            relay: $relay
+            outboxService: $outbox
         );
         $unsubscribeService = new ShopNewsletterUnsubscribeService(
             $repository,
             $tokenService,
             $mailerService,
             $services['config'],
-            relay: $relay
+            outboxService: $outbox
         );
         $customerPreferenceService = new ShopNewsletterCustomerPreferenceService(
             $repository,
             $newsletterService,
             $tokenService,
-            relay: $relay
+            outboxService: $outbox
         );
 
         $powService = AppSecretKeyResolver::resolveMasterKey(['SHOP_NEWSLETTER_SECRET']) !== null
@@ -156,6 +158,7 @@ final class ShopNewsletterAssembler
         PDO $pdo,
         ResponseFactoryInterface $responseFactory,
         ?StorefrontConfigService $config = null,
+        ?ShopSyncOutboxService $outboxService = null,
     ): ShopNewsletterApiController {
         $cfg = $config ?? new StorefrontConfigService();
         $repo = new SqlShopNewsletterRepository($pdo, 's_');
@@ -166,12 +169,12 @@ final class ShopNewsletterAssembler
             $cfg,
             new TrustedDomainService()
         );
-        $relay = ShopNewsletterControlPlaneRelay::fromEnvironment();
+        $outbox = $outboxService ?? new ShopSyncOutboxService(new SqlShopSyncOutboxRepository($pdo), $pdo);
 
         return new ShopNewsletterApiController(
             $responseFactory,
-            new ShopNewsletterService($repo, $tok, $mailer, $cfg, relay: $relay),
-            new ShopNewsletterUnsubscribeService($repo, $tok, $mailer, $cfg, relay: $relay)
+            new ShopNewsletterService($repo, $tok, $mailer, $cfg, outboxService: $outbox),
+            new ShopNewsletterUnsubscribeService($repo, $tok, $mailer, $cfg, outboxService: $outbox)
         );
     }
 }

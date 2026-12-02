@@ -13,8 +13,15 @@ use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
+use App\Core\Tier\Domain\Service\TierRegistry;
+use App\Modules\Currencies\Application\DTO\CurrencyCreateDto;
+use App\Modules\Currencies\Application\DTO\CurrencyStatusUpdateDto;
+use App\Modules\Currencies\Application\Service\CurrencySyncService;
+use App\Modules\Currencies\Application\Service\CurrencyTierScopeResolver;
 use App\Modules\Currencies\Domain\Model\Currency;
 use App\Modules\Currencies\Domain\Repository\CurrencyRepositoryInterface;
+use App\Modules\Integrations\Infrastructure\Currency\TierExchangeRatesProviderResolver;
+use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -22,7 +29,7 @@ use Twig\Environment as TwigEnvironment;
 use Yiisoft\Session\SessionInterface;
 
 /**
- * Web Controller for Currencies management in App Admin Tools.
+ * Web Controller for multi-tier Currencies & Exchange Rates management (`/settings/currencies`).
  */
 final readonly class CurrenciesWebController
 {
@@ -30,119 +37,171 @@ final readonly class CurrenciesWebController
     private const string MODULE_NAME = 'currencies';
 
     private ?PermissionGuard $permissionGuard;
+    private CurrencyTierScopeResolver $scopeResolver;
+    private RequestValidationService $validator;
 
     public function __construct(
-        private CurrencyRepositoryInterface $currencyRepository,
+        CurrencyRepositoryInterface $currencyRepository,
         private TwigEnvironment $twig,
         private Psr17Factory $psr17Factory,
         private ?InstanceContextManagerInterface $instanceManager = null,
-        private string $appProfile = 'admin',
+        private string $appProfile = 'panel',
         ?PermissionGuard $permissionGuard = null,
         private ?SessionInterface $session = null,
+        ?CurrencyTierScopeResolver $scopeResolver = null,
+        ?RequestValidationService $validator = null,
     ) {
         $this->permissionGuard = $permissionGuard;
+        $this->scopeResolver = $scopeResolver ?? new CurrencyTierScopeResolver(
+            $currencyRepository,
+            new CurrencySyncService(new TierExchangeRatesProviderResolver(), $currencyRepository)
+        );
+        $this->validator = $validator ?? new RequestValidationService();
     }
 
-    /**
-     * Renders Currencies management view (GET /settings/currencies).
-     */
     public function index(ServerRequestInterface $request): ResponseInterface
     {
         if (($denied = $this->authorize($request)) !== null) {
             return $denied;
         }
 
-        $currencies = $this->currencyRepository->findAll();
-        $rateHistory = $this->currencyRepository->getAllRateHistory(50);
-        $baseCurrency = null;
-        $latestNbpTable = null;
-        $latestEffectiveDate = null;
+        $query = $request->getQueryParams();
+        $explicitTier = isset($query['tier']) || isset($query['level'])
+            ? (string) ($query['tier'] ?? $query['level'])
+            : null;
+        $scope = $this->scopeResolver->resolve($explicitTier, true);
+        $currencies = $scope['repository']->findAll();
+        $rateHistory = $scope['repository']->getAllRateHistory(50);
 
+        $baseCurrency = null;
+        $latestRateTable = null;
+        $latestEffectiveDate = null;
         foreach ($currencies as $curr) {
             if ($curr->isBase()) {
                 $baseCurrency = $curr;
             }
-            if ($curr->getNbpTableNo() !== null && $latestNbpTable === null) {
-                $latestNbpTable = $curr->getNbpTableNo();
+            if (!$curr->isBase() && $curr->getRateTableNo() !== null && $latestRateTable === null) {
+                $latestRateTable = $curr->getRateTableNo();
                 $latestEffectiveDate = $curr->getEffectiveDate();
             }
         }
 
-        $activeInstance = $this->instanceManager?->getActiveInstance();
-
         $html = $this->twig->render('currencies/index.twig', [
-            'currencies' => $currencies,
-            'rate_history' => $rateHistory,
-            'base_currency' => $baseCurrency,
-            'nbp_table_no' => $latestNbpTable ?? 'NBP Table A',
-            'effective_date' => $latestEffectiveDate ?? date('Y-m-d'),
-            'page_title' => 'Currencies & Exchange Rates',
-            'active_instance' => $activeInstance,
-            'app_profile' => $this->appProfile,
+            'currencies'         => $currencies,
+            'rate_history'       => $rateHistory,
+            'base_currency'      => $baseCurrency,
+            'base_code'          => $baseCurrency?->getCode() ?? 'EUR',
+            'rate_table_no'      => $latestRateTable ?? '-',
+            'effective_date'     => $latestEffectiveDate ?? '-',
+            'active_integration' => $scope['integration'],
+            'selected_tier'      => $scope['tier'],
+            'is_panel_host'      => $scope['is_panel_host'],
+            'available_tiers'    => TierRegistry::names(),
+            'page_title'         => 'Currencies & Exchange Rates',
+            'active_instance'    => $this->instanceManager?->getActiveInstance(),
+            'app_profile'        => $this->appProfile,
         ]);
 
         return $this->htmlResponse($html);
     }
 
-    /**
-     * Handles adding a new currency from web form (POST /settings/currencies/add).
-     */
     public function add(ServerRequestInterface $request): ResponseInterface
     {
         if (($denied = $this->authorize($request, 'create')) !== null) {
             return $denied;
         }
 
-        $body = (array) $request->getParsedBody();
-        $code = strtoupper(trim((string) ($body['code'] ?? '')));
-        $name = trim((string) ($body['name'] ?? ''));
-        $symbol = trim((string) ($body['symbol'] ?? $code));
-        $rate = (float) ($body['exchange_rate'] ?? 1.0);
-        $isActive = !empty($body['is_active']);
+        $validation = $this->validator->validateRequest($request, CurrencyCreateDto::class);
+        $dto = $validation->getDto();
+        if (!$validation->isValid() || !$dto instanceof CurrencyCreateDto) {
+            return $this->redirectToTier(null, false);
+        }
 
-        if (
-            preg_match('/^[A-Z]{3}$/', $code)
-            && $name !== ''
-            && $this->currencyRepository->findByCode($code) === null
-        ) {
+        $scope = $this->scopeResolver->resolve($dto->tier !== '' ? $dto->tier : null, false);
+        $code = strtoupper(trim($dto->code));
+        if ($scope['repository']->findByCode($code) === null) {
+            $symbol = trim($dto->symbol) !== '' ? trim($dto->symbol) : $code;
             $currency = new Currency(
                 id: null,
                 code: $code,
-                name: $name,
-                symbol: $symbol !== '' ? $symbol : $code,
-                exchangeRate: max(0.0001, $rate),
-                nbpTableNo: null,
+                name: trim($dto->name),
+                symbol: $symbol,
+                exchangeRate: round(max(0.00000001, $dto->exchangeRate), 8),
+                rateTableNo: null,
                 effectiveDate: date('Y-m-d'),
                 isBase: false,
-                isActive: $isActive,
-                sortOrder: 50
+                isActive: $dto->isActive,
+                sortOrder: max(0, $dto->sortOrder)
             );
-            $this->currencyRepository->save($currency);
+            $scope['repository']->save($currency);
+            if ($dto->isBase) {
+                $scope['repository']->setBaseCurrency($code);
+            }
         }
 
-        return $this->psr17Factory->createResponse(302)->withHeader('Location', '/settings/currencies');
+        return $this->redirectToTier($scope['tier'], $scope['is_panel_host']);
     }
 
-    /**
-     * Handles deleting a currency from web form (POST /settings/currencies/delete).
-     */
+    public function setBase(ServerRequestInterface $request): ResponseInterface
+    {
+        if (($denied = $this->authorize($request, 'edit')) !== null) {
+            return $denied;
+        }
+
+        $dto = $this->validator->validateRequest($request, CurrencyStatusUpdateDto::class)->getDto();
+        $tier = $dto instanceof CurrencyStatusUpdateDto && $dto->tier !== '' ? $dto->tier : null;
+        $scope = $this->scopeResolver->resolve($tier, false);
+        $code = $dto instanceof CurrencyStatusUpdateDto ? strtoupper(trim($dto->code)) : '';
+        if ($code !== '') {
+            $scope['repository']->setBaseCurrency($code);
+        }
+
+        return $this->redirectToTier($scope['tier'], $scope['is_panel_host']);
+    }
+
+    public function toggleStatus(ServerRequestInterface $request): ResponseInterface
+    {
+        if (($denied = $this->authorize($request, 'edit')) !== null) {
+            return $denied;
+        }
+
+        $dto = $this->validator->validateRequest($request, CurrencyStatusUpdateDto::class)->getDto();
+        $tier = $dto instanceof CurrencyStatusUpdateDto && $dto->tier !== '' ? $dto->tier : null;
+        $scope = $this->scopeResolver->resolve($tier, false);
+        $code = $dto instanceof CurrencyStatusUpdateDto ? strtoupper(trim($dto->code)) : '';
+        if ($code !== '' && $dto instanceof CurrencyStatusUpdateDto) {
+            $scope['repository']->updateStatus($code, $dto->isActive);
+        }
+
+        return $this->redirectToTier($scope['tier'], $scope['is_panel_host']);
+    }
+
     public function delete(ServerRequestInterface $request): ResponseInterface
     {
         if (($denied = $this->authorize($request, 'delete')) !== null) {
             return $denied;
         }
 
-        $body = (array) $request->getParsedBody();
-        $code = strtoupper(trim((string) ($body['code'] ?? '')));
-        $id = (int) ($body['id'] ?? 0);
+        $dto = $this->validator->validateRequest($request, CurrencyStatusUpdateDto::class)->getDto();
+        $tier = $dto instanceof CurrencyStatusUpdateDto && $dto->tier !== '' ? $dto->tier : null;
+        $scope = $this->scopeResolver->resolve($tier, false);
+        $code = $dto instanceof CurrencyStatusUpdateDto ? strtoupper(trim($dto->code)) : '';
+        $id = $dto instanceof CurrencyStatusUpdateDto ? $dto->id : 0;
 
         if ($id > 0) {
-            $this->currencyRepository->delete($id);
-        } elseif ($code !== '' && $code !== 'PLN') {
-            $this->currencyRepository->deleteByCode($code);
+            $scope['repository']->delete($id);
+        } elseif ($code !== '') {
+            $scope['repository']->deleteByCode($code);
         }
 
-        return $this->psr17Factory->createResponse(302)->withHeader('Location', '/settings/currencies');
+        return $this->redirectToTier($scope['tier'], $scope['is_panel_host']);
+    }
+
+    private function redirectToTier(?string $tier, bool $isPanelHost): ResponseInterface
+    {
+        $suffix = ($isPanelHost && $tier !== null && $tier !== '') ? ('?tier=' . rawurlencode($tier)) : '';
+
+        return $this->psr17Factory->createResponse(302)->withHeader('Location', '/settings/currencies' . $suffix);
     }
 
     private function authorize(ServerRequestInterface $request, ?string $action = null): ?ResponseInterface

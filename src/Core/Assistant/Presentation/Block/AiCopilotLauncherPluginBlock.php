@@ -77,7 +77,19 @@ final readonly class AiCopilotLauncherPluginBlock extends AbstractConfigurablePl
             'is_shop'          => $this->isShop($options),
         ]);
 
-        return $this->renderTriggerButton($options, $label, count($serializedAssistants));
+        $variant = $this->resolveVariant($options);
+        $rendered = $this->renderBlockTemplate('assistant/_topbar_ai_button.twig', [
+            'label'           => $label,
+            'assistant_count' => count($serializedAssistants),
+            'variant'         => $variant,
+            'is_wcag'         => $this->isWcag($options),
+            'is_shop'         => $this->isShop($options),
+        ]);
+        if ($rendered !== null) {
+            return $rendered;
+        }
+
+        return $this->renderTriggerButton($options, $label, count($serializedAssistants), $variant);
     }
 
     /** @param array<string, mixed> $options */
@@ -131,22 +143,34 @@ final readonly class AiCopilotLauncherPluginBlock extends AbstractConfigurablePl
     }
 
     /** @param array<string, mixed> $options */
-    private function renderTriggerButton(array $options, string $label, int $assistantCount): string
-    {
+    private function renderTriggerButton(
+        array $options,
+        string $label,
+        int $assistantCount,
+        string $variant = 'default',
+    ): string {
         $labelEsc = $this->esc($label);
         $countAttr = (string) $assistantCount;
-        $cls = 'btn btn-icon btn-ghost-secondary rounded-circle position-relative';
-        $inner = '<i class="bi bi-stars fs-3 text-primary" aria-hidden="true"></i>';
+        $isCompact = $variant === 'compact';
+        $cls = $isCompact
+            ? 'btn btn-icon btn-ghost-secondary rounded-circle position-relative flex-shrink-0'
+            : 'btn btn-sm btn-ghost-secondary rounded-pill d-inline-flex align-items-center '
+                . 'gap-1 px-2 position-relative flex-shrink-0';
+        $inner = $isCompact
+            ? '<i class="bi bi-stars fs-3 text-primary" aria-hidden="true"></i>'
+            : '<i class="bi bi-stars fs-4 text-primary" aria-hidden="true"></i>'
+                . '<span class="badge bg-primary-lt text-primary-emphasis fw-semibold d-none d-xl-inline-block">'
+                . 'AI</span>';
 
+        $starsIcon = '<i class="bi bi-stars" aria-hidden="true"></i>';
         if ($this->isWcag($options)) {
-            $cls = 'btn wcag-a11y-btn fw-bold d-inline-flex align-items-center gap-1';
-            $inner = sprintf('<i class="bi bi-stars" aria-hidden="true"></i><span>%s</span>', $labelEsc);
+            $cls = 'btn wcag-a11y-btn fw-bold d-inline-flex align-items-center gap-1 flex-shrink-0';
+            $inner = $isCompact ? $starsIcon : sprintf('%s<span>%s</span>', $starsIcon, $labelEsc);
         } elseif ($this->isShop($options)) {
-            $cls = 'shop-btn shop-btn--ghost shop-action-pill d-inline-flex align-items-center gap-1';
-            $inner = sprintf(
-                '<i class="bi bi-stars" aria-hidden="true"></i><span class="d-none d-xl-inline fw-semibold">%s</span>',
-                $labelEsc
-            );
+            $cls = 'shop-btn shop-btn--ghost shop-action-pill d-inline-flex align-items-center gap-1 flex-shrink-0';
+            $inner = $isCompact
+                ? $starsIcon
+                : sprintf('%s<span class="d-none d-xl-inline fw-semibold">%s</span>', $starsIcon, $labelEsc);
         }
 
         return sprintf(

@@ -80,7 +80,7 @@ final readonly class ShopOrderEntityResolver
             ':crm'   => $crmId,
             ':name'  => $name,
             ':vat'   => $vatId,
-            ':cc'    => (string) ($c['company_country'] ?? $c['country'] ?? 'PL'),
+            ':cc'    => (string) ($c['company_country'] ?? $c['country'] ?? ''),
             ':str'   => (string) ($c['company_street'] ?? $c['street'] ?? ''),
             ':bld'   => (string) ($c['company_building_number'] ?? $c['building_number'] ?? ''),
             ':post'  => (string) ($c['company_postal_code'] ?? $c['postal_code'] ?? ''),
@@ -93,7 +93,8 @@ final readonly class ShopOrderEntityResolver
     }
 
     /**
-     * Resolves B2B company linkage during checkout without allowing unverified company takeover.
+     * Resolves B2B company linkage strictly within `s_mod_companies_records` without cross-tier `c_*` queries
+     * or unverified company takeover.
      *
      * @param array<string, mixed> $c
      * @return array{company_id: ?int, crm_company_id: ?int, contact_company_id: ?int}
@@ -103,8 +104,7 @@ final readonly class ShopOrderEntityResolver
         string $vatId,
         array $c,
         ?int $userId,
-        string $email,
-        ?ShopCrmOrderSyncService $crmSync = null
+        string $email
     ): array {
         $compCols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_companies_records');
         $crmSelect = isset($compCols['crm_company_id']) ? ', `crm_company_id`' : '';
@@ -120,18 +120,17 @@ final readonly class ShopOrderEntityResolver
             if (!$isMember) {
                 return ['company_id' => null, 'crm_company_id' => null, 'contact_company_id' => null];
             }
-            $crmId = isset($existing['crm_company_id'])
+            $crmId = isset($existing['crm_company_id']) && (int) $existing['crm_company_id'] > 0
                 ? (int) $existing['crm_company_id']
-                : $crmSync?->resolveOrCreateCrmCompany($name, $vatId, $c);
+                : null;
             $this->resolveOrCreateShopCompany($name, $vatId, $c, $crmId);
 
             return ['company_id' => $existingId, 'crm_company_id' => $crmId, 'contact_company_id' => $existingId];
         }
 
-        $crmCmpId = $crmSync?->resolveOrCreateCrmCompany($name, $vatId, $c);
-        $newCmpId = $this->resolveOrCreateShopCompany($name, $vatId, $c, $crmCmpId);
+        $newCmpId = $this->resolveOrCreateShopCompany($name, $vatId, $c, null);
 
-        return ['company_id' => $newCmpId, 'crm_company_id' => $crmCmpId, 'contact_company_id' => null];
+        return ['company_id' => $newCmpId, 'crm_company_id' => null, 'contact_company_id' => null];
     }
 
     /** @param array<string, mixed> $c */
@@ -175,7 +174,7 @@ final readonly class ShopOrderEntityResolver
             ':bld'   => (string) ($c['building_number'] ?? ''),
             ':post'  => (string) ($c['postal_code'] ?? ''),
             ':city'  => (string) ($c['city'] ?? ''),
-            ':cc'    => (string) ($c['country'] ?? 'PL'),
+            ':cc'    => (string) ($c['country'] ?? ''),
         ]);
 
         return (int) $this->pdo->lastInsertId();
@@ -333,8 +332,8 @@ final readonly class ShopOrderEntityResolver
     ): ?string {
         $note = !empty($formData['customer_note'])
             ? ShopInputSanitizer::sanitizeText((string) $formData['customer_note'], 1000) : null;
-        if ($isLocker && !empty($cleanData['paczkomat_code'])) {
-            $note = trim(($note ?? '') . ' [Paczkomat: ' . $cleanData['paczkomat_code'] . ']');
+        if ($isLocker && !empty($cleanData['locker_code'])) {
+            $note = trim(($note ?? '') . ' [Parcel Locker: ' . $cleanData['locker_code'] . ']');
         }
         if (!empty($cleanData['buyer_order_reference'])) {
             $note = trim(($note ?? '') . ' [PO: ' . $cleanData['buyer_order_reference'] . ']');
@@ -389,7 +388,7 @@ final readonly class ShopOrderEntityResolver
             'postal_code'     => $cleanData['postal_code'],
             'city'            => $cleanData['city'],
             'country'         => $c['country'],
-            'paczkomat_code'  => $cleanData['paczkomat_code'] ?? null,
+            'locker_code'     => $cleanData['locker_code'] ?? null,
         ];
 
         return [$billing, $shipping];

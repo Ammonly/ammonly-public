@@ -11,7 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Metadata\BootstrapModuleCatalogConfig;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
-use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\{Model\AppTier, Service\TierRegistry};
 use PDO;
 use PDOException;
 
@@ -20,11 +20,8 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
 {
     /** @var list<string> Catalog and package tables synchronized via upsert from p_ to h_/c_/s_. */
     public const array UPSERT_PACKAGE_TABLES = [
-        'core_language_records',
-        'core_language_associations',
-        'core_record_view_records',
+        'core_language_records', 'core_language_associations', 'core_record_view_records',
     ];
-
     /** @var array<string, list<string>> */
     private static array $columnCache = [];
     /** @var array<string, array<string, ?string>> */
@@ -35,19 +32,14 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
 
     public static function resetMemoryState(): void
     {
-        self::$columnCache = [];
-        self::$columnDefaultCache = [];
-        self::$baseTableSet = null;
-        self::$cachedPdoId = null;
+        [self::$columnCache, self::$columnDefaultCache, self::$baseTableSet, self::$cachedPdoId] = [[], [], null, null];
     }
 
     private static function syncCacheScope(PDO $pdo): void
     {
         $pdoId = spl_object_id($pdo);
         if (self::$cachedPdoId !== $pdoId) {
-            self::$columnCache = [];
-            self::$columnDefaultCache = [];
-            self::$baseTableSet = null;
+            self::resetMemoryState();
             self::$cachedPdoId = $pdoId;
         }
     }
@@ -63,16 +55,13 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
     {
         self::syncCacheScope($pdo);
         try {
-            $sql = 'SELECT TABLE_NAME, COLUMN_NAME, EXTRA, COLUMN_DEFAULT FROM information_schema.COLUMNS '
-                . 'WHERE TABLE_SCHEMA = DATABASE() ORDER BY TABLE_NAME, ORDINAL_POSITION';
-            $stmt = $pdo->query($sql);
-            $rows = $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
-            foreach ($rows as $row) {
+            $stmt = $pdo->query('SELECT TABLE_NAME, COLUMN_NAME, EXTRA, COLUMN_DEFAULT FROM information_schema.COLUMNS '
+                . 'WHERE TABLE_SCHEMA = DATABASE() ORDER BY TABLE_NAME, ORDINAL_POSITION');
+            foreach ($stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [] as $row) {
                 if (!is_array($row) || stripos((string) ($row['EXTRA'] ?? ''), 'GENERATED') !== false) {
                     continue;
                 }
-                $tbl = (string) ($row['TABLE_NAME'] ?? '');
-                $col = (string) ($row['COLUMN_NAME'] ?? '');
+                [$tbl, $col] = [(string) ($row['TABLE_NAME'] ?? ''), (string) ($row['COLUMN_NAME'] ?? '')];
                 if ($tbl !== '' && $col !== '') {
                     self::$columnCache[$tbl][] = $col;
                     $def = $row['COLUMN_DEFAULT'] ?? null;
@@ -81,8 +70,7 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
             }
         } catch (PDOException $e) {
             error_log('TierPhysicalTableSynchronizer preload columns error: ' . $e->getMessage());
-            self::$columnCache = [];
-            self::$columnDefaultCache = [];
+            [self::$columnCache, self::$columnDefaultCache] = [[], []];
         }
     }
 
@@ -99,23 +87,23 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
         if ($names === []) {
             return;
         }
-        $quotedSource = SqlIdentifierValidator::quote($safeSource);
-        $quotedTarget = SqlIdentifierValidator::quote($safeTarget);
+        [$qSrc, $qDst] = [SqlIdentifierValidator::quote($safeSource), SqlIdentifierValidator::quote($safeTarget)];
         $cols = implode(', ', array_map(static fn(string $c): string => SqlIdentifierValidator::quote($c), $names));
-        $preserved = self::resolvePreservedUpsertColumns($safeSource);
+        $preserved = (str_ends_with($safeSource, 'core_view_template_records')
+            || str_ends_with($safeSource, 'core_language_records')) ? ['id', 'is_default', 'is_active'] : ['id'];
         $updateCols = array_values(array_filter($names, static fn(string $c): bool => !in_array($c, $preserved, true)));
         if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
-            self::upsertCatalogTableSqlite($pdo, $quotedSource, $quotedTarget, $names, $cols, $updateCols);
+            self::upsertCatalogTableSqlite($pdo, $qSrc, $qDst, $names, $cols, $updateCols);
+
             return;
         }
-        $assignments = implode(', ', array_map(
+        $setSql = implode(', ', array_map(
             static fn(string $c): string => sprintf('%1$s = VALUES(%1$s)', SqlIdentifierValidator::quote($c)),
             $updateCols
         ));
-        $sql = $assignments !== ''
-            ? "INSERT INTO {$quotedTarget} ({$cols}) SELECT {$cols} FROM {$quotedSource} "
-                . "ON DUPLICATE KEY UPDATE {$assignments}"
-            : "REPLACE INTO {$quotedTarget} ({$cols}) SELECT {$cols} FROM {$quotedSource}";
+        $sql = $setSql !== ''
+            ? "INSERT INTO {$qDst} ({$cols}) SELECT {$cols} FROM {$qSrc} ON DUPLICATE KEY UPDATE {$setSql}"
+            : "REPLACE INTO {$qDst} ({$cols}) SELECT {$cols} FROM {$qSrc}";
         self::execSafe($pdo, $sql);
     }
 
@@ -125,62 +113,29 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
      */
     private static function upsertCatalogTableSqlite(
         PDO $pdo,
-        string $quotedSource,
-        string $quotedTarget,
+        string $qSrc,
+        string $qDst,
         array $names,
         string $cols,
         array $updateCols,
     ): void {
         if (in_array('id', $names, true) && $updateCols !== []) {
-            $sqliteSet = implode(
-                ', ',
-                array_map(static function (string $c): string {
-                    $q = SqlIdentifierValidator::quote($c);
-                    return "{$q} = excluded.{$q}";
-                }, $updateCols)
-            );
-            self::execSafe(
-                $pdo,
-                "INSERT INTO {$quotedTarget} ({$cols}) SELECT {$cols} FROM {$quotedSource} WHERE 1=1 "
-                . "ON CONFLICT(`id`) DO UPDATE SET {$sqliteSet}"
-            );
+            $sqliteSet = implode(', ', array_map(static function (string $c): string {
+                $q = SqlIdentifierValidator::quote($c);
+
+                return "{$q} = excluded.{$q}";
+            }, $updateCols));
+            self::execSafe($pdo, "INSERT INTO {$qDst} ({$cols}) SELECT {$cols} FROM {$qSrc} WHERE 1=1 "
+                . "ON CONFLICT(`id`) DO UPDATE SET {$sqliteSet}");
+
             return;
         }
-        self::execSafe($pdo, "INSERT OR REPLACE INTO {$quotedTarget} ({$cols}) SELECT {$cols} FROM {$quotedSource}");
-    }
-
-    /** @return list<string> */
-    private static function resolvePreservedUpsertColumns(string $sourceTable): array
-    {
-        if (
-            str_ends_with($sourceTable, 'core_view_template_records')
-            || str_ends_with($sourceTable, 'core_language_records')
-        ) {
-            return ['id', 'is_default', 'is_active'];
-        }
-
-        return ['id'];
+        self::execSafe($pdo, "INSERT OR REPLACE INTO {$qDst} ({$cols}) SELECT {$cols} FROM {$qSrc}");
     }
 
     public static function resolveColumnList(PDO $pdo, string $tableName, string $alias = ''): string
     {
-        $safeTable = SqlIdentifierValidator::assertIdentifier($tableName, 'table_name');
-        $safeAlias = $alias !== '' ? SqlIdentifierValidator::assertIdentifier($alias, 'table_alias') : '';
-        if (
-            in_array($safeTable, ['p_core_system_version', 'p_core_tier_api_methods'], true)
-            || !self::isBaseTable($pdo, $safeTable)
-        ) {
-            return '';
-        }
-        $names = self::$columnCache[$safeTable] ??= self::fetchNonGeneratedColumns($pdo, $safeTable);
-        if ($names === []) {
-            return '';
-        }
-        $prefix = $safeAlias !== '' ? $safeAlias . '.' : '';
-        return implode(
-            ', ',
-            array_map(static fn(string $c): string => $prefix . SqlIdentifierValidator::quote($c), $names)
-        );
+        return self::resolveSharedColumnList($pdo, $tableName, $tableName, $alias, false);
     }
 
     public static function resolveSharedColumnList(
@@ -188,39 +143,39 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
         string $sourceTable,
         string $targetTable,
         string $alias = '',
+        bool $excludeApiMethodId = true,
     ): string {
         $safeSource = SqlIdentifierValidator::assertIdentifier($sourceTable, 'source_table');
         $safeTarget = SqlIdentifierValidator::assertIdentifier($targetTable, 'target_table');
         $safeAlias = $alias !== '' ? SqlIdentifierValidator::assertIdentifier($alias, 'table_alias') : '';
-        if (
-            in_array($safeSource, ['p_core_system_version', 'p_core_tier_api_methods'], true)
-            || !self::isBaseTable($pdo, $safeSource)
-            || !self::isBaseTable($pdo, $safeTarget)
+        if (in_array($safeSource, ['p_core_system_version', 'p_core_tier_api_methods'], true)
+            || !self::isBaseTable($pdo, $safeSource) || !self::isBaseTable($pdo, $safeTarget)
         ) {
             return '';
         }
         $sourceNames = self::$columnCache[$safeSource] ??= self::fetchNonGeneratedColumns($pdo, $safeSource);
         $targetSet = array_flip(self::$columnCache[$safeTarget] ??= self::fetchNonGeneratedColumns($pdo, $safeTarget));
+        $skipId = $excludeApiMethodId && $safeSource === 'p_core_api_methods';
         $names = array_values(array_filter(
             $sourceNames,
-            static fn(string $c): bool => isset($targetSet[$c]) && ($safeSource !== 'p_core_api_methods' || $c !== 'id')
+            static fn(string $c): bool => isset($targetSet[$c]) && (!$skipId || $c !== 'id')
         ));
         if ($names === []) {
             return '';
         }
-        $prefix = $safeAlias !== '' ? $safeAlias . '.' : '';
+        $pfx = $safeAlias !== '' ? $safeAlias . '.' : '';
 
-        return implode(
-            ', ',
-            array_map(static fn(string $c): string => $prefix . SqlIdentifierValidator::quote($c), $names)
-        );
+        return implode(', ', array_map(
+            static fn(string $c): string => $pfx . SqlIdentifierValidator::quote($c),
+            $names
+        ));
     }
 
     public static function isBaseTable(PDO $pdo, string $tableName): bool
     {
         self::syncCacheScope($pdo);
-        self::$baseTableSet ??= self::loadBaseTableSet($pdo);
-        return isset(self::$baseTableSet[$tableName]);
+
+        return isset((self::$baseTableSet ??= self::loadBaseTableSet($pdo))[$tableName]);
     }
 
     /** @param list<string> $queries */
@@ -240,6 +195,43 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
         }
     }
 
+    public static function registerBaseTable(PDO $pdo, string $tableName): void
+    {
+        self::syncCacheScope($pdo);
+        if (self::$baseTableSet !== null) {
+            self::$baseTableSet[$tableName] = true;
+        }
+        unset(self::$columnCache[$tableName], self::$columnDefaultCache[$tableName]);
+    }
+
+    /**
+     * @param list<string> $sourcePrefixes
+     * @return list<string>
+     */
+    public static function buildDynamicPrefixRewriteQueries(
+        string $table, string $column, string $targetPrefix, array $sourcePrefixes, string $extraWhere = '',
+    ): array {
+        $byLen = [];
+        foreach (array_unique($sourcePrefixes) as $src) {
+            if ($src !== '' && $src !== $targetPrefix) {
+                $byLen[strlen($src)][] = $src;
+            }
+        }
+        krsort($byLen);
+        [$queries, $wherePrefix] = [[], $extraWhere !== '' ? "{$extraWhere} AND " : ''];
+        foreach ($byLen as $len => $pfxs) {
+            $likes = implode(' OR ', array_map(
+                static fn(string $p): string => "`{$column}` LIKE '" . str_replace('_', '\_', $p) . "%'",
+                $pfxs
+            ));
+            $start = $len + 1;
+            $queries[] = "UPDATE `{$table}` SET `{$column}` = CONCAT('{$targetPrefix}', "
+                . "SUBSTRING(`{$column}`, {$start})) WHERE {$wherePrefix}({$likes})";
+        }
+
+        return $queries;
+    }
+
     /** @return array<string, array<string, bool>> */
     public static function loadTableColumnsMap(PDO $pdo, string $driver): array
     {
@@ -247,15 +239,10 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
         if ($driver !== 'sqlite') {
             return self::loadMysqlColumnsMap($pdo);
         }
-
-        $tables = self::$baseTableSet ??= self::loadBaseTableSet($pdo);
-        if ($tables === []) {
-            return [];
-        }
-
         $map = [];
-        foreach (array_keys($tables) as $tbl) {
-            $map[$tbl] = self::fetchSqliteColumnSet($pdo, $tbl);
+        foreach (array_keys(self::$baseTableSet ??= self::loadBaseTableSet($pdo)) as $tbl) {
+            $cols = self::$columnCache[$tbl] ??= self::fetchNonGeneratedColumns($pdo, $tbl);
+            $map[$tbl] = array_fill_keys(array_map('strtolower', $cols), true);
         }
 
         return $map;
@@ -269,36 +256,10 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
         }
         $map = [];
         foreach (self::$columnCache as $tbl => $cols) {
-            $colSet = [];
-            foreach ($cols as $col) {
-                $colSet[strtolower($col)] = true;
-            }
-            $map[$tbl] = $colSet;
+            $map[$tbl] = array_fill_keys(array_map('strtolower', $cols), true);
         }
 
         return $map;
-    }
-
-    /** @return array<string, bool> */
-    private static function fetchSqliteColumnSet(PDO $pdo, string $tableName): array
-    {
-        $quotedTable = SqlIdentifierValidator::quote($tableName);
-        try {
-            $stmt = $pdo->query("PRAGMA table_info({$quotedTable})");
-            $rows = $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
-            $cols = [];
-            foreach ($rows as $row) {
-                if (isset($row['name'])) {
-                    $cols[strtolower((string) $row['name'])] = true;
-                }
-            }
-
-            return $cols;
-        } catch (PDOException $e) {
-            error_log('TierCatalogTableSyncHelper sqlite columns error: ' . $e->getMessage());
-
-            return [];
-        }
     }
 
     /** @return list<string> */
@@ -309,15 +270,15 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
             if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
                 $stmt = $pdo->query("PRAGMA table_info({$quotedTable})");
                 $rows = $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+
                 return array_values(array_filter(array_map(
                     static fn(array $r): string => (string) ($r['name'] ?? ''),
                     $rows
                 )));
             }
             $stmt = $pdo->query("SHOW COLUMNS FROM {$quotedTable}");
-            $rows = $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
             $names = [];
-            foreach ($rows as $row) {
+            foreach ($stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [] as $row) {
                 if (is_array($row) && stripos((string) ($row['Extra'] ?? ''), 'GENERATED') === false) {
                     $field = (string) ($row['Field'] ?? ($row[0] ?? ''));
                     if ($field !== '') {
@@ -325,25 +286,51 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
                     }
                 }
             }
+
             return $names;
         } catch (PDOException $e) {
             error_log('TierPhysicalTableSynchronizer column resolve error: ' . $e->getMessage());
+
             return [];
         }
     }
 
-    /**
-     * Returns an optional SQL WHERE filter restricting catalog replication to the target tier.
-     */
+    /** Returns an optional SQL WHERE filter restricting catalog replication to the target tier. */
     public static function resolveCatalogWhereClause(string $baseName, string $targetPrefix, string $cols): string
     {
-        if ($baseName !== 'core_widget_records' || !str_contains($cols, '`target_tier`')) {
+        $desc = TierRegistry::findByPrefix($targetPrefix);
+        $resolvedTier = AppTier::tryFromPrefix($targetPrefix);
+        $tierName = $resolvedTier->value ?? $desc->name ?? 'panel';
+        $isWorkload = $targetPrefix !== 'p_' && ($desc === null || !$desc->hasCapability('control_plane'));
+
+        if ($baseName === 'core_widget_records' && str_contains($cols, '`target_tier`')) {
+            return " WHERE `target_tier` IN ('all', '{$tierName}')";
+        }
+        if ($baseName !== 'mod_integrations_records' || !str_contains($cols, '`target_tiers`')) {
             return '';
         }
-        $resolvedTier = AppTier::tryFromPrefix($targetPrefix);
-        $tierName = $resolvedTier !== null ? $resolvedTier->value : 'panel';
+        $clauses = ["`target_tiers` = 'all'", ...self::buildCsvTokenClauses($tierName)];
+        if ($isWorkload) {
+            array_push($clauses, ...self::buildCsvTokenClauses('workload'));
+        }
+        $isCustom = $isWorkload && ($desc !== null
+            ? $desc->isExtensionTier
+            : !in_array($tierName, ['panel', 'helpdesk', 'crm', 'shop'], true));
+        if ($isCustom) {
+            $clauses[] = "`target_tiers` = 'panel,helpdesk,crm,shop'";
+            if (str_contains($cols, '`category`')) {
+                $clauses[] = "(`category` = 'ai_llm' AND `target_tiers` != 'panel')";
+            }
+        }
 
-        return " WHERE `target_tier` IN ('all', '{$tierName}')";
+        return ' WHERE ' . implode(' OR ', $clauses);
+    }
+
+    /** @return list<string> */
+    private static function buildCsvTokenClauses(string $token): array
+    {
+        return ["`target_tiers` = '{$token}'", "`target_tiers` LIKE '{$token},%'",
+            "`target_tiers` LIKE '%,{$token}'", "`target_tiers` LIKE '%,{$token},%'"];
     }
 
     /** @return list<string> */
@@ -358,10 +345,13 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
         if ($tierId === 1 || !str_contains($cols, '`module_name`')) {
             return $batch;
         }
-        $cfgMods = array_values(array_filter(
-            BootstrapModuleCatalogConfig::getStringList('configuration_modules'),
+        $cfgMods = array_values(array_unique(array_filter(
+            array_merge(
+                BootstrapModuleCatalogConfig::getStringList('configuration_modules'),
+                MetadataCatalogRepairer::PANEL_ONLY_MODULES
+            ),
             static fn(string $n): bool => preg_match('/^[a-z0-9_]+$/', $n) === 1
-        ));
+        )));
         if ($cfgMods !== []) {
             $cfgSql = implode(', ', array_map(static fn(string $n): string => "'{$n}'", $cfgMods));
             $batch[] = "DELETE FROM `{$tierTable}` WHERE `module_name` IN ({$cfgSql})";
@@ -380,11 +370,11 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
                 ? "SELECT name FROM sqlite_master WHERE type = 'table'"
                 : "SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'";
             $stmt = $pdo->query($query);
-            /** @var list<string> $tables */
-            $tables = $stmt !== false ? $stmt->fetchAll(PDO::FETCH_COLUMN, 0) : [];
-            return array_fill_keys($tables, true);
+
+            return array_fill_keys($stmt !== false ? $stmt->fetchAll(PDO::FETCH_COLUMN, 0) : [], true);
         } catch (PDOException $e) {
             error_log('TierPhysicalTableSynchronizer table check error: ' . $e->getMessage());
+
             return [];
         }
     }

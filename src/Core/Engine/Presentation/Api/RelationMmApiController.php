@@ -56,6 +56,9 @@ final readonly class RelationMmApiController
         string $targetModuleName,
         ?PermissionContext $context = null,
     ): ResponseInterface {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
         $sourceMod = SqlIdentifierValidator::assertIdentifier($sourceModuleName);
         $targetMod = SqlIdentifierValidator::assertIdentifier($targetModuleName);
 
@@ -84,6 +87,9 @@ final readonly class RelationMmApiController
         string                 $targetModuleName,
         ?PermissionContext     $context = null,
     ): ResponseInterface {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
         $sourceMod = SqlIdentifierValidator::assertIdentifier($sourceModuleName);
         $targetMod = SqlIdentifierValidator::assertIdentifier($targetModuleName);
 

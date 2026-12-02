@@ -12,11 +12,12 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
 use App\Modules\Currencies\Application\Service\CurrencySyncService;
 use App\Modules\Currencies\Application\Service\CurrencySyncServiceInterface;
+use App\Modules\Currencies\Application\Service\CurrencyTierScopeResolver;
 use App\Modules\Currencies\Domain\Repository\CurrencyRepositoryInterface;
 use App\Modules\Currencies\Infrastructure\Repository\SqlCurrencyRepository;
 use App\Modules\Currencies\Presentation\Api\CurrenciesApiController;
 use App\Modules\Currencies\Presentation\Web\CurrenciesWebController;
-use App\Modules\Integrations\Infrastructure\Currency\NbpExchangeRatesClient;
+use App\Modules\Integrations\Infrastructure\Currency\TierExchangeRatesProviderResolver;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use PDO;
 use Psr\Container\ContainerInterface;
@@ -44,8 +45,15 @@ final class CurrenciesModuleServiceProvider
 
             CurrencySyncServiceInterface::class => static fn(ContainerInterface $c): CurrencySyncServiceInterface
                 => new CurrencySyncService(
-                    new NbpExchangeRatesClient(pdo: $c->has(PDO::class) ? $c->get(PDO::class) : null),
+                    new TierExchangeRatesProviderResolver($c->has(PDO::class) ? $c->get(PDO::class) : null),
                     $c->get(CurrencyRepositoryInterface::class)
+                ),
+
+            CurrencyTierScopeResolver::class => static fn(ContainerInterface $c): CurrencyTierScopeResolver
+                => new CurrencyTierScopeResolver(
+                    $c->get(CurrencyRepositoryInterface::class),
+                    $c->get(CurrencySyncServiceInterface::class),
+                    $c->has(PDO::class) ? $c->get(PDO::class) : null
                 ),
 
             CurrenciesApiController::class => static fn(ContainerInterface $c): CurrenciesApiController
@@ -54,7 +62,8 @@ final class CurrenciesModuleServiceProvider
                     $c->get(CurrencySyncServiceInterface::class),
                     $c->get(Psr17Factory::class),
                     null,
-                    $c->has(PermissionGuard::class) ? $c->get(PermissionGuard::class) : null
+                    $c->has(PermissionGuard::class) ? $c->get(PermissionGuard::class) : null,
+                    $c->get(CurrencyTierScopeResolver::class)
                 ),
 
             CurrenciesWebController::class => static fn(ContainerInterface $c): CurrenciesWebController
@@ -65,9 +74,10 @@ final class CurrenciesModuleServiceProvider
                     $c->has(InstanceContextManagerInterface::class)
                         ? $c->get(InstanceContextManagerInterface::class)
                         : null,
-                    'admin',
+                    'panel',
                     $c->has(PermissionGuard::class) ? $c->get(PermissionGuard::class) : null,
-                    $c->has(SessionInterface::class) ? $c->get(SessionInterface::class) : null
+                    $c->has(SessionInterface::class) ? $c->get(SessionInterface::class) : null,
+                    $c->get(CurrencyTierScopeResolver::class)
                 ),
         ];
     }

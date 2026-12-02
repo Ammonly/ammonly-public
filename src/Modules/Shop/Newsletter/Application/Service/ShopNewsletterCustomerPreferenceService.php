@@ -8,7 +8,7 @@ namespace App\Modules\Shop\Newsletter\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Sync\Application\Service\ShopNewsletterControlPlaneRelay;
+use App\Core\Sync\Application\Service\ShopSyncOutboxService;
 use App\Core\Sync\Domain\Service\NewsletterCategoryMergeEngine;
 use App\Modules\Shop\Customer\Domain\Model\ShopCustomer;
 use App\Modules\Shop\Newsletter\Application\DTO\ShopNewsletterCustomerPreferencesDto;
@@ -30,7 +30,7 @@ final readonly class ShopNewsletterCustomerPreferenceService
         private ShopNewsletterService $newsletterService,
         private ShopNewsletterTokenService $tokenService,
         private NewsletterCategoryMergeEngine $mergeEngine = new NewsletterCategoryMergeEngine(),
-        private ?ShopNewsletterControlPlaneRelay $relay = null
+        private ?ShopSyncOutboxService $outboxService = null
     ) {
     }
 
@@ -218,7 +218,7 @@ final readonly class ShopNewsletterCustomerPreferenceService
             ]);
         }
 
-        $this->relay?->relayShopSubscriptionToPanel($subId, 'update');
+        $this->outboxService?->enqueueImmediateSync('shop_newsletter', $subId, 'update');
     }
 
     /** @return list<string> */

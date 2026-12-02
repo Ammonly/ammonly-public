@@ -169,7 +169,13 @@ final class BaselineThreePlaneMethodRegistrar
             ));
         }
 
-        $shopTiers = [AppTier::from('shop'), AppTier::from('panel')];
+        $shopTiers = array_values(array_filter(
+            $allTiers,
+            static fn(AppTier $t): bool => \App\Core\Tier\Application\Policy\TierAccessPolicy::hasCapability(
+                $t,
+                'storefront'
+            ) || \App\Core\Tier\Application\Policy\TierAccessPolicy::canManageSystemMetadata($t)
+        ));
         $shopGuest = [
             ['shop.products.list', 'GET', '/api/v1/shop/products'],
             ['shop.products.slug', 'GET', '/api/v1/shop/products/{slug}'],
@@ -367,6 +373,9 @@ final class BaselineThreePlaneMethodRegistrar
             ['ai.speech.transcribe', 'POST', '/api/v1/ai/speech/transcribe'],
             ['ai.proposals.confirm', 'POST', '/api/v1/ai/proposals/{token}/confirm'],
             ['ai.proposals.reject', 'POST', '/api/v1/ai/proposals/{token}/reject'],
+            ['mcp.manifest', 'GET', '/api/v1/mcp/manifest'],
+            ['mcp.rpc', 'POST', '/api/v1/mcp'],
+            ['integrations.connection.test', 'POST', '/api/v1/integrations/{id}/test'],
             ['ai.integrations.test', 'POST', '/api/v1/integrations/{id}/ai-test'],
             ['ai.integrations.models', 'GET', '/api/v1/integrations/{id}/ai-models'],
             ['ai.integrations.user', 'POST', '/api/v1/integrations/{id}/ai-user'],

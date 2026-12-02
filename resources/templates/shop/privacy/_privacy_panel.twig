@@ -11,8 +11,8 @@
 {% set consent = privacy.consent|default({}) %}
 {% set ret = privacy.retention|default({}) %}
 {% set is_cust = privacy.actor_type|default('guest') == 'customer' %}
-{% set policy_url = storefront_config.privacy_url|default('/shop/polityka-prywatnosci')
-    |safe_storefront_url('/shop/polityka-prywatnosci') %}
+{% set policy_url = storefront_config.privacy_url|default('/shop/privacy-policy')
+    |safe_storefront_url('/shop/privacy-policy') %}
 
 <div class="d-flex flex-column gap-4">
     <div data-shop-privacy-status hidden role="status" aria-live="polite"></div>
@@ -115,7 +115,7 @@
                             {{ 'privacy_prefs_data_title'|trans('shop')|default('UI & Locale Preferences') }}
                         </div>
                         <div class="extra-small shop-text-muted mb-1">
-                            <span data-shop-privacy-pref-locale>{{ prefs.locale|default('pl')|upper }}</span> /
+                            <span data-shop-privacy-pref-locale>{{ prefs.locale|default('en')|upper }}</span> /
                             <span data-shop-privacy-pref-theme>{{ prefs.theme_mode|default('dark') }}</span>
                         </div>
                         <div class="extra-small shop-text-muted mb-2" data-shop-privacy-pref-persistence>
@@ -277,12 +277,12 @@
                         </label>
                         <select id="prefLocale" name="locale" class="form-select shop-input">
                             {% set langs = available_languages|default([
-                                {'code': 'pl', 'native_name': 'Polski'},
                                 {'code': 'en', 'native_name': 'English'},
+                                {'code': 'pl', 'native_name': 'Polski'},
                             ]) %}
                             {% for lang in langs %}
                                 <option value="{{ lang.code|e('html_attr') }}"
-                                        {% if (prefs.locale|default('pl')) == lang.code %}selected{% endif %}>
+                                        {% if (prefs.locale|default('en')) == lang.code %}selected{% endif %}>
                                     {{ lang.native_name|default(lang.name|default(lang.code|upper))|e('html') }}
                                 </option>
                             {% endfor %}

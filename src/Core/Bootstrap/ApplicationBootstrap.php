@@ -339,6 +339,7 @@ final class ApplicationBootstrap
             new ServerTimingMiddleware($pdo, $debugService, $activeTier, $bootstrapMs),
             new MaintenanceModeMiddleware(new MaintenanceModeLockService($basePath), $this->psr17Factory),
             new GuestActivityAuditMiddleware($pdo, $this->currentUser, $this->session, $activeTier),
+            $activeTier,
         );
     }
 

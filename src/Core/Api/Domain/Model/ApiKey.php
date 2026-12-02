@@ -16,7 +16,7 @@ use DateTimeImmutable;
  *
  * Binds technical API credentials (key hash, optional secret, mTLS pin, CIDR allowlist, quotas)
  * to a concrete tier identity (`boundUserId`, `profileId`, `accessId`, `ownershipMode`) compliant
- * with OWASP ASVS 5.0 V8/V14 and Joomla 6 non-superuser token isolation.
+ * with OWASP ASVS 5.0 V8/V14 and strict non-superuser token isolation.
  */
 final readonly class ApiKey
 {

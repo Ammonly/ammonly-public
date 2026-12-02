@@ -13,7 +13,7 @@ use InvalidArgumentException;
 use PDO;
 
 /**
- * Contextual Ordering Service (Joomla 6 ordering, reorder, saveOrder, and orderby_pri/orderby_sec pattern).
+ * Contextual Ordering Service (group-scoped sequential ordering, reorder, and batch sort persistence).
  *
  * Maintains normalized 1..N integer sequences within a validated group scope (e.g. `category_id` or `parent_id`),
  * locks target rows inside transactions, enforces scope predicates on batch UPDATE statements,

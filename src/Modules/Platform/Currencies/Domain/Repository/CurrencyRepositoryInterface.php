@@ -11,7 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Modules\Currencies\Domain\Model\Currency;
 
 /**
- * Currency Repository Contract.
+ * Currency Repository Contract (`#87 Currencies`).
  */
 interface CurrencyRepositoryInterface
 {
@@ -32,9 +32,20 @@ interface CurrencyRepositoryInterface
     public function save(Currency $currency): void;
 
     /**
-     * Updates exchange rate and NBP metadata for currency by code.
+     * Updates exchange rate and rate table metadata for a non-base currency by code.
      */
     public function updateRate(string $code, float $exchangeRate, ?string $tableNo, ?string $effectiveDate): void;
+
+    /**
+     * Marks the given currency as the tier's default/base currency (`is_base = 1`, `exchange_rate = 1.0`),
+     * atomically rebasing all other currencies on the tier and syncing `default_currency` in settings.
+     */
+    public function setBaseCurrency(string $code): ?Currency;
+
+    /**
+     * Updates the `is_active` state of a non-base currency by 3-letter ISO code.
+     */
+    public function updateStatus(string $code, bool $isActive): ?Currency;
 
     /**
      * Deletes non-base currency by ID. Returns true on success, false if base or not found.
@@ -54,7 +65,7 @@ interface CurrencyRepositoryInterface
         float $exchangeRate,
         string $tableNo,
         string $effectiveDate,
-        string $source = 'NBP'
+        string $source = 'MANUAL'
     ): void;
 
     /**

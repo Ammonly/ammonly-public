@@ -146,7 +146,9 @@ final class BaselineCoreMethodRegistrar
 
         $bextTiers = array_values(array_filter(
             AppTier::cases(),
-            static fn(AppTier $t): bool => !$t->isPanel() && !$t->isShop()
+            static fn(AppTier $t): bool => !\App\Core\Tier\Application\Policy\TierAccessPolicy::canManageSystemMetadata(
+                $t
+            ) && !\App\Core\Tier\Application\Policy\TierAccessPolicy::hasCapability($t, 'storefront')
         ));
         foreach ([
             ['user.bext.status', 'GET', '/api/v1/user/browser-extension/status'],

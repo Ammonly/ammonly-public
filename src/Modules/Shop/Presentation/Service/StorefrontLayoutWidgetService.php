@@ -8,6 +8,7 @@ namespace App\Modules\Shop\Presentation\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Cms\Application\Service\CategoryHierarchyRouter;
 use App\Core\Layout\Domain\Contract\BlockInterface;
 use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
 use App\Modules\Admin\Notifications\Application\Service\ActiveNotificationFeedService;
@@ -72,7 +73,8 @@ final readonly class StorefrontLayoutWidgetService
         ?SqlStorefrontLayoutRepository $repository = null,
         private ?StorefrontConfigService $configService = null,
         private ?TwigEnvironment $twig = null,
-        private ?TranslatorInterface $translator = null
+        private ?TranslatorInterface $translator = null,
+        private ?CategoryHierarchyRouter $hierarchyRouter = null
     ) {
         $this->accessPolicy = $accessPolicy ?? new StorefrontViewAccessPolicy();
         $this->repository = $repository ?? (
@@ -163,7 +165,7 @@ final readonly class StorefrontLayoutWidgetService
             if (!$this->isWithinPublishWindow($row, $now)) {
                 continue;
             }
-            if (!$this->matchesMenuAssignment($row, $activeMenuId)) {
+            if (!$this->matchesMenuAssignment($row, $activeMenuId, $visitorContext)) {
                 continue;
             }
             $eligible[] = $row;
@@ -187,8 +189,11 @@ final readonly class StorefrontLayoutWidgetService
         return true;
     }
 
-    /** @param array<string, mixed> $row */
-    private function matchesMenuAssignment(array $row, ?int $activeMenuId): bool
+    /**
+     * @param array<string, mixed> $row
+     * @param array<string, mixed> $visitorContext
+     */
+    private function matchesMenuAssignment(array $row, ?int $activeMenuId, array $visitorContext = []): bool
     {
         $mode = strtolower(trim((string) ($row['menu_assignment'] ?? 'all')));
         if ($mode === 'all' || $mode === '') {
@@ -198,11 +203,21 @@ final readonly class StorefrontLayoutWidgetService
         $ids = preg_match_all('/\d+/', $rawIds, $m) > 0
             ? array_values(array_filter(array_map('intval', $m[0]), static fn(int $id): bool => $id > 0))
             : [];
+        $params = !empty($row['params_json']) && is_string($row['params_json'])
+            ? JsonArrayHelper::decode($row['params_json'])
+            : [];
+        $includeChildren = !array_key_exists('include_child_items', $params) || (bool) $params['include_child_items'];
+        $candidates = $includeChildren && is_array($visitorContext['menu_lineage_ids'] ?? null)
+            ? array_values(array_filter(array_map('intval', $visitorContext['menu_lineage_ids'])))
+            : [];
+        if ($activeMenuId !== null && $activeMenuId > 0 && !in_array($activeMenuId, $candidates, true)) {
+            array_unshift($candidates, $activeMenuId);
+        }
 
         return match ($mode) {
             'none'     => false,
-            'selected' => $activeMenuId !== null && $ids !== [] && in_array($activeMenuId, $ids, true),
-            'except'   => $activeMenuId === null || !in_array($activeMenuId, $ids, true),
+            'selected' => $candidates !== [] && $ids !== [] && array_intersect($candidates, $ids) !== [],
+            'except'   => $candidates === [] || array_intersect($candidates, $ids) === [],
             default    => true,
         };
     }
@@ -230,9 +245,13 @@ final readonly class StorefrontLayoutWidgetService
         }
 
         $showTitle = !isset($row['show_title']) || (int) $row['show_title'] === 1;
-        $options = array_merge($params, [
+        $runtimeHints = array_intersect_key($visitorContext, array_flip([
+            'active_menu_category_id', 'active_category_id', 'current_path', 'current_slug', 'base_path',
+        ]));
+        $options = array_merge($params, $runtimeHints, [
             'title'           => $showTitle ? (string) ($row['title'] ?? '') : '',
             'show_title'      => $showTitle,
+            'display_variant' => (string) ($row['display_variant'] ?? ($params['display_variant'] ?? 'default')),
             'chrome'          => (string) ($row['chrome'] ?? 'card'),
             'language_code'   => $languageCode,
             'visitor_context' => $visitorContext,
@@ -300,7 +319,9 @@ final readonly class StorefrontLayoutWidgetService
             'CategoriesTreeWidgetBlock' => new CategoriesTreeWidgetBlock(
                 $this->catalogService,
                 $this->accessPolicy,
-                $this->twig
+                $this->twig,
+                $this->pageService,
+                $this->hierarchyRouter
             ),
             'LatestArticlesWidgetBlock' => new LatestArticlesWidgetBlock(
                 $this->pageService,

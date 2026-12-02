@@ -79,6 +79,7 @@ CREATE TABLE IF NOT EXISTS `c_mod_calendar_records` (
   KEY `idx_calendar_status_owner_end` (`special_access`,`owner`,`status`,`end_date`),
   KEY `idx_calendar_status_supervisor` (`special_access`,`status`,`end_date`,`start_date`),
   KEY `idx_calendar_recurrence_parent` (`recurrence_parent_id`),
+  KEY `idx_calendar_access_end_start` (`special_access`,`end_date`,`start_date`),
   CONSTRAINT `fk_calendar_company`
     FOREIGN KEY (`company_id`) REFERENCES `c_mod_companies_records` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_calendar_contact`

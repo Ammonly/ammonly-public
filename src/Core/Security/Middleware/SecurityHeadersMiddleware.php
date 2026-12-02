@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Csp\CspNonceManager;
 use App\Core\Security\Csp\CspNonceManagerInterface;
+use App\Core\Tier\Application\Service\TierSearchIndexingPolicy;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
@@ -25,28 +26,27 @@ use Psr\Http\Server\RequestHandlerInterface;
  */
 final readonly class SecurityHeadersMiddleware implements MiddlewareInterface
 {
+    public const string INTERNAL_FRAME_SRC_HEADER = 'X-Ammonly-Frame-Src';
+
     private CspNonceManagerInterface $nonceManager;
 
     /**
      * SecurityHeadersMiddleware constructor.
      *
-     * @param bool                          $reportCsp    Whether to append CSP violation reporting endpoint.
-     * @param CspNonceManagerInterface|null $nonceManager Optional CSP nonce manager instance.
+     * @param bool                          $reportCsp      Whether to append CSP violation reporting endpoint.
+     * @param CspNonceManagerInterface|null $nonceManager   Optional CSP nonce manager instance.
+     * @param TierSearchIndexingPolicy|null $indexingPolicy Optional per-tier search engine indexing gate.
      */
     public function __construct(
         private bool $reportCsp = true,
-        ?CspNonceManagerInterface $nonceManager = null
+        ?CspNonceManagerInterface $nonceManager = null,
+        private ?TierSearchIndexingPolicy $indexingPolicy = null,
     ) {
         $this->nonceManager = $nonceManager ?? new CspNonceManager();
     }
 
     /**
      * Process an incoming server request and append security headers to response.
-     *
-     * @param ServerRequestInterface  $request Server request.
-     * @param RequestHandlerInterface $handler Request handler.
-     *
-     * @return ResponseInterface Response enriched with security headers.
      */
     public function process(
         ServerRequestInterface $request,
@@ -55,6 +55,9 @@ final readonly class SecurityHeadersMiddleware implements MiddlewareInterface
         $nonce = $this->nonceManager->regenerateNonce();
         $enrichedRequest = $request->withAttribute('csp_nonce', $nonce);
         $response = $handler->handle($enrichedRequest);
+        $extraFrames = $this->extractSafeFrameOrigins($response->getHeaderLine(self::INTERNAL_FRAME_SRC_HEADER));
+        $response = $response->withoutHeader(self::INTERNAL_FRAME_SRC_HEADER);
+        $frameSrc = "frame-src 'self' blob: data:" . ($extraFrames !== '' ? ' ' . $extraFrames : '');
 
         $cspDirectives = [
             "default-src 'self'",
@@ -64,7 +67,7 @@ final readonly class SecurityHeadersMiddleware implements MiddlewareInterface
             "img-src 'self' data: https: blob:",
             "connect-src 'self'",
             "object-src 'none'",
-            "frame-src 'self' blob: data:",
+            $frameSrc,
             "worker-src 'self' blob:",
             "manifest-src 'self'",
             "media-src 'self' data:",
@@ -129,6 +132,11 @@ final readonly class SecurityHeadersMiddleware implements MiddlewareInterface
             );
         }
 
+        $forcedRobots = $this->indexingPolicy?->resolveForcedRobotsDirective($enrichedRequest);
+        if ($forcedRobots !== null) {
+            $enrichedResponse = $enrichedResponse->withHeader('X-Robots-Tag', $forcedRobots);
+        }
+
         if ($this->reportCsp && !$enrichedResponse->hasHeader('Reporting-Endpoints')) {
             $enrichedResponse = $enrichedResponse->withHeader(
                 'Reporting-Endpoints',
@@ -137,6 +145,21 @@ final readonly class SecurityHeadersMiddleware implements MiddlewareInterface
         }
 
         return $enrichedResponse;
+    }
+
+    private function extractSafeFrameOrigins(string $rawHeader): string
+    {
+        if (trim($rawHeader) === '') {
+            return '';
+        }
+        $origins = [];
+        foreach (preg_split('/\s+/', trim($rawHeader)) ?: [] as $candidate) {
+            if (preg_match('#^https://[a-z0-9.-]+(?::\d+)?$#i', $candidate) === 1) {
+                $origins[strtolower($candidate)] = strtolower($candidate);
+            }
+        }
+
+        return implode(' ', array_values($origins));
     }
 
     private function isHttps(ServerRequestInterface $request): bool

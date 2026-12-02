@@ -22,11 +22,13 @@ use App\Core\Sharing\Application\Service\SharingFieldPolicyService;
 use App\Core\Sharing\Presentation\Api\SharingPolicyApiController;
 use App\Core\Sync\Application\Service\LocalTierSyncOutboxInboxService;
 use App\Core\Sync\Presentation\Api\SystemSyncOutboxInboxApiController;
-use App\Core\Template\Application\Importer\Joomla6TemplatePackageImporter;
+use App\Core\Template\Application\Importer\ShellTemplatePackageImporter;
 use App\Core\Template\Presentation\Api\ViewTemplateImportApiController;
 use App\Modules\Admin\SystemApi\Presentation\Api\SystemApiAuditAndRollbackController;
 use App\Modules\Admin\Updates\Application\Service\SystemUpdatesApplicationService;
 use App\Modules\Admin\Updates\Presentation\Api\SystemUpdatesApiController;
+use App\Modules\Integrations\Application\Service\IntegrationConnectionTestService;
+use App\Modules\Integrations\Presentation\Api\IntegrationsDiagnosticApiController;
 use App\Modules\Profiles\Domain\Repository\ProfileMfaPermissionRepositoryInterface;
 use Exception;
 use PDO;
@@ -173,7 +175,7 @@ final readonly class ApiControlPlaneServiceFactory
         ?SudoModeMiddleware $sudoMiddleware,
     ): ?ViewTemplateImportApiController {
         $pdo = self::extractPdo($engineApi);
-        $importer = Joomla6TemplatePackageImporter::fromPdo($pdo);
+        $importer = ShellTemplatePackageImporter::fromPdo($pdo);
         if ($importer === null || $guard === null) {
             return null;
         }
@@ -236,6 +238,23 @@ final readonly class ApiControlPlaneServiceFactory
             null,
             $mfaRepo,
             $sudoMiddleware
+        );
+    }
+
+    public static function createIntegrationsDiagnosticApi(
+        ?CentralEngineApiController $engineApi,
+        ResponseFactoryInterface $factory,
+        ?PermissionGuard $guard,
+    ): ?IntegrationsDiagnosticApiController {
+        if ($guard === null) {
+            return null;
+        }
+        $pdo = self::extractPdo($engineApi) ?? FallbackPdoResolver::resolveDefaultConnection();
+
+        return new IntegrationsDiagnosticApiController(
+            new IntegrationConnectionTestService($pdo),
+            $factory,
+            $guard
         );
     }
 

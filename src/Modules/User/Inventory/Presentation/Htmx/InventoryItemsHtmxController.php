@@ -12,6 +12,7 @@ use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\InventoryApplicationService;
 use App\Core\Engine\Application\Service\InventoryCalculationService;
+use App\Core\Engine\Application\Service\UniversalCrudService;
 use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Exception\RecordNotFoundException;
@@ -78,10 +79,7 @@ final class InventoryItemsHtmxController
     }
 
     /** Clears cached catalog items (useful for testing or catalog updates). */
-    public static function clearCatalogCache(): void
-    {
-        InventoryCatalogProvider::clearCache();
-    }
+    public static function clearCatalogCache(): void { InventoryCatalogProvider::clearCache(); }
 
     /** Renders inventory line items table for a record (GET /htmx/inventory/{module}/{recordId}/items). */
     public function items(ServerRequestInterface $request, string $moduleName, int $recordId): ResponseInterface
@@ -92,12 +90,17 @@ final class InventoryItemsHtmxController
         }
 
         $module = $this->metadataRepository->findModule($moduleName);
-        $items = $this->recordSynchronizer->loadRecordItems(
-            $moduleName, (int) $module->id, $recordId, $fields, $this->inventoryService, $ctx
-        );
-        $items = $items === []
-            ? [$this->calculationService->createDefaultItemRow(10, 'product')]
-            : $this->rowHydrator->ensureGroupNames($items);
+        if ($recordId <= 0) {
+            $fields = $this->inventoryService->getInventoryFields((int) $module->id);
+            $items = [$this->calculationService->createDefaultItemRow(10, 'product')];
+        } else {
+            $items = $this->recordSynchronizer->loadRecordItems(
+                $moduleName, (int) $module->id, $recordId, $fields, $this->inventoryService, $ctx
+            );
+            $items = $items === []
+                ? [$this->calculationService->createDefaultItemRow(10, 'product')]
+                : $this->rowHydrator->ensureGroupNames($items);
+        }
 
         $features = $this->viewModelBuilder->detectActiveFeatures();
         $items = $this->hydrateMissingCatalogNames($items, $features);
@@ -251,9 +254,8 @@ final class InventoryItemsHtmxController
             return $this->alertResponse('Authentication required.', 401);
         }
         $guard = $this->resolveEffectiveGuard();
-        $allowed = $guard !== null && ($action === 'view'
-            ? $guard->canView($resolvedContext, 'module', $moduleName)
-            : $guard->canAction($resolvedContext, $action, $moduleName));
+        $allowed = $guard !== null
+            && $this->isModuleOperationPermitted($guard, $resolvedContext, $moduleName, $recordId, $action);
         if (!$allowed || ($recordId > 0 && $this->crudService === null)) {
             return $this->alertResponse(self::MSG_ACCESS_DENIED, 403);
         }
@@ -263,15 +265,25 @@ final class InventoryItemsHtmxController
             : null;
     }
 
+    private function isModuleOperationPermitted(
+        PermissionGuard $guard, PermissionContext $ctx, string $moduleName, int $recordId, string $action
+    ): bool {
+        if ($action !== 'view' && $action !== 'read') {
+            return $guard->canAction($ctx, $action, $moduleName);
+        }
+
+        return $guard->canView($ctx, 'module', $moduleName)
+            || ($recordId <= 0
+                && ($guard->canAction($ctx, 'create', $moduleName) || $guard->canAction($ctx, 'view', $moduleName)));
+    }
+
     private function resolveEffectiveGuard(): ?PermissionGuard
     {
         if ($this->permissionGuard !== null) {
             return $this->permissionGuard;
         }
 
-        return $this->crudService instanceof \App\Core\Engine\Application\Service\UniversalCrudService
-            ? $this->crudService->getPermissionGuard()
-            : null;
+        return $this->crudService instanceof UniversalCrudService ? $this->crudService->getPermissionGuard() : null;
     }
 
     private function authorizeCrudRecordAccess(
@@ -288,8 +300,9 @@ final class InventoryItemsHtmxController
                 ? $this->alertResponse(self::MSG_ACCESS_DENIED, 403) : null;
         } catch (PermissionDeniedException | RecordNotFoundException $e) {
             $isNotFound = $e instanceof RecordNotFoundException;
-            $msg = $isNotFound ? 'Record not found.' : 'Access denied to record.';
-            return $this->alertResponse($msg, $isNotFound ? 404 : 403);
+            return $this->alertResponse(
+                $isNotFound ? 'Record not found.' : 'Access denied to record.', $isNotFound ? 404 : 403
+            );
         }
     }
 
@@ -310,21 +323,16 @@ final class InventoryItemsHtmxController
         $baseCurrency = $this->currencyResolver->resolveBaseCurrencyCode($currencies);
         $currencyCode = $enableCurrencies ? strtoupper((string) ($body['currency'] ?? $baseCurrency)) : $baseCurrency;
         $exchangeRate = $enableCurrencies
-            ? $this->calculationService->resolveExchangeRate($body, $currencyCode, $currencies)
-            : 1.0;
+            ? $this->calculationService->resolveExchangeRate($body, $currencyCode, $currencies) : 1.0;
 
         return [$currencies, $currencyCode, $exchangeRate, $this->currencyResolver->buildCurrencyRatesMap($currencies)];
     }
 
-    /**
-     * @param array<string, mixed> $body
-     * @return array<int, array<string, mixed>>
-     */
+    /** @param array<string, mixed> $body @return array<int, array<string, mixed>> */
     private function prepareItemsForCalculation(array $body): array
     {
         $rawItems = (isset($body['items']) && is_array($body['items'])) ? array_values($body['items']) : [];
-        $catalogItems = $this->catalogProvider->getCatalogItems();
-        $rawItems = $this->rowHydrator->hydrateItemsFromRequest($rawItems, $catalogItems);
+        $rawItems = $this->rowHydrator->hydrateItemsFromRequest($rawItems, $this->catalogProvider->getCatalogItems());
         $rawItems = $this->calculationService->processRowMutations($body, $rawItems);
 
         return $rawItems === []
@@ -351,9 +359,7 @@ final class InventoryItemsHtmxController
             return [];
         }
         $catalog = $this->catalogProvider->getCatalogItems(
-            $features['products'] ?? false,
-            $features['services'] ?? false,
-            $features['digitals'] ?? false
+            $features['products'] ?? false, $features['services'] ?? false, $features['digitals'] ?? false
         );
         $byId = [];
         foreach ($catalog as $cat) {

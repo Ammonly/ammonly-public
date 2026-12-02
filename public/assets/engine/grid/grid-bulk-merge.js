@@ -30,9 +30,13 @@
     function isSafeHtmxPath(url) {
         const str = String(url || "").trim();
         if (!str.startsWith("/") || str.startsWith("//")) return false;
-        const base = globalThis.AmmonlyUtils?.resolveBasePath?.() || "";
-        return (base !== "" && str.startsWith(`${base}/htmx/`))
-            || /^(\/(?:panel|crm|helpdesk|shop))?\/htmx\//.test(str);
+        const base = globalThis.AmmonlyUtils?.resolveBasePath?.()
+            || document.body?.dataset?.basePath
+            || document.body?.dataset?.tierPrefix
+            || "";
+        if (str.startsWith("/htmx/") || (base !== "" && str.startsWith(`${base}/htmx/`))) return true;
+        const seg = /^\/([a-z0-9_-]+)\/htmx\//.exec(str)?.[1] || "";
+        return Boolean(seg && globalThis.AmmonlyUtils?.isValidTierSlug?.(seg));
     }
 
     async function loadHtmlIntoSharedModal(url) {

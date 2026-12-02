@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Api\Domain\Model\ApiAccessLevel;
 use App\Core\Api\Domain\Model\ApiMethodDefinition;
 use App\Core\Api\Domain\Model\ApiPlane;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
 
 /**
@@ -150,7 +151,7 @@ final readonly class CorePlaneMethodGenerator
     /** @return list<ApiMethodDefinition> */
     private function generateSystemPlane(AppTier $tier): array
     {
-        $specs = $tier->isPanel()
+        $specs = TierAccessPolicy::canManageSystemMetadata($tier)
             ? array_merge(self::BASE_SYSTEM_SPECS, self::PANEL_SYSTEM_SPECS)
             : self::BASE_SYSTEM_SPECS;
 
@@ -186,7 +187,10 @@ final readonly class CorePlaneMethodGenerator
             $methods[] = $this->usrFromSpec($tier, $s);
         }
 
-        if (!$tier->isPanel() && !$tier->isHelpdesk() && !$tier->isShop() && isset($active['invoices'])) {
+        if (
+            TierAccessPolicy::hasCapability($tier, 'commerce_catalog')
+            && isset($active['invoices'])
+        ) {
             $methods[] = new ApiMethodDefinition(
                 methodCode:          'user.invoices.ksef.submit',
                 httpMethod:          'POST',
@@ -202,7 +206,8 @@ final readonly class CorePlaneMethodGenerator
             );
         }
 
-        $ordMod = $tier === AppTier::from('shop') ? $this->pickActive($active, 'shop_orders', 'orders') : null;
+        $isStorefront = TierAccessPolicy::hasCapability($tier, 'storefront');
+        $ordMod = $isStorefront ? $this->pickActive($active, 'shop_orders', 'orders') : null;
         if ($ordMod !== null) {
             $methods[] = $this->usr(
                 'user.shop.account.orders',
@@ -236,7 +241,14 @@ final readonly class CorePlaneMethodGenerator
             $methods[] = $this->gstCap($s[0], $s[1], $s[2], 'core', $tier, 'public');
         }
 
-        if ($tier === AppTier::from('helpdesk') && isset($active['tickets'])) {
+        $isStorefront = TierAccessPolicy::hasCapability($tier, 'storefront');
+        $isSupportTier = TierAccessPolicy::hasCapability($tier, 'support')
+            || TierAccessPolicy::hasCapability($tier, 'company_isolation');
+        $hasCsat = $isSupportTier && isset($active['tickets']);
+        $hasRsvp = !$isStorefront
+            && !TierAccessPolicy::canManageSystemMetadata($tier)
+            && isset($active['calendar']);
+        if ($hasCsat) {
             $methods[] = $this->gstCap(
                 'guest.helpdesk.csat',
                 'POST',
@@ -245,7 +257,8 @@ final readonly class CorePlaneMethodGenerator
                 $tier,
                 'public'
             );
-        } elseif (!$tier->isPanel() && !$tier->isHelpdesk() && !$tier->isShop() && isset($active['calendar'])) {
+        }
+        if ($hasRsvp) {
             $methods[] = $this->gstCap(
                 'guest.crm.calendar.rsvp',
                 'POST',
@@ -254,7 +267,7 @@ final readonly class CorePlaneMethodGenerator
                 $tier,
                 'public'
             );
-        } elseif ($tier === AppTier::from('shop')) {
+        } elseif ($isStorefront) {
             $methods = array_merge($methods, $this->generateShopGuestMethods($tier, $active));
         }
 

@@ -4,7 +4,7 @@
 
 /**
  * @file public/assets/search/global-search.js
- * @description Advanced Global Search coordinator wiring topbar, modal, settings, and shortcuts.
+ * @description Advanced Global Search coordinator wiring topbar, modal, settings, AI handoff, and Ctrl+K toggle.
  */
 
 (() => {
@@ -22,6 +22,10 @@
             this.spinner = document.getElementById("global-search-spinner");
             this.btnClear = document.getElementById("global-search-btn-clear");
             this.btnSettings = document.getElementById("btn-search-open-settings");
+            this.btnAskAi = document.getElementById("btn-search-ask-ai");
+            this.scopeAllBtn = document.getElementById("global-search-scope-all");
+            this.scopeCurrentBtn = document.getElementById("global-search-scope-current");
+            this.scopeCurrentLabel = document.getElementById("global-search-scope-current-label");
             this.metricsBadge = document.getElementById("global-search-metrics-badge");
             this.execTime = document.getElementById("global-search-exec-time");
             this.modeButtons = document.querySelectorAll(".global-search-mode-pill");
@@ -49,6 +53,9 @@
             this.btnDeselectAll = document.getElementById("btn-deselect-all-modules");
 
             this.activeMode = "smart";
+            this.modalScopeModule = "";
+            this.detectedPageModule = "";
+            this.availableModules = [];
             this.debounceTimer = null;
             this.currentController = null;
             this.activeIndex = -1;
@@ -64,47 +71,52 @@
         init() {
             if (globalThis.bootstrap?.Modal) {
                 if (this.modalEl) {
-                    this.bsModal = new globalThis.bootstrap.Modal(this.modalEl);
+                    this.bsModal = globalThis.bootstrap.Modal.getOrCreateInstance(this.modalEl);
                     this.modalEl.addEventListener("shown.bs.modal", () => {
+                        Modal()?.syncScopeButtons?.(this);
+                        if (!this.input?.value?.trim()) {
+                            Modal()?.resetToInitialState?.(this);
+                        }
                         this.input?.focus();
                         this.input?.select();
                     });
                 }
                 if (this.settingsModalEl) {
-                    this.bsSettingsModal = new globalThis.bootstrap.Modal(this.settingsModalEl);
+                    this.bsSettingsModal = globalThis.bootstrap.Modal.getOrCreateInstance(this.settingsModalEl);
                 }
             }
 
             const mobileSearchBtn = document.getElementById("btn-mobile-search");
-            mobileSearchBtn?.addEventListener("click", () => {
-                this.open();
-            });
+            mobileSearchBtn?.addEventListener("click", () => this.open());
+            const topbarMobileBtn = document.getElementById("btn-topbar-mobile-search");
+            topbarMobileBtn?.addEventListener("click", () => Modal()?.syncScopeButtons?.(this));
 
             Topbar()?.bindTopbarSearch(this);
             Modal()?.bindInputEvents(this);
             Modal()?.bindModeButtons(this);
-            this.bindGlobalShortcuts();
+            Modal()?.bindScopeAndAiButtons?.(this);
             this.bindSettingsEvents();
             this.initTopbarControls();
             this.ensureModulesLoaded();
         }
 
-        bindGlobalShortcuts() {
-            document.addEventListener("keydown", (e) => {
-                if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-                    e.preventDefault();
-                    if (this.topbarInput) {
-                        this.topbarInput.focus();
-                        this.topbarInput.select();
-                    } else {
-                        this.open();
-                    }
-                }
-            });
-        }
-
         open(initialQuery = "") {
             Modal()?.open(this, initialQuery);
+        }
+
+        close() {
+            this.bsModal?.hide();
+        }
+
+        toggle(initialQuery = "") {
+            if (this.modalEl?.classList?.contains("show")) {
+                this.close();
+                return false;
+            }
+            const seed = initialQuery || this.topbarInput?.value?.trim() || "";
+            Topbar()?.hideTopbarDropdown?.(this);
+            this.open(seed);
+            return true;
         }
 
         renderResultItem(item, term) {
@@ -122,21 +134,19 @@
             this.btnResetSettings?.addEventListener("click", () => Settings()?.resetSettings(this));
 
             this.btnSelectAll?.addEventListener("click", () => {
-                const cbs = this.settingsModulesContainer?.querySelectorAll(".module-toggle-cb");
-                for (const cb of cbs || []) {
+                for (const cb of this.settingsModulesContainer?.querySelectorAll(".module-toggle-cb") || []) {
                     cb.checked = true;
                 }
             });
 
             this.btnDeselectAll?.addEventListener("click", () => {
-                const cbs = this.settingsModulesContainer?.querySelectorAll(".module-toggle-cb");
-                for (const cb of cbs || []) {
+                for (const cb of this.settingsModulesContainer?.querySelectorAll(".module-toggle-cb") || []) {
                     cb.checked = false;
                 }
             });
         }
 
-        async initTopbarControls() {
+        initTopbarControls() {
             const savedMode = globalThis.AmmonlyPreferenceManager
                 ? globalThis.AmmonlyPreferenceManager.get("search_mode", { defaultValue: "smart" })
                 : globalThis.localStorage?.getItem("ammonly_search_mode");
@@ -155,27 +165,18 @@
                 }
                 this.syncModalModeButtons(this.activeMode);
                 const val = this.topbarInput?.value.trim();
-                if (val) {
-                    Topbar()?.executeTopbarSearch(this, val);
-                }
+                if (val) Topbar()?.executeTopbarSearch(this, val);
             });
 
             this.topbarModuleSelect?.addEventListener("change", () => {
                 const val = this.topbarInput?.value.trim();
-                if (val) {
-                    Topbar()?.executeTopbarSearch(this, val);
-                }
+                if (val) Topbar()?.executeTopbarSearch(this, val);
             });
 
             this.settingsModulesContainer?.addEventListener("click", (e) => {
                 const card = e.target.closest(".module-setting-card");
-                if (!card) {
-                    return;
-                }
-                const cb = card.querySelector(".module-toggle-cb");
-                if (cb && e.target !== cb) {
-                    cb.checked = !cb.checked;
-                }
+                const cb = card?.querySelector(".module-toggle-cb");
+                if (cb && e.target !== cb) cb.checked = !cb.checked;
             });
 
             this.topbarInput?.addEventListener("focus", () => this.ensureModulesLoaded());
@@ -188,9 +189,7 @@
         }
 
         async ensureModulesLoaded() {
-            if (this.modulesLoaded) {
-                return;
-            }
+            if (this.modulesLoaded) return;
             this.modulesLoaded = true;
             await Settings()?.refreshModules(this);
         }
@@ -208,14 +207,13 @@
     function initGlobalSearchController() {
         if (!globalSearchInstance) {
             globalSearchInstance = new GlobalSearchController();
+            globalThis.AmmonlyGlobalSearch = globalSearchInstance;
         }
         return globalSearchInstance;
     }
 
     if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", () => {
-            initGlobalSearchController();
-        });
+        document.addEventListener("DOMContentLoaded", initGlobalSearchController);
     } else {
         initGlobalSearchController();
     }

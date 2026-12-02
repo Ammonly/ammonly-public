@@ -135,12 +135,12 @@ final readonly class ShopCategoryHierarchyService
         Category $target,
         array $allCategories,
         SchemaOrgAndHreflangBuilder $seoBuilder,
-        array $allowedLocales = ['pl', 'en']
+        array $allowedLocales = ['en', 'pl']
     ): array {
         $alternates = self::collectAssociatedCategoryLinks($target, $allCategories);
         if ($alternates === []) {
             $base = self::ROUTE_CATEGORY_PREFIX . $target->slug;
-            foreach ($allowedLocales !== [] ? $allowedLocales : ['pl', 'en'] as $loc) {
+            foreach ($allowedLocales !== [] ? $allowedLocales : ['en', 'pl'] as $loc) {
                 $cleanLoc = strtolower(trim($loc));
                 if ($cleanLoc !== '') {
                     $alternates[$cleanLoc] = $base . '?lang=' . rawurlencode($cleanLoc);
@@ -148,7 +148,7 @@ final readonly class ShopCategoryHierarchyService
             }
         }
 
-        return $seoBuilder->buildHreflangTags($alternates, $allowedLocales[0] ?? 'pl');
+        return $seoBuilder->buildHreflangTags($alternates, $allowedLocales[0] ?? 'en');
     }
 
     /**
@@ -303,19 +303,22 @@ final readonly class ShopCategoryHierarchyService
         return array_values($flat);
     }
 
-    /** @return array{0: int, 1: int} */
+    /** @return array{0: int, 1: int, 2: int} */
     private static function rollupSubtreeCounts(Category $node): array
     {
         $prodSum = $node->productsCount;
         $servSum = $node->servicesCount;
+        $artSum = $node->articlesCount;
         foreach ($node->children as $child) {
-            [$cp, $cs] = self::rollupSubtreeCounts($child);
+            [$cp, $cs, $ca] = self::rollupSubtreeCounts($child);
             $prodSum += $cp;
             $servSum += $cs;
+            $artSum += $ca;
         }
         $node->productsCount = $prodSum;
         $node->servicesCount = $servSum;
+        $node->articlesCount = $artSum;
 
-        return [$prodSum, $servSum];
+        return [$prodSum, $servSum, $artSum];
     }
 }

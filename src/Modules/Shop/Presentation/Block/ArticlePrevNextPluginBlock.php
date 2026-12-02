@@ -11,7 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Layout\Domain\Contract\BlockInterface;
 
 /**
- * Previous / Next Article Navigation CMS Plugin Block (Joomla 6 plg_content_pagenavigation equivalent).
+ * Previous / Next Article Navigation CMS Plugin Block.
  *
  * @package App\Modules\Shop\Presentation\Block
  */

@@ -20,7 +20,13 @@ return [
     'description' => 'Background task processing and job queue monitor',
     'id' => 20,
     'tier' => 'panel',
-    'allowed_profiles' => ['panel', 'helpdesk', 'crm'],
+    'allowed_profiles' => array_values(array_map(
+        static fn($d): string => $d->name,
+        array_filter(
+            \App\Core\Tier\Domain\Service\TierRegistry::all(),
+            static fn($d): bool => !$d->hasCapability('storefront')
+        )
+    )),
     'fields' => [
         'id' => [
             'label' => 'ID',

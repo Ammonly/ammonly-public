@@ -59,7 +59,10 @@ final readonly class SqlShopOrderSyncRepository implements ShopOrderSyncReposito
         $hasCnt = $this->helper->tableExists('s_mod_contacts_records');
         $ordCols = $this->helper->getColumns('s_mod_orders_records');
         $optCols = array_intersect(
-            ['is_shared', 'user_id', 'owner', 'co_owners', 'shared_with', 'billing_address'],
+            [
+                'is_shared', 'user_id', 'owner', 'co_owners', 'shared_with', 'billing_address',
+                'exchange_rate', 'currency_table_no', 'currency_rate_date', 'discount_gross', 'coupon_code',
+            ],
             $ordCols
         );
         $optSelect = $optCols !== [] ? 'o.`' . implode('`, o.`', $optCols) . '`, ' : '';
@@ -222,18 +225,22 @@ final readonly class SqlShopOrderSyncRepository implements ShopOrderSyncReposito
                 . '`quantity`, `unit_price`, `net_amount`, `discount_percent`, `discount_amount`, '
                 . '`price_after_discount`, `tax_percent`, `tax_amount`, `gross_amount`, `comment`, `sort_order`, '
                 . '`created_by`, `owner`) VALUES ('
-                . ':rid, :iid, :itype, :iname, :curr, 1.00000000, :unit, :qty, :uprice, :net, 0.00, 0.00000000, '
+                . ':rid, :iid, :itype, :iname, :curr, :exrate, :unit, :qty, :uprice, :net, 0.00, 0.00000000, '
                 . ':pad, :taxp, :taxa, :gross, :comm, :sort, 1, 1)'
             );
 
             $inserted = 0;
             foreach ($inventoryRows as $idx => $row) {
                 $netAmt = (float) ($row['net_amount'] ?? 0.0);
+                $exRate = isset($row['exchange_rate']) && (float) $row['exchange_rate'] > 0.0
+                    ? round((float) $row['exchange_rate'], 8)
+                    : 1.0;
                 $ins->execute([
                     ':rid' => $crmOrderId, ':iid' => $row['item_id'] ?? null,
                     ':itype' => (string) ($row['item_type'] ?? 'product'),
                     ':iname' => (string) ($row['item_name'] ?? ''),
-                    ':curr' => (string) ($row['currency'] ?? 'PLN'), ':unit' => (string) ($row['unit'] ?? 'szt'),
+                    ':curr' => (string) ($row['currency'] ?? 'EUR'), ':exrate' => $exRate,
+                    ':unit' => (string) ($row['unit'] ?? 'szt'),
                     ':qty' => (float) ($row['quantity'] ?? 1.0), ':uprice' => (float) ($row['unit_price'] ?? 0.0),
                     ':net' => $netAmt, ':pad' => $netAmt, ':taxp' => (float) ($row['tax_percent'] ?? 0.0),
                     ':taxa' => (float) ($row['tax_amount'] ?? 0.0), ':gross' => (float) ($row['gross_amount'] ?? 0.0),

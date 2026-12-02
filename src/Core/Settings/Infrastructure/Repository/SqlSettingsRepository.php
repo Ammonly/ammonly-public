@@ -130,6 +130,12 @@ final class SqlSettingsRepository implements SettingsRepositoryInterface
             $updated = $stmt->rowCount() > 0 || $this->settingKeyExistsInPdo($pdo, $quotedTable, $key);
             if ($updated) {
                 $this->cache[$key] = $value;
+                if ($key === 'default_currency') {
+                    (new \App\Modules\Currencies\Infrastructure\Repository\SqlCurrencyRepository(
+                        $pdo,
+                        $this->tablePrefix
+                    ))->setBaseCurrency($value);
+                }
             }
 
             return $updated;

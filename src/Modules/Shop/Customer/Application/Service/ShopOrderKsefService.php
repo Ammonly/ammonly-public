@@ -12,6 +12,7 @@ use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
 use App\Modules\Shop\Checkout\Infrastructure\Repository\SqlShopCheckoutLogisticsRepository;
 use App\Modules\Shop\Customer\Domain\Repository\ShopCustomerRepositoryInterface;
+use App\Modules\Shop\Infrastructure\Repository\SqlShopIntegrationConfigRepository;
 use App\Modules\Shop\Infrastructure\Repository\SqlStorefrontLayoutRepository;
 use App\Modules\Shop\Tax\Application\Service\ShopKsefFa3XmlGenerator;
 use App\Shared\Utils\JsonArrayHelper;
@@ -20,14 +21,16 @@ use PDO;
 use Twig\Markup;
 
 /**
- * Orchestrates Polish KSeF FA(3) structured e-Invoice XML generation, deterministic
- * KSeF reference assignment (`ksef_reference_number`), and verification QR metadata
- * for Customer Portal 2.0 order views.
+ * Orchestrates Polish KSeF FA(3) structured e-Invoice XML generation and synced KSeF reference
+ * display for Customer Portal 2.0 order views when `ksef_v2` is active in `s_mod_integrations_records`.
  *
- * @package App\Modules\Shop\Customer\Application\Service
+ * Never fabricates synthetic KSeF reference numbers; `ksef_reference_number` comes exclusively
+ * from real KSeF invoice data synchronized onto the tier.
  */
 final readonly class ShopOrderKsefService
 {
+    private SqlShopIntegrationConfigRepository $integrationRepo;
+
     /**
      * @param array<string, string> $sellerOverrides
      */
@@ -36,13 +39,18 @@ final readonly class ShopOrderKsefService
         private ?PDO $pdo = null,
         private ?StorefrontConfigService $configService = null,
         private ShopKsefFa3XmlGenerator $generator = new ShopKsefFa3XmlGenerator(),
-        private array $sellerOverrides = []
+        private array $sellerOverrides = [],
+        ?SqlShopIntegrationConfigRepository $integrationRepo = null
     ) {
+        $this->integrationRepo = $integrationRepo ?? new SqlShopIntegrationConfigRepository($pdo);
+    }
+
+    public function isKsefActive(): bool
+    {
+        return $this->integrationRepo->isDriverActive('ksef_v2');
     }
 
     /**
-     * Builds KSeF FA(3) Portal view metadata (reference number, XML download URL, verification QR string).
-     *
      * @param array<string, mixed>  $order
      * @param array<string, string> $seller
      * @return ?array{
@@ -56,6 +64,10 @@ final readonly class ShopOrderKsefService
      */
     public function buildPortalKsefContext(array $order, array $seller = []): ?array
     {
+        unset($seller);
+        if (!$this->isKsefActive()) {
+            return null;
+        }
         $billing = JsonArrayHelper::decode((string) ($order['billing_address'] ?? '{}'));
         $orderType = (string) ($order['order_type'] ?? 'b2c');
         $vatId = trim((string) ($billing['vat_id'] ?? ''));
@@ -66,10 +78,9 @@ final readonly class ShopOrderKsefService
         }
 
         $orderId = (int) ($order['id'] ?? 0);
-        $isPaid = strtolower((string) ($order['payment_status'] ?? 'pending')) === 'paid';
         $refNo = trim((string) ($order['ksef_reference_number'] ?? ''));
-        if ($refNo === '' && $isPaid && $orderId > 0) {
-            $refNo = $this->assignReferenceNumber($orderId, $order, $seller);
+        if ($refNo === '' && $orderId > 0) {
+            $refNo = $this->syncIssuedReferenceNumber($orderId);
         }
 
         $verCode = $refNo !== '' ? 'KSEF-FA3:' . $refNo : null;
@@ -94,7 +105,7 @@ final readonly class ShopOrderKsefService
      */
     public function generateCustomerOrderFa3Xml(int $orderId, int $customerId, array $seller = []): ?array
     {
-        $order = $this->customerRepository->getCustomerOrderById($customerId, $orderId);
+        $order = $this->isKsefActive() ? $this->customerRepository->getCustomerOrderById($customerId, $orderId) : null;
         if ($order === null || !$this->isOrderEligibleForKsef($order)) {
             return null;
         }
@@ -130,33 +141,17 @@ final readonly class ShopOrderKsefService
         return $status !== 'cancelled' && ($payStatus === 'paid' || $isDeferred);
     }
 
-    /**
-     * @param array<string, mixed>  $order
-     * @param array<string, string> $seller
-     */
-    private function assignReferenceNumber(int $orderId, array $order, array $seller = []): string
+    private function syncIssuedReferenceNumber(int $orderId): string
     {
         $syncedKsef = $this->findSyncedInvoiceKsefNumber($orderId);
-        if ($syncedKsef !== '') {
+        if ($syncedKsef !== '' && $this->pdo !== null) {
             (new SqlShopCheckoutLogisticsRepository($this->pdo))->assignKsefReferenceNumberIfEmpty(
                 $orderId,
                 $syncedKsef
             );
-
-            return $syncedKsef;
-        }
-        $resolvedSeller = $this->resolveValidatedSellerMetadata($seller);
-        $nipPart = (string) preg_replace('/\D/', '', $resolvedSeller['vat_id']);
-        $dateRaw = substr((string) ($order['created_at'] ?? date('Y-m-d')), 0, 10);
-        $datePart = preg_replace('/\D/', '', $dateRaw) ?: date('Ymd');
-        $hashPart = strtoupper(substr(hash('sha256', 'ksef-fa3|' . ($order['order_number'] ?? $orderId)), 0, 12));
-        $refNo = sprintf('%s-%s-%s', $nipPart, $datePart, $hashPart);
-
-        if ($this->pdo !== null) {
-            (new SqlShopCheckoutLogisticsRepository($this->pdo))->assignKsefReferenceNumberIfEmpty($orderId, $refNo);
         }
 
-        return $refNo;
+        return $syncedKsef;
     }
 
     private function findSyncedInvoiceKsefNumber(int $orderId): string

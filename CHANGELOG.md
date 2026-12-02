@@ -7,6 +7,47 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.0.4] - 2026-12-02 (Early Public Preview — Testing Only, Not for Production)
+
+> [!WARNING]
+> **Early Testing & Architecture Review Release (`v0.0.4`):** Intended strictly for sandbox evaluation and community
+> security/architecture feedback — **not for live production use**. Use `ammonly-v0.0.4.{zip,tar.gz}` for fresh
+> installations and `ammonly-update-0.0.3-to-0.0.4.zip` or `ammonly-update-0.0.1-to-0.0.4.zip` (+ `.sig`) for upgrading
+> existing preview instances.
+
+### Added
+- **Dynamic Multi-Tier Completeness, `/docs` & CBAC-Guarded MCP Endpoints**: Extended `TierInstallDefinition`,
+  `MetadataCatalogSyncService`, `TierPhysicalTableSynchronizer`, and `MultiTierSchemaExpansionHelper` so newly
+  registered custom tiers automatically provision baseline API methods, profile capabilities, UI shell plugins, multi-
+  character prefix rewrites, and companion tables; exposed `/docs` + `/{tier}/docs` live OpenAPI 3.1 explorer and
+  CBAC/BOLA-enforced `GET /.well-known/mcp.json`, `GET /api/v1/mcp/manifest`, and `POST /api/v1/mcp` JSON-RPC tools.
+- **Modernized Global Search, Command Palette (`Ctrl+K`) & Topbar AI Copilot Slot**: Added `mode=exact` search mode,
+  deduplicated tier-scoped module resolution, user-scoped search settings persistence, unified `Ctrl+K` Command Palette
+  with recent history and AI Copilot handoff, local DataGrid `?search=` deep-linking, and placed the AI Copilot trigger
+  directly next to Global Search (`position_code = 'search'`, `sort_order = 20`) across desktop and mobile shells.
+- **Predefined Menu Item Views, Blog RSS 2.0 & Record Quick Status Transitions**: Added 4-tier predefined CMS/Shop menu
+  item archetypes with editorial blog engine + RSS 2.0 feed, universal responsive Record Card Grid (`supportsCards()`),
+  and header status quick-transition actions on `quotes`, `orders`, `tickets`, `opportunities`, and `inquiries`.
+
+### Changed
+- **Neutral Shell Template Importer & Clean Licensing Surface**: Replaced legacy shell template importer classes with
+  vendor-neutral `ShellTemplatePackageImporter` (`<tpl:include>` / `<ammonly:include>`, `imported_<slug>`), updated
+  `DeclarativeSchemaSynchronizer` to reconcile `COLUMN_COMMENT` DDL drift, and removed `maps` from default `helpdesk`.
+
+### Fixed
+- **AI Copilot Live Form Prefill, Relation Pickers, Kanban, Dashboard & SQL Performance**: Fixed AI Copilot modal/page
+  form hydration (`entries` payloads, `7001` TomSelect relations, `automation_cron` edit/workflow steering), `$recordId
+  <= 0` inventory HTMX tabs, polymorphic/normalized M:M pivot resolution, multi-word relation autocomplete, PDF template
+  modal selection & `hx-boost="false"` download, Kanban board mounting, `Create widget from view` owner-scoped CBAC,
+  scrollbar density, early `session_write_close()` on GETs, deferred PK pagination joins, and ESR composite indexes.
+- **Deterministic `1:1` Multi-Hop Upgrade Convergence (`0.0.1..0.0.3 -> 0.0.4`)**: Added isolated CLI subprocess
+  post-update finalization (`LegacyInMemoryFinalizerBridge`) so in-memory `0.0.1..0.0.3` updater processes never collide
+  with newly swapped `0.0.4` classes; reconciled `path(191)` index prefixes, `_shared` index ordering, and column-order
+  drift in `DeclarativeSchemaSynchronizer`; and healed legacy picklist ID collisions across `MetadataCatalogSyncService`
+  and `MetadataCrossTierReconciler`.
+
+---
+
 ## [0.0.3] - 2026-11-29 (Early Public Preview — Testing Only, Not for Production)
 
 > [!WARNING]

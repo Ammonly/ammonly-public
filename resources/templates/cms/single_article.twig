@@ -1,0 +1,121 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/cms/single_article.twig
+  @description Universal 4-Tier Single Article / Knowledge Base page with sticky TOC, tags, and sanitized HTML.
+#}
+{% extends base_layout_twig|default('layouts/admin_main.twig') %}
+
+{% set pres = presentation_params|default(null) %}
+{% set containerCls = style_config.container_size|default('container-xl') %}
+{% set headings = article_headings|default([]) %}
+{% set hasToc = (page.showToc|default(false) or style_config.show_toc|default(false)) and headings is not empty %}
+{% set pubDate = page.publishUp|default(page.createdAt|default(null)) %}
+{% set tagsList = page.pageTags()|default([]) %}
+{% set rootPath = base_path|default('/shop') %}
+{% set tagBasePath = (active_tier|default('shop')) == 'shop' ? (rootPath ~ '/tag/') : (rootPath ~ '/cms/tag/') %}
+
+{% block title %}{{ (page_title|default(page.title))|e('html') }}{% endblock %}
+
+{% block content %}
+<div class="{{ containerCls|e('html_attr') }} py-4">
+    {% if style_config.show_breadcrumbs|default(true) %}
+        {% include 'cms/_partials/breadcrumbs.twig' with {
+            'breadcrumbs': breadcrumbs|default([]),
+            'base_path': rootPath,
+            'active_tier': active_tier|default('shop'),
+            'current_label': page.title
+        } only %}
+    {% endif %}
+
+    <div class="row g-4">
+        <div class="{{ hasToc ? 'col-12 col-lg-9' : 'col-12' }}">
+            <article class="card shadow-sm border">
+                {% if page.imageUrl is defined and page.imageUrl %}
+                    <img src="{{ page.imageUrl|e('html_attr') }}"
+                         alt="{{ (page.imageAlt|default(page.title))|e('html_attr') }}"
+                         class="card-img-top object-fit-cover"
+                         loading="eager">
+                {% endif %}
+
+                <div class="card-body p-4 p-md-5">
+                    <header class="mb-4 pb-3 border-bottom">
+                        {% if category is defined and category %}
+                            <span class="badge bg-primary-subtle text-primary-emphasis mb-2">
+                                {{ category.categoryTitle()|e('html') }}
+                            </span>
+                        {% endif %}
+                        <h1 class="h2 fw-bold mb-2">{{ page.title|e('html') }}</h1>
+                        {% if page.subtitle is defined and page.subtitle %}
+                            <p class="lead text-body-secondary mb-3">{{ page.subtitle|e('html') }}</p>
+                        {% endif %}
+
+                        <div class="d-flex flex-wrap align-items-center gap-3 small text-body-secondary">
+                            {% if (pres is null or pres.showPublishDate) and pubDate %}
+                                <span>
+                                    <i class="bi bi-calendar3 me-1" aria-hidden="true"></i>
+                                    {{- pubDate|date('Y-m-d') -}}
+                                </span>
+                            {% endif %}
+                            {% if (pres is null or pres.showAuthor) and page.authorName %}
+                                <span>
+                                    <i class="bi bi-person me-1" aria-hidden="true"></i>
+                                    {{- page.authorName|e('html') -}}
+                                </span>
+                            {% endif %}
+                            {% if (pres is null or pres.showReadingTime) and reading_time_minutes|default(0) > 0 %}
+                                <span>
+                                    <i class="bi bi-clock me-1" aria-hidden="true"></i>
+                                    {{- reading_time_minutes }}
+                                    {{ 'blog_reading_time'|trans('cms')|default('min read') -}}
+                                </span>
+                            {% endif %}
+                        </div>
+                    </header>
+
+                    <div class="cms-article-body lh-lg">
+                        {{ contentHtml|raw }}
+                    </div>
+
+                    {% if (pres is null or pres.showTags) and tagsList is not empty %}
+                        <footer class="mt-4 pt-3 border-top d-flex flex-wrap align-items-center gap-2">
+                            <span class="small fw-semibold text-body-secondary">
+                                <i class="bi bi-tags me-1" aria-hidden="true"></i>
+                                {{- 'tags_label'|trans('cms')|default('Tags') }}:
+                            </span>
+                            {% for tag in tagsList %}
+                                {% set tUrl = tagBasePath ~ (tag|lower|replace({' ': '-'})|e('url')) %}
+                                <a href="{{ tUrl|e('html_attr') }}"
+                                   class="badge bg-secondary-subtle text-secondary-emphasis text-decoration-none">
+                                    #{{ tag|e('html') }}
+                                </a>
+                            {% endfor %}
+                        </footer>
+                    {% endif %}
+                </div>
+            </article>
+        </div>
+
+        {% if hasToc %}
+            <aside class="col-12 col-lg-3"
+                   aria-label="{{ 'table_of_contents'|trans('cms')|default('On this page')|e('html_attr') }}">
+                <div class="card shadow-sm border sticky-top">
+                    <div class="card-body p-3">
+                        <h2 class="h6 fw-bold text-uppercase text-body-secondary mb-3">
+                            {{ 'table_of_contents'|trans('cms')|default('On this page') }}
+                        </h2>
+                        <ul class="list-unstyled mb-0 vstack gap-2 small">
+                            {% for h in headings %}
+                                <li class="{{ h.level|default(2) > 2 ? 'ps-3' : '' }}">
+                                    <a href="#{{ h.id|e('html_attr') }}" class="text-decoration-none text-body">
+                                        {{ h.text|e('html') }}
+                                    </a>
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                </div>
+            </aside>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

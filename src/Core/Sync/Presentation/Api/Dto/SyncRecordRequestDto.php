@@ -8,6 +8,9 @@ namespace App\Core\Sync\Presentation\Api\Dto;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
+use Yiisoft\Validator\Result;
+use Yiisoft\Validator\Rule\Callback;
 use Yiisoft\Validator\Rule\In;
 use Yiisoft\Validator\Rule\Integer;
 use Yiisoft\Validator\Rule\Length;
@@ -31,10 +34,7 @@ final readonly class SyncRecordRequestDto
     public function __construct(
         #[Required(message: 'Source tier is required.')]
         #[Regex(self::IDENTIFIER_PATTERN, message: 'Source tier contains invalid characters.')]
-        #[In(
-            values: ['panel', 'crm', 'helpdesk', 'shop'],
-            message: 'Source tier must be panel, crm, helpdesk, or shop.'
-        )]
+        #[Callback([self::class, 'validateSourceTier'])]
         public string $sourceTier = 'crm',
         #[Required(message: 'Module name is required.')]
         #[Length(min: 2, max: 64)]
@@ -68,5 +68,16 @@ final readonly class SyncRecordRequestDto
             operation: (string) ($data['operation'] ?? 'update'),
             snapshot: is_array($data['snapshot'] ?? null) ? $data['snapshot'] : null,
         );
+    }
+
+    public static function validateSourceTier(mixed $value): Result
+    {
+        $result = new Result();
+        $allowed = TierRegistry::names();
+        if (!is_string($value) || !in_array(trim($value), $allowed, true)) {
+            $result->addError('Source tier must be one of: ' . implode(', ', $allowed) . '.');
+        }
+
+        return $result;
     }
 }

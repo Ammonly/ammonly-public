@@ -271,17 +271,27 @@ final readonly class SqlShopCatalogRepository implements ShopCatalogRepositoryIn
     private function buildCategorySelectSql(string $whereClause): string
     {
         $catCols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_categories_records');
+        $pageCols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_pages_records');
         $extra = isset($catCols['google_product_category']) ? ', c.`google_product_category`' : '';
+        if (isset($catCols['updated_at'])) {
+            $extra .= ', c.`updated_at`';
+        }
+        $artSelect = $pageCols !== [] ? ', COALESCE(pgc.`cnt`, 0) AS `articles_count` ' : ', 0 AS `articles_count` ';
+        $artJoin = $pageCols !== []
+            ? 'LEFT JOIN (SELECT pg.`category_id`, COUNT(*) AS `cnt` FROM `s_mod_pages_records` pg '
+                . "WHERE pg.`is_active` = 1 AND pg.`special_access` = 1 AND pg.`status` = 'active' "
+                . 'GROUP BY pg.`category_id`) pgc ON pgc.`category_id` = c.`id` '
+            : '';
 
         return self::SQL_SELECT . self::CATEGORY_COLS . $extra . ', '
             . 'COALESCE(pc.`cnt`, 0' . self::SQL_PRODUCTS_COUNT
-            . 'COALESCE(sc.`cnt`, 0' . self::SQL_SERVICES_COUNT
+            . 'COALESCE(sc.`cnt`, 0)' . ' AS `services_count`' . $artSelect
             . 'FROM `s_mod_categories_records` c '
             . 'LEFT JOIN (SELECT p.`category_id`, COUNT(*) AS `cnt` FROM `s_mod_products_records` p '
             . self::SQL_WHERE . self::PROD_AVAILABILITY . ' GROUP BY p.`category_id`) pc ON pc.`category_id` = c.`id` '
             . 'LEFT JOIN (SELECT s.`category_id`, COUNT(*) AS `cnt` FROM `s_mod_services_records` s '
             . self::SQL_WHERE . self::SERV_AVAILABILITY . ' GROUP BY s.`category_id`) sc ON sc.`category_id` = c.`id` '
-            . self::SQL_WHERE . $whereClause;
+            . $artJoin . self::SQL_WHERE . $whereClause;
     }
 
     private function buildSupplierSelectSql(string $whereClause): string

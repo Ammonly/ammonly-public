@@ -15,6 +15,19 @@ use PDO;
  * Introspects live database schema metadata and translates canonical MySQL/MariaDB DDL for driver execution.
  *
  * @phpstan-import-type ParsedTable from SqlTableDefinitionParser
+ * @phpstan-type LiveColumn array{
+ *     normalized_type: string,
+ *     nullable: bool,
+ *     comment: string,
+ *     default: ?string,
+ *     has_default: bool,
+ *     position: int
+ * }
+ * @phpstan-type LiveIndex array{
+ *     unique: bool,
+ *     columns: list<string>,
+ *     order: int
+ * }
  * @package App\Core\Updater\Service
  */
 final class SchemaDriverIntrospector
@@ -61,41 +74,70 @@ final class SchemaDriverIntrospector
         return $tables;
     }
 
-    /** @return array<string, array{normalized_type: string, nullable: bool}> */
+    /** @return array<string, LiveColumn> */
     public function fetchLiveColumns(string $tableName, string $driver): array
     {
         if (preg_match(self::IDENTIFIER_PATTERN, $tableName) !== 1) {
             return [];
         }
 
-        $sql = $driver === 'sqlite' ? "PRAGMA table_info(`{$tableName}`)" : "SHOW COLUMNS FROM `{$tableName}`";
+        $sql = $driver === 'sqlite' ? "PRAGMA table_info(`{$tableName}`)" : "SHOW FULL COLUMNS FROM `{$tableName}`";
         $stmt = $this->pdo->query($sql);
         if ($stmt === false) {
             return [];
         }
 
         $columns = [];
+        $position = 0;
         while (($row = $stmt->fetch(PDO::FETCH_ASSOC)) !== false) {
             if (!is_array($row)) {
                 continue;
             }
-            if ($driver === 'sqlite' && isset($row['name']) && is_string($row['name'])) {
-                $columns[$row['name']] = [
-                    'normalized_type' => $this->parser->normalizeColumnType((string) ($row['type'] ?? '')),
-                    'nullable' => ((int) ($row['notnull'] ?? 0)) === 0,
-                ];
-            } elseif (isset($row['Field']) && is_string($row['Field'])) {
-                $columns[$row['Field']] = [
-                    'normalized_type' => $this->parser->normalizeColumnType((string) ($row['Type'] ?? '')),
-                    'nullable' => strtoupper((string) ($row['Null'] ?? 'YES')) === 'YES',
-                ];
+            $parsed = $this->parseLiveColumnRow($row, $driver, $position);
+            if ($parsed !== null) {
+                $columns[$parsed[0]] = $parsed[1];
+                $position++;
             }
         }
 
         return $columns;
     }
 
-    /** @return array<string, bool> */
+    /**
+     * @param array<string, mixed> $row
+     * @return array{0: string, 1: LiveColumn}|null
+     */
+    private function parseLiveColumnRow(array $row, string $driver, int $position): ?array
+    {
+        if ($driver === 'sqlite' && isset($row['name']) && is_string($row['name'])) {
+            $rawDefault = $row['dflt_value'] ?? null;
+
+            return [$row['name'], [
+                'normalized_type' => $this->parser->normalizeColumnType((string) ($row['type'] ?? '')),
+                'nullable'        => ((int) ($row['notnull'] ?? 0)) === 0,
+                'comment'         => '',
+                'default'         => is_scalar($rawDefault) ? (string) $rawDefault : null,
+                'has_default'     => array_key_exists('dflt_value', $row),
+                'position'        => $position,
+            ]];
+        }
+        if (isset($row['Field']) && is_string($row['Field'])) {
+            $rawDefault = $row['Default'] ?? null;
+
+            return [$row['Field'], [
+                'normalized_type' => $this->parser->normalizeColumnType((string) ($row['Type'] ?? '')),
+                'nullable'        => strtoupper((string) ($row['Null'] ?? 'YES')) === 'YES',
+                'comment'         => isset($row['Comment']) && is_string($row['Comment']) ? $row['Comment'] : '',
+                'default'         => is_scalar($rawDefault) ? (string) $rawDefault : null,
+                'has_default'     => array_key_exists('Default', $row),
+                'position'        => $position,
+            ]];
+        }
+
+        return null;
+    }
+
+    /** @return array<string, LiveIndex> */
     public function fetchLiveIndexes(string $tableName, string $driver): array
     {
         if (preg_match(self::IDENTIFIER_PATTERN, $tableName) !== 1) {
@@ -109,14 +151,39 @@ final class SchemaDriverIntrospector
         }
 
         $indexes = [];
-        $colKey = $driver === 'sqlite' ? 'name' : 'Key_name';
+        $order = 0;
         while (($row = $stmt->fetch(PDO::FETCH_ASSOC)) !== false) {
-            if (is_array($row) && isset($row[$colKey]) && is_string($row[$colKey])) {
-                $indexes[$row[$colKey]] = true;
+            if (is_array($row)) {
+                $this->appendLiveIndexRow($indexes, $row, $driver, $order);
             }
         }
 
         return $indexes;
+    }
+
+    /**
+     * @param array<string, LiveIndex> $indexes
+     * @param array<string, mixed>     $row
+     */
+    private function appendLiveIndexRow(array &$indexes, array $row, string $driver, int &$order): void
+    {
+        $colKey = $driver === 'sqlite' ? 'name' : 'Key_name';
+        $name = isset($row[$colKey]) && is_string($row[$colKey]) ? $row[$colKey] : '';
+        if ($name === '') {
+            return;
+        }
+        if (!isset($indexes[$name])) {
+            $isUnique = $driver === 'sqlite'
+                ? ((int) ($row['unique'] ?? 0)) === 1
+                : (isset($row['Non_unique']) && (int) $row['Non_unique'] === 0);
+            $indexes[$name] = ['unique' => $isUnique, 'columns' => [], 'order' => $order++];
+        }
+        $colName = ($driver !== 'sqlite' && isset($row['Column_name']) && is_string($row['Column_name']))
+            ? trim($row['Column_name'])
+            : '';
+        if ($colName !== '') {
+            $indexes[$name]['columns'][] = $colName;
+        }
     }
 
     public function hasLiveJsonValidConstraint(string $tableName, string $colName): bool
@@ -157,7 +224,8 @@ final class SchemaDriverIntrospector
             $adapted = str_replace('`' . $m[2] . '`', '`' . $m[1] . '`', $expectedTables[$m[2]]['create_sql']);
         } elseif (preg_match($idxPattern, trim($sql), $m)) {
             $unique = trim($m[2]) !== '' ? 'UNIQUE ' : '';
-            $adapted = sprintf('CREATE %sINDEX IF NOT EXISTS `%s` ON `%s` (%s);', $unique, $m[3], $m[1], $m[4]);
+            $sqliteCols = (string) preg_replace('/\(\d+\)/', '', $m[4]);
+            $adapted = sprintf('CREATE %sINDEX IF NOT EXISTS `%s` ON `%s` (%s);', $unique, $m[3], $m[1], $sqliteCols);
         }
 
         return $adapted;

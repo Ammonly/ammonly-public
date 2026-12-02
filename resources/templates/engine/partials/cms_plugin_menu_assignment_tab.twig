@@ -1,13 +1,17 @@
 {# For full copyright and license information, please see the LICENSE.md file. #}
 {#
   @file resources/templates/engine/partials/cms_plugin_menu_assignment_tab.twig
-  @description Joomla 6-grade 8/12 Menu Assignment studio for Plugins (`layout_widgets`).
+  @description 8/12 Menu Assignment studio for Plugins (`layout_widgets`).
                Supports 4 modes (`all`, `none`, `selected`, `except`) and an interactive
                multi-location expandable Menu Tree with search and bulk selection tools.
 #}
 {% set active_tier_slug = current_level|default(active_tier|default('panel')) %}
-{% set tier_id_map = {'panel': '1', 'helpdesk': '2', 'crm': '3', 'shop': '4'} %}
-{% set target_tier_id = tier_id_map[active_tier_slug]|default('1') %}
+{% set target_tier_id = '1' %}
+{% for t in admin_all_tiers() %}
+    {% if t.value == active_tier_slug %}
+        {% set target_tier_id = t.tierId() ~ '' %}
+    {% endif %}
+{% endfor %}
 {% set current_view_mode = view_mode|default('detail') %}
 {% set can_edit_ma = (current_view_mode in ['create', 'edit'])
     or (module is defined and module.isWritable() and can_action('edit', module.name)) %}
@@ -16,6 +20,8 @@
     {% set initial_mode = 'all' %}
 {% endif %}
 {% set initial_ids = record.assigned_menu_ids|default('') %}
+{% set ma_params = plugin_params_data(record|default({})) %}
+{% set inc_children = ma_params.include_child_items is defined ? (ma_params.include_child_items ? '1' : '0') : '1' %}
 
 {% set ma_modes = [
     {
@@ -58,6 +64,8 @@
          data-can-edit="{{ can_edit_ma ? '1' : '0' }}"
          data-initial-mode="{{ initial_mode|e('html_attr') }}"
          data-initial-ids="{{ initial_ids|e('html_attr') }}"
+         data-include-children="{{ inc_children }}"
+         data-initial-params="{{ ma_params|json_encode(15)|e('html_attr') }}"
          aria-label="{{ 'Menu Assignment'|trans('app')|default('Menu Assignment') }}">
     {# Header Bar #}
     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
@@ -82,7 +90,7 @@
         {% endif %}
     </div>
 
-    {# 4-Card Joomla 6 Assignment Mode Picker #}
+    {# 4-Card Assignment Mode Picker #}
     <div class="row g-2" role="radiogroup"
          aria-label="{{ 'Module Assignment Mode'|trans('app')|default('Module Assignment Mode') }}">
         {% for opt in ma_modes %}
@@ -109,6 +117,23 @@
                 </button>
             </div>
         {% endfor %}
+    </div>
+
+    {# Subtree Inheritance Option (Child Items / Subcategories / Articles) #}
+    <div class="d-flex align-items-center justify-content-between px-3 py-2 rounded border bg-body-tertiary">
+        <label class="form-check form-switch mb-0 d-flex align-items-center gap-2">
+            <input type="checkbox" class="form-check-input m-0 js-ma-include-children"
+                   {{ inc_children == '1' ? 'checked' : '' }}
+                   {% if not can_edit_ma %}disabled{% endif %}>
+            <span class="small fw-semibold">
+                {{ 'Include child items, subcategories & articles'|trans('app')
+                    |default('Include child items, subcategories & articles') }}
+            </span>
+        </label>
+        <span class="extra-small text-secondary d-none d-md-inline">
+            {{ 'Inherits active plugin across nested Knowledge Base / category trees'|trans('app')
+                |default('Inherits active plugin across nested Knowledge Base / category trees') }}
+        </span>
     </div>
 
     {# Static Mode Callout (visible when mode is 'all' or 'none') #}

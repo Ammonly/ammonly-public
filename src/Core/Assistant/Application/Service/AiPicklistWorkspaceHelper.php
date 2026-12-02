@@ -8,6 +8,7 @@ namespace App\Core\Assistant\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Assistant\Application\Schema\DefaultAiSchemaFactory;
 use App\Core\Assistant\Application\Security\AiSchemaPolicyGuard;
 use App\Core\Assistant\Domain\Exception\AiCopilotException;
 use App\Core\Assistant\Domain\Model\AiHardPolicy;
@@ -65,7 +66,7 @@ final readonly class AiPicklistWorkspaceHelper
 
         $picklistId = (int) $picklist['id'];
         $existingValues = $this->fetchPicklistValues($tier->prefix(), $picklistId);
-        $payload = is_array($rawAction['payload'] ?? null) ? $rawAction['payload'] : [];
+        $payload = DefaultAiSchemaFactory::extractMergedPayload($rawAction);
         $label = trim((string) ($rawAction['value_label'] ?? $payload['label'] ?? ''));
         if ($label === '') {
             throw AiCopilotException::policyDenied('A non-empty dictionary value label is required.');

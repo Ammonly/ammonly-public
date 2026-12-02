@@ -27,8 +27,12 @@ use Psr\Http\Server\RequestHandlerInterface;
 /**
  * Modular route dispatcher for Dashboard, Maps, and Comments subsystems.
  */
-final readonly class DashboardAndAnalyticsRouteDispatcher implements ModuleRouteDispatcherInterface
+final readonly class DashboardAndAnalyticsRouteDispatcher implements TierRestrictedRouteDispatcherInterface
 {
+    private const string ROUTE_MAPS = '/maps';
+    private const string PREFIX_HTMX_MAPS = '/htmx/maps/';
+    private const string PREFIX_HTMX_COMMENTS = '/htmx/comments/';
+
     public function __construct(
         private ?DashboardWebController $dashboardWebController,
         private ?DashboardHtmxController $dashboardHtmxController,
@@ -45,8 +49,11 @@ final readonly class DashboardAndAnalyticsRouteDispatcher implements ModuleRoute
 
     public function canDispatch(string $path): bool
     {
-        if (defined('AMMONLY_APP_PROFILE') && constant('AMMONLY_APP_PROFILE') === 'shop') {
-            return false;
+        if (defined('AMMONLY_APP_PROFILE')) {
+            $tier = \App\Core\Tier\Domain\Model\AppTier::tryFromProfile((string) constant('AMMONLY_APP_PROFILE'));
+            if ($tier !== null && $tier->isStorefront()) {
+                return false;
+            }
         }
 
         return $path === '/'
@@ -55,10 +62,22 @@ final readonly class DashboardAndAnalyticsRouteDispatcher implements ModuleRoute
             || $path === '/platform/dashboard'
             || $path === '/tenant/dashboard'
             || $path === '/user/dashboard'
-            || $path === '/maps'
+            || $path === self::ROUTE_MAPS
             || str_starts_with($path, '/htmx/dashboard/')
-            || str_starts_with($path, '/htmx/maps/')
-            || str_starts_with($path, '/htmx/comments/');
+            || str_starts_with($path, self::PREFIX_HTMX_MAPS)
+            || str_starts_with($path, self::PREFIX_HTMX_COMMENTS);
+    }
+
+    public function resolveTierRequirement(string $path): TierRouteRequirement
+    {
+        if ($path === self::ROUTE_MAPS || str_starts_with($path, self::PREFIX_HTMX_MAPS)) {
+            return TierRouteRequirement::nonStorefront('maps');
+        }
+        if (str_starts_with($path, self::PREFIX_HTMX_COMMENTS)) {
+            return TierRouteRequirement::nonStorefront();
+        }
+
+        return TierRouteRequirement::nonStorefront('dashboard');
     }
 
     public function dispatch(string $path, ServerRequestInterface $request): ?ResponseInterface
@@ -70,10 +89,10 @@ final readonly class DashboardAndAnalyticsRouteDispatcher implements ModuleRoute
             || $path === '/platform/dashboard'
             || $path === '/tenant/dashboard'
             || $path === '/user/dashboard' => $this->dispatchDashboardWebRoute($request),
-            $path === '/maps' => $this->dispatchMapRoute($request),
+            $path === self::ROUTE_MAPS => $this->dispatchMapRoute($request),
             str_starts_with($path, '/htmx/dashboard/') => $this->dispatchHtmxDashboardRoutes($path, $request),
-            str_starts_with($path, '/htmx/maps/') => $this->dispatchHtmxMapRoutes($path, $request),
-            str_starts_with($path, '/htmx/comments/') => $this->dispatchHtmxCommentsRoutes($path, $request),
+            str_starts_with($path, self::PREFIX_HTMX_MAPS) => $this->dispatchHtmxMapRoutes($path, $request),
+            str_starts_with($path, self::PREFIX_HTMX_COMMENTS) => $this->dispatchHtmxCommentsRoutes($path, $request),
             default => null,
         };
     }

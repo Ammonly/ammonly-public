@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS `s_mod_shipping_methods_records` (
   `price_net` decimal(12,2) NOT NULL DEFAULT 0.00,
   `base_price_gross` decimal(12,2) NOT NULL DEFAULT 0.00,
   `price_gross` decimal(12,2) NOT NULL DEFAULT 0.00,
-  `tax_rate` decimal(5,2) NOT NULL DEFAULT 23.00,
+  `tax_rate` decimal(5,2) NOT NULL DEFAULT 0.00,
   `free_from_gross` decimal(12,2) DEFAULT NULL,
   `cabinet_prices_json` longtext DEFAULT NULL CHECK (json_valid(`cabinet_prices_json`)),
   `max_weight_kg` decimal(10,3) DEFAULT NULL,

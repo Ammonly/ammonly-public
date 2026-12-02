@@ -361,19 +361,6 @@
         });
     }
 
-    function initGlobalSearchShortcut() {
-        globalThis.addEventListener("keydown", function (event) {
-            if ((event.ctrlKey || event.metaKey) && event.key === "k") {
-                const searchInput = document.getElementById("topbar-global-search");
-                if (searchInput instanceof HTMLInputElement) {
-                    event.preventDefault();
-                    searchInput.focus();
-                    searchInput.select();
-                }
-            }
-        });
-    }
-
     document.addEventListener("DOMContentLoaded", function () {
         const isCurrentlyCollapsed = root.classList.contains("sidebar-collapsed");
         if (isCurrentlyCollapsed && document.body) {
@@ -391,6 +378,5 @@
 
         initMainSidebarToggle(isCurrentlyCollapsed);
         initSidebarTierSwitcher();
-        initGlobalSearchShortcut();
     });
 })();

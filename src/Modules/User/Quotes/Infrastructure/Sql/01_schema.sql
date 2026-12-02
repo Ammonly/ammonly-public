@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS `c_mod_quotes_records` (
   KEY `fk_quote_opportunity` (`opportunity_id`),
   KEY `fk_quote_created_by` (`created_by`),
   KEY `fk_quote_owner` (`owner`),
+  KEY `idx_quotes_access_id` (`special_access`, `id`),
   CONSTRAINT `fk_quote_created_by` FOREIGN KEY (`created_by`) REFERENCES `c_mod_users_records` (`id`),
   CONSTRAINT `fk_quote_opportunity`
     FOREIGN KEY (`opportunity_id`) REFERENCES `c_mod_opportunities_records` (`id`) ON DELETE SET NULL,

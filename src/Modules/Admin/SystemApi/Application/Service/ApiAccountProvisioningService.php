@@ -18,7 +18,7 @@ use App\Modules\Admin\SystemApi\Domain\Repository\SecurityConfigVersionRepositor
 use Closure;
 
 /**
- * Provisions, updates, and rotates tier-scoped API accounts with Joomla 6 non-superuser enforcement,
+ * Provisions, updates, and rotates tier-scoped API accounts with strict non-superuser enforcement,
  * one-time secret generation, and immutable configuration version snapshots.
  */
 final readonly class ApiAccountProvisioningService

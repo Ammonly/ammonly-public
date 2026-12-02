@@ -123,11 +123,11 @@
             headers["X-CSRF-Token"] = csrfTokenMeta.getAttribute("content");
         }
 
-        const base = globalThis.AmmonlyUtils?.resolveBasePath?.() || "";
-        const path = globalThis.location?.pathname || "";
-        const match = /^\/(panel|crm|helpdesk|shop)(\/|$)/.exec(path);
-        const fallbackSlug = match ? match[1] : "";
-        const slug = base.startsWith("/") && base.length > 1 ? base.slice(1) : fallbackSlug;
+        const base = globalThis.AmmonlyUtils?.resolveBasePath?.()
+            || document.body?.dataset?.basePath
+            || document.body?.dataset?.tierPrefix
+            || "";
+        const slug = base.split("/").filter(Boolean).join("/");
         const apiPrefix = slug ? `/api/v1/${slug}` : "/api/v1";
 
         fetch(`${apiPrefix}/engine/avatar/upload`, {

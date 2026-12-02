@@ -1,0 +1,82 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/cms/tagged_items.twig
+  @description Universal 4-Tier Tag Cloud & Tagged Articles stream (`tagged_items`).
+#}
+{% extends base_layout_twig|default('layouts/admin_main.twig') %}
+
+{% set rootPath = base_path|default('/shop') %}
+{% set isShop = (active_tier|default('shop')) == 'shop' %}
+{% set tagsIndexUrl = isShop ? (rootPath ~ '/tags') : (rootPath ~ '/cms/tags') %}
+{% set tagBasePath = isShop ? (rootPath ~ '/tag/') : (rootPath ~ '/cms/tag/') %}
+{% set containerCls = style_config.container_size|default('container-xl') %}
+
+{% block title %}{{ (page_title|default('Tags'))|e('html') }}{% endblock %}
+
+{% block content %}
+<div class="{{ containerCls|e('html_attr') }} py-4">
+    {% include 'cms/_partials/breadcrumbs.twig' with {
+        'breadcrumbs': breadcrumbs|default([]),
+        'base_path': rootPath,
+        'active_tier': active_tier|default('shop'),
+        'current_label': page_title|default('Tags')
+    } only %}
+
+    <header class="card shadow-sm border p-4 mb-4">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+            <h1 class="h2 fw-bold mb-0">{{ (page_title|default('Tags'))|e('html') }}</h1>
+            {% if active_tag|default(null) %}
+                <a href="{{ tagsIndexUrl|e('html_attr') }}" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-x-circle me-1" aria-hidden="true"></i>
+                    {{- 'back_to_all_tags'|trans('cms')|default('Show all tags') -}}
+                </a>
+            {% endif %}
+        </div>
+
+        {% if tag_cloud|default([]) is empty %}
+            <p class="text-body-secondary mb-0">
+                {{ 'tags_empty'|trans('cms')|default('No tags have been assigned to articles yet.') }}
+            </p>
+        {% else %}
+            <div class="d-flex flex-wrap gap-2">
+                {% for entry in tag_cloud %}
+                    {% set isSelected = active_tag|default('')|lower == entry.label|lower %}
+                    {% set pillCls = isSelected
+                        ? 'btn btn-primary btn-sm'
+                        : 'btn btn-outline-secondary btn-sm' %}
+                    <a href="{{ (tagBasePath ~ (entry.slug|e('url')))|e('html_attr') }}"
+                       class="{{ pillCls }}"
+                       {% if isSelected %}aria-current="page"{% endif %}>
+                        <span>#{{ entry.label|e('html') }}</span>
+                        <span class="badge bg-body text-body ms-1">{{ entry.count }}</span>
+                    </a>
+                {% endfor %}
+            </div>
+        {% endif %}
+    </header>
+
+    {% if active_tag|default(null) %}
+        {% if articles|default([]) is empty %}
+            <div class="card shadow-sm border p-5 text-center">
+                <p class="text-body-secondary mb-0">
+                    {{ 'blog_empty'|trans('cms')|default('No articles found.') }}
+                </p>
+            </div>
+        {% else %}
+            <div class="row g-4">
+                {% for art in articles %}
+                    <div class="col-12 col-md-6 col-xl-4">
+                        {% include 'cms/_partials/article_card.twig' with {
+                            'article': art,
+                            'article_url': article_urls[art.pageId()]|default(null),
+                            'base_path': rootPath,
+                            'active_tier': active_tier|default('shop'),
+                            'item_heading_tag': 'h2'
+                        } only %}
+                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
+    {% endif %}
+</div>
+{% endblock %}

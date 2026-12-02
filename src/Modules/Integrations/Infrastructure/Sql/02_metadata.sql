@@ -59,6 +59,8 @@ VALUES
 (674, 132, 'other',    'Other',             50, 'secondary', 'bi bi-puzzle',              0, 1, 1, 1),
 (675, 132, 'company_registry', 'Company Registries', 45, 'teal', 'bi bi-building-check',  0, 1, 1, 1),
 (676, 132, 'ai_llm',           'AI & Language Models (LLM)', 48, 'purple', 'bi bi-stars', 0, 1, 1, 1),
+(677, 132, 'financial',        'Finance & Currencies', 42, 'success', 'bi bi-currency-exchange', 0, 1, 1, 1),
+(678, 132, 'ecommerce',        'Storefront & Catalog Feeds', 44, 'primary', 'bi bi-bag-check', 0, 1, 1, 1),
 
 (680, 133, 'success',  'No errors',      10, 'success',   'bi bi-check-circle-fill',   0, 1, 1, 1),
 (681, 133, 'failure',  'Errors occurred', 20, 'danger',    'bi bi-x-circle-fill',       0, 1, 1, 1),
@@ -99,6 +101,8 @@ VALUES
  NULL,NULL,NULL,NULL,NULL,NULL,NULL,'api',NULL,1,1),
 (80, 'category',            'integ.category',           'Category',            6001,1,1,1,0,0,0,50,132,
  NULL,NULL,NULL,NULL,NULL,NULL,NULL,'security',NULL,1,1),
+(80, 'target_tiers',        'integ.target_tiers',       'Target Tiers',        1001,0,1,0,0,0,0,55,NULL,
+ NULL,NULL,NULL,NULL,NULL,NULL,NULL,'all','all or panel,shop',1,1),
 (80, 'api_key',             'integ.api_key',            'API Key / Credentials', 1008,0,0,0,0,0,0,60,NULL,
  NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,'API Key or authorization token',1,1),
 (80, 'api_url',             'integ.api_url',            'Endpoint URL',         1007,0,1,0,0,0,0,70,NULL,
@@ -141,7 +145,7 @@ JOIN `p_core_section_records` s ON s.module_id = 80 AND s.name = 'basic'
 SET f.section_id = s.id
 WHERE f.module_id = 80 AND f.field_key IN (
   'name', 'driver', 'status', 'setup_status', 'integration_type', 'category',
-  'api_key', 'api_url', 'config_parameters'
+  'target_tiers', 'api_key', 'api_url', 'config_parameters'
 );
 
 UPDATE `p_core_field_records` f
@@ -273,7 +277,7 @@ Free tier: Unlimited for defensive purposes.',
 
 (8, 'EU VIES - VAT Registry Lookup', 'vies_vat', 'inactive', 'requires_configuration', 'api', 'company_registry',
   NULL, NULL,
-  CONCAT('{"lookup_field":"tax_identifier","default_country":"PL",',
+  CONCAT('{"lookup_field":"tax_identifier","default_country":"",',
     '"target_modules":["companies","suppliers","partners","shop_companies"]}'),
   NULL,
   'Configure the VIES REST endpoint URL and field_mapping in JSON parameters, then set Status to Active.',
@@ -333,11 +337,55 @@ Free tier: Unlimited for defensive purposes.',
   NULL,
   CONCAT('Disabled by default. Configure token URL in Endpoint URL, client secret in API Key, ',
     'and client_id/authorize_url/scopes in JSON parameters before linking #53/#57 mailboxes.'),
+  NULL, 'pending', NULL, 1, 1),
+
+(15, 'European Central Bank (ECB) - Daily Reference Rates', 'ecb_rates',
+  'inactive', 'configured', 'api', 'financial',
+  NULL, 'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml',
+  '{"format":"xml","base_currency":"EUR","auto_sync":false}',
+  'https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html',
+  'Public keyless XML feed providing official daily ECB reference exchange rates. Disabled by default.',
+  NULL, 'pending', NULL, 1, 1),
+
+(16, 'IndexNow - Instant Search Engine Indexing', 'indexnow',
+  'inactive', 'requires_configuration', 'api', 'ecommerce',
+  NULL, 'https://api.indexnow.org/indexnow',
+  '{"timeout_seconds":5}',
+  'https://www.indexnow.org/documentation',
+  'Disabled by default. Enter your 32-128 character hexadecimal IndexNow verification key in API Key and activate.',
+  NULL, 'pending', NULL, 1, 1),
+
+(17, 'Ceneo XML Product Catalog Feed', 'ceneo_feed',
+  'inactive', 'configured', 'api', 'ecommerce',
+  NULL, NULL,
+  '{"endpoint":"/shop/feeds/ceneo.xml"}',
+  NULL,
+  'Disabled by default (returns HTTP 404). Activate on Shop tier to expose /shop/feeds/ceneo.xml.',
+  NULL, 'pending', NULL, 1, 1),
+
+(18, 'Google Merchant Center RSS 2.0 Feed', 'google_merchant_feed',
+  'inactive', 'configured', 'api', 'ecommerce',
+  NULL, NULL,
+  '{"endpoint":"/shop/feeds/google-merchant.xml"}',
+  NULL,
+  'Disabled by default (returns HTTP 404). Activate on Shop tier to expose /shop/feeds/google-merchant.xml.',
+  NULL, 'pending', NULL, 1, 1),
+
+(19, 'AI Commerce Product Catalog JSON Feed', 'ai_commerce_feed',
+  'inactive', 'configured', 'api', 'ecommerce',
+  NULL, NULL,
+  '{"endpoint":"/shop/feeds/ai-products.json"}',
+  NULL,
+  'Disabled by default (returns HTTP 404). Activate on Shop tier to expose /shop/feeds/ai-products.json.',
   NULL, 'pending', NULL, 1, 1)
 ON DUPLICATE KEY UPDATE
   `name` = VALUES(`name`),
   `driver` = VALUES(`driver`),
-  `setup_status` = VALUES(`setup_status`),
+  `setup_status` = IF(`setup_status` = 'configured', 'configured', VALUES(`setup_status`)),
   `api_url` = COALESCE(`api_url`, VALUES(`api_url`)),
   `documentation_url` = COALESCE(`documentation_url`, VALUES(`documentation_url`));
+
+UPDATE `p_mod_integrations_records`
+SET `target_tiers` = 'panel,shop'
+WHERE `driver` IN ('indexnow', 'ceneo_feed', 'google_merchant_feed', 'ai_commerce_feed');
 

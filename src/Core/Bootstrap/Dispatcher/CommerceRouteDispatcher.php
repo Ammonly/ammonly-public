@@ -9,6 +9,7 @@ namespace App\Core\Bootstrap\Dispatcher;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Middleware\CsrfMiddleware;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Currencies\Presentation\Web\CurrenciesWebController;
 use App\Modules\DataMapping\Presentation\Htmx\DataMappingHtmxController;
 use App\Modules\DataMapping\Presentation\Web\DataMappingWebController;
@@ -30,8 +31,9 @@ use Psr\Http\Server\RequestHandlerInterface;
  * Modular route dispatcher for Commerce subsystem:
  * Taxes, Discounts, Inventory Fields & Items, Data Mapping, Quote conversion, and Currencies.
  */
-final readonly class CommerceRouteDispatcher implements ModuleRouteDispatcherInterface
+final readonly class CommerceRouteDispatcher implements TierRestrictedRouteDispatcherInterface
 {
+    private const string QUOTE_CONVERT_RX = '#^/quotes/(\d+)/convert-to-order$#';
     private CommerceHtmxRouteDispatcher $htmxDispatcher;
 
     public function __construct(
@@ -70,11 +72,25 @@ final readonly class CommerceRouteDispatcher implements ModuleRouteDispatcherInt
             || $path === '/settings/data-mapping'
             || $path === '/settings/currencies'
             || $path === '/settings/currencies/add'
+            || $path === '/settings/currencies/set-base'
+            || $path === '/settings/currencies/toggle-status'
             || $path === '/settings/currencies/delete'
             || $path === '/tools/currencies'
             || $this->htmxDispatcher->canDispatch($path)
             || (bool) preg_match('#^/settings/modules/(\d+)/inventory-fields$#', $path)
-            || (bool) preg_match('#^/quotes/(\d+)/convert-to-order$#', $path);
+            || (bool) preg_match(self::QUOTE_CONVERT_RX, $path);
+    }
+
+    public function resolveTierRequirement(string $path): ?TierRouteRequirement
+    {
+        if (str_starts_with($path, '/htmx/inventory/')) {
+            return null;
+        }
+        if (preg_match(self::QUOTE_CONVERT_RX, $path) === 1) {
+            return TierRouteRequirement::capability('sales_conversions');
+        }
+
+        return TierRouteRequirement::controlPlane();
     }
 
     public function dispatch(string $path, ServerRequestInterface $request): ?ResponseInterface
@@ -82,26 +98,38 @@ final readonly class CommerceRouteDispatcher implements ModuleRouteDispatcherInt
         if ($this->htmxDispatcher->canDispatch($path)) {
             return $this->htmxDispatcher->dispatch($path, $request);
         }
-        if (preg_match('#^/quotes/(\d+)/convert-to-order$#', $path, $m) === 1) {
-            return $this->dispatchQuoteConversionRoute((int) $m[1], $request);
+        $reqSpec = $this->resolveTierRequirement($path);
+        $activeTier = preg_match(self::QUOTE_CONVERT_RX, $path) === 1
+            ? $request->getAttribute('active_tier')
+            : ActiveTierRequestResolver::resolve($request);
+        if (
+            $reqSpec !== null
+            && $activeTier instanceof AppTier
+            && !$reqSpec->isSatisfiedBy($activeTier)
+        ) {
+            return $this->psr17Factory->createResponse(403);
         }
 
-        return ActiveTierRequestResolver::resolve($request)->isPanel()
-            ? match (true) {
-                $path === '/settings/tax' => $this->dispatchTaxWebRoute($request),
-                $path === '/settings/discount' => $this->dispatchDiscountWebRoute($request),
-                $path === '/settings/data-mapping' => $this->dispatchDataMappingWebRoute($request),
-                $path === '/settings/currencies' || $path === '/tools/currencies' =>
-                    $this->dispatchCurrenciesWebRoute($request),
-                $path === '/settings/currencies/add' =>
-                    $this->dispatchCurrenciesAddRoute($request),
-                $path === '/settings/currencies/delete' =>
-                    $this->dispatchCurrenciesDeleteRoute($request),
-                (bool) preg_match('#^/settings/modules/(\d+)/inventory-fields$#', $path, $m) =>
-                    $this->dispatchInventoryFieldsWebRoute((int) $m[1], $request),
-                default => null,
-            }
-            : $this->psr17Factory->createResponse(403);
+        return match (true) {
+            $path === '/settings/tax' => $this->dispatchTaxWebRoute($request),
+            $path === '/settings/discount' => $this->dispatchDiscountWebRoute($request),
+            $path === '/settings/data-mapping' => $this->dispatchDataMappingWebRoute($request),
+            $path === '/settings/currencies' || $path === '/tools/currencies' =>
+                $this->dispatchCurrenciesWebRoute($request),
+            $path === '/settings/currencies/add' =>
+                $this->dispatchCurrenciesPostAction($request, 'add'),
+            $path === '/settings/currencies/set-base' =>
+                $this->dispatchCurrenciesPostAction($request, 'setBase'),
+            $path === '/settings/currencies/toggle-status' =>
+                $this->dispatchCurrenciesPostAction($request, 'toggleStatus'),
+            $path === '/settings/currencies/delete' =>
+                $this->dispatchCurrenciesDeleteRoute($request),
+            (bool) preg_match(self::QUOTE_CONVERT_RX, $path, $m) =>
+                $this->dispatchQuoteConversionRoute((int) $m[1], $request),
+            (bool) preg_match('#^/settings/modules/(\d+)/inventory-fields$#', $path, $m) =>
+                $this->dispatchInventoryFieldsWebRoute((int) $m[1], $request),
+            default => null,
+        };
     }
 
     private function dispatchTaxWebRoute(ServerRequestInterface $request): ResponseInterface
@@ -238,8 +266,11 @@ final readonly class CommerceRouteDispatcher implements ModuleRouteDispatcherInt
         );
     }
 
-    private function dispatchCurrenciesAddRoute(ServerRequestInterface $request): ResponseInterface
-    {
+    /** @param 'add'|'setBase'|'toggleStatus' $action */
+    private function dispatchCurrenciesPostAction(
+        ServerRequestInterface $request,
+        string $action
+    ): ResponseInterface {
         if (strtoupper($request->getMethod()) !== 'POST') {
             return $this->psr17Factory->createResponse(405)->withHeader('Allow', 'POST');
         }
@@ -250,14 +281,21 @@ final readonly class CommerceRouteDispatcher implements ModuleRouteDispatcherInt
 
         return $this->processWithCsrfAndAuth(
             $request,
-            new class($this->currenciesWebController) implements RequestHandlerInterface {
-                public function __construct(private CurrenciesWebController $controller)
-                {
+            new class($this->currenciesWebController, $action) implements RequestHandlerInterface {
+                /** @param 'add'|'setBase'|'toggleStatus' $action */
+                public function __construct(
+                    private CurrenciesWebController $controller,
+                    private string $action
+                ) {
                 }
 
                 public function handle(ServerRequestInterface $req): ResponseInterface
                 {
-                    return $this->controller->add($req);
+                    return match ($this->action) {
+                        'setBase'      => $this->controller->setBase($req),
+                        'toggleStatus' => $this->controller->toggleStatus($req),
+                        default        => $this->controller->add($req),
+                    };
                 }
             }
         );

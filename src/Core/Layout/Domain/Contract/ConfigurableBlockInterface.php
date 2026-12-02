@@ -9,8 +9,8 @@ namespace App\Core\Layout\Domain\Contract;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 /**
- * Interface for layout blocks supporting configurable layout variants, caching, and display conditions.
- * Inspired by modern extension architecture patterns (Joomla 5+ Module Dispatcher & Layout System).
+ * Interface for layout blocks supporting configurable layout variants, caching, and display conditions
+ * across tier shell templates and dynamic layout slot positions.
  *
  * @package App\Core\Layout\Domain\Contract
  */

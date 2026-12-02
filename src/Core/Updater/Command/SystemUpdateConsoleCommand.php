@@ -375,14 +375,12 @@ final class SystemUpdateConsoleCommand extends Command
         $resolvedProfile = $profile !== '' ? $profile : 'panel';
         $finalizer = ($pdo !== null || $this->schemaSynchronizer !== null)
             ? new PostUpdateFinalizerService(
-                $this->projectRoot,
-                $pdo,
-                $this->schemaSynchronizer,
-                $tierSync,
-                true,
-                $resolvedProfile
+                $this->projectRoot, $pdo, $this->schemaSynchronizer, $tierSync, true, $resolvedProfile
             )
             : null;
+        if ($finalizer !== null && $this->pdo === null) {
+            $finalizer = $finalizer->withSubprocessIsolation($adminUser, $adminPass);
+        }
 
         return new UpdateManagerService(
             projectRoot: $this->projectRoot,

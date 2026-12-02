@@ -5,14 +5,14 @@
 -- ============================================================================
 
 INSERT INTO `p_mod_currencies_records` (
-    `code`, `name`, `symbol`, `exchange_rate`, `nbp_table_no`,
+    `code`, `name`, `symbol`, `exchange_rate`, `rate_table_no`,
     `effective_date`, `is_base`, `is_active`, `sort_order`
 ) VALUES
-('EUR', 'Euro',          '€',   1.000000, 'BASE',         CURDATE(), 1, 1, 10),
-('USD', 'US Dollar',     '$',   0.925000, 'ECB/REF/2026', CURDATE(), 0, 1, 20),
-('GBP', 'British Pound', '£',   1.190000, 'ECB/REF/2026', CURDATE(), 0, 1, 30),
-('CHF', 'Swiss Franc',   'CHF', 1.065000, 'ECB/REF/2026', CURDATE(), 0, 1, 40),
-('PLN', 'Polish Zloty',  'PLN', 0.232000, 'ECB/REF/2026', CURDATE(), 0, 1, 50)
+('EUR', 'Euro',          '€',   1.00000000, 'BASE', NULL, 1, 1, 10),
+('USD', 'US Dollar',     '$',   0.92500000, NULL,   NULL, 0, 1, 20),
+('GBP', 'British Pound', '£',   1.19000000, NULL,   NULL, 0, 1, 30),
+('CHF', 'Swiss Franc',   'CHF', 1.06500000, NULL,   NULL, 0, 1, 40),
+('PLN', 'Polish Zloty',  'PLN', 0.23200000, NULL,   NULL, 0, 1, 50)
 ON DUPLICATE KEY UPDATE
     `name`       = VALUES(`name`),
     `symbol`     = VALUES(`symbol`),

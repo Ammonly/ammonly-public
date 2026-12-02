@@ -130,8 +130,8 @@ final readonly class ShopNewsletterApiController extends AbstractTierApiControll
 
     private function resolveLocale(ServerRequestInterface $request): string
     {
-        $attr = strtolower(trim((string) ($request->getAttribute('storefront_locale') ?? 'pl')));
+        $attr = strtolower(substr(trim((string) ($request->getAttribute('storefront_locale') ?? '')), 0, 2));
 
-        return in_array($attr, ['pl', 'en'], true) ? $attr : 'pl';
+        return preg_match('/^[a-z]{2}$/', $attr) === 1 ? $attr : 'en';
     }
 }

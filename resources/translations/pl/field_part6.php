@@ -34,4 +34,5 @@ return [
     'is_bot'                => 'Bot / Robot indeksujący',
     'allowed_modules'       => 'Dozwolone moduły',
     'tab_id'                => 'Zakładka widoku',
+    'additional_info'       => 'Informacje dodatkowe',
 ];

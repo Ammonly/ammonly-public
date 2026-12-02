@@ -62,7 +62,10 @@ use App\Modules\Shop\Presentation\Block\StorefrontB2bControlsPluginBlock;
 use App\Modules\Shop\Presentation\Block\StorefrontBrandPluginBlock;
 use App\Modules\Shop\Presentation\Block\StoreIdentityWidgetBlock;
 use App\Modules\Shop\Presentation\Block\TestimonialsWidgetBlock;
+use App\Core\Cms\Application\Service\CategoryHierarchyRouter;
+use App\Modules\Shop\Infrastructure\Adapter\ShopCmsCatalogAdapter;
 use App\Modules\Shop\Presentation\Block\UspBarWidgetBlock;
+use App\Modules\Shop\Presentation\Service\StorefrontMenuRouterService;
 use Twig\Environment as TwigEnvironment;
 use Yiisoft\Translator\TranslatorInterface;
 
@@ -104,6 +107,13 @@ final readonly class ShopPluginBlockRegistrar
             }
         }
         $policy = new StorefrontViewAccessPolicy();
+        $hierarchyRouter = $pdo !== null
+            ? new CategoryHierarchyRouter(
+                new StorefrontMenuRouterService($pdo, $policy),
+                new ShopCmsCatalogAdapter($catalogService, $pageService, $policy),
+                '/shop'
+            )
+            : null;
         $contactForm = new ContactFormPluginBlock($twig, $configService, $translator);
         $storeIdentity = new StoreIdentityWidgetBlock($configService, $translator);
         $methodRepo = $pdo !== null ? new SqlShopShippingAndPaymentMethodRepository($pdo) : null;
@@ -111,7 +121,9 @@ final readonly class ShopPluginBlockRegistrar
         $privacyMatrix = new PrivacyRetentionMatrixPluginBlock($configService, $translator);
         $productInquiry = new ProductInquiryPluginBlock($twig, $configService, $translator);
         $newsletter = new NewsletterPluginBlock($twig, $configService, $powChallengeService, $translator);
-        $categoriesTree = new CategoriesTreeWidgetBlock($catalogService, $policy, $twig);
+        $categoriesTree = new CategoriesTreeWidgetBlock(
+            $catalogService, $policy, $twig, $pageService, $hierarchyRouter
+        );
         $latestArticles = new LatestArticlesWidgetBlock($pageService, $catalogService, $policy, $twig);
         $featuredProducts = new FeaturedProductsWidgetBlock($catalogService, $policy, $twig);
         $customHtml = new CustomHtmlWidgetBlock($configService);
@@ -137,11 +149,7 @@ final readonly class ShopPluginBlockRegistrar
                 AiCopilotLauncherPluginBlock::class         => $aiCopilotLauncher,
                 AnnouncementBarWidgetBlock::class           => new AnnouncementBarWidgetBlock($twig, $translator),
                 HeroBannerWidgetBlock::class                => new HeroBannerWidgetBlock(
-                    $catalogService,
-                    $policy,
-                    null,
-                    $twig,
-                    $translator
+                    $catalogService, $policy, null, $twig, $translator
                 ),
                 FeaturePillarsWidgetBlock::class            => new FeaturePillarsWidgetBlock($twig),
                 PromoBannerWidgetBlock::class               => new PromoBannerWidgetBlock($twig),
@@ -162,9 +170,7 @@ final readonly class ShopPluginBlockRegistrar
                 ContactFormPluginBlock::class               => $contactForm,
                 StoreIdentityWidgetBlock::class             => $storeIdentity,
                 StorefrontBrandPluginBlock::class           => new StorefrontBrandPluginBlock(
-                    $configService,
-                    $twig,
-                    $translator
+                    $configService, $twig, $translator
                 ),
                 StorefrontB2bControlsPluginBlock::class     => new StorefrontB2bControlsPluginBlock($twig, $translator),
                 StorefrontAccountMenuPluginBlock::class     => new StorefrontAccountMenuPluginBlock($twig, $translator),
@@ -179,26 +185,21 @@ final readonly class ShopPluginBlockRegistrar
                 NavigationMenuPluginBlock::class            => new NavigationMenuPluginBlock(),
                 SearchBoxPluginBlock::class                 => new SearchBoxPluginBlock(),
                 CheckoutTrustAndCrossSellPluginBlock::class => new CheckoutTrustAndCrossSellPluginBlock(
-                    $configService,
-                    $translator,
-                    $twig
+                    $configService, $translator, $twig
                 ),
                 \App\Core\Translation\Presentation\Block\LanguageSwitcherPluginBlock::class
                     => new \App\Core\Translation\Presentation\Block\LanguageSwitcherPluginBlock($twig, $translator),
                 \App\Modules\Admin\ViewTemplates\Presentation\Block\AccessibilityControlsPluginBlock::class
                     => new \App\Modules\Admin\ViewTemplates\Presentation\Block\AccessibilityControlsPluginBlock(
-                        $twig,
-                        $translator
+                        $twig, $translator
                     ),
                 \App\Modules\Admin\ViewTemplates\Presentation\Block\GuestTemplateSwitcherPluginBlock::class
                     => new \App\Modules\Admin\ViewTemplates\Presentation\Block\GuestTemplateSwitcherPluginBlock(
-                        $twig,
-                        $translator
+                        $twig, $translator
                     ),
                 \App\Modules\Admin\ViewTemplates\Presentation\Block\BrandIdentityPluginBlock::class
                     => new \App\Modules\Admin\ViewTemplates\Presentation\Block\BrandIdentityPluginBlock(
-                        $twig,
-                        $translator
+                        $twig, $translator
                     ),
                 \App\Core\Search\Presentation\Block\GlobalSearchPluginBlock::class
                     => new \App\Core\Search\Presentation\Block\GlobalSearchPluginBlock($twig, $translator),
@@ -256,5 +257,49 @@ final readonly class ShopPluginBlockRegistrar
         );
 
         return new AiCopilotLauncherPluginBlock($gate, $ctxFactory, AppTier::shop(), $limits, $twig, $translator);
+    }
+
+    public static function seedInitialStorefrontContext(
+        ?\Twig\Environment $twig,
+        \App\Modules\Shop\Presentation\Service\StorefrontMenuRouterService $menuRouter,
+        \App\Modules\Shop\Presentation\Service\StorefrontLayoutWidgetService $layoutWidgetService,
+        StorefrontConfigService $configService,
+        string $activeLang = 'en',
+        bool $isShopContext = false,
+        ?\PDO $pdo = null,
+    ): \App\Modules\Shop\Catalog\Application\Service\SchemaOrgAndHreflangBuilder {
+        if ($twig !== null) {
+            if ($isShopContext && $twig->hasExtension(TwigTranslationExtension::class)) {
+                $twig->getExtension(TwigTranslationExtension::class)->syncLocale($activeLang);
+            }
+            try {
+                $globals = ShopExtendedServicesAssembler::resolveStorefrontGlobals(
+                    $menuRouter, $layoutWidgetService, $configService, $activeLang, $isShopContext, $pdo
+                );
+                foreach ($globals as $name => $value) {
+                    $twig->addGlobal($name, $value);
+                }
+                if ($isShopContext) {
+                    $pos = ShopExtendedServicesAssembler::renderStorefrontPositionsMarkup(
+                        $layoutWidgetService, $activeLang
+                    );
+                    $twig->addGlobal('storefront_positions', $pos);
+                }
+            } catch (\LogicException $e) {
+                error_log('[ShopPluginBlockRegistrar] Twig globals already locked: ' . $e->getMessage());
+            }
+        }
+        if (!$isShopContext) {
+            return new \App\Modules\Shop\Catalog\Application\Service\SchemaOrgAndHreflangBuilder('');
+        }
+        $country = $configService->companyCountry() ?: $configService->defaultCountry();
+
+        return new \App\Modules\Shop\Catalog\Application\Service\SchemaOrgAndHreflangBuilder(
+            $configService->seoSchemaContextUrl(),
+            $configService->freeShippingThreshold(),
+            $configService->shippingCourierPrice(),
+            $country,
+            $activeLang
+        );
     }
 }

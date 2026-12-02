@@ -268,8 +268,8 @@ final readonly class ShopCheckoutFinancialSettlementService
             'building_number' => $cleanData['building_number'] ?? null,
             'postal_code'     => $cleanData['postal_code'] ?? '',
             'city'            => $city,
-            'country_code'    => $cleanData['country'] ?? 'PL',
-            'paczkomat_code'  => $cleanData['paczkomat_code'] ?? null,
+            'country_code'    => $cleanData['country'] ?? '',
+            'locker_code'     => $cleanData['locker_code'] ?? null,
             'is_default'      => $existing === [] ? 1 : 0,
         ]);
     }

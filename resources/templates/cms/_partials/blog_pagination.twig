@@ -1,0 +1,52 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/cms/_partials/blog_pagination.twig
+  @description Accessible pagination controls for Category Blog and Featured Articles views.
+#}
+{% set pag = pagination|default({}) %}
+{% set curPage = pag.page|default(1) %}
+{% set totalPages = pag.total_pages|default(1) %}
+{% set baseUri = current_path|default(base_path|default('/shop')) %}
+
+{% if totalPages > 1 %}
+    <nav aria-label="Pagination" class="mt-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <span class="small text-body-secondary">
+            {{ 'page_of'|trans('cms')|default('Page') }} {{ curPage }} / {{ totalPages }}
+        </span>
+        <ul class="pagination mb-0">
+            <li class="page-item {{ not pag.has_prev|default(false) ? 'disabled' : '' }}">
+                {% if pag.has_prev|default(false) %}
+                    <a class="page-link" href="{{ (baseUri ~ '?page=' ~ (curPage - 1))|e('html_attr') }}">
+                        <i class="bi bi-chevron-left me-1" aria-hidden="true"></i>
+                        {{- 'page_prev'|trans('cms')|default('Previous') -}}
+                    </a>
+                {% else %}
+                    <span class="page-link">
+                        <i class="bi bi-chevron-left me-1" aria-hidden="true"></i>
+                        {{- 'page_prev'|trans('cms')|default('Previous') -}}
+                    </span>
+                {% endif %}
+            </li>
+            {% for p in 1..totalPages %}
+                <li class="page-item {{ p == curPage ? 'active' : '' }}">
+                    <a class="page-link"
+                       href="{{ (baseUri ~ '?page=' ~ p)|e('html_attr') }}"
+                       {% if p == curPage %}aria-current="page"{% endif %}>{{ p }}</a>
+                </li>
+            {% endfor %}
+            <li class="page-item {{ not pag.has_next|default(false) ? 'disabled' : '' }}">
+                {% if pag.has_next|default(false) %}
+                    <a class="page-link" href="{{ (baseUri ~ '?page=' ~ (curPage + 1))|e('html_attr') }}">
+                        {{- 'page_next'|trans('cms')|default('Next') -}}
+                        <i class="bi bi-chevron-right ms-1" aria-hidden="true"></i>
+                    </a>
+                {% else %}
+                    <span class="page-link">
+                        {{- 'page_next'|trans('cms')|default('Next') -}}
+                        <i class="bi bi-chevron-right ms-1" aria-hidden="true"></i>
+                    </span>
+                {% endif %}
+            </li>
+        </ul>
+    </nav>
+{% endif %}

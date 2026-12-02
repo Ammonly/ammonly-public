@@ -21,7 +21,7 @@
         return el instanceof globalScope.HTMLSelectElement ? el : null;
     };
     const queryInputs = (sel) => doc.querySelectorAll(sel);
-    const isLockerRadio = (r) => r.dataset?.deliveryType === "locker" || r.value === "paczkomat";
+    const isLockerRadio = (r) => r.dataset?.deliveryType === "locker";
     const setRequired = (el, on) => {
         if (!el) return;
         if (on) el.setAttribute("required", "required");
@@ -30,12 +30,11 @@
 
     function formatStoreCurrency(amount) {
         if (typeof H().formatStoreCurrency === "function") return H().formatStoreCurrency(amount);
-        const baseRaw = (
-            doc.getElementById("checkout-summary-card")?.dataset?.currency
-            || doc.body?.dataset?.baseCurrency || "PLN"
-        ).trim().toUpperCase();
-        const baseCurr = /^[A-Z]{3}$/.test(baseRaw) ? baseRaw : "PLN";
-        const activeRaw = (doc.body?.dataset?.activeCurrency || baseCurr).trim().toUpperCase();
+        const summaryCurr = (doc.getElementById("checkout-summary-card")?.dataset?.currency || "")
+            .trim().toUpperCase();
+        const baseRaw = (summaryCurr || doc.body?.dataset?.baseCurrency || "EUR").trim().toUpperCase();
+        const baseCurr = /^[A-Z]{3}$/.test(baseRaw) ? baseRaw : "EUR";
+        const activeRaw = (summaryCurr || doc.body?.dataset?.activeCurrency || baseCurr).trim().toUpperCase();
         const curr = /^[A-Z]{3}$/.test(activeRaw) ? activeRaw : baseCurr;
         const rate = Number.parseFloat(doc.body?.dataset?.activeRate || "1") || 1;
         const safeAmount = Number.isFinite(amount) ? amount : 0;
@@ -110,12 +109,12 @@
     }
 
     function syncShippingCountryEligibility(countryCode) {
-        const cc = (countryCode || "PL").trim().toUpperCase();
+        const cc = (countryCode || "").trim().toUpperCase();
         let firstAllowed = null;
         let needReselect = false;
         queryInputs('input[name="shipping_method"]').forEach((radio) => {
             const allowed = parseAllowedCountries(radio.dataset?.allowedCountries || "");
-            const eligible = allowed.length === 0 || allowed.includes(cc);
+            const eligible = allowed.length === 0 || cc === "" || allowed.includes(cc);
             radio.disabled = !eligible;
             radio.closest("label.card")?.classList.toggle("d-none", !eligible);
             if (eligible && !firstAllowed) firstAllowed = radio;
@@ -126,7 +125,7 @@
         });
         if (needReselect && firstAllowed) {
             firstAllowed.checked = true;
-            updatePaczkomatVisibility(isLockerRadio(firstAllowed));
+            updateLockerVisibility(isLockerRadio(firstAllowed));
         }
         updateSelectableCards();
     }
@@ -152,11 +151,11 @@
             radio.addEventListener("change", () => {
                 const cost = Number.parseFloat(radio.dataset?.shipCost || "");
                 setAmountById("shipping-cost-display", Number.isFinite(cost) ? cost : 0.0);
-                updatePaczkomatVisibility(isLockerRadio(radio));
+                updateLockerVisibility(isLockerRadio(radio));
                 updateSelectableCards();
                 triggerTaxRecalculation();
             });
-            if (radio.checked && isLockerRadio(radio)) updatePaczkomatVisibility(true);
+            if (radio.checked && isLockerRadio(radio)) updateLockerVisibility(true);
         });
     }
 
@@ -176,11 +175,11 @@
         setAmountById("payment-surcharge-display", Math.max(0, fee));
     }
 
-    function updatePaczkomatVisibility(isLocker) {
-        const box = doc.getElementById("paczkomat-code-box");
+    function updateLockerVisibility(isLocker) {
+        const box = doc.getElementById("locker-code-box");
         if (!box) return;
         box.classList.toggle("d-none", !isLocker);
-        setRequired(getInput("paczkomat-code-input"), Boolean(isLocker));
+        setRequired(getInput("locker-code-input"), Boolean(isLocker));
     }
 
     function updateSelectableCards() {
@@ -261,7 +260,7 @@
 
     function formatPostalCode(input) {
         const selId = input.id === "company-postal-input" ? "company-country-select" : "country-select";
-        if ((getSelect(selId)?.value || "PL").toUpperCase() !== "PL") {
+        if ((getSelect(selId)?.value || "").toUpperCase() !== "PL") {
             input.value = input.value.replace(/[^A-Za-z0-9 \-]/g, "").slice(0, 10);
             return;
         }
@@ -287,6 +286,11 @@
     function triggerTaxRecalculation() {
         if (!doc.getElementById("checkout-form")) return;
         const csrfToken = readCheckoutCsrf();
+        const q = (s) => doc.querySelector(s);
+        const shipEl = q('input[name="shipping_method"]:checked') || q('input[name="shipping_method"]');
+        const payEl = q('input[name="payment_method"]:checked') || q('input[name="payment_method"]');
+        const activeCurr = (doc.getElementById("checkout-summary-card")?.dataset?.currency
+            || doc.body?.dataset?.activeCurrency || "").trim().toUpperCase();
         globalScope.fetch("/shop/checkout/recalculate", {
             method: "POST",
             headers: {
@@ -295,13 +299,10 @@
                 "X-CSRF-Token": csrfToken,
             },
             body: JSON.stringify({
-                _csrf: csrfToken,
-                order_type: getInput("order-type-input")?.value || "b2c",
-                country: getSelect("country-select")?.value || "PL",
-                vat_id: getInput("vat-id-input")?.value || "",
-                shipping_method: doc.querySelector('input[name="shipping_method"]:checked')?.value || "courier",
-                payment_method: doc.querySelector('input[name="payment_method"]:checked')?.value || "paynow",
-                coupon_code: (getInput("coupon-code-input")?.value || "").trim(),
+                _csrf: csrfToken, order_type: getInput("order-type-input")?.value || "b2c",
+                country: getSelect("country-select")?.value || "", vat_id: getInput("vat-id-input")?.value || "",
+                shipping_method: shipEl?.value || "courier", payment_method: payEl?.value || "transfer",
+                coupon_code: (getInput("coupon-code-input")?.value || "").trim(), currency: activeCurr,
             }),
         })
             .then((res) => (res.ok ? res.json() : null))

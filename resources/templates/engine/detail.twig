@@ -71,6 +71,15 @@
          class="w-100 p-0 m-0 engine-module-section"
          aria-label="{{ module.label|trans('module')|e('html_attr') }} Detail">
 
+    {% include 'engine/partials/record_quick_status_actions.twig' with {
+        'module': module,
+        'record': record,
+        'record_id': record_id,
+        'quick_status_context': quick_status_context|default(null),
+        'manual_workflows': manual_workflows|default([]),
+        'current_level': current_level|default(null)
+    } %}
+
     {# 2. Active Record View Outlet (Custom Domain Workspace or Unified 12-Column Widgets Grid) #}
     <div id="engine-record-view-outlet"
          class="engine-record-view-outlet"
@@ -97,7 +106,8 @@
                 'record_widgets_config': record_widgets_config|default(null),
                 'has_checklist': has_checklist|default(false),
                 'checklist_state': checklist_state|default(null),
-                'custom_record_widgets': custom_record_widgets|default([])
+                'custom_record_widgets': custom_record_widgets|default([]),
+                'quick_actions_rendered_top': true
             } %}
         {% endif %}
     </div>
@@ -164,7 +174,6 @@
         src="{{ asset('/assets/engine/calendar/related-calendar-tab.js') }}" defer></script>
 <script {{ csp_script_attr() }}
         src="{{ asset('/assets/engine/worktime/related-work-time-tab.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/pdf/pdf-record-print.js') }}" defer></script>
 {% for js_path in module.getAssetList('detail_scripts') %}
     <script {{ csp_script_attr() }} src="{{ asset(js_path) }}" defer></script>
 {% endfor %}

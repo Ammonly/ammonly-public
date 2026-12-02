@@ -19,26 +19,16 @@
     globalThis.getCsrfToken = getMetaToken;
 
     const updateAllTokens = function (newToken) {
-        if (!newToken || typeof newToken !== 'string') {
-            return;
-        }
-
+        if (!newToken || typeof newToken !== 'string') return;
         const meta = document.querySelector('meta[name="csrf-token"]');
-        if (meta) {
-            meta.setAttribute('content', newToken);
-        }
-
-        const csrfInputs = document.querySelectorAll('input[name="_csrf"], input[name="csrf_token"]');
-        csrfInputs.forEach(function (input) {
+        if (meta) meta.setAttribute('content', newToken);
+        document.querySelectorAll('input[name="_csrf"], input[name="csrf_token"]').forEach(function (input) {
             input.value = newToken;
         });
-
         if (document.body && document.body.hasAttribute('hx-headers')) {
             const headersPayload = { 'X-CSRF-Token': newToken };
             const appTier = document.body.dataset ? document.body.dataset.appTier : '';
-            if (appTier) {
-                headersPayload['X-App-Tier'] = appTier;
-            }
+            if (appTier) headersPayload['X-App-Tier'] = appTier;
             document.body.setAttribute('hx-headers', JSON.stringify(headersPayload));
         }
     };
@@ -49,13 +39,9 @@
         && !document.startViewTransition.__ammonlySafeWrapped
     ) {
         const nativeStartVt = document.startViewTransition.bind(document);
-        const swallowSkippedTransition = function () {
-            return null;
-        };
+        const swallowSkippedTransition = () => null;
         const guardViewTransitionPromises = function (transition) {
-            if (!transition) {
-                return transition;
-            }
+            if (!transition) return transition;
             ['ready', 'finished', 'updateCallbackDone'].forEach(function (prop) {
                 if (transition[prop] && typeof transition[prop].catch === 'function') {
                     transition[prop].catch(swallowSkippedTransition);
@@ -63,17 +49,13 @@
             });
             return transition;
         };
-        const safeStartVt = function (updateCallback) {
-            return guardViewTransitionPromises(nativeStartVt(updateCallback));
-        };
+        const safeStartVt = (updateCallback) => guardViewTransitionPromises(nativeStartVt(updateCallback));
         safeStartVt.__ammonlySafeWrapped = true;
         document.startViewTransition = safeStartVt;
         if (typeof globalThis.addEventListener === 'function') {
             ['pageswap', 'pagereveal'].forEach(function (evtName) {
                 globalThis.addEventListener(evtName, function (evt) {
-                    if (evt && evt.viewTransition) {
-                        guardViewTransitionPromises(evt.viewTransition);
-                    }
+                    if (evt?.viewTransition) guardViewTransitionPromises(evt.viewTransition);
                 });
             });
         }
@@ -119,14 +101,82 @@
         syncHtmxViewTransitions: syncHtmxViewTransitions,
     };
 
-    const extractResponseCsrfToken = function (detail) {
-        if (!detail) {
-            return null;
+    const parseJsonHtmxError = function (responseText, fallbackMsg, errorId) {
+        try {
+            const parsed = JSON.parse(responseText);
+            const rawMsg = parsed?.message || parsed?.error?.message
+                || (typeof parsed?.error === 'string' ? parsed.error : '');
+            if (typeof rawMsg === 'string' && rawMsg.trim() !== '' && !rawMsg.trim().startsWith('<')) {
+                return { message: rawMsg.trim().slice(0, 200), errorId: errorId || String(parsed?.error_id || '') };
+            }
+        } catch (err) { globalThis.AmmonlyDebug?.(err); }
+        return { message: fallbackMsg, errorId };
+    };
+
+    const extractHtmxErrorDetails = function (status, responseText) {
+        const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
+        const errorId = (/Error ID[:\s]+([a-f0-9]{8,24})/i.exec(responseText) || [])[1] || '';
+        const fallbackMsg = status >= 500
+            ? __t('An error occurred while loading this section.')
+            : __t('Request could not be completed.');
+        if (!responseText || responseText.startsWith('<')) {
+            return { message: fallbackMsg, errorId };
         }
+        if (responseText.startsWith('{') || responseText.startsWith('[')) {
+            return parseJsonHtmxError(responseText, fallbackMsg, errorId);
+        }
+        return { message: responseText.slice(0, 200), errorId };
+    };
+
+    const renderSafeHtmxErrorAlert = function (target, message, errorId) {
+        if (!target) return;
+        const fullText = errorId ? `${message} (Error ID: ${errorId})` : message;
+        if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+            target.textContent = fullText;
+            return;
+        }
+        const alertEl = document.createElement('div');
+        alertEl.className = 'alert alert-danger d-flex align-items-center gap-2 my-2';
+        alertEl.setAttribute('role', 'alert');
+        const iconEl = document.createElement('i');
+        iconEl.className = 'bi bi-exclamation-triangle-fill flex-shrink-0';
+        iconEl.setAttribute('aria-hidden', 'true');
+        const textWrap = document.createElement('span');
+        textWrap.className = 'small';
+        textWrap.textContent = fullText;
+        alertEl.appendChild(iconEl);
+        alertEl.appendChild(textWrap);
+        if (typeof target.replaceChildren === 'function') {
+            target.replaceChildren(alertEl);
+        } else {
+            target.textContent = '';
+            target.appendChild?.(alertEl);
+        }
+    };
+
+    const handleHtmxResponseError = function (event) {
+        const detail = event?.detail;
+        const xhr = detail?.xhr;
+        if (!xhr) return;
+        const status = xhr.status;
+        const responseText = (xhr.responseText || '').trim();
+        const isForm422 = status === 422 && (responseText.startsWith('<') || responseText.startsWith('{'));
+        if (status < 400 || status === 403 || detail.shouldSwap || isForm422) return;
+        if (responseText === '' && status < 500) return;
+        const { message, errorId } = extractHtmxErrorDetails(status, responseText);
+        if (detail.target) {
+            renderSafeHtmxErrorAlert(detail.target, message, errorId);
+        } else if (typeof globalThis.showToast === 'function') {
+            globalThis.showToast(errorId ? `${message} (Error ID: ${errorId})` : message, 'danger');
+        }
+    };
+
+    const extractResponseCsrfToken = function (detail) {
+        if (!detail) return null;
         if (detail.xhr && typeof detail.xhr.getResponseHeader === 'function') {
             return detail.xhr.getResponseHeader('X-CSRF-Token');
         }
-        if (detail.response && detail.response.headers && typeof detail.response.headers.get === 'function') {
+        if (detail.response?.headers && typeof detail.response.headers.get === 'function') {
             return detail.response.headers.get('X-CSRF-Token');
         }
         return null;
@@ -198,24 +248,7 @@
             }
         });
 
-        onHtmxEvent(document.body, 'htmx:responseError', 'htmx:error', function (event) {
-            if (event.detail && event.detail.xhr) {
-                const xhr = event.detail.xhr;
-                const status = xhr.status;
-                const responseText = (xhr.responseText || '').trim();
-                const isStructuredFragment = responseText.startsWith('<') || responseText.startsWith('{');
-                if (status === 403 || event.detail.shouldSwap || (status === 422 && isStructuredFragment)) {
-                    return;
-                }
-                if (status >= 400 && responseText !== '') {
-                    if (event.detail.target) {
-                        event.detail.target.textContent = responseText;
-                    } else if (typeof globalThis.showToast === 'function') {
-                        globalThis.showToast(responseText.slice(0, 200), 'danger');
-                    }
-                }
-            }
-        });
+        onHtmxEvent(document.body, 'htmx:responseError', 'htmx:error', handleHtmxResponseError);
 
         document.body.addEventListener('triggerConfetti', function (event) {
             if (typeof globalThis.confetti === 'function') {

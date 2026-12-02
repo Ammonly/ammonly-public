@@ -51,6 +51,7 @@ return [
     'diagnostics' => 'Connection Diagnostics',
     'diagram' => 'Diagram Data',
     'Diagram Data' => 'Diagram Data',
+    'Dodatkowe information' => 'Additional Information',
     'Dostawa i Realizacja' => 'Delivery & Fulfillment',
     'Execution Dates' => 'Execution Dates',
     'finance' => 'Finance',

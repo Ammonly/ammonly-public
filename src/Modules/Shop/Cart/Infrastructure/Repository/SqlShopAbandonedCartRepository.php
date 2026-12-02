@@ -43,8 +43,8 @@ final readonly class SqlShopAbandonedCartRepository
 
         $emailExpr = $this->formatCoalesceExpression($emailParts, 'NULL');
         $nameExpr = $this->formatCoalesceExpression($nameParts, "''");
-        $localeExpr = $this->formatCoalesceExpression($localeParts, "'pl'");
-        $currExpr = isset($cartCols['currency']) ? 'c.`currency`' : "'PLN'";
+        $localeExpr = $this->formatCoalesceExpression($localeParts, "'en'");
+        $currExpr = isset($cartCols['currency']) ? 'c.`currency`' : "'EUR'";
 
         $where = [
             'c.`items_count` > 0',

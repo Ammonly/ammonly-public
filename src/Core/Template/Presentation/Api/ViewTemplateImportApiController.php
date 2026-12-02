@@ -14,7 +14,7 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\StepUp\Middleware\SudoModeMiddleware;
 use App\Core\Security\StepUp\Policy\HighRiskAdminSudoGate;
 use App\Core\Security\StepUp\ReAuthenticationService;
-use App\Core\Template\Application\Importer\Joomla6TemplatePackageImporter;
+use App\Core\Template\Application\Importer\ShellTemplatePackageImporter;
 use App\Core\Template\Application\Importer\TemplatePackageImportException;
 use App\Core\Template\Presentation\Dto\ImportTemplatePackageRequestDto;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
@@ -30,10 +30,10 @@ use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\UploadedFileInterface;
 
 /**
- * REST API Controller handling Joomla 6 `.zip` shell template imports for `#1080` (`view_templates`).
+ * REST API Controller handling `.zip` shell template package imports for `#1080` (`view_templates`).
  *
  * Strictly Presentation-isolated: delegates archive inspection, transpilation, and persistence
- * to `Joomla6TemplatePackageImporter` while enforcing authentication, positive CBAC (`canAction`),
+ * to `ShellTemplatePackageImporter` while enforcing authentication, positive CBAC (`canAction`),
  * declarative Profile MFA (`mfa_create`), and centralized DTO validation (`RequestValidationService`).
  */
 final readonly class ViewTemplateImportApiController
@@ -45,7 +45,7 @@ final readonly class ViewTemplateImportApiController
     private RequestValidationService $validator;
 
     public function __construct(
-        private Joomla6TemplatePackageImporter $importer,
+        private ShellTemplatePackageImporter $importer,
         private PermissionGuard $permissionGuard,
         private ResponseFactoryInterface $responseFactory,
         private string $basePath,

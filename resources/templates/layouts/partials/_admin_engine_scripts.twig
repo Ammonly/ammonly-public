@@ -53,20 +53,29 @@
 <script {{ csp_script_attr() }} src="{{ asset('/assets/js/user-profile.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/js/user-mfa-enroll.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/js/user-mfa.js') }}" defer></script>
-{% set bext_scripts_allowed = (
-    (app_profile ?? '') == 'crm'
-    and can_action('browser_extension_capture', 'contacts')
-    and can_action('create', 'contacts')
-) or (
-    (app_profile ?? '') == 'helpdesk'
-    and can_action('browser_extension_capture', 'tickets')
-    and can_action('create', 'tickets')
+{% set resolved_tier_obj = admin_active_tier() %}
+{% if app_profile is defined and app_profile %}
+    {% for cand_tier in admin_all_tiers() %}
+        {% if cand_tier.value == app_profile %}
+            {% set resolved_tier_obj = cand_tier %}
+        {% endif %}
+    {% endfor %}
+{% endif %}
+{% set is_workload_shell = (app_profile ?? '') != ''
+    and (app_profile ?? '') != 'admin'
+    and not resolved_tier_obj.hasCapability('control_plane')
+    and not resolved_tier_obj.isStorefront() %}
+{% set bext_scripts_allowed = is_workload_shell and (
+    (can_action('browser_extension_capture', 'contacts') and can_action('create', 'contacts'))
+    or (can_action('browser_extension_capture', 'tickets') and can_action('create', 'tickets'))
 ) %}
 {% if bext_scripts_allowed %}
 <script {{ csp_script_attr() }} src="{{ asset('/assets/js/browser-extension-setup.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/js/browser-extension-import.js') }}" defer></script>
 {% endif %}
-{% if (app_profile ?? '') not in ['', 'panel', 'shop', 'helpdesk'] %}
+{% if is_workload_shell and (
+    resolved_tier_obj.allowsOperationalModule('webmail') or resolved_tier_obj.hasCapability('dav')
+) %}
 <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/mail-notification-ui.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/mail-notifier.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/js/phone-sync-qr.js') }}" defer></script>
@@ -84,6 +93,7 @@
 {% endif %}
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/editor/editor-fullscreen.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/editor/editor-sync.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/editor/editor-media-code-dialog.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/editor/editor-commands.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/documents/document-utils.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/documents/document-bulk-dropzone.js') }}" defer></script>
@@ -97,7 +107,7 @@
 <script {{ csp_script_attr() }} src="{{ asset('/assets/search/global-search-topbar.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/search/global-search-modal.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/search/global-search.js') }}" defer></script>
-{% if (app_profile ?? '') not in ['', 'panel', 'shop'] %}
+{% if is_workload_shell %}
 <script {{ csp_script_attr() }} src="{{ asset('/assets/modules/comments/comments-caret.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/modules/comments/comments-editor.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/modules/comments/comments-autocomplete.js') }}" defer></script>
@@ -116,6 +126,9 @@
 <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/mentions-notifier.js') }}" defer></script>
 {% endif %}
 <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/impersonation.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-modal-validation.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-modal-form-sync.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-modals.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/ai/ai-copilot-renderer.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/ai/ai-copilot-speech.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/ai/ai-copilot-workspace.js') }}" defer></script>

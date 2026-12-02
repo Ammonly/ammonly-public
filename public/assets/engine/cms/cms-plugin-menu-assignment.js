@@ -4,33 +4,30 @@
 
 /**
  * @file public/assets/engine/cms/cms-plugin-menu-assignment.js
- * @description Joomla 6-grade 8/12 Menu Assignment interactive tree controller for Plugins (`layout_widgets`).
- *              Pure DOM API rendering (zero innerHTML sinks), tri-state group toggles, live search,
- *              create/edit #record-form sync, and 1-click detail PUT persistence.
+ * @description 8/12 Menu Assignment interactive tree controller for Plugins (`layout_widgets`).
  */
 (function () {
     const VALID_MODES = new Set(["all", "none", "selected", "except"]);
     const t = (k, fb) => { const o = globalThis.AmmonlyUtils?.t?.(k, fb); return typeof o === "string" && o ? o : fb; };
     const getCsrfToken = () => globalThis.AmmonlyUtils?.getCsrfToken?.()
         || document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
-
-    function el(tag, className, text) {
-        const node = document.createElement(tag);
-        if (className) node.className = className;
-        if (text !== undefined && text !== null) node.textContent = String(text);
-        return node;
+    function el(tag, cls, txt) {
+        const n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (txt !== undefined && txt !== null) n.textContent = String(txt);
+        return n;
     }
     const iconEl = (cls) => { const i = el("i", cls); i.setAttribute("aria-hidden", "true"); return i; };
     function parseMenuIds(raw) {
         const out = new Set();
-        const tokens = Array.isArray(raw) ? raw.map(String) : (String(raw || "").match(/\d+/g) || []);
-        tokens.forEach((tok) => { const n = Number.parseInt(tok, 10); if (n > 0) out.add(n); });
+        (Array.isArray(raw) ? raw.map(String) : (String(raw || "").match(/\d+/g) || []))
+            .forEach((tok) => { const n = Number.parseInt(tok, 10); if (n > 0) out.add(n); });
         return out;
     }
     function serializeMenuIds(mode, idSet) {
         if (mode !== "selected" && mode !== "except") return "";
-        const sorted = Array.from(idSet).filter((n) => Number.isInteger(n) && n > 0).sort((a, b) => a - b);
-        return sorted.length > 0 ? JSON.stringify(sorted) : "";
+        const s = Array.from(idSet).filter((n) => Number.isInteger(n) && n > 0).sort((a, b) => a - b);
+        return s.length > 0 ? JSON.stringify(s) : "";
     }
     function normalizeMenuNode(item, id) {
         return {
@@ -87,22 +84,32 @@
         return acc;
     };
 
+    function mergeChildItemsParam(rawJson, includeChildren) {
+        let obj = {};
+        try {
+            const p = JSON.parse(String(rawJson || "{}"));
+            if (p && typeof p === "object" && !Array.isArray(p)) obj = p;
+        } catch { obj = {}; }
+        obj.include_child_items = Boolean(includeChildren);
+        return JSON.stringify(obj);
+    }
     function syncRecordFormInputs(state) {
         if (state.viewMode !== "create" && state.viewMode !== "edit") return;
         const form = document.getElementById("record-form");
         const modeIn = form?.querySelector('[name="menu_assignment"]');
         const idsIn = form?.querySelector('[name="assigned_menu_ids"]');
+        const paramsIn = form?.querySelector('[name="params_json"]');
         if (modeIn && modeIn.value !== state.mode) {
-            modeIn.value = state.mode;
-            modeIn.dispatchEvent(new Event("change", { bubbles: true }));
+            modeIn.value = state.mode; modeIn.dispatchEvent(new Event("change", { bubbles: true }));
         }
         const serialized = serializeMenuIds(state.mode, state.selectedIds);
         if (idsIn && idsIn.value !== serialized) {
-            idsIn.value = serialized;
-            idsIn.dispatchEvent(new Event("input", { bubbles: true }));
+            idsIn.value = serialized; idsIn.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        if (paramsIn && "value" in paramsIn) {
+            paramsIn.value = mergeChildItemsParam(paramsIn.value || state.paramsJson, state.includeChildren);
         }
     }
-
     function updateSummaryAndForm(root, state) {
         const isPicker = state.mode === "selected" || state.mode === "except";
         root.querySelectorAll(".js-ma-mode-btn").forEach((btn) => {
@@ -115,7 +122,6 @@
         });
         root.querySelector(".js-ma-static-notice")?.classList.toggle("d-none", isPicker);
         root.querySelector(".js-ma-tree-card")?.classList.toggle("cms-ma-tree-muted", !isPicker);
-
         const selCount = state.selectedIds.size;
         const countEl = root.querySelector(".js-ma-count");
         if (countEl) countEl.textContent = `${selCount} / ${state.allIds.length}`;
@@ -130,7 +136,6 @@
         }
         syncRecordFormInputs(state);
     }
-
     function syncCheckboxStates(root, state) {
         const disabled = !state.canEdit || (state.mode !== "selected" && state.mode !== "except");
         root.querySelectorAll(".js-ma-item-cb").forEach((cb) => {
@@ -141,15 +146,12 @@
             const ids = (cb.dataset.descIds || "").split(",").map(Number).filter((n) => n > 0);
             const hit = ids.filter((id) => state.selectedIds.has(id)).length;
             cb.checked = ids.length > 0 && hit === ids.length;
-            cb.indeterminate = hit > 0 && hit < ids.length;
-            cb.disabled = disabled;
+            cb.indeterminate = hit > 0 && hit < ids.length; cb.disabled = disabled;
         });
     }
-
     function createBranchToggle(li) {
         const toggle = el("button", "btn btn-xs btn-ghost-secondary p-0 cms-ma-chevron js-ma-toggle-branch");
-        toggle.type = "button";
-        toggle.setAttribute("aria-expanded", "true");
+        toggle.type = "button"; toggle.setAttribute("aria-expanded", "true");
         toggle.setAttribute("aria-label", t("Toggle branch", "Toggle branch"));
         toggle.appendChild(iconEl("bi bi-chevron-down"));
         toggle.addEventListener("click", () => {
@@ -163,20 +165,17 @@
     }
     function createNodeCheckbox(node, state, isBranchGroup, onChange) {
         const cb = el("input", "form-check-input m-0 flex-shrink-0");
-        cb.type = "checkbox";
-        cb.id = `cms-ma-cb-${state.instanceId}-${node.id}`;
+        cb.type = "checkbox"; cb.id = `cms-ma-cb-${state.instanceId}-${node.id}`;
         if (isBranchGroup) {
             const descIds = collectSubtreeIds(node, []).filter((id) => id !== node.id);
-            cb.classList.add("js-ma-branch-cb");
-            cb.dataset.descIds = descIds.join(",");
+            cb.classList.add("js-ma-branch-cb"); cb.dataset.descIds = descIds.join(",");
             cb.addEventListener("change", () => {
                 descIds.forEach((id) => (cb.checked ? state.selectedIds.add(id) : state.selectedIds.delete(id)));
                 onChange();
             });
             return cb;
         }
-        cb.classList.add("js-ma-item-cb");
-        cb.dataset.menuId = String(node.id);
+        cb.classList.add("js-ma-item-cb"); cb.dataset.menuId = String(node.id);
         cb.addEventListener("change", () => {
             if (cb.checked) state.selectedIds.add(node.id); else state.selectedIds.delete(node.id);
             onChange();
@@ -261,27 +260,33 @@
         root.querySelectorAll(".js-ma-loc-group").forEach((grp) => {
             let hits = 0;
             grp.querySelectorAll("li.cms-ma-tree-item").forEach((li) => {
-                if (needle === "") { li.classList.remove("d-none"); hits++; return; }
-                const own = (li.dataset.searchText || "").includes(needle);
                 const sub = Array.from(li.querySelectorAll("li.cms-ma-tree-item"))
                     .some((c) => (c.dataset.searchText || "").includes(needle));
-                li.classList.toggle("d-none", !(own || sub));
-                if (own || sub) hits++;
+                const show = needle === "" || (li.dataset.searchText || "").includes(needle) || sub;
+                li.classList.toggle("d-none", !show);
+                if (show) hits++;
             });
             grp.classList.toggle("d-none", needle !== "" && hits === 0);
         });
     }
     function setAllBranchesExpanded(root, expanded) {
+        const cls = expanded ? "bi bi-chevron-down" : "bi bi-chevron-right";
         root.querySelectorAll(".js-ma-toggle-branch").forEach((btn) => {
             btn.setAttribute("aria-expanded", expanded ? "true" : "false");
             btn.closest("li")?.querySelector(":scope > ul.cms-ma-tree-children")?.classList.toggle("d-none", !expanded);
             const ico = btn.querySelector("i");
-            if (ico) ico.className = expanded ? "bi bi-chevron-down" : "bi bi-chevron-right";
+            if (ico) ico.className = cls;
         });
     }
+    function syncDetailQuickEditRows(mode, serialized) {
+        const sync = globalThis.AmmonlyDetailQuickEdit?.syncRowDisplayValue;
+        const rMode = document.querySelector('.engine-detail-editable[data-field-key="menu_assignment"]');
+        const rIds = document.querySelector('.engine-detail-editable[data-field-key="assigned_menu_ids"]');
+        if (rMode && sync) sync(rMode, "menu_assignment", mode);
+        if (rIds && sync) sync(rIds, "assigned_menu_ids", serialized);
+    }
     async function saveAssignment(root, state) {
-        const statusEl = root.querySelector(".js-ma-status");
-        const saveBtn = root.querySelector(".js-ma-save-btn");
+        const statusEl = root.querySelector(".js-ma-status"), saveBtn = root.querySelector(".js-ma-save-btn");
         if (!state.canEdit || state.recordId <= 0) return;
         const serialized = serializeMenuIds(state.mode, state.selectedIds);
         const qs = state.tier !== "" ? `?tier=${encodeURIComponent(state.tier)}` : "";
@@ -289,23 +294,21 @@
         if (saveBtn) saveBtn.disabled = true;
         if (statusEl) statusEl.textContent = t("Saving menu assignment...", "Saving menu assignment...");
         try {
-            const resp = await globalThis.fetch(url, {
-                method: "PUT",
-                headers: {
-                    "Content-Type": "application/json", "Accept": "application/json",
-                    "X-CSRF-Token": getCsrfToken(), "X-Requested-With": "XMLHttpRequest",
-                },
-                body: JSON.stringify({ menu_assignment: state.mode, assigned_menu_ids: serialized }),
-            });
+            const payload = { menu_assignment: state.mode, assigned_menu_ids: serialized };
+            if (state.hasParamsControl) {
+                state.paramsJson = mergeChildItemsParam(state.paramsJson, state.includeChildren);
+                payload.params_json = state.paramsJson;
+            }
+            const headers = {
+                "Content-Type": "application/json", "Accept": "application/json",
+                "X-CSRF-Token": getCsrfToken(), "X-Requested-With": "XMLHttpRequest",
+            };
+            const resp = await globalThis.fetch(url, { method: "PUT", headers, body: JSON.stringify(payload) });
             if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
             const msg = t("Menu assignment saved.", "Menu assignment saved.");
             if (statusEl) statusEl.textContent = msg;
             globalThis.AmmonlyUtils?.showToast?.("success", msg);
-            const sync = globalThis.AmmonlyDetailQuickEdit?.syncRowDisplayValue;
-            const rMode = document.querySelector('.engine-detail-editable[data-field-key="menu_assignment"]');
-            const rIds = document.querySelector('.engine-detail-editable[data-field-key="assigned_menu_ids"]');
-            if (rMode && sync) sync(rMode, "menu_assignment", state.mode);
-            if (rIds && sync) sync(rIds, "assigned_menu_ids", serialized);
+            syncDetailQuickEditRows(state.mode, serialized);
         } catch (err) {
             if (statusEl) statusEl.textContent = `${t("Save failed", "Save failed")}: ${err.message}`;
         } finally { if (saveBtn) saveBtn.disabled = false; }
@@ -333,6 +336,9 @@
         on(".js-ma-expand-all", "click", () => setAllBranchesExpanded(root, true));
         on(".js-ma-collapse-all", "click", () => setAllBranchesExpanded(root, false));
         on(".js-ma-search", "input", (e) => applySearchFilter(root, e.target.value));
+        on(".js-ma-include-children", "change", (e) => {
+            if (state.canEdit) { state.includeChildren = Boolean(e.target.checked); refreshUi(); }
+        });
         on(".js-ma-save-btn", "click", () => saveAssignment(root, state));
         if (state.viewMode !== "create" && state.viewMode !== "edit") return;
         const fm = document.querySelector('#record-form [name="menu_assignment"]');
@@ -373,6 +379,8 @@
             tier: (d.tier || "panel").trim(), tierId: Number.parseInt(d.tierId || "1", 10) || 1,
             basePath: d.basePath || "", canEdit: d.canEdit === "1",
             mode: VALID_MODES.has(initMode) ? initMode : "all",
+            includeChildren: d.includeChildren !== "0", paramsJson: d.initialParams || "{}",
+            hasParamsControl: d.initialParams !== undefined || Boolean(root.querySelector(".js-ma-include-children")),
             selectedIds: parseMenuIds(d.initialIds || ""), groups: [], allIds: [], selectableSet: new Set(),
         };
         const refreshUi = () => { updateSummaryAndForm(root, state); syncCheckboxStates(root, state); };

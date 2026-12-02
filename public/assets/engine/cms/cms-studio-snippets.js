@@ -81,6 +81,25 @@
                 + "<tbody><tr><td>Delivery time</td><td>24 hours</td></tr>"
                 + "<tr><td>Warranty</td><td>24 months</td></tr></tbody></table>",
         },
+        {
+            id: "console_commands",
+            icon: "bi bi-terminal",
+            label: "Console / Terminal Commands",
+            desc: "Terminal commands block with $ prompt stripping on 1-click Copy",
+            html: '<pre class="cms-code-pre" data-code-lang="console" data-code-title="Terminal" '
+                + 'data-code-prompt="$"><code class="language-console">'
+                + "$ composer install --no-dev --optimize-autoloader\n"
+                + "$ php bin/install --profile=shop</code></pre><p><br></p>",
+        },
+        {
+            id: "code_snippet",
+            icon: "bi bi-file-earmark-code",
+            label: "Source Code Block",
+            desc: "Syntax-highlighted code block with language badge and Copy button",
+            html: '<pre class="cms-code-pre" data-code-lang="php" data-code-title="config/example.php">'
+                + '<code class="language-php">&lt;?php\n\ndeclare(strict_types=1);\n\n'
+                + "return ['enabled' =&gt; true];</code></pre><p><br></p>",
+        },
     ];
 
     const STORE_TOKENS = [
@@ -101,6 +120,11 @@
         { token: "{{ plugin:newsletter }}", icon: "bi bi-envelope-paper", label: "Plugin: Newsletter Form" },
         { token: "{{ widget:featured_products limit=4 }}", icon: "bi bi-bag-star", label: "Widget: Featured Products" },
         { token: "{{ widget:latest_articles limit=4 }}", icon: "bi bi-journal-text", label: "Widget: Latest Articles" },
+        {
+            token: '{{ video:youtube id="dQw4w9WgXcQ" title="Tutorial Video" }}',
+            icon: "bi bi-play-btn",
+            label: "Video: YouTube Lite Facade",
+        },
     ];
 
     function buildMenuItem(iconCls, title, subtitle, onClick) {

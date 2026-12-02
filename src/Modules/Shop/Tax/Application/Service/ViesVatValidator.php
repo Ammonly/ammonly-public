@@ -75,7 +75,7 @@ final class ViesVatValidator
     public function isSyntaxEligibleForReverseCharge(
         string $vatId,
         string $deliveryCountryCode,
-        string $sellerOriginCountry = 'PL'
+        string $sellerOriginCountry = ''
     ): bool {
         $parsed = $this->parseIntraEuVatAndCountry($vatId, $deliveryCountryCode, $sellerOriginCountry);
 
@@ -95,7 +95,7 @@ final class ViesVatValidator
     public function isEligibleForReverseCharge(
         string $vatId,
         string $deliveryCountryCode,
-        string $sellerOriginCountry = 'PL'
+        string $sellerOriginCountry = ''
     ): bool {
         $parsed = $this->parseIntraEuVatAndCountry($vatId, $deliveryCountryCode, $sellerOriginCountry);
         if ($parsed === null) {
@@ -114,15 +114,14 @@ final class ViesVatValidator
     private function parseIntraEuVatAndCountry(
         string $vatId,
         string $deliveryCountryCode,
-        string $sellerOriginCountry = 'PL'
+        string $sellerOriginCountry = ''
     ): ?array {
         $cleanVat = $this->normalizeVatId($vatId);
         if ($cleanVat === '' || strlen($cleanVat) < 5) {
             return null;
         }
 
-        $originRaw = strtoupper(trim($sellerOriginCountry));
-        $origin = $originRaw !== '' ? $originRaw : 'PL';
+        $origin = strtoupper(trim($sellerOriginCountry));
         if ($origin === 'GR') {
             $origin = 'EL';
         }

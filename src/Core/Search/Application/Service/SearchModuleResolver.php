@@ -17,6 +17,7 @@ use App\Core\Search\Domain\Model\SearchQuery;
 use App\Core\Search\Domain\Model\SearchSettings;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Modules\Menu\Domain\Model\MenuItem;
 use App\Modules\Menu\Domain\Repository\MenuRepositoryInterface;
 use App\Modules\Menu\Infrastructure\Repository\SqlMenuRepository;
@@ -64,11 +65,32 @@ final readonly class SearchModuleResolver
     }
 
     /**
+     * Deduplicates active modules map (which may index each module by both `name` and `system_key`) by module ID.
+     *
+     * @param array<int|string, ModuleMetadata> $activeModules
+     * @return list<ModuleMetadata>
+     */
+    public function deduplicateModules(array $activeModules): array
+    {
+        $seen = [];
+        $unique = [];
+        foreach ($activeModules as $module) {
+            $dedupeKey = $module->id > 0 ? 'id:' . $module->id : 'name:' . $module->name;
+            if (!isset($seen[$dedupeKey])) {
+                $seen[$dedupeKey] = true;
+                $unique[] = $module;
+            }
+        }
+
+        return $unique;
+    }
+
+    /**
      * Resolves accessible CRUD modules to search.
      *
      * @param SearchQuery $query Search query.
      * @param SearchSettings $settings User settings.
-     * @param array<string, ModuleMetadata> $activeModules Active modules.
+     * @param array<int|string, ModuleMetadata> $activeModules Active modules.
      * @param PermissionContext $context Actor context.
      * @return list<ModuleMetadata> Filtered modules list.
      */
@@ -79,36 +101,52 @@ final readonly class SearchModuleResolver
         PermissionContext $context
     ): array {
         $allowed = [];
+        $seen = [];
         $menuRoutes = $this->resolveAllowedMenuRoutes();
 
-        foreach ($activeModules as $name => $module) {
-            if (!$this->isModuleEligibleForSearch($module, $context, $menuRoutes)) {
+        foreach ($activeModules as $key => $module) {
+            $dedupeKey = $module->id > 0 ? 'id:' . $module->id : 'name:' . $module->name;
+            if (isset($seen[$dedupeKey]) || !$this->isModuleEligibleForSearch($module, $context, $menuRoutes)) {
                 continue;
             }
-
-            if (!empty($query->modules) && !in_array($name, $query->modules, true)) {
+            if (!$this->matchesModuleSelection($module, (string) $key, $query, $settings)) {
                 continue;
             }
-
-            if (empty($query->modules)
-                && !empty($settings->enabledModules)
-                && !in_array($name, $settings->enabledModules, true)) {
-                continue;
-            }
-
+            $seen[$dedupeKey] = true;
             $allowed[] = $module;
         }
 
         return $allowed;
     }
 
-    public function resolveActiveHostId(): int
-    {
-        $effectiveProfile = ($this->instanceContextManager !== null && $this->instanceContextManager->isRemote())
-            ? AppTier::from('crm')->profileName()
-            : $this->appProfile;
+    private function matchesModuleSelection(
+        ModuleMetadata $module,
+        string $mapKey,
+        SearchQuery $query,
+        SearchSettings $settings
+    ): bool {
+        if ($query->modules !== []) {
+            return in_array($module->name, $query->modules, true) || in_array($mapKey, $query->modules, true);
+        }
 
-        return AppTier::fromProfile($effectiveProfile)->tierId();
+        return $settings->enabledModules === []
+            || in_array($module->name, $settings->enabledModules, true)
+            || in_array($mapKey, $settings->enabledModules, true);
+    }
+
+    public function resolveActiveHostId(?PermissionContext $context = null): int
+    {
+        if ($this->instanceContextManager !== null && $this->instanceContextManager->isRemote()) {
+            return AppTier::crm()->tierId();
+        }
+        $explicitTier = AppTier::tryFromProfile($this->appProfile);
+        if ($explicitTier !== null) {
+            return $explicitTier->tierId();
+        }
+
+        return ($context !== null && $context->actorTierId > 0)
+            ? AppTier::fromTierId($context->actorTierId)->tierId()
+            : AppTier::fromProfile($this->appProfile)->tierId();
     }
 
     /**
@@ -124,24 +162,46 @@ final readonly class SearchModuleResolver
         PermissionContext $context,
         array $menuRoutes = []
     ): bool {
-        $activeHostId = $this->resolveActiveHostId();
+        $activeHostId = $this->resolveActiveHostId($context);
 
-        if ($module->type !== 'crud' || !$module->isAvailableForHost($activeHostId)) {
+        if ($module->type !== 'crud' || !$this->isModuleOwnedByActiveTier($module, $activeHostId)) {
             return false;
         }
 
-        if (!empty($menuRoutes)) {
-            $normalizedRoute = '/' . trim($module->routeUrl, '/');
-            $moduleSlugRoute = '/' . trim($module->name, '/');
-            $modulePathRoute = '/modules/' . trim($module->name, '/');
-            if (!isset($menuRoutes[$normalizedRoute])
-                && !isset($menuRoutes[$moduleSlugRoute])
-                && !isset($menuRoutes[$modulePathRoute])) {
-                return false;
-            }
+        if ($menuRoutes !== [] && !$this->isModuleInMenuRoutes($module, $menuRoutes)) {
+            return false;
         }
 
         return $this->canUserAccessModule($module, $context);
+    }
+
+    private function isModuleOwnedByActiveTier(ModuleMetadata $module, int $activeHostId): bool
+    {
+        if (!$module->isAvailableForHost($activeHostId)) {
+            return false;
+        }
+        if ($module->isPanelManaged()) {
+            return true;
+        }
+        $tablePrefix = TierRegistry::extractTablePrefix($module->tableName);
+        $hasForeignTierHint = $tablePrefix !== null
+            || ($module->allowedHosts === [] && $module->tier !== '' && $module->tier !== 'panel');
+
+        return !$hasForeignTierHint || $module->getTier()->tierId() === $activeHostId;
+    }
+
+    /**
+     * @param array<string, string> $menuRoutes
+     */
+    private function isModuleInMenuRoutes(ModuleMetadata $module, array $menuRoutes): bool
+    {
+        $normalizedRoute = '/' . trim($module->routeUrl, '/');
+        $moduleSlugRoute = '/' . trim($module->name, '/');
+        $modulePathRoute = '/modules/' . trim($module->name, '/');
+
+        return isset($menuRoutes[$normalizedRoute])
+            || isset($menuRoutes[$moduleSlugRoute])
+            || isset($menuRoutes[$modulePathRoute]);
     }
 
     /**
@@ -161,8 +221,8 @@ final readonly class SearchModuleResolver
         }
 
         $effectiveProfile = ($this->instanceContextManager !== null && $this->instanceContextManager->isRemote())
-            ? 'user'
-            : $this->appProfile;
+            ? AppTier::crm()->profileName()
+            : (AppTier::tryFromProfile($this->appProfile)?->profileName() ?? $this->appProfile);
 
         $menuTree = $repo->getActiveMenuTree($effectiveProfile);
         $routes = [];

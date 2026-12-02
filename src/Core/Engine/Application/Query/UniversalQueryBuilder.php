@@ -205,11 +205,13 @@ final readonly class UniversalQueryBuilder
 
         $rows = $this->fetchDataRows(
             [
-                'select' => $selectSql,
-                'from'   => $fromSql,
-                'join'   => $joinClause,
-                'where'  => $whereSql,
-                'order'  => $orderSql,
+                'select'  => $selectSql,
+                'from'    => $fromSql,
+                'join'    => $joinClause,
+                'where'   => $whereSql,
+                'order'   => $orderSql,
+                'pk_col'  => $pkCol,
+                'pk_expr' => $pkExpr,
             ],
             $limit,
             $offset,
@@ -264,22 +266,54 @@ final readonly class UniversalQueryBuilder
     }
 
     /**
-     * @param array{select: string, from: string, join: string, where: string, order: string} $clauses
+     * @param array{
+     *     select: string, from: string, join: string, where: string,
+     *     order: string, pk_col: string, pk_expr: string
+     * } $clauses
      * @param array<string, mixed> $params
      * @return array<int, array<string, mixed>>
      */
     private function fetchDataRows(array $clauses, int $limit, int $offset, array $params): array
     {
-        $dataSql = sprintf(
-            'SELECT %s FROM %s %s %s ORDER BY %s LIMIT %d OFFSET %d',
-            $clauses['select'],
-            $clauses['from'],
-            $clauses['join'],
-            $clauses['where'],
-            $clauses['order'],
-            $limit,
-            $offset,
-        );
+        $isMysql = strtolower((string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME)) === 'mysql';
+        $canDeferJoin = ($clauses['join'] !== '' || ($isMysql && $offset >= 50))
+            && !str_contains($clauses['where'], 'rel_')
+            && !str_contains($clauses['order'], 'rel_')
+            && !str_contains($clauses['order'], 'is_favorite')
+            && !str_contains($clauses['order'], ':')
+            && preg_match('/:\w+/', $clauses['select']) !== 1;
+
+        if ($canDeferJoin) {
+            $quotedPk = SqlIdentifierValidator::quote($clauses['pk_col']);
+            $dataSql = sprintf(
+                'SELECT %s FROM %s INNER JOIN (SELECT %s AS %s FROM %s %s ORDER BY %s LIMIT %d OFFSET %d) '
+                . 'AS `_page` ON `_page`.%s = %s %s ORDER BY %s',
+                $clauses['select'],
+                $clauses['from'],
+                $clauses['pk_expr'],
+                $quotedPk,
+                $clauses['from'],
+                $clauses['where'],
+                $clauses['order'],
+                $limit,
+                $offset,
+                $quotedPk,
+                $clauses['pk_expr'],
+                $clauses['join'],
+                $clauses['order'],
+            );
+        } else {
+            $dataSql = sprintf(
+                'SELECT %s FROM %s %s %s ORDER BY %s LIMIT %d OFFSET %d',
+                $clauses['select'],
+                $clauses['from'],
+                $clauses['join'],
+                $clauses['where'],
+                $clauses['order'],
+                $limit,
+                $offset,
+            );
+        }
 
         $dataStmt = $this->pdo->prepare($dataSql);
         $dataStmt->execute($params);

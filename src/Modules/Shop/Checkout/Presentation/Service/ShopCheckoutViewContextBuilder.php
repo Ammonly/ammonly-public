@@ -9,22 +9,24 @@ namespace App\Modules\Shop\Checkout\Presentation\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Template\Application\Service\ViewTemplateResolverService;
-use App\Modules\Shop\Application\Service\StorefrontConfigService;
-use App\Modules\Shop\Application\Service\StorefrontCurrencyService;
-use App\Modules\Shop\Cart\Application\Service\ShopB2bCorporatePolicyService;
-use App\Modules\Shop\Cart\Application\Service\ShopEwalletService;
+use App\Modules\Integrations\Application\Service\EntityRegistryLookupService;
+use App\Modules\Shop\Application\Service\{
+    StorefrontConfigService, StorefrontCurrencyService,
+    StorefrontDashboardAnalyticsService, StorefrontVisitorPreferenceResolver
+};
+use App\Modules\Shop\Cart\Application\Service\{ShopB2bCorporatePolicyService, ShopEwalletService};
 use App\Modules\Shop\Cart\Domain\Model\Cart;
 use App\Modules\Shop\Cart\Infrastructure\Repository\SqlShopCartWalletAndSavedRepository;
 use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
-use App\Modules\Shop\Checkout\Application\Service\ShopCheckoutPriceCalculator;
-use App\Modules\Shop\Checkout\Application\Service\ShopOrderEntityResolver;
-use App\Modules\Shop\Checkout\Application\Service\ShopShippingMatrixAndPaymentService;
+use App\Modules\Shop\Checkout\Application\Service\{
+    ShopCheckoutPriceCalculator, ShopOrderEntityResolver,
+    ShopShippingMatrixAndPaymentService, StorefrontCheckoutCurrencyProjector
+};
 use App\Modules\Shop\Checkout\Infrastructure\Repository\SqlShopShippingAndPaymentMethodRepository;
-use App\Modules\Shop\Coupons\Application\Service\ShopAutomaticPromotionService;
-use App\Modules\Shop\Coupons\Application\Service\ShopDiscountEngineService;
+use App\Modules\Shop\Coupons\Application\Service\{ShopAutomaticPromotionService, ShopDiscountEngineService};
 use App\Modules\Shop\Customer\Application\Service\ShopCustomerAddressBookService;
 use App\Modules\Shop\Customer\Domain\Model\ShopCustomer;
-use App\Modules\Shop\Infrastructure\Repository\SqlStorefrontLayoutRepository;
+use App\Modules\Shop\Infrastructure\Repository\{SqlShopIntegrationConfigRepository, SqlStorefrontLayoutRepository};
 use App\Modules\Shop\Presentation\Service\StorefrontThemeModeResolver;
 use App\Modules\Shop\Tax\Application\Service\ShopTaxDeterminationService;
 use PDO;
@@ -32,10 +34,7 @@ use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Session\SessionInterface;
 use Yiisoft\Translator\TranslatorInterface;
 
-/**
- * Assembles the full Twig view context, localized country labels, and dynamic DB method validation
- * for `ShopCheckoutWebController`.
- */
+/** Assembles Twig view context, country labels, currency projection, and DB method validation for Checkout. */
 final readonly class ShopCheckoutViewContextBuilder
 {
     private const array COUNTRY_ENGLISH_FALLBACKS = [
@@ -61,32 +60,34 @@ final readonly class ShopCheckoutViewContextBuilder
     }
 
     /** @return array<string, string> */
-    public function buildInitialFormData(?ShopCustomer $customer, Cart $cart): array
+    public function buildInitialFormData(?ShopCustomer $customer, Cart $cart, ?string $defaultCountry = null): array
     {
         $carriedCoupon = $this->resolveEffectiveCouponCode('', $cart);
+        $fallbackCountry = ($defaultCountry !== null && $defaultCountry !== '')
+            ? $defaultCountry : $this->effectiveConfig()->defaultCountry();
         $base = $carriedCoupon !== '' ? ['coupon_code' => $carriedCoupon] : [];
+        if ($fallbackCountry !== '') {
+            $base['country'] = $fallbackCountry;
+        }
         if ($customer === null) {
             return $base;
         }
-        $def = (new ShopCustomerAddressBookService($this->pdo))
-            ->resolveDefaultShippingAddress($customer->id) ?? [];
+        $def = (new ShopCustomerAddressBookService($this->pdo))->resolveDefaultShippingAddress($customer->id) ?? [];
         $orderType = ($customer->vatId !== null && trim($customer->vatId) !== '') ? 'b2b' : 'b2c';
+        $savedCountry = trim((string) ($def['country_code'] ?? ''));
 
         return array_merge($base, [
             'first_name' => (string) ($def['first_name'] ?? $customer->firstName ?? ''),
             'last_name' => (string) ($def['last_name'] ?? $customer->lastName ?? ''),
-            'email' => $customer->email,
-            'phone' => (string) ($def['phone'] ?? $customer->phone ?? ''),
+            'email' => $customer->email, 'phone' => (string) ($def['phone'] ?? $customer->phone ?? ''),
             'street' => (string) ($def['street'] ?? ''),
             'building_number' => (string) ($def['building_number'] ?? ''),
             'apartment_number' => (string) ($def['apartment_number'] ?? ''),
-            'postal_code' => (string) ($def['postal_code'] ?? ''),
-            'city' => (string) ($def['city'] ?? ''),
-            'country' => (string) ($def['country_code'] ?? 'PL'),
-            'paczkomat_code' => (string) ($def['paczkomat_code'] ?? ''),
+            'postal_code' => (string) ($def['postal_code'] ?? ''), 'city' => (string) ($def['city'] ?? ''),
+            'country' => $savedCountry !== '' ? $savedCountry : $fallbackCountry,
+            'locker_code' => (string) ($def['locker_code'] ?? ''),
             'company_name' => (string) ($def['company_name'] ?? $customer->companyName ?? ''),
-            'vat_id' => (string) ($def['vat_id'] ?? $customer->vatId ?? ''),
-            'order_type' => $orderType,
+            'vat_id' => (string) ($def['vat_id'] ?? $customer->vatId ?? ''), 'order_type' => $orderType,
         ]);
     }
 
@@ -100,8 +101,7 @@ final readonly class ShopCheckoutViewContextBuilder
         }
 
         return $cart->id > 0
-            ? (new SqlShopCartWalletAndSavedRepository($this->pdo))->fetchCartCouponCode($cart->id)
-            : '';
+            ? (new SqlShopCartWalletAndSavedRepository($this->pdo))->fetchCartCouponCode($cart->id) : '';
     }
 
     public function persistCartCouponCode(int $cartId, ?string $couponCode): void
@@ -116,10 +116,7 @@ final readonly class ShopCheckoutViewContextBuilder
      * @return array<int|string, string>
      */
     public function validateDynamicCheckoutSelection(
-        array $formData,
-        Cart $cart,
-        ?int $customerId = null,
-        ?string $locale = null
+        array $formData, Cart $cart, ?int $customerId = null, ?string $locale = null
     ): array {
         $cfg = $this->effectiveConfig();
         if ($customerId === null && !empty($formData['create_account'])) {
@@ -129,7 +126,8 @@ final readonly class ShopCheckoutViewContextBuilder
             }
         }
         $shippable = $cfg->shippableCountries();
-        $country = strtoupper(trim((string) ($formData['country'] ?? 'PL')));
+        $rawCountry = trim((string) ($formData['country'] ?? ''));
+        $country = strtoupper($rawCountry !== '' ? $rawCountry : $cfg->defaultCountry());
         if (!in_array($country, $shippable, true)) {
             return ['Shipping to the selected country is currently unavailable.'];
         }
@@ -143,49 +141,39 @@ final readonly class ShopCheckoutViewContextBuilder
     /** @param array<string, mixed> $formData */
     private function validateAccountCreationPassword(array $formData, int $minLen, ?string $locale): ?string
     {
-        $rawPwd = (string) ($formData['account_password'] ?? '');
-        $len = mb_strlen($rawPwd);
+        $len = mb_strlen((string) ($formData['account_password'] ?? ''));
         if ($len >= $minLen) {
             return null;
         }
         $effLocale = ($locale !== null && trim($locale) !== '')
-            ? strtolower(trim($locale))
-            : $this->effectiveConfig()->defaultLocale();
+            ? strtolower(trim($locale)) : $this->effectiveConfig()->defaultLocale();
         if ($len === 0) {
             $key = 'checkout_account_password_required';
             $tr = $this->translator?->translate($key, ['min' => $minLen], 'shop', $effLocale) ?? $key;
-
             return ($tr !== $key && $tr !== '')
-                ? $tr
-                : "Enter a password (min. {$minLen} characters) or uncheck account creation.";
+                ? $tr : "Enter a password (min. {$minLen} characters) or uncheck account creation.";
         }
         $key = 'checkout_account_password_too_short';
         $tr = $this->translator?->translate(
-            $key,
-            ['min' => $minLen, 'current' => $len],
-            'shop',
-            $effLocale
+            $key, ['min' => $minLen, 'current' => $len], 'shop', $effLocale
         ) ?? $key;
 
         return ($tr !== $key && $tr !== '')
-            ? $tr
-            : "Password is too short - enter at least {$minLen} characters (currently {$len}).";
+            ? $tr : "Password is too short - enter at least {$minLen} characters (currently {$len}).";
     }
 
     /**
      * @param array<string, mixed> $formData
-     * @param list<string> $shippable
+     * @param list<string>         $shippable
      */
     private function validateShippingMethodSelection(
-        SqlShopShippingAndPaymentMethodRepository $methodRepo,
-        array $formData,
-        Cart $cart,
-        string $country,
-        array $shippable
+        SqlShopShippingAndPaymentMethodRepository $methodRepo, array $formData,
+        Cart $cart, string $country, array $shippable
     ): ?string {
         $hasPhys = $cart->hasPhysicalItems();
+        $defaultPhys = (string) ($methodRepo->findActiveShippingMethods(true)[0]['code'] ?? 'courier');
         $shipCode = $hasPhys
-            ? strtolower(trim((string) ($formData['shippingMethod'] ?? $formData['shipping_method'] ?? 'courier')))
+            ? strtolower(trim((string) ($formData['shippingMethod'] ?? $formData['shipping_method'] ?? $defaultPhys)))
             : 'electronic';
         $shipMeta = $methodRepo->findShippingMethodByCode($shipCode);
         if ($shipMeta === null) {
@@ -200,16 +188,16 @@ final readonly class ShopCheckoutViewContextBuilder
 
     /** @param array<string, mixed> $formData */
     private function validatePaymentMethodSelection(
-        SqlShopShippingAndPaymentMethodRepository $methodRepo,
-        array $formData,
-        Cart $cart
+        SqlShopShippingAndPaymentMethodRepository $methodRepo, array $formData, Cart $cart
     ): ?string {
-        $payCode = strtolower(trim((string) ($formData['paymentMethod'] ?? $formData['payment_method'] ?? 'paynow')));
+        $orderType = strtolower(trim((string) ($formData['orderType'] ?? $formData['order_type'] ?? 'b2c')));
+        $defaultPay = (string) ($methodRepo->findActivePaymentMethods($orderType)[0]['code'] ?? 'transfer');
+        $rawPay = $formData['paymentMethod'] ?? $formData['payment_method'] ?? $defaultPay;
+        $payCode = strtolower(trim((string) $rawPay));
         $payMeta = $methodRepo->findPaymentMethodByCode($payCode);
         if ($payMeta === null) {
             return 'Selected payment method is currently unavailable.';
         }
-        $orderType = strtolower(trim((string) ($formData['orderType'] ?? $formData['order_type'] ?? 'b2c')));
         $allowedType = (string) ($payMeta['allowed_order_types'] ?? 'all');
         if ($allowedType !== 'all' && $allowedType !== $orderType) {
             return 'Selected payment method is not permitted for this customer type.';
@@ -218,8 +206,7 @@ final readonly class ShopCheckoutViewContextBuilder
         $min = (float) ($payMeta['min_order_gross'] ?? 0.0);
 
         return ($cart->totalGross < $min || ($max !== null && $cart->totalGross > (float) $max))
-            ? 'Selected payment method is not available for this order total.'
-            : null;
+            ? 'Selected payment method is not available for this order total.' : null;
     }
 
     /**
@@ -235,8 +222,7 @@ final readonly class ShopCheckoutViewContextBuilder
             $key = 'country_name_' . strtolower($cc);
             $translated = $this->translator?->translate($key, [], 'shop', $locale) ?? $key;
             $labels[$cc] = ($translated !== $key && $translated !== '')
-                ? $translated . ' (' . $cc . ')'
-                : $fallback . ' (' . $cc . ')';
+                ? $translated . ' (' . $cc . ')' : $fallback . ' (' . $cc . ')';
         }
 
         return $labels;
@@ -248,38 +234,25 @@ final readonly class ShopCheckoutViewContextBuilder
      * @return array{0: string, 1: array<string, mixed>}
      */
     public function build(
-        ServerRequestInterface $request,
-        Cart $cart,
-        ?ShopCustomer $customer,
-        array $formData,
-        ?string $errorMsg,
-        array $errors = [],
-        ?int $templateIdOverride = null
+        ServerRequestInterface $request, Cart $cart, ?ShopCustomer $customer,
+        array $formData, ?string $errorMsg, array $errors = [], ?int $templateIdOverride = null
     ): array {
         $params = $request->getQueryParams();
         if ($errorMsg === null && $errors === []) {
-            \App\Modules\Shop\Application\Service\StorefrontDashboardAnalyticsService::fromPdo($this->pdo)
-                ->recordEvent('checkout_entries');
+            StorefrontDashboardAnalyticsService::fromPdo($this->pdo)->recordEvent('checkout_entries');
         }
         $cfg = $this->effectiveConfig();
-        $locale = strtolower(trim((string) ($request->getAttribute('storefront_locale') ?? $cfg->defaultLocale())));
+        $currencySvc = new StorefrontCurrencyService($this->pdo, $cfg);
+        [$locale, $currSnap, $defaultCountry, $formData] = $this->resolveRequestPreferences(
+            $request, $cfg, $currencySvc, $formData
+        );
         $tplId = $templateIdOverride ?? (isset($params['template_id']) ? (int) $params['template_id'] : null);
         $resolved = $this->templateResolver?->resolveViewTemplate('shop_checkout', $tplId);
         $shippable = $cfg->shippableCountries();
         $methodRepo = new SqlShopShippingAndPaymentMethodRepository($this->pdo);
-        $currencySvc = new StorefrontCurrencyService($this->pdo, $cfg);
         $addrs = $customer !== null
             ? (new ShopCustomerAddressBookService($this->pdo))->listAddresses($customer->id) : [];
-        $b2bPolicy = new ShopB2bCorporatePolicyService($this->pdo);
-        $corp = $customer !== null ? $b2bPolicy->evaluateCorporateStatus($customer->id, $cart->totalGross) : null;
-        $approvedId = (int) ($this->session?->get('approved_b2b_approval_id') ?? 0);
-        if (
-            $corp !== null && $corp['requires_approval'] && $customer !== null
-            && $b2bPolicy->isCartApprovalValidForCheckout($approvedId, $customer->id, $cart->totalGross, $cart->items)
-        ) {
-            $corp['requires_approval'] = false;
-            $corp['approved_approval_id'] = $approvedId;
-        }
+        $corp = $this->resolveCorporateCheckoutStatus($customer, $cart);
         $logistics = (new ShopShippingMatrixAndPaymentService(
             $this->pdo, '', null, null, $methodRepo, $cfg
         ))->evaluateCartLogistics($cart);
@@ -293,62 +266,89 @@ final readonly class ShopCheckoutViewContextBuilder
         $couponCalc = ($couponCode !== '' && $this->discountEngine !== null)
             ? $this->discountEngine->evaluateCode(
                 $couponCode, $cart->totalGross, $cart->items, $customer?->id, $previewEmail
-            )
-            : null;
+            ) : null;
         $autoPromoSvc = new ShopAutomaticPromotionService($this->pdo, $this->discountEngine);
         $autoPromo = $autoPromoSvc->evaluateAutomaticCartPromotions($cart->totalGross, $cart->items);
         $lockerPrice = isset($logistics['locker_price_gross']) ? (float) $logistics['locker_price_gross'] : null;
+        $calcBody = array_merge($formData, ['currency' => $currSnap['code']]);
         $checkoutCalc = (new ShopCheckoutPriceCalculator(
-            new ShopTaxDeterminationService(pdo: $this->pdo),
-            $cfg,
-            null,
-            $autoPromoSvc,
-            null,
-            $methodRepo
-        ))->recalculate($cart, $formData, $couponCalc, $couponCode, $lockerPrice);
+            new ShopTaxDeterminationService(pdo: $this->pdo), $cfg, null, $autoPromoSvc, null, $methodRepo, $currencySvc
+        ))->recalculate($cart, $calcBody, $couponCalc, $couponCode, $lockerPrice);
+        $viewCart = $currencySvc->projectCartToCurrency($cart, $currSnap['code']);
+        [$shipMethods, $payMethods, $logisticsView] = (new StorefrontCheckoutCurrencyProjector($currencySvc))
+            ->projectCheckoutCatalogs(
+                $methodRepo->findActiveShippingMethods(true),
+                $methodRepo->findActivePaymentMethods(),
+                $logistics,
+                $currSnap
+            );
+        $intRepo = new SqlShopIntegrationConfigRepository($this->pdo);
+        $nipLookup = (new EntityRegistryLookupService($this->pdo, tablePrefix: 's_'))
+            ->describeModuleLookup('companies')['enabled'];
 
-        $styleConfig = $this->resolveCheckoutStyleConfig($request, $resolved);
-        $normalizedErrors = $this->normalizeFieldErrors($errors);
-
-        return [
-            $resolved['twig_template'] ?? 'shop/checkout.twig',
-            [
-                'page_title'                 => 'Complete Order',
-                'cart'                       => $cart,
-                'mini_cart'                  => $cart,
-                'cart_count'                 => $cart->totalQuantity(),
-                'base_currency'              => $currencySvc->resolveBaseCurrencyCode(),
-                'requires_physical_shipping' => $cart->hasPhysicalItems(),
-                'requires_digital_consent'   => $requiresDigital,
-                'shippable_countries'        => $shippable,
-                'country_labels'             => $this->buildLocalizedCountryLabels($shippable, $locale),
-                'shipping_methods'           => $methodRepo->findActiveShippingMethods(true),
-                'payment_methods'            => $methodRepo->findActivePaymentMethods(),
-                'categories'                 => $this->catalogService->getAllCategories(),
-                'customer'                   => $customer,
-                'customer_addresses'         => $addrs,
-                'logistics'                  => $logistics,
-                'corporate_status'           => $corp,
-                'ewallet_summary'            => $ewallet,
-                'coupon_calc'                => $couponCalc,
-                'auto_promo'                 => $autoPromo,
-                'checkout_calc'              => $checkoutCalc,
-                'form_data'                  => $formData,
-                'field_errors'               => $normalizedErrors,
-                'error_msg'                  => $errorMsg,
-                'view_template'              => $resolved,
-                'style_config'               => $styleConfig,
-                'shop_theme_mode'            => StorefrontThemeModeResolver::resolveThemeMode($request),
-                'sidebar_position'           => $resolved['sidebar_position'] ?? 'right',
-                'menu_route'                 => $request->getAttribute('resolved_menu_route'),
-            ],
-        ];
+        return [$resolved['twig_template'] ?? 'shop/checkout.twig', [
+            'page_title' => 'Complete Order', 'cart' => $viewCart, 'mini_cart' => $viewCart,
+            'cart_count' => $viewCart->totalQuantity(),
+            'base_currency' => $currencySvc->resolveBaseCurrencyCode(), 'active_currency' => $currSnap['code'],
+            'requires_physical_shipping' => $cart->hasPhysicalItems(), 'requires_digital_consent' => $requiresDigital,
+            'ksef_enabled' => $intRepo->isDriverActive('ksef_v2'), 'lookup_nip_enabled' => $nipLookup,
+            'shippable_countries' => $shippable, 'default_country' => $defaultCountry,
+            'country_labels' => $this->buildLocalizedCountryLabels($shippable, $locale),
+            'shipping_methods' => $shipMethods, 'payment_methods' => $payMethods,
+            'categories' => $this->catalogService->getAllCategories(), 'customer' => $customer,
+            'customer_addresses' => $addrs, 'logistics' => $logisticsView, 'corporate_status' => $corp,
+            'ewallet_summary' => $ewallet, 'coupon_calc' => $couponCalc, 'auto_promo' => $autoPromo,
+            'checkout_calc' => $checkoutCalc, 'form_data' => $formData,
+            'field_errors' => $this->normalizeFieldErrors($errors), 'error_msg' => $errorMsg,
+            'view_template' => $resolved, 'style_config' => $this->resolveCheckoutStyleConfig($request, $resolved),
+            'shop_theme_mode' => StorefrontThemeModeResolver::resolveThemeMode($request),
+            'sidebar_position' => $resolved['sidebar_position'] ?? 'right',
+            'menu_route' => $request->getAttribute('resolved_menu_route'),
+        ]];
     }
 
     /**
-     * @param ?array<string, mixed> $resolved
-     * @return array<string, mixed>
+     * @param array<string, mixed> $formData
+     * @return array{0: string, 1: array{code: string, is_base: bool}, 2: string, 3: array<string, mixed>}
      */
+    private function resolveRequestPreferences(
+        ServerRequestInterface $request, StorefrontConfigService $cfg,
+        StorefrontCurrencyService $currencySvc, array $formData
+    ): array {
+        $prefs = (new StorefrontVisitorPreferenceResolver($cfg, $currencySvc, $this->session))
+            ->resolve($request, (bool) $request->getAttribute('storefront_deny_pref_cookies', false));
+        $locale = strtolower(trim((string) ($request->getAttribute('storefront_locale') ?? $prefs['locale'])));
+        $reqCurr = (string) ($request->getAttribute('storefront_currency') ?? $prefs['currency']);
+        $activeCurr = !empty($formData['currency']) ? (string) $formData['currency'] : $reqCurr;
+        $snap = $currencySvc->resolveCurrencySnapshot($activeCurr);
+        if (empty($formData['country']) && $prefs['country'] !== '') {
+            $formData['country'] = $prefs['country'];
+        }
+
+        return [$locale, $snap, $prefs['country'], $formData];
+    }
+
+    /** @return ?array<string, mixed> */
+    private function resolveCorporateCheckoutStatus(?ShopCustomer $customer, Cart $cart): ?array
+    {
+        if ($customer === null) {
+            return null;
+        }
+        $b2bPolicy = new ShopB2bCorporatePolicyService($this->pdo);
+        $corp = $b2bPolicy->evaluateCorporateStatus($customer->id, $cart->totalGross);
+        $approvedId = (int) ($this->session?->get('approved_b2b_approval_id') ?? 0);
+        if (
+            $corp['requires_approval']
+            && $b2bPolicy->isCartApprovalValidForCheckout($approvedId, $customer->id, $cart->totalGross, $cart->items)
+        ) {
+            $corp['requires_approval'] = false;
+            $corp['approved_approval_id'] = $approvedId;
+        }
+
+        return $corp;
+    }
+
+    /** @param ?array<string, mixed> $resolved @return array<string, mixed> */
     private function resolveCheckoutStyleConfig(ServerRequestInterface $request, ?array $resolved): array
     {
         $resolvedStyle = is_array($resolved['style_config'] ?? null) ? $resolved['style_config'] : [];
@@ -364,10 +364,7 @@ final readonly class ShopCheckoutViewContextBuilder
         return StorefrontThemeModeResolver::enrichStyleConfig($request, $resolvedStyle);
     }
 
-    /**
-     * @param array<int|string, mixed> $errors
-     * @return array<string, string>
-     */
+    /** @param array<int|string, mixed> $errors @return array<string, string> */
     private function normalizeFieldErrors(array $errors): array
     {
         $camelToSnake = [

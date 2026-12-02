@@ -44,11 +44,10 @@ final readonly class MetadataWorkloadIsolationRepairer
         $modTable = $safePrefix . 'core_module_records';
         if ($cfgSql !== '' && isset($existingTables[$modTable])) {
             $qMod = SqlIdentifierValidator::quote($modTable);
-            if ($this->hasColumn($modTable, 'is_configuration', $driver)) {
-                $skipShopUsers = $safePrefix === 's_' ? ' AND `id` != 125' : '';
+            if ($safePrefix === 'p_' && $this->hasColumn($modTable, 'is_configuration', $driver)) {
                 $repairs += $this->execAffected(
                     "UPDATE {$qMod} SET `is_configuration` = 1 "
-                    . "WHERE `name` IN ({$cfgSql}) AND `is_configuration` = 0{$skipShopUsers}"
+                    . "WHERE `name` IN ({$cfgSql}) AND `is_configuration` = 0"
                 );
             }
             if ($safePrefix === 'p_') {
@@ -69,17 +68,32 @@ final readonly class MetadataWorkloadIsolationRepairer
         string $cfgSql,
         array $existingTables,
     ): int {
-        $cond = "(`id` IN (16, 98) AND `name` = 'users')";
+        $tierDesc = \App\Core\Tier\Domain\Service\TierRegistry::findByPrefix($prefix);
+        if ($tierDesc !== null && $tierDesc->hasCapability('control_plane')) {
+            return 0;
+        }
+        $panelOnlySql = implode(
+            ', ',
+            array_map(static fn(string $n): string => "'{$n}'", MetadataCatalogRepairer::PANEL_ONLY_MODULES)
+        );
+        $cond = "(`id` IN (16, 98) AND `name` = 'users') OR `name` IN ({$panelOnlySql})";
+        $tierId = $tierDesc !== null ? $tierDesc->id : 0;
         if (isset($existingTables['p_core_module_records'])) {
-            $tierId = match ($prefix) {
-                'h_' => 2,
-                'c_' => 3,
-                's_' => 4,
-                default => 0,
-            };
-            $cond .= " OR (`name` IN ({$cfgSql}) AND `id` != 125 AND `id` NOT IN "
-                . "(SELECT `id` FROM `p_core_module_records` WHERE `tier_id` IN (0, {$tierId}) "
-                . 'OR (`tier_id` = 1 AND `is_panel_managed` = 1)))';
+            $extraAllowed = $prefix === 's_' ? ['shop_shipping_methods', 'shop_payment_methods'] : [];
+            $allowedNames = array_values(array_unique(array_filter(
+                ['users', ...$extraAllowed, ...\App\Core\Tier\Application\Policy\TierDescriptorCompatHelper::modules(
+                    $tierDesc
+                )],
+                static fn(string $n): bool => preg_match('/^[a-z0-9_]+$/', $n) === 1
+                    && !in_array($n, MetadataCatalogRepairer::PANEL_ONLY_MODULES, true)
+            )));
+            $keepSql = implode(', ', array_map(static fn(string $n): string => "'{$n}'", $allowedNames));
+            $keepAllowed = $keepSql !== '' ? " AND `name` NOT IN ({$keepSql})" : '';
+            $cond .= " OR (`name` IN ({$cfgSql}) AND `id` != 125{$keepAllowed} AND `id` NOT IN "
+                . "(SELECT `id` FROM `p_core_module_records` WHERE `tier_id` = {$tierId}))";
+            if (count($allowedNames) > 1) {
+                $cond .= " OR (`name` IN (SELECT `name` FROM `p_core_module_records`){$keepAllowed})";
+            }
         }
         $prunedIds = $this->fetchIntegerIds("SELECT `id` FROM {$qMod} WHERE {$cond}");
         if ($prunedIds === []) {
@@ -126,9 +140,19 @@ final readonly class MetadataWorkloadIsolationRepairer
         $qMenu = SqlIdentifierValidator::quote($menuTable);
         $repairs = 0;
         if ($cfgSql !== '') {
+            $tierDesc = \App\Core\Tier\Domain\Service\TierRegistry::findByPrefix($prefix);
+            $keepWf = ($tierDesc !== null && !$tierDesc->hasCapability('control_plane')
+                && \App\Core\Tier\Application\Policy\TierDescriptorCompatHelper::allowsModule($tierDesc, 'workflows'))
+                ? " AND `module_name` != 'workflows'"
+                : '';
+            $panelOnlySql = implode(
+                ', ',
+                array_map(static fn(string $n): string => "'{$n}'", MetadataCatalogRepairer::PANEL_ONLY_MODULES)
+            );
             $whereCfg = $prefix === 'p_'
-                ? "`target_tier_id` > 1 AND `module_name` IN ({$cfgSql})"
-                : "`module_name` IN ({$cfgSql})";
+                ? "`target_tier_id` > 1 AND (`module_name` IN ({$panelOnlySql}) "
+                    . "OR (`module_name` IN ({$cfgSql}){$keepWf}))"
+                : "(`module_name` IN ({$panelOnlySql}) OR (`module_name` IN ({$cfgSql}){$keepWf}))";
             $repairs += $this->execAffected("DELETE FROM {$qMenu} WHERE {$whereCfg}");
             $drv = $this->resolveDriverName();
             if ($this->hasColumn($menuTable, 'type', $drv) && $this->hasColumn($menuTable, 'parent_id', $drv)) {
@@ -140,23 +164,50 @@ final readonly class MetadataWorkloadIsolationRepairer
                 );
             }
         }
-        $repairs += $this->execAffected(
+        return $repairs
+            + $this->repairHelpdeskAndShopMenuEntries($prefix, $qMenu)
+            + $this->repairShopAppearanceMenuTree($prefix, $qMenu);
+    }
+
+    private function repairHelpdeskAndShopMenuEntries(string $prefix, string $qMenu): int
+    {
+        $repairs = 0;
+        if ($prefix === 'p_' || $prefix === 'h_') {
+            $hScope = $prefix === 'p_' ? '`target_tier_id` = 2 AND ' : '';
+            $repairs += $this->execAffected("DELETE FROM {$qMenu} WHERE {$hScope}`module_name` = 'maps'");
+        }
+        if ($prefix === 'p_' || $prefix === 's_') {
+            $sScope = $prefix === 'p_' ? '`target_tier_id` = 4 AND ' : '';
+            $repairs += $this->execAffected(
+                "UPDATE {$qMenu} SET `module_name` = 'group_system', `label` = 'System', "
+                . "`icon_class` = 'bi bi-boxes', `sort_order` = 400 "
+                . "WHERE {$sScope}`module_name` = 'group_other' AND `label` = 'Other'"
+            );
+        }
+
+        return $repairs + $this->execAffected(
             "UPDATE {$qMenu} SET `icon_class` = 'bi bi-gear' "
             . "WHERE `module_name` = 'group_other' AND `icon_class` = 'bi bi-info-circle'"
         );
-        if ($prefix === 's_' || $prefix === 'p_') {
-            foreach ([
-                "DELETE FROM {$qMenu} WHERE `id` = 4350 AND `target_tier_id` = 4 "
-                    . "AND `module_name` = 'shop_appearance_group'",
-                "UPDATE {$qMenu} SET `rgt` = 32 WHERE `id` = 4010 AND `target_tier_id` = 4 AND `rgt` = 38",
-                "UPDATE {$qMenu} SET `rgt` = 31 WHERE `id` = 4300 AND `target_tier_id` = 4 AND `rgt` = 33",
-                "UPDATE {$qMenu} SET `lft` = 27, `rgt` = 28 "
-                    . "WHERE `id` = 4320 AND `target_tier_id` = 4 AND `lft` = 29 AND `rgt` = 30",
-                "UPDATE {$qMenu} SET `lft` = 29, `rgt` = 30 "
-                    . "WHERE `id` = 4330 AND `target_tier_id` = 4 AND `lft` = 31 AND `rgt` = 32",
-            ] as $sql) {
-                $repairs += $this->execAffected($sql);
-            }
+    }
+
+    private function repairShopAppearanceMenuTree(string $prefix, string $qMenu): int
+    {
+        if ($prefix !== 's_' && $prefix !== 'p_') {
+            return 0;
+        }
+        $repairs = 0;
+        foreach ([
+            "DELETE FROM {$qMenu} WHERE `id` = 4350 AND `target_tier_id` = 4 "
+                . "AND `module_name` = 'shop_appearance_group'",
+            "UPDATE {$qMenu} SET `rgt` = 32 WHERE `id` = 4010 AND `target_tier_id` = 4 AND `rgt` = 38",
+            "UPDATE {$qMenu} SET `rgt` = 31 WHERE `id` = 4300 AND `target_tier_id` = 4 AND `rgt` = 33",
+            "UPDATE {$qMenu} SET `lft` = 27, `rgt` = 28 "
+                . "WHERE `id` = 4320 AND `target_tier_id` = 4 AND `lft` = 29 AND `rgt` = 30",
+            "UPDATE {$qMenu} SET `lft` = 29, `rgt` = 30 "
+                . "WHERE `id` = 4330 AND `target_tier_id` = 4 AND `lft` = 31 AND `rgt` = 32",
+        ] as $sql) {
+            $repairs += $this->execAffected($sql);
         }
 
         return $repairs;
@@ -294,5 +345,31 @@ final readonly class MetadataWorkloadIsolationRepairer
 
             return 0;
         }
+    }
+
+    /** Assigns canonical view template IDs and target types across a tier's `core_menu_records` table. */
+    public static function assignDefaultMenuTemplates(PDO $pdo, string $tbl): void
+    {
+        $modViews4 = "'system_menu', 'system_structure', 'structure', 'system_profiles', 'profiles', "
+            . "'system_access', 'access', 'system_sharing'";
+        $unassigned = "(`target_type` IS NULL OR `target_type` = '' OR `target_type` = 'view')";
+        TierCatalogTableSyncHelper::execBatch($pdo, [
+            "UPDATE `{$tbl}` SET `target_type` = `type`, `template_id` = NULL "
+                . "WHERE `type` IN ('header', 'group', 'divider')",
+            "UPDATE `{$tbl}` SET `target_type` = 'module_view', `template_id` = COALESCE(`template_id`, 5) "
+                . "WHERE `type` = 'view' AND {$unassigned} AND `module_name` IN ('dashboard', 'shop_catalog')",
+            "UPDATE `{$tbl}` SET `target_type` = 'module_view', `template_id` = COALESCE(`template_id`, 4) "
+                . "WHERE `type` = 'view' AND {$unassigned} AND `module_name` IN ({$modViews4})",
+            "UPDATE `{$tbl}` SET `target_type` = 'category_view', `template_id` = COALESCE(`template_id`, 6) "
+                . "WHERE `type` = 'view' AND {$unassigned} AND `module_name` = 'categories'",
+            "UPDATE `{$tbl}` SET `target_type` = 'shop_categories' "
+                . "WHERE `type` = 'view' AND {$unassigned} AND `module_name` = 'shop_categories'",
+            "UPDATE `{$tbl}` SET `target_type` = 'page_view', `template_id` = COALESCE(`template_id`, 7) "
+                . "WHERE `type` = 'view' AND {$unassigned} AND `module_name` IN ('shop_pages', 'pages')",
+            "UPDATE `{$tbl}` SET `target_type` = 'custom_url', `template_id` = COALESCE(`template_id`, 7) "
+                . "WHERE `type` = 'link'",
+            "UPDATE `{$tbl}` SET `target_type` = COALESCE(NULLIF(`target_type`, ''), 'module_view'), "
+                . "`template_id` = COALESCE(`template_id`, 1) WHERE `type` = 'view'",
+        ]);
     }
 }

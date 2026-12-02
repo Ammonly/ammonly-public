@@ -13,6 +13,7 @@ use App\Core\Engine\Application\Service\SystemLevelResolver;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Modules\User\Application\DTO\ImpersonationSaveGrantsRequestDto;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use InvalidArgumentException;
@@ -342,7 +343,11 @@ final readonly class ImpersonationPanelService
     {
         $redirectUrl = $userId > 0 ? self::ROUTE_IMPERSONATION . '?user_id=' . $userId : self::ROUTE_IMPERSONATION;
         $sep = $userId > 0 ? '&' : '?';
-        if (in_array($targetContext, ['helpdesk', 'crm', 'shop'], true)) {
+        $workloadNames = array_values(array_filter(
+            TierRegistry::names(),
+            static fn(string $n): bool => $n !== 'panel'
+        ));
+        if (in_array($targetContext, $workloadNames, true)) {
             $redirectUrl .= $sep . 'tier=' . $targetContext;
         }
 

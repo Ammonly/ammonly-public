@@ -14,12 +14,8 @@ use ValueError;
 /**
  * Interned Flyweight Value Object representing an architectural tier of the Ammonly platform.
  *
- * Replaces the closed `enum AppTier` with a dynamic `TierRegistry`-backed flyweight pool
- * (`profiles/<tier>/install.php` + `extensions/<ext>/tiers/<tier>/install.php`) while preserving 100%
- * `BackedEnum` API compatibility (`$tier->value`, `$tier->name`, `from()`, `tryFrom()`,
- * `cases()`, and strict reference identity `$tierA === $tierB`).
- *
- * @package App\Core\Tier\Domain\Model
+ * Backed by `TierRegistry` (`profiles/<tier>/install.php` + `extensions/<ext>/tiers/<tier>/install.php`)
+ * while preserving 100% `BackedEnum` API compatibility and strict reference identity (`$a === $b`).
  */
 final class AppTier
 {
@@ -31,10 +27,8 @@ final class AppTier
     /** @var array<string, self> Interned flyweight pool keyed by canonical lowercase tier slug. */
     private static array $pool = [];
 
-    private function __construct(
-        public readonly string $value,
-        public readonly string $name,
-    ) {
+    private function __construct(public readonly string $value, public readonly string $name)
+    {
     }
 
     public static function panel(): self
@@ -268,7 +262,7 @@ final class AppTier
 
     public function isPanel(): bool
     {
-        return $this->value === 'panel' || $this->tierId() === 1;
+        return $this->value === 'panel' || $this->tierId() === 1 || $this->hasCapability('control_plane');
     }
 
     public function isWorkloadTier(): bool
@@ -305,6 +299,11 @@ final class AppTier
     public function hasCapability(string $capability): bool
     {
         return $this->descriptor()->hasCapability($capability);
+    }
+
+    public function allowsOperationalModule(string $moduleName): bool
+    {
+        return $this->descriptor()->allowsOperationalModule($moduleName);
     }
 
     public function displayName(): string

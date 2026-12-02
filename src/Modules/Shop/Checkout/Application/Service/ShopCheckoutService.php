@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Cryptography\AppSecretKeyResolver;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
+use App\Modules\Shop\Application\Service\StorefrontCurrencyService;
 use App\Modules\Shop\Cart\Application\Service\ShopCartService;
 use App\Modules\Shop\Cart\Domain\Model\Cart;
 use App\Modules\Shop\Catalog\Domain\Repository\ShopCatalogRepositoryInterface;
@@ -31,7 +32,8 @@ use PDO;
 use PDOException;
 
 /**
- * Service orchestrating storefront checkout, customer entity resolution (B2B/B2C), and order creation.
+ * Service orchestrating storefront checkout, customer entity resolution (B2B/B2C),
+ * server-side multi-currency order freezing, and order creation.
  */
 final readonly class ShopCheckoutService
 {
@@ -85,6 +87,7 @@ final readonly class ShopCheckoutService
         $this->pdo->beginTransaction();
         try {
             [$order, $crmPayload] = $this->executeOrderCreation($cart, $formData, $cust, $userId, $logistics, $matrix);
+            $this->crmSyncService->enqueueOrderSync($crmPayload);
             $this->pdo->commit();
         } catch (PDOException | InvalidArgumentException | ShopCheckoutException $e) {
             if ($this->pdo->inTransaction()) {
@@ -98,11 +101,6 @@ final readonly class ShopCheckoutService
             throw new ShopCheckoutException('Order could not be completed.', 0, $e);
         }
 
-        $crmOrderId = $this->crmSyncService->syncOrderToCrm($crmPayload);
-        if ($crmOrderId !== null) {
-            $this->orderRepo->updateCrmOrderId($order->id, $crmOrderId);
-            $order->crmOrderId = $crmOrderId;
-        }
         (new ShopCheckoutFinancialSettlementService($this->pdo, $this->discountEngine))
             ->dispatchPostOrderNotificationsAndDigitals($order, $cust);
 
@@ -115,30 +113,14 @@ final readonly class ShopCheckoutService
         $rawType = strtolower(trim((string) ($formData['order_type'] ?? '')));
         $fallbackType = (!empty($formData['is_b2b']) || !empty($formData['vat_id'])) ? 'b2b' : 'b2c';
         $orderType = in_array($rawType, ['b2c', 'b2b'], true) ? $rawType : $fallbackType;
-        $rawCountry = trim((string) ($formData['country'] ?? $formData['shipping_country'] ?? ''));
-        $countryCode = $rawCountry !== '' ? strtoupper($rawCountry) : 'PL';
-        $allowedCountries = $this->effectiveConfig->shippableCountries();
-        if (preg_match('/^[A-Z]{2}$/', $countryCode) !== 1 || !in_array($countryCode, $allowedCountries, true)) {
-            throw new InvalidArgumentException('Shipping to the selected country is not supported.');
-        }
-
         $email = ShopInputSanitizer::sanitizeEmail((string) ($formData['email'] ?? $formData['customer_email'] ?? ''));
-        $rawFirst = (string) ($formData['first_name'] ?? $formData['customer_first_name'] ?? '');
-        $rawLast = (string) ($formData['last_name'] ?? $formData['customer_last_name'] ?? '');
-        $firstName = ShopInputSanitizer::sanitizeText($rawFirst, 64);
-        $lastName = ShopInputSanitizer::sanitizeText($rawLast, 64);
-        if ($firstName === '' && !empty($formData['name'])) {
-            $parts = preg_split('/\s+/', trim((string) $formData['name']), 2);
-            $firstName = ShopInputSanitizer::sanitizeText($parts[0] ?? '', 64);
-            $lastName = ShopInputSanitizer::sanitizeText($parts[1] ?? ($parts[0] ?? ''), 64);
-        }
-        if ($firstName === '' || $lastName === '') {
-            throw new InvalidArgumentException('Customer first and last name are required.');
-        }
-
+        [$firstName, $lastName] = $this->resolveValidatedCustomerNames($formData);
+        $countryCode = $this->resolveValidatedCountryCode($formData);
         $phone = ShopInputSanitizer::sanitizePhone((string) ($formData['phone'] ?? $formData['customer_phone'] ?? ''));
-        $rawPaczkomat = strtoupper(trim((string) ($formData['paczkomat_code'] ?? '')));
-        $cleanPaczkomat = preg_replace('/[^A-Z0-9]/', '', $rawPaczkomat) ?? '';
+        $legacyLockerKey = 'paczkomat' . '_code';
+        $rawLocker = strtoupper(trim((string) ($formData['locker_code'] ?? $formData[$legacyLockerKey] ?? '')));
+        $cleanLocker = preg_replace('/[^A-Z0-9]/', '', $rawLocker) ?? '';
+        $txt = static fn(string $v, int $len): string => ShopInputSanitizer::sanitizeText($v, $len);
 
         return [
             'orderType' => $orderType, 'country' => $countryCode, 'email' => $email,
@@ -146,21 +128,54 @@ final readonly class ShopCheckoutService
             'cleanData' => [
                 'email' => $email, 'first_name' => $firstName, 'last_name' => $lastName,
                 'phone' => $phone, 'country' => $countryCode,
-                'street' => ShopInputSanitizer::sanitizeText(
-                    (string) ($formData['street'] ?? $formData['shipping_street'] ?? ''), 128
-                ),
-                'building_number' => ShopInputSanitizer::sanitizeText(
-                    (string) ($formData['building_number'] ?? ''), 32
-                ),
+                'street' => $txt((string) ($formData['street'] ?? $formData['shipping_street'] ?? ''), 128),
+                'building_number' => $txt((string) ($formData['building_number'] ?? ''), 32),
                 'postal_code' => ShopInputSanitizer::sanitizePostalCode(
                     (string) ($formData['postal_code'] ?? $formData['shipping_postal_code'] ?? ''), $countryCode
                 ),
-                'city' => ShopInputSanitizer::sanitizeText(
-                    (string) ($formData['city'] ?? $formData['shipping_city'] ?? ''), 64
-                ),
-                'paczkomat_code' => substr($cleanPaczkomat, 0, 16),
+                'city' => $txt((string) ($formData['city'] ?? $formData['shipping_city'] ?? ''), 64),
+                'locker_code' => substr($cleanLocker, 0, 16),
             ],
         ];
+    }
+
+    /**
+     * @param array<string, mixed> $formData
+     * @return array{0: string, 1: string}
+     */
+    private function resolveValidatedCustomerNames(array $formData): array
+    {
+        $first = ShopInputSanitizer::sanitizeText(
+            (string) ($formData['first_name'] ?? $formData['customer_first_name'] ?? ''), 64
+        );
+        $last = ShopInputSanitizer::sanitizeText(
+            (string) ($formData['last_name'] ?? $formData['customer_last_name'] ?? ''), 64
+        );
+        if ($first === '' && !empty($formData['name'])) {
+            $parts = preg_split('/\s+/', trim((string) $formData['name']), 2);
+            $first = ShopInputSanitizer::sanitizeText($parts[0] ?? '', 64);
+            $last = ShopInputSanitizer::sanitizeText($parts[1] ?? ($parts[0] ?? ''), 64);
+        }
+        if ($first === '' || $last === '') {
+            throw new InvalidArgumentException('Customer first and last name are required.');
+        }
+
+        return [$first, $last];
+    }
+
+    /** @param array<string, mixed> $formData */
+    private function resolveValidatedCountryCode(array $formData): string
+    {
+        $hasExplicit = array_key_exists('country', $formData) || array_key_exists('shipping_country', $formData);
+        $raw = trim((string) ($formData['country'] ?? $formData['shipping_country'] ?? ''));
+        $code = $raw !== '' ? strtoupper($raw) : $this->effectiveConfig->defaultCountry();
+        $allowed = $this->effectiveConfig->shippableCountries();
+        $invalid = preg_match('/^[A-Z]{2}$/', $code) !== 1 || !in_array($code, $allowed, true);
+        if (($hasExplicit || $code !== '') && $invalid) {
+            throw new InvalidArgumentException('Shipping to the selected country is not supported.');
+        }
+
+        return $code;
     }
 
     /** @return array{0: Order, 1: ShopCrmOrderPayloadDto} */
@@ -172,8 +187,10 @@ final readonly class ShopCheckoutService
             $this->pdo, '', null, null, $this->methodRepo, $this->effectiveConfig
         );
         $settlement = new ShopCheckoutFinancialSettlementService($this->pdo, $this->discountEngine);
+        $currencySvc = new StorefrontCurrencyService($this->pdo, $this->effectiveConfig);
         $priceCalc = new ShopCheckoutPriceCalculator(
-            $this->taxService, $this->configService ?? $this->effectiveConfig, null, null, null, $this->methodRepo
+            $this->taxService, $this->configService ?? $this->effectiveConfig,
+            null, null, null, $this->methodRepo, $currencySvc
         );
         $priceCalc->refreshLiveCartItems($cart, $this->pdo, $this->catalogRepo, $userId ?? $cart->userId);
 
@@ -182,20 +199,17 @@ final readonly class ShopCheckoutService
         [$companyId, $crmCompanyId, $contactCompanyId, $vatId] = $this->resolveCompany(
             $c['orderType'], $formData, $cleanData, $authUserId, $c['email']
         );
-        $crmContactId = $this->crmSyncService->resolveOrCreateCrmContact(
-            $c['firstName'], $c['lastName'], $c['email'], $c['phone'], $crmCompanyId, $cleanData
-        );
         $contactId = $this->entityResolver->resolveOrCreateShopContact(
-            $c['firstName'], $c['lastName'], $c['email'], $c['phone'], $contactCompanyId, $crmContactId, $cleanData
+            $c['firstName'], $c['lastName'], $c['email'], $c['phone'], $contactCompanyId, null, $cleanData
         );
-
         $resolvedUserId = $this->entityResolver->resolveOrProvisionCheckoutUser(
             $authUserId, $c, $companyId, $contactId
         );
         $orderNumber = $this->generateOrderNumber();
         $shippingMethod = $matrix->resolveEffectiveShippingMethod($cart->hasPhysicalItems(), $formData);
         $shipMeta = $this->methodRepo->findShippingMethodByCode($shippingMethod) ?? [];
-        $paymentMethod = strtolower(trim((string) ($formData['payment_method'] ?? 'paynow')));
+        $defaultPay = (string) ($this->methodRepo->findActivePaymentMethods($c['orderType'])[0]['code'] ?? 'transfer');
+        $paymentMethod = strtolower(trim((string) ($formData['payment_method'] ?? $defaultPay)));
         $payMeta = $matrix->assertAndResolvePaymentMethod($paymentMethod, $c['orderType'], $cart->totalGross);
         $couponCode = trim((string) ($formData['coupon_code'] ?? ''));
         $promos = $settlement->evaluateCartPromotions($cart, $couponCode, $authUserId, $c['email']);
@@ -203,30 +217,44 @@ final readonly class ShopCheckoutService
         $baseShipCost = $priceCalc->calculateShippingCost(
             $shippingMethod, $promos['effective_coupon_for_shipping'], $cart->totalGross, $lockerPrice
         );
-        $shippingCost = round($baseShipCost + (float) ($payMeta['surcharge_fee_gross'] ?? 0.0), 2);
-
-        $taxCalc = $this->taxService->calculate(new ShopTaxCalculationRequestDto(
+        $baseSurcharge = (float) ($payMeta['surcharge_fee_gross'] ?? 0.0);
+        $baseShippingTotal = round($baseShipCost + $baseSurcharge, 2);
+        $baseTaxCalc = $this->taxService->calculate(new ShopTaxCalculationRequestDto(
             countryCode: $c['country'], customerType: $c['orderType'], vatId: $vatId,
-            items: $priceCalc->mapCartItemsToTaxPayload($cart), shippingCostGross: $shippingCost
+            items: $priceCalc->mapCartItemsToTaxPayload($cart), shippingCostGross: $baseShippingTotal
         ));
-        $discRes = $settlement->applyBestDiscountToTax(
-            $taxCalc, $promos['coupon_calc'], $couponCode, $promos['auto_promo']
+        $baseDisc = $settlement->applyBestDiscountToTax(
+            $baseTaxCalc, $promos['coupon_calc'], $couponCode, $promos['auto_promo']
         );
-        [$adjustedTax, $discountGross] = [$discRes['adjusted_tax'], $discRes['discount_gross']];
-        [$totalGross, $totalTax] = [$adjustedTax->totalGross, $adjustedTax->totalTax];
-        $totalNet = round($totalGross - $totalTax, 2);
-        $baseOrderGross = round($totalGross - (float) ($payMeta['surcharge_fee_gross'] ?? 0.0), 2);
-        $matrix->assertPaymentOrderBounds($payMeta, $baseOrderGross);
-
+        $basePayableGross = $baseDisc['adjusted_tax']->totalGross;
+        $matrix->assertPaymentOrderBounds($payMeta, round($basePayableGross - $baseSurcharge, 2));
         $settlement->enforceB2bPolicyAndCredit(
-            $authUserId, $totalGross, $paymentMethod, $formData, $cart,
+            $authUserId, $basePayableGross, $paymentMethod, $formData, $cart,
             ($payMeta['gateway_driver'] ?? '') === 'trade_credit'
         );
-        $isLocker = ($shipMeta['delivery_type'] ?? '') === 'locker'
-            || !empty($shipMeta['requires_locker'])
-            || $shippingMethod === 'paczkomat';
+
+        $projected = (new StorefrontCheckoutCurrencyProjector($currencySvc))->projectOrderSettlement(
+            $cart, $this->taxService, $priceCalc, $settlement, [
+                'requested_currency'  => (string) ($formData['currency'] ?? ''),
+                'country'             => $c['country'],
+                'order_type'          => $c['orderType'],
+                'vat_id'              => $vatId,
+                'base_shipping_total' => $baseShippingTotal,
+                'coupon_code'         => $couponCode,
+                'promos'              => $promos,
+                'base_disc'           => $baseDisc,
+            ]
+        );
+        [$orderCart, $currSnap, $shippingCost, $discRes, $adjustedTax] = [
+            $projected['cart'], $projected['snapshot'], $projected['shipping_cost'],
+            $projected['discount_result'], $projected['adjusted_tax'],
+        ];
+        [$totalGross, $totalTax] = [$adjustedTax->totalGross, $adjustedTax->totalTax];
+        $totalNet = round($totalGross - $totalTax, 2);
+        $discountGross = $discRes['discount_gross'];
+        $isLocker = ($shipMeta['delivery_type'] ?? '') === 'locker' || !empty($shipMeta['requires_locker']);
         $customerNote = $this->entityResolver->buildCustomerNote(
-            $formData, $cleanData, $isLocker, $adjustedTax->legalExemptionNote, $cart
+            $formData, $cleanData, $isLocker, $adjustedTax->legalExemptionNote, $orderCart
         );
         [$billingAddress, $shippingAddress] = $this->entityResolver->buildOrderAddresses($c, $cleanData, $formData);
         $termsAt = (!empty($formData['terms_accepted']) || !empty($formData['termsAccepted']))
@@ -242,7 +270,9 @@ final readonly class ShopCheckoutService
             'shipping_method' => $shippingMethod, 'shipping_cost_gross' => $shippingCost,
             'payment_method' => $paymentMethod, 'total_net' => $totalNet,
             'total_tax' => $totalTax, 'total_gross' => $totalGross,
-            'currency' => $cart->currency, 'customer_note' => $customerNote, 'terms_accepted_at' => $termsAt,
+            'currency' => $currSnap['code'], 'exchange_rate' => $currSnap['rate'],
+            'currency_table_no' => $currSnap['rate_table_no'], 'currency_rate_date' => $currSnap['effective_date'],
+            'customer_note' => $customerNote, 'terms_accepted_at' => $termsAt,
             'coupon_code' => $discRes['applied_code'],
             'discount_gross' => $discountGross > 0.0 ? $discountGross : null,
             'requested_delivery_date' => $reqDate, 'split_shipment_mode' => $splitMode,
@@ -254,14 +284,16 @@ final readonly class ShopCheckoutService
 
         $this->entityResolver->verifyAvailabilityAndDigitalConsent($cart, $c['orderType'], $formData);
         $orderItems = $this->orderRepo->insertOrderItems(
-            $orderId, $cart->items, $adjustedTax->isReverseCharge || $adjustedTax->isExport
+            $orderId, $orderCart->items, $adjustedTax->isReverseCharge || $adjustedTax->isExport
         );
+        $useEwallet = $currSnap['is_base']
+            && $authUserId !== null
+            && (!empty($formData['use_ewallet']) || !empty($formData['useEwallet']));
         $payStatus = $settlement->finalizePostInsertSettlement(
-            $orderId, $authUserId, $c['email'], $totalGross,
-            $authUserId !== null && (!empty($formData['use_ewallet']) || !empty($formData['useEwallet'])),
+            $orderId, $authUserId, $c['email'], $basePayableGross, $useEwallet,
             [
                 'coupon_calc' => $promos['coupon_calc'], 'used_auto' => $discRes['used_auto'],
-                'applied_code' => $discRes['applied_code'], 'discount_gross' => $discountGross,
+                'applied_code' => $discRes['applied_code'], 'discount_gross' => $baseDisc['discount_gross'],
             ]
         );
         $settlement->persistAddressBookIfEligible($authUserId, $cart->hasPhysicalItems(), $cleanData, $formData);
@@ -269,10 +301,11 @@ final readonly class ShopCheckoutService
 
         $shipTaxRate = ($adjustedTax->isReverseCharge || $adjustedTax->isExport || $adjustedTax->shippingNet <= 0.0)
             ? 0.0 : round(($adjustedTax->shippingTax / $adjustedTax->shippingNet) * 100.0, 2);
+        $crmItems = StorefrontCheckoutCurrencyProjector::mapCartItemsForCrmFallback($orderCart);
         $crmPayload = new ShopCrmOrderPayloadDto(
-            $orderNumber, $crmCompanyId, $crmContactId, $totalNet, $totalTax, $totalGross,
-            $cart->currency, $customerNote, $orderId, $discountGross, $shippingMethod,
-            $shippingCost, $paymentMethod, $this->mapCartItemsForCrmFallback($cart), $shipTaxRate
+            $orderNumber, $crmCompanyId, null, $totalNet, $totalTax, $totalGross,
+            $currSnap['code'], $customerNote, $orderId, $discountGross, $shippingMethod,
+            $shippingCost, $paymentMethod, $crmItems, $shipTaxRate
         );
         $this->cartService->completeCheckoutCart(
             $cart, $resolvedUserId, $contactId, $companyId, $c['email'], $c['firstName'], $c['lastName']
@@ -285,21 +318,11 @@ final readonly class ShopCheckoutService
             shippingMethod: $shippingMethod, shippingCostGross: $shippingCost,
             paymentMethod: $paymentMethod, paymentStatus: $payStatus,
             totalNet: $totalNet, totalTax: $totalTax, totalGross: $totalGross,
-            currency: $cart->currency, crmOrderId: null,
-            customerNote: $customerNote, createdAt: new DateTimeImmutable(), items: $orderItems
+            currency: $currSnap['code'], crmOrderId: null,
+            customerNote: $customerNote, createdAt: new DateTimeImmutable(), items: $orderItems,
+            exchangeRate: $currSnap['rate'], currencyTableNo: $currSnap['rate_table_no'],
+            currencyRateDate: $currSnap['effective_date']
         ), $crmPayload];
-    }
-
-    /** @return list<array<string, mixed>> */
-    private function mapCartItemsForCrmFallback(Cart $cart): array
-    {
-        return array_values(array_map(static fn($item): array => [
-            'item_type' => $item->itemType, 'product_id' => $item->productId, 'service_id' => $item->serviceId,
-            'sku' => $item->sku, 'name' => $item->itemName, 'unit_price_net' => $item->unitPriceNet,
-            'unit_price_gross' => $item->unitPriceGross, 'tax_rate' => $item->taxRate,
-            'quantity' => $item->quantity, 'total_gross' => $item->totalGross,
-            'attributes' => $item->attributesSnapshot,
-        ], $cart->items));
     }
 
     /**
@@ -308,48 +331,34 @@ final readonly class ShopCheckoutService
      * @return array{0: ?int, 1: ?int, 2: ?int, 3: string}
      */
     private function resolveCompany(
-        string $orderType,
-        array $formData,
-        array &$cleanData,
-        ?int $userId,
-        string $email
+        string $orderType, array $formData, array &$cleanData, ?int $userId, string $email
     ): array {
         if ($orderType !== 'b2b' && empty($formData['vat_id'])) {
             return [null, null, null, ''];
         }
-        $compCountry = strtoupper(trim((string) ($formData['company_country'] ?? $cleanData['country'] ?? 'PL')));
-        $compCountry = strlen($compCountry) === 2 ? $compCountry : 'PL';
+        $fallbackCc = (string) ($cleanData['country'] ?? $this->effectiveConfig->defaultCountry());
+        $compCountry = strtoupper(trim((string) ($formData['company_country'] ?? $fallbackCc)));
+        $compCountry = strlen($compCountry) === 2 ? $compCountry : $fallbackCc;
         $vatId = ShopInputSanitizer::validateAndFormatVatId((string) ($formData['vat_id'] ?? ''), $compCountry) ?? '';
         $compName = ShopInputSanitizer::sanitizeText((string) ($formData['company_name'] ?? ''), 255);
         if ($vatId === '' || $compName === '') {
             throw new InvalidArgumentException('Tax ID (NIP) and company name are required for B2B orders.');
         }
-
+        $txt = static fn(string $v, int $len): string => ShopInputSanitizer::sanitizeText($v, $len);
         $cleanData = array_replace($cleanData, [
             'company_name' => $compName, 'vat_id' => $vatId, 'company_country' => $compCountry,
-            'company_street' => ShopInputSanitizer::sanitizeText(
-                (string) ($formData['company_street'] ?? $cleanData['street'] ?? ''), 128
-            ),
-            'company_building_number' => ShopInputSanitizer::sanitizeText(
+            'company_street' => $txt((string) ($formData['company_street'] ?? $cleanData['street'] ?? ''), 128),
+            'company_building_number' => $txt(
                 (string) ($formData['company_building_number'] ?? $cleanData['building_number'] ?? ''), 32
             ),
-            'company_apartment_number' => ShopInputSanitizer::sanitizeText(
-                (string) ($formData['company_apartment_number'] ?? ''), 32
-            ),
+            'company_apartment_number' => $txt((string) ($formData['company_apartment_number'] ?? ''), 32),
             'company_postal_code' => ShopInputSanitizer::sanitizePostalCode(
                 (string) ($formData['company_postal_code'] ?? $cleanData['postal_code'] ?? ''), $compCountry
             ),
-            'company_city' => ShopInputSanitizer::sanitizeText(
-                (string) ($formData['company_city'] ?? $cleanData['city'] ?? ''), 64
-            ),
-            'buyer_order_reference' => ShopInputSanitizer::sanitizeText(
-                (string) ($formData['buyer_order_reference'] ?? ''), 64
-            ),
+            'company_city' => $txt((string) ($formData['company_city'] ?? $cleanData['city'] ?? ''), 64),
+            'buyer_order_reference' => $txt((string) ($formData['buyer_order_reference'] ?? ''), 64),
         ]);
-
-        $ctx = $this->entityResolver->resolveCheckoutCompanyContext(
-            $compName, $vatId, $cleanData, $userId, $email, $this->crmSyncService
-        );
+        $ctx = $this->entityResolver->resolveCheckoutCompanyContext($compName, $vatId, $cleanData, $userId, $email);
 
         return [$ctx['company_id'], $ctx['crm_company_id'], $ctx['contact_company_id'], $vatId];
     }

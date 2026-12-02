@@ -71,10 +71,9 @@
                 value: "", textContent: `-- ${__t("All")} --`,
             }));
             for (const [optVal, optLabel] of opts) {
-                const o = Object.assign(document.createElement("option"), {
+                sel.appendChild(Object.assign(document.createElement("option"), {
                     value: String(optVal), textContent: String(optLabel), selected: String(optVal) === currentVal,
-                });
-                sel.appendChild(o);
+                }));
             }
             return sel;
         }
@@ -90,15 +89,12 @@
         const thead = document.getElementById("widget-live-filter-thead");
         if (!thead) return;
         const titleRow = document.createElement("tr");
-        const filterRow = document.createElement("tr");
-        filterRow.className = "bg-body-tertiary";
+        const filterRow = Object.assign(document.createElement("tr"), { className: "bg-body-tertiary" });
         for (const col of modalState.columns) {
-            const thTitle = document.createElement("th");
-            thTitle.className = "py-2 px-2.5 small fw-semibold text-nowrap";
-            thTitle.textContent = col.label || col.key;
-            titleRow.appendChild(thTitle);
-            const thFilter = document.createElement("th");
-            thFilter.className = "py-1.5 px-2 border-bottom-0";
+            titleRow.appendChild(Object.assign(document.createElement("th"), {
+                className: "py-2 px-2.5 small fw-semibold text-nowrap", textContent: col.label || col.key,
+            }));
+            const thFilter = Object.assign(document.createElement("th"), { className: "py-1.5 px-2 border-bottom-0" });
             if (col.is_filterable !== false) thFilter.appendChild(createFilterControl(col));
             filterRow.appendChild(thFilter);
         }
@@ -113,12 +109,11 @@
         if (!tbody) return;
         if (!Array.isArray(records) || records.length === 0) {
             const tr = document.createElement("tr");
-            const td = Object.assign(document.createElement("td"), {
+            tr.appendChild(Object.assign(document.createElement("td"), {
                 colSpan: Math.max(1, modalState.columns.length),
                 className: "text-center text-body-secondary py-4 small",
                 textContent: __t("No matching records for active column filters."),
-            });
-            tr.appendChild(td);
+            }));
             tbody.replaceChildren(tr);
             return;
         }
@@ -141,7 +136,6 @@
         const tbody = document.getElementById("widget-live-filter-tbody");
         const badge = document.getElementById("widget-live-filter-total-badge");
         if (!tbody || !modalState.apiEndpoint) return;
-
         const params = new URLSearchParams({ page: "1", limit: "12", sort: "id", dir: "DESC" });
         const activeTier = resolveActiveTier();
         if (activeTier) params.set("level", activeTier);
@@ -157,21 +151,16 @@
             const records = json?.data?.records || [];
             if (badge) badge.textContent = `${Number(json?.data?.total ?? records.length)} ${__t("records")}`;
             renderLiveTableRows(records);
-        } catch (err) {
-            console.warn("[WidgetLiveFilter] Failed fetching preview rows:", err);
-        }
+        } catch (err) { console.warn("[WidgetLiveFilter] Failed fetching preview rows:", err); }
     }
 
     function hydrateLiveFilterSchema(sourceModule, data) {
         const meta = data?.module_meta || {};
         modalState.apiEndpoint = meta.api_endpoint || `/api/v1/engine/${sourceModule}`;
         modalState.routeUrl = meta.route_url || `/${sourceModule.replaceAll("_", "-")}`;
-        const combined = [
-            ...(data?.categorical_fields || []),
-            ...(data?.numeric_fields || []),
-            ...(data?.date_fields || []),
-        ].filter((f) => !String(f.key || "").startsWith("rel:"));
-        modalState.columns = combined.slice(0, 8);
+        modalState.columns = [
+            ...(data?.categorical_fields || []), ...(data?.numeric_fields || []), ...(data?.date_fields || []),
+        ].filter((f) => !String(f.key || "").startsWith("rel:")).slice(0, 8);
     }
 
     async function openWidgetLiveFilterModal(btn) {
@@ -192,13 +181,12 @@
         if (modBadge) modBadge.textContent = sourceModule;
 
         try {
-            const metaUrl = withTierParam(
+            const metaUrl = prefixAppUrl(withTierParam(
                 `/api/v1/engine/widgets/fields-and-filters?module=${encodeURIComponent(sourceModule)}`
-            );
+            ));
             const res = await fetch(metaUrl, { headers: { Accept: "application/json" } });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            const json = await res.json();
-            hydrateLiveFilterSchema(sourceModule, json?.data || {});
+            hydrateLiveFilterSchema(sourceModule, (await res.json())?.data || {});
             renderLiveTableHeader();
             root.bootstrap?.Modal?.getOrCreateInstance(modalEl)?.show();
             await fetchLiveMatchingRows();
@@ -239,9 +227,7 @@
         } catch (err) {
             console.error("[WidgetLiveFilter] Failed saving widget filters:", err);
             notify("danger", `${__t("Failed to update widget filters:")} ${err.message}`);
-        } finally {
-            if (applyBtn) applyBtn.disabled = false;
-        }
+        } finally { if (applyBtn) applyBtn.disabled = false; }
     }
 
     function handleCreateWidgetFromListClick(btn) {
@@ -255,17 +241,21 @@
         if (!modalEl || !root.bootstrap?.Modal) return;
         modalEl.dataset.prefillTargetModule = "dashboard";
         modalEl.dataset.prefillSourceModule = modName;
+        const srcSelect = document.getElementById("widget-select-source-module");
+        if (srcSelect && modName) {
+            if (!Array.from(srcSelect.options || []).some((o) => o.value === modName)) {
+                srcSelect.appendChild(Object.assign(document.createElement("option"), {
+                    value: modName, textContent: modName, selected: true,
+                }));
+            }
+            srcSelect.value = modName;
+        }
         const chartRadio = modalEl.querySelector('input[name="widget_type_choice"][value="custom_chart"]');
         if (chartRadio) {
             chartRadio.checked = true;
             chartRadio.dispatchEvent(new Event("change", { bubbles: true }));
         }
         root.bootstrap.Modal.getOrCreateInstance(modalEl).show();
-        const srcSelect = document.getElementById("widget-select-source-module");
-        if (srcSelect && modName) {
-            srcSelect.value = modName;
-            srcSelect.dispatchEvent(new Event("change", { bubbles: true }));
-        }
     }
 
     function handleSaveActiveColumnFilterClick(btn) {
@@ -294,8 +284,7 @@
             isShared: Boolean(document.getElementById("save-column-filter-shared")?.checked),
             cleanFilters: normalizeFilterMap(state?.filters || {}),
             sourceFilterId: state?.filterId || null,
-            sortBy: state?.sortBy || "id",
-            sortOrder: state?.sortOrder || "DESC",
+            sortBy: state?.sortBy || "id", sortOrder: state?.sortOrder || "DESC",
         };
     }
 
@@ -321,7 +310,8 @@
             const json = await res.json().catch(() => ({}));
             if (!res.ok || !json?.data?.id) throw new Error(json?.error || `HTTP ${res.status}`);
             root.bootstrap?.Modal?.getInstance(document.getElementById("modal-save-column-filter"))?.hide();
-            root.AmmonlySafeRedirector?.safeRedirect?.(`?filter=${encodeURIComponent(json.data.id)}`, "/");
+            const basePath = globalThis.location?.pathname || "/";
+            root.AmmonlySafeRedirector?.safeRedirect?.(`${basePath}?filter=${encodeURIComponent(json.data.id)}`, "/");
         } catch (err) {
             notify("danger", `${__t("Failed to save filter:")} ${err.message}`);
         } finally { if (submitBtn) submitBtn.disabled = false; }
@@ -332,9 +322,7 @@
         if (!field) return;
         const token = tokenBtn.dataset.token || "";
         modalState.filters[field] = token;
-        const inp = document.querySelector(
-            `#widget-live-filter-thead .widget-live-col-input[data-field="${field}"]`
-        );
+        const inp = document.querySelector(`#widget-live-filter-thead .widget-live-col-input[data-field="${field}"]`);
         if (inp) inp.value = token;
         fetchLiveMatchingRows();
     }
@@ -346,12 +334,10 @@
             const tokenBtn = evt.target.closest(".btn-widget-live-token");
             if (tokenBtn) { evt.preventDefault(); applyTokenChip(tokenBtn); return; }
             if (evt.target.closest("#btn-clear-widget-live-filters")) {
-                evt.preventDefault();
-                modalState.filters = {};
+                evt.preventDefault(); modalState.filters = {};
                 document.querySelectorAll("#widget-live-filter-thead .widget-live-col-input")
                     .forEach((el) => { el.value = ""; });
-                fetchLiveMatchingRows();
-                return;
+                fetchLiveMatchingRows(); return;
             }
             if (evt.target.closest("#btn-apply-widget-live-filters")) {
                 evt.preventDefault(); applyLiveFiltersToWidget(); return;
@@ -376,6 +362,12 @@
         };
         document.addEventListener("input", handleLiveInput);
         document.addEventListener("change", handleLiveInput);
+        document.addEventListener("hidden.bs.modal", (evt) => {
+            if (evt.target?.id === "modal-add-widget") {
+                const hiddenInput = document.getElementById("widget-input-column-filters-json");
+                if (hiddenInput) hiddenInput.value = "";
+            }
+        });
         document.addEventListener("submit", (evt) => {
             const saveForm = evt.target.closest("#form-save-column-filter");
             if (saveForm) { evt.preventDefault(); submitSaveColumnFilterModal(saveForm); }
@@ -386,11 +378,7 @@
     else attachListeners();
 
     root.AmmonlyWidgetLiveFilterModal = Object.freeze({
-        openWidgetLiveFilterModal,
-        applyLiveFiltersToWidget,
-        normalizeFilterMap,
-        handleCreateWidgetFromListClick,
-        handleSaveActiveColumnFilterClick,
-        submitSaveColumnFilterModal,
+        openWidgetLiveFilterModal, applyLiveFiltersToWidget, normalizeFilterMap,
+        handleCreateWidgetFromListClick, handleSaveActiveColumnFilterClick, submitSaveColumnFilterModal,
     });
 })(globalThis);

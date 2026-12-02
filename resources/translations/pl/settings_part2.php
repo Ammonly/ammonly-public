@@ -68,10 +68,8 @@ return [
     'key_desc_shop.support_hours' => 'Informacja o godzinach dostępności wsparcia klienta w sklepie.',
     'key_desc_shop.bank_iban' => 'Numer rachunku bankowego IBAN prezentowany przy płatnościach przelewem.',
     'key_desc_shop.default_locale' => 'Domyślny język sklepu dla odwiedzających bez zapisanej preferencji językowej.',
-    'key_desc_shop.free_shipping_threshold' => 'Minimalna wartość brutto koszyka uprawniająca do darmowej dostawy.',
-    'key_desc_shop.shipping_courier_price' => 'Stawka brutto za standardową przesyłkę kurierską.',
-    'key_desc_shop.shipping_locker_price' => 'Stawka brutto za dostawę do automatu paczkowego.',
-    'key_desc_shop.shipping_express_price' => 'Stawka brutto za priorytetową przesyłkę kurierską ekspres.',
+    'key_desc_shop.default_country' =>
+        'Domyślny kod kraju ISO-3166-1 alpha-2, gdy klient nie wybrał kraju i przeglądarka go nie podpowiada.',
     'key_desc_shop.require_terms_acceptance' => 'Wymaga zaznaczenia akceptacji regulaminu przed złożeniem zamówienia.',
     'key_desc_shop.terms_page_slug' => 'Przyjazny slug URL strony CMS zawierającej Regulamin sklepu.',
     'key_desc_shop.privacy_page_slug' => 'Przyjazny slug URL strony CMS z Polityką prywatności i cookies.',

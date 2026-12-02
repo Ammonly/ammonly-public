@@ -14,6 +14,7 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\StepUp\ReAuthenticationService;
 use App\Core\Tier\Application\DTO\PairTierNodeRequestDto;
 use App\Core\Tier\Application\DTO\TierTopologyDto;
+use App\Core\Tier\Application\DTO\UpdateTierIndexingRequestDto;
 use App\Core\Tier\Application\Service\ClusterPairingService;
 use App\Core\Tier\Application\Service\TierTopologyService;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -89,35 +90,27 @@ final readonly class ServerInstancesApiController
         }
     }
 
-    /**
-     * POST /api/v1/server/instances/preview-token
-     */
+    /** POST /api/v1/server/instances/preview-token */
     public function previewToken(ServerRequestInterface $request, ?PermissionContext $ctx = null): ResponseInterface
     {
         [, $denied] = $this->authorizeRequest(
-            $request,
-            $ctx,
-            true,
-            'Access denied: insufficient permissions to pair server instances.'
+            $request, $ctx, true, 'Access denied: insufficient permissions to pair server instances.'
         );
         if ($denied !== null) {
             return $denied;
         }
-
         $validation = $this->validationService->validateRequest($request, PairTierNodeRequestDto::class);
         if (!$validation->isValid() || $validation->getDto() === null) {
             return $this->jsonResponse(422, [
-                'success' => false,
-                'error'   => 'Join Token validation failed.',
-                'errors'  => $validation->getErrors(),
+                'success' => false, 'error' => 'Join Token validation failed.', 'errors' => $validation->getErrors(),
             ]);
         }
-
         try {
             /** @var PairTierNodeRequestDto $dto */
             $dto = $validation->getDto();
-            $preview = $this->pairingService->previewJoinToken($dto->joinToken);
-            $response = $this->jsonResponse(200, ['success' => true, 'data' => $preview]);
+            $response = $this->jsonResponse(200, [
+                'success' => true, 'data' => $this->pairingService->previewJoinToken($dto->joinToken),
+            ]);
         } catch (InvalidArgumentException $e) {
             $msg = DatabaseErrorSanitizer::sanitizeMessage($e, self::ERR_INVALID_INSTANCE_REQ);
             $response = $this->jsonResponse(422, ['success' => false, 'error' => $msg]);
@@ -132,32 +125,22 @@ final readonly class ServerInstancesApiController
         return $response;
     }
 
-    /**
-     * POST /api/v1/server/instances/pair
-     */
+    /** POST /api/v1/server/instances/pair */
     public function pair(ServerRequestInterface $request, ?PermissionContext $ctx = null): ResponseInterface
     {
         [$resolvedCtx, $denied] = $this->authorizeRequest(
-            $request,
-            $ctx,
-            true,
-            'Access denied: insufficient permissions to pair server instances.'
+            $request, $ctx, true, 'Access denied: insufficient permissions to pair server instances.'
         );
         if ($denied !== null || $resolvedCtx === null || !$this->hasFreshStepUpVerification($request)) {
             return $denied ?? $this->stepUpRequiredResponse();
         }
-
         $validation = $this->validationService->validateRequest($request, PairTierNodeRequestDto::class);
         if (!$validation->isValid() || $validation->getDto() === null) {
             return $this->jsonResponse(422, [
-                'success' => false,
-                'error'   => 'Invalid pairing payload.',
-                'errors'  => $validation->getErrors(),
+                'success' => false, 'error' => 'Invalid pairing payload.', 'errors' => $validation->getErrors(),
             ]);
         }
-
         $actorUserId = $resolvedCtx->actorUserId > 0 ? $resolvedCtx->actorUserId : null;
-
         return $this->executePairAction($validation->getDto(), $actorUserId);
     }
 
@@ -220,6 +203,50 @@ final readonly class ServerInstancesApiController
             $response = $this->jsonResponse(500, [
                 'success' => false,
                 'error'   => 'Failed to unpair cluster node.',
+            ]);
+        }
+
+        return $response;
+    }
+
+    /**
+     * PATCH /api/v1/server/instances/{id}/indexing
+     */
+    public function updateIndexing(
+        ServerRequestInterface $request,
+        int $id,
+        ?PermissionContext $ctx = null,
+    ): ResponseInterface {
+        [, $denied] = $this->authorizeRequest(
+            $request,
+            $ctx,
+            true,
+            'Access denied: insufficient permissions to update tier search indexing.'
+        );
+        if ($denied !== null) {
+            return $denied;
+        }
+        $validation = $this->validationService->validateRequest($request, UpdateTierIndexingRequestDto::class);
+        if (!$validation->isValid() || $validation->getDto() === null) {
+            return $this->jsonResponse(422, [
+                'success' => false,
+                'error'   => 'Invalid tier indexing payload.',
+                'errors'  => $validation->getErrors(),
+            ]);
+        }
+        try {
+            /** @var UpdateTierIndexingRequestDto $dto */
+            $dto = $validation->getDto();
+            $updated = $this->topologyService->updateSearchIndexing($id, $dto->enabled());
+            $response = $this->jsonResponse(200, ['success' => true, 'data' => $updated->toArray()]);
+        } catch (InvalidArgumentException $e) {
+            $msg = DatabaseErrorSanitizer::sanitizeMessage($e, self::ERR_INVALID_INSTANCE_REQ);
+            $response = $this->jsonResponse(422, ['success' => false, 'error' => $msg]);
+        } catch (\Exception $e) {
+            error_log('ServerInstancesApiController::updateIndexing error: ' . $e->getMessage());
+            $response = $this->jsonResponse(500, [
+                'success' => false,
+                'error'   => 'Failed to update tier indexing policy.',
             ]);
         }
 

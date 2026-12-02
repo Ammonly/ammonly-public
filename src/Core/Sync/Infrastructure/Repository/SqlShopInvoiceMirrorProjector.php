@@ -154,7 +154,7 @@ final readonly class SqlShopInvoiceMirrorProjector
             ':st' => (string) ($inv['invoice_status'] ?? 'accepted'),
             ':btp' => (string) ($inv['buyer_entity_type'] ?? 'person'), ':idt' => (string) $inv['issue_date'],
             ':pdt' => $inv['payment_due_date'] ?? null, ':pst' => (string) ($inv['payment_status'] ?? 'unpaid'),
-            ':cur' => (string) ($inv['currency'] ?? 'PLN'), ':sub' => (float) ($inv['subtotal'] ?? 0.0),
+            ':cur' => (string) ($inv['currency'] ?? 'EUR'), ':sub' => (float) ($inv['subtotal'] ?? 0.0),
             ':tax' => (float) ($inv['tax_total'] ?? 0.0), ':grd' => (float) ($inv['grand_total'] ?? 0.0),
             ':ksf' => $inv['ksef_number'] ?? null, ':qr' => $inv['ksef_qr_verification_url'] ?? null,
             ':shr' => $targetShared, ':sa' => $targetAccess,

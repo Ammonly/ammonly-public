@@ -200,7 +200,7 @@
         'volume-off', 'volume-up', 'vr', 'wallet', 'wallet2', 'watch', 'water', 'webcam', 'wechat',
         'whatsapp', 'whiteboard', 'wifi', 'wifi-1', 'wifi-2', 'wifi-off', 'wind', 'window', 'window-dash',
         'window-desktop', 'window-dock', 'window-fullscreen', 'window-plus', 'window-sidebar', 'window-split',
-        'window-stack', 'window-x', 'windows', 'wordpress', 'wrench', 'wrench-adjustable',
+        'window-stack', 'window-x', 'windows', 'wrench', 'wrench-adjustable',
         'wrench-adjustable-circle', 'x', 'x-circle', 'x-diamond', 'x-lg', 'x-octagon', 'x-square', 'xbox',
         'yelp', 'yin-yang', 'youtube', 'zoom-in', 'zoom-out'
     ];

@@ -38,14 +38,23 @@
             {% endif %}
 
             {% if has_configured_plugins() %}
-                {{ render_position('search', 'tabler') }}
+                <div class="hstack gap-2 align-items-center min-w-0 ammonly-topbar-search-slot">
+                    {{ render_position('search', 'tabler') }}
+                </div>
                 {{ render_position('menu', 'tabler') }}
             {% else %}
-                {{ render_plugin(
-                    'ui_global_search',
-                    {},
-                    'App\\Core\\Search\\Presentation\\Block\\GlobalSearchPluginBlock'
-                ) }}
+                <div class="hstack gap-2 align-items-center min-w-0 ammonly-topbar-search-slot">
+                    {{ render_plugin(
+                        'ui_global_search',
+                        {},
+                        'App\\Core\\Search\\Presentation\\Block\\GlobalSearchPluginBlock'
+                    ) }}
+                    {{ render_plugin(
+                        'ui_shell_ai_copilot',
+                        {},
+                        'App\\Core\\Assistant\\Presentation\\Block\\AiCopilotLauncherPluginBlock'
+                    ) }}
+                </div>
             {% endif %}
         </div>
 
@@ -53,11 +62,6 @@
             {% if has_configured_plugins() %}
                 {{ render_position('status', 'tabler', {'chrome': 'dock_pill'}) }}
             {% else %}
-                {{ render_plugin(
-                    'ui_shell_ai_copilot',
-                    {},
-                    'App\\Core\\Assistant\\Presentation\\Block\\AiCopilotLauncherPluginBlock'
-                ) }}
                 {{ render_plugin(
                     'ui_user_profile_launcher',
                     {},

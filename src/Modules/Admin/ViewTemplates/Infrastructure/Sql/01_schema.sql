@@ -20,9 +20,9 @@ CREATE TABLE IF NOT EXISTS `p_core_view_template_records` (
     `container_width`         VARCHAR(32)  NOT NULL DEFAULT 'container-xl'
         COMMENT 'container-xl, container-fluid, container-lg',
     `sticky_header`           TINYINT(1)   NOT NULL DEFAULT 1
-        COMMENT 'Joomla 6 stickyHeader option (1=sticky, 0=static)',
+        COMMENT 'Sticky header mode (1=sticky, 0=static)',
     `fluid_container`         TINYINT(1)   NOT NULL DEFAULT 0
-        COMMENT 'Joomla 6 fluidContainer option (1=fluid, 0=boxed)',
+        COMMENT 'Fluid container mode (1=fluid, 0=boxed)',
     `color_primary`           VARCHAR(32)  NULL DEFAULT NULL,
     `color_accent`            VARCHAR(32)  NULL DEFAULT NULL,
     `color_header_bg`         VARCHAR(32)  NULL DEFAULT NULL,
@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS `p_core_view_template_records` (
     `style_config_json`       LONGTEXT     NULL DEFAULT NULL
         COMMENT 'Style preset configuration JSON (theme_mode, container_size, show_breadcrumbs, columns)',
     `params_schema_json`      LONGTEXT     NULL DEFAULT NULL
-        COMMENT 'Declarative parameter field schema imported from Joomla 6 templateDetails.xml',
+        COMMENT 'Declarative parameter field schema imported from package manifest',
     `widgets_enabled`         TINYINT(1)   NOT NULL DEFAULT 1,
     `wysiwyg_html`            LONGTEXT     NULL DEFAULT NULL,
     `layout_json`             LONGTEXT     NULL DEFAULT NULL,

@@ -124,8 +124,8 @@
 
     const localeInput = /** @type {HTMLInputElement | null} */ (document.getElementById("input-locale"));
     if (localeInput) {
-      const langCandidate = (root.getAttribute("lang") || "pl").toLowerCase();
-      const validLocale = /^[a-z]{2}$/.test(langCandidate) ? langCandidate : "pl";
+      const langCandidate = (root.getAttribute("lang") || "en").toLowerCase();
+      const validLocale = /^[a-z]{2}$/.test(langCandidate) ? langCandidate : "en";
       localeInput.value = validLocale;
       writeTierPref("locale", validLocale);
     }

@@ -11,7 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Security\Path\SafeStoragePathResolver;
 
 /**
- * Joomla 5 style Physical Storefront Package Override Resolver.
+ * Physical Storefront Package Override Resolver.
  *
  * Separates Physical Template Package (`package_code`: `template_storefront_pro`, `template_storefront_atelier`,
  * `template_storefront_bento`, or custom packages) from Database Template Style records (`#1080` `view_templates`).

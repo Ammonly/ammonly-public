@@ -10,8 +10,8 @@ CREATE TABLE IF NOT EXISTS `p_mod_currencies_records` (
   `code` varchar(3) NOT NULL,
   `name` varchar(128) NOT NULL,
   `symbol` varchar(8) NOT NULL DEFAULT '',
-  `exchange_rate` decimal(12,6) NOT NULL DEFAULT 1.000000,
-  `nbp_table_no` varchar(64) DEFAULT NULL,
+  `exchange_rate` decimal(18,8) NOT NULL DEFAULT 1.00000000,
+  `rate_table_no` varchar(64) DEFAULT NULL,
   `effective_date` date DEFAULT NULL,
   `is_base` tinyint(1) NOT NULL DEFAULT 0,
   `is_active` tinyint(1) NOT NULL DEFAULT 1,
@@ -30,13 +30,13 @@ CREATE TABLE IF NOT EXISTS `p_mod_currencies_records` (
 CREATE TABLE IF NOT EXISTS `p_mod_currency_rates_history` (
   `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
   `currency_code` varchar(16) NOT NULL,
-  `exchange_rate` decimal(12,6) NOT NULL,
-  `nbp_table_no` varchar(64) NOT NULL,
+  `exchange_rate` decimal(18,8) NOT NULL,
+  `rate_table_no` varchar(64) NOT NULL,
   `effective_date` date NOT NULL,
-  `source` varchar(32) NOT NULL DEFAULT 'NBP',
+  `source` varchar(32) NOT NULL DEFAULT 'MANUAL',
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_cur_date_table` (`currency_code`,`effective_date`,`nbp_table_no`),
+  UNIQUE KEY `uk_cur_date_table` (`currency_code`,`effective_date`,`rate_table_no`),
   KEY `idx_cur_code` (`currency_code`),
   KEY `idx_cur_eff_date` (`effective_date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

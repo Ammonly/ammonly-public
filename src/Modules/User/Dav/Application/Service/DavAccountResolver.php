@@ -54,7 +54,10 @@ final readonly class DavAccountResolver
     public function resolveByUserId(int $userId): ?DavAccount
     {
         $tier = AppTier::tryFromPrefix($this->tablePrefix);
-        if ($tier !== null && !$tier->isCrm()) {
+        if (
+            $tier !== null
+            && !\App\Core\Tier\Application\Policy\TierAccessPolicy::hasCapability($tier, 'dav')
+        ) {
             return null;
         }
 
@@ -112,7 +115,10 @@ final readonly class DavAccountResolver
     public function listActiveAccounts(): array
     {
         $tier = AppTier::tryFromPrefix($this->tablePrefix);
-        if ($tier !== null && !$tier->isCrm()) {
+        if (
+            $tier !== null
+            && !\App\Core\Tier\Application\Policy\TierAccessPolicy::hasCapability($tier, 'dav')
+        ) {
             return [];
         }
 

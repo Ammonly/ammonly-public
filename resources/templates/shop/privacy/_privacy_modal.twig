@@ -11,8 +11,8 @@
 {% set consent = privacy.consent|default({}) %}
 {% set ret = privacy.retention|default({}) %}
 {% set is_cust = privacy.actor_type|default('guest') == 'customer' %}
-{% set policy_url = storefront_config.privacy_url|default('/shop/polityka-prywatnosci')
-    |safe_storefront_url('/shop/polityka-prywatnosci') %}
+{% set policy_url = storefront_config.privacy_url|default('/shop/privacy-policy')
+    |safe_storefront_url('/shop/privacy-policy') %}
 
 <div class="d-flex flex-column gap-3">
     <div data-shop-privacy-status hidden role="status" aria-live="polite"></div>

@@ -369,7 +369,7 @@ final readonly class SqlShopCustomerRepository implements ShopCustomerRepository
             vatId: $r['vat_id'] !== null ? (string) $r['vat_id'] : null,
             accountType: (string) ($r['account_type'] ?? 'b2c'),
             isActive: (int) ($r['is_active'] ?? 1) === 1,
-            locale: (string) ($r['locale'] ?? 'pl-PL'),
+            locale: (string) ($r['locale'] ?? 'en-US'),
             lastLoginAt: !empty($r['last_login_at']) ? new DateTimeImmutable((string) $r['last_login_at']) : null,
             createdAt: !empty($r['created_at']) ? new DateTimeImmutable((string) $r['created_at']) : null,
             authMode: isset($r['auth_mode']) && is_string($r['auth_mode']) ? $r['auth_mode'] : 'local_and_sso',

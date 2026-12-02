@@ -21,7 +21,7 @@ use PDO;
 use Yiisoft\Files\FileHelper;
 
 /**
- * Coordinates Joomla 6-style two-phase web updates (Phase A file swap + Phase B isolated schema finalization).
+ * Coordinates two-phase atomic web updates (Phase A file swap + Phase B isolated schema finalization).
  */
 final readonly class TwoPhaseUpdateCoordinatorService
 {

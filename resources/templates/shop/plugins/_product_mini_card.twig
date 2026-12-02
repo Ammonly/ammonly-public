@@ -26,7 +26,7 @@
         </h4>
         <div class="shop-mini-product-card__foot">
             <span class="shop-mini-product-card__price tabular-nums">
-                {{- prod.salesPriceGross|user_currency(prod.currency|default('PLN')) -}}
+                {{- prod.salesPriceGross|user_currency(prod.currency|default('EUR')) -}}
             </span>
             {% set view_lbl = 'hero_view_product'|trans('shop')|default('View product') %}
             {{ ui.icon_button('arrow-up-right', view_lbl, {

@@ -23,7 +23,7 @@ use Psr\Http\Message\ServerRequestInterface;
 use Twig\Environment as TwigEnvironment;
 
 /**
- * Multi-Variant Dynamic Navigation Menu Block (`Menu` Module `#12`, Joomla 6 `mod_menu` equivalent).
+ * Multi-Variant Dynamic Navigation Menu Block (`Menu` Module `#12`).
  *
  * Supports 3 layout variants across all 4 tiers (`panel`, `helpdesk`, `crm`, `shop`):
  * - `vertical_sidebar`: Collapsible accordion sidebar navigation (`blocks/sidebar_menu.twig`)

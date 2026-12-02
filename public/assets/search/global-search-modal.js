@@ -1,184 +1,207 @@
 /** @license For full copyright and license information, please see the LICENSE.md file. */
-
 "use strict";
 
-/**
- * @file global-search-modal.js
- * @description Advanced search modal dialog controller, execution, rendering, and navigation.
- * @module GlobalSearch/Modal
- */
-
+/** @file global-search-modal.js - Command palette modal controller with scope chips, recent searches & AI handoff. */
 (function () {
+    const RECENT_KEY = "ammonly_recent_searches";
+    const MAX_RECENT = 6;
     const I18n = () => globalThis.AmmonlySearchI18n;
-
-    function localEscapeHtml(val) {
-        if (val === null || val === undefined) {
-            return "";
-        }
-        return String(val)
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("'", "&#039;");
-    }
-
-    function escapeHtmlSafe(val) {
-        return (globalThis.AmmonlyUtils?.escapeHtml || I18n()?.escapeHtml || localEscapeHtml)(val);
-    }
-
-    function sanitizeSearchHref(rawHref) {
+    const localEsc = (val) => String(val ?? "")
+        .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;").replaceAll("'", "&#039;");
+    const escapeHtmlSafe = (val) => (globalThis.AmmonlyUtils?.escapeHtml || I18n()?.escapeHtml || localEsc)(val);
+    const sanitizeSearchHref = (rawHref) => {
         if (typeof globalThis.AmmonlySafeRedirector?.sanitizeUrl === "function") {
             return globalThis.AmmonlySafeRedirector.sanitizeUrl(rawHref, "#");
         }
         return /^\/(?![/\\])[^\u0000-\u001F\u007F\\]*$/.test(rawHref) ? rawHref : "#";
+    };
+    const isAiCopilotAvailable = () => Boolean(document.getElementById("aiCopilotDrawer"));
+    function readRecentSearches() {
+        try {
+            const parsed = JSON.parse(globalThis.sessionStorage?.getItem(RECENT_KEY) || "[]");
+            return Array.isArray(parsed) ? parsed.filter((x) => typeof x === "string" && x.trim() !== "") : [];
+        } catch { return []; }
+    }
+    function saveRecentSearch(term) {
+        const clean = String(term || "").trim();
+        if (clean.length < 2) return;
+        try {
+            const next = [clean, ...readRecentSearches().filter((x) => x.toLowerCase() !== clean.toLowerCase())]
+                .slice(0, MAX_RECENT);
+            globalThis.sessionStorage?.setItem(RECENT_KEY, JSON.stringify(next));
+        } catch (err) { globalThis.AmmonlyDebug?.(err); }
+    }
+    function clearRecentSearches() {
+        try { globalThis.sessionStorage?.removeItem(RECENT_KEY); } catch (err) { globalThis.AmmonlyDebug?.(err); }
+    }
+
+    function handoffToAiAssistant(ctx, rawQuery = "") {
+        const query = String(rawQuery || ctx?.input?.value || "").trim();
+        ctx?.bsModal?.hide?.();
+        if (typeof globalThis.AmmonlyAiCopilot?.open === "function") {
+            globalThis.AmmonlyAiCopilot.open(query);
+            return;
+        }
+        const drawer = document.getElementById("aiCopilotDrawer");
+        if (!drawer) return;
+        const promptInput = drawer.querySelector("#ai-copilot-prompt");
+        if (promptInput && query !== "") {
+            promptInput.value = query;
+            promptInput.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        globalThis.bootstrap?.Offcanvas?.getOrCreateInstance(drawer).show();
+        setTimeout(() => promptInput?.focus?.(), 180);
+    }
+
+    function syncScopeButtons(ctx) {
+        const detected = String(ctx.detectedPageModule || "");
+        const hasCurrent = detected !== "";
+        if (ctx.scopeCurrentBtn) {
+            ctx.scopeCurrentBtn.classList.toggle("d-none", !hasCurrent);
+            ctx.scopeCurrentBtn.dataset.scopeModule = detected;
+            if (ctx.scopeCurrentLabel && hasCurrent) {
+                ctx.scopeCurrentLabel.textContent = I18n()?.getModuleLabel?.(detected, detected) || detected;
+            }
+        }
+        if (!hasCurrent && ctx.modalScopeModule === detected) ctx.modalScopeModule = "";
+        const isAll = !ctx.modalScopeModule;
+        ctx.scopeAllBtn?.classList.toggle("active", isAll);
+        ctx.scopeAllBtn?.setAttribute("aria-pressed", isAll ? "true" : "false");
+        ctx.scopeCurrentBtn?.classList.toggle("active", !isAll);
+        ctx.scopeCurrentBtn?.setAttribute("aria-pressed", !isAll ? "true" : "false");
+        ctx.btnAskAi?.classList.toggle("d-none", !isAiCopilotAvailable());
+    }
+
+    function bindScopeAndAiButtons(ctx) {
+        const applyScope = (mod) => {
+            ctx.modalScopeModule = mod || "";
+            syncScopeButtons(ctx);
+            const val = ctx.input?.value.trim() || "";
+            if (val !== "") executeSearch(ctx, val);
+            else resetToInitialState(ctx);
+        };
+        ctx.scopeAllBtn?.addEventListener("click", () => applyScope(""));
+        ctx.scopeCurrentBtn?.addEventListener("click", () => applyScope(ctx.detectedPageModule || ""));
+        ctx.btnAskAi?.addEventListener("click", () => handoffToAiAssistant(ctx));
     }
 
     function open(ctx, initialQuery = "") {
-        if (!ctx.bsModal) {
-            return;
-        }
-        ctx.bsModal.show();
+        syncScopeButtons(ctx);
+        if (ctx.bsModal) ctx.bsModal.show();
+        else ctx.modalEl?.classList.add("show");
         setTimeout(() => {
-            if (ctx.input) {
-                if (initialQuery !== "") {
-                    ctx.input.value = initialQuery;
-                    executeSearch(ctx, initialQuery);
-                }
-                ctx.input.focus();
-                ctx.input.select();
-            }
-        }, 150);
+            if (!ctx.input) return;
+            if (initialQuery !== "") {
+                ctx.input.value = initialQuery;
+                ctx.btnClear?.classList.remove("d-none");
+                executeSearch(ctx, initialQuery);
+            } else if (!ctx.input.value.trim()) resetToInitialState(ctx);
+            ctx.input.focus();
+            ctx.input.select?.();
+        }, 120);
     }
 
     function bindInputEvents(ctx) {
-        if (!ctx.input) {
-            return;
-        }
-
+        if (!ctx.input) return;
         ctx.input.addEventListener("input", () => {
             const val = ctx.input.value.trim();
             ctx.btnClear?.classList.toggle("d-none", val === "");
-
             clearTimeout(ctx.debounceTimer);
-            if (val.length < 2 && !/^\d+$/.test(val)) {
-                resetToInitialState(ctx);
-                return;
-            }
-            const debounceDelay = val.length >= 4 ? 150 : 220;
-            ctx.debounceTimer = setTimeout(() => executeSearch(ctx, val), debounceDelay);
+            if (val.length < 2 && !/^\d+$/.test(val)) return resetToInitialState(ctx);
+            ctx.debounceTimer = setTimeout(() => executeSearch(ctx, val), val.length >= 4 ? 150 : 220);
         });
-
         ctx.btnClear?.addEventListener("click", () => {
             ctx.input.value = "";
             ctx.btnClear.classList.add("d-none");
             resetToInitialState(ctx);
             ctx.input.focus();
         });
-
         ctx.input.addEventListener("keydown", (e) => handleKeyNavigation(ctx, e));
+    }
+
+    function activateModePill(ctx, btn) {
+        for (const b of ctx.modeButtons) {
+            b.classList.remove("active");
+            b.setAttribute("aria-checked", "false");
+        }
+        btn.classList.add("active");
+        btn.setAttribute("aria-checked", "true");
+        ctx.activeMode = btn.dataset.mode || "smart";
+        if (ctx.topbarModeSelect) ctx.topbarModeSelect.value = ctx.activeMode;
+        if (globalThis.AmmonlyPreferenceManager) {
+            globalThis.AmmonlyPreferenceManager.set("search_mode", ctx.activeMode);
+        } else globalThis.localStorage?.setItem("ammonly_search_mode", ctx.activeMode);
+        const val = ctx.input?.value.trim() || "";
+        if (val !== "") executeSearch(ctx, val);
     }
 
     function bindModeButtons(ctx) {
         for (const btn of ctx.modeButtons) {
-            btn.addEventListener("click", () => {
-                for (const b of ctx.modeButtons) {
-                    b.classList.remove("active");
-                    b.setAttribute("aria-checked", "false");
-                }
-                btn.classList.add("active");
-                btn.setAttribute("aria-checked", "true");
-                ctx.activeMode = btn.dataset.mode || "smart";
-
-                if (globalThis.AmmonlyPreferenceManager) {
-                    globalThis.AmmonlyPreferenceManager.set("search_mode", ctx.activeMode);
-                } else {
-                    globalThis.localStorage?.setItem("ammonly_search_mode", ctx.activeMode);
-                }
-
-                const val = ctx.input?.value.trim() || ctx.topbarInput?.value.trim() || "";
-                if (val !== "") {
-                    executeSearch(ctx, val);
-                }
-            });
+            btn.addEventListener("click", () => activateModePill(ctx, btn));
         }
     }
 
-    function handleKeyNavigation(ctx, e) {
-        if (ctx.itemsList.length === 0) {
+    function activateSelectedItem(ctx, item) {
+        if (!item) return;
+        const recentTerm = item.dataset?.recentQuery;
+        if (recentTerm && ctx.input) {
+            ctx.input.value = recentTerm;
+            ctx.btnClear?.classList.remove("d-none");
+            executeSearch(ctx, recentTerm);
             return;
         }
+        if (item.dataset?.askAi === "1") handoffToAiAssistant(ctx, ctx.input?.value || "");
+        else if (item.href) globalThis.AmmonlySafeRedirector?.safeRedirect(item.href, "/");
+    }
 
-        if (e.key === "ArrowDown") {
+    function handleKeyNavigation(ctx, e) {
+        if (e.key === "Escape") {
             e.preventDefault();
-            ctx.activeIndex = (ctx.activeIndex + 1) % ctx.itemsList.length;
+            ctx.bsModal?.hide?.();
+            return;
+        }
+        if (ctx.itemsList.length === 0) return;
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            const step = e.key === "ArrowDown" ? 1 : -1;
+            ctx.activeIndex = (ctx.activeIndex + step + ctx.itemsList.length) % ctx.itemsList.length;
             updateActiveItem(ctx);
-        } else if (e.key === "ArrowUp") {
+        } else if (e.key === "Enter" && ctx.activeIndex >= 0 && ctx.activeIndex < ctx.itemsList.length) {
             e.preventDefault();
-            ctx.activeIndex = (ctx.activeIndex - 1 + ctx.itemsList.length) % ctx.itemsList.length;
-            updateActiveItem(ctx);
-        } else if (e.key === "Enter") {
-            e.preventDefault();
-            if (ctx.activeIndex >= 0 && ctx.activeIndex < ctx.itemsList.length) {
-                const link = ctx.itemsList[ctx.activeIndex];
-                if (link?.href) {
-                    globalThis.AmmonlySafeRedirector?.safeRedirect(link.href, "/");
-                }
-            }
+            activateSelectedItem(ctx, ctx.itemsList[ctx.activeIndex]);
         }
     }
 
     function updateActiveItem(ctx) {
         for (let i = 0; i < ctx.itemsList.length; i++) {
-            const item = ctx.itemsList[i];
             const isActive = i === ctx.activeIndex;
-            item.classList.toggle("is-active", isActive);
-            if (isActive) {
-                item.scrollIntoView({ block: "nearest" });
-            }
+            ctx.itemsList[i].classList.toggle("is-active", isActive);
+            if (isActive) ctx.itemsList[i].scrollIntoView?.({ block: "nearest" });
         }
     }
 
     async function executeSearch(ctx, term) {
-        if (term === "") {
-            resetToInitialState(ctx);
-            return;
-        }
-
-        if (ctx.currentController) {
-            ctx.currentController.abort();
-        }
+        if (term === "") return resetToInitialState(ctx);
+        ctx.currentController?.abort();
         ctx.currentController = new AbortController();
-
         ctx.spinner?.classList.remove("d-none");
-        if (ctx.metricsBadge) {
-            ctx.metricsBadge.textContent = I18n()?.t?.("searching") || "Searching...";
-        }
-
+        if (ctx.metricsBadge) ctx.metricsBadge.textContent = I18n()?.t?.("searching") || "Searching...";
         try {
-            const selectedModule = ctx.topbarModuleSelect?.value || "";
+            const selectedModule = ctx.modalScopeModule || ctx.topbarModuleSelect?.value || "";
             const apiBase = globalThis.AmmonlyUtils?.prefixPath?.("/api/v1/search")
                 || `${document.body?.dataset?.basePath || ""}/api/v1/search`;
             let url = `${apiBase}?q=${encodeURIComponent(term)}&mode=${encodeURIComponent(ctx.activeMode)}`;
-            if (selectedModule !== "") {
-                url += `&modules=${encodeURIComponent(selectedModule)}`;
-            }
+            if (selectedModule !== "") url += `&modules=${encodeURIComponent(selectedModule)}`;
             const response = await fetch(url, {
-                signal: ctx.currentController.signal,
-                headers: { Accept: "application/json" }
+                signal: ctx.currentController.signal, headers: { Accept: "application/json" },
             });
-
-            if (!response.ok) {
-                throw new Error(`HTTP ${response.status}`);
-            }
-
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const json = await response.json();
+            saveRecentSearch(term);
             renderResults(ctx, json.data || {}, term);
         } catch (err) {
-            if (err.name === "AbortError") {
-                return;
-            }
-            renderError(ctx, err.message);
+            if (err.name !== "AbortError") renderError(ctx, err.message);
         } finally {
             ctx.spinner?.classList.add("d-none");
         }
@@ -191,7 +214,6 @@
             const valNorm = String(f.value || "").trim().toLowerCase();
             return valNorm !== "" && valNorm !== titleNorm;
         });
-
         if (secondary.length > 0) {
             const itemsHtml = secondary.map((f) => {
                 if (f.uitype === "tags") {
@@ -205,16 +227,12 @@
                     + `<span class="fw-medium text-body-secondary">${esc(f.label)}:</span> `
                     + `${highlight(f.value, term)}</span>`;
             }).join('<span class="text-secondary opacity-50 mx-1">•</span>');
-
             return `<div class="search-result-fields d-flex flex-wrap align-items-center gap-1 mt-1">`
                 + `${itemsHtml}</div>`;
         }
-
         const snippetNorm = String(item.snippet || "").trim().toLowerCase();
-        if (snippetNorm.length > 0 && snippetNorm !== titleNorm) {
-            return `<div class="search-result-snippet text-truncate">${highlight(item.snippet, term)}</div>`;
-        }
-        return "";
+        return snippetNorm.length > 0 && snippetNorm !== titleNorm
+            ? `<div class="search-result-snippet text-truncate">${highlight(item.snippet, term)}</div>` : "";
     }
 
     function renderResultItem(item, term) {
@@ -223,44 +241,26 @@
         const highlight = I18n()?.highlightMatch || ((txt) => esc(txt));
         const highlightedTitle = highlight(item.title, term);
         const detailsMarkup = renderSecondaryFields(item, term, esc, highlight);
-        const isAccessible = item.is_accessible !== false && Boolean(item.url);
-
-        if (!isAccessible) {
-            return `
-            <div class="search-result-item is-restricted opacity-75" role="option" aria-disabled="true">
-                <div class="overflow-hidden me-2">
-                    <div class="search-result-title text-truncate text-secondary">
-                        <i class="bi bi-lock-fill me-1 small" aria-hidden="true"></i>${highlightedTitle}
-                    </div>
-                    ${detailsMarkup}
-                </div>
-                <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                    <span class="badge bg-secondary-subtle text-secondary border small">
-                        <i class="bi bi-shield-lock me-1" aria-hidden="true"></i>${esc(t("noAccess"))}
-                    </span>
-                </div>
-            </div>`;
+        if (item.is_accessible === false || !item.url) {
+            return `<div class="search-result-item is-restricted opacity-75" role="option" aria-disabled="true">`
+                + `<div class="overflow-hidden me-2"><div class="search-result-title text-truncate text-secondary">`
+                + `<i class="bi bi-lock-fill me-1 small" aria-hidden="true"></i>${highlightedTitle}</div>`
+                + `${detailsMarkup}</div><div class="d-flex align-items-center gap-2 flex-shrink-0">`
+                + `<span class="badge bg-secondary-subtle text-secondary border small">`
+                + `<i class="bi bi-shield-lock me-1" aria-hidden="true"></i>${esc(t("noAccess"))}</span></div></div>`;
         }
-
         const base = document.body?.dataset?.basePath || "";
         const rawHref = globalThis.AmmonlyUtils?.prefixPath?.(item.url)
             || (base && String(item.url).startsWith("/") && !String(item.url).startsWith(`${base}/`)
                 ? `${base}${item.url}` : String(item.url || ""));
         const itemHref = sanitizeSearchHref(rawHref);
-
-        return `
-            <a href="${esc(itemHref)}" class="search-result-item" role="option">
-                <div class="overflow-hidden me-2">
-                    <div class="search-result-title text-truncate">${highlightedTitle}</div>
-                    ${detailsMarkup}
-                </div>
-                <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                    <span class="badge bg-body-tertiary text-secondary border font-monospace small">
-                        ${esc(item.matched_field_label || item.matched_field)}
-                    </span>
-                    <i class="bi bi-chevron-right text-secondary small" aria-hidden="true"></i>
-                </div>
-            </a>`;
+        return `<a href="${esc(itemHref)}" class="search-result-item" role="option">`
+            + `<div class="overflow-hidden me-2"><div class="search-result-title text-truncate">`
+            + `${highlightedTitle}</div>${detailsMarkup}</div>`
+            + `<div class="d-flex align-items-center gap-2 flex-shrink-0">`
+            + `<span class="badge bg-body-tertiary text-secondary border font-monospace small">`
+            + `${esc(item.matched_field_label || item.matched_field)}</span>`
+            + `<i class="bi bi-chevron-right text-secondary small" aria-hidden="true"></i></div></a>`;
     }
 
     function renderGroupItems(results, term) {
@@ -269,20 +269,15 @@
         const t = I18n()?.t || ((k) => k);
         const assigned = results.filter((r) => Boolean(r.is_assigned));
         const others = results.filter((r) => !r.is_assigned);
-        if (assigned.length === 0) {
-            return results.map((r) => renderResultItem(r, term)).join("");
-        }
-        const assignedCls = "search-subgroup-header px-3 py-1 small fw-semibold "
-            + "text-primary bg-primary-subtle d-flex align-items-center gap-1";
-        let html = `<div class="${assignedCls}"><i class="bi bi-person-check-fill" aria-hidden="true"></i>`
-            + `<span>${esc(t("assignedToMe"))}</span>`
+        if (assigned.length === 0) return results.map((r) => renderResultItem(r, term)).join("");
+        const subCls = "search-subgroup-header px-3 py-1 small fw-semibold d-flex align-items-center gap-1";
+        let html = `<div class="${subCls} text-primary bg-primary-subtle">`
+            + `<i class="bi bi-person-check-fill" aria-hidden="true"></i><span>${esc(t("assignedToMe"))}</span>`
             + `<span class="badge bg-primary text-white ms-auto">${assigned.length}</span></div>`
             + assigned.map((r) => renderResultItem(r, term)).join("");
         if (others.length > 0) {
-            const otherCls = "search-subgroup-header px-3 py-1 small fw-semibold "
-                + "text-secondary bg-body-tertiary d-flex align-items-center gap-1 border-top";
-            html += `<div class="${otherCls}"><i class="bi bi-collection" aria-hidden="true"></i>`
-                + `<span>${esc(t("otherRecords"))}</span>`
+            html += `<div class="${subCls} text-secondary bg-body-tertiary border-top">`
+                + `<i class="bi bi-collection" aria-hidden="true"></i><span>${esc(t("otherRecords"))}</span>`
                 + `<span class="badge bg-secondary-subtle text-secondary ms-auto">${others.length}</span></div>`
                 + others.map((r) => renderResultItem(r, term)).join("");
         }
@@ -294,71 +289,103 @@
         const t = I18n()?.t || ((k) => k);
         const getLabel = I18n()?.getModuleLabel || ((m, l) => l || m);
         const groups = data.groups || [];
-        const total = data.total_results || 0;
-        const time = data.execution_time_ms || 0;
-        if (ctx.metricsBadge) ctx.metricsBadge.textContent = t("foundResults", { count: total });
-        if (ctx.execTime) ctx.execTime.textContent = `${time} ms`;
-
+        if (ctx.metricsBadge) ctx.metricsBadge.textContent = t("foundResults", { count: data.total_results || 0 });
+        if (ctx.execTime) ctx.execTime.textContent = `${data.execution_time_ms || 0} ms`;
         if (groups.length === 0) {
+            const aiBtnHtml = isAiCopilotAvailable()
+                ? `<div class="mt-3"><button type="button" class="btn btn-sm btn-outline-primary rounded-pill `
+                    + `js-search-ask-ai-inline"><i class="bi bi-stars me-1" aria-hidden="true"></i>`
+                    + `${esc(t("askAiWithQuery", { term }))}</button></div>` : "";
             ctx.results.innerHTML = `<div class="text-center py-5 text-secondary">`
                 + `<i class="bi bi-search-heart fs-1 opacity-25 d-block mb-2"></i>`
                 + `<div class="fw-medium text-body">${esc(t("noResultsTitle", { term }))}</div>`
-                + `<div class="small text-secondary mt-1">${esc(t("noResultsHint"))}</div></div>`;
+                + `<div class="small text-secondary mt-1">${esc(t("noResultsHint"))}</div>${aiBtnHtml}</div>`;
+            ctx.results.querySelector(".js-search-ask-ai-inline")
+                ?.addEventListener("click", () => handoffToAiAssistant(ctx, term));
             ctx.itemsList = [];
             ctx.activeIndex = -1;
             return;
         }
-
-        let html = "";
-        for (const group of groups) {
+        const sanitizeIconCls = (raw) => /^[a-zA-Z0-9_\s-]+$/.test(String(raw || "")) ? String(raw) : "bi bi-box";
+        ctx.results.innerHTML = groups.map((group) => {
             const label = getLabel(group.module_name, group.module_label);
-            const safeGroupIcon = esc(group.icon_class || "bi bi-box");
-            html += `<div class="search-module-group">`
-                + `<div class="search-group-header d-flex align-items-center justify-content-between">`
-                + `<span class="d-flex align-items-center gap-1.5">`
+            const safeGroupIcon = esc(sanitizeIconCls(group.icon_class));
+            return `<div class="search-module-group"><div class="search-group-header d-flex align-items-center `
+                + `justify-content-between"><span class="d-flex align-items-center gap-1.5">`
                 + `<i class="${safeGroupIcon}" aria-hidden="true"></i>${esc(label)}</span>`
                 + `<span class="badge bg-secondary-subtle text-secondary">${Number(group.count || 0)}</span></div>`
                 + `<div class="search-group-items">${renderGroupItems(group.results, term)}</div></div>`;
-        }
-        ctx.results.innerHTML = html;
+        }).join("");
         ctx.itemsList = Array.from(ctx.results.querySelectorAll(".search-result-item:not(.is-restricted)"));
         ctx.activeIndex = ctx.itemsList.length > 0 ? 0 : -1;
         updateActiveItem(ctx);
     }
 
     function resetToInitialState(ctx) {
-        if (ctx.results) {
-            const t = I18n()?.t || ((k) => k);
-            ctx.results.innerHTML = `<div class="text-center py-5 text-secondary global-search-empty-state"`
-                + ` id="search-initial-state"><i class="bi bi-search fs-1 opacity-25 d-block mb-2"`
-                + ` aria-hidden="true"></i><div class="fw-semibold text-body mb-1">`
-                + `${escapeHtmlSafe(t("ready"))}</div></div>`;
+        if (!ctx.results) return;
+        const esc = escapeHtmlSafe;
+        const t = I18n()?.t || ((k) => k);
+        const getLabel = I18n()?.getModuleLabel || ((m, l) => l || m);
+        const recents = readRecentSearches();
+        const mods = Array.isArray(ctx.availableModules) ? ctx.availableModules.slice(0, 8) : [];
+        let html = "";
+        if (recents.length > 0) {
+            const recItems = recents.map((q) => (
+                `<button type="button" class="search-result-item w-100 text-start border-0 bg-transparent" `
+                + `role="option" data-recent-query="${esc(q)}"><div class="d-flex align-items-center gap-2">`
+                + `<i class="bi bi-clock-history text-secondary" aria-hidden="true"></i>`
+                + `<span class="search-result-title">${esc(q)}</span></div>`
+                + `<i class="bi bi-arrow-return-left text-secondary small" aria-hidden="true"></i></button>`
+            )).join("");
+            html += `<div class="search-module-group"><div class="search-group-header d-flex align-items-center `
+                + `justify-content-between"><span>${esc(t("recentSearches"))}</span>`
+                + `<button type="button" class="btn btn-link btn-sm p-0 text-decoration-none js-clear-recent-searches">`
+                + `${esc(t("clearRecent"))}</button></div><div class="search-group-items">${recItems}</div></div>`;
         }
-        ctx.itemsList = [];
-        ctx.activeIndex = -1;
-        if (ctx.metricsBadge) ctx.metricsBadge.textContent = I18n()?.t?.("ready") || "Ready to search";
+        if (mods.length > 0) {
+            const modItems = mods.map((m) => {
+                const rawUrl = `/${String(m.module_name || "").replaceAll("_", "-")}`;
+                const href = sanitizeSearchHref(globalThis.AmmonlyUtils?.prefixPath?.(rawUrl) || rawUrl);
+                return `<a href="${esc(href)}" class="search-result-item" role="option">`
+                    + `<div class="d-flex align-items-center gap-2">`
+                    + `<i class="${esc(m.icon_class || "bi bi-box")} text-primary" aria-hidden="true"></i>`
+                    + `<span class="search-result-title">${esc(getLabel(m.module_name, m.label))}</span></div>`
+                    + `<i class="bi bi-chevron-right text-secondary small" aria-hidden="true"></i></a>`;
+            }).join("");
+            const jumpHdr = esc(t("quickModuleJump"));
+            html += `<div class="search-module-group"><div class="search-group-header">${jumpHdr}</div>`
+                + `<div class="search-group-items">${modItems}</div></div>`;
+        }
+        if (html === "") {
+            html = `<div class="text-center py-5 text-secondary global-search-empty-state" id="search-initial-state">`
+                + `<i class="bi bi-search fs-1 opacity-25 d-block mb-2" aria-hidden="true"></i>`
+                + `<div class="fw-semibold text-body mb-1">${esc(t("ready"))}</div></div>`;
+        }
+        ctx.results.innerHTML = html;
+        ctx.results.querySelectorAll("[data-recent-query]").forEach((btn) => {
+            btn.addEventListener("click", () => activateSelectedItem(ctx, btn));
+        });
+        ctx.results.querySelector(".js-clear-recent-searches")?.addEventListener("click", () => {
+            clearRecentSearches();
+            resetToInitialState(ctx);
+        });
+        ctx.itemsList = Array.from(ctx.results.querySelectorAll(".search-result-item:not(.is-restricted)"));
+        ctx.activeIndex = ctx.itemsList.length > 0 ? 0 : -1;
+        updateActiveItem(ctx);
+        if (ctx.metricsBadge) ctx.metricsBadge.textContent = t("ready");
     }
 
     function renderError(ctx, msg) {
-        if (ctx.results) {
-            const t = I18n()?.t || ((k) => k);
-            ctx.results.innerHTML = `<div class="text-center py-5 text-danger">`
-                + `<i class="bi bi-exclamation-triangle fs-1 d-block mb-2"></i>`
-                + `<div class="fw-medium">${escapeHtmlSafe(t("searchError", { msg }))}</div></div>`;
-        }
+        if (!ctx.results) return;
+        const t = I18n()?.t || ((k) => k);
+        ctx.results.innerHTML = `<div class="text-center py-5 text-danger">`
+            + `<i class="bi bi-exclamation-triangle fs-1 d-block mb-2"></i>`
+            + `<div class="fw-medium">${escapeHtmlSafe(t("searchError", { msg }))}</div></div>`;
     }
 
     globalThis.AmmonlySearchModal = {
-        open,
-        bindInputEvents,
-        bindModeButtons,
-        handleKeyNavigation,
-        updateActiveItem,
-        executeSearch,
-        renderResults,
-        renderResultItem,
-        renderGroupItems,
-        resetToInitialState,
-        renderError,
+        open, bindInputEvents, bindModeButtons, bindScopeAndAiButtons, syncScopeButtons, handoffToAiAssistant,
+        handleKeyNavigation, updateActiveItem, executeSearch, renderResults, renderResultItem, renderGroupItems,
+        resetToInitialState, renderError, readRecentSearches, saveRecentSearch, clearRecentSearches,
     };
 })();

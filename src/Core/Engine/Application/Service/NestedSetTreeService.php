@@ -12,7 +12,7 @@ use App\Core\Engine\Infrastructure\Repository\SqlNestedSetTreeRepository;
 use InvalidArgumentException;
 use PDO;
 
-/** Hybrid Adjacency List + Nested Set + Materialized Path Tree Service (Joomla 6 NestedTable pattern). */
+/** Hybrid Adjacency List + Nested Set + Materialized Path Tree Service. */
 final readonly class NestedSetTreeService
 {
     private SqlNestedSetTreeRepository $repository;

@@ -21,10 +21,10 @@
                         data-addr-postal="{{ addr.postal_code|e('html_attr') }}"
                         data-addr-city="{{ addr.city|e('html_attr') }}"
                         data-addr-phone="{{ addr.phone|default('')|e('html_attr') }}"
-                        data-addr-country="{{ addr.country_code|default('PL')|e('html_attr') }}"
+                        data-addr-country="{{ addr.country_code|default(default_country|default(''))|e('html_attr') }}"
                         data-addr-company="{{ addr.company_name|default('')|e('html_attr') }}"
                         data-addr-vat="{{ addr.vat_id|default('')|e('html_attr') }}"
-                        data-addr-locker="{{ addr.paczkomat_code|default('')|e('html_attr') }}">
+                        data-addr-locker="{{ addr.locker_code|default('')|e('html_attr') }}">
                     <span>
                         <strong class="d-block">{{ addr.label|e('html') }}</strong>
                         <span class="extra-small shop-text-muted">

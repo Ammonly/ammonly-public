@@ -8,10 +8,14 @@ namespace App\Modules\Shop\Catalog\Presentation\Web;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
+use App\Modules\Shop\Application\Service\StorefrontIntegrationAvailabilityService;
 use App\Modules\Shop\Catalog\Application\Service\ShopAiCommerceFeedFormatter;
 use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
+use App\Modules\Shop\Catalog\Domain\Model\Category;
+use App\Modules\Shop\Catalog\Domain\Model\Product;
 use App\Modules\Shop\Pages\Application\Service\ShopPageService;
 use App\Shared\Infrastructure\Security\TrustedDomainService;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -19,15 +23,15 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
 /**
- * Web Controller serving Price-Comparison & Agentic AI Commerce Endpoints:
- * - `GET /shop/feeds/ceneo.xml` (streaming `XMLWriter` Ceneo offer feed)
- * - `GET /shop/llms.txt` (AI Assistant Storefront Discovery Index)
- * - `GET /shop/p/{slug}.md` (Markdown Product Specification Card)
- * - `GET /shop/feeds/ai-products.jsonl` (OpenAI / Agentic Commerce NDJSON feed)
+ * Web Controller serving Price-Comparison & Agentic AI Commerce Endpoints gated by `#80 Integrations`:
+ * - `GET /shop/feeds/ceneo.xml` (`ceneo_feed` must be `active`)
+ * - `GET /shop/llms.txt`, `GET /shop/p/{slug}.md`, `GET /shop/feeds/ai-products.jsonl` (`ai_commerce_feed` `active`)
  */
 final readonly class ShopAiAndComparisonFeedWebController
 {
     private const string MIME_MARKDOWN = 'text/markdown; charset=utf-8';
+    private const string MIME_TEXT = 'text/plain; charset=utf-8';
+    private const string ERR_FEED_DISABLED = 'Feed disabled.';
 
     public function __construct(
         private ShopCatalogService $catalogService,
@@ -37,12 +41,16 @@ final readonly class ShopAiAndComparisonFeedWebController
         private StorefrontViewAccessPolicy $viewAccessPolicy = new StorefrontViewAccessPolicy(),
         private TrustedDomainService $trustedDomainService = new TrustedDomainService(),
         private ?StorefrontConfigService $configService = null,
-        private string $activeProfile = ''
+        private string $activeProfile = '',
+        private StorefrontIntegrationAvailabilityService $integrations = new StorefrontIntegrationAvailabilityService()
     ) {
     }
 
     public function ceneoFeed(ServerRequestInterface $request): ResponseInterface
     {
+        if (!$this->integrations->isActive('ceneo_feed')) {
+            return $this->textResponse(self::ERR_FEED_DISABLED, self::MIME_TEXT, 'noindex', 404);
+        }
         [$baseUrl, $prefix, $products, $categories] = $this->loadPublicCatalog($request);
         $xml = $this->formatter->formatCeneoXml($products, $categories, $baseUrl, $prefix);
 
@@ -51,6 +59,9 @@ final readonly class ShopAiAndComparisonFeedWebController
 
     public function llmsTxt(ServerRequestInterface $request): ResponseInterface
     {
+        if (!$this->integrations->isActive('ai_commerce_feed')) {
+            return $this->textResponse(self::ERR_FEED_DISABLED, self::MIME_TEXT, 'noindex', 404);
+        }
         [$baseUrl, $prefix, $products, $categories] = $this->loadPublicCatalog($request);
         $guestCtx = ['is_authenticated' => false, 'user_id' => null];
         $allCategories = $this->catalogService->getAllCategories();
@@ -75,6 +86,9 @@ final readonly class ShopAiAndComparisonFeedWebController
 
     public function productMarkdown(ServerRequestInterface $request, string $slug): ResponseInterface
     {
+        if (!$this->integrations->isActive('ai_commerce_feed')) {
+            return $this->textResponse("# 404 Feed Disabled\n", self::MIME_MARKDOWN, 'noindex', 404);
+        }
         $guestCtx = ['is_authenticated' => false, 'user_id' => null];
         $product = $this->catalogService->getProductBySlug($slug);
         $allCategories = $this->catalogService->getAllCategories();
@@ -97,6 +111,9 @@ final readonly class ShopAiAndComparisonFeedWebController
 
     public function aiProductsJsonl(ServerRequestInterface $request): ResponseInterface
     {
+        if (!$this->integrations->isActive('ai_commerce_feed')) {
+            return $this->textResponse(self::ERR_FEED_DISABLED, self::MIME_TEXT, 'noindex', 404);
+        }
         [$baseUrl, $prefix, $products] = $this->loadPublicCatalog($request);
         $ndjson = $this->formatter->formatAiProductsJsonl($products, $baseUrl, $prefix);
 
@@ -104,12 +121,7 @@ final readonly class ShopAiAndComparisonFeedWebController
     }
 
     /**
-     * @return array{
-     *   0: string,
-     *   1: string,
-     *   2: list<\App\Modules\Shop\Catalog\Domain\Model\Product>,
-     *   3: list<\App\Modules\Shop\Catalog\Domain\Model\Category>
-     * }
+     * @return array{0: string, 1: string, 2: list<Product>, 3: list<Category>}
      */
     private function loadPublicCatalog(ServerRequestInterface $request): array
     {
@@ -142,7 +154,7 @@ final readonly class ShopAiAndComparisonFeedWebController
             $envUrl = (string) (getenv('APP_URL') ?: ($_ENV['APP_URL'] ?? ''));
             return $envUrl !== '' ? rtrim($envUrl, '/') : 'https://localhost';
         }
-        $scheme = \App\Core\Security\Http\ClientIpResolver::isHttps($request) ? 'https' : 'http';
+        $scheme = ClientIpResolver::isHttps($request) ? 'https' : 'http';
 
         return "{$scheme}://{$cleanHost}";
     }

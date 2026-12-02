@@ -23,6 +23,7 @@ final readonly class TierDescriptor
      * @param array<string, mixed>                      $defaultUser
      * @param list<string>                              $postInstallHooks
      * @param array<string, list<array<string, mixed>>> $seeds
+     * @param list<string>                              $modules
      */
     public function __construct(
         public int $id,
@@ -47,6 +48,8 @@ final readonly class TierDescriptor
         public array $postInstallHooks = [],
         public array $seeds = [],
         public bool $isExtensionTier = false,
+        public array $modules = [],
+        public string $preset = 'workload',
     ) {
     }
 
@@ -76,7 +79,7 @@ final readonly class TierDescriptor
             $manifestFile,
             $rootDir
         );
-        [$capabilities, $aliases, $hooks] = self::resolveNormalizedLists($config, $id, $name);
+        [$capabilities, $aliases, $hooks, $modules, $preset] = self::resolveNormalizedLists($config, $id, $name);
 
         return new self(
             id: $id,
@@ -101,12 +104,14 @@ final readonly class TierDescriptor
             postInstallHooks: $hooks,
             seeds: is_array($config['seeds'] ?? null) ? $config['seeds'] : [],
             isExtensionTier: $isExt,
+            modules: $modules,
+            preset: $preset,
         );
     }
 
     /**
      * @param array<string, mixed> $config
-     * @return array{0: list<string>, 1: list<string>, 2: list<string>}
+     * @return array{0: list<string>, 1: list<string>, 2: list<string>, 3: list<string>, 4: string}
      */
     private static function resolveNormalizedLists(array $config, int $id, string $name): array
     {
@@ -121,8 +126,32 @@ final readonly class TierDescriptor
             (array) ($config['post_install'] ?? []),
             static fn(mixed $h): bool => is_string($h) && $h !== ''
         ));
+        $modules = is_array($config['modules'] ?? null)
+            ? self::normalizeLowerStringList($config['modules'])
+            : ['dashboard'];
+        $preset = self::resolvePreset($config, $capabilities);
+        if ($preset === 'storefront' || $preset === 'control_plane') {
+            $capabilities = array_values(array_unique([...$capabilities, $preset]));
+        }
 
-        return [$capabilities, $aliases, $hooks];
+        return [$capabilities, $aliases, $hooks, $modules, $preset];
+    }
+
+    /**
+     * @param array<string, mixed> $config
+     * @param list<string>         $capabilities
+     */
+    private static function resolvePreset(array $config, array $capabilities): string
+    {
+        $rawPreset = is_string($config['preset'] ?? null) ? strtolower(trim($config['preset'])) : '';
+        if (in_array($rawPreset, ['control_plane', 'workload', 'storefront'], true)) {
+            return $rawPreset;
+        }
+        if (in_array('control_plane', $capabilities, true)) {
+            return 'control_plane';
+        }
+
+        return in_array('storefront', $capabilities, true) ? 'storefront' : 'workload';
     }
 
     /**
@@ -147,6 +176,13 @@ final readonly class TierDescriptor
     public function hasCapability(string $capability): bool
     {
         return in_array(strtolower(trim($capability)), $this->capabilities, true);
+    }
+
+    public function allowsOperationalModule(string $moduleName): bool
+    {
+        $clean = strtolower(trim($moduleName));
+
+        return $clean !== '' && in_array($clean, $this->modules, true);
     }
 
     /**
@@ -174,11 +210,26 @@ final readonly class TierDescriptor
             $normRoot
         );
 
-        $rawMods = trim((string) ($config['modules_dir'] ?? ($config['modules'] ?? ($config['Modules'] ?? ''))));
-        $defaultMods = ($isExt && $tierDir !== null) ? ($tierDir . '/Modules') : '';
+        $rawMods = self::extractModulesDirectorySetting($config);
+        $defaultMods = '';
+        if ($tierDir !== null && ($isExt || is_dir($tierDir . '/Modules'))) {
+            $defaultMods = $tierDir . '/Modules';
+        }
         $resolvedMods = self::resolveSingleSubdir($rawMods, $defaultMods, $tierDir, $extDir, $normRoot);
 
         return [$isExt, $extDir, $sqlDir, $resolvedMods !== '' ? $resolvedMods : null];
+    }
+
+    /** @param array<string, mixed> $config */
+    private static function extractModulesDirectorySetting(array $config): string
+    {
+        foreach (['modules_dir', 'Modules', 'modules'] as $key) {
+            if (isset($config[$key]) && is_string($config[$key])) {
+                return trim($config[$key]);
+            }
+        }
+
+        return '';
     }
 
     private static function resolveSingleSubdir(

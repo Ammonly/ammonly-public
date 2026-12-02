@@ -17,13 +17,13 @@ use App\Modules\Shop\Infrastructure\Repository\SqlStorefrontLayoutRepository;
 
 /**
  * Centralized storefront configuration service backed by `s_mod_structure_records` (merchant identity & logo),
- * `s_core_settings_records`, and `s_core_language_records`.
+ * `s_core_settings_records`, `s_core_language_records`, and `#135 s_mod_shipping_methods_records`.
  *
  * @phpstan-import-type EffectiveMerchantIdentity from StorefrontStructureIdentityResolver
  */
 final class StorefrontConfigService
 {
-    private const array FALLBACK_LOCALES = ['pl', 'en'];
+    private const array FALLBACK_LOCALES = ['en', 'pl'];
     public const array ALLOWED_PRESETS = [
         'orbital-pro', 'atelier-editorial', 'pulse-bento',
         'clean-retail', 'industrial-b2b', 'luxury-minimal', 'tech-dark',
@@ -61,8 +61,8 @@ final class StorefrontConfigService
     }
 
     public function appName(): string { return $this->readString('app_name', '', 'Ammonly Shop'); }
-    public function defaultCurrency(): string { return strtoupper($this->readString('default_currency', '', 'PLN')); }
-    public function timezone(): string { return $this->readString('timezone', '', 'Europe/Warsaw'); }
+    public function defaultCurrency(): string { return strtoupper($this->readString('default_currency', '', 'EUR')); }
+    public function timezone(): string { return $this->readString('timezone', '', 'UTC'); }
     public function companyName(): string { return $this->identity()['company_name']; }
     public function companyTaxId(): string { return $this->identity()['company_tax_id']; }
     public function companyNip(): string { return $this->identity()['company_tax_id']; }
@@ -86,7 +86,6 @@ final class StorefrontConfigService
     public function hasStructureLogo(): bool { return $this->identity()['has_structure_logo']; }
     public function logoDarkUrl(): string { return $this->identity()['logo_dark_url']; }
     public function logoLightUrl(): string { return $this->identity()['logo_light_url']; }
-    public function viesApiUrl(): string { return $this->readString('shop.vies_api_url', 'SHOP_VIES_API_URL', ''); }
     public function euOssEnabled(): bool { return $this->readBool('shop.eu_oss_enabled', false); }
     public function shippingCutoffHour(): int
     {
@@ -119,9 +118,20 @@ final class StorefrontConfigService
     public function defaultLocale(): string
     {
         $allowed = $this->allowedLocales();
-        $fallback = $allowed[0] ?? 'pl';
+        $fallback = $allowed[0] ?? 'en';
         $raw = strtolower($this->readString('shop.default_locale', '', $fallback));
         return in_array($raw, $allowed, true) ? $raw : $fallback;
+    }
+    public function defaultCountry(): string
+    {
+        $shippable = $this->shippableCountries();
+        foreach ([$this->readString('shop.default_country', '', ''), $this->companyCountry()] as $candidate) {
+            $cc = strtoupper(trim($candidate));
+            if (preg_match('/^[A-Z]{2}$/', $cc) === 1 && ($shippable === [] || in_array($cc, $shippable, true))) {
+                return $cc;
+            }
+        }
+        return count($shippable) === 1 ? $shippable[0] : '';
     }
     public function displayCompanyName(): string { return $this->companyName() ?: $this->appName(); }
     public function themePreset(): string
@@ -144,20 +154,20 @@ final class StorefrontConfigService
     }
     public function freeShippingThreshold(): float
     {
-        $def = (float) (SqlShopShippingAndPaymentMethodRepository::loadDefaults()['settings']['free_shipping_threshold']
-            ?? 0.0);
-        return $this->readPositiveFloat('shop.free_shipping_threshold', $def);
+        $repo = $this->methodRepository ?? new SqlShopShippingAndPaymentMethodRepository();
+        foreach ($repo->findActiveShippingMethods(true) as $method) {
+            if (!empty($method['free_shipping_eligible']) && isset($method['free_from_gross'])) {
+                $val = (float) $method['free_from_gross'];
+                if ($val > 0.0) {
+                    return round($val, 2);
+                }
+            }
+        }
+        return 0.0;
     }
-    public function shippingCourierPrice(): float { return $this->readShippingRate('courier'); }
-    public function shippingLockerPrice(): float { return $this->readShippingRate('locker'); }
-    public function shippingExpressPrice(): float { return $this->readShippingRate('express'); }
-    private function readShippingRate(string $type): float
-    {
-        $raw = $this->readString('shop.shipping_' . $type . '_price', '', '');
-        return ($raw !== '' && is_numeric($raw) && (float) $raw >= 0.0)
-            ? round((float) $raw, 2)
-            : $this->resolveMethodPrice($type);
-    }
+    public function shippingCourierPrice(): float { return $this->resolveMethodPrice('courier'); }
+    public function shippingLockerPrice(): float { return $this->resolveMethodPrice('locker'); }
+    public function shippingExpressPrice(): float { return $this->resolveMethodPrice('express'); }
     public function primaryShippingServiceName(): string
     {
         $methods = ($this->methodRepository ?? new SqlShopShippingAndPaymentMethodRepository())
@@ -170,7 +180,7 @@ final class StorefrontConfigService
         $repo = $this->methodRepository ?? new SqlShopShippingAndPaymentMethodRepository();
         foreach ($repo->findActiveShippingMethods(true) as $m) {
             if (($m['delivery_type'] ?? '') === $deliveryType) {
-                return (float) ($m['price_gross'] ?? $m['base_price_gross'] ?? 0.0);
+                return round(max(0.0, (float) ($m['price_gross'] ?? $m['base_price_gross'] ?? 0.0)), 2);
             }
         }
         return 0.0;
@@ -237,31 +247,31 @@ final class StorefrontConfigService
     public function reviewInviteMaxDays(): int { return $this->op()->reviewInviteMaxDays; }
     public function reviewInviteBatchLimit(): int { return $this->op()->reviewInviteBatchLimit; }
     public function searchBoostWeight(string $type): int { return $this->op()->searchBoostFor($type); }
-    public function termsPageSlug(string $loc = 'pl'): string { return $this->slug('terms', 'regulamin', $loc); }
-    public function privacyPageSlug(string $loc = 'pl'): string
+    public function termsPageSlug(string $loc = 'en'): string { return $this->slug('terms', 'terms', $loc); }
+    public function privacyPageSlug(string $loc = 'en'): string
     {
-        return $this->slug('privacy', 'polityka-prywatnosci', $loc);
+        return $this->slug('privacy', 'privacy-policy', $loc);
     }
-    public function privacyUrl(string $loc = 'pl'): string { return self::SHOP_PREFIX . $this->privacyPageSlug($loc); }
+    public function privacyUrl(string $loc = 'en'): string { return self::SHOP_PREFIX . $this->privacyPageSlug($loc); }
     public function newsletterUnsubscribeUrl(): string { return '/shop/newsletter/unsubscribe'; }
-    public function withdrawalUrl(string $loc = 'pl'): string
+    public function withdrawalUrl(string $loc = 'en'): string
     {
         return strtolower(trim($loc)) === 'pl' ? '/shop/odstapienie-od-umowy' : '/shop/withdrawal';
     }
-    public function accessibilityUrl(string $loc = 'pl'): string
+    public function accessibilityUrl(string $loc = 'en'): string
     {
         return strtolower(trim($loc)) === 'pl' ? '/shop/deklaracja-dostepnosci' : '/shop/accessibility-statement';
     }
-    public function returnsPageSlug(string $loc = 'pl'): string
+    public function returnsPageSlug(string $loc = 'en'): string
     {
-        return $this->slug('returns', 'zwroty-i-reklamacje', $loc);
+        return $this->slug('returns', 'returns-and-complaints', $loc);
     }
-    public function shippingPageSlug(string $loc = 'pl'): string
+    public function shippingPageSlug(string $loc = 'en'): string
     {
-        return $this->slug('shipping', 'dostawa-i-platnosci', $loc);
+        return $this->slug('shipping', 'shipping-and-payments', $loc);
     }
-    public function contactPageSlug(string $loc = 'pl'): string { return $this->slug('contact', 'kontakt', $loc); }
-    public function aboutPageSlug(string $loc = 'pl'): string { return $this->localizeSlug('o-nas', $loc); }
+    public function contactPageSlug(string $loc = 'en'): string { return $this->slug('contact', 'contact', $loc); }
+    public function aboutPageSlug(string $loc = 'en'): string { return $this->localizeSlug('about-us', $loc); }
     private function slug(string $type, string $default, string $loc): string
     {
         return $this->localizeSlug($this->readString('shop.' . $type . '_page_slug', '', $default), $loc);
@@ -287,7 +297,7 @@ final class StorefrontConfigService
         return StorefrontRetentionPolicy::fromSettings($this->loadSettings());
     }
     /** @return array<string, mixed> */
-    public function toTwigArray(string $locale = 'pl'): array
+    public function toTwigArray(string $locale = 'en'): array
     {
         $slugs = [
             'terms' => $this->termsPageSlug($locale), 'privacy' => $this->privacyPageSlug($locale),
@@ -302,6 +312,7 @@ final class StorefrontConfigService
         return array_merge($identityExport, [
             'app_name' => $this->appName(), 'currency' => $this->defaultCurrency(),
             'timezone' => $this->timezone(), 'default_locale' => $this->defaultLocale(),
+            'default_country' => $this->defaultCountry(), 'shippable_countries' => $this->shippableCountries(),
             'allowed_locales' => $this->allowedLocales(), 'display_company_name' => $this->displayCompanyName(),
             'company_nip' => $id['company_tax_id'], 'support_hours' => $this->supportHours(),
             'has_seller_address' => $this->hasSellerAddress(), 'has_seller_identity' => $this->hasSellerIdentity(),
@@ -350,18 +361,12 @@ final class StorefrontConfigService
         if (strtolower(trim($locale)) === 'en' && isset(self::DEFAULT_EN_SLUGS[$cleanSlug])) {
             return self::DEFAULT_EN_SLUGS[$cleanSlug];
         }
-        return $cleanSlug !== '' ? $cleanSlug : 'regulamin';
+        return $cleanSlug !== '' ? $cleanSlug : 'terms';
     }
     private function readString(string $key, string $envKey, string $default): string
     {
         $resolved = StorefrontStructureIdentityResolver::readSettingOrEnv($this->loadSettings(), $key, $envKey);
         return $resolved !== '' ? $resolved : $default;
-    }
-    private function readPositiveFloat(string $key, float $default): float
-    {
-        $raw = $this->readString($key, '', '');
-        $val = ($raw !== '' && is_numeric($raw)) ? round((float) $raw, 2) : -1.0;
-        return $val >= 0.0 ? $val : $default;
     }
     private function readBool(string $key, bool $default): bool
     {

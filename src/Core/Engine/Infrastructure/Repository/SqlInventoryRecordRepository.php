@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\Repository\TenantAwareRepositoryTrait;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Repository\InventoryRecordRepositoryInterface;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
@@ -28,12 +29,6 @@ final class SqlInventoryRecordRepository implements InventoryRecordRepositoryInt
     private const int DECIMAL_SCALE_FACTOR = 10000;
     private const string PARAM_RECORD_ID = ':record_id';
     private const string DEFAULT_UNIT = 'pcs';
-
-    private const array FALLBACK_COLUMNS = [
-        'id', 'record_id', 'item_id', 'sort_order', 'item_name', 'quantity', 'unit_price',
-        'discount_percent', 'discount_amount', 'net_amount', 'tax_percent', 'tax_amount',
-        'gross_amount', 'comment', 'created_at', 'updated_at', 'created_by', 'owner',
-    ];
 
     private const array STANDARD_INSERT_COLUMNS = [
         'record_id', 'item_id', 'sort_order', 'item_name', 'quantity', 'unit_price', 'discount_percent',
@@ -56,12 +51,15 @@ final class SqlInventoryRecordRepository implements InventoryRecordRepositoryInt
         protected readonly PDO $pdo,
         protected readonly ?InstanceContextManagerInterface $instanceManager = null,
         protected readonly ?PDO $userPdo = null
-    ) {
-    }
+    ) {}
 
     public static function resetMemoryState(): void { self::clearColumnCache(); }
 
-    public static function clearColumnCache(): void { self::$columnCache = []; }
+    public static function clearColumnCache(): void
+    {
+        self::$columnCache = [];
+        SqlTableSchemaHelper::resetCache();
+    }
 
     /** @param array<string, list<string>> $cache */
     public static function seedColumnCache(array $cache): void
@@ -74,28 +72,14 @@ final class SqlInventoryRecordRepository implements InventoryRecordRepositoryInt
     /** @return list<string> */
     private function getTableColumns(string $table): array
     {
-        $quotedTable = $this->quoteSafeIdentifier($table);
+        $this->quoteSafeIdentifier($table);
         $cached = BoundedLruMap::get(self::$columnCache, $table);
         if (is_array($cached)) {
             return $cached;
         }
 
-        $isSqlite = (string) $this->getPdo()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
-        $sql = $isSqlite ? "PRAGMA table_info({$quotedTable})" : "DESCRIBE {$quotedTable}";
-        $stmt = $this->getPdo()->query($sql);
-        if (!$stmt) {
-            return self::FALLBACK_COLUMNS;
-        }
-
-        $nameKey = $isSqlite ? 'name' : 'Field';
-        $cols = [];
-        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-            $colName = (string) ($row[$nameKey] ?? '');
-            if ($colName !== '') {
-                $cols[] = $colName;
-            }
-        }
-        $result = $cols !== [] ? $cols : self::FALLBACK_COLUMNS;
+        $schemaCols = SqlTableSchemaHelper::getTableColumns($this->getPdo(), $table);
+        $result = array_keys($schemaCols);
         BoundedLruMap::put(self::$columnCache, $table, $result, self::MAX_COLUMN_CACHE_ENTRIES, self::class);
 
         return $result;
@@ -105,7 +89,7 @@ final class SqlInventoryRecordRepository implements InventoryRecordRepositoryInt
     public function findItems(string $inventoryTable, int $recordId): array
     {
         $quotedTable = $this->quoteSafeIdentifier($inventoryTable);
-        $tableCols = $this->getTableColumns($inventoryTable);
+        $tableCols = $recordId > 0 ? $this->getTableColumns($inventoryTable) : [];
         if ($tableCols === []) {
             return [];
         }
@@ -223,10 +207,9 @@ final class SqlInventoryRecordRepository implements InventoryRecordRepositoryInt
 
     private function resolveParamType(mixed $val): int
     {
-        if (is_int($val)) {
-            return PDO::PARAM_INT;
-        }
-        return $val === null ? PDO::PARAM_NULL : PDO::PARAM_STR;
+        return match (true) {
+            is_int($val) => PDO::PARAM_INT, $val === null => PDO::PARAM_NULL, default => PDO::PARAM_STR,
+        };
     }
 
     /** @param array<int, array<string, mixed>> $items */
@@ -371,9 +354,15 @@ final class SqlInventoryRecordRepository implements InventoryRecordRepositoryInt
     }
 
     /** {@inheritdoc} */
+    public function getRecordItems(string $t, int $recordId): array { return $this->findItems($t, $recordId); }
+
+    /** {@inheritdoc} */
     public function deleteItem(string $inventoryTable, int $itemId, ?int $recordId = null): bool
     {
         $quotedTable = $this->quoteSafeIdentifier($inventoryTable);
+        if ($this->getTableColumns($inventoryTable) === []) {
+            return false;
+        }
         $hasRec = $recordId !== null && $recordId > 0;
         $sql = $hasRec
             ? "DELETE FROM {$quotedTable} WHERE `id` = :id AND `record_id` = :recordId"

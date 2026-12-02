@@ -172,6 +172,11 @@ final class InventoryRecordSynchronizer
         InventoryApplicationService $inventoryService,
         ?PermissionContext $context = null
     ): array {
+        if ($recordId <= 0) {
+            $fields = $inventoryService->getInventoryFields($moduleId);
+
+            return [];
+        }
         if ($this->instanceContextManager?->isRemote() && $this->remoteGateway !== null) {
             $activeInstance = $this->instanceContextManager->getActiveInstance();
             if ($activeInstance !== null) {

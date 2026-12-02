@@ -98,61 +98,61 @@ final readonly class FieldMetadata implements \JsonSerializable
         ], true);
     }
 
+    private const array NON_TITLE_NUMBER_OR_CODE_KEYS = [
+        'address_postal_code', 'postal_code', 'zip_code', 'address_building_number', 'building_number',
+        'address_apartment_number', 'apartment_number', 'phone_number', 'mobile_number', 'fax_number',
+        'country_code', 'currency_code', 'language_code', 'tax_code', 'tax_number', 'vat_number',
+        'currency_table_no', 'gtu_code', 'cn_code',
+    ];
+
     /** Checks whether this field acts as a primary title/link in grids and breadcrumbs. */
     public function isTitleField(): bool
     {
         if (isset($this->validationRules['is_link'])) {
             return (bool) $this->validationRules['is_link'];
         }
-        if ($this->isSystem) {
+        if ($this->isSystem || in_array($this->fieldKey, self::NON_TITLE_NUMBER_OR_CODE_KEYS, true)) {
             return false;
         }
 
         return $this->isTitle
+            || in_array($this->uitypeName, ['autonumber', '1005'], true)
+            || $this->fieldKey === 'number'
             || in_array($this->fieldKey, (new FieldUiConfiguration())->titleFieldKeys(), true)
             || str_ends_with($this->fieldKey, '_name')
-            || str_ends_with($this->fieldKey, '_title');
+            || str_ends_with($this->fieldKey, '_title')
+            || str_ends_with($this->fieldKey, '_number')
+            || str_ends_with($this->fieldKey, '_no')
+            || str_ends_with($this->fieldKey, '_code');
     }
 
     /** Returns a Bootstrap Icon class corresponding to the field metadata, UiType, or key. */
     public function getIconClass(): string
     {
         return (new FieldUiConfiguration())->resolveIconClass(
-            $this->fieldKey,
-            $this->uitypeName,
-            $this->validationRules,
-            $this->iconClass,
-            $this->uitypeIconClass
+            $this->fieldKey, $this->uitypeName, $this->validationRules, $this->iconClass, $this->uitypeIconClass
         );
     }
 
-    /**
-     * Resolves the form presentation display mode for this field.
-     */
+    /** Resolves the form presentation display mode for this field. */
     public function getFormDisplayMode(): string
     {
         return (new FieldUiConfiguration())->resolveFormDisplayMode($this->validationRules);
     }
 
-    /**
-     * Checks whether this field is configured to render as a prominent Hero Title (Value Only).
-     */
+    /** Checks whether this field is configured to render as a prominent Hero Title (Value Only). */
     public function isHeroDisplay(): bool
     {
         return $this->getFormDisplayMode() === self::DISPLAY_MODE_VALUE_ONLY;
     }
 
-    /**
-     * Checks whether this field is marked as hidden in a specific view mode.
-     */
+    /** Checks whether this field is marked as hidden in a specific view mode. */
     public function isHiddenInView(string $view): bool
     {
         return (new FieldVisibilityPolicy())->isHiddenInView($this->hiddenViews, $view);
     }
 
-    /**
-     * Checks if field should be visible in list/grid views.
-     */
+    /** Checks if field should be visible in list/grid views. */
     public function isVisibleInList(): bool
     {
         return !$this->isHiddenInView('list');

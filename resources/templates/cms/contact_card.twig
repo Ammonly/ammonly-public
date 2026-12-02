@@ -1,0 +1,113 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/cms/contact_card.twig
+  @description Universal 4-Tier Contact Business Card (`contact_card`) with vCard download and inquiry form.
+#}
+{% extends base_layout_twig|default('layouts/admin_main.twig') %}
+
+{% set pres = presentation_params|default(null) %}
+{% set rootPath = base_path|default('/shop') %}
+{% set isShop = (active_tier|default('shop')) == 'shop' %}
+{% set menuId = menu_route ? menu_route.menuItemId() : 0 %}
+{% set vcardUrl = menuId > 0
+    ? (isShop ? (rootPath ~ '/contact/' ~ menuId ~ '/vcard') : (rootPath ~ '/cms/contact/' ~ menuId ~ '/vcard'))
+    : null %}
+{% set containerCls = style_config.container_size|default('container-xl') %}
+
+{% block title %}{{ (page_title|default('Contact'))|e('html') }}{% endblock %}
+
+{% block content %}
+<div class="{{ containerCls|e('html_attr') }} py-4">
+    {% include 'cms/_partials/breadcrumbs.twig' with {
+        'breadcrumbs': breadcrumbs|default([]),
+        'base_path': rootPath,
+        'active_tier': active_tier|default('shop'),
+        'current_label': page_title|default('Contact')
+    } only %}
+
+    <div class="row g-4">
+        <div class="{{ (pres is null or pres.showContactForm) and isShop ? 'col-12 col-lg-6' : 'col-12' }}">
+            <section class="card shadow-sm border h-100 p-4 p-lg-5"
+                     aria-label="{{ 'contact_card_title'|trans('cms')|default('Contact details')|e('html_attr') }}">
+                <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-4">
+                    <div>
+                        <h1 class="h2 fw-bold mb-1">{{ (page_title|default('Contact'))|e('html') }}</h1>
+                        {% if pres and pres.departmentRole %}
+                            <span class="badge bg-primary-subtle text-primary-emphasis">
+                                {{ pres.departmentRole|e('html') }}
+                            </span>
+                        {% endif %}
+                    </div>
+                    {% if vcardUrl and (pres is null or pres.enableVcard) %}
+                        <a href="{{ vcardUrl|e('html_attr') }}" class="btn btn-outline-primary btn-sm">
+                            <i class="bi bi-person-vcard me-1" aria-hidden="true"></i>
+                            {{- 'contact_download_vcard'|trans('cms')|default('Download vCard (.vcf)') -}}
+                        </a>
+                    {% endif %}
+                </div>
+
+                <dl class="row g-3 mb-4">
+                    {% if pres and pres.contactPhone %}
+                        <dt class="col-sm-4 text-body-secondary">
+                            <i class="bi bi-telephone me-1" aria-hidden="true"></i>
+                            {{- 'contact_phone_label'|trans('cms')|default('Phone') -}}
+                        </dt>
+                        <dd class="col-sm-8 mb-0 fw-semibold">
+                            <a href="tel:{{ pres.contactPhone|e('html_attr') }}" class="text-decoration-none">
+                                {{ pres.contactPhone|e('html') }}
+                            </a>
+                        </dd>
+                    {% endif %}
+                    {% if pres and pres.contactEmail %}
+                        <dt class="col-sm-4 text-body-secondary">
+                            <i class="bi bi-envelope me-1" aria-hidden="true"></i>
+                            {{- 'contact_email_label'|trans('cms')|default('Email address') -}}
+                        </dt>
+                        <dd class="col-sm-8 mb-0 fw-semibold">
+                            <a href="mailto:{{ pres.contactEmail|e('html_attr') }}" class="text-decoration-none">
+                                {{ pres.contactEmail|e('html') }}
+                            </a>
+                        </dd>
+                    {% endif %}
+                    {% if pres and pres.contactAddress %}
+                        <dt class="col-sm-4 text-body-secondary">
+                            <i class="bi bi-geo-alt me-1" aria-hidden="true"></i>
+                            {{- 'address'|trans('cms')|default('Address') -}}
+                        </dt>
+                        <dd class="col-sm-8 mb-0">{{ pres.contactAddress|e('html') }}</dd>
+                    {% endif %}
+                    {% if pres and pres.openingHours %}
+                        <dt class="col-sm-4 text-body-secondary">
+                            <i class="bi bi-clock me-1" aria-hidden="true"></i>
+                            {{- 'contact_hours_label'|trans('cms')|default('Opening hours') -}}
+                        </dt>
+                        <dd class="col-sm-8 mb-0">{{ pres.openingHours|e('html') }}</dd>
+                    {% endif %}
+                    {% if pres and pres.companyTaxId %}
+                        <dt class="col-sm-4 text-body-secondary">
+                            <i class="bi bi-building me-1" aria-hidden="true"></i>
+                            {{- 'contact_tax_id_label'|trans('cms')|default('Tax ID') -}}
+                        </dt>
+                        <dd class="col-sm-8 mb-0">{{ pres.companyTaxId|e('html') }}</dd>
+                    {% endif %}
+                </dl>
+
+                {% if contentHtml|default('') != '' %}
+                    <div class="pt-3 border-top lh-lg">{{ contentHtml|raw }}</div>
+                {% endif %}
+            </section>
+        </div>
+
+        {% if (pres is null or pres.showContactForm) and isShop %}
+            <div class="col-12 col-lg-6">
+                {% include 'shop/partials/contact_form.twig' %}
+            </div>
+        {% endif %}
+    </div>
+
+    {% if tier_search_indexable|default(false) and (base_layout_twig|default('')) != 'shop/layout.twig'
+        and schema_json_ld|default('') != '' %}
+        <script type="application/ld+json">{{ schema_json_ld|raw }}</script>
+    {% endif %}
+</div>
+{% endblock %}

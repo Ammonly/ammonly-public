@@ -9,14 +9,16 @@ namespace App\Core\Api\Presentation\Group;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Assistant\Presentation\Api\AiCopilotApiController;
+use App\Core\Assistant\Presentation\Api\McpDiscoveryAndRpcController;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Modules\Integrations\Presentation\Api\IntegrationsDiagnosticApiController;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
 /**
- * Versioned REST API route group for Multi-Model AI Copilot (`/api/v1/ai/*`,
+ * Versioned REST API route group for Multi-Model AI Copilot (`/api/v1/ai/*`, `/api/v1/mcp*`,
  * `/api/v1/integrations/{id}/ai-*`, and `/api/v1/logs/ai-chat/{id}/payload`).
  *
  * @package App\Core\Api\Presentation\Group
@@ -30,6 +32,8 @@ final readonly class AiCopilotApiRouteGroup
     public function __construct(
         private ?AiCopilotApiController $aiCopilotApi = null,
         ?ResponseFactoryInterface $factory = null,
+        private ?IntegrationsDiagnosticApiController $integrationsDiagnosticApi = null,
+        private ?McpDiscoveryAndRpcController $mcpApi = null,
     ) {
         $this->factory = $factory ?? new Psr17Factory();
     }
@@ -39,11 +43,40 @@ final readonly class AiCopilotApiRouteGroup
         if (!$this->hasMatchingPrefix($path)) {
             return null;
         }
+        $method = strtoupper($req->getMethod());
+        $direct = $this->routeMcpAndDiagnostics($path, $method, $req, $context);
+
+        return $direct ?? $this->dispatchAiOrFallback($path, $method, $req, $context);
+    }
+
+    private function routeMcpAndDiagnostics(
+        string $path,
+        string $method,
+        ServerRequestInterface $req,
+        PermissionContext $context
+    ): ?ResponseInterface {
+        return match (true) {
+            $path === '/api/v1/mcp/manifest' && $method === 'GET'
+                => $this->mcpApi !== null ? $this->mcpApi->manifest($req, $context) : $this->unavailableResponse(),
+            $path === '/api/v1/mcp' && $method === 'POST'
+                => $this->mcpApi !== null ? $this->mcpApi->handleRpc($req, $context) : $this->unavailableResponse(),
+            preg_match('#^/api/v1/integrations/(\d+)/test$#', $path, $m) === 1 && $method === 'POST'
+                => $this->integrationsDiagnosticApi !== null
+                    ? $this->integrationsDiagnosticApi->test($req, $context, (int) $m[1])
+                    : $this->unavailableResponse(),
+            default => null,
+        };
+    }
+
+    private function dispatchAiOrFallback(
+        string $path,
+        string $method,
+        ServerRequestInterface $req,
+        PermissionContext $context
+    ): ?ResponseInterface {
         if ($this->aiCopilotApi === null) {
             return $this->matchesKnownEndpoint($path) ? $this->unavailableResponse() : null;
         }
-
-        $method = strtoupper($req->getMethod());
 
         return $this->routeChatEndpoints($path, $method, $req, $context)
             ?? $this->routeAdminEndpoints($path, $method, $req, $context);
@@ -52,6 +85,8 @@ final readonly class AiCopilotApiRouteGroup
     private function hasMatchingPrefix(string $path): bool
     {
         return str_starts_with($path, '/api/v1/ai/')
+            || $path === '/api/v1/mcp'
+            || $path === '/api/v1/mcp/manifest'
             || str_starts_with($path, '/api/v1/integrations/')
             || str_starts_with($path, '/api/v1/logs/ai-chat/');
     }

@@ -8,93 +8,78 @@ namespace App\Core\Bootstrap\Configurator;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Access\Presentation\Web\AccessWebController;
-use App\Core\Api\Presentation\ApiDispatcher;
-use App\Core\Api\Presentation\Web\OpenApiDocController;
+use App\Core\{
+    Access\Presentation\Web\AccessWebController, Api\Domain\Model\ResolvedApiRouteContext,
+    Api\Presentation\ApiDispatcher, Api\Presentation\Web\OpenApiDocController,
+    DataExchange\Presentation\Htmx\DataExchangeHtmxController, Engine\Application\Security\PermissionContextFactory,
+    Engine\Application\Security\PermissionGuard, Engine\Domain\Repository\MetadataRepositoryInterface,
+    Engine\Presentation\Api\CentralEngineApiController, Engine\Presentation\Api\FilterColumnsApiController,
+    Engine\Presentation\Api\MediaUploadApiControllerInterface, Engine\Presentation\Api\ModuleFieldsApiController,
+    Engine\Presentation\Api\ModuleRelationsApiController, Engine\Presentation\Api\PicklistValuesApiController,
+    Engine\Presentation\Api\RelationMmApiController, Engine\Presentation\Web\CentralEngineWebController,
+    Engine\Presentation\Web\HtmxEngineRequestHandler, Instance\Application\Service\InstanceContextManagerInterface,
+    Installer\Service\WorkspaceExtensionBridge, ModuleBuilder\Presentation\Web\BuildersHubWebController,
+    ModuleBuilder\Presentation\Web\ModuleBuilderWebController, Router\AppRouterFactory,
+    Security\Middleware\CsrfMiddleware, Tier\Domain\Service\TierRegistry,
+    Translation\Presentation\Api\LanguageTranslationsApiController,
+};
 use App\Core\Bootstrap\Dispatcher\{
-    AdministratorSecurityHistoryRouteDispatcher, CentralEngineRouteDispatcher, CentralEngineRouteMatcher,
-    DataExchangeRouteDispatcher, DomainDispatcherRegistry, ModuleRouteDispatcherInterface, StaticAndFastRouteDispatcher,
+    ActiveTierRequestResolver, AdministratorSecurityHistoryRouteDispatcher, CentralEngineRouteDispatcher,
+    CentralEngineRouteMatcher, DataExchangeRouteDispatcher, DomainDispatcherRegistry,
+    ModuleRouteDispatcherInterface, StaticAndFastRouteDispatcher, TierRestrictedRouteDispatcherInterface,
 };
-use App\Core\DataExchange\Presentation\Htmx\DataExchangeHtmxController;
-use App\Core\Engine\Application\Security\{PermissionContextFactory, PermissionGuard};
-use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
-use App\Core\Engine\Presentation\Api\{
-    CentralEngineApiController, FilterColumnsApiController, MediaUploadApiControllerInterface,
-    ModuleFieldsApiController, ModuleRelationsApiController, PicklistValuesApiController, RelationMmApiController,
+use App\Modules\{
+    About\Presentation\Web\AboutRequirementsWebController, Calendar\Presentation\Web\CalendarRsvpWebController,
+    Comments\Presentation\Htmx\CommentsHtmxController, Comments\Presentation\Htmx\MentionsHtmxController,
+    Comments\Presentation\Web\CommentAttachmentDownloadWebController, Comments\Presentation\Web\MentionsWebController,
+    Currencies\Presentation\Web\CurrenciesWebController, Dashboard\Presentation\Api\DashboardApiController,
+    Dashboard\Presentation\Htmx\DashboardHtmxController, Dashboard\Presentation\Web\DashboardWebController,
+    DataMapping\Presentation\Htmx\DataMappingHtmxController, DataMapping\Presentation\Web\DataMappingWebController,
+    Dav\Presentation\Web\DavSetupWebController, Discount\Presentation\Htmx\DiscountHtmxController,
+    Discount\Presentation\Web\DiscountSettingsWebController, Documents\Presentation\Web\DocumentDownloadWebController,
+    Inventory\Presentation\Htmx\InventoryItemsHtmxController,
+    Inventory\Presentation\Htmx\InventorySettingsHtmxController,
+    Inventory\Presentation\Web\InventorySettingsWebController, Logs\Presentation\Api\JsErrorLogApiController,
+    Mail\Presentation\Htmx\WebmailHtmxController, Mail\Presentation\Web\MailTemplateWebController,
+    Mail\Presentation\Web\WebmailWebController, Map\Presentation\Htmx\MapHtmxController,
+    Map\Presentation\Web\MapWebController, Pdf\Presentation\Htmx\PdfHtmxController,
+    Pdf\Presentation\Htmx\PdfQueueHtmxController, Pdf\Presentation\Htmx\PdfSignatureHtmxController,
+    Pdf\Presentation\Web\DocumentVerificationWebController, Pdf\Presentation\Web\PdfWebController,
+    Quotes\Presentation\Web\QuoteConversionWebController, Tax\Presentation\Htmx\TaxHtmxController,
+    Tax\Presentation\Web\TaxSettingsWebController, User\Infrastructure\Repository\SqlUserRepository,
+    User\Presentation\Middleware\AuthenticatedOnlyMiddleware, User\Presentation\Middleware\GuestOnlyMiddleware,
+    User\Presentation\Web\AuthController, User\Presentation\Web\ImpersonationWebController,
 };
-use App\Core\Engine\Presentation\Web\{CentralEngineWebController, HtmxEngineRequestHandler};
-use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
-use App\Core\ModuleBuilder\Presentation\Web\{BuildersHubWebController, ModuleBuilderWebController};
-use App\Core\Router\AppRouterFactory;
-use App\Core\Security\Middleware\CsrfMiddleware;
-use App\Core\Translation\Presentation\Api\LanguageTranslationsApiController;
-use App\Modules\About\Presentation\Web\AboutRequirementsWebController;
-use App\Modules\Calendar\Presentation\Web\CalendarRsvpWebController;
-use App\Modules\Comments\Presentation\Htmx\{CommentsHtmxController, MentionsHtmxController};
-use App\Modules\Comments\Presentation\Web\{CommentAttachmentDownloadWebController, MentionsWebController};
-use App\Modules\Currencies\Presentation\Web\CurrenciesWebController;
-use App\Modules\Dashboard\Presentation\Api\DashboardApiController;
-use App\Modules\Dashboard\Presentation\Htmx\DashboardHtmxController;
-use App\Modules\Dashboard\Presentation\Web\DashboardWebController;
-use App\Modules\DataMapping\Presentation\Htmx\DataMappingHtmxController;
-use App\Modules\DataMapping\Presentation\Web\DataMappingWebController;
-use App\Modules\Dav\Presentation\Web\DavSetupWebController;
-use App\Modules\Discount\Presentation\Htmx\DiscountHtmxController;
-use App\Modules\Discount\Presentation\Web\DiscountSettingsWebController;
-use App\Modules\Documents\Presentation\Web\DocumentDownloadWebController;
-use App\Modules\Inventory\Presentation\Htmx\{InventoryItemsHtmxController, InventorySettingsHtmxController};
-use App\Modules\Inventory\Presentation\Web\InventorySettingsWebController;
-use App\Modules\Logs\Presentation\Api\JsErrorLogApiController;
-use App\Modules\Mail\Presentation\Htmx\WebmailHtmxController;
-use App\Modules\Mail\Presentation\Web\{MailTemplateWebController, WebmailWebController};
-use App\Modules\Map\Presentation\Htmx\MapHtmxController;
-use App\Modules\Map\Presentation\Web\MapWebController;
-use App\Modules\Pdf\Presentation\Htmx\{PdfHtmxController, PdfQueueHtmxController, PdfSignatureHtmxController};
-use App\Modules\Pdf\Presentation\Web\{DocumentVerificationWebController, PdfWebController};
-use App\Modules\Quotes\Presentation\Web\QuoteConversionWebController;
-use App\Modules\Tax\Presentation\Htmx\TaxHtmxController;
-use App\Modules\Tax\Presentation\Web\TaxSettingsWebController;
-use App\Modules\User\Infrastructure\Repository\SqlUserRepository;
-use App\Modules\User\Presentation\Middleware\{AuthenticatedOnlyMiddleware, GuestOnlyMiddleware};
-use App\Modules\User\Presentation\Web\{AuthController, ImpersonationWebController};
+use App\Shared\Http\SafeUriParser;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Container\ContainerInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Message\{ResponseInterface, ServerRequestInterface};
 use Twig\Environment as TwigEnvironment;
-use Yiisoft\Router\UrlMatcherInterface;
-use Yiisoft\Session\SessionInterface;
-use Yiisoft\User\CurrentUser;
+use Yiisoft\{Router\UrlMatcherInterface, Session\SessionInterface, User\CurrentUser};
 
 /** Lightweight orchestrator delegating requests to FastRoute, domain sub-dispatchers, API or CentralEngine. */
 final class BootstrapRouteDispatcher
 {
     private const string PATH_DASHBOARD = '/dashboard';
-
     /** @var list<ModuleRouteDispatcherInterface>|null */
     private ?array $cachedDomainDispatchers = null;
-
     /** @var list<ModuleRouteDispatcherInterface>|null */
     private ?array $cachedExtensionDispatchers = null;
 
     public function __construct(
         public readonly OpenApiDocController $openApiDocController,
         public readonly JsErrorLogApiController $jsErrorLogApiController,
-        public readonly ApiDispatcher $apiDispatcher,
-        public readonly AuthController $authController,
+        public readonly ApiDispatcher $apiDispatcher, public readonly AuthController $authController,
         public readonly CentralEngineWebController $centralEngineWebController,
         public readonly CentralEngineApiController $centralEngineApiController,
         public readonly PicklistValuesApiController $picklistValuesApiController,
         public readonly ModuleFieldsApiController $moduleFieldsApiController,
         public readonly ModuleRelationsApiController $moduleRelationsApiController,
-        public readonly MetadataRepositoryInterface $metadataRepo,
-        public readonly SqlUserRepository $userRepository,
-        public readonly CurrentUser $currentUser,
-        public readonly SessionInterface $session,
+        public readonly MetadataRepositoryInterface $metadataRepo, public readonly SqlUserRepository $userRepository,
+        public readonly CurrentUser $currentUser, public readonly SessionInterface $session,
         public readonly PermissionContextFactory $contextFactory,
         public readonly AuthenticatedOnlyMiddleware $authMiddleware,
-        public readonly GuestOnlyMiddleware $guestMiddleware,
-        public readonly CsrfMiddleware $csrfMiddleware,
+        public readonly GuestOnlyMiddleware $guestMiddleware, public readonly CsrfMiddleware $csrfMiddleware,
         public readonly Psr17Factory $psr17Factory,
         public readonly ?InstanceContextManagerInterface $instanceContextManager = null,
         public readonly ?RelationMmApiController $relationMmApiController = null,
@@ -121,8 +106,7 @@ final class BootstrapRouteDispatcher
         public readonly ?DashboardWebController $dashboardWebController = null,
         public readonly ?DashboardApiController $dashboardApiController = null,
         public readonly ?DashboardHtmxController $dashboardHtmxController = null,
-        public readonly ?string $appProfile = 'admin',
-        public readonly ?UrlMatcherInterface $urlMatcher = null,
+        public readonly ?string $appProfile = 'admin', public readonly ?UrlMatcherInterface $urlMatcher = null,
         public readonly ?TaxSettingsWebController $taxSettingsWebController = null,
         public readonly ?TaxHtmxController $taxHtmxController = null,
         public readonly ?DiscountSettingsWebController $discountSettingsWebController = null,
@@ -142,10 +126,8 @@ final class BootstrapRouteDispatcher
         public readonly ?AboutRequirementsWebController $aboutRequirementsWebController = null,
         public readonly ?FilterColumnsApiController $filterColumnsApiController = null,
         public readonly ?ContainerInterface $container = null,
-    ) {
-    }
+    ) {}
 
-    /** Creates a BootstrapRouteDispatcher resolving dependencies from the PSR-11 DI container. */
     public static function fromContainer(ContainerInterface $container, ?string $appProfile = 'admin'): self
     {
         return BootstrapRouteDispatcherFactory::fromContainer($container, $appProfile ?? 'admin');
@@ -196,72 +178,83 @@ final class BootstrapRouteDispatcher
 
     public function dispatch(ServerRequestInterface $request): ResponseInterface
     {
-        $path = \App\Shared\Http\SafeUriParser::extractPath($request->getUri()->getPath(), '/');
+        $path = SafeUriParser::extractPath($request->getUri()->getPath(), '/');
         if (str_starts_with($path, '/api/v1/') && !$this->isOpenApiSelfEndpoint($path)) {
-            $extResponse = $this->findExtensionApiResponse($path, $request);
-            if ($extResponse !== null) {
-                return $extResponse;
-            }
-
-            return $this->apiDispatcher->dispatch(
+            return $this->findExtensionApiResponse($path, $request) ?? $this->apiDispatcher->dispatch(
                 $path,
                 $request,
                 function (ServerRequestInterface $r) use ($path): ?ResponseInterface {
-                    $ctx = $r->getAttribute(\App\Core\Api\Domain\Model\ResolvedApiRouteContext::ATTRIBUTE_NAME);
-                    $effective = $ctx instanceof \App\Core\Api\Domain\Model\ResolvedApiRouteContext
-                        ? $ctx->normalizedHandlerPath
-                        : $path;
-
-                    return $this->dispatchFastAndStatic($effective, $r);
+                    $ctx = $r->getAttribute(ResolvedApiRouteContext::ATTRIBUTE_NAME);
+                    $eff = $ctx instanceof ResolvedApiRouteContext ? $ctx->normalizedHandlerPath : $path;
+                    return $this->dispatchFastAndStatic($eff, $r);
                 }
             );
         }
+        [$stripped, $strippedReq] = $this->stripActiveTierWebPrefix($path, $request);
+        if (($stripped ?? $path) === '/.well-known/mcp.json' && strtoupper($request->getMethod()) === 'GET') {
+            $mcpReq = ($strippedReq ?? $request)->withUri($request->getUri()->withPath('/api/v1/mcp/manifest'));
 
-        return $this->dispatchFastAndStatic($path, $request) ?? $this->dispatchDynamicRoutes($path, $request);
+            return $this->apiDispatcher->dispatch('/api/v1/mcp/manifest', $mcpReq);
+        }
+
+        return $this->dispatchFastAndStatic($path, $request)
+            ?? ($stripped !== null ? $this->dispatchFastAndStatic($stripped, $strippedReq) : null)
+            ?? $this->dispatchDynamicRoutes($stripped ?? $path, $request);
+    }
+
+    /** @return array{0: ?string, 1: ServerRequestInterface} */
+    private function stripActiveTierWebPrefix(string $path, ServerRequestInterface $request): array
+    {
+        $tier = ActiveTierRequestResolver::resolve($request, $this->appProfile);
+        $prefix = '/' . $tier->folderName();
+        if ($path !== $prefix && !str_starts_with($path, $prefix . '/')) {
+            return [null, $request];
+        }
+        $sub = substr($path, strlen($prefix));
+        $isMeta = $sub === '/api' || str_starts_with($sub, '/api/')
+            || $sub === '/docs' || str_starts_with($sub, '/docs/') || $sub === '/.well-known/mcp.json';
+        if ($tier->isStorefront() && !$isMeta) {
+            return [null, $request];
+        }
+        $norm = ($sub === '' || $sub === '/') ? self::PATH_DASHBOARD : $sub;
+        $needsAttr = $request->getAttribute('tierName') === null
+            && in_array($norm, ['/api', '/api/', '/docs', '/docs/', '/docs/openapi.json'], true);
+
+        return [$norm, $needsAttr ? $request->withAttribute('tierName', $tier->value) : $request];
     }
 
     private function findExtensionApiResponse(string $path, ServerRequestInterface $request): ?ResponseInterface
     {
-        $list = $this->cachedExtensionDispatchers
-            ??= \App\Core\Installer\Service\WorkspaceExtensionBridge::getRouteDispatchers($this);
-        foreach ($list as $dispatcher) {
-            if ($dispatcher->canDispatch($path) && ($res = $dispatcher->dispatch($path, $request)) !== null) {
+        foreach ($this->cachedExtensionDispatchers ??= WorkspaceExtensionBridge::getRouteDispatchers($this) as $d) {
+            if ($d->canDispatch($path) && ($res = $d->dispatch($path, $request)) !== null) {
                 return $res;
             }
         }
-
         return null;
     }
 
     private function isOpenApiSelfEndpoint(string $path): bool
     {
-        $slugs = array_map(
-            static fn(string $n): string => preg_quote($n, '#'),
-            [...\App\Core\Tier\Domain\Service\TierRegistry::names(), 'all']
-        );
-
+        $slugs = array_map(static fn(string $n): string => preg_quote($n, '#'), [...TierRegistry::names(), 'all']);
         return $path === '/api/v1/openapi.json'
             || preg_match('#^/api/v1/(?:' . implode('|', $slugs) . ')(?:/openapi\.json)?$#', $path) === 1;
     }
 
     private function dispatchDynamicRoutes(string $path, ServerRequestInterface $request): ResponseInterface
     {
-        $dataExchangeDispatcher = new DataExchangeRouteDispatcher(
+        $dx = new DataExchangeRouteDispatcher(
             $this->dataExchangeHtmxController, $this->contextFactory, $this->psr17Factory,
             $this->authMiddleware, $this->csrfMiddleware
         );
-        if ($dataExchangeDispatcher->canDispatch($path)) {
-            return $dataExchangeDispatcher->dispatch($path, $request);
+        if ($dx->canDispatch($path)) {
+            return $dx->dispatch($path, $request);
         }
-
-        $htmxResponse = $this->dispatchCustomHtmxRoutes($path, $request);
-        if ($htmxResponse !== null) {
-            return $htmxResponse;
+        if (($htmx = $this->dispatchCustomHtmxRoutes($path, $request)) !== null) {
+            return $htmx;
         }
 
         return str_starts_with($path, '/api/v1/')
-            ? $this->apiDispatcher->dispatch($path, $request)
-            : $this->dispatchWebRoutes($path, $request);
+            ? $this->apiDispatcher->dispatch($path, $request) : $this->dispatchWebRoutes($path, $request);
     }
 
     private function dispatchCustomHtmxRoutes(string $path, ServerRequestInterface $request): ?ResponseInterface
@@ -269,54 +262,56 @@ final class BootstrapRouteDispatcher
         if (str_starts_with($path, '/htmx/engine/')) {
             return $this->dispatchHtmxEngineRoutes($path, $request);
         }
-        if (str_starts_with($path, '/htmx/administrators/')) {
-            $pdo = $this->centralEngineApiController->getCrudService()->getPersistenceManager()->getPdo();
-            return (new AdministratorSecurityHistoryRouteDispatcher(
-                $pdo, $this->twig, $this->psr17Factory, $this->authMiddleware, $this->csrfMiddleware,
-                null, null, $this->contextFactory, $this->resolvePermissionGuard()
-            ))->dispatch($path, $request);
+        if (!str_starts_with($path, '/htmx/administrators/')) {
+            return null;
         }
+        $pdo = $this->centralEngineApiController->getCrudService()->getPersistenceManager()->getPdo();
 
-        return null;
+        return (new AdministratorSecurityHistoryRouteDispatcher(
+            $pdo, $this->twig, $this->psr17Factory, $this->authMiddleware, $this->csrfMiddleware,
+            null, null, $this->contextFactory, $this->resolvePermissionGuard()
+        ))->dispatch($path, $request);
     }
 
     private function dispatchFastAndStatic(string $path, ServerRequestInterface $request): ?ResponseInterface
     {
         $fastDispatcher = new StaticAndFastRouteDispatcher(
-            openApiDocController: $this->openApiDocController,
-            jsErrorLogApiController: $this->jsErrorLogApiController,
-            authMiddleware: $this->authMiddleware,
-            psr17Factory: $this->psr17Factory,
+            openApiDocController: $this->openApiDocController, jsErrorLogApiController: $this->jsErrorLogApiController,
+            authMiddleware: $this->authMiddleware, psr17Factory: $this->psr17Factory,
             documentVerificationWebController: $this->documentVerificationWebController,
             calendarRsvpWebController: $this->calendarRsvpWebController,
             aboutRequirementsWebController: $this->aboutRequirementsWebController,
-            twig: $this->twig,
-            pdo: $this->resolvePdo(),
-            contextFactory: $this->contextFactory,
-            permissionGuard: $this->resolvePermissionGuard(),
-            appProfile: $this->appProfile,
+            twig: $this->twig, pdo: $this->resolvePdo(), contextFactory: $this->contextFactory,
+            permissionGuard: $this->resolvePermissionGuard(), appProfile: $this->appProfile,
             container: $this->container,
         );
-
-        $matchResult = $this->getUrlMatcher()->match($request);
+        $targetReq = $request->getUri()->getPath() === $path
+            ? $request : $request->withUri($request->getUri()->withPath($path));
+        $matchResult = $this->getUrlMatcher()->match($targetReq);
         if ($matchResult->isSuccess()) {
-            $matchedRequest = $request;
+            $matchedReq = $request;
             foreach ($matchResult->arguments() as $argName => $argValue) {
-                $matchedRequest = $matchedRequest->withAttribute($argName, $argValue);
+                $matchedReq = $matchedReq->withAttribute($argName, $argValue);
             }
             $route = $matchResult->route();
-            $rName = (string) $route->getData('name');
-            $matched = $fastDispatcher->dispatchFastRouteMatch($rName, $matchedRequest, $route);
-            if ($matched !== null) {
+            $rName = $this->normalizeOpenApiRouteName((string) $route->getData('name'), $matchedReq);
+            if (($matched = $fastDispatcher->dispatchFastRouteMatch($rName, $matchedReq, $route)) !== null) {
                 return $matched;
             }
         }
 
-        $staticMatch = $request->getUri()->getPath() !== $path
-            ? $fastDispatcher->dispatchStaticRoutes($path, $request)
-            : null;
+        return $this->findDomainResponse($path, $request);
+    }
 
-        return $staticMatch ?? $this->findDomainResponse($path, $request);
+    private function normalizeOpenApiRouteName(string $rName, ServerRequestInterface $request): string
+    {
+        $hasTier = is_string($t = $request->getAttribute('tierName')) && $t !== '';
+        return match ($rName) {
+            'docs_ui', 'docs_ui_slash', 'api_doc_ui', 'api_doc_ui_slash' => $hasTier ? 'api_doc_tier_ui' : 'api_doc_ui',
+            'docs_tier_ui', 'docs_tier_ui_slash'                         => 'api_doc_tier_ui',
+            'docs_openapi_spec', 'openapi_spec' => $hasTier ? 'openapi_tier_spec' : 'openapi_spec',
+            default                             => $rName,
+        };
     }
 
     private function dispatchHtmxEngineRoutes(string $path, ServerRequestInterface $request): ResponseInterface
@@ -328,20 +323,15 @@ final class BootstrapRouteDispatcher
             $this->languageTranslationsApiController, $this->dataExchangeHtmxController,
             $this->filterColumnsApiController
         );
-
         return $this->csrfMiddleware->process($request, $handler);
     }
 
     private function dispatchWebRoutes(string $path, ServerRequestInterface $request): ResponseInterface
     {
-        $fallbackPath = $this->resolveDomainFallbackPath($path);
-        $domainResponse = ($fallbackPath !== null && $fallbackPath !== $path)
-            ? $this->findDomainResponse($fallbackPath, $request)
-            : null;
-        if ($domainResponse !== null) {
-            return $domainResponse;
+        $fb = $this->resolveDomainFallbackPath($path);
+        if ($fb !== null && $fb !== $path && ($res = $this->findDomainResponse($fb, $request)) !== null) {
+            return $res;
         }
-
         $mbResponse = DomainDispatcherRegistry::dispatchModuleBuilderRoutes(
             $path, $request, $this->contextFactory, $this->psr17Factory,
             $this->buildersHubWebController, $this->moduleBuilderWebController, $this->resolvePermissionGuard()
@@ -349,32 +339,36 @@ final class BootstrapRouteDispatcher
         if ($mbResponse !== null) {
             return $mbResponse;
         }
-
         $targetPath = DomainDispatcherRegistry::resolveAliasedPath($path) ?? $path;
-        $effectivePath = ($targetPath === '/' || $targetPath === '') ? self::PATH_DASHBOARD : $targetPath;
 
-        return $this->dispatchCentralEngineWebRoute($effectivePath, $request);
+        return $this->dispatchCentralEngineWebRoute(
+            ($targetPath === '/' || $targetPath === '') ? self::PATH_DASHBOARD : $targetPath, $request
+        );
     }
 
     private function resolveDomainFallbackPath(string $path): ?string
     {
-        return DomainDispatcherRegistry::resolveAliasedPath($path)
-            ?? ((($path === '/' || $path === '') && $this->dashboardWebController !== null)
-                ? self::PATH_DASHBOARD
-                : null);
+        $isRoot = ($path === '/' || $path === '') && $this->dashboardWebController !== null;
+        return DomainDispatcherRegistry::resolveAliasedPath($path) ?? ($isRoot ? self::PATH_DASHBOARD : null);
     }
 
     private function findDomainResponse(string $path, ServerRequestInterface $request): ?ResponseInterface
     {
         foreach ($this->getDomainDispatchers() as $dispatcher) {
-            if ($dispatcher->canDispatch($path)) {
-                $subResponse = $dispatcher->dispatch($path, $request);
-                if ($subResponse !== null) {
-                    return $subResponse;
-                }
+            if (!$dispatcher->canDispatch($path)) {
+                continue;
+            }
+            $activeTier = ActiveTierRequestResolver::resolve($request, $this->appProfile);
+            if ($dispatcher instanceof TierRestrictedRouteDispatcherInterface
+                && ($reqSpec = $dispatcher->resolveTierRequirement($path)) !== null
+                && !$reqSpec->isSatisfiedBy($activeTier, $this->resolvePdo())
+            ) {
+                return $this->psr17Factory->createResponse(403);
+            }
+            if (($subResponse = $dispatcher->dispatch($path, $request)) !== null) {
+                return $subResponse;
             }
         }
-
         return null;
     }
 
@@ -386,7 +380,6 @@ final class BootstrapRouteDispatcher
         if ($matchedModule === null) {
             return $this->psr17Factory->createResponse(404);
         }
-
         return $matcher->resolveRemoteRedirect(
             $matchedModule, $activeModules, $this->instanceContextManager, $this->psr17Factory
         ) ?? (new CentralEngineRouteDispatcher(

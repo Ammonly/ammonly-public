@@ -12,6 +12,7 @@ use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
+use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Model\RelationGridMetadata;
 use App\Core\Engine\Domain\Model\WidgetMetadata;
@@ -53,16 +54,10 @@ final readonly class WidgetPlacementManagementService
         $resolvedPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $this->tablePrefix = SqlIdentifierValidator::assertIdentifier($resolvedPrefix, 'table_prefix');
         $this->persistenceService = $persistenceService ?? new WidgetPlacementPersistenceService(
-            $this->metadataRepository,
-            $this->pdo,
-            $this->guard,
-            $this->tablePrefix
+            $this->metadataRepository, $this->pdo, $this->guard, $this->tablePrefix
         );
         $this->hiddenWidgetQuery = $hiddenWidgetQuery ?? new HiddenWidgetQueryService(
-            $this->metadataRepository,
-            $this->pdo,
-            $this->tablePrefix,
-            $this->guard
+            $this->metadataRepository, $this->pdo, $this->tablePrefix, $this->guard
         );
     }
 
@@ -82,11 +77,7 @@ final readonly class WidgetPlacementManagementService
         $targetModuleName = (string) ($data['target_module'] ?? self::DEFAULT_MODULE);
         CrossTierBoundaryGuard::assertModuleTierBoundary($targetModuleName, $context);
         $targetModule = $this->metadataRepository->findModule($targetModuleName);
-
-        if (
-            !$guard->canView($context, $targetModule->name, $targetModule->name)
-            || !$guard->canAction($context, 'create', $targetModule->name)
-        ) {
+        if (!$this->canCreatePlacementOnTarget($guard, $context, $targetModule, $data)) {
             throw new PermissionDeniedException(
                 sprintf('Forbidden: You lack permission to create widgets in "%s".', $targetModule->name)
             );
@@ -111,36 +102,17 @@ final readonly class WidgetPlacementManagementService
         $tabId = $rawTabId > 0 ? $rawTabId : null;
         $placement = ['pos_y' => $nextY, 'width' => $width, 'height' => $height];
         $newRelationId = $this->persistenceService->insertRelationGridRecord(
-            $uniqueRelName,
-            $targetModule->id,
-            $newWidgetId,
-            $placement,
-            $def,
-            $userId,
-            $tabId
+            $uniqueRelName, $targetModule->id, $newWidgetId, $placement, $def, $userId, $tabId
         );
         $relation = $this->persistenceService->findOrBuildCreatedRelation(
-            $targetModule,
-            $newRelationId,
-            $newWidgetId,
-            $uniqueRelName,
-            $placement,
-            $def,
-            $tabId
+            $targetModule, $newRelationId, $newWidgetId, $uniqueRelName, $placement, $def, $tabId
         );
         $html = $this->widgetRegistry->renderWidget($relation, $request, $context);
 
         return [
-            'relation_id' => $newRelationId,
-            'tab_id'      => $tabId,
-            'name'        => $uniqueRelName,
-            'label'       => (string) $def['label'],
-            'pos_x'       => 0,
-            'pos_y'       => $nextY,
-            'width'       => $width,
-            'height'      => $height,
-            'html'        => $html,
-            'tile_html'   => $html,
+            'relation_id' => $newRelationId, 'tab_id' => $tabId, 'name' => $uniqueRelName,
+            'label' => (string) $def['label'], 'pos_x' => 0, 'pos_y' => $nextY,
+            'width' => $width, 'height' => $height, 'html' => $html, 'tile_html' => $html,
         ];
     }
 
@@ -336,6 +308,30 @@ final readonly class WidgetPlacementManagementService
         return $this->guard;
     }
 
+    /** @param array<string, mixed> $data */
+    private function canCreatePlacementOnTarget(
+        PermissionGuard $guard,
+        PermissionContext $context,
+        ModuleMetadata $targetModule,
+        array $data
+    ): bool {
+        if (!$guard->canView($context, 'module', $targetModule->name)) {
+            return false;
+        }
+        if ($targetModule->name !== self::DEFAULT_MODULE) {
+            return $guard->canAction($context, 'create', $targetModule->name);
+        }
+        $sourceModule = trim((string) (
+            $data['widget_params']['source_module'] ?? $data['widget_params']['module']
+            ?? $data['source_module'] ?? $data['module'] ?? ''
+        ));
+        if ($sourceModule !== '') {
+            CrossTierBoundaryGuard::assertModuleTierBoundary($sourceModule, $context);
+        }
+
+        return $sourceModule === '' || $guard->canView($context, 'module', $sourceModule);
+    }
+
     /** @param array<string, mixed> $row */
     private function canManagePlacement(array $row, PermissionContext $context, string $operation): bool
     {
@@ -346,10 +342,14 @@ final readonly class WidgetPlacementManagementService
         $moduleName = $this->resolvePlacementModuleName((int) ($row['module_id'] ?? 0));
         $effectiveModule = $moduleName !== '' ? $moduleName : self::DEFAULT_MODULE;
         CrossTierBoundaryGuard::assertModuleTierBoundary($effectiveModule, $context);
-        if (
-            !$this->guard->canView($context, $effectiveModule, $effectiveModule)
-            || !$this->guard->canAction($context, $operation, $effectiveModule)
-        ) {
+        $isOwnDashboardPlacement = $effectiveModule === self::DEFAULT_MODULE
+            && (
+                (int) ($row['owner'] ?? 0) === $context->actorUserId
+                || (int) ($row['created_by'] ?? 0) === $context->actorUserId
+            );
+        $hasModuleGrant = $this->guard->canView($context, 'module', $effectiveModule)
+            && ($isOwnDashboardPlacement || $this->guard->canAction($context, $operation, $effectiveModule));
+        if (!$hasModuleGrant) {
             return false;
         }
 

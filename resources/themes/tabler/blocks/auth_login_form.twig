@@ -3,7 +3,7 @@
 {#
   @file resources/themes/tabler/blocks/auth_login_form.twig
   @description Overrideable Authentication Login Form UI Plugin (`AuthLoginFormPluginBlock`).
-               Powers dedicated `guest_auth.twig` shells AND Joomla 6 main-shell login layouts.
+               Powers dedicated `guest_auth.twig` shells and imported main-shell login layouts.
 #}
 {% if active_tier|default('panel') == 'crm' or app_profile|default('') == 'crm' or base_path|default('') == '/crm' %}
     {% set login_heading = 'login_to_crm'|trans('auth')|default('Sign in to CRM') %}

@@ -29,6 +29,11 @@
         assignedToMe: "Assigned to me",
         otherRecords: "Other records",
         noAccess: "No access",
+        recentSearches: "Recent searches",
+        clearRecent: "Clear",
+        quickModuleJump: "Quick jump to module",
+        askAi: "Ask AI Assistant",
+        askAiWithQuery: 'Ask AI Assistant about "{term}"',
     };
 
     const EN_MODULES = {

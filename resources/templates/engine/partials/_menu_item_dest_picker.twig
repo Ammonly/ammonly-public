@@ -1,8 +1,9 @@
 {# For full copyright and license information, please see the LICENSE.md file. #}
 {#
   @file resources/templates/engine/partials/_menu_item_dest_picker.twig
-  @description 1-Step Destination Quick-Picker (CMS Page, Category, Shop View, System Module, Custom Link)
-               for Menu Item Editor modal (`menu_manager_modals.twig`).
+  @description Universal 4-Tier 1-Step Destination Quick-Picker (Article, Blog, Knowledge Base Hub/List/FAQ,
+               Landing Page, Contact/Directory Cards, Tag/Archive/Shop Presets, CRUD Module, Custom Link)
+               plus contextual `params_json` presentation controls for Menu Manager (`#2 system_menu`).
 #}
 <div class="cms-menu-dest-box p-2.5 mb-3 rounded border bg-body-tertiary">
     <div class="small fw-semibold mb-2">
@@ -12,29 +13,52 @@
     </div>
     <div class="d-flex flex-wrap gap-1.5 mb-2" id="menu-dest-mode-group" role="group"
          aria-label="{{ 'Menu destination type'|trans('app')|default('Menu destination type') }}">
-        <button type="button" class="btn btn-xs btn-outline-primary js-menu-dest-btn" data-dest="page">
-            <i class="bi bi-file-earmark-richtext me-1" aria-hidden="true"></i>
-            {{ 'CMS Page'|trans('app')|default('CMS Page') }}
-        </button>
-        <button type="button" class="btn btn-xs btn-outline-primary js-menu-dest-btn" data-dest="category">
-            <i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>
-            {{ 'Category'|trans('app')|default('Category') }}
-        </button>
-        <button type="button" class="btn btn-xs btn-outline-primary js-menu-dest-btn" data-dest="shop_view">
-            <i class="bi bi-shop me-1" aria-hidden="true"></i>
-            {{ 'Shop View'|trans('app')|default('Shop View') }}
-        </button>
-        <button type="button" class="btn btn-xs btn-outline-primary js-menu-dest-btn active" data-dest="module">
-            <i class="bi bi-grid me-1" aria-hidden="true"></i>
-            {{ 'System Module'|trans('app')|default('System Module') }}
-        </button>
-        <button type="button" class="btn btn-xs btn-outline-primary js-menu-dest-btn" data-dest="custom">
-            <i class="bi bi-link-45deg me-1" aria-hidden="true"></i>
-            {{ 'Custom Link / Group'|trans('app')|default('Custom Link / Group') }}
-        </button>
+        {% set dest_modes = [
+            ['page', 'bi bi-file-earmark-richtext', 'CMS Page', false],
+            ['blog', 'bi bi-journal-richtext', 'Blog', false],
+            ['kb', 'bi bi-book', 'Knowledge Base / FAQ', false],
+            ['landing', 'bi bi-window-stack', 'Landing / Home', false],
+            ['contact', 'bi bi-person-vcard', 'Contact / Directory', false],
+            ['shop_view', 'bi bi-stars', 'Presets & Store', false],
+            ['module', 'bi bi-grid', 'System Module', true],
+            ['custom', 'bi bi-link-45deg', 'Custom Link / Group', false]
+        ] %}
+        {% for dm in dest_modes %}
+            <button type="button"
+                    class="btn btn-xs btn-outline-primary js-menu-dest-btn {{ dm[3] ? 'active' : '' }}"
+                    data-dest="{{ dm[0] }}">
+                <i class="{{ dm[1] }} me-1" aria-hidden="true"></i>
+                {{ dm[2]|trans('app')|default(dm[2]) }}
+            </button>
+        {% endfor %}
     </div>
 
-    <div class="d-none" id="menu-dest-entity-panel">
+    <div class="d-none flex-wrap gap-1 mb-2" id="menu-dest-kb-subtypes">
+        {% for kbt in [
+            ['category_tree_hub', 'bi bi-diagram-3', 'Category Tree Hub'],
+            ['category_list', 'bi bi-list-columns-reverse', 'Compact Doc Table'],
+            ['category_faq', 'bi bi-patch-question', 'FAQ Accordion']
+        ] %}
+            <button type="button" class="btn btn-xs btn-outline-secondary js-menu-subtype-btn"
+                    data-target-type="{{ kbt[0] }}">
+                <i class="{{ kbt[1] }} me-1" aria-hidden="true"></i>{{ kbt[2]|trans('app')|default(kbt[2]) }}
+            </button>
+        {% endfor %}
+    </div>
+
+    <div class="d-none flex-wrap gap-1 mb-2" id="menu-dest-contact-subtypes">
+        {% for ct in [
+            ['contact_card', 'bi bi-person-lines-fill', 'Single Contact Card + vCard'],
+            ['directory_cards', 'bi bi-people', 'Business Card Directory']
+        ] %}
+            <button type="button" class="btn btn-xs btn-outline-secondary js-menu-subtype-btn"
+                    data-target-type="{{ ct[0] }}">
+                <i class="{{ ct[1] }} me-1" aria-hidden="true"></i>{{ ct[2]|trans('app')|default(ct[2]) }}
+            </button>
+        {% endfor %}
+    </div>
+
+    <div class="d-none mb-2" id="menu-dest-entity-panel">
         <div class="d-flex align-items-center gap-1.5">
             <select class="form-select form-select-sm flex-grow-1" id="item-editor-entity-picker"
                     aria-label="{{ 'Choose target record'|trans('app')|default('Choose target record') }}">
@@ -54,13 +78,15 @@
         </div>
     </div>
 
-    <div class="d-none flex-wrap gap-1" id="menu-dest-shop-presets">
+    <div class="d-none flex-wrap gap-1 mb-2" id="menu-dest-shop-presets">
         {% for preset in [
+            ['featured_articles', '/featured', 'Featured Articles', 'bi bi-stars'],
+            ['tagged_items', '/tags', 'Tag Cloud & Tags', 'bi bi-tags'],
+            ['archived_articles', '/archive', 'Article Archive', 'bi bi-calendar-range'],
+            ['smart_search', '/search', 'Smart Search', 'bi bi-search'],
             ['shop_catalog', '/shop/products', 'Products Catalog', 'bi bi-box-seam'],
             ['shop_category', '/shop/categories', 'Categories', 'bi bi-diagram-3'],
-            ['category_blog', '/shop/pages', 'Blog & Articles', 'bi bi-journal-richtext'],
-            ['shop_cart', '/shop/cart', 'Shopping Cart', 'bi bi-cart3'],
-            ['single_article', '/shop/kontakt', 'Contact', 'bi bi-envelope']
+            ['shop_cart', '/shop/cart', 'Shopping Cart', 'bi bi-cart3']
         ] %}
             <button type="button" class="btn btn-xs btn-outline-secondary js-menu-shop-preset"
                     data-target-type="{{ preset[0] }}" data-route-url="{{ preset[1] }}"
@@ -76,5 +102,112 @@
                 aria-label="{{ 'module_name'|trans('menu')|default('System Module') }}">
             <option value="">{{ '(Select Module)'|trans }}</option>
         </select>
+    </div>
+
+    <div class="d-none row g-2 mt-2 pt-2 border-top" id="menu-dest-blog-options">
+        <div class="col-6 col-md-2">
+            <label class="form-label extra-small fw-semibold mb-1" for="item-param-leading-count">Leading</label>
+            <input type="number" class="form-control form-control-sm" id="item-param-leading-count"
+                   min="0" max="5" value="1">
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label extra-small fw-semibold mb-1" for="item-param-intro-count">Intro Cards</label>
+            <input type="number" class="form-control form-control-sm" id="item-param-intro-count"
+                   min="1" max="48" value="6">
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label extra-small fw-semibold mb-1" for="item-param-links-count">Bottom Links</label>
+            <input type="number" class="form-control form-control-sm" id="item-param-links-count"
+                   min="0" max="20" value="4">
+        </div>
+        <div class="col-6 col-md-3">
+            <label class="form-label extra-small fw-semibold mb-1" for="item-param-columns">Columns</label>
+            <select class="form-select form-select-sm" id="item-param-columns">
+                <option value="1">1 col</option>
+                <option value="2" selected>2 cols</option>
+                <option value="3">3 cols</option>
+                <option value="4">4 cols</option>
+            </select>
+        </div>
+        <div class="col-12 col-md-3">
+            <label class="form-label extra-small fw-semibold mb-1" for="item-param-card-style">Card Style</label>
+            <select class="form-select form-select-sm" id="item-param-card-style">
+                <option value="editorial">Editorial</option>
+                <option value="compact">Compact</option>
+                <option value="bento">Bento</option>
+                <option value="vcard">vCard</option>
+            </select>
+        </div>
+        <div class="col-12 d-flex flex-wrap gap-3 pt-1">
+            {% for sw in [
+                ['item-param-show-author', 'Author'],
+                ['item-param-show-reading-time', 'Reading Time'],
+                ['item-param-show-publish-date', 'Date'],
+                ['item-param-show-tags', 'Tags'],
+                ['item-param-show-excerpt', 'Excerpt'],
+                ['item-param-show-subcategories', 'Subcategories']
+            ] %}
+                <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" role="switch" id="{{ sw[0] }}" checked>
+                    <label class="form-check-label extra-small fw-semibold" for="{{ sw[0] }}">{{ sw[1] }}</label>
+                </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="d-none row g-2 mt-2 pt-2 border-top" id="menu-dest-search-options">
+        <div class="col-12 col-md-6">
+            <label class="form-label extra-small fw-semibold mb-1" for="item-param-search-scope">Search Scope</label>
+            <select class="form-select form-select-sm" id="item-param-search-scope">
+                <option value="all">All Accessible Content</option>
+                <option value="blog">Blog & Editorial Only</option>
+                <option value="knowledge_base">Knowledge Base & Docs</option>
+                <option value="catalog">Products & Services Catalog</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="d-none row g-2 mt-2 pt-2 border-top" id="menu-dest-contact-options">
+        <div class="col-12 col-md-4">
+            <label class="form-label extra-small fw-semibold mb-1" for="item-param-contact-phone">Phone</label>
+            <input type="text" class="form-control form-control-sm" id="item-param-contact-phone" maxlength="64">
+        </div>
+        <div class="col-12 col-md-4">
+            <label class="form-label extra-small fw-semibold mb-1" for="item-param-contact-email">Email</label>
+            <input type="email" class="form-control form-control-sm" id="item-param-contact-email" maxlength="128">
+        </div>
+        <div class="col-12 col-md-4">
+            <label class="form-label extra-small fw-semibold mb-1" for="item-param-department-role">
+                Department / Role
+            </label>
+            <input type="text" class="form-control form-control-sm" id="item-param-department-role" maxlength="128">
+        </div>
+        <div class="col-12 col-md-4">
+            <label class="form-label extra-small fw-semibold mb-1" for="item-param-contact-address">Address</label>
+            <input type="text" class="form-control form-control-sm" id="item-param-contact-address" maxlength="255">
+        </div>
+        <div class="col-12 col-md-4">
+            <label class="form-label extra-small fw-semibold mb-1" for="item-param-opening-hours">Opening Hours</label>
+            <input type="text" class="form-control form-control-sm" id="item-param-opening-hours" maxlength="128">
+        </div>
+        <div class="col-12 col-md-4">
+            <label class="form-label extra-small fw-semibold mb-1" for="item-param-company-tax-id">Tax ID / NIP</label>
+            <input type="text" class="form-control form-control-sm" id="item-param-company-tax-id" maxlength="64">
+        </div>
+        <div class="col-12 d-flex flex-wrap gap-3 pt-1">
+            <div class="form-check form-switch mb-0">
+                <input class="form-check-input" type="checkbox" role="switch" id="item-param-enable-vcard" checked>
+                <label class="form-check-label extra-small fw-semibold" for="item-param-enable-vcard">
+                    vCard (.vcf)
+                </label>
+            </div>
+            <div class="form-check form-switch mb-0">
+                <input class="form-check-input" type="checkbox" role="switch"
+                       id="item-param-show-contact-form" checked>
+                <label class="form-check-label extra-small fw-semibold" for="item-param-show-contact-form">
+                    Contact Form
+                </label>
+            </div>
+        </div>
     </div>
 </div>

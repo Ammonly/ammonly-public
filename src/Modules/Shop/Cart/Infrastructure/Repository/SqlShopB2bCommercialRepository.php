@@ -335,9 +335,18 @@ final readonly class SqlShopB2bCommercialRepository
             return [];
         }
         $baseCol = isset($cols['is_base']) ? ', `is_base`' : ', 0 AS `is_base`';
+        $dateCol = isset($cols['effective_date']) ? ', `effective_date`' : ', NULL AS `effective_date`';
+        $rateCol = 'NULL AS `rate_table_no`';
+        if (isset($cols['rate_table_no'])) {
+            $rateCol = '`rate_table_no`';
+        } elseif (isset($cols['nbp_table_no'])) {
+            $rateCol = '`nbp_table_no` AS `rate_table_no`';
+        }
+        $orderBy = (isset($cols['is_base']) ? '`is_base` DESC, ' : '')
+            . (isset($cols['sort_order']) ? '`sort_order` ASC, `id` ASC' : '`id` ASC');
         $stmt = $this->pdo->query(
-            "SELECT `code`, `symbol`, `exchange_rate`, `nbp_table_no`{$baseCol} FROM `s_mod_currencies_records` "
-            . 'WHERE `is_active` = 1 AND `special_access` = 1 ORDER BY `is_base` DESC, `sort_order` ASC'
+            "SELECT `code`, `symbol`, `exchange_rate`, {$rateCol}{$baseCol}{$dateCol} FROM `s_mod_currencies_records` "
+            . "WHERE `is_active` = 1 AND `special_access` = 1 ORDER BY {$orderBy}"
         );
 
         /** @var list<array<string, mixed>> */

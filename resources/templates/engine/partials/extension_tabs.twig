@@ -15,11 +15,21 @@
     ) %}
     {% if filtered_tabs is not empty %}{% set active_tabs = filtered_tabs %}{% endif %}
 {% endif %}
+{% if not (quick_actions_rendered_top|default(false)) and view_mode|default('detail') == 'detail' %}
+    {% include 'engine/partials/record_quick_status_actions.twig' with {
+        'module': module,
+        'record': record,
+        'record_id': record_id,
+        'quick_status_context': quick_status_context|default(null),
+        'manual_workflows': manual_workflows|default([]),
+        'current_level': current_level|default(null)
+    } %}
+{% endif %}
 {% set show_tabs_header = not (hide_tab_headers|default(false))
     and (active_tabs is not empty or (detail_actions is not empty and record_id)) %}
 {% if show_tabs_header %}
     <div class="card-header record-detail-card-header extension-tabs-toolbar bg-transparent px-3 border-bottom
-                d-flex align-items-center justify-content-between gap-2 overflow-hidden flex-shrink-0"
+                d-flex align-items-center justify-content-between gap-2 flex-shrink-0"
          id="extension-tabs-header-{{ module.name|e('html_attr') }}">
 
         {# Left: Horizontal Auto-fit Mode Toggle #}

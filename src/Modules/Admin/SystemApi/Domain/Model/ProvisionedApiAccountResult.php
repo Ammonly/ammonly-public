@@ -13,7 +13,7 @@ use App\Core\Api\Domain\Model\ApiPlane;
 /**
  * One-time credential envelope returned strictly during API account creation or secret rotation.
  *
- * Raw tokens and secrets are NEVER stored in the database or retrievable afterward (Joomla 6 token hygiene).
+ * Raw tokens and secrets are NEVER stored in the database or retrievable afterward (strict token hygiene).
  */
 final readonly class ProvisionedApiAccountResult
 {

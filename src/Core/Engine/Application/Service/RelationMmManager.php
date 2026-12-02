@@ -19,6 +19,7 @@ use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Model\RelationMmMetadata;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use PDO;
 
 /**
@@ -96,6 +97,9 @@ final readonly class RelationMmManager
         $allFields = $this->metadata->findFields($targetModule->id);
         $fields = $this->filterReadableFields($targetModule, $allFields, $context);
         $visibleFields = $this->fieldResolver->resolveVisibleRelationFields($targetModule, $fields, $relation);
+        if (($info['mode'] ?? '') === RelationMmPivotSchemaResolver::MODE_MISSING) {
+            return ['target_module' => $targetModule, 'fields' => $visibleFields, 'records' => [], 'total' => 0];
+        }
         $safeLimit = max(1, min(self::MAX_RELATED_LIMIT, $limit));
 
         [$whereSql, $params] = $this->queryResolver->buildRelatedRecordsWhere(
@@ -108,14 +112,12 @@ final readonly class RelationMmManager
         );
 
         $pivotResolver = new RelationMmPivotSchemaResolver($this->fieldResolver);
-        $joinCondition = $pivotResolver->buildRelatedJoinCondition($info);
+        $fromAndJoinSql = $pivotResolver->buildRelatedFromAndJoinSql($info, $targetModule->tableName);
 
         $sql = sprintf(
-            'SELECT %s FROM %s AS rel JOIN %s AS t ON %s %s ORDER BY t.`id` DESC LIMIT %d',
-            $this->buildTargetSelectClause($visibleFields),
-            SqlIdentifierValidator::quote($info['table']),
-            SqlIdentifierValidator::quote($targetModule->tableName),
-            $joinCondition,
+            'SELECT %s FROM %s %s ORDER BY t.`id` DESC LIMIT %d',
+            $this->buildTargetSelectClause($visibleFields, $targetModule->tableName),
+            $fromAndJoinSql,
             $whereSql,
             $safeLimit
         );
@@ -164,7 +166,7 @@ final readonly class RelationMmManager
         $allFields = $this->metadata->findFields($targetModule->id);
         $fields = $this->filterReadableFields($targetModule, $allFields, $context);
         $visibleFields = $this->fieldResolver->resolveVisibleRelationFields($targetModule, $fields);
-        [$validKeys, $searchableCols] = $this->resolveSearchableColumns($fields);
+        [$validKeys, $searchableCols] = $this->resolveSearchableColumns($fields, $targetModule->tableName);
 
         $sortField = (string) ($options['sort_field'] ?? 'id');
         $safeSortField = isset($validKeys[$sortField]) ? SqlIdentifierValidator::assertIdentifier($sortField) : 'id';
@@ -198,7 +200,7 @@ final readonly class RelationMmManager
 
         $sql = sprintf(
             'SELECT %s FROM %s AS t %s ORDER BY t.%s %s LIMIT %d OFFSET %d',
-            $this->buildTargetSelectClause($visibleFields),
+            $this->buildTargetSelectClause($visibleFields, $targetModule->tableName),
             $quotedTargetTable,
             $whereSql,
             SqlIdentifierValidator::quote($safeSortField),
@@ -312,14 +314,9 @@ final readonly class RelationMmManager
         return $result;
     }
 
-    /**
-     * @param array<int, FieldMetadata> $allFields
-     * @return list<FieldMetadata>
-     */
+    /** @param array<int, FieldMetadata> $allFields @return list<FieldMetadata> */
     private function filterReadableFields(
-        ModuleMetadata $targetModule,
-        array $allFields,
-        ?PermissionContext $context,
+        ModuleMetadata $targetModule, array $allFields, ?PermissionContext $context
     ): array {
         return array_values(array_filter(
             $allFields,
@@ -327,51 +324,52 @@ final readonly class RelationMmManager
         ));
     }
 
-    /**
-     * @param list<FieldMetadata> $fields
-     * @return array{0: array<string, bool>, 1: list<string>}
-     */
-    private function resolveSearchableColumns(array $fields): array
+    /** @param list<FieldMetadata> $fields @return array{0: array<string, bool>, 1: list<string>} */
+    private function resolveSearchableColumns(array $fields, string $targetTableName = ''): array
     {
+        $physicalCols = $targetTableName !== ''
+            ? SqlTableSchemaHelper::getTableColumns($this->pdo, $targetTableName) : [];
         $validKeys = ['id' => true];
         $searchableCols = [];
+        $textUiTypes = ['string_input', 'text_area', 'email_input', 'phone', 'url', 'autonumber', '1005'];
         foreach ($fields as $f) {
+            if ($f->isVirtual() || ($physicalCols !== [] && !isset($physicalCols[$f->fieldKey]))) {
+                continue;
+            }
             $validKeys[$f->fieldKey] = true;
-            if (in_array($f->uitypeName, ['string_input', 'text_area', 'email_input', 'phone', 'url'], true)) {
+            if (in_array($f->uitypeName, $textUiTypes, true) || $f->isTitleField() || $f->isGlobalSearch) {
                 $searchableCols[] = 't.' . SqlIdentifierValidator::quote($f->fieldKey);
             }
         }
+        $uniqueCols = array_values(array_unique($searchableCols));
 
-        return [$validKeys, $searchableCols !== [] ? $searchableCols : [self::COL_TARGET_ID]];
+        return [$validKeys, $uniqueCols !== [] ? $uniqueCols : [self::COL_TARGET_ID]];
     }
 
     /**
      * @return array{
-     *     mode: string,
-     *     table: string,
-     *     source_col: string,
-     *     target_col: string,
-     *     source_module: string,
-     *     target_module: string,
-     *     fixed_mod_col: string|null,
-     *     fixed_mod_val: string|null
+     *     mode: string, table: string, source_col: string, target_col: string,
+     *     source_module: string, target_module: string, fixed_mod_col: string|null, fixed_mod_val: string|null
      * }
      */
     private function resolveRelationIdentifiers(
-        ModuleMetadata $sourceModule,
-        ModuleMetadata $targetModule,
-        RelationMmMetadata $relation,
+        ModuleMetadata $sourceModule, ModuleMetadata $targetModule, RelationMmMetadata $relation
     ): array {
         return (new RelationMmPivotSchemaResolver($this->fieldResolver))
             ->resolve($this->pdo, $sourceModule, $targetModule, $relation);
     }
 
     /** @param array<int, FieldMetadata> $visibleFields */
-    private function buildTargetSelectClause(array $visibleFields): string
+    private function buildTargetSelectClause(array $visibleFields, string $targetTableName = ''): string
     {
+        $physicalCols = $targetTableName !== ''
+            ? SqlTableSchemaHelper::getTableColumns($this->pdo, $targetTableName) : [];
         $selectCols = [self::COL_TARGET_ID];
         foreach ($visibleFields as $f) {
-            $selectCols[] = 't.' . SqlIdentifierValidator::quote($f->fieldKey);
+            $exists = $physicalCols === [] || isset($physicalCols[$f->fieldKey]);
+            if (!$f->isVirtual() && $exists && SqlIdentifierValidator::isValid($f->fieldKey)) {
+                $selectCols[] = 't.' . SqlIdentifierValidator::quote($f->fieldKey);
+            }
         }
 
         return implode(', ', array_unique($selectCols));

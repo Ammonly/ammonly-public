@@ -275,8 +275,10 @@ final readonly class AiCopilotApiFactory
             ): ResponseInterface {
                 return match (true) {
                     $sub === 'list' && $id === null            => $this->engine->actionList($req, $mod, $ctx),
-                    $sub === 'schema' && $id === null          => $this->engine->actionSchema($mod, $ctx, $req),
-                    $sub === 'fields' && $id === null          => $this->engine->actionFields($mod, $ctx),
+                    $sub === 'schema' && $id === null           => $this->engine->actionSchema($mod, $ctx, $req),
+                    $sub === 'fields' && $id === null           => $this->engine->actionFields($mod, $ctx),
+                    $sub === 'relation-options' && $id === null
+                        => $this->engine->actionRelationOptions($req, $mod, $ctx),
                     $sub === 'calendar-events' && $id === null => $this->engine->actionCalendarEvents($req, $mod, $ctx),
                     $sub === 'calendar-events' && $id !== null
                         => $this->engine->actionRelatedCalendarEvents($req, $mod, $id, $ctx),

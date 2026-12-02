@@ -8,8 +8,8 @@
   @var array form_data Submitted field values for sticky error recovery.
 #}
 {% set sf_cfg = storefront_config|default({}) %}
-{% set privacy_href = sf_cfg.privacy_url|default('/shop/polityka-prywatnosci')
-    |safe_storefront_url('/shop/polityka-prywatnosci') %}
+{% set privacy_href = sf_cfg.privacy_url|default('/shop/privacy-policy')
+    |safe_storefront_url('/shop/privacy-policy') %}
 {% set fd = form_data|default({}) %}
 <section class="shop-contact-plugin shop-surface-card p-4 rounded-4 my-4"
          aria-labelledby="shop-contact-form-heading">

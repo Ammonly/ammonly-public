@@ -69,6 +69,7 @@ final class DomainDispatcherRegistry implements ResettableCacheInterface
         ];
         if ($d->twig !== null) {
             $dispatchers[] = self::createSecurityLockoutsDispatcher($d);
+            $dispatchers[] = \App\Core\Cms\Presentation\Dispatcher\TierCmsRouteDispatcher::fromRouteDispatcher($d);
         }
         $dispatchers[] = \App\Modules\Admin\Debugging\Presentation\Dispatcher\DebuggingDispatcherFactory::create($d);
         $dispatchers[] = \App\Modules\Admin\Updates\Presentation\Dispatcher\SystemUpdatesDispatcherFactory::create($d);

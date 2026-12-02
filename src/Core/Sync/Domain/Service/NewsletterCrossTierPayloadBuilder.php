@@ -78,7 +78,7 @@ final readonly class NewsletterCrossTierPayloadBuilder
             'categories'           => json_encode($mergedActive, JSON_UNESCAPED_UNICODE) ?: '[]',
             'newsletter_status'    => $resolvedStatus,
             'source'               => (string) ($existingCrm['source'] ?? $shopRow['source'] ?? 'shop_footer'),
-            'language_code'        => (string) ($shopRow['language_code'] ?? $existingCrm['language_code'] ?? 'pl'),
+            'language_code'        => (string) ($shopRow['language_code'] ?? $existingCrm['language_code'] ?? 'en'),
             'consent_version'      => $shopRow['consent_version'] ?? $existingCrm['consent_version'] ?? null,
             'category_states_json' => $this->mergeEngine->encodeStates($mergedStates),
             'subscribed_at'        => $existingCrm['subscribed_at'] ?? $shopRow['subscribed_at'] ?? null,
@@ -145,7 +145,7 @@ final readonly class NewsletterCrossTierPayloadBuilder
             'category_states_json' => $this->mergeEngine->encodeStates($mergedStates),
             'status'               => $status,
             'source'               => (string) ($shopRow['source'] ?? $crmRow['source'] ?? 'crm_sync'),
-            'language_code'        => (string) ($crmRow['language_code'] ?? $shopRow['language_code'] ?? 'pl'),
+            'language_code'        => (string) ($crmRow['language_code'] ?? $shopRow['language_code'] ?? 'en'),
             'consent_version'      => $shopRow['consent_version'] ?? $crmRow['consent_version'] ?? null,
             'subscribed_at'        => $shopRow['subscribed_at'] ?? $crmRow['subscribed_at'] ?? $now,
             'confirmed_at'         => $mergedActive !== []

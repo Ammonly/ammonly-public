@@ -14,7 +14,7 @@ use App\Core\Layout\Presentation\Block\AbstractConfigurablePluginBlock;
  * Atomic Mentions (`@`) Quick Action UI Plugin Block (`Comments` Module, `status` position).
  *
  * Renders `#btn-topbar-mentions` + `#topbar-mentions-badge` via overrideable `blocks/quick_action_button.twig`
- * across `tabler`, `wcag`, and imported Joomla 6 templates.
+ * across `tabler`, `wcag`, and imported shell templates.
  */
 final readonly class MentionsQuickActionPluginBlock extends AbstractConfigurablePluginBlock
 {

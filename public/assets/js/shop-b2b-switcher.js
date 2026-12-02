@@ -4,7 +4,7 @@
 /**
  * Corporate B2B Header Switcher & Shareable Cart Helpers:
  * - Net / Gross price display mode (`[data-shop-price-mode-toggle]`)
- * - NBP Multi-Currency (`PLN / EUR / USD`) live rate converter (`[data-shop-currency-select]`)
+ * - Multi-Currency live rate converter (`[data-shop-currency-select]`)
  * - Shareable Cart link copy helper (`[data-copy-share-link]`)
  */
 (function initShopB2bSwitcher(root) {
@@ -41,8 +41,13 @@
     }
 
     function resolveBaseCurrency(doc) {
+        const summaryCard = doc?.getElementById?.("checkout-summary-card");
+        const checkoutCurr = String(summaryCard?.dataset?.currency || "").trim().toUpperCase();
+        if (/^[A-Z]{3}$/.test(checkoutCurr)) {
+            return checkoutCurr;
+        }
         const raw = String(doc?.body?.dataset?.baseCurrency || "").trim().toUpperCase();
-        return /^[A-Z]{3}$/.test(raw) ? raw : "PLN";
+        return /^[A-Z]{3}$/.test(raw) ? raw : "EUR";
     }
 
     function formatPriceAmount(amount) {
@@ -276,7 +281,7 @@
         copyBtn.setAttribute("data-copied", "1");
     }
 
-    let activeState = { doc: null, mode: "gross", curr: "PLN", rate: 1 };
+    let activeState = { doc: null, mode: "gross", curr: "EUR", rate: 1 };
 
     function setPriceMode(nextMode) {
         const clean = nextMode === "net" ? "net" : "gross";
@@ -299,14 +304,15 @@
             return;
         }
         const baseCurr = resolveBaseCurrency(doc);
+        const isCheckoutPage = Boolean(doc.getElementById?.("checkout-summary-card"));
         const storedMode = readPref(STORAGE_MODE_KEY, "gross");
         activeState = {
             doc,
             mode: storedMode === "net" ? "net" : "gross",
-            curr: readPref(STORAGE_CURR_KEY, baseCurr),
+            curr: isCheckoutPage ? baseCurr : readPref(STORAGE_CURR_KEY, baseCurr),
             rate: 1,
         };
-        activeState.rate = resolveSelectedRate(doc, activeState.curr);
+        activeState.rate = isCheckoutPage ? 1 : resolveSelectedRate(doc, activeState.curr);
         applyPriceDisplayMode(doc, activeState.mode, activeState.rate, activeState.curr);
 
         doc.addEventListener("click", function onB2bClick(ev) {
@@ -345,6 +351,10 @@
                 }
             });
             writePref(STORAGE_CURR_KEY, "ammonly_currency", activeState.curr);
+            if (doc.getElementById?.("checkout-summary-card") && typeof root.location?.reload === "function") {
+                root.location.reload();
+                return;
+            }
             applyPriceDisplayMode(doc, activeState.mode, activeState.rate, activeState.curr);
         });
 

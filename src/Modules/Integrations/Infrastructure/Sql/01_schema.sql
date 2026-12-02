@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS `p_mod_integrations_records` (
   `setup_status` varchar(30) NOT NULL DEFAULT 'requires_configuration',
   `integration_type` varchar(30) NOT NULL DEFAULT 'api',
   `category` varchar(40) NOT NULL DEFAULT 'security',
+  `target_tiers` varchar(64) NOT NULL DEFAULT 'all',
   `api_key` varchar(512) DEFAULT NULL,
   `api_url` varchar(255) DEFAULT NULL,
   `config_parameters` text DEFAULT NULL,

@@ -80,4 +80,9 @@ return [
     'bot' => 'Bot / Robot indeksujący',
     'storefront' => 'Strona sklepu',
     'knowledge_base' => 'Baza wiedzy / FAQ',
+    'Open' => 'Otwarte',
+    'Wait For Response' => 'Oczekuje na odpowiedź',
+    'Canceled By Client' => 'Anulowane przez klienta',
+    'NEEDS-ACTION' => 'Wymaga działania',
+    'COMPLETED' => 'Zakończone',
 ];

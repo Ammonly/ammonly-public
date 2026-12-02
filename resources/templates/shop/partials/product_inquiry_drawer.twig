@@ -9,7 +9,7 @@
 {% import 'shop/macros/ui.twig' as ui %}
 {% set shop_base = base_path|default('/shop') %}
 {% set logged_in_customer = (is_logged_in|default(false)) or (customer is defined and customer) %}
-{% set pdp_privacy_url = storefront_config.privacy_url|default(shop_base ~ '/polityka-prywatnosci') %}
+{% set pdp_privacy_url = storefront_config.privacy_url|default(shop_base ~ '/privacy-policy') %}
 {% set pdp_img = product.primaryImageUrl|default('/assets/images/shop/placeholder-product.webp') %}
 
 <div class="offcanvas offcanvas-end shop-sheet shop-sheet--side pdp-inquiry-drawer"

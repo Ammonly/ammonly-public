@@ -8,18 +8,16 @@ namespace App\Modules\Shop\Pages\Domain\Model;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Cms\Domain\Contract\PageNodeInterface;
 use App\Core\Security\Sanitizer\HtmlSanitizerService;
 use DateTimeImmutable;
 
 /**
  * Domain entity representing an informational, blog, or policy CMS article.
  *
- * Enforces `HtmlSanitizerService::sanitizeRichText()` on untrusted article HTML and whitelists
- * semantic heading tags (`h1`..`h6`), intro display modes, info block placement, and sidebar options.
- *
  * @package App\Modules\Shop\Pages\Domain\Model
  */
-final readonly class ShopPage
+final readonly class ShopPage implements PageNodeInterface
 {
     private const ALLOWED_TITLE_TAGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'];
     private const ALLOWED_INTRO_MODES = ['both', 'list_only', 'article_only', 'hidden'];
@@ -71,7 +69,8 @@ final readonly class ShopPage
         public string $metaRobots = 'index, follow',
         public ?string $canonicalUrl = null,
         public ?string $layoutConfigJson = null,
-        bool $alreadySanitized = false
+        bool $alreadySanitized = false,
+        public ?string $tags = null
     ) {
         $this->content = $alreadySanitized ? $content : HtmlSanitizerService::sanitizeRichText($content);
         $this->titleTag = self::allowedChoice($titleTag, self::ALLOWED_TITLE_TAGS, 'h1');
@@ -124,7 +123,8 @@ final readonly class ShopPage
             metaRobots: $this->metaRobots,
             canonicalUrl: $this->canonicalUrl,
             layoutConfigJson: $this->layoutConfigJson,
-            alreadySanitized: true
+            alreadySanitized: true,
+            tags: $this->tags
         );
     }
 
@@ -193,7 +193,8 @@ final readonly class ShopPage
             metaRobots: self::nullableString($row['meta_robots'] ?? null) ?? 'index, follow',
             canonicalUrl: self::nullableString($row['canonical_url'] ?? null),
             layoutConfigJson: self::nullableString($row['layout_config_json'] ?? null),
-            alreadySanitized: true
+            alreadySanitized: true,
+            tags: self::nullableString($row['tags'] ?? null)
         );
     }
 
@@ -232,6 +233,58 @@ final readonly class ShopPage
     public function effectiveSidebarPosition(string $fallback = 'left'): string
     {
         return $this->sidebarPosition !== 'default' ? $this->sidebarPosition : $fallback;
+    }
+
+    public function pageId(): int { return $this->id; }
+    public function pageSlug(): string { return $this->slug; }
+    public function pageTitle(): string { return $this->title; }
+    public function pageExcerpt(): ?string { return $this->excerpt; }
+    public function pageContent(): string { return $this->content; }
+    public function pageCategoryId(): ?int { return $this->categoryId; }
+    public function pageLanguageCode(): string { return $this->languageCode; }
+    public function pageViewAccess(): string { return $this->viewAccess; }
+    public function pageTemplateId(): ?int { return $this->templateId; }
+    public function pageMetaTitle(): ?string { return $this->metaTitle; }
+    public function pageMetaDescription(): ?string { return $this->metaDescription; }
+    public function pageMetaRobots(): string { return $this->metaRobots; }
+    public function pageCanonicalUrl(): ?string { return $this->canonicalUrl; }
+    public function pageSchemaType(): string { return $this->schemaType; }
+    public function pageAuthorName(): ?string { return $this->authorName; }
+    public function pageImageUrl(): ?string { return $this->imageUrl; }
+    public function pagePublishUp(): ?string { return $this->publishUp; }
+    public function pageCreatedAt(): ?string { return $this->createdAt; }
+    public function pageUpdatedAt(): ?string { return $this->updatedAt; }
+
+    /** @return list<string> */
+    public function pageTags(): array
+    {
+        if ($this->tags === null || trim($this->tags) === '') {
+            return [];
+        }
+        $trimmed = trim($this->tags);
+        if (str_starts_with($trimmed, '[') && str_ends_with($trimmed, ']')) {
+            $rawList = json_decode($trimmed, true);
+        } else {
+            $rawList = preg_split('/[,;]+/', $trimmed);
+        }
+        $seen = [];
+        $out = [];
+        foreach (is_array($rawList) ? $rawList : [] as $item) {
+            $clean = is_scalar($item) ? trim(strip_tags((string) $item)) : '';
+            $key = mb_strtolower($clean, 'UTF-8');
+            if ($clean !== '' && !isset($seen[$key])) {
+                $seen[$key] = true;
+                $out[] = mb_substr($clean, 0, 64, 'UTF-8');
+            }
+        }
+
+        return $out;
+    }
+
+    /** @return array<string, mixed> */
+    public function toAccessRow(): array
+    {
+        return $this->toArray();
     }
 
     /**
@@ -278,6 +331,7 @@ final readonly class ShopPage
             'publish_down'        => $this->publishDown,
             'schema_type'         => $this->schemaType,
             'layout_config_json'  => $this->layoutConfigJson,
+            'tags'                => $this->tags,
             'owner'               => $this->owner,
             'co_owners'           => $this->coOwners,
         ];

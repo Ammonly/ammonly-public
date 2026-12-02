@@ -1,0 +1,73 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/currencies/_add_modal.twig
+  @description Scoped modal form for adding a new currency on the selected tier.
+#}
+<div class="modal fade" id="modal-add-currency" tabindex="-1" aria-labelledby="modal-add-currency-title"
+     aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form method="POST" action="{{ base_path }}/settings/currencies/add">
+                <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                <input type="hidden" name="tier" value="{{ selected_tier }}">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="modal-add-currency-title">
+                        <i class="bi bi-plus-circle me-1 text-primary" aria-hidden="true"></i>
+                        {{ 'Add new currency'|trans }} ({{ selected_tier|upper }})
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"
+                            aria-label="{{ 'Close'|trans }}"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label required">{{ 'Currency code (ISO 4217, 3 letters)'|trans }}</label>
+                        <input type="text" name="code" class="form-control font-monospace text-uppercase"
+                               placeholder="CHF" maxlength="3" required pattern="^[A-Za-z]{3}$">
+                        <div class="form-hint">{{ 'Standard 3-letter ISO currency code.'|trans }}</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label required">{{ 'Currency name'|trans }}</label>
+                        <input type="text" name="name" class="form-control"
+                               placeholder="{{ 'e.g. Swiss Franc'|trans }}" required>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label">{{ 'Currency symbol'|trans }}</label>
+                            <input type="text" name="symbol" class="form-control font-monospace"
+                                   placeholder="Fr." maxlength="8">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label">
+                                {{ 'Initial rate'|trans }} ({{ base_code }})
+                            </label>
+                            <input type="number" name="exchange_rate" class="form-control font-monospace"
+                                   placeholder="1.000000" step="0.000001" min="0.000001" value="1.000000">
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" name="is_active" value="1" checked>
+                            <span class="form-check-label">{{ 'Currency active on this tier'|trans }}</span>
+                        </label>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" name="is_base" value="1">
+                            <span class="form-check-label">{{ 'Set as default currency on this tier'|trans }}</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                        {{ 'Cancel'|trans }}
+                    </button>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-check-lg me-1" aria-hidden="true"></i>
+                        {{ 'Save currency'|trans }}
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

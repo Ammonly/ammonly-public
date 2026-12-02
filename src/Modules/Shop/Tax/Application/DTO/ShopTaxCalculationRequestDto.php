@@ -25,7 +25,7 @@ final class ShopTaxCalculationRequestDto
     #[Required(message: 'Country code is required.')]
     #[Length(exactly: 2)]
     #[Regex('/^[A-Z]{2}$/', message: 'Country code must be a valid uppercase ISO-3166-1 alpha-2 code.')]
-    public string $countryCode = 'PL';
+    public string $countryCode = '';
 
     #[Required(message: 'Customer type is required.')]
     #[In(values: ['b2c', 'b2b'], message: 'Customer type must be b2c or b2b.')]
@@ -49,13 +49,13 @@ final class ShopTaxCalculationRequestDto
      * @param float                      $shippingCostGross Gross shipping cost.
      */
     public function __construct(
-        string $countryCode = 'PL',
+        string $countryCode = '',
         string $customerType = 'b2c',
         string $vatId = '',
         array $items = [],
         float $shippingCostGross = 0.0
     ) {
-        $this->countryCode = strtoupper(trim($countryCode !== '' ? $countryCode : 'PL'));
+        $this->countryCode = strtoupper(trim($countryCode));
         $this->customerType = in_array(strtolower(trim($customerType)), ['b2b', 'b2c'], true)
             ? strtolower(trim($customerType))
             : 'b2c';
@@ -108,7 +108,7 @@ final class ShopTaxCalculationRequestDto
      */
     public static function fromArray(array $data): self
     {
-        $rawCountry = $data['countryCode'] ?? ($data['country_code'] ?? 'PL');
+        $rawCountry = $data['countryCode'] ?? ($data['country_code'] ?? '');
         $rawType = $data['customerType'] ?? ($data['customer_type'] ?? 'b2c');
         $rawVat = $data['vatId'] ?? ($data['vat_id'] ?? '');
         $rawItems = $data['items'] ?? [];

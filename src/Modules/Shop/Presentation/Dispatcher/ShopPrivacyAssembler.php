@@ -55,7 +55,7 @@ final class ShopPrivacyAssembler
         PDO $pdo,
         BootstrapRouteDispatcher $d,
         array $services,
-        array $allowedLocales = ['pl', 'en'],
+        array $allowedLocales = ['en', 'pl'],
         ?ShopNewsletterCustomerPreferenceService $newsletterPrefService = null
     ): array {
         return self::createWithCore(
@@ -98,7 +98,7 @@ final class ShopPrivacyAssembler
         PDO $pdo,
         array $core,
         array $services,
-        array $allowedLocales = ['pl', 'en'],
+        array $allowedLocales = ['en', 'pl'],
         ?ShopNewsletterCustomerPreferenceService $newsletterPrefService = null
     ): array {
         $privacyRepo = new SqlShopPrivacyRepository($pdo);

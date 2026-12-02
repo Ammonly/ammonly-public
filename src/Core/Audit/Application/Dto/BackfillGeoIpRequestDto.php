@@ -8,13 +8,15 @@ namespace App\Core\Audit\Application\Dto;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use Yiisoft\Validator\Rule\In;
+use App\Core\Tier\Domain\Service\TierRegistry;
+use Yiisoft\Validator\Result;
+use Yiisoft\Validator\Rule\Callback;
 use Yiisoft\Validator\Rule\Number;
 
 /**
  * Validated request DTO for `POST /api/v1/system/telemetry/backfill-geoip`.
  *
- * Bounds batch sizes and restricts optional tier scoping to canonical 4-tier names.
+ * Bounds batch sizes and restricts optional tier scoping to registered canonical tier names.
  *
  * @package App\Core\Audit\Application\Dto
  */
@@ -32,11 +34,19 @@ final readonly class BackfillGeoIpRequestDto
             greaterThanMaxMessage: 'limit cannot exceed 2000.'
         )]
         public int $limit = 250,
-        #[In(
-            self::ALLOWED_TIERS,
-            message: 'tier must be one of: all, panel, helpdesk, crm, shop.'
-        )]
+        #[Callback([self::class, 'validateTier'])]
         public string $tier = 'all',
     ) {
+    }
+
+    public static function validateTier(mixed $value): Result
+    {
+        $result = new Result();
+        $allowed = ['all', ...TierRegistry::names()];
+        if (!is_string($value) || !in_array(trim($value), $allowed, true)) {
+            $result->addError('tier must be one of: ' . implode(', ', $allowed) . '.');
+        }
+
+        return $result;
     }
 }

@@ -14,7 +14,7 @@ use App\Core\Layout\Presentation\Block\AbstractConfigurablePluginBlock;
  * Atomic Brand Identity & Logo UI Plugin Block (`ViewTemplates` Module `#1080`, `brand` position).
  *
  * Renders tier-aware brand emblem or custom template `logo_url` + application title + subtitle
- * through overrideable `blocks/brand_identity.twig` across all 4 tiers and Joomla 6 templates.
+ * through overrideable `blocks/brand_identity.twig` across all 4 tiers and imported shell templates.
  */
 final readonly class BrandIdentityPluginBlock extends AbstractConfigurablePluginBlock
 {

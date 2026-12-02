@@ -11,16 +11,31 @@
 (function () {
     const I18n = () => globalThis.AmmonlySearchI18n;
 
+    function stripTierBaseSegments(segments) {
+        const ds = document.body?.dataset;
+        const rawBase = String(ds?.basePath || ds?.tierPrefix || globalThis.AMMONLY_TIER_PREFIX || "")
+            .replaceAll("/", "")
+            .trim();
+        if (rawBase && segments[0] === rawBase) {
+            return segments.slice(1);
+        }
+        return segments;
+    }
+
+    function matchUrlModuleCandidate(segments, availableNames) {
+        if (segments.length === 0) {
+            return "";
+        }
+        const trimmed = segments[0] === "modules" ? segments.slice(1) : segments;
+        const candidates = [trimmed[0], trimmed.slice(0, 2).join("_")].filter(Boolean);
+        return candidates.find((c) => availableNames.includes(c)) || "";
+    }
+
     function detectCurrentPageModule(availableNames) {
-        const path = globalThis.location.pathname || "";
-        const segments = path.split("/").filter(Boolean);
-        if (segments.length > 0) {
-            const candidate = segments[0] === "modules" && segments.length > 1
-                ? segments[1]
-                : segments[0];
-            if (availableNames.includes(candidate)) {
-                return candidate;
-            }
+        const rawSegments = (globalThis.location?.pathname || "").split("/").filter(Boolean);
+        const fromUrl = matchUrlModuleCandidate(stripTierBaseSegments(rawSegments), availableNames);
+        if (fromUrl) {
+            return fromUrl;
         }
 
         const mainContainer = document.querySelector(
@@ -29,11 +44,7 @@
             ".engine-form[data-module-name], .engine-form[data-module]"
         );
         const domMod = mainContainer?.dataset?.moduleName || mainContainer?.dataset?.module;
-        if (domMod && availableNames.includes(domMod)) {
-            return domMod;
-        }
-
-        return "";
+        return domMod && availableNames.includes(domMod) ? domMod : "";
     }
 
     function populateTopbarModules(ctx, modules) {
@@ -52,23 +63,23 @@
         }
 
         const availableNames = [];
+        const enabledModulesList = [];
         for (const mod of modules) {
             if (mod.is_enabled === false) {
                 continue;
             }
             availableNames.push(mod.module_name);
+            enabledModulesList.push(mod);
             const opt = document.createElement("option");
             opt.value = mod.module_name;
             opt.textContent = I18n()?.getModuleLabel?.(mod.module_name, mod.label) || mod.module_name;
             ctx.topbarModuleSelect.appendChild(opt);
         }
 
-        const detected = detectCurrentPageModule(availableNames);
-        if (prevSelected && availableNames.includes(prevSelected)) {
-            ctx.topbarModuleSelect.value = prevSelected;
-        } else {
-            ctx.topbarModuleSelect.value = detected;
-        }
+        ctx.availableModules = enabledModulesList;
+        ctx.detectedPageModule = detectCurrentPageModule(availableNames);
+        ctx.topbarModuleSelect.value = prevSelected && availableNames.includes(prevSelected) ? prevSelected : "";
+        globalThis.AmmonlySearchModal?.syncScopeButtons?.(ctx);
     }
 
     function getSettingsUrl() {

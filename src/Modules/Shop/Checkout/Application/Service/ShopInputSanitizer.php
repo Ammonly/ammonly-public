@@ -67,7 +67,7 @@ final class ShopInputSanitizer
      * @return string|null Normalized VAT identifier or null when empty.
      * @throws InvalidArgumentException When the VAT identifier is structurally invalid.
      */
-    public static function validateAndFormatVatId(?string $rawVat, string $countryCode = 'PL'): ?string
+    public static function validateAndFormatVatId(?string $rawVat, string $countryCode = ''): ?string
     {
         $clean = $rawVat !== null ? strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', $rawVat)) : '';
         if ($clean === '') {
@@ -92,12 +92,20 @@ final class ShopInputSanitizer
 
     private static function resolveFallbackVatId(string $clean, string $country): ?string
     {
-        if ($country === 'PL' || ctype_digit($clean)) {
+        if ($country === 'PL' || ($country === '' && ctype_digit($clean) && strlen($clean) === 10)) {
             return self::validateAndFormatNip($clean);
         }
 
-        if (preg_match('/^[A-Z0-9]{5,14}$/', $clean) === 1 && preg_match('/\d/', $clean) === 1) {
+        if (
+            $country !== ''
+            && preg_match('/^[A-Z0-9]{5,14}$/', $clean) === 1
+            && preg_match('/\d/', $clean) === 1
+        ) {
             return $country . $clean;
+        }
+
+        if (ctype_digit($clean)) {
+            return self::validateAndFormatNip($clean);
         }
 
         throw new InvalidArgumentException('The provided VAT/Tax ID is invalid.');
@@ -151,9 +159,9 @@ final class ShopInputSanitizer
     }
 
     /**
-     * Sanitizes and normalizes postal code (Polish XX-XXX for PL, uncorrupted international format otherwise).
+     * Sanitizes and normalizes postal code (XX-XXX when country is PL, uncorrupted international format otherwise).
      */
-    public static function sanitizePostalCode(?string $rawPostal, string $countryCode = 'PL'): string
+    public static function sanitizePostalCode(?string $rawPostal, string $countryCode = ''): string
     {
         if ($rawPostal === null || trim($rawPostal) === '') {
             return '';

@@ -20,6 +20,26 @@ $tierPattern = implode('|', [
 ]);
 
 return [
+    Route::get('/docs')
+        ->action([OpenApiDocController::class, 'ui'])
+        ->name('docs_ui'),
+
+    Route::get('/docs/')
+        ->action([OpenApiDocController::class, 'ui'])
+        ->name('docs_ui_slash'),
+
+    Route::get('/docs/openapi.json')
+        ->action([OpenApiDocController::class, 'jsonSpec'])
+        ->name('docs_openapi_spec'),
+
+    Route::get('/docs/{tierName:[a-z0-9_-]+}')
+        ->action([OpenApiDocController::class, 'ui'])
+        ->name('docs_tier_ui'),
+
+    Route::get('/docs/{tierName:[a-z0-9_-]+}/')
+        ->action([OpenApiDocController::class, 'ui'])
+        ->name('docs_tier_ui_slash'),
+
     Route::get('/api')
         ->action([OpenApiDocController::class, 'ui'])
         ->name('api_doc_ui'),

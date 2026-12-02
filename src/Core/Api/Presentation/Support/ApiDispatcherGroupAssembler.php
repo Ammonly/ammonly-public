@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Api\Factory\AiCopilotApiFactory;
 use App\Core\Api\Factory\ApiControlPlaneServiceFactory;
+use App\Core\Api\Factory\McpApiFactory;
 use App\Core\Api\Presentation\Group\CommerceApiRouteGroup;
 use App\Core\Api\Presentation\Group\ControlPlaneSystemApiRouteGroup;
 use App\Core\Api\Presentation\Group\EngineApiRouteGroup;
@@ -172,6 +173,10 @@ final readonly class ApiDispatcherGroupAssembler
                 ?? ApiControlPlaneServiceFactory::createMutationObserver($engineApi, $guard),
             aiCopilotApi: $deps['aiCopilotApi']
                 ?? AiCopilotApiFactory::createApiController($engineApi, $factory, $guard, $session, $sudoMw),
+            integrationsDiagnosticApi: $deps['integrationsDiagnosticApi']
+                ?? ApiControlPlaneServiceFactory::createIntegrationsDiagnosticApi($engineApi, $factory, $guard),
+            mcpApi: $deps['mcpApi']
+                ?? McpApiFactory::createController($engineApi, $factory, $guard, $deps['searchApi'] ?? null),
         );
     }
 }

@@ -8,12 +8,16 @@ namespace App\Modules\Currencies\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Modules\Currencies\Domain\Model\Currency;
 use App\Modules\Currencies\Domain\Repository\CurrencyRepositoryInterface;
 use App\Modules\Integrations\Domain\Contract\ExchangeRatesProviderInterface;
-use RuntimeException;
+use App\Modules\Integrations\Domain\Exception\ExchangeRatesException;
 
 /**
- * Service orchestrating exchange rate synchronization from external providers (e.g. NBP).
+ * Orchestrates exchange rate synchronization from the tier's active external provider (NBP or ECB).
+ *
+ * Updates strictly active non-base currencies (`is_active = 1`, `is_base = 0`) and automatically
+ * triangulates cross-rates against whichever currency is configured as `is_base = 1` on the tier.
  */
 final readonly class CurrencySyncService implements CurrencySyncServiceInterface
 {
@@ -24,43 +28,79 @@ final readonly class CurrencySyncService implements CurrencySyncServiceInterface
     }
 
     /**
-     * Synchronizes current exchange rates with external provider.
-     *
      * @return array{
      *     table: string,
      *     effective_date: string,
+     *     source: string,
+     *     base_currency: string,
      *     updated_count: int,
      *     updated_codes: list<string>
      * }
-     * @throws RuntimeException If provider fails to fetch rates.
+     * @throws ExchangeRatesException If provider fails to fetch rates or cannot triangulate base currency.
      */
     public function syncRates(): array
     {
         $data = $this->exchangeRatesProvider->fetchExchangeRates();
+        $driver = strtolower(trim($this->exchangeRatesProvider->getDriver()));
+        $source = str_starts_with($driver, 'ecb') ? 'ECB' : 'NBP';
         $tableNo = $data['table'];
         $effectiveDate = $data['effective_date'];
         $rates = $data['rates'];
 
-        $existingCurrencies = $this->currencyRepository->findAll();
-        $updatedCodes = [];
+        $activeCurrencies = $this->currencyRepository->findActive();
+        $baseCode = $this->resolveTierBaseCode($activeCurrencies);
+        $basePivotRate = isset($rates[$baseCode]) ? (float) $rates[$baseCode] : 0.0;
+        if ($basePivotRate <= 0.0) {
+            throw new ExchangeRatesException(sprintf(
+                'Provider %s does not quote tier base currency %s required for cross-rate triangulation.',
+                $source,
+                $baseCode
+            ));
+        }
 
-        foreach ($existingCurrencies as $currency) {
+        $updatedCodes = [];
+        foreach ($activeCurrencies as $currency) {
             $code = strtoupper($currency->getCode());
-            if ($currency->isBase() || !isset($rates[$code])) {
+            if ($currency->isBase() || !$currency->isActive() || !isset($rates[$code])) {
+                continue;
+            }
+            $pivotRate = (float) $rates[$code];
+            if ($pivotRate <= 0.0) {
                 continue;
             }
 
-            $newRate = (float) $rates[$code];
-            $this->currencyRepository->updateRate($code, $newRate, $tableNo, $effectiveDate);
-            $this->currencyRepository->recordRateHistory($code, $newRate, $tableNo, $effectiveDate, 'NBP');
+            $rebasedRate = round($pivotRate / $basePivotRate, 8);
+            $this->currencyRepository->updateRate($code, $rebasedRate, $tableNo, $effectiveDate);
+            $this->currencyRepository->recordRateHistory($code, $rebasedRate, $tableNo, $effectiveDate, $source);
             $updatedCodes[] = $code;
         }
 
         return [
-            'table' => $tableNo,
+            'table'          => $tableNo,
             'effective_date' => $effectiveDate,
-            'updated_count' => count($updatedCodes),
-            'updated_codes' => $updatedCodes,
+            'source'         => $source,
+            'base_currency'  => $baseCode,
+            'updated_count'  => count($updatedCodes),
+            'updated_codes'  => $updatedCodes,
         ];
+    }
+
+    /**
+     * @param list<Currency> $activeCurrencies
+     */
+    private function resolveTierBaseCode(array $activeCurrencies): string
+    {
+        foreach ($activeCurrencies as $currency) {
+            if ($currency->isBase()) {
+                return strtoupper($currency->getCode());
+            }
+        }
+        foreach ($this->currencyRepository->findAll() as $currency) {
+            if ($currency->isBase()) {
+                return strtoupper($currency->getCode());
+            }
+        }
+
+        return 'EUR';
     }
 }

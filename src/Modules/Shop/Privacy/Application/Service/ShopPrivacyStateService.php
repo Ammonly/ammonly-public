@@ -48,14 +48,14 @@ final class ShopPrivacyStateService
         private readonly ?StorefrontConfigService $configService = null,
         private readonly ?ShopCartService $cartService = null,
         private readonly ?SqlShopPrivacyRepository $privacyRepo = null,
-        array $allowedLocales = ['pl', 'en'],
+        array $allowedLocales = ['en', 'pl'],
         private readonly ?ShopNewsletterCustomerPreferenceService $newsletterPrefService = null
     ) {
         $cleaned = array_values(array_unique(array_filter(array_map(
             static fn(string $c): string => strtolower(trim($c)),
             $allowedLocales
         ))));
-        $this->allowedLocales = $cleaned !== [] ? $cleaned : ['pl', 'en'];
+        $this->allowedLocales = $cleaned !== [] ? $cleaned : ['en', 'pl'];
     }
 
     /**

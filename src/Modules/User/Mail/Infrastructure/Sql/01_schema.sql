@@ -29,21 +29,26 @@ CREATE TABLE IF NOT EXISTS `c_mod_mail_servers_records` (
   `dkim_status` varchar(32) NOT NULL DEFAULT 'valid',
   `dmarc_status` varchar(32) NOT NULL DEFAULT 'valid',
   `description` text DEFAULT NULL,
+  `is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `status` varchar(32) NOT NULL DEFAULT 'active' COMMENT 'Server status',
   `special_access` tinyint(3) unsigned NOT NULL DEFAULT 1,
   `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6),
   `updated_at` datetime(6) NOT NULL DEFAULT current_timestamp(6) ON UPDATE current_timestamp(6),
   `created_by` int(10) unsigned NOT NULL DEFAULT 1,
   `owner` int(10) unsigned NOT NULL DEFAULT 1,
   `co_owners` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`co_owners`)),
+  `shared_with` JSON DEFAULT NULL,
+  `is_shared` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_c_mail_servers_code` (`code`),
   KEY `idx_c_mail_servers_is_default` (`is_default`),
   KEY `idx_c_mail_servers_is_public` (`is_public_for_users`),
+  KEY `idx_c_mail_servers_is_active` (`is_active`),
+  KEY `idx_c_mail_servers_status` (`status`),
   KEY `idx_c_mail_servers_created_by` (`created_by`),
   KEY `idx_c_mail_servers_owner` (`owner`),
   KEY `idx_c_mail_servers_special_access` (`special_access`),
-  CONSTRAINT `fk_c_mail_servers_created_by` FOREIGN KEY (`created_by`) REFERENCES `c_mod_users_records` (`id`),
-  CONSTRAINT `fk_c_mail_servers_owner` FOREIGN KEY (`owner`) REFERENCES `c_mod_users_records` (`id`)
+  KEY `idx_c_mod_mail_servers_records_shared` (`is_shared`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Table 2: c_mod_user_mailboxes_records

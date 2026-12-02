@@ -58,7 +58,7 @@
                          id="modal-entity-relation-loader">
                         <output class="spinner-border text-primary">
                             <span class="visually-hidden">
-                                {{ 'loading'|trans('action')|default('Loading...') }}
+                                {{ 'loading'|trans('app')|default('Loading...') }}
                             </span>
                         </output>
                     </div>
@@ -68,9 +68,9 @@
                             <tr>
                                 <th class="engine-col-w-80">ID</th>
                                 <th>{{ 'name'|trans('field')|default('Name / Title') }}</th>
-                                <th>{{ 'additional_info'|trans('field')|default('Dodatkowe information') }}</th>
+                                <th>{{ 'additional_info'|trans('field')|default('Additional information') }}</th>
                                 <th class="text-center engine-col-w-60">
-                                    {{ 'action'|trans('general')|default('Akcja') }}
+                                    {{ 'action'|trans('general')|default('Action') }}
                                 </th>
                             </tr>
                         </thead>
@@ -82,7 +82,7 @@
                         <i class="bi bi-inbox fs-2 d-block mb-2 text-body-secondary" aria-hidden="true"></i>
                         <span>
                             {{ 'no_matching_records'|trans('app')
-                                |default('No records meeting kryteria wyboru.') }}
+                                |default('No matching records found.') }}
                         </span>
                     </div>
                 </div>
@@ -91,7 +91,7 @@
                         d-flex justify-content-between align-items-center">
                 <small class="text-body-secondary">
                     {{ 'pick_record_hint'|trans('app')
-                        |default('Click row or button „Select”, aby link record.') }}
+                        |default('Click a row or the Select button to link a record.') }}
                 </small>
                 <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">
                     {{ 'back'|trans('app')|default('Return') }}

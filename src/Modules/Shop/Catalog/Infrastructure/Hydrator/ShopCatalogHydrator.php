@@ -79,7 +79,7 @@ final class ShopCatalogHydrator
             salesPriceGross: $gross,
             salesPriceNet: $net,
             taxRate: $taxRate,
-            currency: (string) ($row['currency'] ?? 'PLN'),
+            currency: (string) ($row['currency'] ?? 'EUR'),
             unit: (string) ($row['unit'] ?? 'pcs'),
             isForSale: (bool) ($row['is_for_sale'] ?? 1),
             categoryId: $this->nullableInt($row['category_id'] ?? null),
@@ -249,7 +249,7 @@ final class ShopCatalogHydrator
             salesPriceGross: $gross,
             salesPriceNet: $net,
             taxRate: $taxRate,
-            currency: (string) ($row['currency'] ?? 'PLN'),
+            currency: (string) ($row['currency'] ?? 'EUR'),
             unit: (string) ($row['unit'] ?? 'h'),
             isForSale: (bool) ($row['is_for_sale'] ?? 1),
             categoryId: !empty($row['category_id']) ? (int) $row['category_id'] : null,
@@ -321,7 +321,9 @@ final class ShopCatalogHydrator
             owner: $this->nullableInt($row['owner'] ?? null),
             coOwners: $this->nullableString($row['co_owners'] ?? null),
             specialAccess: (int) ($row['special_access'] ?? 1),
-            googleProductCategory: $this->nonEmptyString($row, 'google_product_category')
+            googleProductCategory: $this->nonEmptyString($row, 'google_product_category'),
+            articlesCount: (int) ($row['articles_count'] ?? 0),
+            updatedAt: $this->nonEmptyString($row, 'updated_at')
         );
     }
 

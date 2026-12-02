@@ -12,7 +12,7 @@ use Twig\Environment as TwigEnvironment;
 use Twig\Markup;
 
 /**
- * Renders Joomla 6 / Ammonly layout module chromes (`none`, `raw`, `noCard`, `html5`, `card`,
+ * Renders Ammonly layout module chromes (`none`, `raw`, `noCard`, `html5`, `card`,
  * `bordered`, `hero`, `well`), honoring semantic `module_tag`, `heading_tag`, `header_class`,
  * `css_classes`, `show_title`, and custom template `chromes/*.twig` overrides.
  *

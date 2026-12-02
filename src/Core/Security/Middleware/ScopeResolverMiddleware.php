@@ -34,13 +34,6 @@ final readonly class ScopeResolverMiddleware implements MiddlewareInterface
     public const string SCOPE_ADMIN = 'admin';
     public const string SCOPE_USER = 'user';
 
-    private const string PREFIX_PANEL = '/panel/';
-    private const string PREFIX_HELPDESK = '/helpdesk/';
-    private const string PREFIX_CRM = '/crm/';
-    private const string PREFIX_SHOP = '/shop/';
-    private const string PREFIX_ADMIN_COMPAT = '/admin/';
-    private const string PREFIX_USER_COMPAT = '/user/';
-
     /**
      * ScopeResolverMiddleware constructor.
      *
@@ -77,27 +70,15 @@ final readonly class ScopeResolverMiddleware implements MiddlewareInterface
             }
         }
 
-        $path = strtolower($request->getUri()->getPath());
-
-        return match (true) {
-            str_starts_with($path, self::PREFIX_PANEL),
-            str_starts_with($path, self::PREFIX_ADMIN_COMPAT) => self::SCOPE_ADMIN,
-            str_starts_with($path, self::PREFIX_HELPDESK) => self::SCOPE_HELPDESK,
-            str_starts_with($path, self::PREFIX_CRM),
-            str_starts_with($path, self::PREFIX_USER_COMPAT) => self::SCOPE_USER,
-            str_starts_with($path, self::PREFIX_SHOP) => self::SCOPE_SHOP,
-            default => $this->resolveScopeFromSegment($path),
-        };
+        return $this->resolveScopeFromSegment(strtolower($request->getUri()->getPath()));
     }
 
     private function mapTierToScope(AppTier $tier): string
     {
-        return match ($tier) {
-            AppTier::crm()      => self::SCOPE_USER,
-            AppTier::helpdesk() => self::SCOPE_HELPDESK,
-            AppTier::shop()     => self::SCOPE_SHOP,
-            AppTier::panel()    => self::SCOPE_ADMIN,
-            default             => self::SCOPE_USER,
+        return match ($tier->value) {
+            self::SCOPE_PANEL => self::SCOPE_ADMIN,
+            self::SCOPE_CRM   => self::SCOPE_USER,
+            default           => $tier->value,
         };
     }
 
@@ -106,11 +87,12 @@ final readonly class ScopeResolverMiddleware implements MiddlewareInterface
         $segments = explode('/', ltrim($path, '/'), 2);
         $firstSegment = $segments[0] ?? '';
 
-        return match ($firstSegment) {
-            self::SCOPE_PANEL, self::SCOPE_ADMIN => self::SCOPE_ADMIN,
-            self::SCOPE_HELPDESK => self::SCOPE_HELPDESK,
-            self::SCOPE_SHOP => self::SCOPE_SHOP,
-            self::SCOPE_CRM, self::SCOPE_USER, 'client' => self::SCOPE_USER,
+        return match (true) {
+            $firstSegment === self::SCOPE_PANEL || $firstSegment === self::SCOPE_ADMIN => self::SCOPE_ADMIN,
+            $firstSegment === self::SCOPE_CRM || $firstSegment === self::SCOPE_USER || $firstSegment === 'client'
+                => self::SCOPE_USER,
+            $firstSegment !== '' && AppTier::tryFromProfile($firstSegment) !== null
+                => $this->mapTierToScope(AppTier::fromProfile($firstSegment)),
             default => $this->defaultScope,
         };
     }

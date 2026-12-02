@@ -79,9 +79,21 @@ final class BootstrapModuleCatalogConfig implements ResettableCacheInterface
         ) {
             return [1];
         }
-        $multi = self::resolveMultiTierIds($cleanModuleName);
-        if ($multi !== []) {
-            return $multi;
+        $declarative = [];
+        foreach (\App\Core\Tier\Domain\Service\TierRegistry::all() as $desc) {
+            if (
+                \App\Core\Tier\Application\Policy\TierDescriptorCompatHelper::allowsModule($desc, $cleanModuleName)
+                || \App\Core\Tier\Application\Policy\TierDescriptorCompatHelper::ownsTierModule(
+                    $desc->name,
+                    $cleanModuleName
+                )
+            ) {
+                $declarative[] = $desc->id;
+            }
+        }
+        $resolved = $declarative !== [] ? $declarative : self::resolveMultiTierIds($cleanModuleName);
+        if ($resolved !== []) {
+            return $resolved;
         }
         $tier = self::findModuleTier($cleanModuleName);
 
@@ -97,8 +109,23 @@ final class BootstrapModuleCatalogConfig implements ResettableCacheInterface
                 return AppTier::tryFromProfile($tierName);
             }
         }
+        $candidates = [];
+        foreach (\App\Core\Tier\Domain\Service\TierRegistry::all() as $desc) {
+            if (\App\Core\Tier\Application\Policy\TierDescriptorCompatHelper::ownsTierModule(
+                $desc->name,
+                $cleanModuleName
+            )) {
+                return AppTier::tryFromProfile($desc->name);
+            }
+            if (
+                !$desc->hasCapability('control_plane')
+                && \App\Core\Tier\Application\Policy\TierDescriptorCompatHelper::allowsModule($desc, $cleanModuleName)
+            ) {
+                $candidates[] = $desc->name;
+            }
+        }
 
-        return null;
+        return count($candidates) === 1 ? AppTier::tryFromProfile($candidates[0]) : null;
     }
 
     /** @return list<string> */

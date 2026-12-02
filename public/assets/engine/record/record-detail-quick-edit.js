@@ -7,6 +7,7 @@
  * @description Coordinates in-place inline and modal quick editing on Record Detail views.
  */
 (function () {
+    const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const SIMPLE_INLINE_UITYPES = new Set([
         "string_input", "text", "text_area", "textarea", "email", "email_input",
         "phone", "phone_input", "tel", "url", "url_input", "website", "link",
@@ -14,10 +15,12 @@
         "date", "date_picker", "boolean", "toggle", "boolean_toggle", "ip_address"
     ]);
     function resolveTierPrefix() {
-        const base = globalThis.AmmonlyUtils?.resolveBasePath?.() || document.body?.dataset?.basePath || "";
-        if (base) return base;
-        const match = /^\/(panel|crm|helpdesk|shop)(?:\/|$)/.exec(globalThis.location?.pathname || "");
-        return match ? `/${match[1]}` : "";
+        const explicit = globalThis.AmmonlyUtils?.resolveBasePath?.()
+            || document.body?.dataset?.basePath
+            || document.body?.dataset?.tierPrefix;
+        if (explicit) return explicit.startsWith("/") ? explicit : `/${explicit}`;
+        const m = /^\/(panel|helpdesk|crm|shop)(?=\/|$)/i.exec(String(globalThis.location?.pathname || ""));
+        return m ? `/${m[1].toLowerCase()}` : "";
     }
     /** Preserves active `?tier=` / `?level=` query scope when quick-editing multi-tier modules. */
     function resolveTierQuery(sep) {
@@ -28,10 +31,9 @@
 
     function buildEngineQuickUpdateUrl(moduleName, recordId) {
         const raw = `/htmx/engine/${encodeURIComponent(moduleName)}/${encodeURIComponent(recordId)}`;
-        if (globalThis.AmmonlyUtils?.prefixPath) return globalThis.AmmonlyUtils.prefixPath(raw);
         const tierPrefix = resolveTierPrefix();
-        const fallback = tierPrefix ? `${tierPrefix}${raw}` : raw;
-        const prefixed = globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(raw) : fallback;
+        const fallbackPath = tierPrefix ? `${tierPrefix}${raw}` : raw;
+        const prefixed = globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(raw) : fallbackPath;
         return `${prefixed}${resolveTierQuery("?")}`;
     }
     function isSafeClientUrl(rawUrl) {
@@ -129,14 +131,14 @@
             });
             const json = await res.json();
             if (!res.ok || json.success === false) {
-                notify("danger", json?.error || json?.message || "Failed to update field.");
+                notify("danger", json?.error || json?.message || __t("Failed to update field."));
                 saveBtn.disabled = false;
                 saveBtn.innerHTML = '<i class="bi bi-check2 fs-5"></i>';
                 return null;
             }
             return json;
         } catch (err) {
-            notify("danger", err instanceof Error ? err.message : "Network error.");
+            notify("danger", err instanceof Error ? err.message : __t("Network error."));
             saveBtn.disabled = false;
             saveBtn.innerHTML = '<i class="bi bi-check2 fs-5"></i>';
             return null;
@@ -174,7 +176,7 @@
             if (input.type === "checkbox") newVal = input.checked ? 1 : 0;
             else if (input.type === "number") newVal = input.value !== "" ? Number(input.value) : null;
             if (!await putEngineQuickUpdate(moduleName, recordId, { [fieldKey]: newVal }, saveBtn)) return;
-            notify("success", "Field updated successfully.");
+            notify("success", __t("Field updated successfully."));
             syncRowDisplayValue(row, fieldKey, newVal);
             cleanupInlineEdit(row, input, actionsWrapper);
             flashRowSuccess(row);
@@ -266,7 +268,7 @@
             if (!json) return;
             const formatted = json?.data?.[fieldKey] !== undefined
                 ? String(json.data[fieldKey]) : formatCompositeValues(payload);
-            notify("success", "Field updated successfully.");
+            notify("success", __t("Field updated successfully."));
             syncRowDisplayValue(row, fieldKey, formatted);
             const copyBtn = row.querySelector(".js-composite-copy-btn");
             if (copyBtn) copyBtn.dataset.copyValue = formatted;
@@ -306,7 +308,7 @@
     }
 
     function applyGridModalEditSuccess(row, input, fieldKey, uitype, json, payload) {
-        notify("success", "Field updated successfully.");
+        notify("success", __t("Field updated successfully."));
         let updatedVal = json?.data?.[fieldKey];
         if (updatedVal === undefined && uitype === "virtual_composite" && payload) {
             updatedVal = formatCompositeValues(payload);

@@ -16,7 +16,7 @@ use Yiisoft\Translator\TranslatorInterface;
 /**
  * Dynamic Shipping Rates & Payment Methods Matrix Plugin Block (`{{ plugin:shipping_payment_matrix }}`).
  *
- * Renders live shipping fees, free-shipping threshold, and accepted B2C/B2B payment methods
+ * Renders live shipping fees, optional free-shipping threshold, and accepted B2C/B2B payment methods
  * directly from `ShopShippingAndPaymentMethodRepositoryInterface` and `StorefrontConfigService`.
  */
 final readonly class ShippingPaymentMatrixPluginBlock implements BlockInterface
@@ -37,22 +37,29 @@ final readonly class ShippingPaymentMatrixPluginBlock implements BlockInterface
         $repo = $this->methodRepository ?? StorefrontConfigService::createDefaultMethodRepository();
         $lang = strtolower(trim((string) ($options['language_code'] ?? $cfg->defaultLocale())));
         $curr = htmlspecialchars($cfg->defaultCurrency(), ENT_QUOTES, 'UTF-8');
-        $threshold = number_format($cfg->freeShippingThreshold(), 2, '.', ' ') . ' ' . $curr;
+        $shippingMethods = $repo->findActiveShippingMethods(true);
+        $rawThreshold = $this->resolveFreeShippingThreshold($shippingMethods, $cfg);
 
         $shipTitle = $this->t('matrix_shipping_title', 'Current Shipping Methods & Rates', $lang);
         $colMethod = htmlspecialchars($this->t('matrix_col_method', 'Delivery Method', $lang), ENT_QUOTES, 'UTF-8');
         $colEta = htmlspecialchars($this->t('matrix_col_eta', 'Estimated Transit', $lang), ENT_QUOTES, 'UTF-8');
         $colCost = htmlspecialchars($this->t('matrix_col_cost', 'Gross Fee', $lang), ENT_QUOTES, 'UTF-8');
-        $freeBanner = $this->t(
-            'matrix_free_shipping_banner',
-            'Free standard shipping on orders from {threshold} gross!',
-            $lang,
-            ['threshold' => $threshold]
-        );
+        $bannerHtml = '';
+        if ($rawThreshold > 0.0) {
+            $threshold = number_format($rawThreshold, 2, '.', ' ') . ' ' . $curr;
+            $freeBanner = $this->t(
+                'matrix_free_shipping_banner',
+                'Free standard shipping on orders from {threshold} gross!',
+                $lang,
+                ['threshold' => $threshold]
+            );
+            $bannerHtml = '<span class="badge bg-success-subtle text-success rounded-pill px-3 py-1.5">'
+                . htmlspecialchars($freeBanner, ENT_QUOTES, 'UTF-8') . '</span>';
+        }
 
         $tbody = '';
-        foreach ($repo->findActiveShippingMethods(true) as $sm) {
-            $price = $this->resolveEffectiveShippingPrice($sm, $cfg);
+        foreach ($shippingMethods as $sm) {
+            $price = (float) ($sm['price_gross'] ?? $sm['base_price_gross'] ?? 0.0);
             $fee = number_format($price, 2, '.', ' ') . ' ' . $curr;
             $label = $this->t('shipping_method_' . $sm['code'], (string) $sm['name'], $lang);
             $eta = (string) ($sm['lead_time_label'] !== '' ? $sm['lead_time_label'] : ($sm['lead_time_days'] . 'd'));
@@ -79,8 +86,7 @@ final readonly class ShippingPaymentMatrixPluginBlock implements BlockInterface
             . '<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">'
             . '<h3 class="h6 fw-bold shop-text-heading m-0"><i class="bi bi-truck text-info me-2" '
             . 'aria-hidden="true"></i>' . htmlspecialchars($shipTitle, ENT_QUOTES, 'UTF-8') . '</h3>'
-            . '<span class="badge bg-success-subtle text-success rounded-pill px-3 py-1.5">'
-            . htmlspecialchars($freeBanner, ENT_QUOTES, 'UTF-8') . '</span></div>'
+            . $bannerHtml . '</div>'
             . '<div class="table-responsive mb-3"><table class="table table-sm align-middle mb-0">'
             . '<thead><tr><th>' . $colMethod . '</th><th>' . $colEta . '</th>'
             . '<th class="text-end">' . $colCost . '</th></tr></thead>'
@@ -90,19 +96,19 @@ final readonly class ShippingPaymentMatrixPluginBlock implements BlockInterface
             . '<ul class="list-unstyled d-flex flex-wrap gap-3 mb-0">' . $payList . '</ul></div></section>';
     }
 
-    /** @param array<string, mixed> $sm */
-    private function resolveEffectiveShippingPrice(array $sm, StorefrontConfigService $cfg): float
+    /** @param list<array<string, mixed>> $shippingMethods */
+    private function resolveFreeShippingThreshold(array $shippingMethods, StorefrontConfigService $cfg): float
     {
-        if ($this->methodRepository !== null || $this->configService === null) {
-            return (float) ($sm['base_price_gross'] ?? 0.0);
+        foreach ($shippingMethods as $method) {
+            if (!empty($method['free_shipping_eligible']) && isset($method['free_from_gross'])) {
+                $val = (float) $method['free_from_gross'];
+                if ($val > 0.0) {
+                    return round($val, 2);
+                }
+            }
         }
 
-        return match ((string) ($sm['delivery_type'] ?? '')) {
-            'courier' => $cfg->shippingCourierPrice(),
-            'locker'  => $cfg->shippingLockerPrice(),
-            'express' => $cfg->shippingExpressPrice(),
-            default   => (float) ($sm['base_price_gross'] ?? 0.0),
-        };
+        return $cfg->freeShippingThreshold();
     }
 
     /**

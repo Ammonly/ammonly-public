@@ -141,6 +141,8 @@
                            }}?module={{ module_name }}&filename={{ suggested_filename|default('')|url_encode }}"
                            class="btn btn-sm btn-primary"
                            id="btn-download-pdf-file"
+                           hx-boost="false"
+                           rel="noopener"
                            download="{{ suggested_filename|default('') }}">
                             <i class="bi bi-download me-1" aria-hidden="true"></i>
                             {{ 'Download PDF'|trans }}

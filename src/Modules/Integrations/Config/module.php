@@ -19,7 +19,13 @@ return [
     'icon_class' => 'bi bi-plug',
     'description' => 'External third-party API service integrations and tokens',
     'tier' => 'panel',
-    'allowed_profiles' => ['panel', 'helpdesk', 'crm'],
+    'allowed_profiles' => array_values(array_map(
+        static fn($d): string => $d->name,
+        array_filter(
+            \App\Core\Tier\Domain\Service\TierRegistry::all(),
+            static fn($d): bool => !$d->hasCapability('storefront')
+        )
+    )),
     'menu' => [
         'parent' => 'automation',
         'parent_label' => 'Automation',

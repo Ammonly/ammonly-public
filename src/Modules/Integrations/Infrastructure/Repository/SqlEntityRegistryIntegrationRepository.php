@@ -66,6 +66,38 @@ final readonly class SqlEntityRegistryIntegrationRepository
         return $rows;
     }
 
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    public function fetchModuleTableColumns(string $moduleName, ?string $tablePrefix = null): array
+    {
+        if ($this->pdo === null || $moduleName === '' || preg_match('/^\w+$/', $moduleName) !== 1) {
+            return [];
+        }
+        $prefix = $tablePrefix !== null ? $this->resolvePrefix($tablePrefix) : $this->tablePrefix;
+        $modTable = $prefix . 'core_module_records';
+        if (SqlTableSchemaHelper::getTableColumns($this->pdo, $modTable) !== []) {
+            try {
+                $stmt = $this->pdo->prepare(
+                    'SELECT `table_name` FROM ' . SqlIdentifierValidator::quote($modTable)
+                    . ' WHERE `name` = :m LIMIT 1'
+                );
+                $stmt->execute([':m' => $moduleName]);
+                $mapped = trim((string) $stmt->fetchColumn());
+                if ($mapped !== '' && str_starts_with($mapped, $prefix)) {
+                    $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $mapped);
+                    if ($cols !== []) {
+                        return $cols;
+                    }
+                }
+            } catch (PDOException $e) {
+                error_log('[SqlEntityRegistryIntegrationRepository::fetchModuleTableColumns] ' . $e->getMessage());
+            }
+        }
+
+        return SqlTableSchemaHelper::getTableColumns($this->pdo, $prefix . 'mod_' . $moduleName . '_records');
+    }
+
     private function resolvePrefix(?string $tablePrefix): string
     {
         $candidate = $tablePrefix !== null ? trim($tablePrefix) : '';

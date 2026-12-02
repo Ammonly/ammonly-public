@@ -8,7 +8,8 @@ namespace App\Modules\Integrations\Infrastructure\Currency;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Modules\Integrations\Domain\Contract\ExchangeRatesProviderInterface;
 use App\Modules\Integrations\Domain\Exception\ExchangeRatesException;
 use App\Modules\Integrations\Domain\Exception\IntegrationNetworkException;
@@ -18,7 +19,10 @@ use Exception;
 use PDO;
 
 /**
- * NBP (Narodowy Bank Polski) Exchange Rates API client (Table A - mid rates).
+ * NBP (National Bank of Poland) Exchange Rates API client (Table A - mid rates).
+ *
+ * Reads configuration strictly from the active tier's `{prefix}mod_integrations_records`
+ * (`driver = 'nbp_rates_a'`, `status = 'active'`) using `SsrfProtectionClient` IP-pinning.
  */
 final readonly class NbpExchangeRatesClient implements ExchangeRatesProviderInterface
 {
@@ -27,7 +31,8 @@ final readonly class NbpExchangeRatesClient implements ExchangeRatesProviderInte
     public function __construct(
         private SsrfProtectionClientInterface $httpClient = new SsrfProtectionClient(),
         private string $apiUrl = self::DEFAULT_API_URL,
-        private ?PDO $pdo = null
+        private ?PDO $pdo = null,
+        private ?string $tablePrefix = null
     ) {
     }
 
@@ -37,10 +42,10 @@ final readonly class NbpExchangeRatesClient implements ExchangeRatesProviderInte
     }
 
     /**
-     * Fetches Table A mid exchange rates from NBP REST API.
+     * Fetches Table A mid exchange rates (`1 <CODE> = mid PLN`, with `PLN = 1.0`).
      *
      * @return array{table: string, effective_date: string, rates: array<string, float>}
-     * @throws ExchangeRatesException If JSON payload is invalid or empty.
+     * @throws ExchangeRatesException If integration is inactive or JSON payload is invalid.
      */
     public function fetchExchangeRates(): array
     {
@@ -72,7 +77,7 @@ final readonly class NbpExchangeRatesClient implements ExchangeRatesProviderInte
         $tableData = $data[0];
         $tableNo = (string) ($tableData['no'] ?? '');
         $effectiveDate = (string) ($tableData['effectiveDate'] ?? date('Y-m-d'));
-        /** @var list<array{currency: string, code: string, mid: float}> $rawRates */
+        /** @var list<array{currency?: string, code?: string, mid?: float}> $rawRates */
         $rawRates = is_array($tableData['rates'] ?? null) ? $tableData['rates'] : [];
 
         $rates = ['PLN' => 1.0];
@@ -80,14 +85,14 @@ final readonly class NbpExchangeRatesClient implements ExchangeRatesProviderInte
             $code = strtoupper(trim((string) ($rateRow['code'] ?? '')));
             $mid = (float) ($rateRow['mid'] ?? 0.0);
             if ($code !== '' && $mid > 0.0) {
-                $rates[$code] = $mid;
+                $rates[$code] = round($mid, 8);
             }
         }
 
         return [
-            'table' => $tableNo,
+            'table'          => $tableNo,
             'effective_date' => $effectiveDate,
-            'rates' => $rates,
+            'rates'          => $rates,
         ];
     }
 
@@ -99,10 +104,13 @@ final readonly class NbpExchangeRatesClient implements ExchangeRatesProviderInte
         }
 
         try {
-            $tbl = AppTier::from('panel')->moduleTable('integrations');
+            $prefix = SqlIdentifierValidator::assertIdentifier(
+                $this->tablePrefix ?? (new TierPrefixResolver(pdo: $this->pdo))->resolvePrefix()
+            );
+            $tbl = SqlIdentifierValidator::quote($prefix . 'mod_integrations_records');
             $stmt = $this->pdo->prepare(
-                "SELECT status, api_url FROM `{$tbl}` "
-                . 'WHERE driver = :driver AND special_access = 1 LIMIT 1'
+                "SELECT `status`, `api_url` FROM {$tbl} "
+                . 'WHERE `driver` = :driver AND `special_access` = 1 LIMIT 1'
             );
             $stmt->execute([':driver' => $this->getDriver()]);
             $row = $stmt->fetch(PDO::FETCH_ASSOC);

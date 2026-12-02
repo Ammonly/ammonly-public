@@ -40,6 +40,10 @@ final class PostUpdateFinalizerService
      * @param string $profile Target portal profile for module asset publishing.
      * @param MetadataCatalogSyncService|null $metadataSyncService Optional declarative metadata catalog sync service.
      */
+    private bool $isolateSubprocess = false;
+    private ?string $dbAdminUser = null;
+    private ?string $dbAdminPass = null;
+
     public function __construct(
         private readonly string $projectRoot,
         private readonly ?PDO $pdo = null,
@@ -49,6 +53,16 @@ final class PostUpdateFinalizerService
         private readonly string $profile = 'panel',
         private readonly ?MetadataCatalogSyncService $metadataSyncService = null,
     ) {
+    }
+
+    public function withSubprocessIsolation(?string $dbAdminUser = null, ?string $dbAdminPass = null): self
+    {
+        $clone = clone $this;
+        $clone->isolateSubprocess = true;
+        $clone->dbAdminUser = $dbAdminUser;
+        $clone->dbAdminPass = $dbAdminPass;
+
+        return $clone;
     }
 
     public function getSchemaSynchronizer(): ?DeclarativeSchemaSynchronizer
@@ -150,9 +164,12 @@ final class PostUpdateFinalizerService
      */
     public function finalize(): array
     {
+        if ($this->shouldRunInIsolatedSubprocess()) {
+            return $this->runIsolatedSubprocessFinalizer();
+        }
         [$schemaApplied, $schemaFailed] = $this->runSchemaSynchronization();
         $metadataSynced = $this->runMetadataSynchronization();
-        $tiersSynced = $this->runTierSynchronization();
+        $tiersSynced = $this->runTierSynchronization($metadataSynced);
         $this->recompileMetadataCaches();
         $assetsPublished = $this->publishModuleAssets
             ? ModuleAssetPublisher::publishAll($this->projectRoot, $this->profile)
@@ -165,6 +182,38 @@ final class PostUpdateFinalizerService
             'tiers_synced' => $tiersSynced,
             'assets_published' => $assetsPublished,
         ];
+    }
+
+    private function shouldRunInIsolatedSubprocess(): bool
+    {
+        return $this->isolateSubprocess
+            && PHP_SAPI === 'cli'
+            && getenv(LegacyInMemoryFinalizerBridge::ENV_FINALIZE_ROOT) === false
+            && $this->schemaSynchronizer === null
+            && $this->metadataSyncService === null
+            && $this->pdo !== null
+            && (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
+            && is_file($this->projectRoot . '/vendor/autoload.php');
+    }
+
+    /**
+     * @return array{
+     *     schema_applied: int,
+     *     schema_failed: int,
+     *     metadata_synced: bool,
+     *     tiers_synced: bool,
+     *     assets_published: int
+     * }
+     */
+    private function runIsolatedSubprocessFinalizer(): array
+    {
+        return LegacyInMemoryFinalizerBridge::runSubprocess(
+            $this->projectRoot,
+            $this->profile,
+            $this->publishModuleAssets,
+            $this->dbAdminUser,
+            $this->dbAdminPass
+        );
     }
 
     /**
@@ -213,14 +262,14 @@ final class PostUpdateFinalizerService
         return $synced;
     }
 
-    private function runTierSynchronization(): bool
+    private function runTierSynchronization(bool $metadataSynced = false): bool
     {
         if ($this->pdo === null || (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
             return false;
         }
         if ($this->tierSynchronizer !== null) {
             $this->tierSynchronizer->synchronize($this->pdo);
-        } else {
+        } elseif (!$metadataSynced || $this->metadataSyncService !== null) {
             TierPhysicalTableSynchronizer::synchronize($this->pdo);
         }
 

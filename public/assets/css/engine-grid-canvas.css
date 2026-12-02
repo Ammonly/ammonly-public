@@ -59,6 +59,7 @@
     transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease;
 }
 
+.grid-stack > .grid-stack-item > .grid-stack-item-content,
 .grid-stack-item-content {
     background: var(--tblr-card-bg, #ffffff);
     border: 1px solid var(--tblr-border-color, rgba(0, 0, 0, 0.1));
@@ -71,6 +72,11 @@
     width: 100%;
     position: relative;
     inset: 0;
+}
+
+.grid-stack > .grid-stack-item:has(.dropdown-menu.show) > .grid-stack-item-content,
+.grid-stack > .grid-stack-item.widget-dropdown-open > .grid-stack-item-content {
+    overflow: visible;
 }
 
 [data-bs-theme="dark"] .grid-stack-item-content {

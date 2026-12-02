@@ -1,7 +1,7 @@
 /** @license For full copyright and license information, please see the LICENSE.md file. */
 
 /**
- * Handles asynchronous multipart `.zip` Joomla 6 template upload in `#1080` (`view_templates`).
+ * Handles asynchronous multipart `.zip` shell template package upload in `#1080` (`view_templates`).
  * Enforces CSRF token header and uses `AmmonlySafeRedirector` on completion.
  */
 (function () {

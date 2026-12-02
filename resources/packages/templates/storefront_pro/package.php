@@ -17,7 +17,7 @@ return [
     'label' => 'Ammonly Storefront Pro — Clean Modern B2C & B2B Storefront',
     'theme_name' => 'storefront_pro',
     'version' => '2.0.0',
-    'allowed_profiles' => ['shop'],
+    'allowed_profiles' => ['@storefront'],
     'assets' => [
         'css' => ['shop.min.css'],
         'js' => ['ammonly-core.min.js'],

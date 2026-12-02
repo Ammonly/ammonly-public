@@ -63,8 +63,8 @@ final class TierInstallationExecutor implements TierInstallationExecutorInterfac
             . "==================================================\n\n";
 
         $pdo = $this->prepareDatabaseConnection($dbConfig, $dbname, $tierIndex === 0, $options);
-        if (!is_dir($this->rootDir . '/profiles/' . $profile)) {
-            (new DeclarativeSchemaSynchronizer($pdo, $this->rootDir))->fix();
+        if (!in_array($profile, ['panel', 'helpdesk', 'crm', 'shop'], true)) {
+            (new DeclarativeSchemaSynchronizer($pdo, $this->rootDir))->fix([$prefix]);
         }
         $this->importDatasets($context->datasetImporter, $pdo, $profile, $prefix, $options, $tierIndex === 0);
         $executedSql = $context->datasetImporter->getExecutedFilesForConnection($pdo);

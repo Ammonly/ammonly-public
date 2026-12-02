@@ -87,6 +87,32 @@ final readonly class TierTopologyService
     }
 
     /**
+     * Updates whether search engines (`Googlebot`, `Bingbot`, etc.) are permitted to index a tier.
+     */
+    public function updateSearchIndexing(int $tierId, bool $isSearchIndexable): TierTopologyDto
+    {
+        $tier = AppTier::tryFromTierId($tierId);
+        if ($tier === null) {
+            throw new \InvalidArgumentException('Unknown architectural tier ID.');
+        }
+
+        $this->repository->updateTierSearchIndexing($tier, $isSearchIndexable);
+        $updated = $this->listTiers('all', $tier->value, true);
+
+        return $updated[0] ?? new TierTopologyDto(
+            id: $tier->tierId(),
+            tierId: $tier->tierId(),
+            name: $tier->displayName(),
+            code: $tier->value,
+            environment: 'production',
+            webUrl: '/' . $tier->folderName(),
+            apiBaseUrl: '/api/v1/' . $tier->folderName(),
+            apiDocUrl: '/' . $tier->folderName() . '/api',
+            isSearchIndexable: $isSearchIndexable,
+        );
+    }
+
+    /**
      * @param list<TierTopologyDto> $list
      * @return list<TierTopologyDto>
      */

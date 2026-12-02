@@ -1,15 +1,19 @@
 {# For full copyright and license information, please see the LICENSE.md file. #}
 {#
   @file resources/templates/engine/partials/cms_menu_plugins_tab.twig
-  @description Joomla 6-grade 8/12 "Assigned Plugins" tab on Menu Items (`system_menu`),
-               mirroring Joomla 6 `com_menus` Module Assignment view with "Hide unassigned"
+  @description 8/12 "Assigned Plugins" tab on Menu Items (`system_menu`),
+               providing interactive plugin assignment overview with "Hide unassigned"
                toggle, position filter, and 1-click Show/Hide per plugin.
 #}
-{% set tier_map = {'1': 'panel', '2': 'helpdesk', '3': 'crm', '4': 'shop'} %}
-{% set tier_labels = {'1': 'Panel', '2': 'Helpdesk', '3': 'CRM', '4': 'Shop'} %}
 {% set tier_key = (record.target_tier_id|default('1')) ~ '' %}
-{% set target_tier_slug = tier_map[tier_key]|default('panel') %}
-{% set target_tier_label = tier_labels[tier_key]|default('Panel') %}
+{% set target_tier_slug = 'panel' %}
+{% set target_tier_label = 'Panel' %}
+{% for t in admin_all_tiers() %}
+    {% if (t.tierId() ~ '') == tier_key %}
+        {% set target_tier_slug = t.value %}
+        {% set target_tier_label = t.label() %}
+    {% endif %}
+{% endfor %}
 {% set can_edit_plugins = can_action('edit', 'layout_widgets') %}
 
 <section class="p-3 overflow-auto h-100 d-flex flex-column gap-3 js-cms-menu-plugins-panel"

@@ -112,8 +112,10 @@ final class WorkflowShopTierReplicator
                 static fn(array $r): string => rtrim($appUrl, '/') . '/shop/p/' . rawurlencode($r['slug']),
                 array_slice($saleRows, 0, 50)
             );
-            (new \App\Modules\Shop\Catalog\Application\Service\ShopIndexNowPingService($shopPdo))
-                ->pingUrls($host, $urls);
+            (new \App\Core\Seo\Application\Service\IndexNowPingService(
+                $shopPdo,
+                tier: \App\Core\Tier\Domain\Model\AppTier::shop()
+            ))->pingUrls($host, $urls);
         }
     }
 

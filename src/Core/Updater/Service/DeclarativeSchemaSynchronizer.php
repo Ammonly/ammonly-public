@@ -17,13 +17,12 @@ use PDO;
 /**
  * Declarative database schema inspector and self-healing engine.
  * @phpstan-import-type ParsedTable from SqlTableDefinitionParser
- * @phpstan-import-type ParsedColumn from SqlTableDefinitionParser
- * @phpstan-import-type ParsedIndex from SqlTableDefinitionParser
  */
 final class DeclarativeSchemaSynchronizer
 {
     private readonly SqlTableDefinitionParser $parser;
     private readonly SchemaDriverIntrospector $introspector;
+    private readonly SchemaColumnAndIndexDriftComparator $comparator;
 
     /** @param list<string>|null $explicitSqlFiles Optional explicit list of SQL files to inspect. */
     public function __construct(
@@ -34,6 +33,7 @@ final class DeclarativeSchemaSynchronizer
     ) {
         $this->parser = $parser ?? new SqlTableDefinitionParser(projectRoot: $this->projectRoot);
         $this->introspector = new SchemaDriverIntrospector($this->pdo, $this->parser);
+        $this->comparator = new SchemaColumnAndIndexDriftComparator($this->introspector);
     }
 
     /** @return list<string> */
@@ -101,26 +101,65 @@ final class DeclarativeSchemaSynchronizer
             return false;
         }
 
-        $contents = AtomicFileWriter::invokeFilesystem(static fn (): string|false => file_get_contents($filePath));
+        $contents = AtomicFileWriter::invokeFilesystem(static fn(): string|false => file_get_contents($filePath));
 
         return is_string($contents) && stripos($contents, 'CREATE TABLE') !== false;
     }
 
-    /** @return list<SchemaDriftItemDto> */
-    public function check(): array
+    /**
+     * @param list<string> $additionalPrefixes
+     * @return list<SchemaDriftItemDto>
+     */
+    public function check(array $additionalPrefixes = []): array
     {
-        return $this->computeDrift($this->loadExpectedTables());
+        return $this->computeDrift($this->loadExpectedTables($additionalPrefixes));
     }
 
-    /** @return array{applied: int, failed: int, items: list<SchemaDriftItemDto>} */
-    public function fix(): array
+    /**
+     * @param list<string> $additionalPrefixes
+     * @return array{applied: int, failed: int, items: list<SchemaDriftItemDto>}
+     */
+    public function fix(array $additionalPrefixes = []): array
     {
-        $expectedTables = $this->loadExpectedTables();
+        $expectedTables = $this->loadExpectedTables($additionalPrefixes);
         $pendingItems = $this->computeDrift($expectedTables);
         $driver = $this->introspector->getDriverName();
-        [$applied, $failed, $results] = [0, 0, []];
+        $renameReconciler = new LegacyColumnRenameReconciler($this->pdo, $this->introspector);
+        $tableNames = array_keys($expectedTables);
 
-        foreach ($pendingItems as $item) {
+        $preIndexItems = array_values(array_filter(
+            $pendingItems,
+            static fn(SchemaDriftItemDto $i): bool => $i->operation !== SchemaDriftItemDto::OP_ADD_INDEX
+        ));
+
+        [$applied1, $failed1, $res1] = $this->executeDriftBatch($preIndexItems, $driver, $expectedTables);
+        $renameReconciler->reconcileTables($tableNames, $driver);
+        $this->introspector->resetCache();
+        $indexItems = array_values(array_filter(
+            $this->computeDrift($expectedTables),
+            static fn(SchemaDriftItemDto $i): bool => $i->operation === SchemaDriftItemDto::OP_ADD_INDEX
+        ));
+        [$applied2, $failed2, $res2] = $this->executeDriftBatch($indexItems, $driver, $expectedTables);
+        if ($failed1 === 0 && $failed2 === 0) {
+            $renameReconciler->dropMigratedLegacyColumns($tableNames, $driver, $expectedTables);
+        }
+
+        return [
+            'applied' => $applied1 + $applied2,
+            'failed'  => $failed1 + $failed2,
+            'items'   => [...$res1, ...$res2],
+        ];
+    }
+
+    /**
+     * @param list<SchemaDriftItemDto>   $items
+     * @param array<string, ParsedTable> $expectedTables
+     * @return array{0: int, 1: int, 2: list<SchemaDriftItemDto>}
+     */
+    private function executeDriftBatch(array $items, string $driver, array $expectedTables): array
+    {
+        [$applied, $failed, $results] = [0, 0, []];
+        foreach ($items as $item) {
             try {
                 $this->pdo->exec($this->introspector->adaptDdlForDriver($item->fixSql, $driver, $expectedTables));
                 $results[] = $item->withStatus(SchemaDriftItemDto::STATUS_APPLIED);
@@ -131,44 +170,54 @@ final class DeclarativeSchemaSynchronizer
             }
         }
 
-        return ['applied' => $applied, 'failed' => $failed, 'items' => $results];
+        return [$applied, $failed, $results];
     }
 
-    /** @return array<string, ParsedTable> */
-    private function loadExpectedTables(): array
+    /**
+     * @param list<string> $additionalPrefixes
+     * @return array<string, ParsedTable>
+     */
+    private function loadExpectedTables(array $additionalPrefixes = []): array
     {
         return MultiTierSchemaExpansionHelper::expandAndFilter(
             $this->parser->parseFiles($this->discoverCanonicalSqlFiles()),
-            $this->resolveActiveTierPrefixes(),
+            $this->resolveActiveTierPrefixes($additionalPrefixes),
             $this->projectRoot
         );
     }
 
-    /** @return list<string> */
-    private function resolveActiveTierPrefixes(): array
+    /**
+     * @param list<string> $additionalPrefixes
+     * @return list<string>
+     */
+    private function resolveActiveTierPrefixes(array $additionalPrefixes = []): array
     {
         $allTierPrefixes = TierRegistry::prefixes($this->projectRoot);
         if ($this->explicitSqlFiles !== null) {
             return $allTierPrefixes;
         }
+        $extra = array_values(array_filter(
+            array_map(static fn(string $p): string => rtrim(strtolower(trim($p)), '_') . '_', $additionalPrefixes),
+            static fn(string $p): bool => $p !== '_'
+        ));
         $fromInstalled = $this->readInstalledFilePrefixes();
         if ($fromInstalled !== []) {
-            return $fromInstalled;
+            return array_values(array_unique([...$fromInstalled, ...$extra]));
         }
         $this->introspector->resetCache();
         $live = $this->introspector->fetchLiveTables($this->introspector->getDriverName());
         $detected = [];
         foreach ($allTierPrefixes as $pfx) {
-            if (
-                isset($live[$pfx . 'core_module_records'])
-                || isset($live[$pfx . 'core_users'])
-                || isset($live[$pfx . 'mod_users_records'])
+            if (isset($live[$pfx . 'core_module_records'])
+                || isset($live[$pfx . 'core_users']) || isset($live[$pfx . 'mod_users_records'])
             ) {
                 $detected[] = $pfx;
             }
         }
 
-        return $detected !== [] ? $detected : $allTierPrefixes;
+        return $detected !== []
+            ? array_values(array_unique([...$detected, ...$extra]))
+            : $allTierPrefixes;
     }
 
     /** @return list<string> */
@@ -180,15 +229,13 @@ final class DeclarativeSchemaSynchronizer
             return [];
         }
         $rawTiers = $loaded['installed_tiers'] ?? $loaded['installed_profiles'] ?? null;
-        $candidates = [];
-        if (is_array($rawTiers) && $rawTiers !== []) {
-            $candidates = $rawTiers;
-        } elseif (is_string($loaded['profile'] ?? null)) {
-            $candidates = [$loaded['profile']];
-        }
+        $candidates = (is_array($rawTiers) && $rawTiers !== []) ? $rawTiers : [];
         $prefixes = [];
         foreach ($candidates as $name) {
-            $desc = is_string($name) ? TierRegistry::descriptor(trim($name), $this->projectRoot) : null;
+            if (!is_string($name)) {
+                continue;
+            }
+            $desc = TierRegistry::descriptor(trim($name), $this->projectRoot);
             if ($desc !== null) {
                 $prefixes[] = $desc->prefix;
             }
@@ -215,90 +262,22 @@ final class DeclarativeSchemaSynchronizer
         foreach ($expectedTables as $tableName => $tableDef) {
             if (!isset($liveTables[$tableName])) {
                 $driftItems[] = new SchemaDriftItemDto(
-                    SchemaDriftItemDto::OP_CREATE_TABLE, $tableName, $tableName,
-                    'TABLE ' . $tableName, null, $tableDef['create_sql']
+                    SchemaDriftItemDto::OP_CREATE_TABLE,
+                    $tableName,
+                    $tableName,
+                    'TABLE ' . $tableName,
+                    null,
+                    $tableDef['create_sql']
                 );
                 continue;
             }
-            array_push($driftItems, ...$this->compareTableColumns($tableName, $tableDef['columns'], $driver));
-            array_push($driftItems, ...$this->compareTableIndexes($tableName, $tableDef['indexes'], $driver));
+            array_push(
+                $driftItems,
+                ...$this->comparator->compareTableColumns($tableName, $tableDef['columns'], $driver),
+                ...$this->comparator->compareTableIndexes($tableName, $tableDef['indexes'], $driver)
+            );
         }
 
         return $driftItems;
-    }
-
-    /**
-     * @param array<string, ParsedColumn> $expectedCols
-     * @return list<SchemaDriftItemDto>
-     */
-    private function compareTableColumns(string $tableName, array $expectedCols, string $driver): array
-    {
-        $liveCols = $this->introspector->fetchLiveColumns($tableName, $driver);
-        $drifts = [];
-
-        foreach ($expectedCols as $colName => $colDef) {
-            $raw = $colDef['raw_definition'];
-            if (!isset($liveCols[$colName])) {
-                $fixSql = sprintf('ALTER TABLE `%s` ADD COLUMN `%s` %s;', $tableName, $colName, $raw);
-                $drifts[] = new SchemaDriftItemDto(
-                    SchemaDriftItemDto::OP_ADD_COLUMN, $tableName, $colName, $raw, null, $fixSql
-                );
-                continue;
-            }
-            $liveCol = $liveCols[$colName];
-            if ($driver !== 'sqlite' && !$this->areColumnTypesEquivalent($tableName, $colName, $colDef, $liveCol)) {
-                $fixSql = sprintf('ALTER TABLE `%s` MODIFY COLUMN `%s` %s;', $tableName, $colName, $raw);
-                $drifts[] = new SchemaDriftItemDto(
-                    SchemaDriftItemDto::OP_MODIFY_COLUMN, $tableName, $colName,
-                    $colDef['normalized_type'], $liveCol['normalized_type'], $fixSql
-                );
-            }
-        }
-
-        return $drifts;
-    }
-
-    /**
-     * @param ParsedColumn $colDef
-     * @param array{normalized_type: string, nullable: bool} $liveCol
-     */
-    private function areColumnTypesEquivalent(string $tableName, string $colName, array $colDef, array $liveCol): bool
-    {
-        if ($liveCol['normalized_type'] === $colDef['normalized_type']) {
-            return true;
-        }
-        $expectedIsJson = $colDef['normalized_type'] === 'JSON' || (
-            $colDef['normalized_type'] === 'LONGTEXT'
-            && preg_match('/\bjson_valid\s*\(/i', $colDef['raw_definition']) === 1
-        );
-        if (!$expectedIsJson) {
-            return false;
-        }
-
-        return $liveCol['normalized_type'] === 'JSON'
-            || (
-                $liveCol['normalized_type'] === 'LONGTEXT'
-                && $this->introspector->hasLiveJsonValidConstraint($tableName, $colName)
-            );
-    }
-
-    /**
-     * @param array<string, ParsedIndex> $expectedIndexes
-     * @return list<SchemaDriftItemDto>
-     */
-    private function compareTableIndexes(string $tableName, array $expectedIndexes, string $driver): array
-    {
-        $liveIndexes = $this->introspector->fetchLiveIndexes($tableName, $driver);
-        $drifts = [];
-        foreach ($expectedIndexes as $idxName => $idxDef) {
-            if (!isset($liveIndexes[$idxName])) {
-                $drifts[] = new SchemaDriftItemDto(
-                    SchemaDriftItemDto::OP_ADD_INDEX, $tableName, $idxName,
-                    implode(',', $idxDef['columns']), null, $idxDef['add_sql']
-                );
-            }
-        }
-
-        return $drifts;
     }
 }

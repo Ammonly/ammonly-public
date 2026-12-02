@@ -17,6 +17,8 @@ use App\Core\Tier\Domain\Service\TierRegistry;
  */
 final class MultiTierSchemaExpansionHelper
 {
+    private const string FK_CONSTRAINT_PREFIX = 'CONSTRAINT `fk_';
+
     private const array SHARED_MULTI_TIER_SUFFIXES = [
         'core_module_records', 'core_section_records', 'core_field_records', 'core_filter_records',
         'core_prefix_records', 'core_prefix_series_counters', 'core_relation_grid_records',
@@ -30,9 +32,24 @@ final class MultiTierSchemaExpansionHelper
         'core_system_patches', 'core_api_methods', 'core_tier_api_methods', 'core_layout_records',
         'core_layout_assignments', 'core_data_mapping_records', 'mod_currencies_records', 'mod_discounts_records',
         'mod_tax_rates_records', 'mod_tax_groups_records', 'mod_tax_group_items', 'mod_tax_rules_records',
-        'mod_pdf_template_records', 'mod_workflows_records', 'mod_checklist_records', 'rel_checklist_records',
-        'core_inventory_field_records', 'core_record_shared_emails', 'core_sharing_field_policies',
-        'core_external_id_map',
+        'mod_pdf_template_records', 'mod_pdf_template_versions_records', 'mod_pdf_queue_records',
+        'mod_pdf_verification_records', 'mod_workflows_records', 'mod_workflow_runs_records',
+        'mod_checklist_records', 'rel_checklist_records', 'core_inventory_field_records',
+        'core_record_shared_emails', 'core_sharing_field_policies', 'core_external_id_map',
+    ];
+
+    private const array MODULE_SCOPED_MULTI_TIER_SUFFIXES = [
+        'documents' => [
+            'mod_document_folders_records',
+            'mod_documents_records',
+            'mod_document_files_records',
+            'mod_document_versions_records',
+        ],
+        'quotes' => ['mod_quotes_inventory'],
+        'orders' => ['mod_orders_inventory'],
+        'carts' => ['mod_carts_inventory'],
+        'invoices' => ['mod_invoices_inventory'],
+        'cost_invoices' => ['mod_cost_invoices_inventory'],
     ];
 
     /**
@@ -45,20 +62,27 @@ final class MultiTierSchemaExpansionHelper
         array $activePrefixes,
         string $projectRoot,
     ): array {
-        $allTierPrefixes = TierRegistry::prefixes($projectRoot);
+        $allTierPrefixes = self::resolveRegisteredPrefixes($projectRoot);
         $targetPrefixes = $activePrefixes !== [] ? $activePrefixes : $allTierPrefixes;
         $allowedSet = array_fill_keys($targetPrefixes, true);
         $prefixGroup = implode('|', array_map(static fn(string $p): string => preg_quote($p, '/'), $allTierPrefixes));
         $prefixRegex = '/^(' . $prefixGroup . ')(.+)$/';
         $sharedSet = self::detectSharedMultiTierSuffixes($tables, $prefixRegex);
+        $moduleSuffixTargets = self::resolveModuleScopedSuffixTargets($targetPrefixes, $projectRoot);
 
         foreach (array_keys($tables) as $tableName) {
-            if (!preg_match($prefixRegex, $tableName, $m) || !isset($sharedSet[$m[2]])) {
+            if (!preg_match($prefixRegex, $tableName, $m)) {
+                continue;
+            }
+            $suffixTargets = isset($sharedSet[$m[2]])
+                ? $targetPrefixes
+                : ($moduleSuffixTargets[$m[2]] ?? []);
+            if ($suffixTargets === []) {
                 continue;
             }
             $src = $tables[$tableName];
             $srcIsActive = isset($allowedSet[$m[1]]);
-            foreach ($targetPrefixes as $prefix) {
+            foreach ($suffixTargets as $prefix) {
                 $tierTable = $prefix . $m[2];
                 $tables[$tierTable] = self::resolveExpandedTierTable(
                     $tables[$tierTable] ?? null,
@@ -84,6 +108,46 @@ final class MultiTierSchemaExpansionHelper
         return $filtered;
     }
 
+    /** @return list<string> */
+    private static function resolveRegisteredPrefixes(string $projectRoot): array
+    {
+        return TierRegistry::prefixes($projectRoot);
+    }
+
+    /**
+     * @param list<string> $targetPrefixes
+     * @return array<string, list<string>> Map of table suffix => target tier prefixes.
+     */
+    private static function resolveModuleScopedSuffixTargets(array $targetPrefixes, string $projectRoot): array
+    {
+        $targetSet = array_fill_keys($targetPrefixes, true);
+        $map = [];
+        foreach (TierRegistry::all($projectRoot) as $desc) {
+            if (!isset($targetSet[$desc->prefix]) || $desc->hasCapability('control_plane')) {
+                continue;
+            }
+            foreach (self::MODULE_SCOPED_MULTI_TIER_SUFFIXES as $modName => $suffixes) {
+                $owns = \App\Core\Tier\Application\Policy\TierDescriptorCompatHelper::ownsTierModule(
+                    $desc->name,
+                    $modName,
+                    $projectRoot
+                );
+                $allows = \App\Core\Tier\Application\Policy\TierDescriptorCompatHelper::allowsModule(
+                    $desc,
+                    $modName,
+                    $projectRoot
+                );
+                if ($allows || $owns) {
+                    foreach ($suffixes as $sfx) {
+                        $map[$sfx][] = $desc->prefix;
+                    }
+                }
+            }
+        }
+
+        return $map;
+    }
+
     /**
      * @param ParsedTable|null $existing
      * @param ParsedTable      $src
@@ -96,25 +160,33 @@ final class MultiTierSchemaExpansionHelper
         string $tierTable,
         bool $srcIsActive,
     ): array {
-        if ($existing !== null) {
-            if (!$srcIsActive && self::usesCreateTableLike($existing['create_sql'], $sourceTable)) {
-                $existing['create_sql'] = str_replace(
-                    '`' . $sourceTable . '`',
-                    '`' . $tierTable . '`',
-                    $src['create_sql']
-                );
-            }
-
-            return $existing;
-        }
         $clonedIndexes = [];
         foreach ($src['indexes'] as $idxName => $idxData) {
             $idxData['add_sql'] = str_replace('`' . $sourceTable . '`', '`' . $tierTable . '`', $idxData['add_sql']);
             $clonedIndexes[$idxName] = $idxData;
         }
+        if ($existing !== null) {
+            if (self::usesCreateTableLike($existing['create_sql'], $sourceTable)) {
+                if (!$srcIsActive) {
+                    $existing['create_sql'] = self::rewriteCreateSqlPrefix(
+                        $src['create_sql'],
+                        $sourceTable,
+                        $tierTable
+                    );
+                }
+                if ($existing['columns'] === []) {
+                    $existing['columns'] = $src['columns'];
+                }
+                if ($existing['indexes'] === []) {
+                    $existing['indexes'] = $clonedIndexes;
+                }
+            }
+
+            return $existing;
+        }
         $createSql = $srcIsActive
             ? sprintf('CREATE TABLE IF NOT EXISTS `%s` LIKE `%s`;', $tierTable, $sourceTable)
-            : str_replace('`' . $sourceTable . '`', '`' . $tierTable . '`', $src['create_sql']);
+            : self::rewriteCreateSqlPrefix($src['create_sql'], $sourceTable, $tierTable);
 
         return [
             'table_name' => $tierTable,
@@ -122,6 +194,32 @@ final class MultiTierSchemaExpansionHelper
             'columns'    => $src['columns'],
             'indexes'    => $clonedIndexes,
         ];
+    }
+
+    private static function rewriteCreateSqlPrefix(
+        string $createSql,
+        string $sourceTable,
+        string $tierTable,
+    ): string {
+        $rewritten = str_replace('`' . $sourceTable . '`', '`' . $tierTable . '`', $createSql);
+        $srcSep = strpos($sourceTable, '_');
+        $dstSep = strpos($tierTable, '_');
+        if ($srcSep === false || $dstSep === false) {
+            return $rewritten;
+        }
+        $srcPrefix = substr($sourceTable, 0, $srcSep + 1);
+        $dstPrefix = substr($tierTable, 0, $dstSep + 1);
+        $rewritten = str_replace(
+            [self::FK_CONSTRAINT_PREFIX . $srcPrefix, 'REFERENCES `' . $srcPrefix],
+            [self::FK_CONSTRAINT_PREFIX . $dstPrefix, 'REFERENCES `' . $dstPrefix],
+            $rewritten
+        );
+
+        return (string) preg_replace(
+            '/CONSTRAINT\s+`fk_(?!' . preg_quote($dstPrefix, '/') . ')(\w+)`/i',
+            self::FK_CONSTRAINT_PREFIX . $dstPrefix . '$1`',
+            $rewritten
+        );
     }
 
     private static function usesCreateTableLike(string $createSql, string $sourceTable): bool

@@ -186,7 +186,7 @@ return [
     'helpdesk.reply_ticket' => 'Odpowiadanie w zgłoszeniach wsparcia',
     'sharing.manage' => 'Zarządzanie polityką współdzielenia',
     'import_template_zip' => 'Importuj szablon (.zip)',
-    'template_zip_archive' => 'Pakiet szablonu Joomla 6 (.zip)',
+    'template_zip_archive' => 'Pakiet szablonu powłoki (.zip)',
     'template_slug_optional' => 'Identyfikator szablonu (opcjonalnie)',
     'apply_update' => 'Wgrywanie i instalacja aktualizacji systemu',
     'Upload & Apply System Update' => 'Wgrywanie i instalacja aktualizacji systemu',

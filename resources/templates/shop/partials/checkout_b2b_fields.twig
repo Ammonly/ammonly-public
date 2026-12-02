@@ -14,14 +14,14 @@
         </div>
         <p class="extra-small shop-text-muted mb-3">
             {{- 'b2b_eu_reverse_charge_hint'|trans('shop')|default(
-                'EU VAT VIES reverse-charge (0% VAT) applies automatically for verified non-PL EU VAT IDs.'
+                'EU VAT VIES reverse-charge (0% VAT) applies automatically for verified cross-border EU VAT IDs.'
             ) -}}
         </p>
         <div class="row g-3">
             {% set err_vat = b2b_errs.vat_id|default('') %}
             <div class="col-md-5">
                 <label class="form-label small fw-semibold shop-text-heading" for="vat-id-input">
-                    {{ 'vat_id_label'|trans('shop')|default('Company Tax ID (NIP):') }}
+                    {{ 'vat_id_label'|trans('shop')|default('Company Tax / VAT ID:') }}
                     <span class="text-danger" aria-hidden="true">*</span>
                 </label>
                 <div class="input-group">
@@ -32,19 +32,22 @@
                            inputmode="numeric"
                            autocomplete="section-billing off"
                            {% if err_vat != '' %}aria-invalid="true" aria-describedby="vat-id-input-error"{% endif %}
-                           placeholder="{{ ('vat_id_placeholder'|trans('shop')
-                               |default('e.g. PL5250001098'))|e('html_attr') }}"
-                           maxlength="20"
-                           value="{{ form_data.vat_id|default('')|e('html_attr') }}">
-                    <button type="button"
-                            class="shop-btn shop-btn--secondary shop-btn--sm"
-                            id="nip-lookup-btn"
-                            title="{{ 'lookup_nip_btn'|trans('shop')|default('Fetch company details')|e('html_attr') }}"
-                            aria-label="{{ ('lookup_nip_btn'|trans('shop')
-                                |default('Fetch company details'))|e('html_attr') }}">
-                        <i class="bi bi-search" aria-hidden="true"></i>
-                    </button>
-                </div>
+                            placeholder="{{ ('vat_id_placeholder'|trans('shop')
+                                |default('e.g. EU123456789'))|e('html_attr') }}"
+                            maxlength="20"
+                            value="{{ form_data.vat_id|default('')|e('html_attr') }}">
+                     {% if lookup_nip_enabled|default(false) %}
+                         <button type="button"
+                                 class="shop-btn shop-btn--secondary shop-btn--sm"
+                                 id="nip-lookup-btn"
+                                 title="{{ ('lookup_nip_btn'|trans('shop')
+                                     |default('Fetch company details'))|e('html_attr') }}"
+                                 aria-label="{{ ('lookup_nip_btn'|trans('shop')
+                                     |default('Fetch company details'))|e('html_attr') }}">
+                             <i class="bi bi-search" aria-hidden="true"></i>
+                         </button>
+                     {% endif %}
+                 </div>
                 {% if err_vat != '' %}
                     <div id="vat-id-input-error" class="checkout-field-error" role="alert">
                         <i class="bi bi-exclamation-circle-fill flex-shrink-0" aria-hidden="true"></i>
@@ -145,7 +148,7 @@
                        name="company_city"
                        class="form-control shop-input"
                        autocomplete="section-billing address-level2"
-                       placeholder="{{ 'city_placeholder'|trans('shop')|default('Warsaw')|e('html_attr') }}"
+                       placeholder="{{ 'city_placeholder'|trans('shop')|default('City')|e('html_attr') }}"
                        value="{{ form_data.company_city|default('')|e('html_attr') }}">
             </div>
 
@@ -155,17 +158,22 @@
                     <span class="text-danger" aria-hidden="true">*</span>
                 </label>
                 {% set b2b_countries = shippable_countries|default(
-                    storefront_config.shippable_countries|default(['PL', 'DE', 'FR', 'CZ', 'NL', 'SK'])
+                    storefront_config.shippable_countries|default(['AT', 'CZ', 'DE', 'FR', 'NL', 'PL', 'SK'])
                 ) %}
                 <select id="company-country-select"
                         name="company_country"
                         autocomplete="section-billing country"
                         class="form-select shop-input">
-                    {% set c_cnt = form_data.company_country|default('PL') %}
+                    {% set c_cnt = form_data.company_country|default(
+                        default_country|default(storefront_config.default_country|default(''))
+                    ) %}
+                    {% if c_cnt == '' %}
+                        <option value="" selected>&mdash;</option>
+                    {% endif %}
                     {% for b_code in b2b_countries %}
                         {% set b_key = 'country_name_' ~ (b_code|lower) %}
                         {% set b_tr = b_key|trans('shop') %}
-                        <option value="{{ b_code|e('html_attr') }}" {% if c_cnt == b_code %}selected{% endif %}>
+                        <option value="{{ b_code|e('html_attr') }}"{% if c_cnt == b_code %} selected{% endif %}>
                             {{- (dyn_cnt_labels[b_code]|default(b_tr != b_key ? b_tr : b_code))|e('html') -}}
                         </option>
                     {% endfor %}
@@ -186,34 +194,36 @@
                        value="{{ form_data.buyer_order_reference|default('')|e('html_attr') }}">
             </div>
 
-            <div class="col-12">
-                <div class="d-flex flex-wrap gap-4 extra-small shop-text-muted">
-                    <div class="form-check m-0">
-                        <input class="form-check-input"
-                               type="checkbox"
-                               id="ksef-jst-flag"
-                               name="jst_flag"
-                               value="1"
-                               {% if form_data.jst_flag|default(false) %}checked{% endif %}>
-                        <label class="form-check-label cursor-pointer" for="ksef-jst-flag">
-                            {{- 'ksef_jst_flag_label'|trans('shop')|default(
-                                'Subordinate local government unit (KSeF JST)'
-                            ) -}}
-                        </label>
-                    </div>
-                    <div class="form-check m-0">
-                        <input class="form-check-input"
-                               type="checkbox"
-                               id="ksef-gv-flag"
-                               name="gv_flag"
-                               value="1"
-                               {% if form_data.gv_flag|default(false) %}checked{% endif %}>
-                        <label class="form-check-label cursor-pointer" for="ksef-gv-flag">
-                            {{- 'ksef_gv_flag_label'|trans('shop')|default('VAT Group member (KSeF GV)') -}}
-                        </label>
+            {% if ksef_enabled|default(false) %}
+                <div class="col-12">
+                    <div class="d-flex flex-wrap gap-4 extra-small shop-text-muted">
+                        <div class="form-check m-0">
+                            <input class="form-check-input"
+                                   type="checkbox"
+                                   id="ksef-jst-flag"
+                                   name="jst_flag"
+                                   value="1"
+                                   {% if form_data.jst_flag|default(false) %}checked{% endif %}>
+                            <label class="form-check-label cursor-pointer" for="ksef-jst-flag">
+                                {{- 'ksef_jst_flag_label'|trans('shop')|default(
+                                    'Subordinate local government unit (KSeF JST)'
+                                ) -}}
+                            </label>
+                        </div>
+                        <div class="form-check m-0">
+                            <input class="form-check-input"
+                                   type="checkbox"
+                                   id="ksef-gv-flag"
+                                   name="gv_flag"
+                                   value="1"
+                                   {% if form_data.gv_flag|default(false) %}checked{% endif %}>
+                            <label class="form-check-label cursor-pointer" for="ksef-gv-flag">
+                                {{- 'ksef_gv_flag_label'|trans('shop')|default('VAT Group member (KSeF GV)') -}}
+                            </label>
+                        </div>
                     </div>
                 </div>
-            </div>
+            {% endif %}
 
             <div class="col-12">
                 <div class="form-check">

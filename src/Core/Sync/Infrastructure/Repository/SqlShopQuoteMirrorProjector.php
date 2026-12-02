@@ -156,7 +156,7 @@ final readonly class SqlShopQuoteMirrorProjector
             ':cid' => $crmId, ':qno' => (string) $r['quote_number'], ':sbj' => (string) $r['subject'],
             ':stg' => (string) $r['quote_stage'], ':scmp' => $shopCompId, ':ccmp' => $crmCompId,
             ':uid' => $shopUserId, ':vu' => $r['valid_until'] ?? null,
-            ':cur' => (string) ($r['currency'] ?? 'PLN'), ':sub' => (float) $r['subtotal'],
+            ':cur' => (string) ($r['currency'] ?? 'EUR'), ':sub' => (float) $r['subtotal'],
             ':tax' => (float) $r['tax_total'], ':grd' => (float) $r['grand_total'],
             ':itms' => $itemsJson, ':sa' => $targetAccess,
         ];

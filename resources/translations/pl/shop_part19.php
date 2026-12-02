@@ -30,4 +30,11 @@ return [
     'wishlist_toast_merged'      => 'Zapisane produkty zostały zsynchronizowane z Twoim kontem',
     'wishlist_view_variant_hint' => 'Wybierz wariant na karcie produktu',
     'wishlist_actions_aria'      => 'Akcje produktu na liście życzeń',
+    'knowledge_base_eyebrow'     => 'Baza wiedzy i dokumentacja',
+    'kb_search_placeholder'      => 'Szukaj poradników, instrukcji, poleceń...',
+    'kb_recent_guides'           => 'Artykuły i poradniki w tym dziale',
+    'cms_category_sidebar'       => 'Panel boczny kategorii',
+    'kb_copy_code'               => 'Kopiuj',
+    'kb_code_copied'             => 'Skopiowano!',
+    'kb_copy_failed'             => 'Błąd kopiowania',
 ];

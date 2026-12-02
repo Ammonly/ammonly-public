@@ -20,8 +20,8 @@
 {% set shop_base = base_path|default('/shop') %}
 {% set pdp_cfg = style_config|default({}) %}
 {% set pdp_side = sidebar_position|default(pdp_cfg.sidebar_position|default('right')) %}
-{% set pos_ctx = (pos_ctx|default({}))|merge({'menu_item_id': 0, 'language_code': current_locale|default('pl')}) %}
-{% set pdp_curr = product.currency|default(base_currency|default(storefront_config.currency|default('PLN'))) %}
+{% set pos_ctx = (pos_ctx|default({}))|merge({'menu_item_id': 0, 'language_code': current_locale|default('en')}) %}
+{% set pdp_curr = product.currency|default(base_currency|default(storefront_config.currency|default('EUR'))) %}
 {% set active_var = active_variant|default(null) %}
 {% set eff_gross = pdp_effective_gross is defined ? pdp_effective_gross : product.salesPriceGross %}
 {% set eff_net = pdp_effective_net is defined ? pdp_effective_net : product.salesPriceNet %}

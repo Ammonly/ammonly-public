@@ -336,17 +336,19 @@
 
     function formatFallbackValueHtml(val) {
         if (typeof val === 'object') {
-            return Array.isArray(val) ? escapeHtml(val.join(', ')) : `<code>${escapeHtml(JSON.stringify(val))}</code>`;
+            return Array.isArray(val)
+                ? escapeHtml(val.map((item) => __t(String(item))).join(', '))
+                : `<code>${escapeHtml(JSON.stringify(val))}</code>`;
         }
         if (typeof val === 'string' && val.startsWith('[') && val.endsWith(']')) {
             try {
                 const arr = JSON.parse(val);
-                if (Array.isArray(arr)) return escapeHtml(arr.join(', '));
+                if (Array.isArray(arr)) return escapeHtml(arr.map((item) => __t(String(item))).join(', '));
             } catch (err) {
                 globalThis.AmmonlyDebug?.(err);
             }
         }
-        return escapeHtml(String(val));
+        return escapeHtml(__t(String(val)));
     }
 
     function formatDisplayHtml(val, fieldKey, uitype, record) {

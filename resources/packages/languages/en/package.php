@@ -21,7 +21,7 @@ return [
     'is_default' => true,
     'sort_order' => 10,
     'translations_path' => 'resources/translations/en',
-    'allowed_profiles' => ['panel', 'helpdesk', 'crm', 'shop'],
+    'allowed_profiles' => ['all'],
     'associations' => [
         ['context' => 'shop_pages', 'entity_id' => 5, 'language_code' => 'en', 'association_key' => 'assoc_page_about'],
         ['context' => 'shop_pages', 'entity_id' => 6, 'language_code' => 'en', 'association_key' => 'assoc_page_terms'],

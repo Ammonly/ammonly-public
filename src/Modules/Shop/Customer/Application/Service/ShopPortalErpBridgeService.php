@@ -9,7 +9,6 @@ namespace App\Modules\Shop\Customer\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Sync\Application\Service\ShopSyncOutboxService;
-use App\Core\Sync\Application\Service\StorefrontControlPlaneRelay;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
 use App\Modules\Shop\Cart\Application\Service\ShopCartService;
 use App\Modules\Shop\Cart\Domain\Model\Cart;
@@ -26,7 +25,7 @@ use PDO;
  * - `#99 Digitals` instant licenses & digital downloads unlocked once `payment_status === 'paid'`
  * - `#92 SoldItems` customer devices, serial numbers, and warranty expiry dates (`s_mod_sold_items_records`)
  * - `#51 Contracts` SLA hours & `#75 Projects` milestones (`s_mod_contracts_records`, `s_mod_projects_records`)
- * - `#84 Calendar` service appointment slot booking (`s_mod_calendar_appointments_records` + Control Plane lock)
+ * - `#84 Calendar` service appointment slot booking (`s_mod_calendar_appointments_records` + `s_core_sync_outbox`)
  */
 final readonly class ShopPortalErpBridgeService
 {
@@ -38,7 +37,6 @@ final readonly class ShopPortalErpBridgeService
         PDO $pdo,
         ?SqlShopPortalErpRepository $repository = null,
         private ?ShopSyncOutboxService $outboxService = null,
-        private ?StorefrontControlPlaneRelay $relay = null,
         ?StorefrontConfigService $configService = null
     ) {
         $this->repository = $repository ?? new SqlShopPortalErpRepository($pdo);
@@ -195,13 +193,6 @@ final readonly class ShopPortalErpBridgeService
             throw new InvalidArgumentException('Selected time slot is already reserved.');
         }
 
-        if ($this->relay !== null && $this->relay->isConfigured()) {
-            $relayed = $this->relay->relayRecordSync('shop', 'shop_appointments', $apptId, 'create');
-            if (is_array($relayed) && ($relayed['status'] ?? '') === 'conflict') {
-                $this->repository->cancelServiceAppointment($apptId);
-                throw new InvalidArgumentException('Selected time slot is already reserved.');
-            }
-        }
         $this->outboxService?->enqueueImmediateSync('shop_appointment', $apptId, 'create');
 
         return $apptId;

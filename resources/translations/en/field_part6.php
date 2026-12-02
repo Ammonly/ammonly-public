@@ -34,4 +34,5 @@ return [
     'is_bot'                => 'Bot / Crawler',
     'allowed_modules'       => 'Allowed Modules',
     'tab_id'                => 'Grid Tab',
+    'additional_info'       => 'Additional information',
 ];

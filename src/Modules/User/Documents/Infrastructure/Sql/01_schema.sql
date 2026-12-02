@@ -96,7 +96,10 @@ CREATE TABLE IF NOT EXISTS `c_mod_documents_records` (
     FOREIGN KEY (`partner_id`) REFERENCES `c_mod_partners_records` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_user_doc_tsk`
     FOREIGN KEY (`task_id`) REFERENCES `c_mod_project_tasks_records` (`id`) ON DELETE SET NULL,
-  KEY `idx_c_mod_documents_records_shared` (`is_shared`)
+  KEY `idx_c_mod_documents_records_shared` (`is_shared`),
+  KEY `idx_doc_access_id` (`special_access`, `id`),
+  KEY `idx_doc_access_created_id` (`special_access`, `created_at`, `id`),
+  KEY `idx_doc_access_owner_id` (`special_access`, `owner`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Table: c_mod_document_files_records

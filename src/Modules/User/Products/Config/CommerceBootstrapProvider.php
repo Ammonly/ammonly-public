@@ -22,6 +22,7 @@ use App\Core\Instance\Application\Service\RemoteInstanceEngineGatewayInterface;
 use App\Modules\Tax\Config\TaxAndDiscountBootstrapProvider;
 use App\Modules\Currencies\Application\DataSource\CurrenciesDynamicDataProvider;
 use App\Modules\Currencies\Application\Service\CurrencySyncService;
+use App\Modules\Currencies\Application\Service\CurrencyTierScopeResolver;
 use App\Modules\Currencies\Domain\Repository\CurrencyRepositoryInterface;
 use App\Modules\Currencies\Infrastructure\Repository\SqlCurrencyRepository;
 use App\Modules\Currencies\Presentation\Api\CurrenciesApiController;
@@ -30,7 +31,7 @@ use App\Modules\DataMapping\Presentation\Htmx\DataMappingHtmxController;
 use App\Modules\DataMapping\Presentation\Web\DataMappingWebController;
 use App\Modules\Discount\Presentation\Htmx\DiscountHtmxController;
 use App\Modules\Discount\Presentation\Web\DiscountSettingsWebController;
-use App\Modules\Integrations\Infrastructure\Currency\NbpExchangeRatesClient;
+use App\Modules\Integrations\Infrastructure\Currency\TierExchangeRatesProviderResolver;
 use App\Modules\Inventory\Presentation\Htmx\InventoryItemsHtmxController;
 use App\Modules\Inventory\Presentation\Htmx\InventorySettingsHtmxController;
 use App\Modules\Inventory\Presentation\Web\InventorySettingsWebController;
@@ -256,23 +257,18 @@ final readonly class CommerceBootstrapProvider
         ?PDO $userPdo = null
     ): array {
         $currencyRepo = new SqlCurrencyRepository($pdo, $prefix, $instanceContextManager, $userPdo);
-        $syncService = new CurrencySyncService(
-            new NbpExchangeRatesClient(pdo: $pdo),
-            $currencyRepo
-        );
+        $syncService = new CurrencySyncService(new TierExchangeRatesProviderResolver($pdo, $prefix), $currencyRepo);
+        $scopeResolver = new CurrencyTierScopeResolver($currencyRepo, $syncService, $pdo, $prefix);
 
         $permissionGuard = isset($sec->permissionGuard) ? $sec->permissionGuard : null;
         $session = isset($sec->session) ? $sec->session : null;
         $currenciesWeb = new CurrenciesWebController(
-            $currencyRepo,
-            $sec->twig,
-            $this->psr17Factory,
-            $instanceContextManager,
-            $sec->activeProfile->name,
-            $permissionGuard,
-            $session
+            $currencyRepo, $sec->twig, $this->psr17Factory, $instanceContextManager,
+            $sec->activeProfile->name, $permissionGuard, $session, $scopeResolver
         );
-        $currenciesApi = new CurrenciesApiController($currencyRepo, $syncService, $this->psr17Factory);
+        $currenciesApi = new CurrenciesApiController(
+            $currencyRepo, $syncService, $this->psr17Factory, null, $permissionGuard, $scopeResolver
+        );
         $currenciesDataProvider = new CurrenciesDynamicDataProvider($currencyRepo);
 
         return [

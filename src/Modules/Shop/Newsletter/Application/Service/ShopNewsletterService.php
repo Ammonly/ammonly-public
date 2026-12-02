@@ -8,7 +8,7 @@ namespace App\Modules\Shop\Newsletter\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Sync\Application\Service\ShopNewsletterControlPlaneRelay;
+use App\Core\Sync\Application\Service\ShopSyncOutboxService;
 use App\Core\Sync\Domain\Service\NewsletterCategoryMergeEngine;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
 use App\Modules\Shop\Newsletter\Application\DTO\ShopNewsletterSubscribeDto;
@@ -30,7 +30,7 @@ final readonly class ShopNewsletterService
         private ShopNewsletterMailerService $mailerService,
         private StorefrontConfigService $configService,
         private NewsletterCategoryMergeEngine $mergeEngine = new NewsletterCategoryMergeEngine(),
-        private ?ShopNewsletterControlPlaneRelay $relay = null
+        private ?ShopSyncOutboxService $outboxService = null
     ) {
     }
 
@@ -91,7 +91,11 @@ final readonly class ShopNewsletterService
         $this->mailerService->sendDoiConfirmationEmail(
             $dto->email, $greetingName, $token['raw'], $labels, $locale, $requestHost, $scope
         );
-        $this->relay?->relayShopSubscriptionToPanel($subId, $existing === null ? 'create' : 'update');
+        $this->outboxService?->enqueueImmediateSync(
+            'shop_newsletter',
+            $subId,
+            $existing === null ? 'create' : 'update'
+        );
 
         return ['accepted' => true, 'status_code' => 'accepted'];
     }
@@ -152,7 +156,7 @@ final readonly class ShopNewsletterService
         $this->logCategoriesAction(
             $subId, (string) $row['email'], $tokenCats, 'doi_confirmed', 'shop_doi', $catalog, $clientIp
         );
-        $this->relay?->relayShopSubscriptionToPanel($subId, 'update');
+        $this->outboxService?->enqueueImmediateSync('shop_newsletter', $subId, 'update');
 
         return ['confirmed' => true, 'categories' => $mergedActive];
     }

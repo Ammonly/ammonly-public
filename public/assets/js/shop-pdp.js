@@ -23,8 +23,8 @@
 
     function resolveFallbackCurrency(priceEl) {
         const raw = (priceEl?.dataset?.currency || document.body?.dataset?.activeCurrency
-            || document.body?.dataset?.baseCurrency || 'PLN').trim().toUpperCase();
-        return /^[A-Z]{3}$/.test(raw) ? raw : 'PLN';
+            || document.body?.dataset?.baseCurrency || 'EUR').trim().toUpperCase();
+        return /^[A-Z]{3}$/.test(raw) ? raw : 'EUR';
     }
 
     function initBasicVariantFallback() {

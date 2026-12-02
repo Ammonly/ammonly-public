@@ -51,7 +51,9 @@ final readonly class ActiveTierRequestResolver
             }
         }
 
-        $attr = $request->getAttribute('tier') ?? $request->getAttribute('request_tier');
+        $attr = $request->getAttribute('tier')
+            ?? $request->getAttribute('request_tier')
+            ?? $request->getAttribute('active_tier');
         if ($attr instanceof AppTier) {
             return $attr;
         }

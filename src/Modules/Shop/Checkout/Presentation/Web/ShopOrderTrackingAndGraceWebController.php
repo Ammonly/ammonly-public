@@ -123,12 +123,12 @@ final readonly class ShopOrderTrackingAndGraceWebController
         }
         try {
             $this->graceService->updateAddressInGraceWindow($dto->orderNumber, $dto->token, [
-                'street'         => $dto->street,
-                'postal_code'    => $dto->postalCode,
-                'city'           => $dto->city,
-                'paczkomat_code' => $dto->paczkomatCode,
-                'vat_id'         => $dto->vatId,
-                'company_name'   => $dto->companyName,
+                'street'       => $dto->street,
+                'postal_code'  => $dto->postalCode,
+                'city'         => $dto->city,
+                'locker_code'  => $dto->lockerCode,
+                'vat_id'       => $dto->vatId,
+                'company_name' => $dto->companyName,
             ]);
             return $this->redirectTracking($dto->orderNumber, $dto->token, '&updated=1');
         } catch (InvalidArgumentException) {

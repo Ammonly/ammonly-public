@@ -37,8 +37,8 @@
 {% set eff_base_curr_ctx = base_currency|default(sf_cfg.currency|default('')) %}
 {% set pos_ctx = {
     'menu_item_id': menu_route.menuItemId|default(0),
-    'language_code': current_locale|default('pl'),
-    'current_locale': current_locale|default('pl'),
+    'language_code': current_locale|default('en'),
+    'current_locale': current_locale|default('en'),
     'active_tier': shop_tier,
     'theme_name': 'shop',
     'active_theme': ui_theme,
@@ -75,7 +75,7 @@
         ? 'editorial_box'
         : (active_preset == 'pulse-bento' ? 'bento_tile' : 'card')) %}
 <!DOCTYPE html>
-<html lang="{{ current_locale|default('pl')|e('html_attr') }}"
+<html lang="{{ current_locale|default('en')|e('html_attr') }}"
       data-tier="{{ shop_tier|e('html_attr') }}"
       data-registered-tier="1"
       data-bs-theme="{{ theme_mode }}"
@@ -278,7 +278,7 @@
 
     <main id="main-content" class="flex-grow-1" tabindex="-1">
         {% if count_position('top-a or top-b', 'shop', pos_ctx) > 0 %}
-        <div class="container-xl shop-cassiopeia-row">
+        <div class="container-xl shop-multi-slot-row">
             {{ render_position('top-a', 'shop', pos_ctx|merge({'chrome': shop_default_chrome})) }}
             {{ render_position('top-b', 'shop', pos_ctx|merge({'chrome': shop_default_chrome})) }}
         </div>
@@ -307,7 +307,7 @@
         </div>
         {{ render_position('main-bottom', 'shop', pos_ctx) }}
         {% if count_position('bottom-a or bottom-b', 'shop', pos_ctx) > 0 %}
-        <div class="container-xl shop-cassiopeia-row">
+        <div class="container-xl shop-multi-slot-row">
             {{ render_position('bottom-a', 'shop', pos_ctx|merge({'chrome': shop_default_chrome})) }}
             {{ render_position('bottom-b', 'shop', pos_ctx|merge({'chrome': shop_default_chrome})) }}
         </div>
@@ -351,6 +351,7 @@
     </script>
     {% endif %}
     <script {{ csp_script_attr() }} src="{{ asset('/assets/modules/cms/shop-storefront-ui.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/cms-content-enhancer.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/js/shop-cart-drawer.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/js/shop-b2b-switcher.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/ai/ai-copilot-renderer.js') }}" defer></script>

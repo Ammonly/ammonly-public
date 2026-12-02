@@ -1,7 +1,7 @@
 /** @license For full copyright and license information, please see the LICENSE.md file. */
 
 /* ==========================================================================
-   Tier 4 Storefront — 100% Plugin-Driven Header, Cassiopeia Grid & 4-Theme Polish
+   Tier 4 Storefront — 100% Plugin-Driven Header, Multi-Slot Grid & 4-Theme Polish
    ========================================================================== */
 
 .shop-header-status-plugins {
@@ -245,8 +245,8 @@
     margin-bottom: 1rem;
 }
 
-/* Cassiopeia-Compatible Multi-Column Grid Slots (`top-a/b`, `bottom-a/b`, `sidebar-left/right`) */
-.shop-cassiopeia-row {
+/* Multi-Column Grid Slots (`top-a/b`, `bottom-a/b`, `sidebar-left/right`) */
+.shop-multi-slot-row {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
     gap: 1.25rem;

@@ -21,6 +21,41 @@ use App\Modules\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
  */
 final readonly class SearchFieldResolver
 {
+    private const array STANDARD_SEARCHABLE_FIELD_KEYS = [
+        'name',
+        'label',
+        'title',
+        'first_name',
+        'last_name',
+        'company_name',
+        'email',
+        'secondary_email',
+        'phone',
+        'secondary_phone',
+        'tax_identifier',
+        'vat_id',
+        'sku',
+        'ean',
+        'invoice_number',
+        'invoice_no',
+        'order_number',
+        'order_no',
+        'single_order_number',
+        'quote_number',
+        'quote_no',
+        'contract_number',
+        'contract_no',
+        'ticket_number',
+        'ticket_no',
+        'username',
+        'code',
+        'subject',
+        'domain',
+        'domains',
+    ];
+
+    private const array SENSITIVE_KEY_FRAGMENTS = ['password', 'secret', 'token', 'api_key', 'hash'];
+
     private ?PermissionGuard $guard;
 
     public function __construct(
@@ -41,15 +76,48 @@ final readonly class SearchFieldResolver
         $searchable = $this->metadataRepo->findGlobalSearchFields($module->id);
         if ($searchable === []) {
             foreach ($this->metadataRepo->findFields($module->id) as $f) {
-                $isCandidate = $f->isTitleField() || $f->uitypeName === 'tags';
-                $isSearchableType = $f->isSearchableType || UiTypeMetadataCatalog::isSearchableType($f->uitypeName);
-                if (!$f->isSystem && $isCandidate && $isSearchableType) {
+                if ($this->isFallbackSearchCandidate($f)) {
                     $searchable[] = $f;
                 }
             }
         }
 
         return $this->filterPermittedFields($searchable, $module, $context);
+    }
+
+    private function isFallbackSearchCandidate(FieldMetadata $field): bool
+    {
+        $isStandardIdentifier = in_array($field->fieldKey, self::STANDARD_SEARCHABLE_FIELD_KEYS, true);
+        if ($field->isSystem && !$isStandardIdentifier && $field->uitypeName !== 'autonumber') {
+            return false;
+        }
+        $isCandidate = $field->isTitleField() || $field->uitypeName === 'tags' || $isStandardIdentifier;
+        $isSearchableType = $isStandardIdentifier
+            || $field->isSearchableType
+            || UiTypeMetadataCatalog::isSearchableType($field->uitypeName);
+
+        return $isCandidate && $isSearchableType;
+    }
+
+    private function isBlockedField(FieldMetadata $field): bool
+    {
+        $isAllowedSystemIdentifier = in_array($field->fieldKey, self::STANDARD_SEARCHABLE_FIELD_KEYS, true)
+            || $field->uitypeName === 'autonumber';
+        if (
+            $field->isEncrypted()
+            || str_starts_with($field->uitypeName, 'password')
+            || ($field->isSystem && !$isAllowedSystemIdentifier)
+        ) {
+            return true;
+        }
+        $lowerKey = strtolower($field->fieldKey);
+        foreach (self::SENSITIVE_KEY_FRAGMENTS as $fragment) {
+            if (str_contains($lowerKey, $fragment)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -67,7 +135,7 @@ final readonly class SearchFieldResolver
 
         $filtered = [];
         foreach ($fields as $field) {
-            if ($field->isSystem || $field->isEncrypted() || str_starts_with($field->uitypeName, 'password')) {
+            if ($this->isBlockedField($field)) {
                 continue;
             }
             if (!$this->guard->canField($context, $module->name, $field->fieldKey, 'read')) {

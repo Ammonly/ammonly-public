@@ -133,7 +133,9 @@ final readonly class CentralEngineContextResolver
             'en' => $alphabetProvider->getAlphabetForLocale('en'),
         ];
 
-        if ($this->resolveRemoteInstance($safeLevel) !== null) {
+        $skipSyncFacets = $module instanceof \App\Core\Engine\Domain\Model\ModuleMetadata
+            && in_array($module->defaultView, ['calendar', 'kanban'], true);
+        if ($skipSyncFacets || $this->resolveRemoteInstance($safeLevel) !== null) {
             $contextData['faceted_filter_options'] = [];
         } elseif ($module->tableName !== null && $module->tableName !== '') {
             $contextData['faceted_filter_options'] = $meta->findFacetedFilterOptions($module, $fields, $context);

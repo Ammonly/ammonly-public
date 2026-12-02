@@ -59,5 +59,4 @@ CREATE TABLE IF NOT EXISTS `c_mod_categories_records` (
 
 CREATE TABLE IF NOT EXISTS `p_mod_categories_records` LIKE `c_mod_categories_records`;
 CREATE TABLE IF NOT EXISTS `h_mod_categories_records` LIKE `c_mod_categories_records`;
-CREATE TABLE IF NOT EXISTS `s_mod_categories_records` LIKE `c_mod_categories_records`;
 

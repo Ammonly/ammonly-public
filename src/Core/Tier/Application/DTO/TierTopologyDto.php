@@ -39,6 +39,7 @@ final readonly class TierTopologyDto
         public ?string $pairedAt = null,
         public ?string $lastHeartbeatAt = null,
         public int $specialAccess = 1,
+        public bool $isSearchIndexable = false,
     ) {
     }
 
@@ -105,6 +106,7 @@ final readonly class TierTopologyDto
             pairedAt: self::nonEmptyString($row, 'paired_at'),
             lastHeartbeatAt: self::nonEmptyString($row, 'last_heartbeat_at'),
             specialAccess: $specialAccess,
+            isSearchIndexable: !empty($row['is_search_indexable']),
         );
     }
 
@@ -161,6 +163,8 @@ final readonly class TierTopologyDto
             'last_heartbeat_at'    => $this->lastHeartbeatAt,
             'isActive'             => $this->isActive,
             'is_active'            => $this->isActive,
+            'isSearchIndexable'    => $this->isSearchIndexable,
+            'is_search_indexable'  => $this->isSearchIndexable,
             'specialAccess'        => $this->specialAccess,
             'special_access'       => $this->specialAccess,
             'status'               => $this->status,

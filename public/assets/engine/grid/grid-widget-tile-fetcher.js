@@ -175,10 +175,14 @@
             }
             contentEl.innerHTML = html;
             initTileEngines(contentEl);
-            contentEl.dispatchEvent(new CustomEvent('ammonly:widget-rendered', {
-                bubbles: true,
-                detail: { moduleName, relationId }
-            }));
+            if (typeof CustomEvent === 'function' && typeof contentEl.dispatchEvent === 'function') {
+                contentEl.dispatchEvent(new CustomEvent('ammonly:widget-rendered', {
+                    bubbles: true,
+                    detail: { moduleName, relationId }
+                }));
+            } else {
+                globalThis.AmmonlyWidgetManager?.rebindWidgetDragHandle?.(moduleName, contentEl);
+            }
             return true;
         } catch (err) {
             if (err?.name === 'AbortError' || signal?.aborted || !contentEl.isConnected) {

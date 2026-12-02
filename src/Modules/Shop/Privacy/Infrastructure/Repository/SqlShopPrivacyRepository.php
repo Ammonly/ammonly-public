@@ -123,9 +123,9 @@ final readonly class SqlShopPrivacyRepository
             return;
         }
 
-        $dbLocale = match (strtolower(trim($locale))) {
-            'en'    => 'en-US',
-            default => 'pl-PL',
+        $dbLocale = match (strtolower(substr(trim($locale), 0, 2))) {
+            'pl'    => 'pl-PL',
+            default => 'en-US',
         };
         $table = SqlIdentifierValidator::quote($this->tablePrefix . 'mod_users_records');
 

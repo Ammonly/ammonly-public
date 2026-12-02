@@ -4,7 +4,7 @@
 
 /**
  * @file grid-formatter.js
- * @description Metadata-driven row rendering, action cells, and contextual record URL building for DateGrid.
+ * @description Metadata-driven row rendering, action cells, and contextual record URL building for DataGrid.
  * @module EngineGrid/Formatter
  */
 
@@ -12,9 +12,10 @@
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
 
     const TITLE_FIELD_KEYS = new Set([
-        'name', 'label', 'username', 'title', 'message_key', 'subject',
+        'name', 'label', 'username', 'title', 'message_key', 'subject', 'number',
         'first_name', 'last_name', 'full_name', 'company_name',
         'contract_name', 'contract_no', 'ticket_no', 'contract_number', 'ticket_number',
+        'invoice_number', 'order_number', 'single_order_number', 'quote_number', 'document_number',
         'project_name', 'product_name', 'service_name', 'digital_name', 'sold_item_name',
         'stage_name', 'task_name', 'identifier', 'login_identifier', 'request_id',
         'job_type', 'hostname', 'email_address', 'mailbox_name', 'work_time_type'
@@ -24,21 +25,45 @@
         'logo', 'logo_url', 'brand_logo', 'company_logo', 'avatar', 'avatar_url'
     ]);
 
+    const NON_TITLE_SUFFIX_KEYS = new Set([
+        'address_postal_code', 'postal_code', 'zip_code', 'address_building_number', 'building_number',
+        'address_apartment_number', 'apartment_number', 'phone_number', 'mobile_number', 'fax_number',
+        'country_code', 'currency_code', 'language_code', 'tax_code', 'gtu_code', 'cn_code'
+    ]);
+
+    const NON_FALLBACK_TITLE_UITYPES = new Set([
+        'relation_1m', 'entity_reference', 'module_reference', 'relation_polymorphic',
+        '1M_picklist', 'relation_1m_picklist', 'user_reference', 'owner',
+        'checkbox', 'boolean', 'switch', 'toggle', 'picklist', 'single_select',
+        'multi_select', 'special_access', 'tags', 'favorite', 'pin', 'pinned',
+        'avatar_picker', 'logo_thumbnail', '5001', '5002', '5003', '6001', '6002', '6010', '6012', '6013', '6015'
+    ]);
+
+    function normalizeUiTypeName(uitype) {
+        if (uitype && typeof uitype === 'object') {
+            return String(uitype.uitype || uitype.name || '');
+        }
+        return String(uitype ?? '');
+    }
+
     function isTitleField(key, uitype) {
+        const uiName = normalizeUiTypeName(uitype);
         if (key === 'is_favorite' || key === 'is_pinned' || NON_LINK_IMAGE_KEYS.has(key)
-            || String(uitype) === '5002' || String(uitype) === '5003' || String(uitype) === '6012'
-            || uitype === 'favorite' || uitype === 'pin' || uitype === 'pinned'
-            || uitype === 'avatar_picker' || uitype === 'logo_thumbnail') {
+            || NON_TITLE_SUFFIX_KEYS.has(key)
+            || uiName === '5002' || uiName === '5003' || uiName === '6012'
+            || uiName === 'favorite' || uiName === 'pin' || uiName === 'pinned'
+            || uiName === 'avatar_picker' || uiName === 'logo_thumbnail') {
             return false;
         }
-        if (String(uitype) === '1005') {
+        if (uiName === '1005' || uiName === 'autonumber') {
             return true;
         }
         if (TITLE_FIELD_KEYS.has(key)) {
             return true;
         }
         if (typeof key === 'string') {
-            if (key.endsWith('_name') || key.endsWith('_no') || key.endsWith('_title')) {
+            if (key.endsWith('_name') || key.endsWith('_no') || key.endsWith('_title')
+                || key.endsWith('_number') || key.endsWith('_code')) {
                 return true;
             }
         }
@@ -67,7 +92,7 @@
             return explicit;
         }
         const keys = columnKeys.map((c) => (typeof c === 'object' && c ? c.key : c));
-        const preferred = ['name', 'label', 'title', 'username']
+        const preferred = ['name', 'label', 'title', 'username', 'subject', 'number']
             .find((p) => keys.includes(p) && isTitleField(p, columnUiTypees[p]));
         if (preferred) {
             return preferred;
@@ -82,7 +107,14 @@
             'is_favorite', 'is_pinned', 'logo', 'logo_url', 'brand_logo', 'company_logo',
             'avatar', 'avatar_url'
         ]);
-        return keys.find((key) => !technicalKeys.has(key)) || null;
+        const scalarCandidate = keys.find((key) => {
+            if (technicalKeys.has(key)) return false;
+            const uiName = normalizeUiTypeName(columnUiTypees[key]);
+            if (NON_FALLBACK_TITLE_UITYPES.has(uiName)) return false;
+            if (state?.columnRelModules?.[key]) return false;
+            return true;
+        });
+        return scalarCandidate || null;
     }
 
     function escapeHtml(str) {
@@ -195,7 +227,7 @@
     }
 
     function resolveCellUiType(key, rawUiType) {
-        const uitype = rawUiType || 'default';
+        const uitype = normalizeUiTypeName(rawUiType) || 'default';
         return NON_LINK_IMAGE_KEYS.has(key) ? 'avatar_picker' : uitype;
     }
 
@@ -205,6 +237,28 @@
             return globalThis.AmmonlyTagsInput?.renderTagsGridCell || defaultRenderer;
         }
         return defaultRenderer;
+    }
+
+    function containsExistingAnchor(node) {
+        if (!node || typeof node !== 'object') return false;
+        if (String(node.tagName || node.nodeName || '').toUpperCase() === 'A') return true;
+        if (typeof node.querySelector === 'function' && node.querySelector('a')) return true;
+        return typeof node.innerHTML === 'string' && /<a[\s>]/i.test(node.innerHTML);
+    }
+
+    function wrapWithRecordLink(childNode, labelText, ctx) {
+        const link = Object.assign(document.createElement('a'), {
+            href: buildRecordUrl(ctx.routeBase, ctx.record.id, ctx.state),
+            className: 'engine-record-link fw-medium text-decoration-none text-truncate d-inline-block',
+            title: labelText,
+        });
+        link.style.maxWidth = '300px';
+        link.style.verticalAlign = 'middle';
+        link.appendChild(childNode);
+        if (ctx.rowLinkState) {
+            ctx.rowLinkState.linked = true;
+        }
+        return link;
     }
 
     function createDataCell(ctx) {
@@ -222,19 +276,26 @@
             : ctx.defaultRenderer(rawVal);
 
         const explicitTitle = Boolean(ctx.state?.columnIsTitle?.[ctx.key] || ctx.columnUiTypees?.[ctx.key]?.isTitle);
-        const isLink = (ctx.key === ctx.titleKey || explicitTitle || isTitleField(ctx.key, uitype))
-            && ctx.record.id && rawVal !== null && rawVal !== '';
+        const isTitleCandidate = ctx.key === ctx.titleKey || explicitTitle || isTitleField(ctx.key, uitype);
+        const hasNonEmptyVal = rawVal !== null && rawVal !== undefined && String(rawVal).trim() !== '';
+        const alreadyHasAnchor = containsExistingAnchor(renderedContent);
+        if (alreadyHasAnchor && ctx.rowLinkState && isTitleCandidate) {
+            ctx.rowLinkState.linked = true;
+        }
+
         let contentElement = renderedContent;
-        if (isLink) {
-            const link = Object.assign(document.createElement('a'), {
-                href: buildRecordUrl(ctx.routeBase, ctx.record.id, ctx.state),
-                className: 'engine-record-link fw-medium text-decoration-none text-truncate d-inline-block',
-                title: formatValue(rawVal),
-            });
-            link.style.maxWidth = '300px';
-            link.style.verticalAlign = 'middle';
-            link.appendChild(renderedContent);
-            contentElement = link;
+        if (isTitleCandidate && ctx.record.id && !alreadyHasAnchor && hasNonEmptyVal) {
+            contentElement = wrapWithRecordLink(renderedContent, formatValue(rawVal), ctx);
+        } else if (
+            ctx.key === ctx.titleKey
+            && ctx.record.id
+            && !alreadyHasAnchor
+            && !hasNonEmptyVal
+            && !ctx.rowLinkState?.linked
+            && !ctx.rowLinkState?.hasNonEmptySecondaryTitle
+        ) {
+            const fallbackLabel = `#${String(ctx.record.id).replace(/\s+/g, '')}`;
+            contentElement = wrapWithRecordLink(document.createTextNode(fallbackLabel), fallbackLabel, ctx);
         }
 
         if (globalThis.AmmonlyGridQuickEdit?.enhanceCell) {
@@ -244,47 +305,7 @@
         return td;
     }
 
-    function createRowElement(
-        record,
-        columnKeys,
-        columnUiTypees,
-        stateArg,
-        columnRelModules = {},
-        columnLabels = {},
-        columnReadonly = {},
-        columnCanViewRel = {}
-    ) {
-        const state = (stateArg && typeof stateArg === 'object') ? stateArg : {};
-        const routeBase = state.routeBase || (typeof stateArg === 'string' ? stateArg : '');
-        const isWritable = Boolean(state.isWritable);
-        const moduleName = state.module || '';
-
-        const tr = document.createElement('tr');
-        tr.appendChild(createActionCell(record, routeBase, isWritable, moduleName, state));
-
-        const renderers = globalThis.AmmonlyGridCellRenderers?.UiTypeeCellRenderers || {};
-        const defaultRenderer = renderers.default || ((val) => document.createTextNode(formatValue(val)));
-        const titleKey = resolveTitleKey(columnKeys, columnUiTypees, state);
-
-        for (const key of columnKeys) {
-            tr.appendChild(createDataCell({
-                key,
-                record,
-                columnUiTypees,
-                columnLabels,
-                columnRelModules,
-                columnReadonly,
-                columnCanViewRel,
-                renderers,
-                defaultRenderer,
-                titleKey,
-                routeBase,
-                state,
-                moduleName
-            }));
-        }
-
-        // Far Right Multi-Selection Checkbox Cell
+    function createSelectionCell(record, moduleName) {
         const tdSelect = document.createElement('td');
         tdSelect.className = 'text-center py-2 px-1 engine-selection-col';
         const checkbox = document.createElement('input');
@@ -293,19 +314,47 @@
         checkbox.dataset.recordId = String(record.id || '').replace(/\s+/g, '');
         checkbox.dataset.module = String(moduleName || '');
         checkbox.setAttribute('aria-label', `Select record #${record.id || ''}`);
-
         const rawStatus = record.special_access ?? record.record_status;
-        const rowStatus = (rawStatus !== undefined && rawStatus !== null)
-            ? Number.parseInt(rawStatus, 10)
-            : 1;
+        const rowStatus = (rawStatus !== undefined && rawStatus !== null) ? Number.parseInt(rawStatus, 10) : 1;
         if (rowStatus === 0 || Boolean(record.is_system)) {
             checkbox.disabled = true;
             checkbox.title = __t('System record (protected against modification and deletion)');
         }
-
         tdSelect.appendChild(checkbox);
-        tr.appendChild(tdSelect);
+        return tdSelect;
+    }
 
+    function hasPopulatedSecondaryTitle(record, columnKeys, columnUiTypees, titleKey) {
+        return columnKeys.some((k) => k !== titleKey && isTitleField(k, columnUiTypees?.[k])
+            && String(record[k] ?? '').trim() !== '');
+    }
+
+    function createRowElement(
+        record, columnKeys, columnUiTypees, stateArg,
+        columnRelModules = {}, columnLabels = {}, columnReadonly = {}, columnCanViewRel = {}
+    ) {
+        const state = (stateArg && typeof stateArg === 'object') ? stateArg : {};
+        const routeBase = state.routeBase || (typeof stateArg === 'string' ? stateArg : '');
+        const moduleName = state.module || '';
+        const tr = document.createElement('tr');
+        tr.appendChild(createActionCell(record, routeBase, Boolean(state.isWritable), moduleName, state));
+
+        const renderers = globalThis.AmmonlyGridCellRenderers?.UiTypeeCellRenderers || {};
+        const defaultRenderer = renderers.default || ((val) => document.createTextNode(formatValue(val)));
+        const titleKey = resolveTitleKey(columnKeys, columnUiTypees, { ...state, columnRelModules });
+        const rowLinkState = {
+            linked: false,
+            hasNonEmptySecondaryTitle: hasPopulatedSecondaryTitle(record, columnKeys, columnUiTypees, titleKey),
+        };
+
+        for (const key of columnKeys) {
+            tr.appendChild(createDataCell({
+                key, record, columnUiTypees, columnLabels, columnRelModules,
+                columnReadonly, columnCanViewRel, renderers, defaultRenderer,
+                titleKey, routeBase, state, moduleName, rowLinkState
+            }));
+        }
+        tr.appendChild(createSelectionCell(record, moduleName));
         return tr;
     }
 

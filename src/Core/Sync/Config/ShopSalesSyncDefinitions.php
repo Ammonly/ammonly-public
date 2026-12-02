@@ -120,7 +120,8 @@ final class ShopSalesSyncDefinitions
             self::opt($c, \App\Core\Sync\Application\Service\SyncHandlerRegistry::class),
             $c->get(ShopErpMirrorSyncService::class),
             self::opt($c, \App\Core\Sync\Application\Service\ShopOrderCrmSyncService::class),
-            self::opt($c, PDO::class)
+            self::opt($c, PDO::class),
+            self::opt($c, \App\Core\Sync\Application\Service\WorkflowNewsletterSyncService::class)
         );
     }
 

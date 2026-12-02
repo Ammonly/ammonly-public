@@ -12,7 +12,7 @@ return [
     'label' => 'Ammonly Atelier Editorial — Luxury & Minimal Storefront',
     'theme_name' => 'storefront_atelier',
     'version' => '2.0.0',
-    'allowed_profiles' => ['shop'],
+    'allowed_profiles' => ['@storefront'],
     'assets' => [
         'css' => ['shop.min.css'],
         'js' => ['ammonly-core.min.js'],

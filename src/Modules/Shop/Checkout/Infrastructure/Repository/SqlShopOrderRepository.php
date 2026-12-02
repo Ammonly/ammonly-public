@@ -8,9 +8,9 @@ namespace App\Modules\Shop\Checkout\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Application\Transformer\SharedEmailsTransformer;
 use App\Core\Engine\Infrastructure\Repository\SqlRecordSharedEmailRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
-use App\Core\Engine\Application\Transformer\SharedEmailsTransformer;
 use App\Modules\Shop\Cart\Domain\Model\CartItem;
 use App\Modules\Shop\Checkout\Domain\Model\Order;
 use App\Modules\Shop\Checkout\Domain\Model\OrderItem;
@@ -56,6 +56,9 @@ final readonly class SqlShopOrderRepository implements ShopOrderRepositoryInterf
         ];
 
         $optionalColumns = [
+            'exchange_rate'            => ':exchange_rate',
+            'currency_table_no'        => ':curr_table_no',
+            'currency_rate_date'       => ':curr_rate_date',
             'shipping_tax_rate'        => ':ship_tax_rate',
             'terms_accepted_at'        => ':terms_at',
             'coupon_code'              => ':coupon_code',
@@ -188,7 +191,8 @@ final readonly class SqlShopOrderRepository implements ShopOrderRepositoryInterf
             'id', 'order_number', 'user_id', 'order_type', 'status', 'company_id', 'contact_id',
             'billing_address', 'shipping_address', 'shipping_method', 'shipping_cost_gross',
             'payment_method', 'payment_status', 'total_net', 'total_tax', 'total_gross',
-            'currency', 'crm_order_id', 'customer_note', 'created_at',
+            'currency', 'exchange_rate', 'currency_table_no', 'currency_rate_date',
+            'crm_order_id', 'customer_note', 'created_at',
         ];
         $present = $cols === []
             ? $wanted
@@ -206,6 +210,7 @@ final readonly class SqlShopOrderRepository implements ShopOrderRepositoryInterf
         }
 
         $items = $this->hydrateOrderItems((int) $row['id']);
+
         return $this->hydrateOrder($row, $items);
     }
 
@@ -246,6 +251,9 @@ final readonly class SqlShopOrderRepository implements ShopOrderRepositoryInterf
     {
         $billing = !empty($row['billing_address']) ? json_decode((string) $row['billing_address'], true) : [];
         $shipping = !empty($row['shipping_address']) ? json_decode((string) $row['shipping_address'], true) : [];
+        $rate = isset($row['exchange_rate']) && (float) $row['exchange_rate'] > 0.0
+            ? round((float) $row['exchange_rate'], 8)
+            : 1.0;
 
         return new Order(
             id: (int) $row['id'],
@@ -268,7 +276,10 @@ final readonly class SqlShopOrderRepository implements ShopOrderRepositoryInterf
             crmOrderId: !empty($row['crm_order_id']) ? (int) $row['crm_order_id'] : null,
             customerNote: $row['customer_note'] ? (string) $row['customer_note'] : null,
             createdAt: !empty($row['created_at']) ? new DateTimeImmutable((string) $row['created_at']) : null,
-            items: $items
+            items: $items,
+            exchangeRate: $rate,
+            currencyTableNo: !empty($row['currency_table_no']) ? (string) $row['currency_table_no'] : null,
+            currencyRateDate: !empty($row['currency_rate_date']) ? (string) $row['currency_rate_date'] : null
         );
     }
 }

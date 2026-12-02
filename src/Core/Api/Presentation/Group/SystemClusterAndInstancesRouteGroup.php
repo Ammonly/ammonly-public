@@ -91,6 +91,9 @@ final readonly class SystemClusterAndInstancesRouteGroup
                 => $api->ping($req, (int) $m[1], $ctx),
             (bool) preg_match('#^/api/v1/server/instances/(\d+)/pair$#', $path, $m) && $method === 'DELETE'
                 => $api->unpair($req, (int) $m[1], $ctx),
+            (bool) preg_match('#^/api/v1/server/instances/(\d+)/indexing$#', $path, $m)
+                && in_array($method, ['PATCH', 'POST'], true)
+                => $api->updateIndexing($req, (int) $m[1], $ctx),
             default => null,
         };
     }

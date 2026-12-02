@@ -115,12 +115,12 @@ return [
     'service_scope_heading' => 'Service Scope & Specification',
     'shipping_address_title' => 'Shipping Address',
     'shipping_cost_label' => 'Shipping:',
-    'shipping_courier' => 'Courier DPD / InPost',
+    'shipping_courier' => 'Standard Courier',
     'shipping_courier_sub' => 'Insured door-to-door delivery (24h)',
     'shipping_cutoff_same_day' => 'Order before',
     'shipping_desc' =>
-        'We offer delivery via courier (DPD / InPost / DHL) and InPost parcel lockers. Orders placed before '
-        . '2:00 PM are dispatched on the same business day.',
+        'We offer insured door-to-door courier delivery and automated 24/7 parcel locker pickup. Orders placed '
+        . 'before the daily cutoff are dispatched on the same business day.',
     'shipping_dispatch_next_business_day' => 'Next scheduled dispatch: next business day (Mon-Fri).',
     'shipping_dispatch_today' => 'same-business-day dispatch',
     'shipping_electronic' => 'Electronic / Service Fulfillment',
@@ -133,8 +133,11 @@ return [
     'shipping_method_express' => 'Priority Express',
     'shipping_method_label' => 'Shipping method:',
     'shipping_method_paczkomat' => 'Parcel Lockers',
-    'shipping_paczkomat' => 'InPost Parcel Lockers',
+    'shipping_method_parcel_locker' => 'Parcel Lockers',
+    'shipping_paczkomat' => 'Automated Parcel Lockers',
     'shipping_paczkomat_sub' => '24/7 automated locker pickup',
+    'shipping_parcel_locker' => 'Automated Parcel Lockers',
+    'shipping_parcel_locker_sub' => '24/7 automated locker pickup',
     'shop_account_menu_aria' => 'Customer account menu',
     'shop_b2b_gross_label' => 'Gross',
     'shop_b2b_mode_aria' => 'Toggle net or gross pricing display',

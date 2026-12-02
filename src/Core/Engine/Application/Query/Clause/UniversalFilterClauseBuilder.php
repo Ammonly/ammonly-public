@@ -9,30 +9,30 @@ namespace App\Core\Engine\Application\Query\Clause;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Engine\Application\Query\Clause\Filter\GridConditionClauseBuilder;
 use App\Core\Engine\Application\Query\Clause\Filter\LetterFilterClauseBuilder;
 use App\Core\Engine\Application\Query\Clause\Filter\RelationalFilterClauseBuilder;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Domain\Model\FieldMetadata;
-use App\Core\Engine\Domain\Model\FilterMetadata;
-use App\Core\Engine\Domain\Model\ModuleMetadata;
-use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Domain\Model\SpecialAccess;
+use App\Core\Engine\Domain\Model\{FieldMetadata, FilterMetadata, ModuleMetadata, PermissionContext, SpecialAccess};
 use App\Core\Grid\GridRequest;
 use PDO;
 
 /**
- * UniversalFilterClauseBuilder.
- *
- * Constructs SQL WHERE clauses, advanced filter rules, and parameter bindings for DataGrid queries.
- * Evaluates security predicates (Helpdesk company_id, owner scope, special_access) strictly on
- * unfiltered module metadata even when those columns are hidden by the actor's profile.
- *
- * @package App\Core\Engine\Application\Query\Clause
+ * Constructs SQL WHERE clauses, advanced filter rules, cross-column search, and security predicates for DataGrid.
  */
 final readonly class UniversalFilterClauseBuilder implements UniversalFilterClauseBuilderInterface
 {
+    private const array SEARCHABLE_UITYPES = [
+        'string_input', 'text', 'text_area', 'email_input', 'email',
+        'phone_input', 'phone', 'url', 'url_input', 'autonumber', '1001', '1002', '1005',
+    ];
+    private const array SEARCHABLE_KEYS = [
+        'name', 'title', 'label', 'subject', 'first_name', 'last_name',
+        'company_name', 'username', 'email', 'phone', 'code', 'sku', 'identifier', 'tax_identifier',
+    ];
+
     private SecurityFilterClauseBuilder $securityBuilder;
     private GridConditionClauseBuilder $conditionBuilder;
     private LetterFilterClauseBuilder $letterFilterBuilder;
@@ -55,11 +55,7 @@ final readonly class UniversalFilterClauseBuilder implements UniversalFilterClau
         $this->letterFilterBuilder = $letterFilterBuilder ?? new LetterFilterClauseBuilder();
     }
 
-    /**
-     * Returns an immutable builder clone that evaluates security predicates against `$securityFields`.
-     *
-     * @param array<int, FieldMetadata> $securityFields Unfiltered module field metadata.
-     */
+    /** @param array<int, FieldMetadata> $securityFields */
     public function withSecurityFields(array $securityFields): self
     {
         return new self(
@@ -71,23 +67,12 @@ final readonly class UniversalFilterClauseBuilder implements UniversalFilterClau
         );
     }
 
-    public function getLetterFilterBuilder(): LetterFilterClauseBuilder
-    {
-        return $this->letterFilterBuilder;
-    }
+    public function getLetterFilterBuilder(): LetterFilterClauseBuilder { return $this->letterFilterBuilder; }
 
-    /**
-     * @param array<int, FieldMetadata> $fields
-     * @return array{string, array<string, mixed>}
-     */
+    /** @param array<int, FieldMetadata> $fields @return array{string, array<string, mixed>} */
     public function buildWhere(
-        ModuleMetadata $module,
-        array $fields,
-        FilterMetadata $filter,
-        GridRequest $gridRequest,
-        PermissionContext $context,
-        bool $applyOwner,
-        bool $includeLetterFilter = true,
+        ModuleMetadata $module, array $fields, FilterMetadata $filter, GridRequest $gridRequest,
+        PermissionContext $context, bool $applyOwner, bool $includeLetterFilter = true,
     ): array {
         $conditions = [];
         $params = [];
@@ -113,17 +98,12 @@ final readonly class UniversalFilterClauseBuilder implements UniversalFilterClau
 
     /**
      * @param array<int, FieldMetadata> $fields
-     * @param array<int, string>        $conditions
-     * @param array<string, mixed>      $params
+     * @param array<int, string> $conditions
+     * @param array<string, mixed> $params
      */
     private function applyFilterAndGridConditions(
-        FilterMetadata $filter,
-        GridRequest $gridRequest,
-        array $fields,
-        array &$conditions,
-        array &$params,
-        ModuleMetadata $module,
-        PermissionContext $context,
+        FilterMetadata $filter, GridRequest $gridRequest, array $fields,
+        array &$conditions, array &$params, ModuleMetadata $module, PermissionContext $context,
     ): void {
         foreach ($filter->conditions as $idx => $condRule) {
             if (is_array($condRule) && isset($condRule['field'])) {
@@ -133,23 +113,23 @@ final readonly class UniversalFilterClauseBuilder implements UniversalFilterClau
             }
         }
         $this->applyGridFilters($gridRequest->filters, $fields, $conditions, $params, $module, $context);
+        $this->applyGlobalSearch($gridRequest, $fields, $conditions, $params, $module);
     }
 
     /**
-     * @param array<string, mixed>      $filters
+     * @param array<string, mixed> $filters
      * @param array<int, FieldMetadata> $fields
-     * @param array<int, string>        $conditions
-     * @param array<string, mixed>      $params
+     * @param array<int, string> $conditions
+     * @param array<string, mixed> $params
      */
     private function applyGridFilters(
-        array $filters,
-        array $fields,
-        array &$conditions,
-        array &$params,
-        ModuleMetadata $module,
-        PermissionContext $context
+        array $filters, array $fields, array &$conditions, array &$params,
+        ModuleMetadata $module, PermissionContext $context
     ): void {
         foreach ($filters as $columnKey => $searchValue) {
+            if ($columnKey === '_search') {
+                continue;
+            }
             if ($columnKey === '_after_id') {
                 $afterId = (int) $searchValue;
                 if ($afterId > 0) {
@@ -161,144 +141,160 @@ final readonly class UniversalFilterClauseBuilder implements UniversalFilterClau
                 continue;
             }
             $this->conditionBuilder->applyColumnFilter(
-                (string) $columnKey,
-                (string) $searchValue,
-                $fields,
-                $conditions,
-                $params,
-                $module,
-                $context
+                (string) $columnKey, (string) $searchValue, $fields, $conditions, $params, $module, $context
             );
         }
     }
 
     /**
      * @param array<int, FieldMetadata> $fields
-     * @param array<int, string>        $conditions
-     * @param array<string, mixed>      $params
+     * @param array<int, string> $conditions
+     * @param array<string, mixed> $p
+     */
+    private function applyGlobalSearch(
+        GridRequest $gridRequest, array $fields, array &$conditions, array &$p, ModuleMetadata $module
+    ): void {
+        $rawSearch = trim((string) ($gridRequest->search ?? ($gridRequest->filters['_search'] ?? '')));
+        if ($rawSearch === '') {
+            return;
+        }
+        $searchCols = $this->collectSearchableColumns($fields);
+        $safeAlias = SqlIdentifierValidator::assertIdentifier($module->tableAlias);
+        $safePk = SqlIdentifierValidator::assertIdentifier($module->primaryKey ?: 'id');
+        $pkExpr = sprintf('`%s`.`%s`', $safeAlias, $safePk);
+        $tokens = array_slice(preg_split('/\s+/u', $rawSearch, -1, PREG_SPLIT_NO_EMPTY) ?: [], 0, 6);
+
+        foreach ($tokens as $tIdx => $token) {
+            $ors = [];
+            if (ctype_digit($token)) {
+                $idParam = ":_gsearch_id_{$tIdx}";
+                $ors[] = "{$pkExpr} = {$idParam}";
+                $p[$idParam] = (int) $token;
+            }
+            $escaped = '%' . SqlParameterSanitizer::escapeLikeWildcards($token) . '%';
+            foreach ($searchCols as $cIdx => $colExpr) {
+                $pKey = ":_gsearch_{$tIdx}_{$cIdx}";
+                $ors[] = "{$colExpr} LIKE {$pKey}";
+                $p[$pKey] = $escaped;
+            }
+            if ($ors !== []) {
+                $conditions[] = '(' . implode(' OR ', $ors) . ')';
+            }
+        }
+    }
+
+    /** @param array<int, FieldMetadata> $fields @return list<string> */
+    private function collectSearchableColumns(array $fields): array
+    {
+        $cols = [];
+        foreach ($fields as $f) {
+            if ($f->isEncrypted()
+                || $f->fieldKey === 'is_favorite'
+                || $f->uitypeName === 'favorite'
+                || str_contains($f->columnExpression, 'rel_')
+                || ($f->isVirtual() && !str_contains($f->columnExpression, 'CONCAT'))
+            ) {
+                continue;
+            }
+            $searchable = $f->isTitleField()
+                || $f->isGlobalSearch
+                || $f->isSearchableType
+                || in_array($f->uitypeName, self::SEARCHABLE_UITYPES, true)
+                || in_array($f->fieldKey, self::SEARCHABLE_KEYS, true);
+            if ($searchable) {
+                $cols[] = SqlIdentifierValidator::assertValidColumnExpression($f->columnExpression);
+            }
+        }
+
+        return array_values(array_unique($cols));
+    }
+
+    /**
+     * @param array<int, FieldMetadata> $fields
+     * @param array<int, string> $conditions
+     * @param array<string, mixed> $p
      */
     private function applySecurityConditions(
-        bool $applyOwner,
-        ModuleMetadata $module,
-        PermissionContext $context,
-        ?string $accessCol,
-        array $fields,
-        array &$conditions,
-        array &$params
+        bool $applyOwner, ModuleMetadata $module, PermissionContext $context,
+        ?string $accessCol, array $fields, array &$conditions, array &$p
     ): void {
         $canViewHidden = $this->canViewHidden($context, $module->name);
-        $this->appendHelpdeskCompanyCondition($module, $context, $fields, $conditions, $params, ':_hd_company_id');
-
+        $this->appendHelpdeskCompanyCondition($module, $context, $fields, $conditions, $p, ':_hd_company_id');
         if ($applyOwner) {
             $conditions[] = $this->securityBuilder->buildOwnerCondition(
-                $module,
-                $context,
-                $params,
-                $accessCol ?? 'special_access'
+                $module, $context, $p, $accessCol ?? 'special_access'
             );
         } elseif (!$canViewHidden && $this->hasRecordStatusField($fields)) {
             $conditions[] = $this->securityBuilder->buildPublicModuleHiddenProtectionCondition(
-                $module,
-                $context,
-                $params,
-                $accessCol ?? 'special_access',
-                $this->hasOwnerField($fields)
+                $module, $context, $p, $accessCol ?? 'special_access', $this->hasOwnerField($fields)
             );
         }
     }
 
     /**
      * @param array<int, FieldMetadata> $fields
-     * @param array<int, string>        $conditions
-     * @param array<string, mixed>      $params
+     * @param array<int, string> $conditions
+     * @param array<string, mixed> $p
      */
     private function appendHelpdeskCompanyCondition(
-        ModuleMetadata $module,
-        PermissionContext $context,
-        array $fields,
-        array &$conditions,
-        array &$params,
-        string $paramName
+        ModuleMetadata $module, PermissionContext $context, array $fields,
+        array &$conditions, array &$p, string $paramName
     ): void {
         if ($context->actorTierId !== 2 || $this->canViewAllCompanies($context, $module->name)) {
             return;
         }
         if ($context->actorCompanyId === null || $context->actorCompanyId <= 0) {
             $conditions[] = '1 = 0';
-
             return;
         }
         if ($this->hasCompanyIdField($fields)) {
             $safeAlias = SqlIdentifierValidator::assertIdentifier($module->tableAlias);
             $conditions[] = sprintf('`%s`.`company_id` = %s', $safeAlias, $paramName);
-            $params[$paramName] = $context->actorCompanyId;
+            $p[$paramName] = $context->actorCompanyId;
         }
     }
 
     /**
      * @param array<int, FieldMetadata> $fields
-     * @param array<int, string>        $conditions
-     * @param array<string, mixed>      $params
+     * @param array<int, string> $conditions
+     * @param array<string, mixed> $p
      */
     private function applySpecialAccessConditions(
-        string $accessCol,
-        GridRequest $gridRequest,
-        PermissionContext $context,
-        ModuleMetadata $module,
-        array $fields,
-        array &$conditions,
-        array &$params
+        string $accessCol, GridRequest $gridRequest, PermissionContext $context,
+        ModuleMetadata $module, array $fields, array &$conditions, array &$p
     ): void {
         $canViewHidden = $this->canViewHidden($context, $module->name);
         $canViewArchived = $this->canViewArchived($context, $module->name);
-
         $safeAlias = SqlIdentifierValidator::assertIdentifier($module->tableAlias);
         $safeAccessCol = SqlIdentifierValidator::assertIdentifier($accessCol);
         $reqAccess = $gridRequest->specialAccess ?? $gridRequest->recordStatus;
         if ($reqAccess !== null) {
             $pName = ($safeAccessCol === 'record_status') ? ':_grid_record_status' : ':_grid_special_access';
             $conditions[] = sprintf('`%s`.`%s` = %s', $safeAlias, $safeAccessCol, $pName);
-            $params[$pName] = $reqAccess;
-
-            if (
-                !$canViewArchived
-                && ($reqAccess === SpecialAccess::ARCHIVED || $reqAccess === SpecialAccess::DELETED)
-            ) {
+            $p[$pName] = $reqAccess;
+            $isArchivedOrDeleted = $reqAccess === SpecialAccess::ARCHIVED || $reqAccess === SpecialAccess::DELETED;
+            if (!$canViewArchived && $isArchivedOrDeleted) {
                 $conditions[] = $this->hasOwnerField($fields)
-                    ? $this->securityBuilder->buildDirectOwnerOnlyCondition($module, $context, $params)
-                    : '1 = 0';
+                    ? $this->securityBuilder->buildDirectOwnerOnlyCondition($module, $context, $p) : '1 = 0';
             }
         } elseif ($canViewHidden && !$canViewArchived) {
             $conditions[] = sprintf(
                 '(`%s`.`%s` IN (%d, %d) OR `%s`.`%s` IS NULL)',
-                $safeAlias,
-                $safeAccessCol,
-                SpecialAccess::HIDDEN,
-                SpecialAccess::AVAILABLE,
-                $safeAlias,
-                $safeAccessCol
+                $safeAlias, $safeAccessCol, SpecialAccess::HIDDEN, SpecialAccess::AVAILABLE, $safeAlias, $safeAccessCol
             );
         }
-
         if (!$canViewHidden) {
             $conditions[] = sprintf('`%s`.`%s` != %d', $safeAlias, $safeAccessCol, SpecialAccess::HIDDEN);
         }
     }
 
     /**
-     * Builds WHERE clause and parameter bindings for status count aggregation (excluding record_status filter).
-     *
      * @param array<int, FieldMetadata> $fields
      * @return array{string, array<string, mixed>}
      */
     public function buildStatusCountsWhere(
-        ModuleMetadata $module,
-        array $fields,
-        FilterMetadata $filter,
-        GridRequest $gridRequest,
-        PermissionContext $context,
-        bool $applyOwner,
-        bool $includeLetterFilter = true,
+        ModuleMetadata $module, array $fields, FilterMetadata $filter, GridRequest $gridRequest,
+        PermissionContext $context, bool $applyOwner, bool $includeLetterFilter = true,
     ): array {
         $conditions = [];
         $params = [];
@@ -308,7 +304,6 @@ final readonly class UniversalFilterClauseBuilder implements UniversalFilterClau
         $this->appendHelpdeskCompanyCondition(
             $module, $context, $securityFields, $conditions, $params, ':_hd_cnt_company_id'
         );
-
         if ($applyOwner) {
             $conditions[] = $this->securityBuilder->buildStatusCountsOwnerCondition(
                 $module, $context, $params, $accessCol ?? 'special_access'
@@ -318,7 +313,6 @@ final readonly class UniversalFilterClauseBuilder implements UniversalFilterClau
                 $module, $context, $params, $accessCol ?? 'special_access', $this->hasOwnerField($securityFields)
             );
         }
-
         $this->applyFilterAndGridConditions($filter, $gridRequest, $fields, $conditions, $params, $module, $context);
         if ($includeLetterFilter) {
             $this->letterFilterBuilder->applyLetterFilter(

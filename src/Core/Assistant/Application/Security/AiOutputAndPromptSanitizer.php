@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Assistant\Application\Service\AiRuntimeLimitsConfig;
 use App\Core\Assistant\Domain\Exception\AiCopilotException;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Shared\Http\SafeUriParser;
 use App\Shared\Infrastructure\Security\TrustedDomainService;
 
@@ -171,7 +172,13 @@ final readonly class AiOutputAndPromptSanitizer
             return ($cardMod !== '' && isset($moduleRoutes[$cardMod])) ? $moduleRoutes[$cardMod] : null;
         }
 
-        $dePrefixed = preg_replace('#^/(?:panel|helpdesk|crm)(?=/|$)#i', '', $pathPart) ?? $pathPart;
+        $tierPattern = implode('|', array_map(
+            static fn(string $name): string => preg_quote($name, '#'),
+            TierRegistry::names()
+        ));
+        $dePrefixed = $tierPattern !== ''
+            ? (preg_replace("#^/(?:{$tierPattern})(?=/|$)#i", '', $pathPart) ?? $pathPart)
+            : $pathPart;
         $cleanPath = $dePrefixed !== '' ? $dePrefixed : '/';
         if (preg_match('#^/([a-z0-9_]+)$#i', $cleanPath, $m) === 1) {
             $slug = strtolower($m[1]);

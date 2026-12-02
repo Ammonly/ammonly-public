@@ -17,7 +17,7 @@ use Yiisoft\Translator\TranslatorInterface;
  * Atomic Notifications Bell UI Plugin Block (`Notifications` Module `#1050`, `status` position).
  *
  * Renders `#btn-topbar-notifications` with live unread counter across `tabler`, `wcag`, and
- * imported Joomla 6 templates via overrideable `blocks/notifications_bell.twig`.
+ * imported shell templates via overrideable `blocks/notifications_bell.twig`.
  */
 final readonly class NotificationsBellPluginBlock extends AbstractConfigurablePluginBlock
 {

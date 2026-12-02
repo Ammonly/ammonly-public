@@ -12,6 +12,7 @@ use App\Core\Module\Application\Service\ModuleArchetypeCompiler;
 use App\Core\Module\Application\Service\ModuleManifestLoader;
 use App\Core\Module\Domain\Contract\ArchetypeModuleManifestInterface;
 use App\Core\Module\Domain\Contract\CrudModuleManifestInterface;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 
@@ -252,22 +253,26 @@ final class ModuleDatasetResolver
 
     private function isModuleAllowed(mixed $manifest, string $modDir, string $rootDir, string $profile): bool
     {
+        if ($manifest instanceof CrudModuleManifestInterface) {
+            return \App\Core\Module\Application\Service\ModuleAutoRegistrar::isCompatibleWithProfile(
+                $manifest,
+                $modDir,
+                $rootDir,
+                $profile
+            );
+        }
         $targetTier = AppTier::tryFromProfile($profile);
-        $isConfig = ($manifest instanceof CrudModuleManifestInterface && $manifest->isConfiguration())
-            || (is_array($manifest) && !empty($manifest['is_configuration']));
+        $isConfig = is_array($manifest) && !empty($manifest['is_configuration']);
         if ($isConfig && $targetTier !== null && !$targetTier->isPanel()) {
             return false;
         }
-        $allowed = match (true) {
-            $manifest instanceof CrudModuleManifestInterface => $manifest->getAllowedProfiles(),
-            is_array($manifest) => (array) ($manifest['profiles'] ?? $manifest['allowed_profiles'] ?? []),
-            default => null,
-        };
-        if (!empty($allowed)) {
-            return $this->matchesExplicitAllowedProfiles($allowed, $profile);
-        }
+        $allowed = is_array($manifest)
+            ? (array) ($manifest['profiles'] ?? $manifest['allowed_profiles'] ?? [])
+            : [];
 
-        return $this->isDirectoryAllowedForProfile($modDir, $rootDir, $profile);
+        return $allowed !== []
+            ? $this->matchesExplicitAllowedProfiles($allowed, $profile)
+            : $this->isDirectoryAllowedForProfile($modDir, $rootDir, $profile, $manifest);
     }
 
     /** @param array<int|string, mixed> $allowed */
@@ -276,35 +281,67 @@ final class ModuleDatasetResolver
         $lowerAllowed = array_map(static fn(mixed $p): string => strtolower((string) $p), $allowed);
         $targetTier = AppTier::tryFromProfile($profile);
 
-        return in_array('all', $lowerAllowed, true)
+        return ($targetTier !== null && $targetTier->isPanel() && in_array('all', $lowerAllowed, true))
             || in_array(strtolower($profile), $lowerAllowed, true)
             || ($targetTier !== null && array_any(
                 $lowerAllowed,
-                static fn(string $p): bool => AppTier::tryFromProfile($p) === $targetTier
+                static fn(string $p): bool => $p !== 'all' && AppTier::tryFromProfile($p) === $targetTier
             ));
     }
 
-    private function isDirectoryAllowedForProfile(string $modDir, string $rootDir, string $profile): bool
-    {
+    private function isDirectoryAllowedForProfile(
+        string $modDir,
+        string $rootDir,
+        string $profile,
+        mixed $manifest = null,
+    ): bool {
         $normMod = str_replace('\\', '/', $modDir);
         $normRoot = rtrim(str_replace('\\', '/', $rootDir), '/');
         $relDir = ltrim(str_starts_with($normMod, $normRoot) ? substr($normMod, strlen($normRoot)) : $normMod, '/');
-        if (preg_match('#^extensions/[^/]+/tiers/([^/]+)/Modules/#i', $relDir, $tm) === 1) {
-            $desc = TierRegistry::descriptor($profile, $rootDir);
-
-            return strtolower($tm[1]) === ($desc !== null ? $desc->name : strtolower(trim($profile)));
-        }
-        $parts = explode('/', $relDir);
-        $modIdx = array_search('Modules', $parts, true);
-        $ctxIdx = is_int($modIdx) ? ($modIdx + 1) : 2;
-        $ctx = strtolower($parts[$ctxIdx] ?? '');
         $tier = AppTier::fromProfile($profile);
-        $blocksAdmin = $tier->isCrm() || (!$tier->isPanel() && !$tier->isHelpdesk() && !$tier->isShop());
+        $rawBase = basename($normMod);
+        $snakeBase = strtolower((string) preg_replace('/(?<!^)[A-Z]/', '_$0', $rawBase));
+        $modName = is_array($manifest) && isset($manifest['name'])
+            ? strtolower(trim((string) $manifest['name']))
+            : $snakeBase;
 
-        $isBlocked = isset($parts[$ctxIdx + 1])
-            && (($ctx === 'user' && $tier->isPanel()) || ($ctx === 'admin' && $blocksAdmin));
+        $expectedSlug = TierRegistry::descriptor($profile, $rootDir)->name ?? strtolower(trim($profile));
 
-        return !$isBlocked;
+        return match (true) {
+            preg_match('#^(?:extensions/[^/]+/tiers|profiles)/([^/]+)/Modules/#i', $relDir, $tm) === 1 =>
+                strtolower($tm[1]) === $expectedSlug,
+            str_starts_with($relDir, 'extensions/') => self::matchesExtensionOverlaySubtree($relDir, $tier),
+            TierRegistry::discoverPhysical($rootDir) === [] => $tier->isPanel()
+                ? !str_contains('/' . $relDir . '/', '/Modules/User/')
+                : !str_contains('/' . $relDir . '/', '/Modules/Admin/'),
+            default => $tier->isPanel()
+                ? !str_contains('/' . $relDir . '/', '/Modules/User/')
+                : (TierAccessPolicy::allowsModule($tier, $modName, $rootDir)
+                    || TierAccessPolicy::allowsModule($tier, strtolower($rawBase), $rootDir)
+                    || ($manifest === null && self::hasManifestlessTierSchema($normMod, $tier))),
+        };
+    }
+
+    private static function hasManifestlessTierSchema(string $normMod, AppTier $tier): bool
+    {
+        $schemaPath = $normMod . '/Infrastructure/Sql/01_schema.sql';
+        if (!is_file($schemaPath)) {
+            return false;
+        }
+        $pattern = '/CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+`?' . preg_quote($tier->prefix(), '/') . '/i';
+
+        return preg_match($pattern, (string) file_get_contents($schemaPath)) === 1;
+    }
+
+    private static function matchesExtensionOverlaySubtree(string $relDir, AppTier $tier): bool
+    {
+        return match (true) {
+            str_contains($relDir, '/Modules/Admin/'), str_contains($relDir, '/Modules/Platform/') => $tier->isPanel(),
+            str_contains($relDir, '/Modules/Helpdesk/') => $tier->isHelpdesk(),
+            str_contains($relDir, '/Modules/Shop/') => TierAccessPolicy::hasCapability($tier, 'storefront'),
+            str_contains($relDir, '/Modules/User/') => $tier->isCrm(),
+            default => $tier->isPanel(),
+        };
     }
 
     /** Determines whether an SQL file is intended for the target installation profile. */

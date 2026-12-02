@@ -8,6 +8,7 @@ namespace App\Modules\Shop\Presentation\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Cms\Domain\Contract\MenuRouteLookupInterface;
 use App\Core\Engine\Application\Service\NestedSetTreeService;
 use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
 use App\Modules\Shop\Infrastructure\Repository\SqlStorefrontMenuRouterRepository;
@@ -16,14 +17,11 @@ use App\Modules\Shop\Shared\Domain\Security\SafeStorefrontUrlSanitizer;
 use PDO;
 
 /**
- * Joomla 6 style Menu-Driven Router & Navigation Tree Service for the Shop / CMS Storefront.
- *
- * Resolves the active `MenuItem` (`target_type`, `target_entity_id`, `template_id`, `sort_mode`, `view_access`)
- * for `/shop` home pages, custom aliases, and hierarchical navigation bars (`storefront_header`, `storefront_footer`).
+ * Menu-Driven Router & Navigation Tree Service for the Shop / CMS Storefront.
  *
  * @package App\Modules\Shop\Presentation\Service
  */
-final readonly class StorefrontMenuRouterService
+final readonly class StorefrontMenuRouterService implements MenuRouteLookupInterface
 {
     private StorefrontViewAccessPolicy $accessPolicy;
     private NestedSetTreeService $treeService;
@@ -203,12 +201,67 @@ final readonly class StorefrontMenuRouterService
             }
         }
         $targetRow['storefront_theme_id'] = $this->resolveEffectiveStorefrontThemeId($targetRow, $languageCode);
+        $lineageIds = $this->resolveMenuLineageIds($targetRow, $languageCode);
 
-        return ResolvedMenuRouteDto::fromRow($this->sanitizeMenuRowUrl($targetRow));
+        return ResolvedMenuRouteDto::fromRow($this->sanitizeMenuRowUrl($targetRow))->withLineageIds($lineageIds);
     }
 
     /**
-     * Resolves explicit `storefront_theme_id` or walks parent menu hierarchy (Joomla section style inheritance).
+     * Lists accessible active menu routes whose `target_type` matches any of `$targetTypes`.
+     *
+     * @param list<string>         $targetTypes
+     * @param array<string, mixed> $visitorContext
+     * @return list<ResolvedMenuRouteDto>
+     */
+    public function listRoutesByTargetTypes(
+        array $targetTypes,
+        string $languageCode = '*',
+        array $visitorContext = []
+    ): array {
+        $allowed = array_map(static fn(string $t): string => strtolower(trim($t)), $targetTypes);
+        $rows = $this->repository->findActiveRowsByTargetTypes($allowed, $languageCode, $this->menuTable);
+        $deduped = $this->deduplicateByAssociationKey($rows, $languageCode);
+        $out = [];
+        foreach ($deduped as $row) {
+            $dto = $this->hydrateAndVerifyAccess($row, $visitorContext, $languageCode);
+            if ($dto !== null) {
+                $out[] = $dto;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Walks `parent_id` chain to collect `[menuItemId, parentId, ...]` for hierarchical Menu Assignment.
+     *
+     * @param array<string, mixed> $row
+     * @return list<int>
+     */
+    private function resolveMenuLineageIds(array $row, string $languageCode): array
+    {
+        $selfId = (int) ($row['id'] ?? 0);
+        if ($selfId <= 0) {
+            return [];
+        }
+        $lineage = [$selfId];
+        $visited = [$selfId => true];
+        $parentId = (int) ($row['parent_id'] ?? 0);
+        while ($parentId > 0 && !isset($visited[$parentId]) && count($visited) < 12) {
+            $visited[$parentId] = true;
+            $parent = $this->repository->findCachedActiveRowById($parentId, $languageCode, $this->menuTable);
+            if ($parent === null) {
+                break;
+            }
+            $lineage[] = $parentId;
+            $parentId = (int) ($parent['parent_id'] ?? 0);
+        }
+
+        return $lineage;
+    }
+
+    /**
+     * Resolves explicit `storefront_theme_id` or walks parent menu hierarchy (hierarchical section style inheritance).
      *
      * @param array<string, mixed> $row
      */

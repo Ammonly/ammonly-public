@@ -190,7 +190,7 @@ final readonly class ShopContactAndLegalWebController
             return strtolower(trim($attr));
         }
 
-        return $this->configService?->defaultLocale() ?? 'pl';
+        return $this->configService?->defaultLocale() ?? 'en';
     }
 
     private function htmlResponse(string $html, int $status): ResponseInterface

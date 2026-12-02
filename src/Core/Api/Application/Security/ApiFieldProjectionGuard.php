@@ -11,7 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Api\Domain\Model\ActorCompiledManifest;
 
 /**
- * Field-Level Read Projection & Mass-Assignment Write Guard (`ASVS V8.1.3` + Joomla 6 `JsonapiView`).
+ * Field-Level Read Projection & Mass-Assignment Write Guard (`ASVS V8.1.3`).
  *
  * Enforces:
  * 1. Global cryptographic/secret column denylist across all planes (`password_hash`, `secret_hash`, etc.).

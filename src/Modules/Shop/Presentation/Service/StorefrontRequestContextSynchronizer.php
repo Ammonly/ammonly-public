@@ -8,12 +8,17 @@ namespace App\Modules\Shop\Presentation\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Cms\Application\Service\CategoryHierarchyRouter;
 use App\Core\Template\Application\Service\ViewTemplateResolverService;
 use App\Core\Theme\Domain\Contract\UiPreferencesContract;
 use App\Core\Translation\Application\Service\JsTranslationCatalogBuilder;
 use App\Core\Translation\Domain\Repository\LanguageRepositoryInterface;
 use App\Core\Translation\Presentation\Twig\TwigTranslationExtension;
-use App\Modules\Shop\Application\Service\StorefrontConfigService;
+use App\Modules\Shop\Application\Service\{
+    StorefrontConfigService,
+    StorefrontCurrencyService,
+    StorefrontVisitorPreferenceResolver
+};
 use App\Modules\Shop\Chat\Application\Service\ShopCustomerInquiriesService;
 use App\Modules\Shop\Customer\Application\Service\ShopCustomerSessionManager;
 use App\Modules\Shop\Presentation\DTO\ResolvedMenuRouteDto;
@@ -24,10 +29,10 @@ use Twig\{Environment as TwigEnvironment, Markup};
 use Yiisoft\Session\SessionInterface;
 use Yiisoft\Translator\TranslatorInterface;
 
-/** Per-request storefront context synchronizer for locale, theme, visitor context, and Twig globals. */
+/** Per-request storefront context synchronizer for locale, currency, country, theme, and Twig globals. */
 final readonly class StorefrontRequestContextSynchronizer
 {
-    private const string DEFAULT_LOCALE = 'pl';
+    private const string SHOP_PREFIX = '/shop';
     private StorefrontPreviewOverrideSanitizer $previewSanitizer;
 
     public function __construct(
@@ -40,7 +45,10 @@ final readonly class StorefrontRequestContextSynchronizer
         private ?ShopCustomerInquiriesService $inquiriesService = null,
         private ?ViewTemplateResolverService $templateResolver = null,
         private ?string $publicRoot = null, ?StorefrontPreviewOverrideSanitizer $previewSanitizer = null,
-        private ?\App\Modules\Shop\Customer\Application\Service\ShopCustomerTicketsService $ticketsService = null
+        private ?\App\Modules\Shop\Customer\Application\Service\ShopCustomerTicketsService $ticketsService = null,
+        private ?StorefrontCurrencyService $currencyService = null,
+        private ?CategoryHierarchyRouter $hierarchyRouter = null,
+        private ?\App\Core\Tier\Application\Service\TierSearchIndexingPolicy $indexingPolicy = null
     ) {
         $this->previewSanitizer = $previewSanitizer ?? new StorefrontPreviewOverrideSanitizer();
     }
@@ -54,10 +62,19 @@ final readonly class StorefrontRequestContextSynchronizer
         $consent = $privacy->resolveConsent($request);
         $denyPrefCookies = (bool) $consent['decided'] && !(bool) $consent['functional'];
 
-        $requestedLocale = $this->extractQueryLocale($request, $allowed);
-        $locale = $requestedLocale ?? $this->resolveFallbackLocale($request, $allowed, $denyPrefCookies);
-        if ($requestedLocale !== null) {
-            $this->persistSessionLocale($requestedLocale);
+        $cfg = $this->configService ?? new StorefrontConfigService();
+        $currSvc = $this->currencyService ?? new StorefrontCurrencyService(null, $cfg);
+        $prefs = (new StorefrontVisitorPreferenceResolver($cfg, $currSvc, $this->session))
+            ->resolve($request, $denyPrefCookies, $allowed);
+        $locale = $prefs['locale'];
+        if ($prefs['requested_locale'] !== null) {
+            $this->persistSessionLocale($prefs['requested_locale']);
+        }
+        if ($prefs['requested_currency'] !== null) {
+            $this->persistSessionPreference('shop_currency', $prefs['requested_currency']);
+        }
+        if ($prefs['requested_country'] !== null) {
+            $this->persistSessionPreference('shop_country', $prefs['requested_country']);
         }
         $requestedThemeMode = $this->extractAllowedQuery(
             $request, 'theme_mode', UiPreferencesContract::ALLOWED_THEME_MODES
@@ -81,19 +98,29 @@ final readonly class StorefrontRequestContextSynchronizer
         $uiTheme = $this->resolveUiTheme($requestForPrivacy, $denyPrefCookies);
         $widgetVisitorContext = array_merge($visitorContext, [
             'preset' => $ts['preset'], 'hero_variant' => (string) ($ts['base_style']['hero_variant'] ?? 'orbital_3d'),
+            'menu_lineage_ids' => $menuRoute?->effectiveLineageIds() ?? [],
+            'active_menu_category_id' => $menuRoute !== null ? ($menuRoute->targetEntityId ?? 0) : 0,
+            'current_path' => $path,
         ]);
 
+        $tierIndexable = $this->indexingPolicy !== null ? $this->indexingPolicy->isRequestIndexable($request) : true;
         $this->publishTwigGlobals($path, $locale, $allowed, $widgetVisitorContext, $menuRoute?->menuItemId, [
             'query' => $request->getQueryParams(), 'theme_mode' => $ts['theme_mode'], 'ui_theme' => $uiTheme,
             'preset' => $ts['preset'], 'privacy' => $privacy->buildLightweightContext($requestForPrivacy, $customerId),
             'storefront_theme' => $ts['active_theme'], 'base_style' => $ts['base_style'],
             'is_preview' => $ts['is_preview'], 'pv_token' => $ts['pv_token'], 'tokens_query' => $ts['tokens_query'],
             'available_themes' => $this->templateResolver?->listStorefrontThemes() ?? [],
-            'menu_route' => $menuRoute,
+            'menu_route' => $menuRoute, 'active_currency' => $prefs['currency'],
+            'base_currency' => $currSvc->resolveBaseCurrencyCode(), 'default_country' => $prefs['country'],
+            'tier_search_indexable' => $tierIndexable,
         ]);
 
         $enriched = $request
+            ->withAttribute('active_locale', $locale)
+            ->withAttribute('visitor_context', $visitorContext)
             ->withAttribute('storefront_locale', $locale)
+            ->withAttribute('storefront_currency', $prefs['currency'])
+            ->withAttribute('storefront_country', $prefs['country'])
             ->withAttribute('storefront_theme_mode', $ts['theme_mode'])
             ->withAttribute('storefront_ui_theme', $uiTheme)
             ->withAttribute('storefront_preset', $ts['preset'])
@@ -103,8 +130,10 @@ final readonly class StorefrontRequestContextSynchronizer
             ->withAttribute('storefront_deny_pref_cookies', $denyPrefCookies)
             ->withAttribute('storefront_visitor_context', $visitorContext);
         foreach ([
-            'storefront_set_locale_cookie' => $requestedLocale,
-            'storefront_set_theme_cookie' => $requestedThemeMode,
+            'storefront_set_locale_cookie'   => $prefs['requested_locale'],
+            'storefront_set_currency_cookie' => $prefs['requested_currency'],
+            'storefront_set_country_cookie'  => $prefs['requested_country'],
+            'storefront_set_theme_cookie'    => $requestedThemeMode,
             'storefront_set_ui_theme_cookie' => $requestedUiTheme,
         ] as $attr => $val) {
             if ($val !== null) {
@@ -163,6 +192,9 @@ final readonly class StorefrontRequestContextSynchronizer
                 ),
                 'customer_inquiries_count' => $inqCount, 'customer_tickets_count' => $tckCount,
                 'storefront_config' => $cfg->toTwigArray($locale),
+                'active_currency' => $ui['active_currency'] ?? $cfg->defaultCurrency(),
+                'default_country' => $ui['default_country'] ?? $cfg->defaultCountry(),
+                'tier_search_indexable' => (bool) ($ui['tier_search_indexable'] ?? true),
             ] as $key => $val) {
                 $this->twig->addGlobal($key, $val);
             }
@@ -171,7 +203,7 @@ final readonly class StorefrontRequestContextSynchronizer
                 $this->twig->addGlobal('i18n_js_asset_path', $jsBundle);
             }
             if (!array_key_exists('base_currency', $this->twig->getGlobals())) {
-                $this->twig->addGlobal('base_currency', $cfg->defaultCurrency());
+                $this->twig->addGlobal('base_currency', $ui['base_currency'] ?? $cfg->defaultCurrency());
             }
             $this->publishMenuAndPositionGlobals($locale, $visitorContext, $activeMenuId);
         } catch (LogicException $e) {
@@ -205,9 +237,17 @@ final readonly class StorefrontRequestContextSynchronizer
         if ($this->menuRouter === null) {
             return null;
         }
-        return ($normPath === '/' || $normPath === '')
+        $direct = ($normPath === '/' || $normPath === '')
             ? $this->menuRouter->resolveHomeMenuItem($locale, $visitorContext)
             : $this->menuRouter->resolveByPathOrUrl($path, $locale, $visitorContext);
+        if ($direct !== null || $this->hierarchyRouter === null) {
+            return $direct;
+        }
+        $shopPrefix = str_starts_with($path, self::SHOP_PREFIX) ? self::SHOP_PREFIX : '';
+        $hier = $this->hierarchyRouter->matchHierarchicalPath($path, $locale, $shopPrefix, $visitorContext, 'Store');
+        $matched = $hier['menu_route'] ?? null;
+
+        return $matched instanceof ResolvedMenuRouteDto ? $matched : null;
     }
 
     /** @return array<string, mixed> */
@@ -265,44 +305,6 @@ final readonly class StorefrontRequestContextSynchronizer
     }
 
     /** @param list<string> $allowed */
-    private function extractQueryLocale(ServerRequestInterface $request, array $allowed): ?string
-    {
-        $q = $request->getQueryParams();
-        return $this->normalizeLocaleCode((string) ($q['lang'] ?? $q['locale'] ?? ''), $allowed);
-    }
-
-    /** @param list<string> $allowed */
-    private function resolveFallbackLocale(
-        ServerRequestInterface $request, array $allowed, bool $denyPrefCookies = false
-    ): string {
-        return $this->resolveCookieOrSessionLocale($request, $allowed, $denyPrefCookies)
-            ?? $this->detectFromAcceptLanguage($request->getHeaderLine('Accept-Language'), $allowed)
-            ?? ($this->configService?->defaultLocale() ?? self::DEFAULT_LOCALE);
-    }
-
-    /** @param list<string> $allowed */
-    private function resolveCookieOrSessionLocale(
-        ServerRequestInterface $request, array $allowed, bool $denyPrefCookies = false
-    ): ?string {
-        if (!$denyPrefCookies) {
-            $cookies = $request->getCookieParams();
-            foreach (['ammonly_shop_locale', 'shop_locale', 'locale_shop', 'ammonly_locale', 'shop_lang'] as $k) {
-                $hit = $this->normalizeLocaleCode((string) ($cookies[$k] ?? ''), $allowed);
-                if ($hit !== null) {
-                    return $hit;
-                }
-            }
-        }
-        foreach ($this->session !== null ? ['shop_locale', 'app_locale', 'locale'] : [] as $sessionKey) {
-            $hit = $this->normalizeLocaleCode((string) ($this->session->get($sessionKey) ?? ''), $allowed);
-            if ($hit !== null) {
-                return $hit;
-            }
-        }
-        return null;
-    }
-
-    /** @param list<string> $allowed */
     private function extractAllowedQuery(ServerRequestInterface $request, string $param, array $allowed): ?string
     {
         $raw = $request->getQueryParams()[$param] ?? null;
@@ -335,25 +337,6 @@ final readonly class StorefrontRequestContextSynchronizer
         $this->persistSessionPreference('app_locale', $locale);
     }
 
-    /** @param list<string> $allowed */
-    private function detectFromAcceptLanguage(string $header, array $allowed): ?string
-    {
-        foreach ($header !== '' ? explode(',', $header) : [] as $segment) {
-            $norm = $this->normalizeLocaleCode(trim(explode(';', $segment, 2)[0]), $allowed);
-            if ($norm !== null) {
-                return $norm;
-            }
-        }
-        return null;
-    }
-
-    /** @param list<string> $allowed */
-    private function normalizeLocaleCode(string $raw, array $allowed): ?string
-    {
-        $base = explode('-', str_replace('_', '-', strtolower(trim($raw))), 2)[0];
-        return ($base !== '' && in_array($base, $allowed, true)) ? $base : null;
-    }
-
     /** @return list<string> */
     private function resolveAllowedLocales(): array
     {
@@ -380,7 +363,7 @@ final readonly class StorefrontRequestContextSynchronizer
     private function buildQueryPreservingLanguageUrls(string $path, array $locales, array $queryParams): array
     {
         $names = ['pl' => 'Polski', 'en' => 'English'];
-        $safePath = $path !== '' ? $path : '/shop';
+        $safePath = $path !== '' ? $path : self::SHOP_PREFIX;
         $allowed = array_flip([
             'q', 'sort', 'page', 'per_page', 'brand', 'in_stock', 'price_min', 'price_max',
             'min_price', 'max_price', 'attr', 'category', 'supplier', 'view',

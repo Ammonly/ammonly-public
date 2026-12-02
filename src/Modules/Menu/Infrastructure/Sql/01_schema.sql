@@ -2,7 +2,7 @@
 
 -- ============================================================================
 -- Domain Module: Menu - Schema (Part 1)
--- Physical Multi-Tier Navigation Menu Tables Isolated Per Tier (Joomla 6 #__menu)
+-- Physical Multi-Tier Navigation Menu Tables Isolated Per Tier
 -- ============================================================================
 
 -- Table 1: p_core_menu_records (Panel Tier 1 Navigation Menu Table)
@@ -26,11 +26,11 @@ CREATE TABLE IF NOT EXISTS `p_core_menu_records` (
   `name`              varchar(128) NOT NULL DEFAULT '',
   `type`              varchar(32) NOT NULL DEFAULT 'view',
   `target_type`       varchar(32) NOT NULL DEFAULT 'module_view'
-    COMMENT 'module_view, single_article, category_blog, category_list, featured_articles, shop_home, shop_catalog',
+    COMMENT 'module_view, single_article, landing_page, category_*, featured_*, tagged_items, contact_*, shop_*',
   `target_entity_id`  int(10) unsigned DEFAULT NULL,
   `template_id`       int(10) unsigned DEFAULT 1,
   `storefront_theme_id` int(10) unsigned DEFAULT NULL
-    COMMENT 'Optional Joomla-style master storefront_theme override inherited by child items',
+    COMMENT 'Optional master storefront_theme override inherited by child items',
   `sidebar_position`  varchar(16) NOT NULL DEFAULT 'default' COMMENT 'default, left, right, both, none',
   `page_heading`      varchar(255) DEFAULT NULL,
   `show_page_heading` tinyint(1) NOT NULL DEFAULT 0,

@@ -110,6 +110,7 @@ final readonly class ReconcileShopCartsAndInquiriesTask implements CronTaskInter
         $cartService = $this->cartSync ?? ShopCartCrmSyncService::createFromPdo($pdo);
         $mirrorService = $this->erpMirrorSync ?? ShopErpMirrorSyncService::createFromPdo($pdo);
         $orderService = \App\Core\Sync\Application\Service\ShopOrderCrmSyncService::createFromPdo($pdo);
+        $newsletterService = \App\Core\Sync\Application\Service\WorkflowNewsletterSyncService::createFromPdo($pdo);
         $worker = $this->outboxWorker ?? new ShopToCrmSyncOutboxWorker(
             new SqlShopSyncOutboxRepository($pool->shop()),
             $inquiryService,
@@ -117,7 +118,8 @@ final readonly class ReconcileShopCartsAndInquiriesTask implements CronTaskInter
             null,
             $mirrorService,
             $orderService,
-            $pdo
+            $pdo,
+            $newsletterService
         );
 
         return [$worker, $cartService, $inquiryService, $mirrorService, $pdo];

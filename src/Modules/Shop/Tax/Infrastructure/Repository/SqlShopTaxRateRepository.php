@@ -344,7 +344,7 @@ final class SqlShopTaxRateRepository
         $rawCountry = is_array($tax) && isset($tax['company_country']) ? (string) $tax['company_country'] : '';
         $cc = strtoupper(trim($rawCountry));
 
-        return preg_match(self::COUNTRY_CODE_PATTERN, $cc) === 1 ? $cc : 'PL';
+        return preg_match(self::COUNTRY_CODE_PATTERN, $cc) === 1 ? $cc : '';
     }
 
     private function defaultDomesticRate(): float
@@ -353,7 +353,7 @@ final class SqlShopTaxRateRepository
 
         return is_array($tax) && isset($tax['default_domestic_rate']) && is_numeric($tax['default_domestic_rate'])
             ? round((float) $tax['default_domestic_rate'], 2)
-            : 23.0;
+            : 0.0;
     }
 
     /** @return array<string, float|int> */

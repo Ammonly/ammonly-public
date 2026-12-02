@@ -22,7 +22,7 @@ use Psr\Http\Server\RequestHandlerInterface;
 /**
  * Dispatches CRM Inquiries HTMX thread endpoints and Inquiries/Carts Web conversion actions.
  */
-final readonly class SalesWorkflowRouteDispatcher implements ModuleRouteDispatcherInterface
+final readonly class SalesWorkflowRouteDispatcher implements TierRestrictedRouteDispatcherInterface
 {
     private const string PATTERN_HTMX_INQUIRY = '#^/htmx/inquiries/(\d+)/(thread|reply|faq-toggle)$#';
     private const string PATTERN_WEB_INQUIRY_CONV = '#^/inquiries/(\d+)/convert-to-opportunity$#';
@@ -46,13 +46,18 @@ final readonly class SalesWorkflowRouteDispatcher implements ModuleRouteDispatch
             || (bool) preg_match(self::PATTERN_WEB_CART_CONV, $path);
     }
 
+    public function resolveTierRequirement(string $path): ?TierRouteRequirement
+    {
+        return $this->canDispatch($path) ? TierRouteRequirement::capability('sales_conversions') : null;
+    }
+
     public function dispatch(string $path, ServerRequestInterface $request): ?ResponseInterface
     {
         if (!$this->canDispatch($path)) {
             return null;
         }
-
-        if (!$this->resolveActiveTier($request)->isCrm()) {
+        $reqSpec = $this->resolveTierRequirement($path);
+        if ($reqSpec !== null && !$reqSpec->isSatisfiedBy($this->resolveActiveTier($request))) {
             return $this->psr17Factory->createResponse(403);
         }
 

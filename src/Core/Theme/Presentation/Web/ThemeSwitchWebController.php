@@ -23,7 +23,7 @@ use Yiisoft\Session\SessionInterface;
 /**
  * Theme Switch Web Controller.
  *
- * Handles runtime switching between active tier shell templates (Tabler, WCAG, Storefront, imported Joomla 6),
+ * Handles runtime switching between active tier shell templates (Tabler, WCAG, Storefront, imported shells),
  * enforcing strict per-tier theme allowlists and trusted-proxy HTTPS cookie security.
  *
  * @package App\Core\Theme\Presentation\Web

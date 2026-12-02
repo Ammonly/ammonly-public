@@ -5,8 +5,16 @@
   @description Renders per-tier workspace summary and core capabilities on >= 992px viewports.
 #}
 {% set resolvedTier = active_tier|default('panel') %}
+{% set customTierObj = null %}
 {% if resolvedTier not in ['panel', 'helpdesk', 'crm'] %}
-    {% set resolvedTier = 'panel' %}
+    {% for candTier in admin_all_tiers() %}
+        {% if candTier.value == resolvedTier and not candTier.isStorefront() %}
+            {% set customTierObj = candTier %}
+        {% endif %}
+    {% endfor %}
+    {% if customTierObj is null %}
+        {% set resolvedTier = 'panel' %}
+    {% endif %}
 {% endif %}
 
 {% if resolvedTier == 'crm' %}
@@ -28,6 +36,16 @@
         ['bi-stopwatch-fill', 'tier_helpdesk_feat_1'|trans('auth')],
         ['bi-shield-check', 'tier_helpdesk_feat_2'|trans('auth')],
         ['bi-journal-bookmark-fill', 'tier_helpdesk_feat_3'|trans('auth')]
+    ] %}
+{% elseif customTierObj is not null %}
+    {% set tierBadge = customTierObj.label() %}
+    {% set tierIcon = customTierObj.iconClass()|replace({'bi ': ''})|default('bi-grid-1x2-fill') %}
+    {% set tierTitle = customTierObj.displayName() %}
+    {% set tierDesc = customTierObj.description()|default(customTierObj.displayName()) %}
+    {% set tierFeatures = [
+        ['bi-shield-check', 'tier_helpdesk_feat_2'|trans('auth')],
+        ['bi-lightning-charge-fill', 'tier_crm_feat_2'|trans('auth')],
+        ['bi-laptop', 'tier_crm_feat_3'|trans('auth')]
     ] %}
 {% else %}
     {% set tierBadge = 'tier_panel_badge'|trans('auth')|default('Administration Panel') %}

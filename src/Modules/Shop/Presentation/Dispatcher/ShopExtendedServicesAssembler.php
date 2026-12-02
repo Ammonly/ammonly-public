@@ -11,7 +11,6 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Bootstrap\Configurator\BootstrapRouteDispatcher;
 use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
 use App\Core\Sync\Application\Service\ShopSyncOutboxService;
-use App\Core\Sync\Application\Service\StorefrontControlPlaneRelay;
 use App\Core\Sync\Infrastructure\Repository\SqlShopSyncOutboxRepository;
 use App\Modules\Shop\Application\Service\ShopTransactionalMailerService;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
@@ -64,9 +63,13 @@ use Twig\Markup;
  */
 final readonly class ShopExtendedServicesAssembler
 {
-    public static function createViesValidator(StorefrontConfigService $configService): ViesVatValidator
+    public static function createViesValidator(?PDO $pdo = null): ViesVatValidator
     {
-        return new ViesVatValidator(null, new ConfigurableViesVerifier($configService));
+        $repo = $pdo !== null
+            ? new \App\Modules\Shop\Infrastructure\Repository\SqlShopIntegrationConfigRepository($pdo)
+            : null;
+
+        return new ViesVatValidator(null, new ConfigurableViesVerifier($repo));
     }
 
     public static function createTaxService(
@@ -75,7 +78,7 @@ final readonly class ShopExtendedServicesAssembler
         bool $isShopContext = true
     ): ShopTaxDeterminationService {
         return new ShopTaxDeterminationService(
-            self::createViesValidator($configService),
+            self::createViesValidator($pdo),
             $pdo,
             $isShopContext && $configService->euOssEnabled()
         );
@@ -139,23 +142,10 @@ final readonly class ShopExtendedServicesAssembler
         /** @var BootstrapRouteDispatcher $d */
         $d = $shared['d'];
         $outbox = $shared['outbox'] ?? null;
-        $syncTrigger = static function (string $entityType, int $entityId) use ($pdo): bool {
-            try {
-                $mirror = \App\Core\Sync\Application\Service\ShopErpMirrorSyncService::createFromPdo($pdo);
-                $res = $entityType === 'shop_ticket_comment'
-                    ? $mirror->syncShopTicketCommentToCrm($entityId)
-                    : $mirror->syncShopTicketToCrm($entityId);
-                return $res !== null && $res > 0;
-            } catch (\Exception $e) {
-                error_log('[ShopExtendedServicesAssembler] Immediate ticket sync notice: ' . $e->getMessage());
-                return false;
-            }
-        };
         $service = new \App\Modules\Shop\Customer\Application\Service\ShopCustomerTicketsService(
             new \App\Modules\Shop\Customer\Infrastructure\Repository\SqlShopCustomerTicketsRepository($pdo),
             new \App\Modules\Shop\Customer\Infrastructure\Repository\SqlShopCustomerRepository($pdo),
-            $outbox,
-            $syncTrigger
+            $outbox
         );
 
         return [
@@ -189,8 +179,7 @@ final readonly class ShopExtendedServicesAssembler
     {
         $pdo = $shared['pdo'];
         $d = $shared['d'];
-        $relay = StorefrontControlPlaneRelay::fromEnvironment();
-        $outbox = $shared['outbox'] ?? new ShopSyncOutboxService(new SqlShopSyncOutboxRepository($pdo), $relay);
+        $outbox = $shared['outbox'] ?? new ShopSyncOutboxService(new SqlShopSyncOutboxRepository($pdo), $pdo);
         $returnSvc = new ShopReturnService($pdo);
         $mailer = new ShopTransactionalMailerService($pdo, null, null, $shared['config']);
         $legalWeb = new ShopLegalComplianceWebController(
@@ -270,7 +259,7 @@ final readonly class ShopExtendedServicesAssembler
         );
 
         $portalErpWeb = new ShopCustomerPortalErpWebController(
-            new ShopPortalErpBridgeService($pdo, null, $outbox, $relay),
+            new ShopPortalErpBridgeService($pdo, null, $outbox),
             new ShopPortalAftersalesThreadService(
                 $pdo,
                 new ShopMagicByteUploadValidator(),
@@ -298,7 +287,8 @@ final readonly class ShopExtendedServicesAssembler
             $shared['pages'] ?? new ShopPageService(new SqlShopPageRepository($pdo)),
             $d->psr17Factory,
             viewAccessPolicy: $shared['policy'] ?? new StorefrontViewAccessPolicy(),
-            configService: $shared['config']
+            configService: $shared['config'],
+            integrations: \App\Modules\Shop\Application\Service\StorefrontIntegrationAvailabilityService::fromPdo($pdo)
         );
         $tplResolver = new \App\Core\Template\Application\Service\ViewTemplateResolverService(
             new \App\Core\Template\Infrastructure\Repository\SqlViewTemplateRepository($pdo, 's_')
@@ -361,7 +351,7 @@ final readonly class ShopExtendedServicesAssembler
         $currencySvc = new \App\Modules\Shop\Application\Service\StorefrontCurrencyService($pdo, $configService);
         $currencies = $pdo !== null ? (new ShopB2bCorporatePolicyService($pdo))->listActiveCurrencies() : array_map(
             static fn(array $c): array => [
-                'code' => $c['code'], 'symbol' => $c['symbol'], 'exchange_rate' => $c['rate'], 'nbp_table_no' => null,
+                'code' => $c['code'], 'symbol' => $c['symbol'], 'exchange_rate' => $c['rate'], 'rate_table_no' => null,
             ],
             $currencySvc->listActiveCurrencies()
         );

@@ -329,15 +329,16 @@ final readonly class ShopShippingMatrixAndPaymentService
         if (!$hasPhysical) {
             return $meta;
         }
-        if (!$this->methodRepository->isShippingMethodAllowedForCountry(
-            $meta, (string) $cust['country'], $this->configService->shippableCountries()
+        $destCountry = trim((string) ($cust['country'] ?? ''));
+        if ($destCountry !== '' && !$this->methodRepository->isShippingMethodAllowedForCountry(
+            $meta, $destCountry, $this->configService->shippableCountries()
         )) {
             throw new InvalidArgumentException(
                 'Selected shipping method is not available for the destination country.'
             );
         }
         if (($meta['delivery_type'] ?? '') === 'locker') {
-            if (empty($cust['cleanData']['paczkomat_code'])) {
+            if (empty($cust['cleanData']['locker_code'])) {
                 throw new InvalidArgumentException('Parcel Locker code is required for locker delivery.');
             }
             if (empty($logistics['locker_eligible'])) {

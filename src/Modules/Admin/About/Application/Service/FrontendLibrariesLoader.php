@@ -58,7 +58,7 @@ final class FrontendLibrariesLoader
             'license'     => 'CC-BY-4.0 AND MIT',
             'type'        => 'frontend-icons',
             'category'    => 'frontend',
-            'description' => 'Offline Font Awesome Free 6.7.2 compatibility stylesheet for Joomla 6 shell templates.',
+            'description' => 'Offline Font Awesome Free 6.7.2 icon compatibility stylesheet for imported shell themes.',
             'homepage'    => 'https://fontawesome.com',
         ],
         [

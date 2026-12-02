@@ -8,10 +8,10 @@
 {% set need_phys_ship = requires_physical_shipping is defined ? requires_physical_shipping : true %}
 {% set country_codes = shippable_countries|default(
     sf_cfg.shippable_countries|default([
-        'PL', 'DE', 'AT', 'BE', 'BG', 'CY', 'CZ', 'DK', 'EE', 'ES',
-        'FI', 'FR', 'GR', 'HR', 'HU', 'IE', 'IT', 'LT', 'LU', 'LV',
-        'MT', 'NL', 'PT', 'RO', 'SE', 'SI', 'SK', 'GB', 'CH', 'NO',
-        'IS', 'LI'
+        'AT', 'BE', 'BG', 'CH', 'CY', 'CZ', 'DE', 'DK', 'EE', 'ES',
+        'FI', 'FR', 'GB', 'GR', 'HR', 'HU', 'IE', 'IS', 'IT', 'LI',
+        'LT', 'LU', 'LV', 'MT', 'NL', 'NO', 'PL', 'PT', 'RO', 'SE',
+        'SI', 'SK'
     ])
 ) %}
 {% set dyn_cnt_labels = country_labels|default({}) %}
@@ -70,7 +70,7 @@
         </div>
 
         {% set err_phone = errs.phone|default('') %}
-        {% set ph_phone = 'phone_placeholder'|trans('shop')|default('+48 600 000 000') %}
+        {% set ph_phone = 'phone_placeholder'|trans('shop')|default('+1 555 010 0200') %}
         <div class="col-md-6">
             <label class="form-label small fw-semibold shop-text-heading" for="phone-input">
                 {{ 'phone_label'|trans('shop')|default('Phone number:') }}
@@ -233,7 +233,7 @@
         </div>
 
         {% set err_city = errs.city|default('') %}
-        {% set ph_city = 'city_placeholder'|trans('shop')|default('Warsaw') %}
+        {% set ph_city = 'city_placeholder'|trans('shop')|default('City') %}
         <div class="col-md-4">
             <label class="form-label small fw-semibold shop-text-heading" for="city-input">
                 {{ 'city_label'|trans('shop')|default('City:') }}
@@ -263,11 +263,16 @@
                 {{ 'checkout_country_label'|trans('shop')|default('Country:') }}
                 <span class="text-danger" aria-hidden="true">*</span>
             </label>
-            {% set sel_cnt = form_data.country|default('PL') %}
+            {% set sel_cnt = form_data.country|default(
+                default_country|default(sf_cfg.default_country|default(''))
+            ) %}
             <select id="country-select"
                     name="country"
                     autocomplete="section-shipping country"
                     class="form-select shop-input">
+                {% if sel_cnt == '' %}
+                    <option value="" selected>&mdash;</option>
+                {% endif %}
                 {% for c_code in country_codes %}
                     {% set c_key = 'country_name_' ~ (c_code|lower) %}
                     {% set c_tr = c_key|trans('shop') %}

@@ -98,10 +98,13 @@ final readonly class UniversalCalendarService
         $calCols = $this->scopeGuard->resolveCalendarColumnMap($module, $cols);
         $startColSql = SqlIdentifierValidator::quote($calCols['start_col']);
         $endColSql = SqlIdentifierValidator::quote($calCols['end_col']);
-        $where = "({$safeAlias}.{$startColSql} <= :end) AND ({$safeAlias}.{$endColSql} >= :start)";
+        $whereParts = [];
         if ($cols === [] || in_array('special_access', $cols, true)) {
-            $where .= " AND ({$safeAlias}.`special_access` = 1)";
+            $whereParts[] = "({$safeAlias}.`special_access` = 1)";
         }
+        $whereParts[] = "({$safeAlias}.{$endColSql} >= :start)";
+        $whereParts[] = "({$safeAlias}.{$startColSql} <= :end)";
+        $where = implode(' AND ', $whereParts);
         if ($filterWhere !== '') {
             $where .= " AND ({$filterWhere})";
         }

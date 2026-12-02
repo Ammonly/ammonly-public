@@ -32,7 +32,7 @@ final class Cart
         public int $id,
         public string $sessionToken,
         public ?int $userId = null,
-        public string $currency = 'PLN',
+        public string $currency = 'EUR',
         public int $itemsCount = 0,
         public float $totalNet = 0.00,
         public float $totalGross = 0.00,

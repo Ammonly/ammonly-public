@@ -81,7 +81,9 @@ VALUES
 (14, 'shop_ewallet_escrow_release', 'Shop eWallet Loyalty & Return Escrow Release',
  'App\\Modules\\Shop\\Cart\\Infrastructure\\Cron\\ShopEwalletEscrowReleaseCronJob', '0 * * * *', 180, 1, 1, 1),
 (15, 'shop_stock_alert_notifications', 'Shop Back-in-Stock Product Alert Notifications',
- 'App\\Modules\\Shop\\Catalog\\Application\\Cron\\ShopStockAlertNotificationCronJob', '*/15 * * * *', 180, 1, 1, 1)
+ 'App\\Modules\\Shop\\Catalog\\Application\\Cron\\ShopStockAlertNotificationCronJob', '*/15 * * * *', 180, 1, 1, 1),
+(20, 'currency_rates_sync', 'Daily Exchange Rates Synchronization (NBP / ECB)',
+ 'App\\Modules\\Currencies\\Application\\Task\\SyncCurrencyRatesTask', '30 16 * * 1-5', 120, 1, 1, 1)
 ON DUPLICATE KEY UPDATE
   `name` = VALUES(`name`),
   `label` = VALUES(`label`),

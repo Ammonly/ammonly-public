@@ -10,7 +10,7 @@ INSERT INTO `p_core_picklist_records`
  `is_system`, `status`, `special_access`, `created_by`, `owner`)
 VALUES
 (1304, 1081, 'layout_position_code', 'Template Position (TPL)',
- 'Canonical Joomla 6 & Ammonly template slot positions across Workspace and Storefront',
+ 'Canonical Ammonly template slot positions across Workspace and Storefront',
  1, 1, 'active', 1, 1, 1),
 (1305, 1081, 'layout_target_template', 'Target Template',
  'Target UI template or storefront theme scope (* for all templates)',
@@ -130,7 +130,7 @@ VALUES
 (130507, 1305, 'storefront_bento', 'SF_BENTO', 'Storefront: Pulse Bento', 7, 'teal', 'bi bi-grid-fill', 0, 1, 1, 1, 1),
 (130508, 1305, 'storefront_wcag', 'SF_WCAG', 'Storefront: WCAG 2.2 AAA',
  8, 'yellow', 'bi bi-universal-access-circle', 0, 1, 1, 1, 1),
-(130509, 1305, 'cassiopeia', 'CASSIO', 'Cassiopeia (Joomla Site)', 9, 'gray', 'bi bi-globe', 0, 1, 1, 1, 1),
+(130509, 1305, 'imported_custom', 'CUSTOM', 'Custom Imported Shell', 9, 'gray', 'bi bi-globe', 0, 1, 1, 1, 1),
 
 -- Picklist 1306: layout_display_variant (Display Variant)
 (130601, 1306, 'default', 'DEFAULT', 'Default', 1, 'blue', 'bi bi-check2-circle', 1, 1, 1, 1, 1),
@@ -229,6 +229,8 @@ VALUES
 (130844, 1308, 'map_tools_sidebar', 'MAP_TOOLS', 'Maps Search, Routing & TSP Sidebar',
  44, 'teal', 'bi bi-geo-alt', 0, 1, 1, 1, 1)
 ON DUPLICATE KEY UPDATE
+    `value`      = VALUES(`value`),
+    `short_code` = VALUES(`short_code`),
     `label`      = VALUES(`label`),
     `sort_order` = VALUES(`sort_order`),
     `color`      = VALUES(`color`),

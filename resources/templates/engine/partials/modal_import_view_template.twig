@@ -1,7 +1,7 @@
 {# For full copyright and license information, please see the LICENSE.md file. #}
 {#
   @file resources/templates/engine/partials/modal_import_view_template.twig
-  @description Modal dialog for importing a Joomla 6 shell template (.zip) into the active tier (#1080).
+  @description Modal dialog for importing a shell template package (.zip) into the active tier (#1080).
 #}
 {% set import_tier = active_tier|default(admin_active_tier().value|default('panel')) %}
 {% set import_api_url = '/api/v1/' ~ import_tier ~ '/system/view-templates/import' %}
@@ -30,7 +30,7 @@
                     <div id="import-view-template-alert" class="alert alert-danger d-none small" role="alert"></div>
                     <div class="mb-3">
                         <label for="input-template-zip-file" class="form-label fw-semibold small">
-                            {{ 'template_zip_archive'|trans('action')|default('Joomla 6 Template Package (.zip)') }}
+                            {{ 'template_zip_archive'|trans('action')|default('Shell Template Package (.zip)') }}
                         </label>
                         <input type="file"
                                class="form-control"
@@ -48,7 +48,7 @@
                                id="input-template-slug-override"
                                name="slug"
                                pattern="[a-zA-Z0-9_-]{2,48}"
-                               placeholder="cassiopeia_custom">
+                               placeholder="corporate_clean">
                     </div>
                     <input type="hidden" name="target_tier" value="{{ import_tier|e('html_attr') }}">
                 </div>

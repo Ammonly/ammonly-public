@@ -264,6 +264,7 @@
             ["module_name", ""], ["sidebar_position", "default"], ["page_heading", ""],
         ];
         const out = Object.fromEntries(keys.map(([k, fb]) => [k, getFormString(fd, k, fb)]));
+        const paramsObj = globalThis.AmmonlyMenuTargetPicker?.collectParamsJson?.(out.target_type) ?? undefined;
         return {
             ...out,
             template_id: getFormInt(fd, "template_id", 0) || null,
@@ -272,6 +273,7 @@
             target_tier_id: getFormInt(fd, "target_tier_id", currentTier),
             is_home: fd.has("is_home") ? 1 : 0,
             is_active: fd.has("is_active") ? 1 : 0,
+            ...(paramsObj ? { params_json: paramsObj } : {}),
         };
     }
 

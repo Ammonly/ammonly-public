@@ -205,7 +205,7 @@ final readonly class StorefrontColorTokenResolver
 
     /**
      * Compiles a CSP-safe external CSS token sheet for any tier shell template (`panel`, `helpdesk`, `crm`, `shop`),
-     * including standard color/header/sidebar/body/corner overrides and imported Joomla 6 `params` custom properties.
+     * including standard color/header/sidebar/body/corner overrides and imported theme `params` custom properties.
      *
      * @param array<string, mixed> $styleConfig
      */
@@ -255,7 +255,7 @@ final readonly class StorefrontColorTokenResolver
             $hexVal = self::normalizeHexColor($rawVal);
             if ($hexVal !== null) {
                 $kebab = strtolower(str_replace('_', '-', $rawKey));
-                $decls[] = "--joomla-param-{$kebab}:{$hexVal}";
+                $decls[] = "--theme-param-{$kebab}:{$hexVal}";
             }
         }
 

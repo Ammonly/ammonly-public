@@ -9,11 +9,8 @@
 (function (root) {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const escapeHtml = (v) => String(v ?? "")
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;")
-        .replaceAll("'", "&#39;");
+        .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
     let activeFieldKey = null;
     let activeModuleId = null;
     let activeRecordId = null;
@@ -21,30 +18,28 @@
     let catalogCache = null;
 
     function resolveTierApiPrefix() {
-        const base = globalThis.AmmonlyUtils?.resolveBasePath?.() || "";
-        if (base.length > 1) return `/api/v1/${base.slice(1)}`;
-        const m = /^\/(panel|crm|helpdesk|shop)(\/|$)/.exec(globalThis.location?.pathname || "");
-        return m ? `/api/v1/${m[1]}` : "/api/v1";
+        const base = globalThis.AmmonlyUtils?.resolveBasePath?.()
+            || document.body?.dataset?.basePath
+            || document.body?.dataset?.tierPrefix
+            || "";
+        const slug = base.split("/").filter(Boolean).join("/");
+        return slug ? `/api/v1/${slug}` : "/api/v1";
     }
 
     function initAvatarPicker() {
         setupClearButtons();
         const modalEl = document.getElementById("modal-avatar-photo-picker");
         if (!modalEl) return;
-
         setupModalTriggers();
         setupCatalogFilters();
         setupGenerateButton();
         setupApplyButton(modalEl);
-
-        if (root.AmmonlyAvatarPhotoUpload?.init) {
-            root.AmmonlyAvatarPhotoUpload.init((uploadedUrl) => {
-                selectedAvatarUrl = uploadedUrl;
-                updateModalSelectionUI(selectedAvatarUrl);
-                applySelectionToField(selectedAvatarUrl);
-                hideModal(modalEl);
-            });
-        }
+        root.AmmonlyAvatarPhotoUpload?.init?.((uploadedUrl) => {
+            selectedAvatarUrl = uploadedUrl;
+            updateModalSelectionUI(selectedAvatarUrl);
+            applySelectionToField(selectedAvatarUrl);
+            hideModal(modalEl);
+        });
     }
 
     function setupModalTriggers() {
@@ -128,19 +123,13 @@
 
     function sanitizeAvatarUrl(rawUrl) {
         const str = String(rawUrl || "").trim();
-        if (!str || /[\u0000-\u001F\u007F"'<>\\]/.test(str)) {
-            return "";
-        }
-        if ((str.startsWith("/") && !str.startsWith("//")) || /^https?:\/\/[^\s]+$/i.test(str)) {
-            return str;
-        }
-        return "";
+        if (!str || /[\u0000-\u001F\u007F"'<>\\]/.test(str)) return "";
+        return (str.startsWith("/") && !str.startsWith("//")) || /^https?:\/\/[^\s]+$/i.test(str) ? str : "";
     }
 
     function createAvatarCard(url, catKey, takenAvatars, currentVal) {
         const safeUrl = sanitizeAvatarUrl(url);
-        const item = document.createElement("div");
-        item.className = "avatar-card-item";
+        const item = Object.assign(document.createElement("div"), { className: "avatar-card-item" });
         item.dataset.avatarUrl = safeUrl;
         item.dataset.category = catKey;
 
@@ -148,10 +137,10 @@
         if (isTaken) {
             item.classList.add("is-taken");
             item.title = __t("Avatar already used by another user");
-            const badge = document.createElement("span");
-            badge.className = "avatar-taken-badge";
-            badge.innerHTML = '<i class="bi bi-lock-fill" aria-hidden="true"></i> ' + __t("In use");
-            item.appendChild(badge);
+            item.appendChild(Object.assign(document.createElement("span"), {
+                className: "avatar-taken-badge",
+                innerHTML: '<i class="bi bi-lock-fill" aria-hidden="true"></i> ' + __t("In use"),
+            }));
         } else {
             item.setAttribute("role", "button");
             item.tabIndex = 0;
@@ -159,18 +148,13 @@
             if (selectedAvatarUrl === url) item.classList.add("is-selected");
             item.addEventListener("click", () => handleAvatarSelect(safeUrl, item));
             item.addEventListener("keydown", (e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    handleAvatarSelect(safeUrl, item);
-                }
+                if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleAvatarSelect(safeUrl, item); }
             });
         }
 
-        const img = document.createElement("img");
-        img.src = safeUrl;
-        img.alt = "Avatar";
-        img.loading = "lazy";
-        item.appendChild(img);
+        item.appendChild(Object.assign(document.createElement("img"), {
+            src: safeUrl, alt: "Avatar", loading: "lazy",
+        }));
         return item;
     }
 
@@ -312,14 +296,11 @@
     }
 
     function hideModal(modalEl) {
-        if (modalEl && root.bootstrap) {
-            root.bootstrap.Modal.getInstance(modalEl)?.hide();
-        }
+        if (modalEl && root.bootstrap) root.bootstrap.Modal.getInstance(modalEl)?.hide();
     }
 
     function applySelectionToField(url) {
         if (!activeFieldKey) return;
-
         const hiddenInput = document.getElementById("field-" + activeFieldKey);
         const displayInput = document.getElementById("display-" + activeFieldKey);
         const thumbWrapper = document.getElementById("avatar-thumb-wrapper-" + activeFieldKey);
@@ -329,20 +310,15 @@
             hiddenInput.value = url;
             hiddenInput.dispatchEvent(new Event("change", { bubbles: true }));
         }
-
         if (displayInput) {
             const fileName = url.split("/").pop() || url;
-            if ("value" in displayInput) {
-                displayInput.value = fileName;
-            } else {
-                displayInput.textContent = fileName;
-            }
+            if ("value" in displayInput) displayInput.value = fileName;
+            else displayInput.textContent = fileName;
         }
         if (thumbWrapper) {
             thumbWrapper.innerHTML = `<img src="${escapeHtml(url)}" `
                 + `id="avatar-preview-img-${escapeHtml(activeFieldKey)}" `
-                + 'class="rounded-circle w-100 h-100 object-fit-cover engine-avatar-input-img" '
-                + 'alt="Avatar">';
+                + 'class="rounded-circle w-100 h-100 object-fit-cover engine-avatar-input-img" alt="Avatar">';
             const zoomBtn = thumbWrapper.closest(".btn-zoom-avatar");
             if (zoomBtn) zoomBtn.dataset.avatarUrl = url;
         }

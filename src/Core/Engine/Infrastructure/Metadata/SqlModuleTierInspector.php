@@ -190,10 +190,7 @@ final class SqlModuleTierInspector implements ResettableCacheInterface
             return BootstrapModuleCatalogConfig::resolveAllowedTiers($clean);
         }
         $bootstrapTiers = BootstrapModuleCatalogConfig::resolveAllowedTiers($clean);
-        if ($isPanelManaged) {
-            $allIds = array_values(array_map(static fn($d): int => $d->id, TierRegistry::all()));
-            $tiers = array_merge($tiers, $bootstrapTiers !== [] ? $bootstrapTiers : $allIds);
-        } elseif ($tiers === [] || $tiers === [1]) {
+        if ($isPanelManaged || $tiers === [] || $tiers === [1]) {
             $tiers = array_merge($tiers, $bootstrapTiers);
         }
 
@@ -247,6 +244,9 @@ final class SqlModuleTierInspector implements ResettableCacheInterface
             $stmt = $pdo->prepare(
                 "SELECT `tier_id` FROM `{$safeTable}` WHERE LOWER(`name`) = :name AND `is_active` = 1"
             );
+            if (!$stmt instanceof \PDOStatement) {
+                return BootstrapModuleCatalogConfig::resolveAllowedTiers($clean);
+            }
             $stmt->execute([':name' => $clean]);
             $raw = $stmt->fetchAll(PDO::FETCH_COLUMN);
             $tiers = [];
@@ -269,9 +269,9 @@ final class SqlModuleTierInspector implements ResettableCacheInterface
             }
 
             $unique = array_values(array_unique($tiers));
-        sort($unique);
+            sort($unique);
 
-        return $unique;
+            return $unique;
         } catch (PDOException) {
             return BootstrapModuleCatalogConfig::resolveAllowedTiers($clean);
         }

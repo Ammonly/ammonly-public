@@ -32,7 +32,7 @@
 <script {{ csp_script_attr() }}
         src="{{ asset('/assets/engine/grid/grid-bulk-cache-action.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-data-exchange.js') }}" defer></script>
-{% if module.hasGrid %}
+{% if module.hasList or module.hasGrid %}
 <script {{ csp_script_attr() }} src="/assets/vendor/gridstack/gridstack-all.js" defer></script>
 <script {{ csp_script_attr() }} src="/assets/vendor/echarts/echarts.min.js" defer></script>
 <script {{ csp_script_attr() }} src="/assets/vendor/leaflet/leaflet.js" defer></script>

@@ -28,8 +28,9 @@ final readonly class RelationOptionsQueryBuilder
 {
     /** @var list<string> */
     private const array SEARCHABLE_FIELD_KEYS = [
-        'first_name', 'last_name', 'name', 'title', 'email', 'tax_identifier',
-        'job_title', 'product_name', 'service_name', 'digital_name', 'sold_item_name', 'sku', 'identifier',
+        'first_name', 'last_name', 'name', 'title', 'subject', 'email', 'phone', 'username', 'tax_identifier',
+        'code', 'sku', 'identifier', 'job_title', 'product_name', 'service_name', 'digital_name', 'sold_item_name',
+        'ticket_number', 'invoice_number', 'order_number', 'single_order_number', 'quote_number', 'contract_number',
     ];
 
     private SecurityFilterClauseBuilder $securityBuilder;
@@ -119,7 +120,7 @@ final readonly class RelationOptionsQueryBuilder
     }
 
     /**
-     * Builds escaped general search LIKE predicates across readable target fields.
+     * Builds escaped general search LIKE predicates across readable target fields with multi-word tokenization.
      *
      * @param array<FieldMetadata> $fields
      * @param array<string, mixed> $params
@@ -130,33 +131,81 @@ final readonly class RelationOptionsQueryBuilder
         array $fields,
         array &$params,
     ): ?string {
-        if ($query === '') {
+        $trimmed = trim($query);
+        if ($trimmed === '') {
             return null;
         }
 
-        $searchClauses = ['t.`id` = :q_exact'];
-        $params[':q_exact'] = is_numeric($query) ? (int) $query : 0;
-        $escapedQuery = '%' . SqlParameterSanitizer::escapeLikeWildcards($query) . '%';
+        $searchableKeys = $this->collectSearchableFieldKeys($tableName, $fields);
         $escapeSuffix = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' ? " ESCAPE '\\'" : '';
+        $tokens = array_slice(preg_split('/\s+/u', $trimmed, -1, PREG_SPLIT_NO_EMPTY) ?: [], 0, 8);
 
-        foreach ($fields as $field) {
-            if (
-                ($field->isTitleField() || in_array($field->fieldKey, self::SEARCHABLE_FIELD_KEYS, true))
-                && SqlIdentifierValidator::isValid($field->fieldKey)
-                && SqlTableSchemaHelper::hasColumn($this->pdo, $tableName, $field->fieldKey)
-            ) {
-                $clauseParam = ':q_' . $field->fieldKey;
+        if (count($tokens) <= 1) {
+            $token = $tokens[0] ?? $trimmed;
+            $searchClauses = ['t.`id` = :q_exact'];
+            $params[':q_exact'] = is_numeric($token) ? (int) $token : 0;
+            $escapedQuery = '%' . SqlParameterSanitizer::escapeLikeWildcards($token) . '%';
+            foreach ($searchableKeys as $key) {
+                $clauseParam = ':q_' . $key;
                 $searchClauses[] = sprintf(
-                    't.%s LIKE %s%s',
-                    SqlIdentifierValidator::quote($field->fieldKey),
-                    $clauseParam,
-                    $escapeSuffix
+                    't.%s LIKE %s%s', SqlIdentifierValidator::quote($key), $clauseParam, $escapeSuffix
                 );
                 $params[$clauseParam] = $escapedQuery;
             }
+
+            return '(' . implode(' OR ', $searchClauses) . ')';
         }
 
-        return '(' . implode(' OR ', $searchClauses) . ')';
+        $tokenGroups = [];
+        foreach ($tokens as $tIdx => $token) {
+            $tokenOrs = [];
+            if (is_numeric($token)) {
+                $exactParam = ":q_exact_{$tIdx}";
+                $tokenOrs[] = "t.`id` = {$exactParam}";
+                $params[$exactParam] = (int) $token;
+            }
+            $escapedToken = '%' . SqlParameterSanitizer::escapeLikeWildcards($token) . '%';
+            foreach ($searchableKeys as $key) {
+                $clauseParam = ":q_{$tIdx}_{$key}";
+                $tokenOrs[] = sprintf(
+                    't.%s LIKE %s%s', SqlIdentifierValidator::quote($key), $clauseParam, $escapeSuffix
+                );
+                $params[$clauseParam] = $escapedToken;
+            }
+            if ($tokenOrs === []) {
+                $fallbackParam = ":q_exact_{$tIdx}";
+                $tokenOrs[] = "t.`id` = {$fallbackParam}";
+                $params[$fallbackParam] = 0;
+            }
+            $tokenGroups[] = '(' . implode(' OR ', $tokenOrs) . ')';
+        }
+
+        return '(' . implode(' AND ', $tokenGroups) . ')';
+    }
+
+    /**
+     * @param array<FieldMetadata> $fields
+     * @return list<string>
+     */
+    private function collectSearchableFieldKeys(string $tableName, array $fields): array
+    {
+        $keys = [];
+        foreach ($fields as $field) {
+            if ($field->isEncrypted() || $field->isVirtual() || !SqlIdentifierValidator::isValid($field->fieldKey)) {
+                continue;
+            }
+            $isCandidate = $field->isTitleField()
+                || $field->isGlobalSearch
+                || in_array($field->fieldKey, self::SEARCHABLE_FIELD_KEYS, true)
+                || str_ends_with($field->fieldKey, '_number')
+                || str_ends_with($field->fieldKey, '_no')
+                || str_ends_with($field->fieldKey, '_code');
+            if ($isCandidate && SqlTableSchemaHelper::hasColumn($this->pdo, $tableName, $field->fieldKey)) {
+                $keys[] = $field->fieldKey;
+            }
+        }
+
+        return array_values(array_unique($keys));
     }
 
     /**

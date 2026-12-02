@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Api\Application\Service\EngineModuleTierGuard;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Presentation\Web\CentralEngineWebController;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\User\Presentation\Middleware\AuthenticatedOnlyMiddleware;
 use Nyholm\Psr7\Factory\Psr17Factory;
@@ -55,7 +56,9 @@ final readonly class CentralEngineRouteDispatcher
         $activeTier = $this->resolveActiveTier($request);
         $isSystemRoute = str_starts_with($moduleName, 'system_')
             || str_starts_with($request->getUri()->getPath(), '/system/');
-        if (!$activeTier->isPanel() && ($isSystemRoute || !$this->isModuleAllowedForTier($moduleName, $activeTier))) {
+        $blockedOnActive = ($isSystemRoute && !TierAccessPolicy::canManageSystemMetadata($activeTier))
+            || !$this->isModuleAllowedForTier($moduleName, $activeTier);
+        if ($blockedOnActive) {
             return (new Psr17Factory())->createResponse(403);
         }
 
@@ -90,8 +93,8 @@ final readonly class CentralEngineRouteDispatcher
                     $guard = new EngineModuleTierGuard($this->pdo);
                     $isSys = str_starts_with($this->moduleName, 'system_')
                         || str_starts_with($req->getUri()->getPath(), '/system/');
-                    $blocked = !$actorTier->isPanel()
-                        && ($isSys || !$guard->isModuleAllowedForTier($this->moduleName, $actorTier));
+                    $blocked = ($isSys && !TierAccessPolicy::canManageSystemMetadata($actorTier))
+                        || !$guard->isModuleAllowedForTier($this->moduleName, $actorTier);
                     if ($blocked) {
                         return (new Psr17Factory())->createResponse(403);
                     }

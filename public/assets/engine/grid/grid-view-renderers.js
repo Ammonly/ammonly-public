@@ -13,28 +13,19 @@
         if (typeof globalThis.scrollTo === "function") {
             globalThis.scrollTo({ left: 0, top: 0, behavior: "instant" });
         }
-        if (document.documentElement) {
-            document.documentElement.scrollLeft = 0;
-        }
-        if (document.body) {
-            document.body.scrollLeft = 0;
-        }
+        if (document.documentElement) document.documentElement.scrollLeft = 0;
+        if (document.body) document.body.scrollLeft = 0;
         const pageWrapper = document.querySelector(".page-wrapper");
-        if (pageWrapper) {
-            pageWrapper.scrollLeft = 0;
-        }
+        if (pageWrapper) pageWrapper.scrollLeft = 0;
         const mainContent = document.getElementById("main-content");
-        if (mainContent) {
-            mainContent.scrollLeft = 0;
-        }
+        if (mainContent) mainContent.scrollLeft = 0;
     }
 
-    /**
-     * Toggles visibility between list record button and grid widget actions.
-     *
-     * @param {Object} els DOM elements.
-     * @param {boolean} isGridMode Whether grid mode is currently active.
-     */
+    function toggleQuickSearchInput(modName, visible) {
+        if (!modName) return;
+        document.getElementById(`grid-quick-search-wrap-${modName}`)?.classList.toggle("d-none", !visible);
+    }
+
     function toggleToolbarActionButtons(els, isGridMode) {
         const gridActions = els.gridActionsContainer || els.addWidgetBtn?.parentElement;
         if (isGridMode) {
@@ -55,23 +46,11 @@
         }
     }
 
-    /**
-     * Renders active grid mode layout and initializes GridStack instances.
-     *
-     * @param {Object} els DOM element collection.
-     * @param {string} modName Module machine name.
-     * @returns {void}
-     */
     function renderGridView(els, modName) {
-        if (els.coinDisc) {
-            els.coinDisc.classList.add("is-flipped");
-        }
-        if (els.toggleBtn) {
-            els.toggleBtn.setAttribute("title", "Switch to table view");
-        }
+        els.coinDisc?.classList.add("is-flipped");
+        els.toggleBtn?.setAttribute("title", "Switch to table view");
         els.listContainer?.classList.add("d-none");
         els.listFilterTabs?.classList.add("d-none");
-
         els.calendarContainer?.classList.add("d-none");
         els.kanbanContainer?.classList.add("d-none");
         els.ganttContainer?.classList.add("d-none");
@@ -80,37 +59,22 @@
         els.gridContainer?.classList.remove("d-none");
         els.gridFilterTabs?.classList.remove("d-none");
         toggleToolbarActionButtons(els, true);
+        toggleQuickSearchInput(modName, false);
         globalThis.AmmonlyGridCardsConfigModal?.syncConfigureButtonTooltip?.(modName, "grid");
-
-        if (globalThis.AmmonlyWidgetManager) {
-            globalThis.AmmonlyWidgetManager.loadGridWidgets(modName);
-        }
+        globalThis.AmmonlyWidgetManager?.loadGridWidgets(modName);
 
         globalThis.requestAnimationFrame(() => {
             resetHorizontalScroll();
             const gs = globalThis.AmmonlyWidgetManager?.getGridStack(modName);
-            if (typeof gs?.onParentResize === "function") {
-                gs.onParentResize();
-            }
+            if (typeof gs?.onParentResize === "function") gs.onParentResize();
         });
     }
 
-    /**
-     * Renders active list mode layout.
-     *
-     * @param {Object} els DOM element collection.
-     * @returns {void}
-     */
     function renderListView(els) {
-        if (els.coinDisc) {
-            els.coinDisc.classList.remove("is-flipped");
-        }
-        if (els.toggleBtn) {
-            els.toggleBtn.setAttribute("title", "Switch to grid view");
-        }
+        els.coinDisc?.classList.remove("is-flipped");
+        els.toggleBtn?.setAttribute("title", "Switch to grid view");
         els.gridContainer?.classList.add("d-none");
         els.gridFilterTabs?.classList.add("d-none");
-
         els.calendarContainer?.classList.add("d-none");
         els.kanbanContainer?.classList.add("d-none");
         els.ganttContainer?.classList.add("d-none");
@@ -122,7 +86,9 @@
         els.tableWrapper?.classList.remove("d-none");
         els.listContainer?.classList.remove("d-none");
         if (els.modName) {
+            toggleQuickSearchInput(els.modName, true);
             globalThis.AmmonlyGridCardsConfigModal?.syncConfigureButtonTooltip?.(els.modName, "list");
+            globalThis.AmmonlyGridCore?.ensureLoaded?.(els.modName);
         }
         globalThis.requestAnimationFrame(resetHorizontalScroll);
     }
@@ -137,10 +103,12 @@
 
         els.listFilterTabs?.classList.remove("d-none");
         toggleToolbarActionButtons(els, false);
+        toggleQuickSearchInput(modName, true);
         els.tableWrapper?.classList.add("d-none");
         els.cardsWorkspace?.classList.remove("d-none");
         els.listContainer?.classList.remove("d-none");
         globalThis.AmmonlyGridCardsConfigModal?.syncConfigureButtonTooltip?.(modName, "cards");
+        globalThis.AmmonlyGridCore?.ensureLoaded?.(modName);
         const activeState = globalThis.AmmonlyGridCore?.getCurrentState?.();
         if (activeState?.module === modName && Array.isArray(activeState.lastRecords)) {
             globalThis.AmmonlyGridCardsRender?.renderCards?.(modName, activeState.lastRecords, activeState);
@@ -168,6 +136,7 @@
         els.calendarContainer?.classList.remove("d-none");
         els.listFilterTabs?.classList.remove("d-none");
         toggleToolbarActionButtons(els, false);
+        toggleQuickSearchInput(modName, false);
 
         const cal = globalThis.AmmonlyCalendarManager || globalThis.AmmonlyCalendar;
         if (cal && typeof cal.initCalendar === "function") {
@@ -200,12 +169,13 @@
         els.kanbanContainer?.classList.remove("d-none");
         els.listFilterTabs?.classList.remove("d-none");
         toggleToolbarActionButtons(els, false);
+        toggleQuickSearchInput(modName, false);
 
-        const kbBoard = document.getElementById(`kanban-board-${modName}`);
-        if (kbBoard && globalThis.AmmonlyKanban) {
+        const kbRoot = els.kanbanContainer || document.getElementById(`view-kanban-container-${modName}`);
+        if (kbRoot && globalThis.AmmonlyKanban) {
             const initKb = globalThis.AmmonlyKanban.initBoard || globalThis.AmmonlyKanban.initKanbanBoard;
             if (typeof initKb === "function") {
-                initKb(kbBoard);
+                initKb(kbRoot);
             }
         }
 
@@ -236,6 +206,7 @@
         els.ganttContainer?.classList.remove("d-none");
         els.listFilterTabs?.classList.remove("d-none");
         toggleToolbarActionButtons(els, false);
+        toggleQuickSearchInput(modName, false);
 
         const ganttContainer = document.getElementById(`gantt-board-container-${modName}`);
         if (ganttContainer && globalThis.AmmonlyGantt) {
@@ -349,6 +320,7 @@
         els.treeContainer?.classList.remove("d-none");
         els.listFilterTabs?.classList.add("d-none");
         toggleToolbarActionButtons(els, false);
+        toggleQuickSearchInput(modName, false);
         dispatchTreeModuleManager(modName);
 
         globalThis.requestAnimationFrame(() => {

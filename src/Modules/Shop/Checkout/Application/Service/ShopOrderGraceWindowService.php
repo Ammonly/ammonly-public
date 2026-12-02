@@ -145,7 +145,7 @@ final readonly class ShopOrderGraceWindowService
 
         $shipping = JsonArrayHelper::decode((string) $order['shipping_address']);
         $billing = JsonArrayHelper::decode((string) $order['billing_address']);
-        foreach (['street', 'postal_code', 'city', 'paczkomat_code'] as $field) {
+        foreach (['street', 'postal_code', 'city', 'locker_code'] as $field) {
             if (isset($patch[$field]) && trim($patch[$field]) !== '') {
                 $shipping[$field] = ShopInputSanitizer::sanitizeText($patch[$field], 128);
             }
@@ -342,13 +342,12 @@ final readonly class ShopOrderGraceWindowService
     {
         $methodCode = strtolower((string) ($order['shipping_method'] ?? ''));
         $methodMeta = $this->methodRepository->findShippingMethodByCode($methodCode);
-        $isLocker = (is_array($methodMeta) && ($methodMeta['delivery_type'] ?? '') === 'locker')
-            || str_contains($methodCode, 'paczkomat')
-            || str_contains($methodCode, 'inpost');
+        $isLocker = is_array($methodMeta)
+            && (($methodMeta['delivery_type'] ?? '') === 'locker' || !empty($methodMeta['requires_locker']));
         if (!$isLocker) {
             return;
         }
-        $maxWeight = $this->methodRepository->resolveLockerMaxWeightKg($methodCode ?: 'paczkomat');
+        $maxWeight = $this->methodRepository->resolveLockerMaxWeightKg($methodCode);
         $pSize = strtolower(trim((string) ($prod['parcel_size'] ?? 'B')));
         $existingWeight = $this->repository->sumOrderItemsWeightKg((int) ($order['id'] ?? 0));
         $addedWeight = ((float) ($prod['weight_kg'] ?? 0.0)) * $qty;

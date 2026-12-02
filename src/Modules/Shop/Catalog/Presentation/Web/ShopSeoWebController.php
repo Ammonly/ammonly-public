@@ -8,9 +8,17 @@ namespace App\Modules\Shop\Catalog\Presentation\Web;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Cms\Application\Service\CategoryHierarchyRouter;
+use App\Core\Cms\Application\Service\CmsRichMediaParser;
+use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
+use App\Core\Seo\Application\Service\SitemapAndRobotsBuilder;
+use App\Core\Tier\Application\Service\TierSearchIndexingPolicy;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
+use App\Modules\Shop\Application\Service\StorefrontIntegrationAvailabilityService;
 use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
+use App\Modules\Shop\Catalog\Application\Service\ShopSitemapEntriesCollector;
 use App\Modules\Shop\Catalog\Domain\Model\Product;
 use App\Modules\Shop\Catalog\Domain\Model\ProductVariant;
 use App\Modules\Shop\Catalog\Domain\Model\ShopService;
@@ -26,9 +34,8 @@ use Yiisoft\Translator\TranslatorInterface;
 /** Web controller serving storefront SEO artifacts: robots.txt, sitemap.xml, and Google GMC feed. */
 final readonly class ShopSeoWebController
 {
-    private const string XML_HEADER = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
-    private const string SITEMAP_NS = 'https://www.sitemaps.org/schemas/sitemap/0.9';
     private const string GOOGLE_FEED_NS = 'https://base.google.com/ns/1.0';
+    private const string TEXT_PLAIN_UTF8 = 'text/plain; charset=utf-8';
     private const string TAG_PRICE = 'g:price';
     private const string TAG_TITLE = 'g:title';
     private const string TAG_DESC = 'g:description';
@@ -39,119 +46,69 @@ final readonly class ShopSeoWebController
     private const string TAG_BRAND = 'g:brand';
     private const string TAG_GPC = 'g:google_product_category';
     private StorefrontViewAccessPolicy $viewAccessPolicy;
+    private SitemapAndRobotsBuilder $seoArtifactsBuilder;
+    private ShopSitemapEntriesCollector $entriesCollector;
 
     public function __construct(
         private ShopCatalogService $catalogService,
-        private ShopPageService $pageService,
+        ShopPageService $pageService,
         private ResponseFactoryInterface $responseFactory,
         private string $activeProfile = '',
         private TrustedDomainService $trustedDomainService = new TrustedDomainService(),
         ?StorefrontViewAccessPolicy $viewAccessPolicy = null,
         private ?StorefrontConfigService $configService = null,
-        private ?TranslatorInterface $translator = null
+        private ?TranslatorInterface $translator = null,
+        private StorefrontIntegrationAvailabilityService $integrations = new StorefrontIntegrationAvailabilityService(),
+        private ?TierSearchIndexingPolicy $indexingPolicy = null,
+        ?CategoryHierarchyRouter $hierarchyRouter = null,
+        ?CmsRichMediaParser $richMediaParser = null,
     ) {
         $this->viewAccessPolicy = $viewAccessPolicy ?? new StorefrontViewAccessPolicy();
+        $this->seoArtifactsBuilder = new SitemapAndRobotsBuilder();
+        $this->entriesCollector = new ShopSitemapEntriesCollector(
+            $catalogService,
+            $pageService,
+            $this->viewAccessPolicy,
+            $integrations,
+            $hierarchyRouter,
+            $richMediaParser
+        );
     }
 
     public function robots(ServerRequestInterface $request): ResponseInterface
     {
-        $baseUrl = $this->resolveBaseUrl($request);
+        $indexable = $this->isStorefrontIndexable();
         $prefix = $this->resolvePathPrefix();
-
-        $content = "# Ammonly Storefront robots.txt\n"
-            . "User-agent: *\n"
-            . "Allow: /\n"
-            . "Allow: {$prefix}/products\n"
-            . "Allow: {$prefix}/services\n"
-            . "Allow: {$prefix}/categories\n"
-            . "Allow: {$prefix}/category/\n"
-            . "Allow: {$prefix}/supplier/\n"
-            . "Allow: {$prefix}/p/\n"
-            . "Allow: {$prefix}/page/\n"
-            . "Allow: {$prefix}/feed.xml\n"
-            . "Allow: {$prefix}/google-shopping.xml\n"
-            . "Allow: {$prefix}/feeds/ceneo.xml\n"
-            . "Allow: {$prefix}/llms.txt\n"
-            . "Disallow: {$prefix}/cart\n"
-            . "Disallow: {$prefix}/checkout\n"
-            . "Disallow: {$prefix}/account\n"
-            . "Disallow: {$prefix}/login\n"
-            . "Disallow: {$prefix}/register\n"
-            . "Disallow: /api/\n\n"
-            . "Sitemap: {$baseUrl}{$prefix}/sitemap.xml\n";
-
+        $content = $this->seoArtifactsBuilder->buildRobotsTxt(
+            $this->resolveBaseUrl($request),
+            $prefix,
+            $indexable,
+            $this->entriesCollector->resolveAllowPaths($prefix),
+            $this->entriesCollector->resolveDisallowPaths($prefix),
+            'Ammonly Storefront'
+        );
         $response = $this->responseFactory->createResponse(200);
         $response->getBody()->write($content);
 
         return $response
-            ->withHeader('Content-Type', 'text/plain; charset=utf-8')
-            ->withHeader('X-Robots-Tag', 'all');
+            ->withHeader('Content-Type', self::TEXT_PLAIN_UTF8)
+            ->withHeader('X-Robots-Tag', $indexable ? 'all' : TierSearchIndexingPolicy::NOINDEX_DIRECTIVE);
     }
 
     public function sitemap(ServerRequestInterface $request): ResponseInterface
     {
-        $baseUrl = $this->resolveBaseUrl($request);
-        $prefix = $this->resolvePathPrefix();
-        $today = date('Y-m-d');
-        $guestCtx = ['is_authenticated' => false, 'user_id' => null];
+        if (!$this->isStorefrontIndexable()) {
+            $disabled = $this->responseFactory->createResponse(404);
+            $disabled->getBody()->write('Sitemap disabled because search engine indexing is turned off for this tier.');
+            return $disabled
+                ->withHeader('Content-Type', self::TEXT_PLAIN_UTF8)
+                ->withHeader('X-Robots-Tag', TierSearchIndexingPolicy::NOINDEX_DIRECTIVE);
+        }
 
-        $entries = [];
-        $homeUrl = ($prefix === '') ? $baseUrl . '/' : "{$baseUrl}{$prefix}";
-        $entries[] = $this->formatUrlEntry($homeUrl, 'daily', '1.0', $today);
-        $entries[] = $this->formatUrlEntry("{$baseUrl}{$prefix}/products", 'daily', '0.9', $today);
-        $entries[] = $this->formatUrlEntry("{$baseUrl}{$prefix}/services", 'weekly', '0.8', $today);
-        $entries[] = $this->formatUrlEntry("{$baseUrl}{$prefix}/categories", 'weekly', '0.8', $today);
-
-        $allCategories = $this->catalogService->getAllCategories();
-        $visibleCategories = $this->catalogService->filterAccessibleCategories(
-            $allCategories,
-            $this->viewAccessPolicy,
-            $guestCtx
+        $xml = $this->seoArtifactsBuilder->buildSitemapXml(
+            $this->resolveBaseUrl($request),
+            $this->entriesCollector->collectEntries($this->resolvePathPrefix())
         );
-        foreach ($visibleCategories as $cat) {
-            $entries[] = $this->formatUrlEntry(
-                "{$baseUrl}{$prefix}/category/" . rawurlencode($cat->slug), 'weekly', '0.8', $today
-            );
-        }
-
-        $products = $this->catalogService->filterProductsByCategoryAccess(
-            $this->catalogService->getActiveProducts(limit: 1000),
-            $allCategories,
-            $this->viewAccessPolicy,
-            $guestCtx
-        );
-        foreach ($products as $prod) {
-            $entries[] = $this->formatUrlEntry(
-                "{$baseUrl}{$prefix}/p/" . rawurlencode($prod->slug), 'daily', '0.7', $today
-            );
-        }
-
-        foreach ($this->catalogService->getSuppliers() as $supp) {
-            $entries[] = $this->formatUrlEntry(
-                "{$baseUrl}{$prefix}/supplier/" . rawurlencode($supp->slug), 'weekly', '0.7', $today
-            );
-        }
-
-        $pages = $this->pageService->filterAccessiblePages(
-            $this->pageService->getNavigationPages(),
-            $this->viewAccessPolicy,
-            $guestCtx
-        );
-        foreach ($pages as $page) {
-            if ($this->catalogService->isCategoryIdAccessible(
-                $page->categoryId, $allCategories, $this->viewAccessPolicy, $guestCtx
-            )) {
-                $entries[] = $this->formatUrlEntry(
-                    "{$baseUrl}{$prefix}/page/" . rawurlencode($page->slug), 'monthly', '0.5', $today
-                );
-            }
-        }
-
-        $xml = self::XML_HEADER
-            . '<urlset xmlns="' . self::SITEMAP_NS . "\">\n"
-            . implode("\n", $entries) . "\n"
-            . '</urlset>';
-
         $response = $this->responseFactory->createResponse(200);
         $response->getBody()->write($xml);
 
@@ -160,9 +117,48 @@ final readonly class ShopSeoWebController
             ->withHeader('X-Robots-Tag', 'noindex');
     }
 
-    /** Generates Google Merchant Center RSS 2.0 XML via streaming `XMLWriter` with shipping & variants. */
+    /** Generates Editorial Blog RSS 2.0 XML feed (`/shop/blog/rss.xml`) when storefront indexing is enabled. */
+    public function blogFeed(ServerRequestInterface $request): ResponseInterface
+    {
+        if (!$this->isStorefrontIndexable()) {
+            $disabled = $this->responseFactory->createResponse(404);
+            $disabled->getBody()->write('Blog RSS feed disabled because search engine indexing is turned off.');
+
+            return $disabled
+                ->withHeader('Content-Type', self::TEXT_PLAIN_UTF8)
+                ->withHeader('X-Robots-Tag', TierSearchIndexingPolicy::NOINDEX_DIRECTIVE);
+        }
+
+        $baseUrl = $this->resolveBaseUrl($request);
+        $prefix = $this->resolvePathPrefix();
+        $siteTitle = $this->configService !== null && $this->configService->companyName() !== ''
+            ? $this->configService->companyName() . ' — Blog'
+            : 'Ammonly Editorial Blog';
+        $xml = $this->seoArtifactsBuilder->buildBlogRssXml(
+            $baseUrl,
+            "{$prefix}/blog/rss.xml",
+            $siteTitle,
+            'Latest articles, guides, and editorial announcements',
+            $this->entriesCollector->collectBlogRssItems($prefix, 30)
+        );
+        $response = $this->responseFactory->createResponse(200);
+        $response->getBody()->write($xml);
+
+        return $response
+            ->withHeader('Content-Type', 'application/rss+xml; charset=utf-8')
+            ->withHeader('X-Robots-Tag', 'noindex');
+    }
+
+    /** Generates Google Merchant Center RSS 2.0 XML via streaming `XMLWriter` when `google_merchant_feed` is active. */
     public function feed(ServerRequestInterface $request): ResponseInterface
     {
+        if (!$this->integrations->isActive('google_merchant_feed') || !$this->isStorefrontIndexable()) {
+            $disabled = $this->responseFactory->createResponse(404);
+            $disabled->getBody()->write('Feed disabled.');
+
+            return $disabled->withHeader('Content-Type', self::TEXT_PLAIN_UTF8)
+                ->withHeader('X-Robots-Tag', 'noindex');
+        }
         $baseUrl = $this->resolveBaseUrl($request);
         $prefix = $this->resolvePathPrefix();
         $storeUrl = ($prefix === '') ? $baseUrl . '/' : "{$baseUrl}{$prefix}";
@@ -182,9 +178,11 @@ final readonly class ShopSeoWebController
             $guestCtx
         );
 
-        $freeThreshold = $this->configService?->freeShippingThreshold() ?? 0.0;
-        $courierRate = $this->configService?->shippingCourierPrice() ?? 0.0;
-        $defaultShipLabel = $this->configService?->primaryShippingServiceName() ?? 'Standard Courier';
+        $freeThreshold = $this->configService !== null ? $this->configService->freeShippingThreshold() : 0.0;
+        $courierRate = $this->configService !== null ? $this->configService->shippingCourierPrice() : 0.0;
+        $defaultShipLabel = $this->configService !== null
+            ? $this->configService->primaryShippingServiceName()
+            : 'Standard Shipping';
         $courierLabel = StorefrontWebContextHelper::translateShopKey(
             $this->translator,
             'feed_shipping_courier_label',
@@ -205,11 +203,8 @@ final readonly class ShopSeoWebController
         $writer->writeElement('description', 'Products and technical services catalog at Ammonly Store');
 
         $feedCtx = [
-            'base'    => $baseUrl,
-            'prefix'  => $prefix,
-            'free'    => $freeThreshold,
-            'rate'    => $courierRate,
-            'courier' => $courierLabel,
+            'base' => $baseUrl, 'prefix' => $prefix, 'free' => $freeThreshold,
+            'rate' => $courierRate, 'courier' => $courierLabel,
         ];
         foreach ($products as $prod) {
             $this->writeProductToXml($writer, $prod, $feedCtx);
@@ -233,6 +228,11 @@ final readonly class ShopSeoWebController
         return $response
             ->withHeader('Content-Type', 'application/xml; charset=utf-8')
             ->withHeader('X-Robots-Tag', 'noindex');
+    }
+
+    private function isStorefrontIndexable(): bool
+    {
+        return $this->indexingPolicy === null || $this->indexingPolicy->isTierIndexable(AppTier::shop());
     }
 
     /** @param array{base: string, prefix: string, free: float, rate: float, courier: string} $ctx */
@@ -296,8 +296,13 @@ final readonly class ShopSeoWebController
 
     private function writeShippingNode(XMLWriter $w, string $serviceLabel, float $shipGross, string $currency): void
     {
+        $companyCountry = $this->configService !== null ? $this->configService->companyCountry() : '';
+        $defaultCountry = $this->configService !== null ? $this->configService->defaultCountry() : '';
+        $shipCountry = strtoupper(trim($companyCountry !== '' ? $companyCountry : $defaultCountry));
         $w->startElement('g:shipping');
-        $w->writeElement('g:country', 'PL');
+        if ($shipCountry !== '') {
+            $w->writeElement('g:country', $shipCountry);
+        }
         $w->writeElement('g:service', $serviceLabel);
         $w->writeElement(self::TAG_PRICE, number_format($shipGross, 2, '.', '') . ' ' . $currency);
         $w->endElement();
@@ -323,7 +328,8 @@ final readonly class ShopSeoWebController
 
     private function writeBrandAndCategory(XMLWriter $w, string $entityBrand, string $gpc): void
     {
-        $brand = $entityBrand !== '' ? $entityBrand : ($this->configService?->companyName() ?? '');
+        $fallbackBrand = $this->configService !== null ? $this->configService->companyName() : '';
+        $brand = $entityBrand !== '' ? $entityBrand : $fallbackBrand;
         if ($brand !== '') {
             $w->writeElement(self::TAG_BRAND, $brand);
         }
@@ -335,8 +341,7 @@ final readonly class ShopSeoWebController
     private function resolveBaseUrl(ServerRequestInterface $request): string
     {
         $uri = $request->getUri();
-        $scheme = \App\Core\Security\Http\ClientIpResolver::resolveScheme($request);
-
+        $scheme = ClientIpResolver::resolveScheme($request);
         $rawHost = $request->getHeaderLine('Host') ?: $uri->getHost();
         $cleanHost = strtolower(trim(explode(':', $rawHost)[0]));
         $isTrusted = $cleanHost !== ''
@@ -347,27 +352,17 @@ final readonly class ShopSeoWebController
             $envUrl = (string) (getenv('APP_URL') ?: ($_ENV['APP_URL'] ?? ''));
             return $envUrl !== '' ? rtrim($envUrl, '/') : 'https://localhost';
         }
-
         $port = $uri->getPort();
         $portSuffix = ($port !== null && $port !== 80 && $port !== 443) ? ":{$port}" : '';
 
         return "{$scheme}://{$cleanHost}{$portSuffix}";
     }
 
-    private function resolvePathPrefix(): string { return $this->isShopProfile() ? '' : '/shop'; }
-
-    private function isShopProfile(): bool
+    private function resolvePathPrefix(): string
     {
-        return $this->activeProfile === 'shop'
-            || (defined('AMMONLY_APP_PROFILE') && constant('AMMONLY_APP_PROFILE') === 'shop');
-    }
-
-    private function formatUrlEntry(string $loc, string $changefreq, string $priority, ?string $lastmod = null): string
-    {
-        $escapedLoc = htmlspecialchars($loc, ENT_XML1 | ENT_COMPAT, 'UTF-8');
-        $mod = ($lastmod !== null && $lastmod !== '') ? "    <lastmod>{$lastmod}</lastmod>\n" : '';
-
-        return "  <url>\n    <loc>{$escapedLoc}</loc>\n{$mod}"
-            . "    <changefreq>{$changefreq}</changefreq>\n    <priority>{$priority}</priority>\n  </url>";
+        return ($this->activeProfile === 'shop'
+            || (defined('AMMONLY_APP_PROFILE') && constant('AMMONLY_APP_PROFILE') === 'shop'))
+            ? ''
+            : '/shop';
     }
 }

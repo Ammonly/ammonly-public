@@ -259,7 +259,7 @@ final readonly class ShopB2bCorporatePolicyService
         return $this->repo->fetchCompanyApprovals($this->resolveCompanyVisibilityIds($userId));
     }
 
-    /** @return list<array{code: string, symbol: string, exchange_rate: float, nbp_table_no: ?string}> */
+    /** @return list<array{code: string, symbol: string, exchange_rate: float, rate_table_no: ?string}> */
     public function listActiveCurrencies(): array
     {
         $rows = $this->repo->fetchActiveCurrencyRows();
@@ -269,7 +269,7 @@ final readonly class ShopB2bCorporatePolicyService
                 'code'          => $c['code'],
                 'symbol'        => $c['symbol'],
                 'exchange_rate' => $c['rate'],
-                'nbp_table_no'  => null,
+                'rate_table_no' => null,
             ], $defaults);
         }
 
@@ -277,7 +277,7 @@ final readonly class ShopB2bCorporatePolicyService
             'code'          => strtoupper((string) $r['code']),
             'symbol'        => (string) ($r['symbol'] ?? $r['code']),
             'exchange_rate' => max(0.000001, (float) ($r['exchange_rate'] ?? 1.0)),
-            'nbp_table_no'  => isset($r['nbp_table_no']) ? (string) $r['nbp_table_no'] : null,
+            'rate_table_no' => isset($r['rate_table_no']) ? (string) $r['rate_table_no'] : null,
         ], $rows);
     }
 

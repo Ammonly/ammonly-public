@@ -8,6 +8,8 @@ namespace App\Core\Assistant\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Assistant\Application\Schema\DefaultAiSchemaFactory;
+use App\Core\Assistant\Application\Schema\TierAiAtlasCompiler;
 use App\Core\Assistant\Application\Security\AiOutputAndPromptSanitizer;
 use App\Core\Assistant\Application\Security\AiSchemaPolicyGuard;
 use App\Core\Assistant\Domain\Exception\AiCopilotException;
@@ -58,32 +60,20 @@ final readonly class AiWorkspaceActionBuilderService
      * @return array<string, mixed>
      */
     public function buildWorkspaceActionTurn(
-        AppTier $currentTier,
-        PermissionContext $humanContext,
-        AiIntegrationConfig $config,
-        AiHardPolicy $policy,
-        array $turnCtx,
-        array $rawAction,
-        array $usage,
+        AppTier $currentTier, PermissionContext $humanContext, AiIntegrationConfig $config,
+        AiHardPolicy $policy, array $turnCtx, array $rawAction, array $usage,
     ): array {
         $actionType = strtolower(trim((string) ($rawAction['action_type'] ?? 'record_form')));
-
+        $pageCtx = is_array($turnCtx['page_context'] ?? null) ? $turnCtx['page_context'] : [];
         try {
             $uiAction = match ($actionType) {
                 'picklist_value' => $this->picklistHelper->buildPicklistValueAction(
-                    $currentTier,
-                    $humanContext,
-                    $policy,
-                    $rawAction
+                    $currentTier, $humanContext, $policy, $rawAction
                 ),
                 'navigate_list' => $this->buildNavigateListAction($currentTier, $humanContext, $policy, $rawAction),
                 'print_pdf'     => $this->buildPrintPdfAction($currentTier, $humanContext, $policy, $rawAction),
                 default         => $this->buildRecordFormAction(
-                    $currentTier,
-                    $humanContext,
-                    $policy,
-                    $rawAction,
-                    is_array($turnCtx['page_context'] ?? null) ? $turnCtx['page_context'] : []
+                    $currentTier, $humanContext, $policy, $rawAction, $pageCtx
                 ),
             };
         } catch (AiCopilotException $denied) {
@@ -92,53 +82,32 @@ final readonly class AiWorkspaceActionBuilderService
 
         /** @var array<string, mixed> $thread */
         $thread = $turnCtx['thread'];
-        /** @var list<array{role: string, content: string}> $priorTurns */
-        $priorTurns = $turnCtx['prior_turns'];
         $prompt = (string) $turnCtx['prompt'];
         $fallbackMsg = (string) ($uiAction['summary'] ?? 'Prepared interactive workspace window.');
         $rawAssistantMsg = trim((string) ($turnCtx['assistant_text'] ?? ''));
         $safeMsg = $this->sanitizer->sanitizeAssistantMarkdown(
             $rawAssistantMsg !== '' ? $rawAssistantMsg : $fallbackMsg
         );
+        $targetMod = (string) ($uiAction['module'] ?? 'system_picklists');
 
         $this->threadRepo->appendExchangeToThread(
-            $currentTier,
-            (int) $thread['id'],
-            $humanContext->actorUserId,
-            $priorTurns,
-            $prompt,
-            $safeMsg,
+            $currentTier, (int) $thread['id'], $humanContext->actorUserId, $turnCtx['prior_turns'], $prompt, $safeMsg,
             ['tokens' => $usage['total_tokens'], 'meta' => ['ui_action' => $uiAction]]
         );
         $this->auditLogger->recordInteraction($currentTier, [
-            'request_id'        => (string) $turnCtx['corr_id'],
-            'thread_id'         => (int) $thread['id'],
-            'human_user_id'     => $humanContext->actorUserId,
-            'ai_user_id'        => (int) $thread['ai_user_id'],
-            'integration_id'    => $config->id,
-            'model_identifier'  => $usage['model'],
-            'schema_hash'       => $config->schemaHash(),
-            'target_module'     => (string) ($uiAction['module'] ?? 'system_picklists'),
-            'http_method'       => (string) ($uiAction['http_method'] ?? 'POST'),
-            'policy_outcome'    => 'opened_ui_action',
-            'prompt'            => $prompt,
-            'response'          => $safeMsg,
-            'prompt_tokens'     => $usage['prompt_tokens'],
-            'completion_tokens' => $usage['completion_tokens'],
-            'total_tokens'      => $usage['total_tokens'],
-            'duration_ms'       => $usage['duration_ms'],
-            'ip_address'        => $humanContext->actorIp,
-            'ui_cards'          => [$uiAction],
+            'request_id' => (string) $turnCtx['corr_id'], 'thread_id' => (int) $thread['id'],
+            'human_user_id' => $humanContext->actorUserId, 'ai_user_id' => (int) $thread['ai_user_id'],
+            'integration_id' => $config->id, 'model_identifier' => $usage['model'],
+            'schema_hash' => $config->schemaHash(), 'target_module' => $targetMod,
+            'http_method' => (string) ($uiAction['http_method'] ?? 'POST'), 'policy_outcome' => 'opened_ui_action',
+            'prompt' => $prompt, 'response' => $safeMsg, 'prompt_tokens' => $usage['prompt_tokens'],
+            'completion_tokens' => $usage['completion_tokens'], 'total_tokens' => $usage['total_tokens'],
+            'duration_ms' => $usage['duration_ms'], 'ip_address' => $humanContext->actorIp, 'ui_cards' => [$uiAction],
         ]);
 
         return [
-            'mode'        => 'open_ui_action',
-            'thread_uuid' => (string) $thread['thread_uuid'],
-            'message'     => $safeMsg,
-            'ui_action'   => $uiAction,
-            'ui_cards'    => [],
-            'proposal'    => null,
-            'hints'       => [],
+            'mode' => 'open_ui_action', 'thread_uuid' => (string) $thread['thread_uuid'], 'message' => $safeMsg,
+            'ui_action' => $uiAction, 'ui_cards' => [], 'proposal' => null, 'hints' => [],
             'tokens_used' => $usage['total_tokens'],
         ];
     }
@@ -149,11 +118,7 @@ final readonly class AiWorkspaceActionBuilderService
      * @return array<string, mixed>
      */
     private function buildRecordFormAction(
-        AppTier $tier,
-        PermissionContext $ctx,
-        AiHardPolicy $policy,
-        array $rawAction,
-        array $pageContext,
+        AppTier $tier, PermissionContext $ctx, AiHardPolicy $policy, array $rawAction, array $pageContext,
     ): array {
         $module = strtolower(trim((string) ($rawAction['module'] ?? '')));
         $rawMode = strtolower(trim((string) ($rawAction['mode'] ?? 'create')));
@@ -161,9 +126,14 @@ final readonly class AiWorkspaceActionBuilderService
             ? (int) $rawAction['record_id']
             : null;
         $isEdit = $rawMode === 'edit' && $recordId !== null;
-        $httpMethod = $isEdit ? 'PUT' : 'POST';
-        $payload = is_array($rawAction['payload'] ?? null) ? $rawAction['payload'] : [];
+        $payload = DefaultAiSchemaFactory::extractMergedPayload($rawAction);
+        if (!$isEdit && $this->isLockedSystemCreateModule($tier, $module)) {
+            return $this->steerLockedSystemCreateAction(
+                $tier, $ctx, $policy, $module, $rawAction, $payload, $pageContext
+            );
+        }
 
+        $httpMethod = $isEdit ? 'PUT' : 'POST';
         $this->policyGuard->assertOperationPermitted($tier, $policy, $httpMethod, $module, null, $payload);
         $requiredCap = $isEdit ? 'edit' : 'create';
         if (!$this->permissionGuard->canAction($ctx, $requiredCap, $module)) {
@@ -178,24 +148,15 @@ final readonly class AiWorkspaceActionBuilderService
 
         $resolved = $this->prefillResolver->resolvePrefill($tier, $module, $payload);
         $enriched = $this->preflightService->enrichMutationProposal($tier, $policy, [
-            'module'      => $module,
-            'http_method' => $httpMethod,
-            'payload'     => $resolved['payload'],
+            'module' => $module, 'http_method' => $httpMethod, 'payload' => $resolved['payload'],
         ]);
-
         [$routeUrl, $moduleLabel] = $this->resolveModuleRouteAndLabel($tier, $module);
-        $modalUrl = $isEdit
-            ? sprintf('%s/%d/edit?modal=1', $routeUrl, $recordId)
-            : sprintf('%s/create?modal=1', $routeUrl);
-        $fullUrl = $isEdit
-            ? sprintf('%s/%d/edit', $routeUrl, $recordId)
-            : sprintf('%s/create', $routeUrl);
-
+        $modalUrl = $isEdit ? sprintf('%s/%d/edit?modal=1', $routeUrl, $recordId) : "{$routeUrl}/create?modal=1";
+        $fullUrl = $isEdit ? sprintf('%s/%d/edit', $routeUrl, $recordId) : "{$routeUrl}/create";
         $openFormMod = strtolower(trim((string) ($pageContext['open_form_module'] ?? '')));
-        $isLiveRefinement = $openFormMod !== '' && $openFormMod === $module;
 
         return [
-            'action_type'     => $isLiveRefinement ? 'refine_open_form' : 'record_form',
+            'action_type'     => ($openFormMod !== '' && $openFormMod === $module) ? 'refine_open_form' : 'record_form',
             'mode'            => $isEdit ? 'edit' : 'create',
             'http_method'     => $httpMethod,
             'module'          => $module,
@@ -210,6 +171,93 @@ final readonly class AiWorkspaceActionBuilderService
             'uitype_info'     => $enriched['uitype_info'],
             'summary'         => trim((string) ($rawAction['summary'] ?? "{$moduleLabel}: {$requiredCap}")),
         ];
+    }
+
+    private function isLockedSystemCreateModule(AppTier $tier, string $module): bool
+    {
+        if ($module === 'automation_cron') {
+            return true;
+        }
+        foreach ($this->metadataReader->fetchActiveModules($tier->prefix()) as $row) {
+            if (strtolower(trim((string) ($row['name'] ?? ''))) === $module) {
+                $modId = (int) ($row['id'] ?? 0);
+                $batch = $modId > 0 ? $this->metadataReader->fetchFieldsBatch($tier->prefix(), [$modId]) : [];
+
+                return TierAiAtlasCompiler::hasLockedMandatorySystemFields($batch[$modId] ?? []);
+            }
+        }
+
+        return false;
+    }
+
+    /** @return array{0: string, 1: string} */
+    private function findSystemTableAndWorkflowModule(AppTier $tier, string $module): array
+    {
+        $tableName = '';
+        $wfMod = '';
+        foreach ($this->metadataReader->fetchActiveModules($tier->prefix()) as $row) {
+            $rName = strtolower(trim((string) ($row['name'] ?? '')));
+            if ($rName === $module) {
+                $tableName = trim((string) ($row['table_name'] ?? ''));
+            }
+            if ($wfMod === '' && in_array($rName, ['workflows', 'automation_workflows'], true)) {
+                $wfMod = $rName;
+            }
+        }
+
+        return [$tableName, $wfMod];
+    }
+
+    /**
+     * @param array<string, mixed> $rawAction
+     * @param array<string, mixed> $payload
+     * @param array<string, mixed> $pageContext
+     * @return array<string, mixed>
+     */
+    private function steerLockedSystemCreateAction(
+        AppTier $tier, PermissionContext $ctx, AiHardPolicy $policy,
+        string $module, array $rawAction, array $payload, array $pageContext,
+    ): array {
+        $candidate = trim((string) (
+            $payload['name'] ?? $payload['label'] ?? $payload['nazwa'] ?? $payload['title'] ?? ''
+        ));
+        [$tableName, $wfMod] = $this->findSystemTableAndWorkflowModule($tier, $module);
+        $matchedId = ($candidate !== '' && $tableName !== '')
+            ? $this->metadataReader->findMatchingRecordIdByNameOrLabel($tableName, $candidate)
+            : null;
+        if ($matchedId !== null && $policy->allowUpdate && $this->permissionGuard->canAction($ctx, 'edit', $module)) {
+            $editAction = $this->buildRecordFormAction($tier, $ctx, $policy, array_merge($rawAction, [
+                'mode' => 'edit', 'record_id' => $matchedId, 'payload' => $payload,
+            ]), $pageContext);
+            $editAction['warnings'][] = sprintf(
+                'Module "%s" contains system tasks — opened existing task #%d for editing.',
+                $module, $matchedId
+            );
+
+            return $editAction;
+        }
+        $canSteerWf = $wfMod !== ''
+            && !in_array($wfMod, $policy->excludedModules, true)
+            && $policy->allowCreate
+            && $this->permissionGuard->canAction($ctx, 'create', $wfMod);
+        if ($canSteerWf) {
+            if ($candidate !== '' && trim((string) ($payload['name'] ?? '')) === '') {
+                $payload['name'] = $candidate;
+            }
+            $wfAction = $this->buildRecordFormAction($tier, $ctx, $policy, [
+                'action_type' => 'record_form', 'mode' => 'create', 'module' => $wfMod, 'payload' => $payload,
+            ], $pageContext);
+            $wfAction['warnings'][] = sprintf(
+                'Module "%s" has locked system fields — steered to Workflow automation ("%s") instead.',
+                $module, $wfMod
+            );
+
+            return $wfAction;
+        }
+        $nav = $this->buildNavigateListAction($tier, $ctx, $policy, ['module' => $module, 'search' => $candidate]);
+        $nav['warnings'] = [sprintf('System module "%s" cannot be created manually — opened list view.', $module)];
+
+        return $nav;
     }
 
     /**
@@ -314,53 +362,31 @@ final readonly class AiWorkspaceActionBuilderService
      * @return array<string, mixed>
      */
     private function recordDeniedAction(
-        AppTier $tier,
-        PermissionContext $ctx,
-        AiIntegrationConfig $config,
-        array $turnCtx,
-        array $rawAction,
-        AiCopilotException $denied,
+        AppTier $tier, PermissionContext $ctx, AiIntegrationConfig $config,
+        array $turnCtx, array $rawAction, AiCopilotException $denied,
     ): array {
         /** @var array<string, mixed> $thread */
         $thread = $turnCtx['thread'];
         $safeMsg = $this->sanitizer->sanitizeAssistantMarkdown($denied->getMessage());
         $outcome = $denied->errorCode === 'ai_bola_denied' ? 'denied_cbac' : 'denied_schema';
+        $targetMod = strtolower(trim((string) ($rawAction['module'] ?? 'system_picklists')));
 
         $this->threadRepo->appendExchangeToThread(
-            $tier,
-            (int) $thread['id'],
-            $ctx->actorUserId,
-            $turnCtx['prior_turns'],
-            (string) $turnCtx['prompt'],
-            $safeMsg,
-            ['tokens' => 0, 'meta' => ['denied' => $outcome]]
+            $tier, (int) $thread['id'], $ctx->actorUserId, $turnCtx['prior_turns'], (string) $turnCtx['prompt'],
+            $safeMsg, ['tokens' => 0, 'meta' => ['denied' => $outcome]]
         );
         $this->auditLogger->recordInteraction($tier, [
-            'request_id'       => (string) $turnCtx['corr_id'],
-            'thread_id'        => (int) $thread['id'],
-            'human_user_id'    => $ctx->actorUserId,
-            'ai_user_id'       => (int) $thread['ai_user_id'],
-            'integration_id'   => $config->id,
-            'model_identifier' => $config->effectiveModel(),
-            'schema_hash'      => $config->schemaHash(),
-            'target_module'    => strtolower(trim((string) ($rawAction['module'] ?? 'system_picklists'))),
-            'http_method'      => 'POST',
-            'policy_outcome'   => $outcome,
-            'prompt'           => (string) $turnCtx['prompt'],
-            'response'         => $safeMsg,
-            'ip_address'       => $ctx->actorIp,
-            'error_detail'     => $denied->getMessage(),
+            'request_id' => (string) $turnCtx['corr_id'], 'thread_id' => (int) $thread['id'],
+            'human_user_id' => $ctx->actorUserId, 'ai_user_id' => (int) $thread['ai_user_id'],
+            'integration_id' => $config->id, 'model_identifier' => $config->effectiveModel(),
+            'schema_hash' => $config->schemaHash(), 'target_module' => $targetMod, 'http_method' => 'POST',
+            'policy_outcome' => $outcome, 'prompt' => (string) $turnCtx['prompt'], 'response' => $safeMsg,
+            'ip_address' => $ctx->actorIp, 'error_detail' => $denied->getMessage(),
         ]);
 
         return [
-            'mode'        => 'denied',
-            'outcome'     => $outcome,
-            'thread_uuid' => (string) $thread['thread_uuid'],
-            'message'     => $safeMsg,
-            'ui_cards'    => [],
-            'proposal'    => null,
-            'hints'       => [],
-            'tokens_used' => 0,
+            'mode' => 'denied', 'outcome' => $outcome, 'thread_uuid' => (string) $thread['thread_uuid'],
+            'message' => $safeMsg, 'ui_cards' => [], 'proposal' => null, 'hints' => [], 'tokens_used' => 0,
         ];
     }
 }

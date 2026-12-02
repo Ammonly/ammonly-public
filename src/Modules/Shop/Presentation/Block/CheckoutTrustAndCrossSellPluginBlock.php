@@ -38,8 +38,9 @@ final readonly class CheckoutTrustAndCrossSellPluginBlock implements BlockInterf
     /** @var array<string, array{label: string, icon: string}> */
     private const array PAYMENT_ICON_CATALOG = [
         'card'        => ['label' => 'Card', 'icon' => 'bi bi-credit-card-2-front'],
-        'blik'        => ['label' => 'BLIK', 'icon' => 'bi bi-phone'],
+        'instant'     => ['label' => 'Instant payment', 'icon' => 'bi bi-lightning-charge'],
         'transfer'    => ['label' => 'Bank transfer', 'icon' => 'bi bi-bank'],
+        'cod'         => ['label' => 'Cash on delivery', 'icon' => 'bi bi-cash-coin'],
         'apple_pay'   => ['label' => 'Apple Pay', 'icon' => 'bi bi-wallet2'],
         'google_pay'  => ['label' => 'Google Pay', 'icon' => 'bi bi-wallet2'],
         'invoice_vat' => ['label' => 'VAT Invoice', 'icon' => 'bi bi-receipt-cutoff'],
@@ -68,7 +69,8 @@ final readonly class CheckoutTrustAndCrossSellPluginBlock implements BlockInterf
             ? max(1, (int) $options['return_days'])
             : ($this->configService?->returnWindowDays() ?? 14);
         $paymentMethods = $this->normalizePaymentMethods($options);
-        $crossSellItems = $this->normalizeCrossSellItems($options, $base, $locale ?? 'pl');
+        $defaultLoc = $this->configService?->defaultLocale() ?? 'en';
+        $crossSellItems = $this->normalizeCrossSellItems($options, $base, $locale ?? $defaultLoc);
         $labels = $this->buildLabels($rawPhone, $returnDays, $locale);
 
         $twigHtml = ShopBlockSupport::renderTwig($this->twig, 'shop/plugins/checkout_trust.twig', [
@@ -163,7 +165,7 @@ final readonly class CheckoutTrustAndCrossSellPluginBlock implements BlockInterf
                 ? trim((string) $item['price_formatted'])
                 : ShopBlockSupport::formatPrice(
                     (float) ($item['price_gross'] ?? $item['price'] ?? 0.0),
-                    (string) ($item['currency'] ?? 'PLN'),
+                    (string) ($item['currency'] ?? ($this->configService?->defaultCurrency() ?? 'EUR')),
                     $locale
                 );
             $out[] = [

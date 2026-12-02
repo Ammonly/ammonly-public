@@ -158,10 +158,13 @@ final class HtmlSanitizerService implements ResettableCacheInterface
             (new HtmlSanitizerConfig())
                 ->defaultAction(HtmlSanitizerAction::Drop)
                 ->allowSafeElements()
+                ->allowElement('pre', ['class', 'data-code-lang', 'data-code-title', 'data-code-prompt'])
+                ->allowElement('code', ['class'])
                 ->allowLinkSchemes(['http', 'https', 'mailto', 'tel'])
                 ->allowMediaSchemes(['https', 'http', 'data'])
                 ->forceAttribute('a', 'rel', 'noopener noreferrer nofollow')
                 ->forceAttribute('a', 'target', '_blank')
+                ->withAttributeSanitizer(self::createCodeBlockAttributeSanitizer())
         );
 
         self::$richTextSanitizer = new HtmlSanitizer($config);
@@ -248,6 +251,46 @@ final class HtmlSanitizerService implements ResettableCacheInterface
                 HtmlSanitizerConfig $config
             ): ?string {
                 return HtmlSanitizerService::sanitizeEmailStyleValue($value, $this->allowRemoteUrls);
+            }
+        };
+    }
+
+    private static function createCodeBlockAttributeSanitizer(): AttributeSanitizerInterface
+    {
+        return new readonly class () implements AttributeSanitizerInterface {
+            /** @return list<string> */
+            public function getSupportedElements(): array
+            {
+                return ['pre', 'code'];
+            }
+
+            /** @return list<string> */
+            public function getSupportedAttributes(): array
+            {
+                return ['class', 'data-code-lang', 'data-code-title', 'data-code-prompt'];
+            }
+
+            public function sanitizeAttribute(
+                string $element,
+                string $attribute,
+                string $value,
+                HtmlSanitizerConfig $config
+            ): ?string {
+                $clean = trim($value);
+                if ($clean === '') {
+                    return null;
+                }
+                return match ($attribute) {
+                    'data-code-lang' => preg_match('/^[a-z0-9_+-]{1,32}$/i', $clean) === 1
+                        ? strtolower($clean) : null,
+                    'data-code-prompt' => preg_match('/^[a-z0-9_>.$#-]{1,16}$/i', $clean) === 1
+                        ? $clean : null,
+                    'data-code-title' => preg_match('/^[\p{L}\p{N}\s._\/:+-]{1,120}$/u', $clean) === 1
+                        ? $clean : null,
+                    'class' => preg_match('/^[a-z0-9_\s-]{1,80}$/i', $clean) === 1
+                        ? $clean : null,
+                    default => null,
+                };
             }
         };
     }

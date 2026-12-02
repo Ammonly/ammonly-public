@@ -304,7 +304,7 @@ VALUES
  'Storefront payment methods, fees, and IBAN accounts','p_mod_payment_methods_records','spay','id','[1,4]',1,1),
 (1080,'crud','view_templates',1,'panel','panel.view_templates',1,'Templates','/system/view-templates',
  '/htmx/engine/view_templates/list','bi bi-layout-text-window-reverse','2.0.0',1,1,1,'list',
- 'Universal per-tier shell and view templates with Joomla 6 positions and importer',
+ 'Universal per-tier shell and view templates with layout slot positions and package importer',
  'p_core_view_template_records','vt','id','[1]',1,1),
 (1081,'crud','layout_widgets',1,'panel','panel.layout_widgets',1,'Plugins','/system/widgets-layout',
  '/htmx/engine/layout_widgets/list','bi bi-plug','2.0.0',1,1,1,'list',

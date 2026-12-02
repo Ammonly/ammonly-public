@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS `s_mod_shipping_methods_records` (
   `price_net` decimal(12,2) NOT NULL DEFAULT 0.00,
   `base_price_gross` decimal(12,2) NOT NULL DEFAULT 0.00,
   `price_gross` decimal(12,2) NOT NULL DEFAULT 0.00,
-  `tax_rate` decimal(5,2) NOT NULL DEFAULT 23.00,
+  `tax_rate` decimal(5,2) NOT NULL DEFAULT 0.00,
   `free_from_gross` decimal(12,2) DEFAULT NULL,
   `cabinet_prices_json` longtext DEFAULT NULL CHECK (json_valid(`cabinet_prices_json`)),
   `max_weight_kg` decimal(10,3) DEFAULT NULL,
@@ -83,23 +83,23 @@ INSERT INTO `s_mod_shipping_methods_records` (
 ) VALUES
   (
     'courier', 'courier', 'Courier Service', 'Standard Courier', 'Door-to-door tracked courier delivery', 'courier',
-    NULL, 15.44, 18.99, 18.99, 23.00,
-    250.00, NULL, NULL,
+    NULL, 0.00, 0.00, 0.00, 0.00,
+    NULL, NULL, NULL,
     1, 0, '1-2 business days', 2, 2,
     NULL, 10, 1, 1, 1, 1
   ),
   (
-    'paczkomat', 'parcel_locker', 'Parcel Locker Network', 'Parcel Locker 24/7',
+    'parcel_locker', 'parcel_locker', 'Parcel Locker Network', 'Parcel Locker 24/7',
     'Automated parcel locker pickup 24/7', 'locker',
-    '["PL"]', 12.19, 14.99, 14.99, 23.00,
-    250.00, '{"A":13.99,"B":14.99,"C":16.99}', 25.000,
+    NULL, 0.00, 0.00, 0.00, 0.00,
+    NULL, NULL, 25.000,
     1, 1, '1-2 business days', 2, 2,
     NULL, 20, 1, 1, 1, 1
   ),
   (
     'express', 'express', 'Express Courier', 'Express Priority Courier',
     'Priority next business day courier dispatch', 'express',
-    NULL, 20.32, 24.99, 24.99, 23.00,
+    NULL, 0.00, 0.00, 0.00, 0.00,
     NULL, NULL, NULL,
     0, 0, 'Next business day', 1, 1,
     NULL, 30, 1, 1, 1, 1
@@ -107,8 +107,8 @@ INSERT INTO `s_mod_shipping_methods_records` (
   (
     'electronic', 'electronic', 'Digital Fulfillment', 'Electronic Delivery',
     'Instant digital license or scheduled service', 'electronic',
-    NULL, 0.00, 0.00, 0.00, 23.00,
-    0.00, NULL, NULL,
+    NULL, 0.00, 0.00, 0.00, 0.00,
+    NULL, NULL, NULL,
     1, 0, 'Instant', 0, 0,
     NULL, 40, 1, 1, 1, 1
   )
@@ -124,36 +124,24 @@ INSERT INTO `s_mod_payment_methods_records` (
   `sort_order`, `is_active`, `special_access`, `created_by`, `owner`
 ) VALUES
   (
-    'paynow', 'paynow', 'paynow', 'Instant Online Payment (PayNow)', 'Fast online bank transfer, card & wallet', 'all',
-    0.00, 0.00, 0.00, NULL,
-    0, 1, NULL, NULL,
-    10, 1, 1, 1, 1
-  ),
-  (
-    'blik', 'blik', 'blik', 'BLIK Instant Code', 'Instant 6-digit mobile banking authorization', 'all',
-    0.00, 0.00, 0.00, NULL,
-    0, 1, NULL, NULL,
-    20, 1, 1, 1, 1
-  ),
-  (
     'transfer', 'bank_transfer', 'bank_transfer', 'Bank Wire Transfer',
     'Traditional pro-forma bank wire transfer', 'all',
     0.00, 0.00, 0.00, NULL,
     0, 0, NULL, NULL,
-    30, 1, 1, 1, 1
+    10, 1, 1, 1, 1
   ),
   (
     'cod', 'cod', 'cod', 'Cash on Delivery (COD)', 'Pay courier upon parcel delivery', 'all',
-    5.00, 5.00, 0.00, 1000.00,
+    0.00, 0.00, 0.00, NULL,
     0, 0, NULL, NULL,
-    40, 1, 1, 1, 1
+    20, 1, 1, 1, 1
   ),
   (
     'deferred_invoice', 'trade_credit', 'trade_credit', 'B2B Deferred Invoice (Trade Credit)',
     'Corporate trade credit line', 'b2b',
     0.00, 0.00, 0.00, NULL,
     1, 0, NULL, NULL,
-    50, 1, 1, 1, 1
+    30, 1, 1, 1, 1
   )
 ON DUPLICATE KEY UPDATE
   `name` = VALUES(`name`),

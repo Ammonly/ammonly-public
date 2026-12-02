@@ -46,6 +46,75 @@ final readonly class SqlMenuTierSyncBuilder
         return ($tier !== null && !$tier->isPanel()) ? $tier->menuTable() : (self::TIER_TABLES[$tierId] ?? null);
     }
 
+    /**
+     * Builds schema-aware INSERT or UPDATE SQL & parameter map for `p_core_menu_records`
+     * (handling optional `storefront_theme_id` and `params_json` columns across SQLite/MariaDB).
+     *
+     * @param array<string, mixed> $fields
+     * @return array{sql: string, params: array<string, mixed>}
+     */
+    public static function prepareMutationSql(
+        PDO $pdo,
+        string $tableName,
+        array $fields,
+        ?int $updateId = null,
+    ): array {
+        $tableCols = SqlTableSchemaHelper::getTableColumns($pdo, $tableName);
+        $optionalCols = ['storefront_theme_id', 'params_json'];
+        $extraInsertCols = '';
+        $extraInsertVals = '';
+        $extraUpdateSet = '';
+
+        foreach ($optionalCols as $optCol) {
+            $paramKey = ':' . $optCol;
+            if (!isset($tableCols[$optCol])) {
+                unset($fields[$paramKey]);
+                continue;
+            }
+            if (!array_key_exists($paramKey, $fields)) {
+                $fields[$paramKey] = null;
+            }
+            $extraInsertCols .= "`{$optCol}`, ";
+            $extraInsertVals .= "{$paramKey}, ";
+            $extraUpdateSet .= "`{$optCol}` = {$paramKey}, ";
+        }
+
+        $qTable = SqlIdentifierValidator::quote($tableName);
+        if ($updateId === null) {
+            $sql = "INSERT INTO {$qTable} ("
+                . '`parent_id`, `target_tier_id`, `menu_location`, `language_code`, `association_key`, `is_home`, '
+                . '`view_access`, `sort_mode`, `module_name`, `name`, `type`, `target_type`, `target_entity_id`, '
+                . "`template_id`, {$extraInsertCols}`sidebar_position`, `page_heading`, `show_page_heading`, "
+                . '`page_heading_tag`, `show_in_menu`, `open_in_new_tab`, `meta_title`, `meta_description`, '
+                . '`meta_robots`, `label`, `route_url`, `icon_class`, `sort_order`, `is_active`, `special_access`, '
+                . '`created_by`, `owner`) VALUES ('
+                . ':parent_id, :target_tier_id, :menu_location, :language_code, :association_key, :is_home, '
+                . ':view_access, :sort_mode, :module_name, :name, :type, :target_type, :target_entity_id, '
+                . ":template_id, {$extraInsertVals}:sidebar_position, :page_heading, :show_page_heading, "
+                . ':page_heading_tag, :show_in_menu, :open_in_new_tab, :meta_title, :meta_description, '
+                . ':meta_robots, :label, :route_url, :icon_class, :sort_order, :is_active, :special_access, '
+                . ':created_by, :owner)';
+
+            return ['sql' => $sql, 'params' => $fields];
+        }
+
+        $sql = "UPDATE {$qTable} SET "
+            . '`parent_id` = :parent_id, `target_tier_id` = :target_tier_id, `menu_location` = :menu_location, '
+            . '`language_code` = :language_code, `association_key` = :association_key, `is_home` = :is_home, '
+            . '`view_access` = :view_access, `sort_mode` = :sort_mode, `module_name` = :module_name, '
+            . '`name` = :name, `type` = :type, `target_type` = :target_type, `target_entity_id` = :target_entity_id, '
+            . "`template_id` = :template_id, {$extraUpdateSet}`sidebar_position` = :sidebar_position, "
+            . '`page_heading` = :page_heading, `show_page_heading` = :show_page_heading, '
+            . '`page_heading_tag` = :page_heading_tag, `show_in_menu` = :show_in_menu, '
+            . '`open_in_new_tab` = :open_in_new_tab, `meta_title` = :meta_title, '
+            . '`meta_description` = :meta_description, `meta_robots` = :meta_robots, '
+            . '`label` = :label, `route_url` = :route_url, `icon_class` = :icon_class, '
+            . '`sort_order` = :sort_order, `is_active` = :is_active, `special_access` = :special_access, '
+            . '`updated_at` = CURRENT_TIMESTAMP WHERE `id` = :id';
+
+        return ['sql' => $sql, 'params' => array_merge($fields, [':id' => $updateId])];
+    }
+
     public static function buildSelectColumnsSql(PDO $pdo, string $tableName): string
     {
         $tableCols = SqlTableSchemaHelper::getTableColumns($pdo, $tableName);

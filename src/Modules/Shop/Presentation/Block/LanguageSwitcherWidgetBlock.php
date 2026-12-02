@@ -11,7 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Layout\Domain\Contract\BlockInterface;
 
 /**
- * Storefront Language Switcher Widget Block inspired by Joomla 6 mod_languages.
+ * Storefront Language Switcher Widget Block.
  *
  * Renders links to associated translations of the current page/article/category/menu item
  * when available, or falls back to the language storefront home URL.
@@ -25,13 +25,13 @@ final readonly class LanguageSwitcherWidgetBlock implements BlockInterface
      */
     public function render(array $options = []): string
     {
-        $activeLang = (string) ($options['active_language'] ?? 'pl-PL');
+        $activeLang = (string) ($options['active_language'] ?? 'en-GB');
         /** @var array<string, string> $languageLinks */
         $languageLinks = is_array($options['language_links'] ?? null)
             ? $options['language_links']
             : [
-                'pl-PL' => '/shop?lang=pl',
                 'en-GB' => '/shop?lang=en',
+                'pl-PL' => '/shop?lang=pl',
             ];
 
         if ($languageLinks === []) {

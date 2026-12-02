@@ -11,7 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Layout\Domain\Contract\BlockInterface;
 
 /**
- * Universal Navigation Menu UI & CMS Plugin Block (Joomla 6 mod_menu equivalent).
+ * Universal Navigation Menu UI & CMS Plugin Block.
  *
  * Renders menus in multiple display variants:
  * - 'navbar_horizontal' (top header navigation)

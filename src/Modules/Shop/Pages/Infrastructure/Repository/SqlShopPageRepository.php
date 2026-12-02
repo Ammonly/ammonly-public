@@ -20,7 +20,7 @@ use PDO;
  *
  * Enforces `is_active = 1 AND special_access = 1`, publication scheduling windows
  * (`publish_up..publish_down`), featured scheduling windows (`featured_up..featured_down`),
- * language filtering, and Joomla 6 contextual sort modes across all storefront queries.
+ * language filtering, and contextual sort modes across all storefront queries.
  *
  * @package App\Modules\Shop\Pages\Infrastructure\Repository
  */
@@ -38,7 +38,7 @@ final readonly class SqlShopPageRepository implements ShopPageRepositoryInterfac
     private const array EXTENDED_COLUMNS = [
         'subtitle', 'title_tag', 'intro_display_mode', 'intro_tag', 'info_block_position',
         'show_toc', 'sidebar_position', 'image_alt', 'meta_robots', 'canonical_url',
-        'layout_config_json',
+        'layout_config_json', 'tags',
     ];
 
     private const string DATETIME_FORMAT = 'Y-m-d H:i:s';

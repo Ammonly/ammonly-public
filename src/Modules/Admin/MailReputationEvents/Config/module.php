@@ -20,7 +20,13 @@ return [
     'description' => 'Audit and security telemetry events linked 1:M to mail reputation domains and IPs',
     'tier_id' => 1,
     'tier' => 'panel',
-    'allowed_profiles' => ['panel', 'helpdesk', 'crm'],
+    'allowed_profiles' => array_values(array_map(
+        static fn($d): string => $d->name,
+        array_filter(
+            \App\Core\Tier\Domain\Service\TierRegistry::all(),
+            static fn($d): bool => !$d->hasCapability('storefront')
+        )
+    )),
     'menu' => [
         'parent' => 'group_audit_logs',
         'parent_label' => 'Audit & Logs',

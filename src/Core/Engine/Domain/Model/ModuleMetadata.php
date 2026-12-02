@@ -130,25 +130,13 @@ final readonly class ModuleMetadata implements ResettableCacheInterface
         return $this->getTier()->isCrm() || str_starts_with($this->tableName, AppTier::PREFIX_CRM);
     }
 
-    public function isPanel(): bool
-    {
-        return $this->getTier()->isPanel();
-    }
+    public function isPanel(): bool { return $this->getTier()->isPanel(); }
 
-    public function isHelpdesk(): bool
-    {
-        return $this->getTier()->isHelpdesk();
-    }
+    public function isHelpdesk(): bool { return $this->getTier()->isHelpdesk(); }
 
-    public function isCrm(): bool
-    {
-        return $this->getTier()->isCrm();
-    }
+    public function isCrm(): bool { return $this->getTier()->isCrm(); }
 
-    public function isPanelManaged(): bool
-    {
-        return $this->isPanelManaged;
-    }
+    public function isPanelManaged(): bool { return $this->isPanelManaged; }
 
     public function supportsTicketEmailPreview(): bool
     {
@@ -269,33 +257,36 @@ final readonly class ModuleMetadata implements ResettableCacheInterface
     }
 
     #[\NoDiscard]
-    public function withTableAlias(string $tableAlias): self
-    {
-        return $this->cloneWith(['tableAlias' => $tableAlias]);
-    }
+    public function withTableAlias(string $tableAlias): self { return $this->cloneWith(['tableAlias' => $tableAlias]); }
 
     /** Checks whether this module opens create forms in quick mode by default. */
-    public function isQuickCreateDefault(): bool
-    {
-        return $this->defaultCreateMode === 'quick';
-    }
+    public function isQuickCreateDefault(): bool { return $this->defaultCreateMode === 'quick'; }
 
     /** Checks whether this module presents create forms in a docked drawer/sidebar. */
-    public function isDrawerPresentationDefault(): bool
-    {
-        return $this->createPresentationMode === 'drawer';
-    }
+    public function isDrawerPresentationDefault(): bool { return $this->createPresentationMode === 'drawer'; }
 
     /** Checks whether this module presents create forms in a dedicated full page. */
-    public function isPagePresentationDefault(): bool
-    {
-        return $this->createPresentationMode === 'page';
-    }
+    public function isPagePresentationDefault(): bool { return $this->createPresentationMode === 'page'; }
 
     /** Returns a valid icon class for the module with default fallback. */
-    public function getIconClass(): string
+    public function getIconClass(): string { return $this->iconClass !== '' ? $this->iconClass : self::DEFAULT_ICON; }
+
+    /** Checks whether this module supports the Business Cards view. */
+    public function supportsCards(): bool
     {
-        return $this->iconClass !== '' ? $this->iconClass : self::DEFAULT_ICON;
+        if ($this->hasCards || !empty($this->assets['has_cards']) || $this->cardsConfig !== []) {
+            return true;
+        }
+        if (array_key_exists('has_cards', $this->assets) && !$this->assets['has_cards']) {
+            return false;
+        }
+
+        return $this->type === 'crud'
+            && $this->hasList
+            && !$this->isConfiguration
+            && !$this->hasTree
+            && TierRegistry::extractTablePrefix($this->tableName) !== null
+            && preg_match('/^[a-z]+_(?:core|sys|log|logs)_/', $this->tableName) !== 1;
     }
 
     /** @return array<int, array{id: string, label: string, icon: string}> */

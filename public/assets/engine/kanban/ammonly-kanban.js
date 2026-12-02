@@ -20,18 +20,21 @@
 
     const getCsrfToken = () => document.querySelector('meta[name="csrf-token"]')?.getAttribute("content")
         || document.querySelector('input[name="_csrf"]')?.value || "";
-
-    function getCollapsedSet(storageKey) {
+    const getCollapsedSet = (storageKey) => {
         try {
             const raw = globalThis.localStorage?.getItem(storageKey);
             return raw ? new Set(JSON.parse(raw)) : new Set();
         } catch { return new Set(); }
-    }
-
-    function saveCollapsedSet(storageKey, set) {
+    };
+    const saveCollapsedSet = (storageKey, set) => {
         try { globalThis.localStorage?.setItem(storageKey, JSON.stringify([...set])); }
         catch (err) { globalThis.AmmonlyDebug?.(err); }
-    }
+    };
+    const resolveKanbanRoot = (el) => {
+        if (!el) { return null; }
+        if (el.matches?.("[data-kanban-engine]")) { return el; }
+        return el.closest?.("[data-kanban-engine]") || el;
+    };
 
     function formatColumnSumPill(col) {
         const sum = Number(col.sum_amount || 0);
@@ -57,8 +60,9 @@
             params.set("column_offset", String(state.columnOffset));
         }
         const qs = params.toString();
+        if (!qs) { return baseUrl; }
         const sep = baseUrl.includes("?") ? "&" : "?";
-        return qs ? `${baseUrl}${sep}${qs}` : baseUrl;
+        return `${baseUrl}${sep}${qs}`;
     }
 
     function announce(state, message) {
@@ -117,14 +121,11 @@
         colEl.addEventListener("click", (evt) => {
             if (evt.target?.closest?.(".js-kanban-load-more")) { return; }
             if (colEl.classList.contains("ammonly-kanban-column--collapsed")) {
-                colEl.classList.remove("ammonly-kanban-column--collapsed");
-                state.collapsed.delete(col.key);
+                colEl.classList.remove("ammonly-kanban-column--collapsed"); state.collapsed.delete(col.key);
                 saveCollapsedSet(state.storageKey, state.collapsed);
             } else if (evt.target?.closest?.(".ammonly-kanban-col-collapse-btn")) {
-                evt.stopPropagation();
-                colEl.classList.add("ammonly-kanban-column--collapsed");
-                state.collapsed.add(col.key);
-                saveCollapsedSet(state.storageKey, state.collapsed);
+                evt.stopPropagation(); colEl.classList.add("ammonly-kanban-column--collapsed");
+                state.collapsed.add(col.key); saveCollapsedSet(state.storageKey, state.collapsed);
             }
         });
         attachSortable(state, bodyEl);
@@ -135,10 +136,7 @@
         const dockRoot = state.root.querySelector?.('[data-kanban-role="dock-zones"]');
         if (!dockRoot) { return; }
         dockRoot.innerHTML = "";
-        if (!Array.isArray(dockColumns) || dockColumns.length === 0) {
-            dockRoot.classList.add("d-none");
-            return;
-        }
+        if (!Array.isArray(dockColumns) || dockColumns.length === 0) { dockRoot.classList.add("d-none"); return; }
         dockRoot.classList.remove("d-none");
         dockColumns.forEach((dock) => {
             const color = escapeHtml(dock.badge_color || "secondary");
@@ -206,11 +204,9 @@
         const res = await globalThis.fetch(url, { method: "PATCH", headers, body: JSON.stringify(payload) });
         const json = await res.json().catch(() => ({}));
         if (res.status === 422 && json?.data?.requires_reason && !transitionReason) {
-            openReasonPrompt(
-                state, json.data,
-                (chosenReason) => executeCardMove(state, cardEl, fromBody, toBody, chosenReason),
-                () => { fromBody?.appendChild?.(cardEl); }
-            );
+            openReasonPrompt(state, json.data, (r) => executeCardMove(state, cardEl, fromBody, toBody, r), () => {
+                fromBody?.appendChild?.(cardEl);
+            });
             return;
         }
         if (!res.ok) {
@@ -275,15 +271,13 @@
         const nextIdx = bodies.indexOf(card.parentElement) + (key === "ArrowRight" ? 1 : -1);
         if (bodies[nextIdx]) {
             state.pendingFrom = state.pendingFrom || card.parentElement;
-            bodies[nextIdx].appendChild(card);
-            card.focus?.();
+            bodies[nextIdx].appendChild(card); card.focus?.();
         }
     }
 
     function commitGrabbedCard(state, card) {
         const fromBody = state.pendingFrom || card.parentElement;
-        state.grabbedCard = null;
-        state.pendingFrom = null;
+        state.grabbedCard = null; state.pendingFrom = null;
         card.setAttribute?.("aria-grabbed", "false");
         executeCardMove(state, card, fromBody, card.parentElement);
     }
@@ -292,23 +286,18 @@
         const card = evt.target?.closest?.(".ammonly-kanban-card");
         if (!card) { return; }
         if (evt.key === " " && state.grabbedCard !== card) {
-            evt.preventDefault();
-            state.grabbedCard = card;
-            card.setAttribute?.("aria-grabbed", "true");
+            evt.preventDefault(); state.grabbedCard = card; card.setAttribute?.("aria-grabbed", "true");
             announce(state, `${__t("Grabbed card")} #${card.dataset.id}`);
             return;
         }
         if (state.grabbedCard !== card) { return; }
         if (evt.key === "Escape") {
-            state.grabbedCard = null;
-            card.setAttribute?.("aria-grabbed", "false");
+            state.grabbedCard = null; card.setAttribute?.("aria-grabbed", "false");
             announce(state, __t("Cancelled move"));
         } else if (evt.key === "ArrowRight" || evt.key === "ArrowLeft") {
-            evt.preventDefault();
-            stepGrabbedCard(state, card, evt.key);
+            evt.preventDefault(); stepGrabbedCard(state, card, evt.key);
         } else if (evt.key === "Enter" || evt.key === " ") {
-            evt.preventDefault();
-            commitGrabbedCard(state, card);
+            evt.preventDefault(); commitGrabbedCard(state, card);
         }
     }
 
@@ -340,8 +329,7 @@
         root.querySelector?.('[data-kanban-role="search"]')?.addEventListener("input", (e) => {
             globalThis.AmmonlyKanbanCard?.filterCardsByQuery(root, e.target.value);
         });
-        on("refresh", () => refreshBoard(state));
-        on("collapse-all", () => toggleCollapseAllColumns(state));
+        on("refresh", () => refreshBoard(state)); on("collapse-all", () => toggleCollapseAllColumns(state));
         on("scroll-left", () => root.querySelector?.('[data-kanban-role="viewport"]')?.scrollBy?.({ left: -320 }));
         on("scroll-right", () => root.querySelector?.('[data-kanban-role="viewport"]')?.scrollBy?.({ left: 320 }));
         root.addEventListener?.("click", (evt) => {
@@ -356,29 +344,34 @@
         root.addEventListener?.("keydown", (evt) => handleKeyboardNavigation(state, evt));
     }
 
-    async function mount(rootEl, scopeOverrides = {}) {
-        if (!rootEl) { return null; }
-        const existing = instances.get(rootEl);
-        if (existing) { Object.assign(existing, scopeOverrides); await refreshBoard(existing); return existing; }
-        const mod = scopeOverrides.targetModule || rootEl.dataset?.module || rootEl.dataset?.targetModule || "";
-        if (!mod) { return null; }
+    function buildKanbanState(rootEl, mod, scopeOverrides) {
         instanceSeq += 1;
+        const ds = rootEl.dataset || {};
         const prefix = globalThis.AmmonlyUtils?.resolveBasePath?.() || document.body?.dataset?.basePath || "";
-        const rawApi = scopeOverrides.apiEndpoint || rootEl.dataset?.apiEndpoint || `/api/v1/engine/${mod}/kanban`;
-        const apiEndpoint = rawApi.startsWith("/") && prefix && !rawApi.startsWith(prefix + "/")
+        const rawApi = scopeOverrides.apiEndpoint || ds.apiEndpoint || `/api/v1/engine/${mod}/kanban`;
+        const apiEndpoint = (rawApi.startsWith("/") && prefix && !rawApi.startsWith(`${prefix}/`))
             ? `${prefix}${rawApi}` : rawApi;
-        const storageKey = `${STORAGE_KEY_PREFIX}${mod}_${rootEl.dataset?.density || "full"}`;
-        const state = {
-            id: instanceSeq, root: rootEl, module: mod,
-            parentModule: scopeOverrides.parentModule ?? (rootEl.dataset?.parentModule || null),
-            parentRecordId: scopeOverrides.parentRecordId ?? (rootEl.dataset?.parentRecordId || null),
-            relationField: scopeOverrides.relationField ?? (rootEl.dataset?.relationField || null),
-            groupBy: scopeOverrides.groupBy ?? (rootEl.dataset?.groupBy || null),
-            density: scopeOverrides.density || rootEl.dataset?.density || "full",
+        const density = scopeOverrides.density || ds.density || "full";
+        const storageKey = `${STORAGE_KEY_PREFIX}${mod}_${density}`;
+        return {
+            id: instanceSeq, root: rootEl, module: mod, density, apiEndpoint, storageKey,
+            parentModule: scopeOverrides.parentModule ?? (ds.parentModule || null),
+            parentRecordId: scopeOverrides.parentRecordId ?? (ds.parentRecordId || null),
+            relationField: scopeOverrides.relationField ?? (ds.relationField || null),
+            groupBy: scopeOverrides.groupBy ?? (ds.groupBy || null),
             pipelineType: scopeOverrides.pipelineType || null, currency: scopeOverrides.currency || null,
-            apiEndpoint, sortableGroup: `ammonly-kb-${mod}-${instanceSeq}`,
-            storageKey, collapsed: getCollapsedSet(storageKey), grabbedCard: null, pendingFrom: null,
+            sortableGroup: `ammonly-kb-${mod}-${instanceSeq}`,
+            collapsed: getCollapsedSet(storageKey), grabbedCard: null, pendingFrom: null,
         };
+    }
+
+    async function mount(el, scopeOverrides = {}) {
+        const rootEl = resolveKanbanRoot(el);
+        const existing = rootEl ? instances.get(rootEl) : null;
+        if (existing) { Object.assign(existing, scopeOverrides); await refreshBoard(existing); return existing; }
+        const mod = scopeOverrides.targetModule || rootEl?.dataset?.module || rootEl?.dataset?.targetModule || "";
+        if (!rootEl || !mod) { return null; }
+        const state = buildKanbanState(rootEl, mod, scopeOverrides);
         instances.set(rootEl, state);
         bindInstanceToolbar(state);
         await refreshBoard(state);
@@ -392,8 +385,10 @@
     }
     if (document.readyState === "loading") { document.addEventListener("DOMContentLoaded", () => mountAll(document)); }
     else { mountAll(document); }
-    globalThis.AmmonlyKanbanEngine = {
-        mount, mountAll, refresh: (el) => instances.get(el) && refreshBoard(instances.get(el)),
+    const refreshInstance = (el) => {
+        const rootEl = resolveKanbanRoot(el);
+        return rootEl && instances.get(rootEl) && refreshBoard(instances.get(rootEl));
     };
+    globalThis.AmmonlyKanbanEngine = { mount, mountAll, refresh: refreshInstance };
     globalThis.AmmonlyKanban = { initBoard: mount, mountAll };
 })();

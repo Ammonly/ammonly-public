@@ -18,6 +18,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
+    <meta name="robots" content="{{ tier_search_indexable|default(false)
+        ? 'index, follow'
+        : 'noindex, nofollow, noarchive, nosnippet' }}">
     <meta name="description"
           content="{{ pageDescription|default('Ammonly Secure Authentication Portal')|e('html_attr') }}">
     <meta name="theme-color" content="#f4f7fb" media="(prefers-color-scheme: light)">

@@ -4,7 +4,7 @@
 
 /**
  * @file public/assets/engine/cms/cms-menu-plugins-assignment.js
- * @description Joomla 6-grade 8/12 "Assigned Plugins" controller on Menu Item (`system_menu`) views.
+ * @description 8/12 "Assigned Plugins" controller on Menu Item (`system_menu`) views.
  *              Lists tier plugins, computes 4-mode visibility (`all`, `none`, `selected`, `except`),
  *              supports "Hide unassigned" & position filters, and provides 1-click Show/Hide toggling.
  */

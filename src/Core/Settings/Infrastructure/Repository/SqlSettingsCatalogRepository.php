@@ -97,11 +97,17 @@ final readonly class SqlSettingsCatalogRepository implements SettingsCatalogRepo
         );
         $stmt = $conn->prepare($sql);
 
-        return $stmt->execute([
+        $ok = $stmt->execute([
             ':val' => $value,
             ':now' => date('Y-m-d H:i:s'),
             ':key' => $key,
         ]);
+        if ($ok && $key === 'default_currency') {
+            (new \App\Modules\Currencies\Infrastructure\Repository\SqlCurrencyRepository($conn, $tablePrefix))
+                ->setBaseCurrency($value);
+        }
+
+        return $ok;
     }
 
     private function resolveConnection(string $tablePrefix): PDO

@@ -18,7 +18,7 @@ return [
     'label' => 'WCAG 2.2 AAA High-Contrast Shell',
     'theme_name' => 'wcag',
     'version' => '2.0.0',
-    'allowed_profiles' => ['panel', 'helpdesk', 'crm'],
+    'allowed_profiles' => ['@non_storefront'],
     'assets' => [
         'css' => ['tabler.min.css', 'ammonly.min.css'],
         'js' => ['tabler.min.js', 'ammonly-core.min.js'],
@@ -73,7 +73,7 @@ return [
             'widgets_enabled' => 1,
             'layout_json' => '{"zones":["topbar","brand","menu","search","status","sidebar-left",'
                 . '"sidebar-bottom","breadcrumbs","main-top","content-main","main-bottom","login","footer","debug"]}',
-            'description' => 'WCAG 2.2 AAA high-contrast accessible shell sharing canonical Joomla 6 positions '
+            'description' => 'WCAG 2.2 AAA high-contrast accessible shell sharing canonical layout positions '
                 . 'with distraction-free centered guest authentication.',
             'is_default' => 0,
             'is_active' => 1,

@@ -9,6 +9,7 @@ namespace App\Core\Bootstrap\Dispatcher;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Middleware\CsrfMiddleware;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Modules\DataMapping\Presentation\Htmx\DataMappingHtmxController;
 use App\Modules\Discount\Presentation\Htmx\DiscountHtmxController;
 use App\Modules\Inventory\Presentation\Htmx\InventoryItemsHtmxController;
@@ -55,7 +56,8 @@ final readonly class CommerceHtmxRouteDispatcher implements ModuleRouteDispatche
             return $this->dispatchHtmxInventoryItemRoutes($path, $request);
         }
 
-        if (!ActiveTierRequestResolver::resolve($request)->isPanel()) {
+        $tier = ActiveTierRequestResolver::resolve($request);
+        if (!TierAccessPolicy::canManageSystemMetadata($tier)) {
             return $this->psr17Factory->createResponse(403);
         }
 

@@ -151,8 +151,15 @@ final class CoreEnvironmentInitializer implements ResettableCacheInterface
             : (string) ($_SERVER['REQUEST_URI'] ?? '');
         $activeTier = (new TierPrefixResolver())->resolveTier($tierContext);
         $tierDbParams = InstallerConfigLoader::resolveTierDbConfig($activeTier, $dbConfig);
-        $prefix = (string)($dbParams['table_prefix'] ?? $dbParams['prefix']
-            ?? $tierDbParams['table_prefix']);
+        $explicitTier = $tierContext !== ''
+            || !$activeTier->isPanel()
+            || defined('AMMONLY_APP_PROFILE')
+            || isset($_SERVER['AMMONLY_APP_PROFILE'])
+            || isset($_ENV['AMMONLY_APP_PROFILE'])
+            || getenv('AMMONLY_APP_PROFILE') !== false;
+        $prefix = $explicitTier
+            ? (string) $tierDbParams['table_prefix']
+            : (string) ($dbParams['table_prefix'] ?? $dbParams['prefix'] ?? $tierDbParams['table_prefix']);
 
         // @codeCoverageIgnoreStart
         if ($pdo === null) {

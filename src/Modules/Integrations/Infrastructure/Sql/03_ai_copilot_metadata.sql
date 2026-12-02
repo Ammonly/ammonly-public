@@ -20,6 +20,7 @@ VALUES
  'purple', 'bi bi-stars', 0, 1, 1, 1),
 (9616,  182, 'anthropic', 'Anthropic Claude Messages API', 92, 'warning', 'bi bi-chat-square-quote', 0, 1, 1, 1),
 (9617,  182, 'gemini', 'Google Gemini generateContent API', 94, 'info', 'bi bi-gem', 0, 1, 1, 1),
+(9628,  182, 'youtube_embed', 'YouTube Privacy-Enhanced Video Embed', 155, 'danger', 'bi bi-play-btn', 0, 1, 1, 1),
 (20701, 207, 'executed_get', 'Executed (Read)', 10, 'success', 'bi bi-check-circle', 1, 1, 1, 1),
 (20702, 207, 'proposed_mutation', 'Proposed (Dry-Run)', 20, 'info', 'bi bi-shield-exclamation', 0, 1, 1, 1),
 (20703, 207, 'confirmed_mutation', 'Confirmed & Applied', 30, 'primary', 'bi bi-check2-all', 0, 1, 1, 1),
@@ -79,3 +80,23 @@ ON DUPLICATE KEY UPDATE
   `picklist_id` = VALUES(`picklist_id`),
   `sort_order` = VALUES(`sort_order`),
   `placeholder` = VALUES(`placeholder`);
+
+INSERT INTO `p_mod_integrations_records`
+(`id`, `name`, `driver`, `status`, `setup_status`, `integration_type`, `category`, `target_tiers`,
+ `api_key`, `api_url`, `config_parameters`, `documentation_url`, `setup_guide`,
+ `last_tested_at`, `last_test_status`, `last_test_response`, `created_by`, `owner`)
+VALUES
+(20, 'YouTube Privacy-Enhanced Video Embed', 'youtube_embed',
+ 'inactive', 'configured', 'sdk', 'ecommerce', 'panel,helpdesk,crm,shop',
+ NULL, 'https://www.youtube-nocookie.com/embed',
+ '{"thumbnail_base_url":"https://i.ytimg.com/vi","autoplay_on_click":true}',
+ 'https://support.google.com/youtube/answer/171780',
+ CONCAT('Disabled by default (zero external traffic). Activate on Shop tier to render ',
+   '{{ video:youtube id="11_CHAR_ID" }} Lite Video Facades in Knowledge Base articles.'),
+ NULL, 'pending', NULL, 1, 1)
+ON DUPLICATE KEY UPDATE
+  `name` = VALUES(`name`),
+  `driver` = VALUES(`driver`),
+  `target_tiers` = VALUES(`target_tiers`),
+  `api_url` = COALESCE(`api_url`, VALUES(`api_url`)),
+  `documentation_url` = COALESCE(`documentation_url`, VALUES(`documentation_url`));

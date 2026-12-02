@@ -37,19 +37,11 @@
         }
     }
 
-    /**
-     * Executes the clear cache action for a target user/administrator record.
-     *
-     * @param {number} recordId Target record ID.
-     * @param {HTMLButtonElement} button Clicked action button.
-     * @returns {Promise<void>}
-     */
     async function handleClearCache(recordId, button) {
         const originalText = button.innerHTML;
         button.disabled = true;
-
         try {
-            const response = await fetch(`/api/v1/user/preferences/${recordId}/reset`, {
+            const response = await fetch(prefixTierPath(`/api/v1/user/preferences/${recordId}/reset`), {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -57,13 +49,9 @@
                     "X-Requested-With": "XMLHttpRequest",
                 },
             });
-
             const result = await response.json();
-            if (response.ok && result.status) {
-                notify("success", result.message || __t("Cache has been cleared."));
-            } else {
-                notify("danger", result.message || __t("Failed to clear cache."));
-            }
+            if (response.ok && result.status) notify("success", result.message || __t("Cache has been cleared."));
+            else notify("danger", result.message || __t("Failed to clear cache."));
         } catch {
             notify("danger", __t("An error occurred while communicating with the server."));
         } finally {
@@ -72,55 +60,103 @@
         }
     }
 
-    /**
-     * Resolves active tier query parameter from current URL or button dataset.
-     *
-     * @param {HTMLButtonElement} button Clicked action button.
-     * @returns {string} Tier identifier or empty string.
-     */
     function resolveActiveTier(button) {
-        if (button?.dataset?.tier) {
-            return String(button.dataset.tier);
-        }
+        if (button?.dataset?.tier) return String(button.dataset.tier);
         const search = String(globalThis.location?.search || "");
         const match = /[?&](?:tier|level)=([^&#]+)/.exec(search);
-
         return match ? decodeURIComponent(match[1]) : "";
     }
 
-    /**
-     * Executes administrative account unlock for a single lockout record.
-     *
-     * @param {number} recordId Target lockout record ID.
-     * @param {HTMLButtonElement} button Clicked action button.
-     * @returns {Promise<void>}
-     */
     async function handleUnlockLockout(recordId, button) {
         const originalHtml = button.innerHTML;
         button.disabled = true;
-
         try {
             const tier = resolveActiveTier(button);
             const tierQs = tier ? `?tier=${encodeURIComponent(tier)}` : "";
-            const response = await fetch(`/api/v1/security/lockouts/${recordId}/unlock${tierQs}`, {
+            const response = await fetch(prefixTierPath(`/api/v1/security/lockouts/${recordId}/unlock${tierQs}`), {
                 method: "POST",
                 headers: {
-                    "Content-Type": "application/json",
-                    "Accept": "application/json",
-                    "X-CSRF-Token": getCsrfToken(),
-                    "X-Requested-With": "XMLHttpRequest",
+                    "Content-Type": "application/json", "Accept": "application/json",
+                    "X-CSRF-Token": getCsrfToken(), "X-Requested-With": "XMLHttpRequest",
                 },
                 body: JSON.stringify({ tier: tier || undefined }),
             });
-
             const result = await response.json();
             if (response.ok && (result.status || result.success)) {
                 notify("success", result.message || __t("Account lockout unlocked successfully."));
-                globalThis.setTimeout(() => {
-                    globalThis.location?.reload();
-                }, 400);
+                globalThis.setTimeout(() => globalThis.location?.reload(), 400);
             } else {
                 notify("danger", result.error || result.message || __t("Failed to unlock account lockout."));
+            }
+        } catch {
+            notify("danger", __t("An error occurred while communicating with the server."));
+        } finally {
+            button.disabled = false;
+            button.innerHTML = originalHtml;
+        }
+    }
+
+    async function handleQuickStatusTransition(button) {
+        const moduleName = (button.dataset.module || "").trim();
+        const recordId = Number.parseInt(button.dataset.recordId || "0", 10);
+        const fieldKey = (button.dataset.fieldKey || "").trim();
+        const statusValue = button.dataset.statusValue ?? "";
+        if (!moduleName || recordId <= 0 || !fieldKey || button.dataset.isCurrent === "1") return;
+
+        const originalHtml = button.innerHTML;
+        button.disabled = true;
+        try {
+            const tier = resolveActiveTier(button);
+            const tierQs = tier ? `?tier=${encodeURIComponent(tier)}` : "";
+            const url = prefixTierPath(
+                `/api/v1/engine/${encodeURIComponent(moduleName)}/${encodeURIComponent(recordId)}${tierQs}`
+            );
+            const response = await fetch(url, {
+                method: "PUT",
+                headers: {
+                    "Content-Type": "application/json", "Accept": "application/json",
+                    "X-CSRF-Token": getCsrfToken(), "X-Requested-With": "XMLHttpRequest",
+                },
+                body: JSON.stringify({ [fieldKey]: statusValue }),
+            });
+            const result = await response.json().catch(() => null);
+            if (response.ok && result?.success !== false && result?.status !== false) {
+                notify("success", result?.message || __t("Status updated successfully."));
+                globalThis.setTimeout?.(() => globalThis.location?.reload?.(), 250);
+            } else {
+                notify("danger", result?.error || result?.message || __t("Failed to update status."));
+            }
+        } catch {
+            notify("danger", __t("An error occurred while communicating with the server."));
+        } finally {
+            button.disabled = false;
+            button.innerHTML = originalHtml;
+        }
+    }
+
+    async function handleManualWorkflowExecution(button) {
+        const workflowId = Number.parseInt(button.dataset.workflowId || "0", 10);
+        const recordId = Number.parseInt(button.dataset.recordId || "0", 10);
+        if (workflowId <= 0 || recordId <= 0) return;
+
+        const originalHtml = button.innerHTML;
+        button.disabled = true;
+        try {
+            const url = prefixTierPath(`/api/v1/workflows/${encodeURIComponent(workflowId)}/execute-manual`);
+            const response = await fetch(url, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json", "Accept": "application/json",
+                    "X-CSRF-Token": getCsrfToken(), "X-Requested-With": "XMLHttpRequest",
+                },
+                body: JSON.stringify({ record_id: recordId }),
+            });
+            const result = await response.json().catch(() => null);
+            if (response.ok && result?.status !== false && result?.success !== false) {
+                notify("success", result?.message || __t("Workflow executed successfully."));
+                globalThis.setTimeout?.(() => globalThis.location?.reload?.(), 350);
+            } else {
+                notify("danger", result?.error || result?.message || __t("Failed to execute workflow."));
             }
         } catch {
             notify("danger", __t("An error occurred while communicating with the server."));
@@ -193,8 +229,24 @@
         }
     }
 
+    async function dispatchBuiltinHandler(handlerKey, recordId, button) {
+        if (handlerKey === "quick-status-transition") { await handleQuickStatusTransition(button); return true; }
+        if (handlerKey === "execute-manual-workflow") { await handleManualWorkflowExecution(button); return true; }
+        if (handlerKey === "engine-action-clear-cache" && recordId > 0) {
+            await handleClearCache(recordId, button); return true;
+        }
+        if (handlerKey === "engine-action-unlock-lockout" && recordId > 0) {
+            await handleUnlockLockout(recordId, button); return true;
+        }
+        const routeBuilder = SALES_CONVERSION_ROUTES[handlerKey];
+        if (typeof routeBuilder === "function" && recordId > 0) {
+            await handleSalesConversion(routeBuilder(recordId), button); return true;
+        }
+        return false;
+    }
+
     async function executeAction(button) {
-        const handlerKey = button.dataset.handlerKey || "";
+        const handlerKey = button.dataset.handlerKey || button.dataset.action || "";
         const recordId = Number.parseInt(button.dataset.recordId || "0", 10);
         const confirmationRequired = button.dataset.confirm === "true";
         const confirmationMessage = button.dataset.confirmMessage ||
@@ -203,24 +255,10 @@
         if (confirmationRequired && !globalThis.confirm(confirmationMessage)) {
             return;
         }
-
-        if (handlerKey === "engine-action-clear-cache" && recordId > 0) {
-            await handleClearCache(recordId, button);
+        if (await dispatchBuiltinHandler(handlerKey, recordId, button)) {
             return;
         }
 
-        if (handlerKey === "engine-action-unlock-lockout" && recordId > 0) {
-            await handleUnlockLockout(recordId, button);
-            return;
-        }
-
-        const routeBuilder = SALES_CONVERSION_ROUTES[handlerKey];
-        if (typeof routeBuilder === "function" && recordId > 0) {
-            await handleSalesConversion(routeBuilder(recordId), button);
-            return;
-        }
-
-        // Generic custom event trigger for third-party or custom handlers
         const customEvent = new CustomEvent("ammonly:record-action", {
             bubbles: true,
             cancelable: true,
@@ -247,7 +285,9 @@
             if (!(target instanceof Element)) {
                 return;
             }
-            const actionBtn = target.closest(".btn-record-detail-action");
+            const actionBtn = target.closest(
+                ".btn-record-detail-action, .js-record-quick-status-btn, .js-record-manual-workflow-btn"
+            );
             if (actionBtn instanceof HTMLButtonElement) {
                 event.preventDefault();
                 executeAction(actionBtn).catch(() => {
@@ -260,6 +300,8 @@
     globalThis.AmmonlyRecordDetailActions = {
         init,
         executeAction,
+        handleQuickStatusTransition,
+        handleManualWorkflowExecution,
     };
 
     if (document.readyState === "loading") {

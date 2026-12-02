@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS `s_mod_newsletter_subscriptions` (
     CHECK (json_valid(`category_states_json`)),
   `status` varchar(32) NOT NULL DEFAULT 'pending_confirmation',
   `source` varchar(64) NOT NULL DEFAULT 'shop_footer',
-  `language_code` varchar(12) NOT NULL DEFAULT 'pl',
+  `language_code` varchar(12) NOT NULL DEFAULT 'en',
   `consent_version` varchar(32) DEFAULT NULL,
   `subscribed_at` datetime(6) DEFAULT NULL,
   `confirmed_at` datetime(6) DEFAULT NULL,

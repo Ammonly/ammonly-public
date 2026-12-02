@@ -57,8 +57,8 @@ final readonly class SearchSettings implements JsonSerializable
             }
         }
 
-        $modeVal = (string) ($data['default_mode'] ?? SearchMode::SMART->value);
-        $mode = SearchMode::tryFrom($modeVal) ?? SearchMode::SMART;
+        $modeVal = isset($data['default_mode']) ? (string) $data['default_mode'] : null;
+        $mode = SearchMode::fromInput($modeVal);
 
         $limit = isset($data['limit_per_module'])
             ? max(1, min(SearchQuery::MAX_LIMIT_PER_MODULE, (int) $data['limit_per_module']))

@@ -110,13 +110,14 @@
             </div>
         </div>
     </header>
-    <div class="card-body p-0 d-flex flex-column table-responsive widget-list-card__body">
+    <div class="card-body p-0 d-flex flex-column overflow-hidden">
         {% if list_data.records is empty %}
         <div class="p-4 text-center text-body-secondary small my-auto">
             <i class="bi bi-inbox fs-2 d-block mb-1 text-secondary"></i>
             <span>{{ 'no_records_found'|trans('app')|default('No records found.') }}</span>
         </div>
         {% else %}
+        <div class="table-responsive flex-grow-1 overflow-auto widget-list-card__body">
         <table class="table table-vcenter table-sm table-striped table-hover m-0 w-100">
             <thead>
                 <tr class="text-secondary small">
@@ -151,7 +152,7 @@
                                 {{ cellVal }}
                             </span>
                         {% else %}
-                            <span class="widget-cell-value text-break" title="{{ cellVal|e('html_attr') }}">
+                            <span class="widget-cell-value" title="{{ cellVal|e('html_attr') }}">
                                 {{ cellVal|e('html') }}
                             </span>
                         {% endif %}
@@ -172,6 +173,7 @@
                 {% endfor %}
             </tbody>
         </table>
+        </div>
         {% endif %}
     </div>
 </div>

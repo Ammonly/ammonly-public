@@ -19,7 +19,7 @@
 {% set chk_curr = cart.currency|default(base_currency|default(storefront_config.currency|default(''))) %}
 {% set pos_ctx = {
     'menu_item_id': 0,
-    'language_code': current_locale|default('pl'),
+    'language_code': current_locale|default('en'),
     'cart_count': cart_count|default(0)
 } %}
 <div class="{{ container_cls|e('html_attr') }} py-4">

@@ -27,13 +27,15 @@ final readonly class SqlShopCustomerAddressRepository
     /** @return list<array<string, mixed>> */
     public function fetchCustomerAddresses(int $userId): array
     {
-        if ($userId <= 0 || SqlTableSchemaHelper::getTableColumns($this->pdo, self::ADDRESSES_TABLE) === []) {
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::ADDRESSES_TABLE);
+        if ($userId <= 0 || $cols === []) {
             return [];
         }
+        $lockerExpr = $this->resolveSelectLockerExpression($cols);
         $stmt = $this->pdo->prepare(
             'SELECT `id`, `label`, `address_type`, `first_name`, `last_name`, `phone`, `company_name`, '
             . '`vat_id`, `street`, `building_number`, `postal_code`, `city`, `country_code`, '
-            . '`paczkomat_code`, `is_default` '
+            . "{$lockerExpr}, `is_default` "
             . 'FROM `' . self::ADDRESSES_TABLE . '` '
             . 'WHERE `user_id` = :uid AND `special_access` = 1 '
             . 'ORDER BY `is_default` DESC, `id` DESC LIMIT 12'
@@ -47,7 +49,8 @@ final readonly class SqlShopCustomerAddressRepository
     /** @param array<string, mixed> $params */
     public function insertCustomerAddress(int $userId, int $isDefault, array $params): int
     {
-        if ($userId <= 0 || SqlTableSchemaHelper::getTableColumns($this->pdo, self::ADDRESSES_TABLE) === []) {
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::ADDRESSES_TABLE);
+        if ($userId <= 0 || $cols === []) {
             return 0;
         }
         if ($isDefault === 1) {
@@ -56,16 +59,32 @@ final readonly class SqlShopCustomerAddressRepository
             );
             $clr->execute([':uid' => $userId]);
         }
+        $lockerCol = isset($cols['locker_code']) ? 'locker_code' : 'paczkomat_code';
         $ins = $this->pdo->prepare(
             'INSERT INTO `' . self::ADDRESSES_TABLE . '` '
             . '(`user_id`, `label`, `address_type`, `first_name`, `last_name`, `phone`, `company_name`, '
             . '`vat_id`, `street`, `building_number`, `postal_code`, `city`, `country_code`, '
-            . '`paczkomat_code`, `is_default`) '
+            . "`{$lockerCol}`, `is_default`) "
             . 'VALUES (:uid, :lbl, :type, :fn, :ln, :ph, :cmp, :vat, :str, :bld, :zip, :cit, :cnt, :lck, :def)'
         );
         $ins->execute($params);
 
         return (int) $this->pdo->lastInsertId();
+    }
+
+    /** @param array<string, mixed> $cols */
+    private function resolveSelectLockerExpression(array $cols): string
+    {
+        if (isset($cols['locker_code']) && isset($cols['paczkomat_code'])) {
+            return 'COALESCE(NULLIF(`locker_code`, \'\'), `paczkomat_code`) AS `locker_code`';
+        }
+        if (isset($cols['locker_code'])) {
+            return '`locker_code`';
+        }
+
+        return isset($cols['paczkomat_code'])
+            ? '`paczkomat_code` AS `locker_code`'
+            : 'NULL AS `locker_code`';
     }
 
     /** @return ?array<string, mixed> */

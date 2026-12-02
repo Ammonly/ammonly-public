@@ -63,7 +63,7 @@ return [
         'knowledge_base'   => [2, 3],
         'process_targets'  => [2, 3],
         'emails'           => [2, 3],
-        'maps'             => [1, 2, 3],
+        'maps'             => [1, 3],
         'categories'       => [1, 2, 3, 4],
         'carts'            => [3],
         'inquiries'        => [3],

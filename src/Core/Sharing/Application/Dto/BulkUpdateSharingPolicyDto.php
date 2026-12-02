@@ -8,6 +8,7 @@ namespace App\Core\Sharing\Application\Dto;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use Yiisoft\Validator\Rule\Callback;
 use Yiisoft\Validator\Rule\In;
 use Yiisoft\Validator\Rule\Required;
 
@@ -19,7 +20,7 @@ use Yiisoft\Validator\Rule\Required;
 final class BulkUpdateSharingPolicyDto
 {
     #[Required]
-    #[In(['panel', 'helpdesk', 'crm', 'shop', '1', '2', '3', '4'])]
+    #[Callback([UpdateSharingPolicyDto::class, 'validateTier'])]
     public string $tier = 'panel';
 
     #[Required]

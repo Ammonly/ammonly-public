@@ -382,7 +382,9 @@ final class UserImpersonationService implements ResettableCacheInterface
 
     private function isUserContext(?string $context): bool
     {
-        return ($context !== null && AppTier::fromProfile($context)->isCrm())
+        $ctxTier = $context !== null ? AppTier::tryFromProfile($context) : null;
+
+        return ($ctxTier !== null && $ctxTier->isCrm())
             || ($context === null && $this->instanceContextManager !== null
                 && $this->instanceContextManager->isRemote());
     }

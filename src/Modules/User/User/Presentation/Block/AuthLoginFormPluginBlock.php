@@ -14,7 +14,7 @@ use App\Core\Layout\Presentation\Block\AbstractConfigurablePluginBlock;
  * Atomic Authentication Login Form UI Plugin Block (`Users` Module `#250`, `login` position).
  *
  * Single source of truth for authentication login forms across `tabler`, `wcag`, and imported
- * Joomla 6 templates via cascading `blocks/auth_login_form.twig` overrides.
+ * shell templates via cascading `blocks/auth_login_form.twig` overrides.
  */
 final readonly class AuthLoginFormPluginBlock extends AbstractConfigurablePluginBlock
 {

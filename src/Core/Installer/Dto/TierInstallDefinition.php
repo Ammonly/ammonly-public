@@ -8,6 +8,11 @@ namespace App\Core\Installer\Dto;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Installer\PostInstall\BuiltInApiAccountsPostInstallHook;
+use App\Core\Installer\PostInstall\ProfilePermissionsPostInstallHook;
+use App\Core\Installer\PostInstall\StorefrontBaselinePostInstallHook;
+use App\Core\Installer\PostInstall\TierApiMethodsPostInstallHook;
+use App\Core\Installer\PostInstall\TierUiPluginsBaselineSeeder;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Model\TierDescriptor;
 
@@ -34,6 +39,8 @@ final readonly class TierInstallDefinition
      * @param string                                    $usersModuleName  Identity module machine name.
      * @param array<string, list<array<string, mixed>>> $seeds            Baseline domain seed definitions.
      * @param string|null                               $modulesDir       Optional relative path to tier Modules dir.
+     * @param list<string>                              $modules          Allowed shared operational modules.
+     * @param string                                    $preset           Tier capability preset code.
      */
     public function __construct(
         public int $id,
@@ -49,6 +56,8 @@ final readonly class TierInstallDefinition
         public string $usersModuleName = 'users',
         public array $seeds = [],
         public ?string $modulesDir = null,
+        public array $modules = [],
+        public string $preset = 'workload',
     ) {
     }
 
@@ -64,6 +73,20 @@ final readonly class TierInstallDefinition
         if ($module === '') {
             $module = AppTier::tryFromProfile($desc->name)?->usersModuleName() ?? $desc->usersModule;
         }
+        $customHooks = (array) ($config['post_install'] ?? $config['post_install_hooks'] ?? []);
+        $mergedHooks = array_values(array_unique([
+            ...self::defaultPostInstallHooks($desc),
+            ...array_values(array_filter(
+                $customHooks,
+                static fn(mixed $h): bool => is_string($h) && trim($h) !== ''
+            )),
+        ]));
+
+        $fallbackPreset = match (true) {
+            $desc->hasCapability('control_plane') => 'control_plane',
+            $desc->hasCapability('storefront') => 'storefront',
+            default => 'workload',
+        };
 
         return new self(
             id: $desc->id,
@@ -75,13 +98,31 @@ final readonly class TierInstallDefinition
             sessionCookie: (string) ($config['session_cookie'] ?? $desc->sessionCookie),
             defaultUser: $desc->defaultUser,
             sqlDir: $desc->sqlDir,
-            postInstallHooks: array_values(array_filter(
-                (array) ($config['post_install'] ?? []),
-                static fn(mixed $h): bool => is_string($h) && class_exists($h)
-            )),
+            postInstallHooks: $mergedHooks,
             usersModuleName: $module,
             seeds: $desc->seeds,
             modulesDir: $desc->modulesDir,
+            modules: \App\Core\Tier\Application\Policy\TierDescriptorCompatHelper::modules($desc),
+            preset: (string) (get_object_vars($desc)['preset'] ?? $fallbackPreset),
         );
+    }
+
+    /**
+     * @return list<class-string>
+     */
+    private static function defaultPostInstallHooks(TierDescriptor $descriptor): array
+    {
+        $hooks = [
+            TierApiMethodsPostInstallHook::class,
+            ProfilePermissionsPostInstallHook::class,
+        ];
+        $preset = (string) (get_object_vars($descriptor)['preset'] ?? '');
+        if ($preset === 'storefront' || $descriptor->hasCapability('storefront')) {
+            $hooks[] = StorefrontBaselinePostInstallHook::class;
+        }
+        $hooks[] = BuiltInApiAccountsPostInstallHook::class;
+        $hooks[] = TierUiPluginsBaselineSeeder::class;
+
+        return $hooks;
     }
 }

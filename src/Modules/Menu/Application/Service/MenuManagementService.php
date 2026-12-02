@@ -8,6 +8,7 @@ namespace App\Modules\Menu\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Cms\Domain\Model\MenuPresentationParamsDto;
 use App\Core\Engine\Application\Service\ContextualOrderingService;
 use App\Core\Engine\Application\Service\NestedSetTreeService;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -298,12 +299,33 @@ final readonly class MenuManagementService implements MenuManagementServiceInter
             ':route_url' => $routeUrl, ':sort_order' => (int) ($d['sort_order'] ?? $ex['sort_order'] ?? 1),
             ':is_active' => (int) (bool) ($d['is_active'] ?? $ex['is_active'] ?? 1),
             ':special_access' => $specialAccess,
+            ':params_json' => $this->normalizeParamsJson($d, $ex),
         ];
         foreach ($strDefaults as $col => $def) {
             $out[':' . $col] = $this->resolveStr($d, $col, $ex[$col] ?? null, $def);
         }
 
         return $out;
+    }
+
+    /**
+     * @param array<string, mixed> $d
+     * @param array<string, mixed> $ex
+     */
+    private function normalizeParamsJson(array $d, array $ex): ?string
+    {
+        if (!array_key_exists('params_json', $d)) {
+            $existing = $ex['params_json'] ?? null;
+
+            return is_string($existing) && trim($existing) !== '' ? $existing : null;
+        }
+        $raw = $d['params_json'];
+        if ($raw === null || $raw === '' || $raw === [] || (!is_array($raw) && !is_string($raw))) {
+            return null;
+        }
+        $sanitized = MenuPresentationParamsDto::fromMixed($raw)->toArray();
+
+        return (string) json_encode($sanitized, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
     /**

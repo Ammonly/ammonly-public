@@ -45,15 +45,11 @@ final readonly class OwnerScopeClauseBuilder
         $alias = $module->tableAlias;
         $policy = $this->coOwnerBuilder->resolveSharingPolicy($module, $context->actorTierId);
         $hasOwnerType = $this->coOwnerBuilder->hasOwnerTypeColumn($module);
-        $coStructIn = $policy->enableCoOwners
-            ? $this->bindStructurePlaceholders($context->actorStructureIds, $aliases->sidPrefix, $params)
-            : null;
         $orClauses = $this->buildOwnershipVectorClauses(
             $module,
             $context,
             $policy,
             $aliases,
-            $coStructIn,
             $params,
             $hasOwnerType
         );
@@ -163,7 +159,6 @@ final readonly class OwnerScopeClauseBuilder
         PermissionContext $context,
         SharingFieldPolicy $policy,
         OwnerScopeAliases $aliases,
-        ?string $structIn,
         array &$params,
         bool $hasOwnerType = false,
     ): array {
@@ -186,7 +181,7 @@ final readonly class OwnerScopeClauseBuilder
         }
 
         if ($policy->enableCoOwners) {
-            $this->appendCoOwnerVectorClauses($module, $context, $aliases, $structIn, $clauses, $params);
+            $this->appendCoOwnerVectorClauses($module, $context, $aliases, $clauses, $params);
         }
 
         if ($policy->enableSharedWith && $context->actorEmail !== null && trim($context->actorEmail) !== '') {
@@ -223,26 +218,28 @@ final readonly class OwnerScopeClauseBuilder
         ModuleMetadata $module,
         PermissionContext $context,
         OwnerScopeAliases $aliases,
-        ?string $structIn,
         array &$clauses,
         array &$params,
     ): void {
         $alias = $module->tableAlias;
         $paramPrefix = $aliases->paramPrefix;
         $coTable = $this->coOwnerBuilder->resolveTable($module);
-        $params[":{$paramPrefix}_id2"] = $context->actorUserId;
-        $modParam1 = str_ends_with($coTable, 'core_record_co_owners') ? ":{$paramPrefix}_mod1" : null;
-        if ($modParam1 !== null) {
-            $params[$modParam1] = $module->name;
+        if ($this->hasActorCoOwnerRows($coTable, $module->name, $context)) {
+            $structIn = $this->bindStructurePlaceholders($context->actorStructureIds, $aliases->sidPrefix, $params);
+            $params[":{$paramPrefix}_id2"] = $context->actorUserId;
+            $modParam1 = str_ends_with($coTable, 'core_record_co_owners') ? ":{$paramPrefix}_mod1" : null;
+            if ($modParam1 !== null) {
+                $params[$modParam1] = $module->name;
+            }
+            $clauses[] = $this->coOwnerBuilder->buildSubquery(
+                $coTable,
+                $alias,
+                $aliases->subAlias,
+                ":{$paramPrefix}_id2",
+                $modParam1,
+                $structIn
+            );
         }
-        $clauses[] = $this->coOwnerBuilder->buildSubquery(
-            $coTable,
-            $alias,
-            $aliases->subAlias,
-            ":{$paramPrefix}_id2",
-            $modParam1,
-            $structIn
-        );
         if ($this->coOwnerBuilder->getPdo() === null) {
             $params[":{$paramPrefix}_json"] = (string) json_encode($context->actorUserId);
             $clauses[] = sprintf(
@@ -269,6 +266,26 @@ final readonly class OwnerScopeClauseBuilder
                 );
             }
         }
+    }
+
+    private function hasActorCoOwnerRows(string $coTable, string $moduleName, PermissionContext $context): bool
+    {
+        $isCentral = str_ends_with($coTable, 'core_record_co_owners');
+        $userWhere = $isCentral ? '`module_name` = ? AND `user_id` = ?' : '`user_id` = ?';
+        $userBinds = $isCentral ? [$moduleName, $context->actorUserId] : [$context->actorUserId];
+        if ($this->coOwnerBuilder->hasMatchingRowsOnMysql($coTable, $userWhere, $userBinds)) {
+            return true;
+        }
+        if ($context->actorStructureIds === []) {
+            return false;
+        }
+        $sids = array_values($context->actorStructureIds);
+        $ph = implode(', ', array_fill(0, count($sids), '?'));
+        $structWhere = ($isCentral ? '`module_name` = ? AND ' : '')
+            . "`owner_type` = 'structure' AND `structure_id` IN ({$ph})";
+        $structBinds = $isCentral ? array_merge([$moduleName], $sids) : $sids;
+
+        return $this->coOwnerBuilder->hasMatchingRowsOnMysql($coTable, $structWhere, $structBinds);
     }
 
     private function buildAccessOwnerMatch(string $accTableAlias, string $recordAlias, bool $hasOwnerType): string

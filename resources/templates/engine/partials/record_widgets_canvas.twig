@@ -93,13 +93,13 @@
                           class="d-flex flex-column h-100 m-0 p-0">
                         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
                         <div class="card-header record-detail-card-header bg-transparent px-3 py-2 border-bottom
-                                    d-flex align-items-center justify-content-between gap-2 overflow-hidden">
+                                    d-flex align-items-center justify-content-between gap-2">
                             <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1 overflow-hidden">
                                 <i class="bi bi-pencil text-primary fs-4 flex-shrink-0" aria-hidden="true"></i>
                                 <h2 class="card-title m-0 fs-4 fw-semibold text-body text-truncate"
-                                    title="{{ 'edit'|trans('action')|default('Edycja') }}: {{
+                                    title="{{ 'edit'|trans('action')|default('Edit') }}: {{
                                         record_title|default('#' ~ record_id)|e('html_attr') }}">
-                                    {{ 'edit'|trans('action')|default('Edycja') }}:
+                                    {{ 'edit'|trans('action')|default('Edit') }}:
                                     {{ record_title|default('#' ~ record_id)|e('html') }}
                                 </h2>
                             </div>
@@ -158,7 +158,7 @@
                     </form>
                 {% else %}
                     <div class="card-header record-detail-card-header bg-transparent px-3 py-2 border-bottom
-                                d-flex align-items-center justify-content-between gap-2 overflow-hidden">
+                                d-flex align-items-center justify-content-between gap-2">
                         <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1 overflow-hidden">
                             <h2 class="card-title m-0 fs-4 fw-semibold text-body text-truncate"
                                 title="{{ record_title|default('#' ~ record_id)|e('html_attr') }}">
@@ -342,7 +342,10 @@
                     'ticket_context': ticket_context|default(null),
                     'hide_tab_headers': hide_tab_headers,
                     'visible_relation_keys': visible_relation_keys|default([]),
-                    'has_pdf_templates': has_pdf_templates|default(false)
+                    'has_pdf_templates': has_pdf_templates|default(false),
+                    'quick_status_context': quick_status_context|default(null),
+                    'manual_workflows': manual_workflows|default([]),
+                    'quick_actions_rendered_top': quick_actions_rendered_top|default(false)
                 } %}
 
                 {% include 'engine/partials/extension_panels.twig' with {

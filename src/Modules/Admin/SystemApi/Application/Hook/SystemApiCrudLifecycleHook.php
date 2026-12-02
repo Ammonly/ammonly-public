@@ -23,7 +23,7 @@ use App\Modules\Admin\SystemApi\Domain\Repository\SecurityConfigVersionRepositor
  * Prevents bypassing `ApiAccountProvisioningService` via `/api/v1/engine/system_api`:
  * - Blocks manual creation of `api_plane = 'system'`,
  * - Protects built-in `is_system_account = 1` rows from deletion or plane tampering,
- * - Blocks binding an API account to a superuser (`ASVS V8 / Joomla 6`),
+ * - Blocks binding an API account to a superuser (`ASVS V8`),
  * - Auto-generates cryptographic key hash on create and records `{prefix}core_security_config_versions`.
  *
  * @package App\Modules\Admin\SystemApi\Application\Hook

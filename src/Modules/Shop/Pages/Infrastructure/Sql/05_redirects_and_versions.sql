@@ -1,5 +1,5 @@
 -- @license For full copyright and license information, please see the LICENSE.md file.
--- Shop & CMS URL Redirects (Joomla 6 com_redirect) and Content Version History (com_contenthistory)
+-- Shop & CMS URL Redirects and Content Version History
 
 CREATE TABLE IF NOT EXISTS `s_core_redirect_records` (
     `id` INT AUTO_INCREMENT PRIMARY KEY,

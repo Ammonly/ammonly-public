@@ -22,7 +22,7 @@ use PDO;
 use Psr\Container\ContainerInterface;
 
 /**
- * Joomla 6-grade Layout Position & UI/CMS Plugin Manager Application Service.
+ * Enterprise Layout Position & UI/CMS Plugin Manager Application Service.
  * Resolves and renders dynamic UI block components and CMS plugins for layout positions,
  * supports `countPosition()` boolean/arithmetic expressions, enforces `chrome` inheritance,
  * and collects deduplicated companion modals/drawers for rendering before `</body>`.

@@ -32,14 +32,26 @@
         </span>
     </div>
 
-    <div class="d-flex align-items-center gap-1 flex-shrink-0">
+    <div class="hstack gap-1 flex-shrink-0">
         {% if count_position('mobile-header', 'tabler') > 0 %}
             {{ render_position('mobile-header', 'tabler', {'chrome': 'dock_pill'}) }}
+        {% elseif count_position('search', 'tabler') > 0 %}
+            {{ render_position('search', 'tabler', {'display_variant': 'compact'}) }}
+            {{ render_plugin(
+                'ui_user_profile_launcher',
+                {},
+                'App\\Modules\\User\\Presentation\\Block\\UserProfileLauncherPluginBlock'
+            ) }}
         {% else %}
             {{ render_plugin(
                 'ui_global_search',
                 {'display_variant': 'compact'},
                 'App\\Core\\Search\\Presentation\\Block\\GlobalSearchPluginBlock'
+            ) }}
+            {{ render_plugin(
+                'ui_shell_ai_copilot',
+                {'display_variant': 'compact'},
+                'App\\Core\\Assistant\\Presentation\\Block\\AiCopilotLauncherPluginBlock'
             ) }}
             {{ render_plugin(
                 'ui_user_profile_launcher',

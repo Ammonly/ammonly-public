@@ -9,6 +9,7 @@
  */
 
 (function () {
+    const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const escapeHtml = (v) => String(v ?? '')
         .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
         .replaceAll('"', '&quot;').replaceAll("'", '&#39;');
@@ -26,24 +27,17 @@
             container.className = 'toast-container position-fixed bottom-0 end-0 p-3 z-3';
             document.body.appendChild(container);
         }
-
         const safeTypeCls = escapeHtml(type);
         const toastEl = document.createElement('div');
         toastEl.className = `toast align-items-center text-bg-${safeTypeCls} border-0 show shadow-lg mb-2`;
         toastEl.setAttribute('role', 'alert');
         toastEl.setAttribute('aria-live', 'assertive');
         toastEl.setAttribute('aria-atomic', 'true');
-        toastEl.innerHTML = `
-            <div class="d-flex">
-                <div class="toast-body d-flex align-items-center gap-2">
-                    <i class="bi bi-check-circle-fill fs-5" aria-hidden="true"></i>
-                    <span>${escapeHtml(message)}</span>
-                </div>
-                <button type="button" class="btn-close btn-close-white me-2 m-auto"
-                        data-bs-dismiss="toast" aria-label="Close"></button>
-            </div>
-        `;
-
+        toastEl.innerHTML = `<div class="d-flex"><div class="toast-body d-flex align-items-center gap-2">`
+            + `<i class="bi bi-check-circle-fill fs-5" aria-hidden="true"></i>`
+            + `<span>${escapeHtml(message)}</span></div>`
+            + `<button type="button" class="btn-close btn-close-white me-2 m-auto" `
+            + `data-bs-dismiss="toast" aria-label="Close"></button></div>`;
         container.appendChild(toastEl);
         setTimeout(() => {
             toastEl.classList.remove('show');
@@ -51,83 +45,65 @@
         }, 3500);
     }
 
-    /** Handles resize of downstream chart and map engines inside a resized widget. */
     function handleWidgetResize(el) {
         if (el && globalThis.AmmonlyChartWidgetEngine) {
-            const chartEls = el.querySelectorAll('.ammonly-chart-container, .ammonly-chart-canvas');
-            chartEls.forEach((chartEl) => {
+            el.querySelectorAll('.ammonly-chart-container, .ammonly-chart-canvas').forEach((chartEl) => {
                 const chart = globalThis.AmmonlyChartWidgetEngine.activeCharts?.get(chartEl.id);
-                if (chart) {
-                    try {
-                        chart.resize();
-                    } catch (err) {
-                        globalThis.AmmonlyDebug?.(err);
-                    }
-                }
+                if (chart) { try { chart.resize(); } catch (err) { globalThis.AmmonlyDebug?.(err); } }
             });
         }
         if (el && globalThis.AmmonlyMapWidgetEngine) {
-            const mapEls = el.querySelectorAll('.map-widget-container');
-            mapEls.forEach((mapEl) => {
+            el.querySelectorAll('.map-widget-container').forEach((mapEl) => {
                 globalThis.AmmonlyMapWidgetEngine.resizeMap(mapEl);
             });
         }
     }
 
-    /**
-     * Ammonly Widget Manager.
-     */
     const AmmonlyWidgetManager = {
         gridstackInstances: new Map(),
         showToast: showToast,
 
+        rebindWidgetDragHandle(moduleName, targetEl) {
+            const grid = this.gridstackInstances.get(moduleName);
+            const widgetEl = targetEl?.closest?.('.grid-stack-item') || targetEl;
+            if (!grid || !widgetEl || this.getDeviceClass() === 'mobile') return;
+            if (widgetEl.getAttribute?.('gs-no-move') === 'true') return;
+            if (typeof grid.movable === 'function') {
+                grid.movable(widgetEl, false);
+                grid.movable(widgetEl, true);
+            }
+        },
+
         /** Initializes or retrieves GridStack instance for the given module container. */
         getGridStack(moduleName) {
-            if (this.gridstackInstances.has(moduleName)) {
-                return this.gridstackInstances.get(moduleName);
-            }
-
+            if (this.gridstackInstances.has(moduleName)) return this.gridstackInstances.get(moduleName);
             const element = document.getElementById(`gridstack-${moduleName}`);
-            if (!element || !globalThis.GridStack) {
-                return null;
-            }
+            if (!element || !globalThis.GridStack) return null;
 
             const isMobile = this.getDeviceClass() === 'mobile';
             const instance = globalThis.GridStack.init({
-                column: isMobile ? 1 : 12,
-                cellHeight: 70,
-                margin: 8,
-                animate: true,
-                minRow: 1,
-                disableOneColumnMode: false,
-                disableResize: isMobile,
-                disableDrag: isMobile,
-                float: false,
+                column: isMobile ? 1 : 12, cellHeight: 70, margin: 8, animate: true, minRow: 1,
+                disableOneColumnMode: false, disableResize: isMobile, disableDrag: isMobile, float: false,
                 handle: '.card-header, .widget-drag-handle',
                 draggable: {
                     handle: '.card-header, .widget-drag-handle',
-                    cancel: 'button, .dropdown, .btn, input, textarea, select, a',
-                    scroll: true
+                    cancel: 'button, .dropdown, .btn, input, textarea, select, a', scroll: true,
                 },
-                resizable: {
-                    handles: 'se'
-                },
-                alwaysShowResizeHandle: 'mobile',
-                print: {
-                    pageBreak: 'auto',
-                    hide: '.d-print-none, .widget-actions-toolbar, .ui-resizable-handle'
-                }
+                resizable: { handles: 'se' }, alwaysShowResizeHandle: 'mobile',
+                print: { pageBreak: 'auto', hide: '.d-print-none, .widget-actions-toolbar, .ui-resizable-handle' },
             }, element);
 
             instance.on('change', () => this.debounceSavePositions(moduleName));
             instance.on('dragstop', () => this.debounceSavePositions(moduleName));
             instance.on('resizestart', (_event, el) => globalThis.AmmonlyGridResizeBadge?.show(el));
             instance.on('resize', (_event, el) => globalThis.AmmonlyGridResizeBadge?.show(el));
-
-            instance.on('resizestop', (event, el) => {
+            instance.on('resizestop', (_event, el) => {
                 globalThis.AmmonlyGridResizeBadge?.hide(el);
                 this.debounceSavePositions(moduleName);
                 handleWidgetResize(el);
+            });
+            element.addEventListener?.('ammonly:widget-rendered', (evt) => {
+                this.rebindWidgetDragHandle(moduleName, evt?.target);
             });
 
             this.gridstackInstances.set(moduleName, instance);
@@ -259,7 +235,8 @@
             gridElement.querySelectorAll('.grid-stack-item, .js-grid-tab-loading').forEach((el) => el.remove());
             const loadingEl = document.createElement('div');
             loadingEl.className = 'js-grid-tab-loading text-center py-5 text-muted w-100';
-            loadingEl.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status"></span>Loading...';
+            loadingEl.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status"></span>'
+                + escapeHtml(__t('Loading...'));
             gridElement.appendChild(loadingEl);
 
             const deviceClass = this.getDeviceClass();
@@ -368,6 +345,7 @@
                     const html = await response.text();
                     if (/<!DOCTYPE\s+html|<html[\s>]/i.test(html)) return;
                     container.innerHTML = html;
+                    this.rebindWidgetDragHandle(moduleName, container);
                     globalThis.AmmonlyChartWidgetEngine?.initAllCharts?.(container);
                     globalThis.AmmonlyMapWidgetEngine?.initAllMaps?.(container);
                 }

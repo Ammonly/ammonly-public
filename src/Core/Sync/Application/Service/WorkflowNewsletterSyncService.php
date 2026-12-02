@@ -33,19 +33,17 @@ final readonly class WorkflowNewsletterSyncService
         private WorkflowNewsletterSyncRepositoryInterface $repository,
         private ?SyncIdentityMapRepositoryInterface $identityMap = null,
         private ?SyncAuditRepositoryInterface $auditRepository = null,
-        private NewsletterCrossTierPayloadBuilder $payloadBuilder = new NewsletterCrossTierPayloadBuilder(),
-        private ?ShopNewsletterControlPlaneRelay $relay = null
+        private NewsletterCrossTierPayloadBuilder $payloadBuilder = new NewsletterCrossTierPayloadBuilder()
     ) {
     }
 
-    public static function createFromPdo(PDO $pdo, ?ShopNewsletterControlPlaneRelay $relay = null): self
+    public static function createFromPdo(PDO $pdo): self
     {
         return new self(
             SqlWorkflowNewsletterSyncRepository::fromPanelEnvironment($pdo),
             new SqlSyncIdentityMapRepository($pdo),
             new SqlSyncAuditRepository($pdo),
-            new NewsletterCrossTierPayloadBuilder(),
-            $relay ?? ShopNewsletterControlPlaneRelay::fromEnvironment()
+            new NewsletterCrossTierPayloadBuilder()
         );
     }
 
@@ -61,11 +59,12 @@ final readonly class WorkflowNewsletterSyncService
 
     public function syncShopSubscriptionToCrm(int $shopSubId): ?int
     {
-        if ($shopSubId <= 0 || SyncExecutionContext::isSuppressed('shop_newsletter', $shopSubId)) {
+        if (
+            $shopSubId <= 0
+            || SyncExecutionContext::isSuppressed('shop_newsletter', $shopSubId)
+            || !$this->repository->canAccessTier('crm')
+        ) {
             return null;
-        }
-        if (!$this->repository->canAccessTier('crm') && $this->relay?->isConfigured() === true) {
-            return $this->relay->relayShopSubscriptionToPanel($shopSubId, 'update');
         }
 
         $shopRow = $this->repository->findShopSubscriptionById($shopSubId);
@@ -75,11 +74,12 @@ final readonly class WorkflowNewsletterSyncService
 
     public function syncCrmRecordToShop(int $crmRecordId, ?string $operation = null): bool
     {
-        if ($crmRecordId <= 0 || SyncExecutionContext::isSuppressed('newsletter', $crmRecordId)) {
+        if (
+            $crmRecordId <= 0
+            || SyncExecutionContext::isSuppressed('newsletter', $crmRecordId)
+            || !$this->repository->canAccessTier('shop')
+        ) {
             return false;
-        }
-        if (!$this->repository->canAccessTier('shop') && $this->relay?->isConfigured() === true) {
-            return $this->relay->relayCrmNewsletterToPanel($crmRecordId, $operation ?? 'update');
         }
 
         return $this->persistCrmMutationToShop($crmRecordId, $operation ?? 'update');

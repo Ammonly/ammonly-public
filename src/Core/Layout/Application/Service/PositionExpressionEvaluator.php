@@ -11,7 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use Closure;
 
 /**
- * Evaluates Joomla 6 `$this->countModules($condition)` position expressions (`sidebar-left`,
+ * Evaluates layout `count_position($condition)` slot expressions (`sidebar-left`,
  * `'sidebar-left or sidebar-right'`, `'sidebar-left and sidebar-right'`, `'footer-1 + footer-2'`)
  * strictly without `eval()` using bounded token splitting.
  *

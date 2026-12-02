@@ -24,7 +24,7 @@ return [
     'has_list' => true,
     'has_grid' => false,
     'has_tree' => true,
-    'allowed_profiles' => ['panel', 'helpdesk', 'crm', 'shop'],
+    'allowed_profiles' => \App\Core\Tier\Domain\Service\TierRegistry::names(),
     'menu' => [
         'parent' => 'settings',
         'parent_label' => 'Settings',

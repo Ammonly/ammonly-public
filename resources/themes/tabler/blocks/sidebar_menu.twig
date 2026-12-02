@@ -138,6 +138,12 @@
 {%- set target_scope = currentScope|default('panel') -%}
 {%- set current_base = base_path|default('') -%}
 {%- set nav_source = navSource|default('menu') -%}
+{%- set tier_route_replacements = {} -%}
+{%- set all_tier_labels = [] -%}
+{%- for t in admin_all_tiers() -%}
+    {%- set tier_route_replacements = tier_route_replacements|merge({('/' ~ t.value ~ '/'): '/'}) -%}
+    {%- set all_tier_labels = all_tier_labels|merge([t.label()]) -%}
+{%- endfor -%}
 
 {%- set best_matched_url = '' -%}
 {%- set best_match_score = 0 -%}
@@ -156,8 +162,8 @@
     {%- for cand in scan_items -%}
         {%- if cand.routeUrl is defined and cand.routeUrl and cand.routeUrl != '#' -%}
             {%- set c_url = cand.routeUrl -%}
-            {%- set c_clean = c_url|replace({'/crm/': '/', '/panel/': '/', '/helpdesk/': '/', '/shop/': '/'}) -%}
-            {%- set a_clean = active_path|replace({'/crm/': '/', '/panel/': '/', '/helpdesk/': '/', '/shop/': '/'}) -%}
+            {%- set c_clean = c_url|replace(tier_route_replacements) -%}
+            {%- set a_clean = active_path|replace(tier_route_replacements) -%}
             {%- if c_url == active_path or c_clean == a_clean -%}
                 {%- set score = (c_url|length) + 1000 -%}
                 {%- if score > best_match_score -%}
@@ -231,7 +237,7 @@
     <!-- Section 2: Regular Navigation Tree (Menu) -->
     {%- for item in menuTree -%}
         {%- set is_system_root = item.category_type|default('') == 'root'
-            or item.label in ['Panel', 'Helpdesk', 'CRM', 'Shop'] -%}
+            or item.label in all_tier_labels -%}
         {%- set item_display_label = is_system_root
             ? ('menu_main'|trans('menu')|default('Menu'))
             : ((item.label|trans('menu'))|default(item.label)) -%}
@@ -245,34 +251,17 @@
         {%- elseif (item.type == 'header' or item.type == 'category')
             and item.children is defined and item.children is not empty -%}
             <!-- Category / Section Header (Menu) -->
-            {%- set is_admin_root = item.category_type|default('') == 'panel'
-                or item.tier_code|default('') == 'panel'
-                or item.label == 'Panel' -%}
-            {%- set is_tenant_root = item.category_type|default('') in ['helpdesk', 'crm']
-                or item.label == 'Helpdesk' -%}
+            {%- set cat_tier_code = item.tier_code|default(item.category_type|default('')) -%}
+            {%- set is_admin_root = cat_tier_code == 'panel' or item.label == 'Panel' -%}
+            {%- set is_tenant_root = cat_tier_code == 'helpdesk' or item.label == 'Helpdesk' -%}
             {%- set category_collapse_id = 'sidebar-category-' ~ loop.index -%}
-            {%- set is_category_active = false -%}
-            {%- if menuTree|length == 1 -%}
-                {%- set is_category_active = true -%}
-            {%- elseif is_admin_root -%}
-                {%- if active_path starts with '/panel/'
-                    or (not (active_path starts with '/crm/')
-                        and not (active_path starts with '/helpdesk/')
-                        and target_scope == 'panel') -%}
-                    {%- set is_category_active = true -%}
-                {%- endif -%}
-            {%- elseif is_tenant_root -%}
-                {%- if active_path starts with '/helpdesk/' -%}
-                    {%- set is_category_active = true -%}
-                {%- endif -%}
-            {%- else -%}
-                {%- if active_path starts with '/crm/'
-                    or target_scope in ['helpdesk', 'crm']
-                    or (not (active_path starts with '/panel/')
-                        and not (active_path starts with '/helpdesk/')) -%}
-                    {%- set is_category_active = true -%}
-                {%- endif -%}
-            {%- endif -%}
+            {%- set is_category_active = menuTree|length == 1
+                or (cat_tier_code != '' and (
+                    active_path starts with ('/' ~ cat_tier_code ~ '/')
+                    or active_tier_name == cat_tier_code
+                ))
+                or (is_admin_root and target_scope == 'panel')
+                or (not is_admin_root and not is_tenant_root and target_scope != 'panel') -%}
             <li class="nav-item nav-category-item sidebar-menu-tree-category">
                 <div class="nav-category-header">
                     <button type="button"

@@ -72,21 +72,28 @@ final readonly class ShopOrderPdfService
             $shippingAddress['country'] ?? $shippingAddress['country_code']
             ?? $billingAddress['country'] ?? $billingAddress['country_code'] ?? ''
         )));
+        $sellerCountry = $this->resolveSellerCountry();
         $totalTax = round((float) ($order['total_tax'] ?? ($order['tax_total'] ?? 0.0)), 2);
         $totalGross = round((float) ($order['total_gross'] ?? 0.0), 2);
-        $isReverseCharge = ($vatId !== '' && $country !== '' && $country !== 'PL' && !str_starts_with($vatId, 'PL'))
-            || ($totalTax <= 0.0 && ($order['order_type'] ?? '') === 'b2b' && $vatId !== '');
-        $isExport = !$isReverseCharge && $totalTax <= 0.0 && $totalGross > 0.0 && $country !== '' && $country !== 'PL';
-        $legalNote = null;
-        if ($isReverseCharge) {
-            $legalNote = 'Reverse charge';
-        } elseif ($isExport) {
-            $legalNote = 'Export of goods (0% VAT)';
-        }
+        [$isReverseCharge, $isExport, $legalNote] = $this->resolveCrossBorderTaxFlags(
+            $order,
+            $vatId,
+            $country,
+            $sellerCountry,
+            $totalTax,
+            $totalGross
+        );
 
         $items = (array) ($order['items'] ?? []);
         $shipGross = round((float) ($order['shipping_cost_gross'] ?? 0.0), 2);
-        $shipRate = $this->resolveShippingTaxRate($order, $country, $items, $isReverseCharge || $isExport, $totalTax);
+        $shipRate = $this->resolveShippingTaxRate(
+            $order,
+            $country,
+            $sellerCountry,
+            $items,
+            $isReverseCharge || $isExport,
+            $totalTax
+        );
         $shipNet = ($shipRate > 0.0 && $shipGross > 0.0)
             ? round($shipGross / (1.0 + ($shipRate / 100.0)), 2)
             : $shipGross;
@@ -173,6 +180,7 @@ final readonly class ShopOrderPdfService
     private function resolveShippingTaxRate(
         array $order,
         string $country,
+        string $sellerCountry,
         array $items,
         bool $isZeroRate,
         float $totalTax
@@ -184,13 +192,13 @@ final readonly class ShopOrderPdfService
             return max(0.0, round((float) $order['shipping_tax_rate'], 2));
         }
 
-        return $totalTax <= 0.0 ? 0.0 : $this->resolveInferredShippingTaxRate($country, $items);
+        return $totalTax <= 0.0 ? 0.0 : $this->resolveInferredShippingTaxRate($country, $sellerCountry, $items);
     }
 
     /** @param list<mixed> $items */
-    private function resolveInferredShippingTaxRate(string $country, array $items): float
+    private function resolveInferredShippingTaxRate(string $country, string $sellerCountry, array $items): float
     {
-        if ($country !== '' && $country !== 'PL') {
+        if ($country !== '' && ($sellerCountry === '' || $country !== $sellerCountry)) {
             $euRate = ShopTaxDeterminationService::resolveStandardEuVatRate($country);
             if ($this->configService?->euOssEnabled() === true || $this->itemsMatchRate($items, $euRate)) {
                 return $euRate;
@@ -198,6 +206,46 @@ final readonly class ShopOrderPdfService
         }
 
         return $this->resolveDominantItemTaxRate($items);
+    }
+
+    private function resolveSellerCountry(): string
+    {
+        $override = strtoupper(trim((string) ($this->sellerOverrides['country'] ?? '')));
+        if ($override !== '') {
+            return $override;
+        }
+
+        return strtoupper(trim((string) (
+            $this->configService?->companyCountry() ?: ($this->configService?->defaultCountry() ?? '')
+        )));
+    }
+
+    /**
+     * @param array<string, mixed> $order
+     * @return array{0: bool, 1: bool, 2: ?string}
+     */
+    private function resolveCrossBorderTaxFlags(
+        array $order,
+        string $vatId,
+        string $country,
+        string $sellerCountry,
+        float $totalTax,
+        float $totalGross
+    ): array {
+        $isDomestic = $sellerCountry !== ''
+            && ($country === $sellerCountry || ($vatId !== '' && str_starts_with($vatId, $sellerCountry)));
+        $isCrossBorder = $sellerCountry !== '' && $country !== '' && !$isDomestic;
+        $isZeroB2b = $totalTax <= 0.0 && ($order['order_type'] ?? '') === 'b2b' && $vatId !== '';
+        $isReverseCharge = ($vatId !== '' && $isCrossBorder) || $isZeroB2b;
+        $isExport = !$isReverseCharge && $totalTax <= 0.0 && $totalGross > 0.0 && $isCrossBorder;
+        $legalNote = null;
+        if ($isReverseCharge) {
+            $legalNote = 'Reverse charge';
+        } elseif ($isExport) {
+            $legalNote = 'Export of goods (0% VAT)';
+        }
+
+        return [$isReverseCharge, $isExport, $legalNote];
     }
 
     /** @param list<mixed> $items */

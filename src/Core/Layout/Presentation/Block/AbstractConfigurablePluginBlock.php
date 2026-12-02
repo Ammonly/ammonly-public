@@ -14,7 +14,7 @@ use Twig\Environment as TwigEnvironment;
 use Yiisoft\Translator\TranslatorInterface;
 
 /**
- * Shared base implementation for Joomla 6-compatible configurable UI/CMS plugin blocks.
+ * Shared base implementation for configurable UI/CMS plugin blocks across all tiers.
  *
  * Centralizes cascading `blocks/*.twig` template-override resolution (`ThemeAwareFilesystemLoader`),
  * deduplicated `register_companion` modal/offcanvas registration, i18n lookup with safe English

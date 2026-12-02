@@ -319,9 +319,13 @@
     }
 
     function syncTargetTypeFields(targetType) {
-        const isEntityTarget = ["single_article", "category_blog", "category_list", "shop_category",
-            "shop_product", "menu_alias"].includes(targetType);
-        document.getElementById("item-editor-module-wrap")?.classList.toggle("d-none", isEntityTarget);
+        const isEntityTarget = [
+            "single_article", "landing_page", "contact_card", "directory_cards",
+            "category_blog", "category_tree_hub", "category_list", "category_faq",
+            "shop_category", "shop_product", "menu_alias",
+        ].includes(targetType);
+        document.getElementById("item-editor-module-wrap")
+            ?.classList.toggle("d-none", targetType !== "module_view");
         document.getElementById("item-editor-entity-wrap")?.classList.toggle("d-none", !isEntityTarget);
     }
 

@@ -8,23 +8,28 @@ namespace App\Modules\Shop\Customer\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Modules\Integrations\Application\Service\EntityRegistryLookupService;
 use App\Modules\Shop\Checkout\Application\Service\ShopInputSanitizer;
 use App\Modules\Shop\Customer\Infrastructure\Repository\SqlShopPortalErpRepository;
 use PDO;
 
 /**
  * Manages saved customer shipping & billing `<AddressCard>` records (`s_mod_customer_addresses_records`)
- * and internal B2B NIP/VAT company directory autofill (`s_mod_companies_records` / `c_mod_companies_records`).
+ * and B2B VAT/NIP company directory autofill backed by local `s_mod_companies_records` cache plus
+ * active `#80 Integrations` drivers (`gus_bir1`, `mf_whitelist`, `vies_vat` on `s_mod_integrations_records`).
  */
 final readonly class ShopCustomerAddressBookService
 {
     private SqlShopPortalErpRepository $repository;
+    private EntityRegistryLookupService $registryLookup;
 
     public function __construct(
         PDO $pdo,
-        ?SqlShopPortalErpRepository $repository = null
+        ?SqlShopPortalErpRepository $repository = null,
+        ?EntityRegistryLookupService $registryLookup = null
     ) {
         $this->repository = $repository ?? new SqlShopPortalErpRepository($pdo);
+        $this->registryLookup = $registryLookup ?? new EntityRegistryLookupService($pdo, tablePrefix: 's_');
     }
 
     /** @return list<array<string, mixed>> */
@@ -48,8 +53,11 @@ final readonly class ShopCustomerAddressBookService
     /** @param array<string, mixed> $data */
     public function saveAddress(int $userId, array $data): int
     {
-        $country = strtoupper(substr(trim((string) ($data['country_code'] ?? $data['country'] ?? 'PL')), 0, 2)) ?: 'PL';
+        $rawCountry = trim((string) ($data['country_code'] ?? $data['country'] ?? ''));
+        $country = strtoupper(substr($rawCountry, 0, 2));
         $isDefault = !empty($data['is_default']) ? 1 : 0;
+        $legacyKey = 'paczkomat' . '_code';
+        $rawLocker = (string) ($data['locker_code'] ?? $data[$legacyKey] ?? '');
 
         return $this->repository->insertCustomerAddress($userId, $isDefault, [
             ':uid'  => $userId,
@@ -65,7 +73,7 @@ final readonly class ShopCustomerAddressBookService
             ':zip'  => ShopInputSanitizer::sanitizePostalCode((string) ($data['postal_code'] ?? ''), $country),
             ':cit'  => ShopInputSanitizer::sanitizeText((string) ($data['city'] ?? ''), 64),
             ':cnt'  => $country,
-            ':lck'  => ShopInputSanitizer::sanitizeText((string) ($data['paczkomat_code'] ?? ''), 16) ?: null,
+            ':lck'  => ShopInputSanitizer::sanitizeText($rawLocker, 16) ?: null,
             ':def'  => $isDefault,
         ]);
     }
@@ -74,19 +82,41 @@ final readonly class ShopCustomerAddressBookService
     public function lookupCompanyByNip(string $rawNip): ?array
     {
         $clean = strtoupper(preg_replace('/[^A-Z0-9]/i', '', $rawNip) ?? '');
-        $digitsOnly = preg_replace('/^PL/', '', $clean) ?? $clean;
+        $digitsOnly = preg_replace('/^[A-Z]{2}/', '', $clean) ?? $clean;
         if (strlen($digitsOnly) < 8) {
             return null;
         }
         $row = $this->repository->findShopCompanyByVatIds($clean, $digitsOnly);
+        if (is_array($row)) {
+            return [
+                'company_name' => (string) $row['company_name'],
+                'vat_id'       => (string) $row['vat_id'],
+                'street'       => (string) ($row['street'] ?? ''),
+                'postal_code'  => (string) ($row['postal_code'] ?? ''),
+                'city'         => (string) ($row['city'] ?? ''),
+                'country_code' => (string) ($row['country_code'] ?? ''),
+            ];
+        }
 
-        return is_array($row) ? [
-            'company_name' => (string) $row['company_name'],
-            'vat_id'       => (string) $row['vat_id'],
-            'street'       => (string) ($row['street'] ?? ''),
-            'postal_code'  => (string) ($row['postal_code'] ?? ''),
-            'city'         => (string) ($row['city'] ?? ''),
-            'country_code' => (string) ($row['country_code'] ?? 'PL'),
-        ] : null;
+        return $this->lookupCompanyInExternalRegistry($clean);
+    }
+
+    /** @return ?array<string, string> */
+    private function lookupCompanyInExternalRegistry(string $clean): ?array
+    {
+        $live = $this->registryLookup->lookupForModule('companies', $clean);
+        $canonical = is_array($live['canonical'] ?? null) ? $live['canonical'] : null;
+        if (empty($live['matched']) || $canonical === null) {
+            return null;
+        }
+
+        return [
+            'company_name' => (string) ($canonical['legal_name'] ?? ''),
+            'vat_id'       => (string) ($canonical['tax_identifier'] ?? $clean),
+            'street'       => (string) ($canonical['street'] ?? ''),
+            'postal_code'  => (string) ($canonical['postal_code'] ?? ''),
+            'city'         => (string) ($canonical['city'] ?? ''),
+            'country_code' => (string) ($canonical['country_code'] ?? ''),
+        ];
     }
 }

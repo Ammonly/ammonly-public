@@ -17,7 +17,7 @@
 
 {% block content %}
 {% set shop_base = base_path|default('/shop') %}
-{% set svc_curr = service.currency|default(base_currency|default(storefront_config.currency|default('PLN'))) %}
+{% set svc_curr = service.currency|default(base_currency|default(storefront_config.currency|default('EUR'))) %}
 <div class="container-xl py-4">
     <nav aria-label="breadcrumb" class="mb-4">
         <ol class="breadcrumb mb-0">

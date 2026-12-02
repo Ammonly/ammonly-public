@@ -64,7 +64,9 @@ CREATE TABLE IF NOT EXISTS `c_mod_contacts_records` (
   KEY `idx_contacts_organizations` (`organizations`),
   KEY `idx_contacts_helpdesk_access` (`has_helpdesk_access`),
   KEY `idx_contacts_helpdesk_user` (`helpdesk_user_id`),
-  KEY `idx_c_mod_contacts_records_shared` (`is_shared`)
+  KEY `idx_c_mod_contacts_records_shared` (`is_shared`),
+  KEY `idx_contacts_access_id` (`special_access`,`id`),
+  KEY `idx_contacts_access_name` (`special_access`,`last_name`,`first_name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Legacy cleanup: drop c_mod_contacts_records

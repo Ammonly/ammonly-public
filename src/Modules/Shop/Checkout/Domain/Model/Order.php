@@ -59,11 +59,14 @@ final class Order
         public float $totalNet,
         public float $totalTax,
         public float $totalGross,
-        public string $currency = 'PLN',
+        public string $currency = 'EUR',
         public ?int $crmOrderId = null,
         public ?string $customerNote = null,
         public ?DateTimeImmutable $createdAt = null,
-        public array $items = []
+        public array $items = [],
+        public float $exchangeRate = 1.0,
+        public ?string $currencyTableNo = null,
+        public ?string $currencyRateDate = null
     ) {
         $this->createdAt ??= new DateTimeImmutable();
     }

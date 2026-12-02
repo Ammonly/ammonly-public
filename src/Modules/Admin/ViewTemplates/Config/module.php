@@ -19,7 +19,7 @@ return [
     'route_url' => '/system/view-templates',
     'api_endpoint' => '/htmx/engine/view_templates/list',
     'icon_class' => 'bi bi-layout-text-window-reverse',
-    'description' => 'Joomla-style universal view templates and WYSIWYG layout definitions',
+    'description' => 'Universal per-tier shell and view templates with layout slot positions and package importer',
     'tier' => 'panel',
     'is_panel_managed' => true,
     'allowed_profiles' => ['panel'],

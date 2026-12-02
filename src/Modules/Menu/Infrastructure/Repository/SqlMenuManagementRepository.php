@@ -122,29 +122,8 @@ final readonly class SqlMenuManagementRepository implements MenuManagementReposi
         $parentId = isset($fields[':parent_id']) && (int) $fields[':parent_id'] > 0
             ? (int) $fields[':parent_id'] : null;
         $this->assertParentBelongsToTier($parentId, (int) ($fields[':target_tier_id'] ?? 1));
-
-        $hasSfTheme = isset(SqlTableSchemaHelper::getTableColumns($this->pdo, self::TABLE_NAME)['storefront_theme_id']);
-        $sfCol = $hasSfTheme ? '`storefront_theme_id`, ' : '';
-        $sfParam = $hasSfTheme ? ':storefront_theme_id, ' : '';
-        if (!$hasSfTheme) {
-            unset($fields[':storefront_theme_id']);
-        } elseif (!array_key_exists(':storefront_theme_id', $fields)) {
-            $fields[':storefront_theme_id'] = null;
-        }
-
-        $sql = 'INSERT INTO `' . self::TABLE_NAME . '` ('
-            . '`parent_id`, `target_tier_id`, `menu_location`, `language_code`, `association_key`, `is_home`, '
-            . '`view_access`, `sort_mode`, `module_name`, `name`, `type`, `target_type`, `target_entity_id`, '
-            . "`template_id`, {$sfCol}`sidebar_position`, `page_heading`, `show_page_heading`, `page_heading_tag`, "
-            . '`show_in_menu`, `open_in_new_tab`, `meta_title`, `meta_description`, `meta_robots`, '
-            . '`label`, `route_url`, `icon_class`, `sort_order`, `is_active`, `special_access`, '
-            . '`created_by`, `owner`) VALUES ('
-            . ':parent_id, :target_tier_id, :menu_location, :language_code, :association_key, :is_home, '
-            . ':view_access, :sort_mode, :module_name, :name, :type, :target_type, :target_entity_id, '
-            . ":template_id, {$sfParam}:sidebar_position, :page_heading, :show_page_heading, :page_heading_tag, "
-            . ':show_in_menu, :open_in_new_tab, :meta_title, :meta_description, :meta_robots, '
-            . ':label, :route_url, :icon_class, :sort_order, :is_active, :special_access, :created_by, :owner)';
-        $this->pdo->prepare($sql)->execute($fields);
+        $mut = SqlMenuTierSyncBuilder::prepareMutationSql($this->pdo, self::TABLE_NAME, $fields);
+        $this->pdo->prepare($mut['sql'])->execute($mut['params']);
 
         return (int) $this->pdo->lastInsertId();
     }
@@ -154,29 +133,8 @@ final readonly class SqlMenuManagementRepository implements MenuManagementReposi
         $parentId = isset($fields[':parent_id']) && (int) $fields[':parent_id'] > 0
             ? (int) $fields[':parent_id'] : null;
         $this->assertParentBelongsToTier($parentId, (int) ($fields[':target_tier_id'] ?? 1), $id);
-
-        $hasSfTheme = isset(SqlTableSchemaHelper::getTableColumns($this->pdo, self::TABLE_NAME)['storefront_theme_id']);
-        $sfSet = $hasSfTheme ? '`storefront_theme_id` = :storefront_theme_id, ' : '';
-        if (!$hasSfTheme) {
-            unset($fields[':storefront_theme_id']);
-        } elseif (!array_key_exists(':storefront_theme_id', $fields)) {
-            $fields[':storefront_theme_id'] = null;
-        }
-
-        $sql = self::SQL_UPDATE_OPEN . self::TABLE_NAME . '` SET '
-            . '`parent_id` = :parent_id, `target_tier_id` = :target_tier_id, `menu_location` = :menu_location, '
-            . '`language_code` = :language_code, `association_key` = :association_key, `is_home` = :is_home, '
-            . '`view_access` = :view_access, `sort_mode` = :sort_mode, `module_name` = :module_name, '
-            . '`name` = :name, `type` = :type, `target_type` = :target_type, `target_entity_id` = :target_entity_id, '
-            . "`template_id` = :template_id, {$sfSet}`sidebar_position` = :sidebar_position, "
-            . '`page_heading` = :page_heading, `show_page_heading` = :show_page_heading, '
-            . '`page_heading_tag` = :page_heading_tag, `show_in_menu` = :show_in_menu, '
-            . '`open_in_new_tab` = :open_in_new_tab, `meta_title` = :meta_title, '
-            . '`meta_description` = :meta_description, `meta_robots` = :meta_robots, '
-            . '`label` = :label, `route_url` = :route_url, `icon_class` = :icon_class, '
-            . '`sort_order` = :sort_order, `is_active` = :is_active, `special_access` = :special_access, '
-            . '`updated_at` = CURRENT_TIMESTAMP WHERE `id` = :id';
-        $this->pdo->prepare($sql)->execute(array_merge($fields, [':id' => $id]));
+        $mut = SqlMenuTierSyncBuilder::prepareMutationSql($this->pdo, self::TABLE_NAME, $fields, $id);
+        $this->pdo->prepare($mut['sql'])->execute($mut['params']);
     }
 
     public function deleteItemAndReassignChildren(int $id, ?int $parentId): bool

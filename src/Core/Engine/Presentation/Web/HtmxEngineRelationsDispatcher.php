@@ -40,6 +40,10 @@ final readonly class HtmxEngineRelationsDispatcher
      */
     public function route(ServerRequestInterface $r, PermissionContext $ctx): ?ResponseInterface
     {
+        if (strtoupper($r->getMethod()) === 'GET' && session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+
         return $this->routeGridRelations($r, $ctx)
             ?? $this->routeModuleRelations($r, $ctx)
             ?? $this->routeRelation1m($r, $ctx)

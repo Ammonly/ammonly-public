@@ -18,6 +18,7 @@ use App\Core\AnalyticalReports\Domain\Model\AnalyticalReportDefinition;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use Exception;
 use Nyholm\Psr7\Stream;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -25,6 +26,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Twig\Environment as TwigEnvironment;
 use Yiisoft\Http\ContentDispositionHeader;
+use Yiisoft\Translator\TranslatorInterface;
 
 /**
  * Web & HTMX Controller serving Analytical Reports catalog, HTML/JSON previews,
@@ -37,6 +39,7 @@ final readonly class AnalyticalReportsWebController
     private const string CONTENT_TYPE_HTML = 'text/html; charset=utf-8';
     private const string CONTENT_TYPE_JSON = 'application/json; charset=utf-8';
     private const string PAGE_TEMPLATE = 'analytical_reports/page.twig';
+    private const string CLOSE_DIV = '</div>';
 
     public function __construct(
         private AnalyticalReportEngineInterface $reportEngine,
@@ -44,6 +47,7 @@ final readonly class AnalyticalReportsWebController
         private ResponseFactoryInterface $responseFactory,
         private ?TwigEnvironment $twig = null,
         private string $tierName = '',
+        private ?TranslatorInterface $translator = null,
     ) {
     }
 
@@ -160,9 +164,9 @@ final readonly class AnalyticalReportsWebController
     private function mapDomainException(ServerRequestInterface $request, Exception $e): ResponseInterface
     {
         [$message, $status] = match (true) {
-            $e instanceof PermissionDeniedException => ['Access denied.', 403],
-            $e instanceof AnalyticalReportNotFoundException => ['Analytical report not found.', 404],
-            default => ['Invalid report request.', 422],
+            $e instanceof PermissionDeniedException => [$this->tr('Access denied.'), 403],
+            $e instanceof AnalyticalReportNotFoundException => [$this->tr('Analytical report not found.'), 404],
+            default => [$this->tr('Invalid report request.'), 422],
         };
 
         return $this->errorResponse($request, $message, $status);
@@ -182,7 +186,9 @@ final readonly class AnalyticalReportsWebController
     private function renderCatalogHtml(array $reports, string $basePath = ''): string
     {
         if ($reports === []) {
-            return '<div class="card p-4 text-center text-secondary">No analytical reports available.</div>';
+            $emptyLabel = htmlspecialchars($this->tr('No analytical reports available.'), ENT_QUOTES, 'UTF-8');
+
+            return '<div class="card p-4 text-center text-secondary">' . $emptyLabel . self::CLOSE_DIV;
         }
 
         $cleanBase = rtrim($basePath, '/');
@@ -190,16 +196,16 @@ final readonly class AnalyticalReportsWebController
         $itemsHtml = '';
         foreach ($reports as $r) {
             $key = htmlspecialchars($r->key, ENT_QUOTES, 'UTF-8');
-            $title = htmlspecialchars($r->title, ENT_QUOTES, 'UTF-8');
-            $cat = htmlspecialchars($r->category, ENT_QUOTES, 'UTF-8');
+            $title = htmlspecialchars($this->tr($r->title), ENT_QUOTES, 'UTF-8');
+            $cat = htmlspecialchars($this->tr($r->category), ENT_QUOTES, 'UTF-8');
             $desc = $r->description !== ''
                 ? '<div class="text-secondary fs-7 mt-0.5">'
-                    . htmlspecialchars($r->description, ENT_QUOTES, 'UTF-8') . '</div>'
+                    . htmlspecialchars($this->tr($r->description), ENT_QUOTES, 'UTF-8') . self::CLOSE_DIV
                 : '';
             $itemsHtml .= sprintf(
                 '<li class="list-group-item d-flex justify-content-between align-items-center gap-3">'
                 . '<div><div><span class="badge bg-secondary-subtle text-secondary-emphasis me-2">%s</span>'
-                . '<a href="%s/reports/%s" class="fw-semibold">%s</a></div>%s</div>'
+                . '<a href="%s/reports/%s" class="fw-semibold">%s</a>' . self::CLOSE_DIV . '%s' . self::CLOSE_DIV
                 . '<div class="btn-group btn-group-sm flex-shrink-0">'
                 . '<a href="%s/reports/%s/export?format=csv" class="btn btn-outline-secondary">CSV</a>'
                 . '<a href="%s/reports/%s/export?format=xlsx" class="btn btn-outline-primary">XLSX</a>'
@@ -216,8 +222,24 @@ final readonly class AnalyticalReportsWebController
             );
         }
 
+        $headerTitle = htmlspecialchars($this->tr('Analytical Reports'), ENT_QUOTES, 'UTF-8');
+
         return '<div class="card shadow-sm"><div class="card-header"><h3 class="card-title m-0">'
-            . 'Analytical Reports</h3></div><ul class="list-group list-group-flush">' . $itemsHtml . '</ul></div>';
+            . $headerTitle . '</h3></div><ul class="list-group list-group-flush">' . $itemsHtml . '</ul></div>';
+    }
+
+    private function tr(string $label, string $category = 'app'): string
+    {
+        if ($label === '' || $this->translator === null) {
+            return $label;
+        }
+        try {
+            $translated = $this->translator->translate($label, [], $category);
+
+            return $translated !== '' ? $translated : $label;
+        } catch (Exception) {
+            return $label;
+        }
     }
 
     private function resolveBasePath(ServerRequestInterface $request): string
@@ -239,8 +261,12 @@ final readonly class AnalyticalReportsWebController
             $slug = $this->tierName;
         }
         $tier = $slug !== '' ? AppTier::tryFrom($slug) : null;
+        if ($tier !== null) {
+            return $tier->isPanel() ? '' : ('/' . $tier->folderName());
+        }
+        $desc = $slug !== '' ? TierRegistry::descriptor($slug) : null;
 
-        return ($tier !== null && !$tier->isPanel()) ? ('/' . $tier->folderName()) : '';
+        return ($desc !== null && $desc->name !== 'panel') ? rtrim($desc->route, '/') : '';
     }
 
     private function canUseShellLayout(ServerRequestInterface $request): bool

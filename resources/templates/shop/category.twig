@@ -173,7 +173,7 @@
     {% endif %}
 
     {% set pos_ctx = (pos_ctx|default({}))|merge({
-        'menu_item_id': menu_route.menuItemId|default(0), 'language_code': current_locale|default('pl')
+        'menu_item_id': menu_route.menuItemId|default(0), 'language_code': current_locale|default('en')
     }) %}
     {{ render_position('category-bottom', 'shop', pos_ctx) }}
 </div>

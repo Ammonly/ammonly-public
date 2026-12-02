@@ -11,7 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Layout\Domain\Contract\BlockInterface;
 
 /**
- * Breadcrumbs UI & CMS Plugin Block (Joomla 6 mod_breadcrumbs equivalent).
+ * Breadcrumbs UI & CMS Plugin Block.
  *
  * Supports display variants: 'standard', 'compact', 'card'.
  *

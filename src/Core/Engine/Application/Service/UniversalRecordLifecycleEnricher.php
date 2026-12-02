@@ -78,7 +78,7 @@ final readonly class UniversalRecordLifecycleEnricher
         }
         if ($module->isFieldDefinitionModule()) { $this->fieldsHandler->prepareCreate($data, $input, $context); }
         if ($module->isModuleCatalog()) { $this->modulesHandler->prepareCreate($data, $input); }
-        if ($module->isIntegrationModule()) { $this->processIntegrationLifecycle($data); }
+        if ($module->isIntegrationModule()) { $this->processIntegrationLifecycle($data, null, $module->tableName); }
         if ($this->prefixGenerator !== null) {
             $data = $this->prefixGenerator->generateForCreate($module, $fields, $data);
         }
@@ -169,7 +169,10 @@ final readonly class UniversalRecordLifecycleEnricher
         if ($this->isModuleType($module, 'fields')) {
             $this->fieldsHandler->enrichUpdate($data, $input, $snapshot, $context);
         }
-        if ($this->isModuleType($module, 'integration')) { $this->processIntegrationLifecycle($data, $snapshot); }
+        if ($this->isModuleType($module, 'integration')) {
+            $tableName = is_string($module) ? null : $module->tableName;
+            $this->processIntegrationLifecycle($data, $snapshot, $tableName);
+        }
         if ($this->geocodingService !== null && $this->isModuleType($module, 'geo')) {
             $this->autoGeocodeRecordData($data, $snapshot);
         }
@@ -299,22 +302,13 @@ final readonly class UniversalRecordLifecycleEnricher
     }
 
     /** @param array<string, mixed> $data @param array<string, mixed>|null $snapshot @throws ValidationException */
-    public function processIntegrationLifecycle(array &$data, ?array $snapshot = null): void
-    {
-        $apiKey = trim((string) ($data['api_key'] ?? $snapshot['api_key'] ?? ''));
-        $apiUrl = trim((string) ($data['api_url'] ?? $snapshot['api_url'] ?? ''));
-        $driver = trim((string) ($data['driver'] ?? $snapshot['driver'] ?? ''));
-        $allowLan = !empty($data['allow_private_network'] ?? $snapshot['allow_private_network'] ?? 0);
-        $keylessDrivers = ['osm_geocoding', 'urlhaus', 'nbp_rates_a', 'haveibeenpwned', 'vies_vat', 'mf_whitelist'];
-        $isKeyless = in_array($driver, $keylessDrivers, true) || ($driver === 'openai_compatible' && $allowLan);
-        $isConfigured = ($apiKey !== '' && !str_starts_with($apiKey, 'demo_key_')) || ($isKeyless && $apiUrl !== '');
-        $data['setup_status'] = $isConfigured ? 'configured' : 'requires_configuration';
-        if ((string) ($data['status'] ?? $snapshot['status'] ?? 'inactive') === 'active' && !$isConfigured) {
-            throw new ValidationException([
-                'status' => 'Cannot activate an integration that requires configuration. '
-                    . 'Please enter a valid API key or endpoint URL before activating the service.',
-            ]);
-        }
+    public function processIntegrationLifecycle(
+        array &$data,
+        ?array $snapshot = null,
+        ?string $tableName = null
+    ): void {
+        (new IntegrationLifecyclePolicyGuard($this->persistence->getPdo()))
+            ->enforce($data, $snapshot, $tableName);
     }
 
     /** @param array<string, mixed> $data */

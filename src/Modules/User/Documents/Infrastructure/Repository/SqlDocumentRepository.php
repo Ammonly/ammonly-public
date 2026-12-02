@@ -29,8 +29,14 @@ final readonly class SqlDocumentRepository implements DocumentRepositoryInterfac
     private const string DEFAULT_EXTENSIONS = 'pdf,doc,docx,xls,xlsx,ppt,pptx,odt,ods,odp,rtf,txt,csv,' .
         'json,xml,zip,7z,tar,gz,png,jpg,jpeg,webp,svg,gif';
 
+    private const array FILE_PROJECTION_COLUMNS = [
+        'id', 'document_id', 'version_id', 'file_name', 'file_path', 'file_size',
+        'file_extension', 'mime_type', 'sort_order', 'created_by', 'created_at',
+    ];
+
     private string $settingsTablePrefix;
     private string $documentsTablePrefix;
+    private string $filesTable;
 
     /**
      * SqlDocumentRepository constructor.
@@ -49,6 +55,9 @@ final readonly class SqlDocumentRepository implements DocumentRepositoryInterfac
         );
         $this->documentsTablePrefix = SqlIdentifierValidator::assertIdentifier(
             $documentsTablePrefix ?? (new TierPrefixResolver())->resolvePrefix('documents')
+        );
+        $this->filesTable = SqlIdentifierValidator::assertIdentifier(
+            $this->documentsTablePrefix . 'mod_document_files_records'
         );
     }
 
@@ -191,15 +200,16 @@ final readonly class SqlDocumentRepository implements DocumentRepositoryInterfac
      */
     public function findAttachedFiles(int $documentId): array
     {
-        $table = $this->documentsTablePrefix . 'mod_document_files_records';
-        $sql = sprintf(
-            'SELECT `id`, `document_id`, `version_id`, `file_name`, `file_path`, `file_size`, ' .
-            '`file_extension`, `mime_type`, `sort_order`, `created_by`, `created_at` ' .
-            'FROM `%s` WHERE `document_id` = :did ORDER BY `sort_order` ASC, `id` ASC',
-            $table
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->filesTable);
+        if ($cols === []) {
+            return [];
+        }
+        $selectSql = $this->buildFileSelectProjection($cols);
+        $orderSql = isset($cols['sort_order']) ? '`sort_order` ASC, `id` ASC' : '`id` ASC';
+        $quotedTable = SqlIdentifierValidator::quote($this->filesTable);
+        $stmt = $this->pdo->prepare(
+            "SELECT {$selectSql} FROM {$quotedTable} WHERE `document_id` = :did ORDER BY {$orderSql}"
         );
-
-        $stmt = $this->pdo->prepare($sql);
         $stmt->execute([':did' => $documentId]);
 
         return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
@@ -210,19 +220,33 @@ final readonly class SqlDocumentRepository implements DocumentRepositoryInterfac
      */
     public function findFile(int $documentId, int $fileId): ?array
     {
-        $table = $this->documentsTablePrefix . 'mod_document_files_records';
-        $sql = sprintf(
-            'SELECT `id`, `document_id`, `version_id`, `file_name`, `file_path`, `file_size`, ' .
-            '`file_extension`, `mime_type`, `sort_order`, `created_by`, `created_at` ' .
-            'FROM `%s` WHERE `id` = :fid AND `document_id` = :did LIMIT 1',
-            $table
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->filesTable);
+        if ($cols === []) {
+            return null;
+        }
+        $selectSql = $this->buildFileSelectProjection($cols);
+        $quotedTable = SqlIdentifierValidator::quote($this->filesTable);
+        $stmt = $this->pdo->prepare(
+            "SELECT {$selectSql} FROM {$quotedTable} WHERE `id` = :fid AND `document_id` = :did LIMIT 1"
         );
-
-        $stmt = $this->pdo->prepare($sql);
         $stmt->execute([':fid' => $fileId, ':did' => $documentId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         return $row !== false ? $row : null;
+    }
+
+    /**
+     * @param array<string, mixed> $cols
+     */
+    private function buildFileSelectProjection(array $cols): string
+    {
+        $parts = [];
+        foreach (self::FILE_PROJECTION_COLUMNS as $col) {
+            $quoted = SqlIdentifierValidator::quote($col);
+            $parts[] = isset($cols[$col]) ? $quoted : "NULL AS {$quoted}";
+        }
+
+        return implode(', ', $parts);
     }
 
     /**

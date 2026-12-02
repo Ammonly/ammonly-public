@@ -16,46 +16,22 @@
         const out = globalThis.AmmonlyUtils?.t?.(key, fb);
         return typeof out === "string" && out !== "" ? out : fb;
     };
-
-    function getCsrfToken() {
-        return globalThis.AmmonlyUtils?.getCsrfToken?.()
-            || document.querySelector('meta[name="csrf-token"]')?.getAttribute("content")
-            || "";
-    }
-
+    const getCsrfToken = () => globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
     function isSafeUrl(raw) {
         const val = String(raw || "").trim();
         if (val === "" || val.startsWith("//") || val.startsWith("\\")) return false;
         if (val.startsWith("/") || val.startsWith("#")) return true;
-        try {
-            const parsed = new URL(val, "https://localhost");
-            return SAFE_URL_PROTOCOLS.includes(parsed.protocol);
-        } catch {
-            return false;
-        }
+        try { return SAFE_URL_PROTOCOLS.includes(new URL(val, "https://localhost").protocol); } catch { return false; }
     }
-
     function setSafeHtml(target, rawHtml) {
         if (!target) return;
-        if (globalThis.AmmonlyEditorSync?.setSanitizedHtml) {
-            globalThis.AmmonlyEditorSync.setSanitizedHtml(target, rawHtml);
-            return;
-        }
-        if (globalThis.AmmonlyHtmlSanitizer?.setSanitizedHtml) {
-            globalThis.AmmonlyHtmlSanitizer.setSanitizedHtml(target, rawHtml);
-            return;
-        }
-        target.textContent = String(rawHtml || "");
+        const fn = globalThis.AmmonlyEditorSync?.setSanitizedHtml || globalThis.AmmonlyHtmlSanitizer?.setSanitizedHtml;
+        if (fn) fn(target, rawHtml); else target.textContent = String(rawHtml || "");
     }
-
     function sanitizeHtml(rawHtml) {
-        if (globalThis.AmmonlyEditorSync?.sanitizeRichHtml) {
-            return globalThis.AmmonlyEditorSync.sanitizeRichHtml(rawHtml);
-        }
-        if (globalThis.AmmonlyHtmlSanitizer?.sanitizeRichHtml) {
-            return globalThis.AmmonlyHtmlSanitizer.sanitizeRichHtml(rawHtml);
-        }
-        return String(rawHtml || "");
+        const fn = globalThis.AmmonlyEditorSync?.sanitizeRichHtml || globalThis.AmmonlyHtmlSanitizer?.sanitizeRichHtml;
+        return fn ? fn(rawHtml) : String(rawHtml || "");
     }
 
     function buildApiUrl(root) {
@@ -127,20 +103,38 @@
             : `0 ${t("words", "words")}`;
     }
 
-    function insertPromptLink(surface, onMutate) {
-        const url = globalThis.prompt?.(t("Enter URL (https:// or /shop/...):", "Enter URL:")) || "";
-        if (!isSafeUrl(url) || typeof document.execCommand !== "function") return;
-        surface.focus();
-        document.execCommand("createLink", false, url.trim());
-        onMutate();
+    function insertDialogLink(surface, onMutate) {
+        globalThis.AmmonlyEditorMediaDialogs?.openUrlDialog?.(
+            { title: t("Insert Link", "Insert Link"), label: t("Target URL", "Target URL") },
+            (url, showError) => {
+                if (!isSafeUrl(url)) {
+                    showError(t("Invalid URL. Use https:// or /shop/...", "Invalid URL."));
+                    return false;
+                }
+                if (typeof document.execCommand === "function") {
+                    surface.focus();
+                    document.execCommand("createLink", false, url.trim());
+                    onMutate();
+                }
+                return true;
+            }
+        );
     }
 
-    function insertPromptImage(surface, onMutate) {
-        const src = globalThis.prompt?.(t("Enter image URL:", "Enter image URL:")) || "";
-        if (!isSafeUrl(src)) return;
-        const safeSrc = src.trim().replaceAll('"', "&quot;");
-        insertHtmlAtCaret(surface, `<img src="${safeSrc}" alt="" class="img-fluid rounded my-2">`);
-        onMutate();
+    function insertDialogImage(surface, onMutate) {
+        globalThis.AmmonlyEditorMediaDialogs?.openUrlDialog?.(
+            { title: t("Insert Image", "Insert Image"), label: t("Image URL", "Image URL"), initialValue: "/assets/" },
+            (src, showError) => {
+                if (!isSafeUrl(src)) {
+                    showError(t("Invalid image URL.", "Invalid image URL."));
+                    return false;
+                }
+                const safeSrc = src.trim().replaceAll('"', "&quot;");
+                insertHtmlAtCaret(surface, `<img src="${safeSrc}" alt="" class="img-fluid rounded my-2">`);
+                onMutate();
+                return true;
+            }
+        );
     }
 
     function insertTableGrid(surface, btn, onMutate) {
@@ -154,9 +148,19 @@
     function runToolbarAction(root, surface, btn, onMutate) {
         const action = btn.dataset.action || "";
         if (action === "insert-link") {
-            insertPromptLink(surface, onMutate);
+            insertDialogLink(surface, onMutate);
         } else if (action === "insert-image") {
-            insertPromptImage(surface, onMutate);
+            insertDialogImage(surface, onMutate);
+        } else if (action === "insert-code-block") {
+            globalThis.AmmonlyEditorMediaDialogs?.openCodeBlockDialog?.((html) => {
+                insertHtmlAtCaret(surface, html);
+                onMutate();
+            });
+        } else if (action === "insert-youtube-video") {
+            globalThis.AmmonlyEditorMediaDialogs?.openYoutubeDialog?.((html) => {
+                insertHtmlAtCaret(surface, html);
+                onMutate();
+            });
         } else if (action === "insert-table") {
             insertTableGrid(surface, btn, onMutate);
         } else if (action === "insert-emoji" && btn.dataset.emoji) {

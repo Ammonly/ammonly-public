@@ -25,6 +25,14 @@ return [
         ->middleware(AuthenticatedOnlyMiddleware::class)
         ->action([CurrenciesWebController::class, 'add']),
 
+    Route::post('/settings/currencies/set-base')
+        ->middleware(AuthenticatedOnlyMiddleware::class)
+        ->action([CurrenciesWebController::class, 'setBase']),
+
+    Route::post('/settings/currencies/toggle-status')
+        ->middleware(AuthenticatedOnlyMiddleware::class)
+        ->action([CurrenciesWebController::class, 'toggleStatus']),
+
     Route::post('/settings/currencies/delete')
         ->middleware(AuthenticatedOnlyMiddleware::class)
         ->action([CurrenciesWebController::class, 'delete']),

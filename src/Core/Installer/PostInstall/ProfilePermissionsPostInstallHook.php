@@ -37,16 +37,22 @@ final class ProfilePermissionsPostInstallHook implements PostInstallHookInterfac
     {
         $safePrefix = SqlIdentifierValidator::assertIdentifier($prefix, 'table_prefix');
         $rawTierId = $tierConfig['id'] ?? 1;
-        $tier = AppTier::tryFromTierId(is_numeric($rawTierId) ? (int) $rawTierId : 1) ?? AppTier::from('panel');
-        $tierId = $tier->tierId();
-        $profileName = $tier->profileName();
+        $tierId = is_numeric($rawTierId) && (int) $rawTierId > 0 ? (int) $rawTierId : 1;
+        $tier = AppTier::tryFromTierId($tierId) ?? AppTier::from('panel');
+        $rawName = is_string($tierConfig['name'] ?? null) ? strtolower(trim($tierConfig['name'])) : '';
+        $profileName = $rawName !== '' ? $rawName : $tier->profileName();
         $label = is_string($tierConfig['label'] ?? null) ? $tierConfig['label'] : 'Ammonly';
 
-        $this->provisionSettings($pdo, $safePrefix, $profileName, $label);
+        try {
+            $this->provisionSettings($pdo, $safePrefix, $profileName, $label);
+        } catch (PDOException $e) {
+            error_log('ProfilePermissionsPostInstallHook settings notice: ' . $e->getMessage());
+        }
         if (empty($options['_defer_physical_sync'])) {
             $this->provisionAccessLevels($pdo, $safePrefix, $tierId);
             $this->provisionProfileModules($pdo, $safePrefix, $tierId);
             $this->provisionProfileFields($pdo, $safePrefix, $tierId);
+            $this->provisionProfileActions($pdo, $safePrefix, $tierId);
         }
         if (!empty($options['with_test'])) {
             $this->activateKeylessDemoIntegrations($pdo, $safePrefix);
@@ -90,6 +96,45 @@ final class ProfilePermissionsPostInstallHook implements PostInstallHookInterfac
             if ($stmtName !== false) {
                 $stmtName->execute([':label' => $tierLabel]);
             }
+        }
+        $this->seedFallbackRuntimeSettingsIfAbsent($pdo, $settingsTable, $isSqlite, $profileName);
+    }
+
+    private function seedFallbackRuntimeSettingsIfAbsent(
+        PDO $pdo,
+        string $settingsTable,
+        bool $isSqlite,
+        string $profileName,
+    ): void {
+        $tier = AppTier::tryFromProfile($profileName);
+        $isStorefront = $tier !== null
+            ? \App\Core\Tier\Application\Policy\TierAccessPolicy::hasCapability($tier, 'storefront')
+            : ($profileName === 'shop');
+        $defaultTheme = $isStorefront ? 'storefront_pro' : 'tabler';
+        $ignoreVerb = $isSqlite ? 'INSERT OR IGNORE INTO' : 'INSERT IGNORE INTO';
+        $stmt = $pdo->prepare(
+            "{$ignoreVerb} {$settingsTable} " . self::SQL_SETTINGS_COLS
+            . '(:cat, :skey, :sval, :vtype, :descr, 1, 1, 1)'
+        );
+        if ($stmt === false) {
+            return;
+        }
+        $defaults = [
+            ['general', 'default_landing_route', '/dashboard', 'string', 'Default authenticated landing route'],
+            ['appearance', 'default_theme_guest', $defaultTheme, 'string', 'Default guest shell theme'],
+            ['appearance', 'default_theme_authenticated', $defaultTheme, 'string', 'Default authenticated shell theme'],
+            ['general', 'timezone', 'UTC', 'string', 'Default tier timezone'],
+            ['security', 'session_lifetime_seconds', '28800', 'integer', 'Authenticated session lifetime in seconds'],
+            ['ui', 'datagrid_default_limit', '25', 'integer', 'Default DataGrid page size'],
+        ];
+        foreach ($defaults as [$cat, $key, $val, $type, $desc]) {
+            $stmt->execute([
+                ':cat' => $cat,
+                ':skey' => $key,
+                ':sval' => $val,
+                ':vtype' => $type,
+                ':descr' => $desc,
+            ]);
         }
     }
 
@@ -184,6 +229,25 @@ final class ProfilePermissionsPostInstallHook implements PostInstallHookInterfac
         $pdo->exec($readFieldsSql);
     }
 
+    private function provisionProfileActions(PDO $pdo, string $prefix, int $tierId = 1): void
+    {
+        $actionsTable = $this->resolveTable($pdo, $prefix, 'core_profile_actions');
+        if ($actionsTable === null) {
+            return;
+        }
+        $isSqlite = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === self::DRIVER_SQLITE;
+        $ignoreVerb = $isSqlite ? 'INSERT OR IGNORE INTO' : 'INSERT IGNORE INTO';
+        foreach ([1, 2] as $profileId) {
+            foreach (['api_documentation', 'ai_chat'] as $toolName) {
+                $pdo->exec(
+                    "{$ignoreVerb} {$actionsTable} "
+                    . '(`profile_id`, `tier_id`, `module_name`, `action_name`, `is_permitted`) '
+                    . "VALUES ({$profileId}, {$tierId}, '', '{$toolName}', 1)"
+                );
+            }
+        }
+    }
+
     private function activateKeylessDemoIntegrations(PDO $pdo, string $prefix): void
     {
         $table = $this->resolveTable($pdo, $prefix, 'mod_integrations_records');
@@ -194,6 +258,7 @@ final class ProfilePermissionsPostInstallHook implements PostInstallHookInterfac
         $sql = "UPDATE {$table} SET `status` = 'active', `last_test_status` = 'success' "
             . "WHERE `setup_status` = 'configured' "
             . "AND (`api_key` IS NULL OR `api_key` = '') "
+            . "AND `driver` NOT IN ('nbp_rates_a', 'ceneo_feed', 'google_merchant_feed', 'ai_commerce_feed') "
             . 'AND `special_access` = 1';
         $pdo->exec($sql);
     }
@@ -207,11 +272,65 @@ final class ProfilePermissionsPostInstallHook implements PostInstallHookInterfac
     private function tableExists(PDO $pdo, string $quotedTable): bool
     {
         try {
-            $stmt = $pdo->query("SELECT 1 FROM {$quotedTable} LIMIT 1");
+        $stmt = $pdo->query("SELECT 1 FROM {$quotedTable} LIMIT 1");
             return $stmt !== false;
         } catch (PDOException $e) {
             error_log(sprintf('[ProfilePermissionsHook] Notice table %s: %s', $quotedTable, $e->getMessage()));
             return false;
+        }
+    }
+
+    /** Backfills baseline module, field, and standard tool permissions across a tier's catalog tables. */
+    public static function backfillCatalogPermissions(PDO $pdo, string $prefix, ?int $tierId = null): void
+    {
+        $modTable = $prefix . 'core_module_records';
+        if (!\App\Core\Installer\Service\TierCatalogTableSyncHelper::isBaseTable($pdo, $modTable)) {
+            return;
+        }
+        [$tierExpr, $mTierExpr] = [$tierId !== null ? (string) $tierId : '`tier_id`', $tierId ?? 'm.`tier_id`'];
+        $verb = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === self::DRIVER_SQLITE
+            ? 'INSERT OR IGNORE INTO' : 'INSERT IGNORE INTO';
+        [$acc, $pMod, $fld, $pFld, $pAct] = [
+            $prefix . 'core_access_modules', $prefix . 'core_profile_modules',
+            $prefix . 'core_field_records', $prefix . 'core_profile_fields', $prefix . 'core_profile_actions',
+        ];
+        if (\App\Core\Installer\Service\TierCatalogTableSyncHelper::isBaseTable($pdo, $acc)) {
+            \App\Core\Installer\Service\TierCatalogTableSyncHelper::execSafe(
+                $pdo,
+                "{$verb} `{$acc}` (`module_id`, `module_name`, `tier_id`, `access_level`) "
+                . "SELECT `id`, `name`, {$tierExpr}, 'public_read' FROM `{$modTable}` WHERE `is_active` = 1"
+            );
+        }
+        if (\App\Core\Installer\Service\TierCatalogTableSyncHelper::isBaseTable($pdo, $pMod)) {
+            $cols = '(`profile_id`, `module_id`, `module_name`, `tier_id`, '
+                . '`can_view`, `can_create`, `can_edit`, `can_delete`)';
+            $mFrom = "FROM `{$modTable}` WHERE `is_active` = 1";
+            \App\Core\Installer\Service\TierCatalogTableSyncHelper::execBatch($pdo, [
+                "{$verb} `{$pMod}` {$cols} SELECT 1, `id`, `name`, {$tierExpr}, 1, 1, 1, 1 {$mFrom}",
+                "{$verb} `{$pMod}` {$cols} SELECT 2, `id`, `name`, {$tierExpr}, 1, 0, 0, 0 {$mFrom}",
+            ]);
+        }
+        if (\App\Core\Installer\Service\TierCatalogTableSyncHelper::isBaseTable($pdo, $fld)
+            && \App\Core\Installer\Service\TierCatalogTableSyncHelper::isBaseTable($pdo, $pFld)
+        ) {
+            $fCols = '(`profile_id`, `module_id`, `module_name`, `tier_id`, `field_key`, `permission`)';
+            $from = "FROM `{$fld}` f INNER JOIN `{$modTable}` m ON m.`id` = f.`module_id` WHERE m.`is_active` = 1";
+            \App\Core\Installer\Service\TierCatalogTableSyncHelper::execBatch($pdo, [
+                "{$verb} `{$pFld}` {$fCols} SELECT 1, m.`id`, m.`name`, {$mTierExpr}, f.`field_key`, 'edit' {$from}",
+                "{$verb} `{$pFld}` {$fCols} SELECT 2, m.`id`, m.`name`, {$mTierExpr}, f.`field_key`, 'view' {$from}",
+            ]);
+        }
+        if (\App\Core\Installer\Service\TierCatalogTableSyncHelper::isBaseTable($pdo, $pAct)) {
+            $actCols = \App\Core\Installer\Service\TierCatalogTableSyncHelper::resolveColumnList($pdo, $pAct);
+            $tid = $tierId ?? 1;
+            $sql = str_contains($actCols, '`tier_id`')
+                ? "{$verb} `{$pAct}` (`profile_id`, `tier_id`, `module_name`, `action_name`, `is_permitted`) VALUES "
+                    . "(1, {$tid}, '', 'api_documentation', 1), (1, {$tid}, '', 'ai_chat', 1), "
+                    . "(2, {$tid}, '', 'api_documentation', 1), (2, {$tid}, '', 'ai_chat', 1)"
+                : "{$verb} `{$pAct}` (`profile_id`, `action_name`, `is_permitted`) VALUES "
+                    . "(1, 'api_documentation', 1), (1, 'ai_chat', 1), "
+                    . "(2, 'api_documentation', 1), (2, 'ai_chat', 1)";
+            \App\Core\Installer\Service\TierCatalogTableSyncHelper::execSafe($pdo, $sql);
         }
     }
 }

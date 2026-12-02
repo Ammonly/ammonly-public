@@ -8,35 +8,34 @@ namespace App\Modules\Shop\Pages\Application\Hook;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Engine\Domain\Contract\RecordLifecycleHookInterface;
 use App\Core\Engine\Domain\Event\RecordLifecycleHookContext;
+use App\Core\Seo\Application\Service\IndexNowPingService;
+use App\Core\Tier\Application\Service\TierSearchIndexingPolicy;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Modules\Shop\Pages\Application\Service\ContentVersionManagerService;
 use App\Modules\Shop\Pages\Infrastructure\Repository\SqlContentVersionRepository;
+use App\Modules\Shop\Pages\Infrastructure\Repository\SqlShopPageRepository;
 use PDO;
 use PDOException;
 
 /**
- * Automatically captures immutable content snapshots in `{prefix}core_content_versions`
- * whenever a CMS Page (`shop_pages`/`pages`) or Plugin (`layout_widgets`) is created or updated.
- *
- * @package App\Modules\Shop\Pages\Application\Hook
+ * Captures immutable content snapshots in `{prefix}core_content_versions` on CMS Page / Plugin save
+ * and triggers gated `IndexNow` search-engine notification on any indexable tier when a public page is published.
  */
 final readonly class CmsContentVersionLifecycleHook implements RecordLifecycleHookInterface
 {
     private const array SNAPSHOT_FIELDS = [
-        'title',
-        'subtitle',
-        'excerpt',
-        'content',
-        'meta_title',
-        'meta_description',
-        'content_html',
-        'params_json',
+        'title', 'subtitle', 'excerpt', 'content',
+        'meta_title', 'meta_description', 'content_html', 'params_json',
     ];
 
-    public function __construct(private PDO $pdo)
-    {
+    public function __construct(
+        private PDO $pdo,
+        private ?IndexNowPingService $indexNowService = null,
+        private ?string $storeBaseUrlOverride = null,
+    ) {
     }
 
     public function supportsModule(string $moduleName, string $phase): bool
@@ -82,6 +81,42 @@ final readonly class CmsContentVersionLifecycleHook implements RecordLifecycleHo
             }
         }
 
+        $targetTier = AppTier::tryFromPrefix($prefix);
+        if ($entityType === 'page' && $targetTier !== null && !$targetTier->isPanel()) {
+            $this->pingIndexNowForPublishedPage($recordId, $merged, $targetTier);
+        }
+
         return $context->payload;
+    }
+
+    /** @param array<string, mixed> $merged */
+    private function pingIndexNowForPublishedPage(int $recordId, array $merged, AppTier $tier): void
+    {
+        $isActive = ((int) ($merged['is_active'] ?? 1)) === 1 && ((int) ($merged['special_access'] ?? 1)) === 1;
+        $isPublic = (($merged['view_access'] ?? 'guest') === 'guest')
+            && stripos((string) ($merged['meta_robots'] ?? ''), 'noindex') === false;
+        $baseUrl = rtrim(trim($this->storeBaseUrlOverride
+            ?? (string) (getenv('APP_URL') ?: ($_ENV['APP_URL'] ?? ''))), '/');
+        $host = $baseUrl !== '' ? (string) parse_url($baseUrl, PHP_URL_HOST) : '';
+        if (
+            !$isActive || !$isPublic || $host === ''
+            || !(new TierSearchIndexingPolicy($this->pdo))->isTierIndexable($tier)
+        ) {
+            return;
+        }
+
+        try {
+            $page = (new SqlShopPageRepository($this->pdo, $tier->prefix() . 'mod_pages_records'))
+                ->findById($recordId);
+            if ($page !== null) {
+                $tierRoute = rtrim($tier->route(), '/');
+                $relPath = $page->canonicalUrl ?: ($tierRoute . '/page/' . rawurlencode($page->slug));
+                $fullUrl = str_starts_with($relPath, 'http') ? $relPath : $baseUrl . '/' . ltrim($relPath, '/');
+                ($this->indexNowService ?? new IndexNowPingService($this->pdo, tier: $tier))
+                    ->pingUrls($host, [$fullUrl]);
+            }
+        } catch (PDOException $e) {
+            error_log('[CmsContentVersionLifecycleHook] IndexNow ping skipped: ' . $e->getMessage());
+        }
     }
 }

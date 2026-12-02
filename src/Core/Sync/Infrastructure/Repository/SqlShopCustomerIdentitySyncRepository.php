@@ -96,7 +96,7 @@ final readonly class SqlShopCustomerIdentitySyncRepository
                 'building_number' => $addr['building_number'] ?? '',
                 'postal_code'     => $addr['postal_code'] ?? '',
                 'city'            => $addr['city'] ?? '',
-                'country'         => $addr['country_code'] ?? 'PL',
+                'country'         => $addr['country_code'] ?? '',
             ],
             $shopContactId
         );
@@ -166,7 +166,7 @@ final readonly class SqlShopCustomerIdentitySyncRepository
                 'company_building_number' => $addr['building_number'] ?? '',
                 'company_postal_code'     => $addr['postal_code'] ?? '',
                 'company_city'            => $addr['city'] ?? '',
-                'company_country'         => $addr['country_code'] ?? 'PL',
+                'company_country'         => $addr['country_code'] ?? '',
                 'email'                   => $user['email'],
                 'phone'                   => $user['phone'] ?? '',
             ], $shopCompId)
@@ -207,7 +207,7 @@ final readonly class SqlShopCustomerIdentitySyncRepository
             . 'VALUES (:nm, :vat, :cc, :em, :ph)'
         )->execute([
             ':nm' => $compName !== '' ? $compName : $vatId, ':vat' => $vatId,
-            ':cc' => (string) ($addr['country_code'] ?? 'PL'), ':em' => (string) $user['email'],
+            ':cc' => (string) ($addr['country_code'] ?? ''), ':em' => (string) $user['email'],
             ':ph' => $user['phone'] ?? null,
         ]);
 
@@ -242,7 +242,7 @@ final readonly class SqlShopCustomerIdentitySyncRepository
             ':cmp' => $shopCompId, ':fn' => $first, ':ln' => $last, ':em' => $email, ':ph' => $phone,
             ':str' => $addr['street'] ?? null, ':bld' => $addr['building_number'] ?? null,
             ':pst' => $addr['postal_code'] ?? null, ':cty' => $addr['city'] ?? null,
-            ':cc'  => (string) ($addr['country_code'] ?? 'PL'),
+            ':cc'  => (string) ($addr['country_code'] ?? ''),
         ]);
 
         return (int) $shopPdo->lastInsertId();

@@ -47,9 +47,12 @@ final readonly class ShopGpsrComplianceService
             (string) ($seller['city'] ?? '')
         ), ', ');
 
+        $sellerCountry = strtoupper(trim((string) (
+            $seller['country'] ?? ($this->configService?->defaultCountry() ?? '')
+        )));
         $manufacturerName = trim((string) ($supMeta['name'] ?? $product->supplierName ?? ($seller['name'] ?? '')));
         $postalAddress = trim((string) ($supMeta['postal_address'] ?? '')) ?: $fallbackAddress;
-        $countryCode = strtoupper(trim((string) ($supMeta['country_code'] ?? 'PL'))) ?: 'PL';
+        $countryCode = strtoupper(trim((string) ($supMeta['country_code'] ?? $sellerCountry)));
         $contactEmail = trim((string) ($supMeta['email'] ?? ($seller['email'] ?? '')));
         $website = $this->sanitizeUrl((string) ($supMeta['website'] ?? ''));
 

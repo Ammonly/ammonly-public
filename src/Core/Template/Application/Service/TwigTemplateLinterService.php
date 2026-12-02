@@ -8,7 +8,7 @@ namespace App\Core\Template\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Template\Application\Importer\JoomlaLayoutSecuritySanitizer;
+use App\Core\Template\Application\Importer\TemplateLayoutSecuritySanitizer;
 use Exception;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -55,7 +55,7 @@ final readonly class TwigTemplateLinterService
 
             $policy = $this->resolveSandboxPolicy();
             $sandboxErr = $policy !== null
-                ? JoomlaLayoutSecuritySanitizer::validateParsedTwigAst($module, $policy, $this->allowedIncludes)
+                ? TemplateLayoutSecuritySanitizer::validateParsedTwigAst($module, $policy, $this->allowedIncludes)
                 : null;
 
             return $sandboxErr ?? $this->validateStaticEnumReferences($sourceCode);

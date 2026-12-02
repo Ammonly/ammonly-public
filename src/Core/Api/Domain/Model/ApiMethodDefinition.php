@@ -61,7 +61,7 @@ final readonly class ApiMethodDefinition
             return false;
         }
 
-        return $tier->isPanel() || in_array($tier, $this->allowedTiers, true);
+        return in_array($tier, $this->allowedTiers, true);
     }
 
     /**

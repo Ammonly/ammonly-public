@@ -249,30 +249,8 @@ final readonly class EntityRegistryLookupService
      */
     private function resolveModuleTableColumns(string $mod): array
     {
-        if ($this->pdo === null || $mod === '' || preg_match('/^\w+$/', $mod) !== 1) {
-            return [];
-        }
-        $modTable = 'p_core_module_records';
-        if (SqlTableSchemaHelper::getTableColumns($this->pdo, $modTable) !== []) {
-            try {
-                $stmt = $this->pdo->prepare(
-                    'SELECT `table_name` FROM ' . SqlIdentifierValidator::quote($modTable)
-                    . ' WHERE `name` = :m LIMIT 1'
-                );
-                $stmt->execute([':m' => $mod]);
-                $mapped = trim((string) $stmt->fetchColumn());
-                if ($mapped !== '' && str_starts_with($mapped, $this->tablePrefix)) {
-                    $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $mapped);
-                    if ($cols !== []) {
-                        return $cols;
-                    }
-                }
-            } catch (PDOException $e) {
-                error_log('[EntityRegistryLookupService::resolveModuleTableColumns] ' . $e->getMessage());
-            }
-        }
-
-        return SqlTableSchemaHelper::getTableColumns($this->pdo, $this->tablePrefix . 'mod_' . $mod . '_records');
+        return (new SqlEntityRegistryIntegrationRepository($this->pdo, $this->tablePrefix))
+            ->fetchModuleTableColumns($mod);
     }
 
     /** @return list<array<string, mixed>> */

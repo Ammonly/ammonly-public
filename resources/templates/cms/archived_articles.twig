@@ -1,0 +1,91 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/cms/archived_articles.twig
+  @description Universal 4-Tier Chronological Year/Month Article Archive (`archived_articles`).
+#}
+{% extends base_layout_twig|default('layouts/admin_main.twig') %}
+
+{% set rootPath = base_path|default('/shop') %}
+{% set isShop = (active_tier|default('shop')) == 'shop' %}
+{% set archIndexUrl = menu_route and menu_route.routeUrl()
+    ? menu_route.routeUrl()
+    : (isShop ? (rootPath ~ '/archive') : (rootPath ~ '/cms/archive')) %}
+{% set archStepBase = isShop ? (rootPath ~ '/archive/') : (rootPath ~ '/cms/archive/') %}
+{% set containerCls = style_config.container_size|default('container-xl') %}
+
+{% block title %}{{ (page_title|default('Article Archive'))|e('html') }}{% endblock %}
+
+{% block content %}
+<div class="{{ containerCls|e('html_attr') }} py-4">
+    {% include 'cms/_partials/breadcrumbs.twig' with {
+        'breadcrumbs': breadcrumbs|default([]),
+        'base_path': rootPath,
+        'active_tier': active_tier|default('shop'),
+        'current_label': page_title|default('Article Archive')
+    } only %}
+
+    <header class="card shadow-sm border p-4 mb-4">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+            <h1 class="h2 fw-bold mb-0">{{ (page_title|default('Article Archive'))|e('html') }}</h1>
+            {% if selected_year|default(null) %}
+                <a href="{{ archIndexUrl|e('html_attr') }}" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-calendar-range me-1" aria-hidden="true"></i>
+                    {{- 'all_periods'|trans('cms')|default('All periods') -}}
+                </a>
+            {% endif %}
+        </div>
+
+        {% if archive_periods|default([]) is not empty %}
+            <div class="d-flex flex-wrap gap-2">
+                {% for period in archive_periods %}
+                    {% set isCur = selected_year|default(0) == period.year
+                        and selected_month|default(0) == period.month %}
+                    {% set pHref = archStepBase ~ period.year ~ '/' ~ period.month %}
+                    <a href="{{ pHref|e('html_attr') }}"
+                       class="btn btn-sm {{ isCur ? 'btn-primary' : 'btn-outline-secondary' }}"
+                       {% if isCur %}aria-current="page"{% endif %}>
+                        <i class="bi bi-calendar3 me-1" aria-hidden="true"></i>
+                        <span>{{ period.key|e('html') }}</span>
+                        <span class="badge bg-body text-body ms-1">{{ period.count }}</span>
+                    </a>
+                {% endfor %}
+            </div>
+        {% endif %}
+    </header>
+
+    {% if archive_groups|default([]) is empty %}
+        <div class="card shadow-sm border p-5 text-center">
+            <p class="text-body-secondary mb-0">
+                {{ 'archive_empty'|trans('cms')|default('No archived articles found for the selected period.') }}
+            </p>
+        </div>
+    {% else %}
+        <div class="vstack gap-4">
+            {% for grp in archive_groups %}
+                <section class="card shadow-sm border p-4" aria-label="{{ grp.key|e('html_attr') }}">
+                    <h2 class="h5 fw-bold pb-2 mb-3 border-bottom">
+                        <i class="bi bi-calendar-event text-primary me-2" aria-hidden="true"></i>
+                        {{- grp.key|e('html') -}}
+                    </h2>
+                    <ul class="list-group list-group-flush">
+                        {% for item in grp.items %}
+                            {% set iHref = article_urls[item.pageId()]
+                                |default(rootPath ~ '/cms/page/' ~ (item.pageSlug()|e('url'))) %}
+                            {% set pDate = item.pagePublishUp()|default(item.pageCreatedAt()) %}
+                            <li class="list-group-item px-0 d-flex flex-wrap align-items-center
+                                       justify-content-between gap-2">
+                                <a href="{{ iHref|e('html_attr') }}" class="fw-semibold text-decoration-none">
+                                    {{ item.pageTitle()|e('html') }}
+                                </a>
+                                {% if pDate %}
+                                    <span class="small text-body-secondary">{{ pDate|date('Y-m-d') }}</span>
+                                {% endif %}
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </section>
+            {% endfor %}
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

@@ -142,6 +142,11 @@ final readonly class CentralEngineApiController implements EngineCrudApiInterfac
         return $this->crudService;
     }
 
+    public function getTablePrefix(): string
+    {
+        return $this->tablePrefix;
+    }
+
     /** @internal Legacy bridge for external API factories; Presentation/Web must not call this. */
     public function getPdo(): mixed
     {

@@ -15,6 +15,7 @@ use App\Core\Engine\Domain\Exception\RecordNotFoundException;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Presentation\Api\CentralEngineApiController;
+use App\Core\Engine\Presentation\Service\RecordQuickTransitionContextBuilder;
 use App\Core\Engine\Presentation\Web\Support\RecordCreationPrefillResolver;
 use App\Core\Engine\Presentation\Web\Support\RecordEditPermissionGuard;
 use App\Core\Engine\Presentation\Web\Support\RecordTitleResolver;
@@ -40,6 +41,7 @@ final readonly class CentralEngineWebController
     private RecordEditPermissionGuard $editGuard;
     private RecordWidgetModuleConfigService $widgetsConfigService;
     private CronActivityQueryService $cronActivityService;
+    private RecordQuickTransitionContextBuilder $quickTransitionBuilder;
 
     public function __construct(
         private TwigEnvironment                $twig,
@@ -48,18 +50,19 @@ final readonly class CentralEngineWebController
         private ?SessionInterface              $session = null,
         ?RecordWidgetModuleConfigService       $widgetsConfigService = null,
         ?CronActivityQueryService              $cronActivityService = null,
+        ?RecordQuickTransitionContextBuilder   $quickTransitionBuilder = null,
     ) {
         $this->prefillResolver = new RecordCreationPrefillResolver($engineApi);
         $this->titleResolver   = new RecordTitleResolver();
         $conn = $engineApi->getPdo();
         $prefix = (new \App\Core\Tier\Application\Service\TierPrefixResolver(pdo: $conn))->resolvePrefix();
         $this->editGuard = new RecordEditPermissionGuard(
-            $engineApi->getCrudService()->getPermissionGuard(),
-            $conn,
-            $prefix
+            $engineApi->getCrudService()->getPermissionGuard(), $conn, $prefix
         );
-        $this->widgetsConfigService = $widgetsConfigService ?? new RecordWidgetModuleConfigService();
-        $this->cronActivityService  = $cronActivityService ?? new CronActivityQueryService();
+        $this->widgetsConfigService   = $widgetsConfigService ?? new RecordWidgetModuleConfigService();
+        $this->cronActivityService    = $cronActivityService ?? new CronActivityQueryService();
+        $this->quickTransitionBuilder = $quickTransitionBuilder
+            ?? new RecordQuickTransitionContextBuilder($engineApi->getCrudService());
     }
 
     public function actionIndex(
@@ -189,14 +192,10 @@ final readonly class CentralEngineWebController
                 ? trim($queryParams['record_view'])
                 : null;
             $resolvedView   = $this->engineApi->resolveRecordViewState(new RecordViewResolveQuery(
-                moduleName: $moduleName,
-                recordId: $id,
-                record: $record,
+                moduleName: $moduleName, recordId: $id, record: $record,
                 sections: is_array($moduleContext['sections'] ?? null) ? $moduleContext['sections'] : [],
-                baseWidgetsConfig: $widgetsConfig,
-                context: $context,
-                requestedViewSlug: $requestedView,
-                level: $level,
+                baseWidgetsConfig: $widgetsConfig, context: $context,
+                requestedViewSlug: $requestedView, level: $level,
             ), $this->resolveSession($request));
             $cronActivity   = $this->resolveCronActivityData($module, $moduleName, $id);
             $checklistState = !empty($moduleContext['has_checklist'])
@@ -204,31 +203,23 @@ final readonly class CentralEngineWebController
                     $moduleName, $id, $record, $moduleContext['fields'], $context, $level
                 )
                 : null;
-
+            $quickActions = $this->quickTransitionBuilder->buildContext(
+                $module, is_array($moduleContext['fields'] ?? null) ? $moduleContext['fields'] : [], $record, $context
+            );
             $extras = $this->engineApi->fetchTemplateExtras($module, $moduleName);
             $viewData = array_merge($moduleContext, $extras, [
-                'request'               => $request,
-                'record'                => $record,
-                'record_id'             => $id,
-                'record_title'          => $title,
-                'linked_emails'         => $linkedEmails,
-                'linked_email'          => $linkedEmail,
-                'ticket_context'        => $ticketContext,
-                'mailboxes'             => $mailboxes,
-                'navigation'            => $navigation,
-                'hierarchy'             => $hierarchy,
-                'hierarchy_count'       => $hierarchy['related_count'] ?? 0,
-                'has_hierarchy'         => $hierarchy['has_hierarchy'] ?? false,
-                'current_user_id'       => $context->actorUserId,
-                'current_module'        => $moduleName,
-                'view_type'             => 'detail',
-                'current_level'         => $level ?? ($moduleContext['current_level'] ?? null),
-                'return_url'            => $returnUrl,
-                'query_params'          => $queryParams,
-                'query_string'          => $request->getUri()->getQuery(),
-                'cron_activity_data'    => $cronActivity,
-                'checklist_state'       => $checklistState,
-                'base_path'             => $this->resolveBasePath($request),
+                'request' => $request, 'record' => $record, 'record_id' => $id, 'record_title' => $title,
+                'linked_emails' => $linkedEmails, 'linked_email' => $linkedEmail, 'ticket_context' => $ticketContext,
+                'mailboxes' => $mailboxes, 'navigation' => $navigation, 'hierarchy' => $hierarchy,
+                'hierarchy_count' => $hierarchy['related_count'] ?? 0,
+                'has_hierarchy' => $hierarchy['has_hierarchy'] ?? false,
+                'current_user_id' => $context->actorUserId, 'current_module' => $moduleName, 'view_type' => 'detail',
+                'current_level' => $level ?? ($moduleContext['current_level'] ?? null), 'return_url' => $returnUrl,
+                'query_params' => $queryParams, 'query_string' => $request->getUri()->getQuery(),
+                'cron_activity_data' => $cronActivity, 'checklist_state' => $checklistState,
+                'quick_status_context' => $quickActions['quick_status'],
+                'manual_workflows' => $quickActions['manual_workflows'],
+                'base_path' => $this->resolveBasePath($request),
             ], $resolvedView->toTwigViewVariables());
 
             return $this->renderDetailResponse($request, $viewData);

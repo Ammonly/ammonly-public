@@ -15,6 +15,7 @@ use App\Core\Access\Infrastructure\Repository\SqlAccessRepository;
 use App\Core\Access\Presentation\Api\AccessApiController;
 use App\Core\Access\Presentation\Web\AccessWebController;
 use App\Core\Bootstrap\Configurator\SecurityAndTemplateConfigurator;
+use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
@@ -206,7 +207,14 @@ final readonly class PlatformOrganizationBootstrapProvider
         );
 
         $searchQueryParser = new SearchQueryParser();
-        $sqlSearchRepo = new SqlSearchRepository($pdo, $searchQueryParser);
+        $securityFilterBuilder = new SecurityFilterClauseBuilder(null, null, $pdo);
+        $sqlSearchRepo = new SqlSearchRepository(
+            $pdo,
+            $searchQueryParser,
+            $prefix,
+            $permissionGuard,
+            $securityFilterBuilder
+        );
         $searchModuleResolver = new SearchModuleResolver(
             $effectiveProfileRepo,
             $accessRepo,
@@ -214,9 +222,10 @@ final readonly class PlatformOrganizationBootstrapProvider
             $prefix,
             $menuRepo,
             $appProfile,
-            $instanceContextManager
+            $instanceContextManager,
+            $permissionGuard
         );
-        $searchFieldResolver = new SearchFieldResolver($metadataRepo, $effectiveProfileRepo);
+        $searchFieldResolver = new SearchFieldResolver($metadataRepo, $effectiveProfileRepo, $permissionGuard);
         $globalSearchService = new GlobalSearchService(
             $metadataRepo,
             $sqlSearchRepo,
@@ -236,7 +245,9 @@ final readonly class PlatformOrganizationBootstrapProvider
             'search_settings_api' => new SearchSettingsApiController(
                 $globalSearchService,
                 $profileContextFactory,
-                $this->psr17Factory
+                $this->psr17Factory,
+                null,
+                $permissionGuard
             ),
         ];
     }

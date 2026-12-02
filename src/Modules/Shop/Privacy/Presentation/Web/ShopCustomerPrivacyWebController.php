@@ -201,8 +201,8 @@ final readonly class ShopCustomerPrivacyWebController
         ShopCustomer $customer,
         ShopNewsletterCustomerPreferencesDto $dto
     ): ResponseInterface {
-        $loc = strtolower(trim((string) ($request->getAttribute('storefront_locale') ?? 'pl')));
-        $locale = in_array($loc, ['pl', 'en'], true) ? $loc : 'pl';
+        $loc = strtolower(substr(trim((string) ($request->getAttribute('storefront_locale') ?? '')), 0, 2));
+        $locale = preg_match('/^[a-z]{2}$/', $loc) === 1 ? $loc : 'en';
         $rawHost = trim($request->getUri()->getHost());
         $safeHost = ($rawHost !== '' && $this->trustedDomainService->isHostTrusted($rawHost)) ? $rawHost : null;
         $result = $this->newsletterPrefService?->updatePreferences(

@@ -63,14 +63,17 @@ final readonly class AdministratorSecurityHistoryRouteDispatcher implements Modu
     /** {@inheritdoc} */
     public function canDispatch(string $path): bool
     {
+        $tier = (new TierPrefixResolver())->resolveTier();
+
         return str_starts_with($path, '/htmx/administrators/')
-            && (new TierPrefixResolver())->resolveTier()->isPanel();
+            && \App\Core\Tier\Application\Policy\TierAccessPolicy::canManageSystemMetadata($tier);
     }
 
     /** {@inheritdoc} */
     public function dispatch(string $path, ServerRequestInterface $request): ResponseInterface
     {
-        if (!$this->resolveActiveTier($request)->isPanel()) {
+        $tier = $this->resolveActiveTier($request);
+        if (!\App\Core\Tier\Application\Policy\TierAccessPolicy::canManageSystemMetadata($tier)) {
             return $this->psr17Factory->createResponse(403);
         }
 

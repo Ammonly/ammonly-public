@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS `s_mod_stock_alerts_records` (
   `product_id` int(10) unsigned NOT NULL,
   `variant_id` int(10) unsigned DEFAULT NULL,
   `email` varchar(191) NOT NULL,
-  `language_code` varchar(12) NOT NULL DEFAULT 'pl',
+  `language_code` varchar(12) NOT NULL DEFAULT 'en',
   `is_notified` tinyint(1) NOT NULL DEFAULT 0,
   `notified_at` datetime(6) DEFAULT NULL,
   `special_access` tinyint(3) unsigned NOT NULL DEFAULT 1,

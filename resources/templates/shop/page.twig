@@ -12,14 +12,20 @@
 {% set showBreadcrumbs = layout_cfg.show_breadcrumbs|default(true) %}
 {% set rawSidePos = sidebar_position|default(page.sidebarPosition|default('left')) %}
 {% set sidePos = rawSidePos == 'default' ? (layout_cfg.show_sidebar|default(true) ? 'left' : 'none') : rawSidePos %}
+{% set menuLineage = menu_route.effectiveLineageIds()|default(menu_route.menuLineageIds|default([])) %}
 {% set pos_ctx = (pos_ctx|default({}))|merge({
     'menu_item_id': menu_route.menuItemId|default(0),
-    'language_code': page.languageCode|default(current_locale|default('pl')),
+    'menu_lineage_ids': menuLineage,
+    'active_menu_category_id': menu_route.targetEntityId|default(page.categoryId|default(0)),
+    'active_category_id': page.categoryId|default(0),
+    'language_code': page.languageCode|default(current_locale|default('en')),
+    'current_path': current_path|default(''),
     'current_slug': page.slug|default(''),
     'nav_pages': nav_pages|default([]),
     'headings': article_headings|default([])
 }) %}
-{% set hasLeftContent = (nav_pages|default([]) is not empty) or has_position('sidebar-left', 'shop', pos_ctx) %}
+{% set hasLeftPosition = has_position('sidebar-left', 'shop', pos_ctx) %}
+{% set hasLeftContent = (nav_pages|default([]) is not empty) or hasLeftPosition %}
 {% set hasRightContent = has_position('sidebar-right', 'shop', pos_ctx) %}
 {% set showSidebar = sidePos != 'none' and (hasLeftContent or hasRightContent) %}
 
@@ -30,15 +36,29 @@
     {% if showBreadcrumbs %}
         <nav aria-label="Breadcrumb" class="mb-4">
             <ol class="breadcrumb mb-0">
-                <li class="breadcrumb-item">
-                    <a href="/shop">{{ 'breadcrumb_store'|trans('shop')|default('Store') }}</a>
-                </li>
-                <li class="breadcrumb-item">
-                    <a href="/shop/pages">
-                        {{ 'information_pages'|trans('shop')|default('Information Pages') }}
-                    </a>
-                </li>
-                <li class="breadcrumb-item active" aria-current="page">{{ page.title|e('html') }}</li>
+                {% if breadcrumbs|default([]) is not empty %}
+                    {% for crumb in breadcrumbs %}
+                        {% if loop.last %}
+                            <li class="breadcrumb-item active" aria-current="page">{{ crumb.label|e('html') }}</li>
+                        {% else %}
+                            <li class="breadcrumb-item">
+                                <a href="{{ crumb.url|safe_storefront_url('/shop')|e('html_attr') }}">
+                                    {{- crumb.label|e('html') -}}
+                                </a>
+                            </li>
+                        {% endif %}
+                    {% endfor %}
+                {% else %}
+                    <li class="breadcrumb-item">
+                        <a href="/shop">{{ 'breadcrumb_store'|trans('shop')|default('Store') }}</a>
+                    </li>
+                    <li class="breadcrumb-item">
+                        <a href="/shop/pages">
+                            {{ 'information_pages'|trans('shop')|default('Information Pages') }}
+                        </a>
+                    </li>
+                    <li class="breadcrumb-item active" aria-current="page">{{ page.title|e('html') }}</li>
+                {% endif %}
             </ol>
         </nav>
     {% endif %}
@@ -64,7 +84,7 @@
                aria-label="{{ 'cms_article_sidebar'|trans('shop')
                    |default('Article sidebar navigation')|e('html_attr') }}">
             <div class="shop-toc-sticky">
-                {% if nav_pages|default([]) is not empty %}
+                {% if (not hasLeftPosition) and (nav_pages|default([]) is not empty) %}
                 <div class="shop-surface-card p-3 rounded-4 mb-4">
                     <h3 class="h6 fw-bold shop-text-heading text-uppercase tracking-wide px-2 mb-3">
                         <i class="bi bi-file-earmark-text me-1 text-info" aria-hidden="true"></i>

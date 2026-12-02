@@ -8,23 +8,23 @@ namespace App\Modules\Shop\Presentation\DTO;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Cms\Domain\Contract\MenuRouteNodeInterface;
+use App\Core\Cms\Domain\Model\MenuPresentationParamsDto;
 use App\Modules\Shop\Shared\Domain\Security\SafeStorefrontUrlSanitizer;
 
 /**
- * Immutable DTO representing a resolved Joomla 6 style Menu-Driven Route.
- *
- * Includes Joomla 6 Page Display & SEO Override properties (`pageHeading`, `showPageHeading`,
- * `pageHeadingTag`, `sidebarPosition`, `showInMenu`, `openInNewTab`, `metaTitle`, `metaDescription`, `metaRobots`).
+ * Immutable DTO representing a resolved Menu-Driven Route.
  *
  * @package App\Modules\Shop\Presentation\DTO
  */
-final readonly class ResolvedMenuRouteDto
+final readonly class ResolvedMenuRouteDto implements MenuRouteNodeInterface
 {
     private const ALLOWED_HEADING_TAGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'];
     private const ALLOWED_SIDEBAR_POSITIONS = ['default', 'left', 'right', 'both', 'none'];
 
     /**
      * @param array<string, mixed> $params
+     * @param list<int>            $menuLineageIds
      */
     public function __construct(
         public int $menuItemId,
@@ -50,10 +50,53 @@ final readonly class ResolvedMenuRouteDto
         public ?string $metaTitle = null,
         public ?string $metaDescription = null,
         public string $metaRobots = 'index, follow',
-        public ?int $storefrontThemeId = null
+        public ?int $storefrontThemeId = null,
+        public array $menuLineageIds = []
     ) {
         $cleanTag = strtolower(trim($pageHeadingTag));
         $this->pageHeadingTag = in_array($cleanTag, self::ALLOWED_HEADING_TAGS, true) ? $cleanTag : 'h1';
+    }
+
+    /** @return list<int> */
+    public function effectiveLineageIds(): array
+    {
+        if ($this->menuLineageIds !== []) {
+            return $this->menuLineageIds;
+        }
+
+        return $this->menuItemId > 0 ? [$this->menuItemId] : [];
+    }
+
+    /** @param list<int> $lineageIds */
+    public function withLineageIds(array $lineageIds, bool $clearPageSpecificMeta = false): self
+    {
+        return new self(
+            menuItemId: $this->menuItemId,
+            label: $this->label,
+            targetType: $this->targetType,
+            targetEntityId: $this->targetEntityId,
+            templateId: $this->templateId,
+            routeUrl: $this->routeUrl,
+            path: $this->path,
+            languageCode: $this->languageCode,
+            associationKey: $this->associationKey,
+            viewAccess: $this->viewAccess,
+            sortMode: $this->sortMode,
+            isHome: $clearPageSpecificMeta ? false : $this->isHome,
+            params: $this->params,
+            moduleName: $this->moduleName,
+            sidebarPosition: $this->sidebarPosition,
+            pageHeading: $clearPageSpecificMeta ? null : $this->pageHeading,
+            showPageHeading: $clearPageSpecificMeta ? false : $this->showPageHeading,
+            pageHeadingTag: $this->pageHeadingTag,
+            showInMenu: $this->showInMenu,
+            openInNewTab: $this->openInNewTab,
+            metaTitle: $clearPageSpecificMeta ? null : $this->metaTitle,
+            metaDescription: $clearPageSpecificMeta ? null : $this->metaDescription,
+            metaRobots: $this->metaRobots,
+            storefrontThemeId: $this->storefrontThemeId,
+            menuLineageIds: $lineageIds
+        );
     }
 
     public string $pageHeadingTag;
@@ -63,7 +106,7 @@ final readonly class ResolvedMenuRouteDto
      */
     public static function fromRow(array $row): self
     {
-        $params = is_array($row['params_json'] ?? null) ? $row['params_json'] : [];
+        $params = MenuPresentationParamsDto::parseRawMap($row['params_json'] ?? null);
         $rawHeadingTag = strtolower(trim((string) ($row['page_heading_tag'] ?? 'h1')));
         $rawSidebar = strtolower(trim((string) ($row['sidebar_position'] ?? 'default')));
 
@@ -140,5 +183,24 @@ final readonly class ResolvedMenuRouteDto
     {
         $str = trim((string) ($value ?? ''));
         return $str !== '' ? $str : null;
+    }
+
+    public function menuItemId(): int { return $this->menuItemId; }
+    public function targetType(): string { return $this->targetType; }
+    public function targetEntityId(): ?int { return $this->targetEntityId; }
+    public function templateId(): ?int { return $this->templateId; }
+    public function routeUrl(): ?string { return $this->routeUrl; }
+    public function routePath(): ?string { return $this->path; }
+    public function sidebarPosition(): string { return $this->sidebarPosition; }
+    public function sortMode(): string { return $this->sortMode; }
+    public function metaTitle(): ?string { return $this->metaTitle; }
+    public function metaDescription(): ?string { return $this->metaDescription; }
+    public function metaRobots(): string { return $this->metaRobots; }
+    public function moduleName(): ?string { return $this->moduleName; }
+
+    /** @return array<string, mixed> */
+    public function routeParams(): array
+    {
+        return $this->params;
     }
 }

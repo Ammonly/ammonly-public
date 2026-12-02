@@ -14,7 +14,7 @@ use App\Core\Layout\Presentation\Block\AbstractConfigurablePluginBlock;
  * Atomic Language Switcher UI Plugin Block (`Translations` Module `#17`).
  *
  * Renders overrideable `blocks/language_switcher.twig` (`?lang=<code>`) for guest (`guest_only`) and
- * authenticated (`public`) positions (`topbar` / `status`) across `tabler`, `wcag`, `shop`, and Joomla 6.
+ * authenticated (`public`) positions (`topbar` / `status`) across `tabler`, `wcag`, `shop`, and imported shells.
  */
 final readonly class LanguageSwitcherPluginBlock extends AbstractConfigurablePluginBlock
 {

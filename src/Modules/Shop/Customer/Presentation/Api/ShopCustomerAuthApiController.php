@@ -103,8 +103,9 @@ final readonly class ShopCustomerAuthApiController
     private function completeRegistration(
         ServerRequestInterface $request, ShopCustomerRegisterDto $dto
     ): ResponseInterface {
-        $rawLoc = strtolower(trim((string) ($request->getAttribute('storefront_locale') ?? 'pl')));
-        $locale = in_array($rawLoc, ['pl', 'en'], true) ? $rawLoc : 'pl';
+        $defaultLoc = $this->configService?->defaultLocale() ?? 'en';
+        $rawLoc = strtolower(substr(trim((string) ($request->getAttribute('storefront_locale') ?? '')), 0, 2));
+        $locale = preg_match('/^[a-z]{2}$/', $rawLoc) === 1 ? $rawLoc : $defaultLoc;
         $ip = ClientIpResolver::fromEnvironment()->resolve($request);
         $host = $request->getUri()->getHost();
         $existing = $this->customerService->findCustomerByEmail($dto->email);

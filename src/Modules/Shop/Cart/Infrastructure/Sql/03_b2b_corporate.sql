@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS `s_mod_shared_carts_records` (
   `created_by_user_id` int(10) unsigned DEFAULT NULL,
   `crm_cart_id` int(10) unsigned DEFAULT NULL,
   `is_price_locked` tinyint(1) NOT NULL DEFAULT 0,
-  `currency` varchar(3) NOT NULL DEFAULT 'PLN',
+  `currency` varchar(3) NOT NULL DEFAULT 'EUR',
   `items_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL
     CHECK (json_valid(`items_json`)),
   `expires_at` datetime NOT NULL,
@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS `s_mod_b2b_cart_approvals_records` (
   `approver_user_id` int(10) unsigned DEFAULT NULL,
   `status` enum('pending','approved','rejected','consumed') NOT NULL DEFAULT 'pending',
   `total_gross` decimal(15,2) NOT NULL DEFAULT 0.00,
-  `currency` varchar(3) NOT NULL DEFAULT 'PLN',
+  `currency` varchar(3) NOT NULL DEFAULT 'EUR',
   `items_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL
     CHECK (json_valid(`items_json`)),
   `note` varchar(500) DEFAULT NULL,
@@ -48,7 +48,7 @@ CREATE TABLE IF NOT EXISTS `s_mod_b2b_contract_prices_records` (
   `category_id` int(10) unsigned DEFAULT NULL,
   `unit_price_net` decimal(15,2) DEFAULT NULL,
   `discount_percent` decimal(5,2) DEFAULT NULL,
-  `currency` varchar(3) NOT NULL DEFAULT 'PLN',
+  `currency` varchar(3) NOT NULL DEFAULT 'EUR',
   `special_access` tinyint(3) unsigned NOT NULL DEFAULT 1,
   `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6),
   PRIMARY KEY (`id`),

@@ -32,6 +32,7 @@ final readonly class ShopToCrmSyncOutboxWorker
         private ?ShopErpMirrorSyncService $erpMirrorSync = null,
         private ?ShopOrderCrmSyncService $orderSync = null,
         private ?PDO $pdo = null,
+        private ?WorkflowNewsletterSyncService $newsletterSync = null,
     ) {
     }
 
@@ -46,7 +47,8 @@ final readonly class ShopToCrmSyncOutboxWorker
             $handlerRegistry,
             ShopErpMirrorSyncService::createFromPdo($pdo),
             ShopOrderCrmSyncService::createFromPdo($pdo),
-            $pdo
+            $pdo,
+            WorkflowNewsletterSyncService::createFromPdo($pdo)
         );
     }
 
@@ -166,6 +168,9 @@ final readonly class ShopToCrmSyncOutboxWorker
                 $this->cartSync->syncShopCartToCrm($entityId) !== null,
             in_array($entityType, ['shop_order', 'shop_orders', 'orders'], true) && $this->orderSync !== null =>
                 $this->orderSync->syncShopOrderToCrm($entityId) !== null,
+            in_array($entityType, ['shop_newsletter', 'shop_newsletter_subscriptions'], true)
+                && $this->newsletterSync !== null =>
+                $this->newsletterSync->syncShopSubscriptionToCrm($entityId) !== null,
             default => $this->erpMirrorSync !== null
                 ? $this->dispatchErpMirrorEntity($entityType, $entityId)
                 : null,

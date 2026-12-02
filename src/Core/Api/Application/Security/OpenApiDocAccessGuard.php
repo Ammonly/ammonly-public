@@ -8,12 +8,14 @@ namespace App\Core\Api\Application\Security;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Service\TierRegistry;
+use App\Core\Api\Domain\Model\TierCompiledManifest;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\Cryptography\AppSecretKeyResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Model\TierDescriptor;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Shared\Infrastructure\Config\ApiAuthConfigLoader;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -194,17 +196,138 @@ final readonly class OpenApiDocAccessGuard
         $tierOrAll = $tierAlt !== '' ? $tierAlt . '|all' : 'all';
         if (
             preg_match('#^/api/v1/(' . $tierOrAll . ')(?:/openapi\.json)?$#', $path, $m) === 1
-            || preg_match('#^(?:/(?:' . $tierAlt . '))?/api/(' . $tierOrAll . ')$#', $path, $m) === 1
-            || ($tierAlt !== '' && preg_match('#^/(' . $tierAlt . ')/api$#', $path, $m) === 1)
+            || preg_match('#^(?:/(?:' . $tierAlt . '))?/(?:api|docs)/(' . $tierOrAll . ')$#', $path, $m) === 1
+            || ($tierAlt !== ''
+                && preg_match('#^/(' . $tierAlt . ')/(?:api|docs(?:/openapi\.json)?)$#', $path, $m) === 1)
         ) {
             return $isGlobalScope || $m[1] === $scope;
         }
 
-        if ($path === '/api/v1/openapi.json' || $path === '/api') {
-            return $isGlobalScope || $scope === 'panel';
+        if (in_array($path, ['/api/v1/openapi.json', '/docs/openapi.json', '/api', '/docs'], true)) {
+            $attrTier = $request->getAttribute('tierName');
+            $target = is_string($attrTier) && $attrTier !== '' ? $attrTier : 'panel';
+
+            return $isGlobalScope || $scope === $target;
         }
 
         return false;
+    }
+
+    public static function isPathAllowedForTier(
+        string $path,
+        AppTier $tier,
+        ?TierCompiledManifest $compiled = null
+    ): bool {
+        $desc = TierRegistry::descriptor($tier->value);
+        $tierAlt = implode('|', array_map(static fn(string $n) => preg_quote($n, '#'), TierRegistry::names()));
+        if (self::isCrossTierOrInactiveEnginePath($path, $tier, $tierAlt, $desc, $compiled)) {
+            return false;
+        }
+        if ($desc !== null ? $desc->hasCapability('control_plane') : $tier->isPanel()) {
+            return !self::isSalesConversionOnlyPath($path);
+        }
+
+        $isStorefront = $desc !== null ? $desc->hasCapability('storefront') : $tier->isShop();
+
+        return $isStorefront
+            ? (str_starts_with($path, '/api/v1/' . $tier->value) || str_starts_with($path, '/api/v1/shop'))
+            : self::isWorkloadPathPermitted($path, $tier, $desc, $compiled);
+    }
+
+    private static function isCrossTierOrInactiveEnginePath(
+        string $path,
+        AppTier $tier,
+        string $tierAlt,
+        ?TierDescriptor $desc,
+        ?TierCompiledManifest $compiled,
+    ): bool {
+        $engineRegex = '#^/api/v1/(?:(?:' . $tierAlt . ')/)?(?:(?:system|user|guest)/)?engine/([a-z0-9_]+)(?:/|$)#';
+        if ($compiled !== null && $compiled->activeModules !== []
+            && preg_match($engineRegex, $path, $m) === 1 && !in_array($m[1], $compiled->activeModules, true)
+        ) {
+            return true;
+        }
+        $isControlPlane = $desc !== null ? $desc->hasCapability('control_plane') : $tier->isPanel();
+
+        return !$isControlPlane
+            && $tierAlt !== ''
+            && preg_match('#^/api/v1/(' . $tierAlt . ')(?:/|$)#', $path, $tm) === 1
+            && $tm[1] !== $tier->value;
+    }
+
+    private static function isWorkloadPathPermitted(
+        string $path,
+        AppTier $tier,
+        ?TierDescriptor $desc,
+        ?TierCompiledManifest $compiled,
+    ): bool {
+        if (self::isAdminOnlyPath($path)) {
+            return false;
+        }
+        $hasCommerce = $desc !== null ? $desc->hasCapability('commerce_catalog') : ($tier->value === 'crm');
+        $hasSalesConv = $desc !== null ? $desc->hasCapability('sales_conversions') : ($tier->value === 'crm');
+        $hasDav = $desc !== null ? $desc->hasCapability('dav') : true;
+
+        return ($hasCommerce || !self::isCrmCommerceOnlyPath($path))
+            && ($hasSalesConv || !self::isSalesConversionOnlyPath($path))
+            && ($hasDav || !str_starts_with($path, '/api/v1/dav'))
+            && self::isModuleEndpointAllowedOnCustomTier($path, $desc, $compiled);
+    }
+
+    private static function isModuleEndpointAllowedOnCustomTier(
+        string $path,
+        ?TierDescriptor $desc,
+        ?TierCompiledManifest $compiled
+    ): bool {
+        $active = $compiled !== null && $compiled->activeModules !== []
+            ? $compiled->activeModules
+            : \App\Core\Tier\Application\Policy\TierDescriptorCompatHelper::modules($desc);
+        if ($desc === null || !$desc->isExtensionTier || $active === []) {
+            return true;
+        }
+        $modPrefixes = [
+            '/api/v1/mail'      => ['webmail', 'mail_accounts'],
+            '/api/v1/calendar'  => ['calendar'],
+            '/api/v1/documents' => ['documents'],
+            '/api/v1/comments'  => ['comments'],
+            '/api/v1/mentions'  => ['comments'],
+            '/api/v1/maps'      => ['maps'],
+            '/api/v1/pdf'       => ['pdf_templates'],
+            '/api/v1/tickets'   => ['tickets'],
+        ];
+        foreach ($modPrefixes as $pfx => $reqMods) {
+            if (str_starts_with($path, $pfx)) {
+                return array_intersect($reqMods, $active) !== [];
+            }
+        }
+
+        return true;
+    }
+
+    private static function isAdminOnlyPath(string $path): bool
+    {
+        $prefixes = [
+            '/api/v1/system/context', '/api/v1/instance', '/api/v1/about', '/api/v1/audit', '/api/v1/cron',
+            '/api/v1/layout', '/api/v1/settings', '/api/v1/structure', '/api/v1/access', '/api/v1/users/',
+            '/api/v1/admin/',
+        ];
+
+        return array_any($prefixes, static fn(string $p): bool => str_starts_with($path, $p));
+    }
+
+    private static function isCrmCommerceOnlyPath(string $path): bool
+    {
+        $prefixes = ['/api/v1/tax', '/api/v1/currencies', '/api/v1/inventory', '/api/v1/discounts', '/api/v1/quotes'];
+
+        return array_any($prefixes, static fn(string $p): bool => str_starts_with($path, $p));
+    }
+
+    private static function isSalesConversionOnlyPath(string $path): bool
+    {
+        return str_starts_with($path, '/api/v1/quotes/convert-to-order')
+            || str_starts_with($path, '/api/v1/inventory/calculate')
+            || (bool) preg_match('#^/api/v1/inquiries/[^/]+/convert-to-opportunity$#', $path)
+            || (bool) preg_match('#^/api/v1/carts/[^/]+/convert/#', $path);
     }
 
     private static function normalizeScope(string $tierScope): string

@@ -21,7 +21,7 @@
 {% set base = shop_base|default('/shop') %}
 {% set home_pos_ctx = (pos_ctx|default({}))|merge({
     'menu_item_id': menu_route.menuItemId|default(0),
-    'language_code': current_locale|default('pl'),
+    'language_code': current_locale|default('en'),
     'base_path': base,
     'featured_products': featured_products|default([]),
     'newest_products': newest_products|default([]),

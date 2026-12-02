@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS `s_mod_users_records` (
   `is_superuser` tinyint(1) NOT NULL DEFAULT 0,
   `is_mfa_enabled` tinyint(1) NOT NULL DEFAULT 0,
   `auth_mode` varchar(24) NOT NULL DEFAULT 'local_and_sso',
-  `locale` varchar(10) NOT NULL DEFAULT 'pl-PL',
+  `locale` varchar(10) NOT NULL DEFAULT 'en',
   `preferred_template_code` varchar(80) DEFAULT NULL,
   `terms_accepted_at` datetime(6) DEFAULT NULL,
   `last_login_at` datetime DEFAULT NULL,

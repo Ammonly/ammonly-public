@@ -171,16 +171,12 @@ class SqlDatasetImporter implements ResettableCacheInterface
                 'dir' => $profileDir, 'fallback' => '',
                 'enforce_tier_prefix' => true,
             ];
-            return;
+        } elseif ($desc === null && is_dir($rootDir . '/database/sql/02_required')) {
+            $datasets['Required Baseline Data'] = [
+                'dir' => $rootDir . '/database/sql/02_required',
+                'fallback' => $rootDir . '/database/sql/02_required.sql',
+            ];
         }
-        if ($desc !== null && $desc->isExtensionTier) {
-            return;
-        }
-
-        $datasets['Required Baseline Data'] = [
-            'dir' => $rootDir . '/database/sql/02_required',
-            'fallback' => $rootDir . '/database/sql/02_required.sql',
-        ];
     }
 
     /** @param array<string, array<string, mixed>> $datasets */

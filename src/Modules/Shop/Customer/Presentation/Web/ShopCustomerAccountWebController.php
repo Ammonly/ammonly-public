@@ -225,9 +225,9 @@ final readonly class ShopCustomerAccountWebController
             $keepToken = ($this->session !== null && $this->session->isActive()) ? $this->session->getId() : null;
             $updated = $this->customerService->updateProfile($customerId, $dto, $keepToken);
             if ($customer instanceof ShopCustomer && strcasecmp($customer->email, $updated->email) !== 0) {
-                $loc = strtolower(trim((string) ($request->getAttribute('storefront_locale') ?? 'pl')));
-                $allowedLocales = $this->configService?->allowedLocales() ?? ['pl', 'en'];
-                $fallbackLocale = $allowedLocales[0] ?? 'pl';
+                $loc = strtolower(trim((string) ($request->getAttribute('storefront_locale') ?? 'en')));
+                $allowedLocales = $this->configService?->allowedLocales() ?? ['en', 'pl'];
+                $fallbackLocale = $allowedLocales[0] ?? 'en';
                 $this->newsletterPrefService?->handleCustomerEmailChanged(
                     $customer->email,
                     $updated,

@@ -153,7 +153,8 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
 
         $this->sessionMiddleware = new SessionMiddleware($this->session);
         $cspNonceManager = new \App\Core\Security\Csp\CspNonceManager();
-        $this->securityHeadersMiddleware = new SecurityHeadersMiddleware(true, $cspNonceManager);
+        $indexingPolicy = new \App\Core\Tier\Application\Service\TierSearchIndexingPolicy($pdo);
+        $this->securityHeadersMiddleware = new SecurityHeadersMiddleware(true, $cspNonceManager, $indexingPolicy);
         $this->inputSanitizerMiddleware = new InputSanitizerMiddleware();
         $this->queryParameterGuardMiddleware = new QueryParameterGuardMiddleware($psr17Factory);
         $this->csrfTokenManager = new YiiSessionCsrfTokenManager($this->session);
@@ -162,17 +163,11 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
         $this->twigCspExtension = new \App\Core\Security\Csp\TwigCspExtension($cspNonceManager);
 
         $tierContext = defined('AMMONLY_APP_PROFILE')
-            ? (string) AMMONLY_APP_PROFILE
-            : (string) ($_SERVER['REQUEST_URI'] ?? '');
+            ? (string) AMMONLY_APP_PROFILE : (string) ($_SERVER['REQUEST_URI'] ?? '');
         $activeTier = (new TierPrefixResolver())->resolveTier($tierContext);
         $userPrefix = $activeTier->prefix();
-
         $settings = $this->loadCoreSettings($pdo, $prefix, $activeTier);
-        $shellResolver = new \App\Core\Template\Application\Service\TierShellTemplateResolver(
-            $pdo,
-            null,
-            $activeTier
-        );
+        $shellResolver = new \App\Core\Template\Application\Service\TierShellTemplateResolver($pdo, null, $activeTier);
         $reqUri = (string) ($_SERVER['REQUEST_URI'] ?? '');
         $isJsonApiUri = str_contains($reqUri, '/api/v1/');
         $isHtmxPartialUri = !$isJsonApiUri
@@ -236,6 +231,8 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
         $this->twig->addGlobal('app_name', $settings['appName']);
         $this->twig->addGlobal('active_tier', $activeTier->value);
         $this->twig->addGlobal('base_path', $activeTier->baseUri());
+        $isTierIndexable = !$isJsonApiUri && $indexingPolicy->isTierIndexable($activeTier);
+        $this->twig->addGlobal('tier_search_indexable', $isTierIndexable);
         $this->seedLayoutTwigGlobals($pdo, $activeTier, $shellResolver, $publicPath, $isJsonApiUri, $isHtmxPartialUri);
         $this->twig->addGlobal('record_sections_display_mode', $settings['recordSectionsDisplayMode']);
         $this->twig->addGlobal('mail_sync_interval', $settings['mailSyncInterval']);

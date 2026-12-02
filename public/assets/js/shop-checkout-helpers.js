@@ -5,7 +5,7 @@
  * Checkout v2 shared helpers & interactive widgets:
  * - Unified CSRF & currency formatting
  * - Saved `<AddressCard>` 1-click autofill (street + `#building-number-input` + `#apartment-number-input`)
- * - InPost locker quick-pick chips & B2B NIP company lookup (`/shop/checkout/lookup-nip`)
+ * - Parcel locker quick-pick chips & B2B NIP company lookup (`/shop/checkout/lookup-nip`)
  * - Inline account password validation, live counter, eye toggle, double-submit lock & `aria-invalid` sync
  */
 (function initShopCheckoutHelpers(globalScope) {
@@ -44,9 +44,9 @@
             doc.getElementById("checkout-summary-card")?.dataset?.currency
             || doc.body?.dataset?.activeCurrency
             || doc.body?.dataset?.baseCurrency
-            || "PLN"
+            || "EUR"
         ).trim().toUpperCase();
-        return /^[A-Z]{3}$/.test(raw) ? raw : "PLN";
+        return /^[A-Z]{3}$/.test(raw) ? raw : "EUR";
     }
 
     function formatStoreCurrency(amount) {
@@ -97,7 +97,7 @@
                     "country-select": card.getAttribute("data-addr-country"),
                     "company-name-input": company,
                     "vat-id-input": card.getAttribute("data-addr-vat"),
-                    "paczkomat-code-input": card.getAttribute("data-addr-locker"),
+                    "locker-code-input": card.getAttribute("data-addr-locker"),
                 };
                 if (company) {
                     map["company-street-input"] = street;
@@ -117,7 +117,7 @@
         doc.querySelectorAll("[data-locker-pick]").forEach((btn) => {
             btn.addEventListener("click", () => {
                 const code = btn.getAttribute("data-locker-pick") || "";
-                const input = doc.getElementById("paczkomat-code-input");
+                const input = doc.getElementById("locker-code-input");
                 if (input && code) {
                     input.value = code;
                 }

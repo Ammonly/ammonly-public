@@ -8,6 +8,11 @@ namespace App\Modules\Shop\Pages\Presentation\Web;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Cms\Application\Service\CategoryHierarchyRouter;
+use App\Core\Cms\Domain\Contract\MenuRouteNodeInterface;
+use App\Core\Cms\Presentation\Contract\ExtendedCmsRouteActionHandlerInterface;
+use App\Core\Cms\Presentation\Service\CmsViewContextAssembler;
+use App\Core\Security\Middleware\SecurityHeadersMiddleware;
 use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
 use App\Core\Template\Application\Service\ViewTemplateResolverService;
 use App\Modules\Shop\Cart\Application\Service\ShopCartService;
@@ -16,16 +21,15 @@ use App\Modules\Shop\Catalog\Application\Service\ShopCatalogListingEnricher;
 use App\Modules\Shop\Catalog\Application\Service\ShopCatalogQueryFilterService;
 use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
 use App\Modules\Shop\Catalog\Application\Service\ShopOmnibusPriceService;
-use App\Modules\Shop\Catalog\Application\Service\ShopProductComparisonService;
 use App\Modules\Shop\Catalog\Application\Service\SmartSearchFinderService;
 use App\Modules\Shop\Catalog\Domain\Model\Category;
 use App\Modules\Shop\Customer\Application\Service\ShopCustomerAccountService;
 use App\Modules\Shop\Customer\Application\Service\ShopCustomerSessionManager;
+use App\Modules\Shop\Infrastructure\Adapter\ShopCmsCatalogAdapter;
 use App\Modules\Shop\Pages\Application\Service\CmsContentPluginProcessor;
 use App\Modules\Shop\Pages\Application\Service\ShopPageService;
 use App\Modules\Shop\Pages\Domain\Model\ShopPage;
-use App\Modules\Shop\Presentation\Block\ArticleTocPluginBlock;
-use App\Modules\Shop\Presentation\DTO\ResolvedMenuRouteDto;
+use App\Modules\Shop\Pages\Presentation\Service\ShopCmsExtendedRenderer;
 use App\Modules\Shop\Presentation\Service\StorefrontThemeModeResolver;
 use App\Modules\Shop\Presentation\Service\StorefrontWebContextHelper;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -34,11 +38,13 @@ use Psr\Http\Message\ServerRequestInterface;
 use Twig\Environment as TwigEnvironment;
 use Yiisoft\Session\SessionInterface;
 
-/** Web controller rendering public storefront CMS articles, blogs, category lists, search, and 404 pages. */
-final readonly class ShopPageWebController
+/** Web controller rendering public storefront CMS articles, Knowledge Base hubs, category lists, and search. */
+final readonly class ShopPageWebController implements ExtendedCmsRouteActionHandlerInterface
 {
     private const string DEFAULT_PAGE_TWIG = 'shop/page.twig';
     private StorefrontViewAccessPolicy $accessPolicy;
+    private CmsViewContextAssembler $cmsAssembler;
+    private ShopCmsExtendedRenderer $extendedRenderer;
 
     public function __construct(
         private ShopPageService $pageService, private ?ShopCatalogService $catalogService,
@@ -47,14 +53,26 @@ final readonly class ShopPageWebController
         private ?SessionInterface $session = null, private ?ShopCustomerAccountService $customerService = null,
         private ?ViewTemplateResolverService $templateResolver = null,
         ?StorefrontViewAccessPolicy $viewAccessPolicy = null,
-        private ?CmsContentPluginProcessor $contentPluginProcessor = null,
-        private ?SmartSearchFinderService $searchFinder = null,
-        private ?SchemaOrgAndHreflangBuilder $seoBuilder = null,
+        ?CmsContentPluginProcessor $contentPluginProcessor = null,
+        private ?SmartSearchFinderService $searchFinder = null, ?SchemaOrgAndHreflangBuilder $seoBuilder = null,
         private ?ShopCatalogQueryFilterService $catalogFilterService = null,
         private ?ShopOmnibusPriceService $omnibusService = null,
-        private ?ShopCatalogListingEnricher $listingEnricher = null
+        private ?ShopCatalogListingEnricher $listingEnricher = null, ?CategoryHierarchyRouter $hierarchyRouter = null,
     ) {
         $this->accessPolicy = $viewAccessPolicy ?? new StorefrontViewAccessPolicy();
+        $catalogAdapter = new ShopCmsCatalogAdapter($catalogService, $pageService, $this->accessPolicy);
+        $shortcodeExpander = $contentPluginProcessor !== null
+            ? static fn(string $html, array $opts): string => $contentPluginProcessor->process($html, $opts)
+            : null;
+        $kgBuilder = ($seoBuilder ?? new SchemaOrgAndHreflangBuilder())->knowledgeGraphBuilder();
+        $this->cmsAssembler = new CmsViewContextAssembler(
+            $catalogAdapter, $shortcodeExpander, $contentPluginProcessor?->richMediaParser(),
+            $kgBuilder, $hierarchyRouter, 'Ammonly Store'
+        );
+        $this->extendedRenderer = new ShopCmsExtendedRenderer(
+            $pageService, $catalogService, $twig, $responseFactory, $this->accessPolicy,
+            $templateResolver, $hierarchyRouter, $kgBuilder
+        );
     }
 
     public function show(ServerRequestInterface $req, string $slug, ?int $tplId = null): ResponseInterface
@@ -75,96 +93,122 @@ final readonly class ShopPageWebController
     }
 
     public function categoryBlog(
-        ServerRequestInterface $req, string $slug, ?int $tplId = null,
-        string $sort = 'publish_desc', ?int $catId = null
+        ServerRequestInterface $r, string $slug, ?int $tpl = null, string $sort = 'publish_desc', ?int $cid = null
     ): ResponseInterface {
         return $this->renderCategoryArticlesView(
-            $req, $slug, 'category_blog', 'shop/cms/category_blog.twig', $tplId, $sort, $catId
+            $r, $slug, 'category_blog', 'shop/cms/category_blog.twig', $tpl, $sort, $cid
         );
     }
 
     public function categoryList(
-        ServerRequestInterface $req, string $slug, ?int $tplId = null,
-        string $sort = 'title_asc', ?int $catId = null
+        ServerRequestInterface $r, string $slug, ?int $tpl = null, string $sort = 'title_asc', ?int $cid = null
     ): ResponseInterface {
         return $this->renderCategoryArticlesView(
-            $req, $slug, 'category_list', 'shop/cms/category_list.twig', $tplId, $sort, $catId
+            $r, $slug, 'category_list', 'shop/cms/category_list.twig', $tpl, $sort, $cid
         );
     }
 
-    public function featuredArticles(ServerRequestInterface $request, ?int $tplId = null): ResponseInterface
-    {
-        $lang = $this->resolveRequestLocale($request, '*');
-        $visitorCtx = $this->buildVisitorContext($request);
-        $rawFeatured = $this->pageService->getFeaturedArticles($lang, 9);
-        $articles = $this->filterPagesWithCategoryAccess($rawFeatured, $visitorCtx);
-        $resolvedTpl = ($this->templateResolver ?? new ViewTemplateResolverService())
-            ->resolveViewTemplate('featured_articles', $tplId);
-        $twigPath = $this->resolveSafeTwigPath($resolvedTpl['twig_template'], 'shop/cms/featured_articles.twig');
-        $title = StorefrontWebContextHelper::translateLabel(
-            $this->twig,
-            'featured_articles_title',
-            'Featured Articles'
+    public function categoryTreeHub(
+        ServerRequestInterface $r, string $slug, ?int $tpl = null, string $sort = 'publish_desc', ?int $cid = null
+    ): ResponseInterface {
+        return $this->renderCategoryArticlesView(
+            $r, $slug, 'category_tree_hub', 'shop/cms/category_tree_hub.twig', $tpl, $sort, $cid
         );
-        return $this->htmlResponse($this->twig->render($twigPath, array_merge($this->buildCommonContext($request), [
-            'articles' => $articles, 'page_title' => $title, 'view_template' => $resolvedTpl,
-            'style_config' => StorefrontThemeModeResolver::enrichStyleConfig($request, $resolvedTpl['style_config']),
-        ])), 200);
+    }
+
+    public function categoryFaq(
+        ServerRequestInterface $r, string $slug, ?int $tpl = null, string $sort = 'manual_order', ?int $cid = null
+    ): ResponseInterface {
+        return $this->renderCategoryArticlesView($r, $slug, 'category_faq', 'cms/category_faq.twig', $tpl, $sort, $cid);
+    }
+
+    public function landingPage(
+        ServerRequestInterface $r, ?MenuRouteNodeInterface $rt = null, ?int $tpl = null
+    ): ResponseInterface {
+        return $this->extendedRenderer->renderLanding(
+            $r, $rt ?? $this->extractMenuRoute($r), $tpl,
+            $this->buildCommonContext($r), $this->buildVisitorContext($r), $this->resolveRequestLocale($r, '*')
+        );
+    }
+
+    public function taggedItems(ServerRequestInterface $r, ?string $tag = null, ?int $tpl = null): ResponseInterface
+    {
+        return $this->extendedRenderer->renderTagged(
+            $r, $tag, $this->extractMenuRoute($r), $tpl, $this->buildRenderCtx($r)
+        );
+    }
+
+    public function archivedArticles(
+        ServerRequestInterface $r, ?int $y = null, ?int $m = null, ?int $tpl = null
+    ): ResponseInterface {
+        return $this->extendedRenderer->renderArchive(
+            $r, $y, $m, $this->extractMenuRoute($r), $tpl, $this->buildRenderCtx($r)
+        );
+    }
+
+    public function contactCard(
+        ServerRequestInterface $r, ?MenuRouteNodeInterface $rt = null, ?int $tpl = null
+    ): ResponseInterface {
+        return $this->extendedRenderer->renderContactCard(
+            $r, $rt ?? $this->extractMenuRoute($r), $tpl, $this->buildCommonContext($r), $this->resolveShopPrefix($r)
+        );
+    }
+
+    public function downloadContactVcard(ServerRequestInterface $r, int $menuItemId): ResponseInterface
+    {
+        return $this->extendedRenderer->renderVcard($this->extractMenuRoute($r), $menuItemId) ?? $this->notFound($r);
+    }
+
+    public function directoryCards(
+        ServerRequestInterface $r, string $slug = '', ?int $tpl = null, string $sort = 'manual_order', ?int $cid = null
+    ): ResponseInterface {
+        return $this->extendedRenderer->renderSupplierDirectory(
+            $r, $this->extractMenuRoute($r), $tpl, $this->buildCommonContext($r), $this->resolveShopPrefix($r)
+        ) ?? $this->renderCategoryArticlesView(
+            $r, $slug, 'directory_cards', 'cms/directory_cards.twig', $tpl, $sort, $cid
+        );
+    }
+
+    public function smartSearch(
+        ServerRequestInterface $r, ?MenuRouteNodeInterface $rt = null, ?int $tpl = null
+    ): ResponseInterface {
+        return $this->search($r);
+    }
+
+    public function featuredArticles(ServerRequestInterface $r, ?int $tplId = null): ResponseInterface
+    {
+        $rCtx = $this->buildRenderCtx($r);
+        $articles = $this->filterPagesWithCategoryAccess(
+            $this->pageService->getFeaturedArticles($rCtx['lang'], 9), $rCtx['visitor']
+        );
+
+        return $this->extendedRenderer->renderFeatured($r, $articles, $this->extractMenuRoute($r), $tplId, $rCtx);
     }
 
     public function search(ServerRequestInterface $request): ResponseInterface
     {
-        $qParams = $request->getQueryParams();
-        $query = trim((string) ($qParams['q'] ?? $qParams['search'] ?? ''));
-        $rawLang = trim((string) ($qParams['lang'] ?? ''));
+        $rawLang = trim((string) ($request->getQueryParams()['lang'] ?? ''));
         $lang = $rawLang !== '' ? $rawLang : $this->resolveRequestLocale($request, '*');
-        $visitorCtx = $this->buildVisitorContext($request);
-        $searchResults = $this->searchFinder !== null
-            ? $this->searchFinder->search($query, $lang, $visitorCtx['is_authenticated'], $visitorCtx['user_id'])
-            : ['query' => $query, 'total_count' => 0, 'items' => []];
-        $catalogState = ShopCatalogListingEnricher::buildSearchCatalogState(
-            $this->catalogService, $this->catalogFilterService, $this->accessPolicy,
-            $qParams, $visitorCtx, $lang, StorefrontWebContextHelper::resolveCatalogPerPage($this->twig)
-        );
-        $compareIds = ShopProductComparisonService::parseIds(
-            (string) ($request->getCookieParams()['shop_compare_ids'] ?? '')
-        );
-        $baseTitle = StorefrontWebContextHelper::translateLabel($this->twig, 'search_results_title', 'Search');
-        $params = array_merge($this->buildCommonContext($request), $catalogState, [
-            'search_results' => $searchResults, 'compare_ids' => $compareIds,
-            'page_title' => $query !== '' ? $baseTitle . ': ' . $query : $baseTitle,
-        ]);
-        if ($this->listingEnricher !== null) {
-            $params = $this->listingEnricher->enrichViewParams($params, $this->omnibusService, $this->catalogService);
-        } elseif ($this->omnibusService !== null && !empty($params['products'])) {
-            $params['omnibus_map'] = $this->omnibusService->resolveBatchForProductLists((array) $params['products']);
-        }
-        return $this->htmlResponse(
-            $this->twig->render($this->resolveSafeTwigPath('shop/search.twig', self::DEFAULT_PAGE_TWIG), $params), 200
+
+        return $this->extendedRenderer->renderStorefrontSearch(
+            $request, $this->buildCommonContext($request), $this->buildVisitorContext($request), $lang, [
+                'finder' => $this->searchFinder, 'filter_service' => $this->catalogFilterService,
+                'omnibus' => $this->omnibusService, 'enricher' => $this->listingEnricher,
+            ]
         );
     }
 
-    public function searchSuggest(ServerRequestInterface $request): ResponseInterface
+    public function searchSuggest(ServerRequestInterface $req): ResponseInterface
     {
-        $query = trim((string) ($request->getQueryParams()['q'] ?? ''));
-        if (mb_strlen($query) < 2 || $this->searchFinder === null
-            || !$this->twig->getLoader()->exists('shop/partials/search_suggestions.twig')
-        ) {
-            return $this->htmlResponse('', 200);
-        }
-        $lang = $this->resolveRequestLocale($request, StorefrontThemeModeResolver::resolveLanguageCode($request));
-        $cid = $this->sessionManager?->getAuthenticatedCustomerId($request, $this->session);
-        $results = $this->searchFinder->search($query, $lang, $cid !== null, $cid, 4);
-        return $this->htmlResponse(
-            $this->twig->render('shop/partials/search_suggestions.twig', ['search_results' => $results]), 200
-        );
+        $lang = $this->resolveRequestLocale($req, StorefrontThemeModeResolver::resolveLanguageCode($req));
+        $cid = $this->sessionManager?->getAuthenticatedCustomerId($req, $this->session);
+
+        return $this->extendedRenderer->renderSearchSuggest($req, $this->searchFinder, $lang, $cid);
     }
 
     public function notFound(ServerRequestInterface $request): ResponseInterface
     {
-        $title = StorefrontWebContextHelper::translateLabel($this->twig, 'page_not_found_title', 'Page Not Found');
-        $ctx = array_merge($this->buildCommonContext($request), ['page_title' => $title]);
-        return $this->htmlResponse($this->twig->render('shop/404.twig', $ctx), 404);
+        return $this->extendedRenderer->renderNotFound($this->buildCommonContext($request));
     }
 
     private function renderArticlePage(
@@ -174,32 +218,31 @@ final readonly class ShopPageWebController
         if (!$this->isArticleAccessible($page, $visitorCtx)) {
             return $this->notFound($request);
         }
-
-        $menuRoute = $this->extractMenuRoute($request);
         $this->pageService->recordPageView($page->id);
-        [$page, $headings] = $this->enrichArticleContentAndToc($page, $request, $menuRoute, $visitorCtx);
-
-        $effectiveTemplateId = $templateIdOverride ?? $menuRoute->templateId ?? $page->templateId;
+        $commonCtx = $this->buildCommonContext($request);
+        $homeLabel = StorefrontWebContextHelper::translateLabel($this->twig, 'breadcrumb_store', 'Store');
+        $enriched = $this->cmsAssembler->buildArticleEnrichment(
+            $request, $page, $this->extractMenuRoute($request),
+            $this->resolveRequestLocale($request, '*'), $this->resolveShopPrefix($request), $homeLabel,
+            array_merge($visitorCtx, ['preloaded_pages' => $commonCtx['nav_pages']])
+        );
+        $effectiveTplId = $templateIdOverride ?? $enriched['menu_route']?->templateId() ?? $page->templateId;
         $resolvedTpl = ($this->templateResolver ?? new ViewTemplateResolverService())
-            ->resolveViewTemplate('single_article', $effectiveTemplateId);
-        $twigPath = $this->resolveSafeTwigPath($resolvedTpl['twig_template'], self::DEFAULT_PAGE_TWIG);
-
-        $canonicalUrl = $page->canonicalUrl ?: ('/shop/' . ltrim($page->slug, '/'));
-        $schemaJsonLd = ($this->seoBuilder ?? new SchemaOrgAndHreflangBuilder())
-            ->buildArticleJsonLd($page, $canonicalUrl);
-        $sidebarPos = $menuRoute !== null && $menuRoute->sidebarPosition !== 'default'
-            ? $menuRoute->sidebarPosition : $page->effectiveSidebarPosition('left');
+            ->resolveViewTemplate('single_article', $effectiveTplId);
+        $isEditorialBlog = $effectiveTplId === null
+            && ($page->schemaType === 'BlogPosting' || $enriched['menu_route']?->targetType() === 'category_blog');
+        $preferredTwig = $isEditorialBlog ? 'cms/blog_post.twig' : $resolvedTpl['twig_template'];
+        $twigPath = $this->resolveSafeTwigPath($preferredTwig, self::DEFAULT_PAGE_TWIG);
         $styleCfg = StorefrontThemeModeResolver::enrichStyleConfig($request, $resolvedTpl['style_config']);
+        $viewParams = array_merge($commonCtx, $enriched['view_params'], [
+            'base_layout_twig' => 'shop/layout.twig', 'style_config' => $styleCfg, 'view_template' => $resolvedTpl,
+        ]);
+        $resp = $this->htmlResponse($this->twig->render($twigPath, $viewParams), 200);
 
-        return $this->htmlResponse($this->twig->render($twigPath, array_merge($this->buildCommonContext($request), [
-            'page' => $page, 'contentHtml' => $page->content, 'article_headings' => $headings,
-            'menu_route' => $menuRoute, 'sidebar_position' => $sidebarPos,
-            'page_title' => $menuRoute?->metaTitle ?: ($page->metaTitle ?: $page->title),
-            'meta_description' => $menuRoute?->metaDescription ?: ($page->metaDescription ?: $page->excerpt),
-            'meta_robots' => $menuRoute?->metaRobots ?: $page->metaRobots,
-            'canonical_url' => $canonicalUrl, 'style_config' => $styleCfg,
-            'view_template' => $resolvedTpl, 'schema_json_ld' => $schemaJsonLd,
-        ])), 200);
+        return $enriched['frame_origins'] !== []
+            ? $resp->withHeader(
+                SecurityHeadersMiddleware::INTERNAL_FRAME_SRC_HEADER, implode(' ', $enriched['frame_origins'])
+            ) : $resp;
     }
 
     /** @param array<string, mixed> $visitorCtx */
@@ -208,156 +251,114 @@ final readonly class ShopPageWebController
         if (!$this->accessPolicy->canAccess($page->viewAccess, $visitorCtx, $page->toArray())) {
             return false;
         }
-        if ($page->categoryId === null || $this->catalogService === null) {
-            return true;
-        }
-
-        return $this->catalogService->isCategoryIdAccessible(
-            $page->categoryId, $this->catalogService->getAllCategories(), $this->accessPolicy, $visitorCtx
-        );
-    }
-
-    /**
-     * @param array<string, mixed> $visitorCtx
-     * @return array{0: ShopPage, 1: list<array{id: string, text: string, level: int}>}
-     */
-    private function enrichArticleContentAndToc(
-        ShopPage $page, ServerRequestInterface $request, ?ResolvedMenuRouteDto $menuRoute, array $visitorCtx
-    ): array {
-        $contentHtml = $page->content;
-        $hasShortcodes = str_contains($contentHtml, '{{')
-            || str_contains($contentHtml, '{loadposition')
-            || str_contains($contentHtml, '{loadmodule');
-
-        if ($this->contentPluginProcessor !== null && $hasShortcodes) {
-            $lang = $page->languageCode !== '*' ? $page->languageCode : $this->resolveRequestLocale($request, 'pl');
-            $contentHtml = $this->contentPluginProcessor->process($contentHtml, [
-                'language_code' => $lang, 'active_menu_id' => $menuRoute?->menuItemId, 'visitor_context' => $visitorCtx,
-            ]);
-        }
-        $tocData = ArticleTocPluginBlock::injectHeadingAnchors($contentHtml);
-        if ($tocData['html'] !== $page->content) {
-            $page = $page->withProcessedContent($tocData['html']);
-        }
-
-        return [$page, $tocData['headings']];
+        return $page->categoryId === null || $this->catalogService === null
+            || $this->catalogService->isCategoryIdAccessible(
+                $page->categoryId, $this->catalogService->getAllCategories(), $this->accessPolicy, $visitorCtx
+            );
     }
 
     private function renderCategoryArticlesView(
-        ServerRequestInterface $request, string $categorySlug, string $targetType, string $defaultTwig,
-        ?int $templateIdOverride, string $sortMode, ?int $categoryId = null
+        ServerRequestInterface $req, string $slug, string $type, string $defTwig,
+        ?int $tplOverride, string $sort, ?int $cid = null
     ): ResponseInterface {
-        $visitorCtx = $this->buildVisitorContext($request);
-        $allCategories = $this->catalogService?->getAllCategories() ?? [];
-        $rawTarget = StorefrontWebContextHelper::findCategoryInTree($allCategories, $categorySlug, $categoryId);
-        if ($rawTarget !== null && !$this->accessPolicy->canAccess($rawTarget->viewAccess, $visitorCtx)) {
-            return $this->notFound($request);
+        $vCtx = $this->buildVisitorContext($req);
+        $allCats = $this->catalogService?->getAllCategories() ?? [];
+        $rawTarget = StorefrontWebContextHelper::findCategoryInTree($allCats, $slug, $cid);
+        if ($rawTarget !== null && !$this->accessPolicy->canAccess($rawTarget->viewAccess, $vCtx)) {
+            return $this->notFound($req);
         }
-        $visibleCategories = $this->catalogService?->filterAccessibleCategories(
-            $allCategories, $this->accessPolicy, $visitorCtx
-        ) ?? [];
-        $currentCategory = StorefrontWebContextHelper::findCategoryInTree(
-            $visibleCategories, $categorySlug, $categoryId
+        $visCats = $this->catalogService?->filterAccessibleCategories($allCats, $this->accessPolicy, $vCtx) ?? [];
+        $curCat = StorefrontWebContextHelper::findCategoryInTree($visCats, $slug, $cid);
+        if ($this->catalogService !== null && ($slug !== '' || ($cid ?? 0) > 0) && $curCat === null) {
+            return $this->notFound($req);
+        }
+        $articles = $this->loadCategoryArticles($req, $curCat, $sort, $vCtx);
+        $fbTitle = StorefrontWebContextHelper::translateLabel($this->twig, 'knowledge_blog_title', 'Knowledge & Blog');
+        $enriched = $this->cmsAssembler->buildCategoryEnrichment(
+            $req, $curCat, $articles, $this->extractMenuRoute($req), $type, [
+                'fallback_title' => $fbTitle,
+                'home_label' => StorefrontWebContextHelper::translateLabel($this->twig, 'breadcrumb_store', 'Store'),
+                'lang' => $this->resolveRequestLocale($req, '*'), 'prefix' => $this->resolveShopPrefix($req),
+                'all_cats' => $allCats, 'visitor_ctx' => $vCtx,
+            ]
         );
-        $hasTarget = $categorySlug !== '' || ($categoryId !== null && $categoryId > 0);
-        if ($this->catalogService !== null && $hasTarget && $currentCategory === null) {
-            return $this->notFound($request);
-        }
-        $articles = $this->loadCategoryArticles($request, $currentCategory, $sortMode, $visitorCtx);
-        $menuRoute = $this->extractMenuRoute($request);
-        $effectiveTplId = $templateIdOverride ?? $menuRoute->templateId ?? $currentCategory?->templateId;
-        $resolvedTpl = ($this->templateResolver ?? new ViewTemplateResolverService())
-            ->resolveViewTemplate($targetType, $effectiveTplId);
-        $twigPath = $this->resolveSafeTwigPath($resolvedTpl['twig_template'], $defaultTwig);
+        /** @var ?MenuRouteNodeInterface $effMenu */
+        $effMenu = $enriched['menu_route'] ?? null;
+        $resolved = ($this->templateResolver ?? new ViewTemplateResolverService())
+            ->resolveViewTemplate($type, $tplOverride ?? $effMenu?->templateId() ?? $curCat?->templateId);
+        $twigPath = $this->resolveSafeTwigPath($resolved['twig_template'], $defTwig);
+        $styleCfg = StorefrontThemeModeResolver::enrichStyleConfig($req, $resolved['style_config']);
 
         return $this->htmlResponse($this->twig->render($twigPath, array_merge(
-            $this->buildCommonContext($request, $visibleCategories),
-            $this->buildCategoryViewContext($request, $currentCategory, $articles, $menuRoute, $resolvedTpl)
+            $this->buildCommonContext($req, $visCats), $enriched, [
+                'base_layout_twig' => 'shop/layout.twig', 'style_config' => $styleCfg, 'view_template' => $resolved,
+            ]
         )), 200);
     }
 
-    /**
-     * @param array<string, mixed> $visitorCtx
-     * @return list<ShopPage>
-     */
-    private function loadCategoryArticles(
-        ServerRequestInterface $request, ?Category $cat, string $sortMode, array $visitorCtx
-    ): array {
-        $effectiveSort = ($sortMode === 'use_default' && $cat !== null) ? $cat->defaultSortMode : $sortMode;
-        $catIds = $cat !== null ? StorefrontWebContextHelper::collectCategorySubtreeIds($cat) : [];
-        $lang = $this->resolveRequestLocale($request, '*');
-        $raw = $catIds !== []
-            ? $this->pageService->getCategoryArticles($catIds, $lang, $effectiveSort)
+    /** @param array<string, mixed> $vCtx @return list<ShopPage> */
+    private function loadCategoryArticles(ServerRequestInterface $req, ?Category $cat, string $sort, array $vCtx): array
+    {
+        $effSort = ($sort === 'use_default' && $cat !== null) ? $cat->defaultSortMode : $sort;
+        $ids = $cat !== null ? StorefrontWebContextHelper::collectCategorySubtreeIds($cat) : [];
+        $lang = $this->resolveRequestLocale($req, '*');
+        $raw = $ids !== []
+            ? $this->pageService->getCategoryArticles($ids, $lang, $effSort)
             : $this->pageService->getNavigationPages($lang);
-
-        return $this->filterPagesWithCategoryAccess($raw, $visitorCtx);
+        return $this->filterPagesWithCategoryAccess($raw, $vCtx);
     }
 
-    /**
-     * @param list<ShopPage>       $pages
-     * @param array<string, mixed> $visitorCtx
-     * @return list<ShopPage>
-     */
-    private function filterPagesWithCategoryAccess(array $pages, array $visitorCtx): array
+    /** @param list<ShopPage> $pages @param array<string, mixed> $vCtx @return list<ShopPage> */
+    private function filterPagesWithCategoryAccess(array $pages, array $vCtx): array
     {
-        $filtered = $this->pageService->filterAccessiblePages($pages, $this->accessPolicy, $visitorCtx);
+        $filtered = $this->pageService->filterAccessiblePages($pages, $this->accessPolicy, $vCtx);
         if ($this->catalogService === null) {
             return $filtered;
         }
-        $allCats = $this->catalogService->getAllCategories();
-
-        return array_values(array_filter(
-            $filtered,
-            fn(ShopPage $p): bool => $this->catalogService->isCategoryIdAccessible(
-                $p->categoryId, $allCats, $this->accessPolicy, $visitorCtx
-            )
-        ));
+        $all = $this->catalogService->getAllCategories();
+        return array_values(array_filter($filtered, fn(ShopPage $p): bool =>
+            $this->catalogService->isCategoryIdAccessible($p->categoryId, $all, $this->accessPolicy, $vCtx)));
     }
 
-    /** @param list<ShopPage> $articles @param array<string, mixed> $resolvedTpl @return array<string, mixed> */
-    private function buildCategoryViewContext(
-        ServerRequestInterface $request, ?Category $cat, array $articles,
-        ?ResolvedMenuRouteDto $menuRoute, array $resolvedTpl
-    ): array {
-        $sidebarPos = $menuRoute !== null && $menuRoute->sidebarPosition !== 'default'
-            ? $menuRoute->sidebarPosition : ($cat?->effectiveSidebarPosition('none') ?? 'none');
-        $catName = $cat !== null ? $cat->categoryName
-            : StorefrontWebContextHelper::translateLabel($this->twig, 'knowledge_blog_title', 'Knowledge & Blog');
-        $catRobots = $cat !== null ? $cat->metaRobots : 'index, follow';
+    /** @param list<Category>|null $cats @return array<string, mixed> */
+    private function buildCommonContext(ServerRequestInterface $req, ?array $cats = null): array
+    {
+        $vCtx = $this->buildVisitorContext($req);
+        $cart = StorefrontWebContextHelper::resolveActiveCart(
+            $req, $this->cartService, $this->sessionManager, $this->session
+        );
+        $nav = $this->filterPagesWithCategoryAccess(
+            $this->pageService->getNavigationPages($this->resolveRequestLocale($req, '*')), $vCtx
+        );
+        $vis = $cats ?? ($this->catalogService?->filterAccessibleCategories(
+            $this->catalogService->getAllCategories(), $this->accessPolicy, $vCtx
+        ) ?? []);
+        $qty = $cart !== null ? $cart->totalQuantity() : 0;
         return [
-            'category' => $cat, 'subcategories' => ($cat !== null && $cat->showSubcategories) ? $cat->children : [],
-            'articles' => $articles, 'menu_route' => $menuRoute, 'sidebar_position' => $sidebarPos,
-            'page_title' => $menuRoute?->metaTitle ?: ($cat?->metaTitle ?: $catName),
-            'meta_description' => $menuRoute?->metaDescription ?: ($cat?->metaDescription ?: $cat?->description),
-            'meta_robots' => $menuRoute?->metaRobots ?: $catRobots, 'canonical_url' => $cat?->canonicalUrl,
-            'style_config' => StorefrontThemeModeResolver::enrichStyleConfig($request, $resolvedTpl['style_config']),
-            'view_template' => $resolvedTpl,
+            'nav_pages' => $nav, 'mini_cart' => $cart, 'cart_count' => $qty, 'cart_items_count' => $qty,
+            'categories' => $vis, 'shop_theme_mode' => StorefrontThemeModeResolver::resolveThemeMode($req),
+            'customer' => StorefrontWebContextHelper::resolveCustomer(
+                $req, $this->sessionManager, $this->session, $this->customerService
+            ),
+            'base_path' => $this->resolveShopPrefix($req),
+            'active_tier' => 'shop',
+            'current_path' => $req->getUri()->getPath(),
         ];
     }
 
-    /** @param list<Category>|null $categories @return array<string, mixed> */
-    private function buildCommonContext(ServerRequestInterface $request, ?array $categories = null): array
+    /**
+     * @return array{
+     *     common: array<string, mixed>,
+     *     visitor: array{is_authenticated: bool, user_id: ?int},
+     *     lang: string,
+     *     prefix: string
+     * }
+     */
+    private function buildRenderCtx(ServerRequestInterface $r): array
     {
-        $visitorCtx = $this->buildVisitorContext($request);
-        $miniCart = StorefrontWebContextHelper::resolveActiveCart(
-            $request, $this->cartService, $this->sessionManager, $this->session
-        );
-        $lang = $this->resolveRequestLocale($request, '*');
-        $navPages = $this->filterPagesWithCategoryAccess($this->pageService->getNavigationPages($lang), $visitorCtx);
-        $visibleCategories = $categories ?? ($this->catalogService !== null
-            ? $this->catalogService->filterAccessibleCategories(
-                $this->catalogService->getAllCategories(), $this->accessPolicy, $visitorCtx
-            )
-            : []);
-        $qty = $miniCart !== null ? $miniCart->totalQuantity() : 0;
         return [
-            'nav_pages' => $navPages, 'mini_cart' => $miniCart, 'cart_count' => $qty, 'cart_items_count' => $qty,
-            'categories' => $visibleCategories,
-            'customer' => StorefrontWebContextHelper::resolveCustomer(
-                $request, $this->sessionManager, $this->session, $this->customerService
-            ),
-            'shop_theme_mode' => StorefrontThemeModeResolver::resolveThemeMode($request),
-            'current_path' => $request->getUri()->getPath(),
+            'common' => $this->buildCommonContext($r), 'visitor' => $this->buildVisitorContext($r),
+            'lang' => $this->resolveRequestLocale($r, '*'), 'prefix' => $this->resolveShopPrefix($r),
         ];
     }
 
@@ -371,10 +372,17 @@ final readonly class ShopPageWebController
         $attr = $request->getAttribute('storefront_locale');
         return is_string($attr) && trim($attr) !== '' ? trim($attr) : $fallback;
     }
-    private function extractMenuRoute(ServerRequestInterface $request): ?ResolvedMenuRouteDto
+    private function extractMenuRoute(ServerRequestInterface $request): ?MenuRouteNodeInterface
     {
         $attr = $request->getAttribute('resolved_menu_route');
-        return $attr instanceof ResolvedMenuRouteDto ? $attr : null;
+        return $attr instanceof MenuRouteNodeInterface ? $attr : null;
+    }
+    private function resolveShopPrefix(ServerRequestInterface $request): string
+    {
+        $path = $request->getUri()->getPath();
+        return ($path === '/shop' || str_starts_with($path, '/shop/')
+            || !(defined('AMMONLY_APP_PROFILE') && constant('AMMONLY_APP_PROFILE') === 'shop'))
+            ? '/shop' : '';
     }
     private function resolveSafeTwigPath(string $preferred, string $fallback): string
     {

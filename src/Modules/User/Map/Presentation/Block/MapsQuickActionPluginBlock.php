@@ -14,7 +14,7 @@ use App\Core\Layout\Presentation\Block\AbstractConfigurablePluginBlock;
  * Atomic Maps Quick Action UI Plugin Block (`Maps` Module, `status` position).
  *
  * Renders `#btn-topbar-maps` via overrideable `blocks/quick_action_button.twig` across
- * `tabler`, `wcag`, and imported Joomla 6 templates when `maps` is installed in the active tier.
+ * `tabler`, `wcag`, and imported shell templates when `maps` is installed in the active tier.
  */
 final readonly class MapsQuickActionPluginBlock extends AbstractConfigurablePluginBlock
 {

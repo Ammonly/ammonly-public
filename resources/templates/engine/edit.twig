@@ -55,6 +55,9 @@
     {% set contextual_route = current_base ~ route_suffix %}
 {% endif %}
 <section class="w-100 p-0 m-0 engine-module-section"
+         data-module-name="{{ module.name|e('html_attr') }}"
+         data-record-id="{{ record_id|e('html_attr') }}"
+         data-ai-prefill-ready="1"
          {% if module.hasModuleCapability('exclusive_default_by_type') %}
          data-preview-token="{{ storefront_preview_token(record_id|default(0), '')|e('html_attr') }}"
          {% endif %}

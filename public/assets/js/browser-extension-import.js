@@ -230,7 +230,7 @@
         showFeedbackBanner(__t("bext_ai_enriching", "AI Copilot is extracting fields and NIP data..."), "info");
         try {
             const res = await postJsonApi("/api/v1/user/browser-extension/ai-enrich", {
-                pairing_id: verifiedPairingId, items: pendingItems, locale: document.documentElement?.lang || "pl",
+                pairing_id: verifiedPairingId, items: pendingItems, locale: document.documentElement?.lang || "en",
             });
             const json = await res.json();
             if (!res.ok || !Array.isArray(json?.data?.items)) {

@@ -1,0 +1,77 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/cms/featured_articles.twig
+  @description Universal 4-Tier Featured Articles Magazine / Bento showcase with pagination.
+#}
+{% extends base_layout_twig|default('layouts/admin_main.twig') %}
+
+{% set pres = presentation_params|default(null) %}
+{% set rootPath = base_path|default('/shop') %}
+{% set containerCls = style_config.container_size|default('container-xl') %}
+{% set blogPag = blog_pagination|default({}) %}
+{% set leadItems = blogPag.leading_items|default([]) %}
+{% set introItems = blogPag.intro_items|default(articles|default([])) %}
+{% set readMap = blogPag.reading_minutes|default({}) %}
+
+{% block title %}{{ (page_title|default('Featured Articles'))|e('html') }}{% endblock %}
+
+{% block content %}
+<div class="{{ containerCls|e('html_attr') }} py-4">
+    {% include 'cms/_partials/breadcrumbs.twig' with {
+        'breadcrumbs': breadcrumbs|default([]),
+        'base_path': rootPath,
+        'active_tier': active_tier|default('shop'),
+        'current_label': page_title|default('Featured Articles')
+    } only %}
+
+    <header class="card shadow-sm border p-4 mb-4">
+        <h1 class="h2 fw-bold mb-0">{{ (page_title|default('Featured Articles'))|e('html') }}</h1>
+    </header>
+
+    {% if leadItems is empty and introItems is empty %}
+        <div class="card shadow-sm border p-5 text-center">
+            <p class="text-body-secondary mb-0">
+                {{ 'featured_empty'|trans('cms')|default('No featured articles selected yet.') }}
+            </p>
+        </div>
+    {% else %}
+        {% if leadItems is not empty %}
+            <div class="row g-4 mb-4">
+                {% for art in leadItems %}
+                    <div class="col-12">
+                        {% include 'cms/_partials/article_card.twig' with {
+                            'article': art,
+                            'article_url': article_urls[art.pageId()]|default(null),
+                            'base_path': rootPath,
+                            'active_tier': active_tier|default('shop'),
+                            'is_lead': true,
+                            'reading_minutes': readMap[art.pageId()]|default(1)
+                        } only %}
+                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        <div class="row g-4">
+            {% for art in introItems %}
+                <div class="col-12 col-md-6 col-xl-4">
+                    {% include 'cms/_partials/article_card.twig' with {
+                        'article': art,
+                        'article_url': article_urls[art.pageId()]|default(null),
+                        'base_path': rootPath,
+                        'active_tier': active_tier|default('shop'),
+                        'card_style': pres ? pres.cardStyle : 'bento',
+                        'reading_minutes': readMap[art.pageId()]|default(1)
+                    } only %}
+                </div>
+            {% endfor %}
+        </div>
+
+        {% include 'cms/_partials/blog_pagination.twig' with {
+            'pagination': blogPag.pagination|default({}),
+            'current_path': current_path|default(''),
+            'base_path': rootPath
+        } only %}
+    {% endif %}
+</div>
+{% endblock %}

@@ -71,4 +71,9 @@ interface ClusterTierRegistryRepositoryInterface
         array $tierUrls = [],
         string $environment = 'production',
     ): void;
+
+    /**
+     * Updates the `is_search_indexable` policy flag for a tier in `p_core_tiers` and its local tier mirror.
+     */
+    public function updateTierSearchIndexing(AppTier $tier, bool $isSearchIndexable): void;
 }

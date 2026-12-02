@@ -171,6 +171,14 @@ final readonly class ShopCartCheckoutApiController
         }
         $rawBody = (array) $request->getParsedBody();
         $rawBody['requires_physical_shipping'] = $cart->hasPhysicalItems();
+        if (empty($rawBody['country']) && empty($rawBody['shipping_country'])) {
+            $rawBody['default_country'] = (string) (
+                $request->getAttribute('storefront_country') ?? $this->configService?->defaultCountry() ?? ''
+            );
+        }
+        if (empty($rawBody['currency'])) {
+            $rawBody['currency'] = (string) ($request->getAttribute('storefront_currency') ?? '');
+        }
         $formData = ShopOrderRequestDto::normalizeRequestData($rawBody);
         $valResult = $this->validationService->validateRequest(
             $request->withParsedBody($formData),
@@ -345,6 +353,9 @@ final readonly class ShopCartCheckoutApiController
             'total_tax'           => $order->totalTax,
             'total_gross'         => $order->totalGross,
             'currency'            => $order->currency,
+            'exchange_rate'       => $order->exchangeRate,
+            'currency_table_no'   => $order->currencyTableNo,
+            'currency_rate_date'  => $order->currencyRateDate,
             'created_at'          => $order->createdAt->format('c'),
             'items'               => array_map(static fn(OrderItem $i): array => [
                 'name'             => $i->name,

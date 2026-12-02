@@ -16,12 +16,7 @@ return [
     'icon_class' => 'bi bi-speedometer2',
     'description' => 'Main system analytics dashboard with configurable Gridstack widgets',
     'tier' => 'panel',
-    'allowed_profiles' => array (
-      0 => 'crm',
-      1 => 'helpdesk',
-      2 => 'panel',
-      3 => 'shop',
-    ),
+    'allowed_profiles' => ['all'],
     'default_view' => 'grid',
     'has_list' => 0,
     'has_grid' => 1,

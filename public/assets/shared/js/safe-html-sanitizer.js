@@ -31,6 +31,7 @@
         "class", "colspan", "datetime", "dir", "height", "lang", "open", "rel", "role",
         "rowspan", "style", "target", "title", "valign", "width",
     ]);
+    const PRE_SAFE_ATTRS = new Set(["data-code-lang", "data-code-title", "data-code-prompt"]);
     const SAFE_RASTER_DATA_RE = /^data:image\/(?:png|jpe?g|gif|webp);base64,[a-z0-9+/=\s]+$/i;
     const SAFE_HTTP_OR_MAIL_RE = /^(?:https?:\/\/|mailto:|tel:)[^\s"'<>]+$/i;
     const SAFE_CID_RE = /^cid:[^\s"'<>]+$/i;
@@ -170,7 +171,7 @@
         if (name === "style") {
             const safeCss = sanitizeCssStyle(val);
             allowed = safeCss ? ["style", safeCss] : null;
-        } else if (GLOBAL_SAFE_ATTRS.has(name)) {
+        } else if (GLOBAL_SAFE_ATTRS.has(name) || (canonicalTag === "pre" && PRE_SAFE_ATTRS.has(name))) {
             allowed = [name, val];
         }
         return allowed;

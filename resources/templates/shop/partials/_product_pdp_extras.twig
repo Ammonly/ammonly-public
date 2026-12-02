@@ -7,7 +7,7 @@
 #}
 {% import 'shop/macros/ui.twig' as ui %}
 {% set shop_base = base_path|default('/shop') %}
-{% set pdp_curr = product.currency|default(base_currency|default(storefront_config.currency|default('PLN'))) %}
+{% set pdp_curr = product.currency|default(base_currency|default(storefront_config.currency|default('EUR'))) %}
 
 {% if mode|default('buybox') == 'buybox' %}
     {% set eff_avail_box = eff_avail is defined ? eff_avail : product.isAvailableForSale() %}

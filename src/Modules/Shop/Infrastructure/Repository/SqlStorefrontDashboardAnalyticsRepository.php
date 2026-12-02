@@ -125,26 +125,6 @@ final readonly class SqlStorefrontDashboardAnalyticsRepository
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    /** @return array{0: string, 1: string} */
-    public function fetchIndexNowSettings(): array
-    {
-        if (SqlTableSchemaHelper::getTableColumns($this->pdo, 's_core_settings_records') === []) {
-            return ['', ''];
-        }
-        $stmt = $this->pdo->query(
-            'SELECT `setting_key`, `setting_value` FROM `s_core_settings_records` '
-            . "WHERE `setting_key` IN ('shop.indexnow_api_url', 'shop.indexnow_api_key')"
-        );
-        $map = [];
-        if ($stmt !== false) {
-            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-                $map[(string) $row['setting_key']] = trim((string) ($row['setting_value'] ?? ''));
-            }
-        }
-
-        return [$map['shop.indexnow_api_url'] ?? '', $map['shop.indexnow_api_key'] ?? ''];
-    }
-
     /** @return ?array{subject: string, body_html: string} */
     public function fetchActiveMailTemplate(string $code, string $lang): ?array
     {

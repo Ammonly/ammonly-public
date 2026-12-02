@@ -118,7 +118,9 @@ final readonly class SystemApiRouteGroup
         );
         $this->aiCopilotGroup = new AiCopilotApiRouteGroup(
             $extraApis['aiCopilotApi'] ?? null,
-            $this->factory
+            $this->factory,
+            $extraApis['integrationsDiagnosticApi'] ?? null,
+            $extraApis['mcpApi'] ?? null
         );
     }
 

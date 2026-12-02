@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -73,7 +74,8 @@ readonly class AuthenticatedOnlyMiddleware implements MiddlewareInterface
             ? substr($rawPath, strlen($basePath))
             : $rawPath;
 
-        foreach (['/panel/', '/helpdesk/', '/crm/', '/shop/'] as $tierPrefix) {
+        foreach (TierRegistry::names() as $tierName) {
+            $tierPrefix = '/' . $tierName . '/';
             if (str_starts_with($normalized, $tierPrefix)) {
                 $normalized = substr($normalized, strlen($tierPrefix) - 1);
                 break;
@@ -98,8 +100,16 @@ readonly class AuthenticatedOnlyMiddleware implements MiddlewareInterface
     {
         $basePath = rtrim($this->resolveBasePath($request), '/');
         $rawPath = (string) $request->getUri()->getPath();
-        $isShopTier = str_ends_with($basePath, '/shop') || str_starts_with($rawPath, '/shop/');
-        $targetPath = $isShopTier ? '/account/security?mfa_setup=1' : '/profile?mfa_setup=1';
+        $isStorefront = false;
+        foreach (TierRegistry::all() as $desc) {
+            if ($desc->hasCapability('storefront')
+                && (str_ends_with($basePath, '/' . $desc->name) || str_starts_with($rawPath, '/' . $desc->name . '/'))
+            ) {
+                $isStorefront = true;
+                break;
+            }
+        }
+        $targetPath = $isStorefront ? '/account/security?mfa_setup=1' : '/profile?mfa_setup=1';
         $enrollmentUrl = $basePath . $targetPath;
         if ($request->hasHeader('HX-Request')) {
             return $this->responseFactory->createResponse(403)

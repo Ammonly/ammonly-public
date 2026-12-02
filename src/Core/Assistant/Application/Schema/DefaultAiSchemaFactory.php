@@ -118,7 +118,8 @@ final readonly class DefaultAiSchemaFactory
                         'summary'             => ['type' => 'string'],
                         'suggested_uitype_id' => ['type' => ['integer', 'null']],
                         'ask_calendar_entry'  => ['type' => ['boolean', 'null']],
-                        'payload'             => ['type' => 'object'],
+                        'payload'             => ['type' => ['object', 'null']],
+                        'entries'             => self::payloadEntriesJsonSchema(),
                     ],
                 ],
                 'switch_tier' => [
@@ -188,9 +189,11 @@ final readonly class DefaultAiSchemaFactory
             . '"action_type": "record_form"|"picklist_value"|"navigate_list"|"print_pdf", '
             . '"mode": "create"|"edit", "module": "<mod>", "record_id": null, '
             . '"picklist_id": null, "picklist_name": null, "value_label": null, "value_key": null, '
-            . '"filters": null, "search": null, "summary": "<short>", "payload": {...}}.',
+            . '"filters": null, "search": null, "summary": "<short>", '
+            . '"payload": {...}, "entries": [{"field": "<key>", "value": "<val>"}]}.',
             '- When intent="propose_mutation" (DELETE or headless confirm): include "mutation": {"module": "<mod>", '
-            . '"http_method": "POST"|"PUT"|"DELETE", "record_id": null, "summary": "<short>", "payload": {...}}.',
+            . '"http_method": "POST"|"PUT"|"DELETE", "record_id": null, "summary": "<short>", '
+            . '"payload": {...}, "entries": [{"field": "<key>", "value": "<val>"}]}.',
             '- When intent="switch_tier": include "switch_tier": {"tier": "'
             . implode('"|"', TierRegistry::names()) . '"}.',
             '- Optional "ui_cards": [{"type": "kpi", "title": "...", "value": "...", "subtitle": null, '
@@ -198,6 +201,29 @@ final readonly class DefaultAiSchemaFactory
             . '"rows": [[...]], "row_ids": [1,2]}, {"type": "breakdown", "title": "...", '
             . '"items": [{"label": "...", "value": "...", "percent": 50}]}].',
         ]);
+    }
+
+    /**
+     * Merges strict-schema `entries: [{field, value}]` pairs with `payload: {...}` object keys.
+     *
+     * @param array<string, mixed> $raw
+     * @return array<string, mixed>
+     */
+    public static function extractMergedPayload(array $raw): array
+    {
+        $merged = is_array($raw['payload'] ?? null) ? $raw['payload'] : [];
+        $entries = is_array($raw['entries'] ?? null) ? $raw['entries'] : [];
+        foreach ($entries as $entry) {
+            if (!is_array($entry)) {
+                continue;
+            }
+            $field = trim((string) ($entry['field'] ?? ''));
+            if ($field !== '' && array_key_exists('value', $entry) && $entry['value'] !== null) {
+                $merged[$field] = $entry['value'];
+            }
+        }
+
+        return $merged;
     }
 
     /**
@@ -252,6 +278,24 @@ final readonly class DefaultAiSchemaFactory
                 'search'        => ['type' => ['string', 'null']],
                 'summary'       => ['type' => ['string', 'null']],
                 'payload'       => ['type' => ['object', 'null']],
+                'entries'       => self::payloadEntriesJsonSchema(),
+            ],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private static function payloadEntriesJsonSchema(): array
+    {
+        return [
+            'type' => ['array', 'null'],
+            'items' => [
+                'type' => 'object',
+                'additionalProperties' => false,
+                'required' => ['field', 'value'],
+                'properties' => [
+                    'field' => ['type' => 'string'],
+                    'value' => ['type' => ['string', 'number', 'integer', 'boolean', 'null']],
+                ],
             ],
         ];
     }

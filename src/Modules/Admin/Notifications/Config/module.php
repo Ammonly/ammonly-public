@@ -123,9 +123,9 @@ return [
         ],
     ],
     'menu' => [
-        'parent' => 'other',
-        'parent_label' => 'Other',
-        'parent_icon' => 'bi bi-gear',
+        'parent' => 'system',
+        'parent_label' => 'System',
+        'parent_icon' => 'bi bi-boxes',
         'label' => 'Notifications',
         'icon' => 'bi bi-bell',
         'route' => '/system/notifications',

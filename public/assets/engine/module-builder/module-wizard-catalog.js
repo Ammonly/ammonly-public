@@ -201,12 +201,12 @@
         if (mwOpt?.dataset?.prefix) {
             return mwOpt.dataset.prefix;
         }
-        const map = { panel: 'p_', helpdesk: 'h_', crm: 'c_', shop: 's_' };
-        if (map[slug]) {
-            return map[slug];
-        }
-        if (globalThis.AmmonlyUtils?.isValidTierSlug?.(slug) && globalThis.AmmonlyUtils?.resolveTierPrefix) {
+        if (globalThis.AmmonlyUtils?.resolveTierPrefix) {
             return globalThis.AmmonlyUtils.resolveTierPrefix(slug, 'c_');
+        }
+        const bodyDs = typeof document !== 'undefined' ? document.body?.dataset : null;
+        if (bodyDs?.tierPrefix && (!bodyDs.tier || String(bodyDs.tier).toLowerCase() === slug)) {
+            return bodyDs.tierPrefix;
         }
         return 'c_';
     }

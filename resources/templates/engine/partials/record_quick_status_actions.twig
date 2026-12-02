@@ -1,0 +1,86 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/record_quick_status_actions.twig
+  @description 1-click primary status picklist transition pills and manual workflow action buttons on Record Detail.
+  @var ModuleMetadata     module               Active module metadata.
+  @var int                record_id            Record primary key ID.
+  @var array|null         quick_status_context Status transition metadata & options (or null).
+  @var array              manual_workflows     Active manual workflows targeting this module.
+  @var string|null        current_level        Active tier/level query scope (optional).
+#}
+{% set status_opts = quick_status_context.options|default([]) %}
+{% set workflows_list = manual_workflows|default([]) %}
+{% if record_id|default(0) > 0 and (status_opts is not empty or workflows_list is not empty) %}
+<div class="card card-sm mb-2 shadow-xs border-secondary-subtle js-record-quick-status-bar"
+     id="record-quick-status-bar-{{ module.name|e('html_attr') }}-{{ record_id }}"
+     data-module="{{ module.name|e('html_attr') }}"
+     data-record-id="{{ record_id }}"
+     {% if current_level|default('') != '' %}data-tier="{{ current_level|e('html_attr') }}"{% endif %}>
+    <div class="card-body py-1.5 px-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+        {% if status_opts is not empty %}
+            <div class="d-flex align-items-center flex-wrap gap-1.5"
+                 role="group"
+                 aria-label="{{ quick_status_context.field_label|trans('field')
+                     |default(quick_status_context.field_label)|e('html_attr') }}">
+                <span class="text-body-secondary small fw-medium me-1 d-inline-flex align-items-center gap-1">
+                    <i class="bi bi-signpost-split" aria-hidden="true"></i>
+                    <span>{{ quick_status_context.field_label|trans('field')
+                        |default(quick_status_context.field_label) }}:</span>
+                </span>
+                {% for opt in status_opts %}
+                    {% set color = opt.color|default('secondary') %}
+                    {% set opt_label = trans_option(opt.label, opt.id|default(null)) %}
+                    {% set btn_cls = opt.is_current
+                        ? ('btn-' ~ color ~ ' fw-semibold')
+                        : ('btn-outline-' ~ color) %}
+                    <button type="button"
+                            class="btn btn-sm rounded-pill py-0.5 px-2.5 d-inline-flex align-items-center gap-1
+                                   js-record-quick-status-btn {{ btn_cls|e('html_attr') }}"
+                            data-action="quick-status-transition"
+                            data-handler-key="quick-status-transition"
+                            data-module="{{ module.name|e('html_attr') }}"
+                            data-record-id="{{ record_id }}"
+                            data-field-key="{{ quick_status_context.field_key|e('html_attr') }}"
+                            data-status-value="{{ opt.value|e('html_attr') }}"
+                            data-is-current="{{ opt.is_current ? '1' : '0' }}"
+                            {% if current_level|default('') != '' %}
+                                data-tier="{{ current_level|e('html_attr') }}"
+                            {% endif %}
+                            aria-pressed="{{ opt.is_current ? 'true' : 'false' }}"
+                            {% if opt.is_current %}disabled{% endif %}
+                            title="{{ opt_label|e('html_attr') }}">
+                        {% if opt.icon_class|default('') != '' %}
+                            <i class="{{ opt.icon_class|e('html_attr') }}" aria-hidden="true"></i>
+                        {% elseif opt.is_current %}
+                            <i class="bi bi-check-circle-fill" aria-hidden="true"></i>
+                        {% endif %}
+                        <span>{{ opt_label }}</span>
+                    </button>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        {% if workflows_list is not empty %}
+            <div class="d-flex align-items-center flex-wrap gap-1.5 ms-auto"
+                 role="group"
+                 aria-label="{{ 'Manual Workflows'|trans('app')|default('Manual Workflows')|e('html_attr') }}">
+                {% for wf in workflows_list %}
+                    <button type="button"
+                            class="btn btn-sm btn-outline-azure d-inline-flex align-items-center gap-1
+                                   js-record-manual-workflow-btn"
+                            data-action="execute-manual-workflow"
+                            data-handler-key="execute-manual-workflow"
+                            data-workflow-id="{{ wf.id }}"
+                            data-record-id="{{ record_id }}"
+                            data-module="{{ module.name|e('html_attr') }}"
+                            title="{{ (wf.description ?: wf.name)|e('html_attr') }}">
+                        <i class="bi bi-lightning-charge-fill" aria-hidden="true"></i>
+                        <span>{{ wf.name }}</span>
+                    </button>
+                {% endfor %}
+            </div>
+        {% endif %}
+    </div>
+</div>
+{% endif %}

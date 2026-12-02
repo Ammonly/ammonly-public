@@ -2,25 +2,29 @@
 
 {#
   @file resources/themes/tabler/views/currencies/index.twig
-  @description Dynamic Currencies Management view with live NBP exchange rates sync and rate history.
+  @description 4-Tier Currencies & Exchange Rates management view with configurable base currency and NBP/ECB sync.
 #}
 {% extends "layouts/admin_main.twig" %}
 
 {% block workspace_breadcrumbs %}{% endblock %}
 
 {% block content %}
+{% set basePath = base_path|default('') %}
+{% set activeTier = selected_tier|default('panel') %}
+{% set activeBaseCode = base_code|default('EUR') %}
+{% set currencyCsrfToken = csrf_token() %}
 <section class="w-100 p-0 m-0 engine-module-section"
          data-module-name="currencies"
+         data-selected-tier="{{ activeTier }}"
          aria-labelledby="page-title-currencies">
 
-    {# 1. Breadcrumbs Bar (Top of the page - matching standard CRUD) #}
-    <div class="engine-breadcrumbs-bar d-flex align-items-center justify-content-between w-100">
+    <div class="engine-breadcrumbs-bar d-flex align-items-center justify-content-between flex-wrap gap-2 w-100">
         <div class="d-flex align-items-center flex-wrap gap-2">
             <nav aria-label="{{ 'breadcrumb'|trans('app')|default('Navigation') }}"
                  class="d-inline-flex align-items-center">
                 <ol class="breadcrumb m-0 p-0 d-inline-flex align-items-center small gap-1">
                     <li class="breadcrumb-item d-inline-flex align-items-center">
-                        <a href="{{ base_path|default('') }}/dashboard"
+                        <a href="{{ basePath }}/dashboard"
                            class="text-secondary text-decoration-none d-inline-flex align-items-center gap-1"
                            title="{{ 'home'|trans('app')|default('Home') }}">
                             <i class="bi bi-house-door" aria-hidden="true"></i>
@@ -39,23 +43,43 @@
                     </li>
                 </ol>
             </nav>
+
+            {% if is_panel_host|default(false) %}
+                <div class="btn-group btn-group-sm ms-2" role="group"
+                     aria-label="{{ 'Target tier'|trans|default('Target tier') }}">
+                    {% for tierCode in available_tiers|default(['panel', 'helpdesk', 'crm', 'shop']) %}
+                        <a href="{{ basePath }}/settings/currencies?tier={{ tierCode }}"
+                           class="btn {{ activeTier == tierCode ? 'btn-primary' : 'btn-outline-secondary' }}">
+                            {{ tierCode|upper }}
+                        </a>
+                    {% endfor %}
+                </div>
+            {% endif %}
         </div>
 
-        {# Action Buttons on Right #}
         <div class="d-flex align-items-center gap-2">
             <button type="button" class="btn btn-sm btn-outline-primary"
                     data-bs-toggle="modal" data-bs-target="#modal-add-currency">
                 <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>
                 {{ 'Add currency'|trans }}
             </button>
-            <button type="button" class="btn btn-sm btn-primary"
-                    id="btn-sync-nbp-rates"
-                    hx-post="{{ base_path|default('') }}/api/v1/currencies/sync-nbp"
-                    hx-target="#sync-status-alert"
-                    hx-swap="innerHTML">
-                <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>
-                {{ 'Fetch current NBP rates'|trans }}
-            </button>
+            {% if active_integration %}
+                {% set syncUrl = basePath ~ '/api/v1/currencies/sync?tier=' ~ activeTier %}
+                <button type="button" class="btn btn-sm btn-primary"
+                        id="btn-sync-currency-rates"
+                        hx-post="{{ syncUrl }}"
+                        hx-target="#sync-status-alert"
+                        hx-swap="innerHTML">
+                    <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>
+                    {{ 'Synchronize exchange rates'|trans }}
+                </button>
+            {% else %}
+                <a href="{{ basePath }}/automation/integrations"
+                   class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-puzzle me-1" aria-hidden="true"></i>
+                    {{ 'Configure rate provider (#80)'|trans }}
+                </a>
+            {% endif %}
         </div>
     </div>
 
@@ -70,24 +94,44 @@
                     </span>
                 </div>
                 <div class="col">
-                    <div class="fw-semibold">{{ 'National Bank of Poland'|trans }} &bull; {{ 'Table A'|trans }}</div>
-                    <div class="text-secondary small">
-                        {{ 'Table No.:'|trans }}
-                        <span class="badge bg-secondary-subtle text-secondary-emphasis font-monospace">
-                            {{ nbp_table_no }}
+                    <div class="fw-semibold">
+                        {% if active_integration %}
+                            {{ active_integration.name }}
+                        {% else %}
+                            {{ 'Manual Currency Rates (External Integration Inactive)'|trans }}
+                        {% endif %}
+                    </div>
+                    <div class="text-body-secondary small">
+                        {{ 'Tier:'|trans }}
+                        <span class="badge bg-primary-subtle text-primary-emphasis font-monospace">
+                            {{ activeTier|upper }}
                         </span>
-                        &bull; {{ 'Publication date:'|trans }}
-                        <span class="fw-bold font-monospace">{{ effective_date }}</span>
-                        &bull; {{ 'Base currency:'|trans }} <span class="badge bg-success-subtle text-success-emphasis">
-                        {{ 'PLN'|trans }}</span>
+                        &bull; {{ 'Default currency:'|trans }}
+                        <span class="badge bg-success-subtle text-success-emphasis font-monospace">
+                            {{ activeBaseCode }}
+                        </span>
+                        &bull; {{ 'Rate table:'|trans }}
+                        <span class="badge bg-secondary-subtle text-secondary-emphasis font-monospace">
+                            {{ rate_table_no|default('-') }}
+                        </span>
+                        &bull; {{ 'Effective date:'|trans }}
+                        <span class="fw-bold font-monospace">{{ effective_date|default('-') }}</span>
                     </div>
                 </div>
                 <div class="col-auto">
-                    <span class="badge bg-success-lt text-success px-2.5 py-1.5 border border-success-subtle
-                                 fw-semibold d-inline-flex align-items-center">
-                        <i class="bi bi-check-circle me-1" aria-hidden="true"></i>
-                        {{ 'Integration active'|trans }}
-                    </span>
+                    {% if active_integration %}
+                        <span class="badge bg-success-lt text-success-emphasis px-2 py-1 border border-success-subtle
+                                     fw-semibold d-inline-flex align-items-center">
+                            <i class="bi bi-check-circle me-1" aria-hidden="true"></i>
+                            {{ active_integration.source_label }} {{ 'Active'|trans }}
+                        </span>
+                    {% else %}
+                        <span class="badge bg-secondary-lt text-body-secondary px-2 py-1 border border-secondary-subtle
+                                     fw-semibold d-inline-flex align-items-center">
+                            <i class="bi bi-dash-circle me-1" aria-hidden="true"></i>
+                            {{ 'Integration inactive'|trans }}
+                        </span>
+                    {% endif %}
                 </div>
             </div>
         </div>
@@ -107,7 +151,7 @@
                     <a href="#tab-rates-history" class="nav-link" data-bs-toggle="tab"
                        aria-selected="false" role="tab" tabindex="-1">
                         <i class="bi bi-clock-history me-1" aria-hidden="true"></i>
-                        {{ 'NBP Exchange Rate History'|trans }} ({{ rate_history|length }})
+                        {{ 'Exchange Rate History'|trans }} ({{ rate_history|length }})
                     </a>
                 </li>
             </ul>
@@ -122,79 +166,116 @@
                                 <th>{{ 'Code'|trans }}</th>
                                 <th>{{ 'Currency name'|trans }}</th>
                                 <th class="text-center w-10">{{ 'Symbol'|trans }}</th>
-                                <th class="text-end w-15">{{ 'Mid rate (NBP)'|trans }}</th>
-                                <th>{{ 'NBP Table'|trans }}</th>
-                                <th>{{ 'Rate date'|trans }}</th>
+                                <th class="text-end w-15">{{ 'Exchange rate'|trans }}</th>
+                                <th>{{ 'Rate table'|trans }}</th>
+                                <th>{{ 'Effective date'|trans }}</th>
                                 <th class="text-center w-10">{{ 'Status'|trans }}</th>
-                                <th class="text-end w-10">{{ 'Actions'|trans }}</th>
+                                <th class="text-end">{{ 'Actions'|trans }}</th>
                             </tr>
                         </thead>
                         <tbody>
-                            {% set currencyCsrfToken = csrf_token() %}
                             {% for currency in currencies %}
                                 <tr>
-                                    <td class="text-secondary font-monospace small">{{ loop.index }}</td>
+                                    <td class="text-body-secondary font-monospace small">{{ loop.index }}</td>
                                     <td>
                                         <span class="badge bg-blue-lt font-monospace fs-5 px-2 py-1">
                                             {{ currency.code }}
                                         </span>
                                         {% if currency.isBase %}
-                                            <span class="badge bg-success-lt ms-1">{{ 'Base'|trans }}</span>
+                                            <span class="badge bg-success-lt ms-1">{{ 'Default'|trans }}</span>
                                         {% endif %}
                                     </td>
                                     <td class="fw-semibold">{{ currency.name }}</td>
-                                    <td class="text-center font-monospace fs-4 fw-bold text-secondary">
+                                    <td class="text-center font-monospace fs-4 fw-bold text-body-secondary">
                                         {{ currency.symbol }}
                                     </td>
                                     <td class="text-end font-monospace fw-bold">
                                         {% if currency.isBase %}
-                                            <span class="text-secondary">1.000000</span>
+                                            <span class="text-body-secondary">1.00000000</span>
                                         {% else %}
                                             <span class="text-primary">
-                                                {{ currency.exchangeRate|number_format(4, '.', ' ') }}
+                                                {{ currency.exchangeRate|number_format(6, '.', ' ') }}
                                             </span>
-                                            <span class="text-secondary small">PLN</span>
+                                            <span class="text-body-secondary small">{{ activeBaseCode }}</span>
                                         {% endif %}
                                     </td>
-                                    <td class="font-monospace text-secondary small">
-                                        {{ currency.nbpTableNo|default('-') }}
+                                    <td class="font-monospace text-body-secondary small">
+                                        {{ currency.rateTableNo|default('-') }}
                                     </td>
-                                    <td class="font-monospace text-secondary small">
+                                    <td class="font-monospace text-body-secondary small">
                                         {{ currency.effectiveDate|default('-') }}
                                     </td>
                                     <td class="text-center">
                                         {% if currency.isActive %}
-                                            <span class="badge bg-success-lt text-success">{{ 'Active'|trans }}</span>
+                                            <span class="badge bg-success-lt text-success-emphasis">
+                                                {{ 'Active'|trans }}
+                                            </span>
                                         {% else %}
-                                            <span class="badge bg-secondary-lt text-secondary">
+                                            <span class="badge bg-secondary-lt text-body-secondary">
                                                 {{ 'Inactive'|trans }}
                                             </span>
                                         {% endif %}
                                     </td>
                                     <td class="text-end">
                                         {% if not currency.isBase %}
-                                            <form method="POST"
-                                                  action="{{ base_path|default('') }}/settings/currencies/delete"
-                                                  class="d-inline">
-                                                <input type="hidden" name="_csrf" value="{{ currencyCsrfToken }}">
-                                                <input type="hidden" name="id" value="{{ currency.id }}">
-                                                <button type="submit" class="btn btn-sm btn-outline-danger"
-                                                        title="{{ 'Delete currency'|trans }}"
-                                                        aria-label="{{ 'Delete currency'|trans }}"
-                                                        data-confirm="
-                                                        {{ 'Delete currency'|trans }} {{ currency.code }}?">
-                                                    <i class="bi bi-trash" aria-hidden="true"></i>
-                                                </button>
-                                            </form>
+                                            {% set toggleLabel = currency.isActive
+                                                ? ('Deactivate'|trans)
+                                                : ('Activate'|trans) %}
+                                            {% set toggleIcon = currency.isActive
+                                                ? 'bi-pause-circle'
+                                                : 'bi-play-circle' %}
+                                            {% set deleteConfirm = ('Delete currency'|trans)
+                                                ~ ' ' ~ currency.code ~ '?' %}
+                                            <div class="d-inline-flex align-items-center gap-1">
+                                                <form method="POST" action="{{ basePath }}/settings/currencies/set-base"
+                                                      class="d-inline">
+                                                    <input type="hidden" name="_csrf" value="{{ currencyCsrfToken }}">
+                                                    <input type="hidden" name="code" value="{{ currency.code }}">
+                                                    <input type="hidden" name="tier" value="{{ activeTier }}">
+                                                    <button type="submit" class="btn btn-sm btn-outline-success"
+                                                            title="{{ 'Set as default currency'|trans }}"
+                                                            aria-label="{{ 'Set as default currency'|trans }}">
+                                                        <i class="bi bi-star" aria-hidden="true"></i>
+                                                    </button>
+                                                </form>
+                                                <form method="POST"
+                                                      action="{{ basePath }}/settings/currencies/toggle-status"
+                                                      class="d-inline">
+                                                    <input type="hidden" name="_csrf" value="{{ currencyCsrfToken }}">
+                                                    <input type="hidden" name="code" value="{{ currency.code }}">
+                                                    <input type="hidden" name="is_active"
+                                                           value="{{ currency.isActive ? '0' : '1' }}">
+                                                    <input type="hidden" name="tier" value="{{ activeTier }}">
+                                                    <button type="submit" class="btn btn-sm btn-outline-secondary"
+                                                            title="{{ toggleLabel }}"
+                                                            aria-label="{{ toggleLabel }}">
+                                                        <i class="bi {{ toggleIcon }}" aria-hidden="true"></i>
+                                                    </button>
+                                                </form>
+                                                <form method="POST" action="{{ basePath }}/settings/currencies/delete"
+                                                      class="d-inline">
+                                                    <input type="hidden" name="_csrf" value="{{ currencyCsrfToken }}">
+                                                    <input type="hidden" name="id" value="{{ currency.id }}">
+                                                    <input type="hidden" name="tier" value="{{ activeTier }}">
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger"
+                                                            title="{{ 'Delete currency'|trans }}"
+                                                            aria-label="{{ 'Delete currency'|trans }}"
+                                                            data-confirm="{{ deleteConfirm }}">
+                                                        <i class="bi bi-trash" aria-hidden="true"></i>
+                                                    </button>
+                                                </form>
+                                            </div>
                                         {% else %}
-                                            <span class="text-secondary small fst-italic">{{ 'Base'|trans }}</span>
+                                            <span class="text-body-secondary small fst-italic">
+                                                {{ 'Default'|trans }}
+                                            </span>
                                         {% endif %}
                                     </td>
                                 </tr>
                             {% else %}
                                 <tr>
-                                    <td colspan="9" class="text-center py-4 text-secondary">
-                                        {{ 'No currencies defined in the system.'|trans }}
+                                    <td colspan="9" class="text-center py-4 text-body-secondary">
+                                        {{ 'No currencies defined on this tier.'|trans }}
                                     </td>
                                 </tr>
                             {% endfor %}
@@ -208,10 +289,10 @@
                         <thead>
                             <tr>
                                 <th class="w-1">#</th>
-                                <th>{{ 'Publication date'|trans }}</th>
-                                <th>{{ 'NBP Table'|trans }}</th>
+                                <th>{{ 'Effective date'|trans }}</th>
+                                <th>{{ 'Rate table'|trans }}</th>
                                 <th>{{ 'Currency'|trans }}</th>
-                                <th class="text-end">{{ 'Mid rate'|trans }}</th>
+                                <th class="text-end">{{ 'Exchange rate'|trans }}</th>
                                 <th>{{ 'Source'|trans }}</th>
                                 <th>{{ 'Recorded at'|trans }}</th>
                             </tr>
@@ -219,29 +300,29 @@
                         <tbody>
                             {% for h in rate_history %}
                                 <tr>
-                                    <td class="text-secondary font-monospace small">{{ loop.index }}</td>
+                                    <td class="text-body-secondary font-monospace small">{{ loop.index }}</td>
                                     <td class="font-monospace fw-bold">{{ h.effective_date }}</td>
-                                    <td class="font-monospace text-secondary small">{{ h.nbp_table_no }}</td>
+                                    <td class="font-monospace text-body-secondary small">{{ h.rate_table_no }}</td>
                                     <td>
                                         <span class="badge bg-blue-lt font-monospace px-2 py-1">
                                             {{ h.currency_code }}
                                         </span>
                                     </td>
                                     <td class="text-end font-monospace fw-bold text-primary">
-                                        {{ h.exchange_rate|number_format(4, '.', ' ') }}
-                                        <span class="text-secondary small">PLN</span>
+                                        {{ h.exchange_rate|number_format(6, '.', ' ') }}
+                                        <span class="text-body-secondary small">{{ activeBaseCode }}</span>
                                     </td>
                                     <td>
                                         <span class="badge bg-secondary-subtle text-secondary-emphasis">
                                             {{ h.source }}
                                         </span>
                                     </td>
-                                    <td class="font-monospace text-secondary small">{{ h.created_at }}</td>
+                                    <td class="font-monospace text-body-secondary small">{{ h.created_at }}</td>
                                 </tr>
                             {% else %}
                                 <tr>
-                                    <td colspan="7" class="text-center py-4 text-secondary">
-                                        {{ 'No saved NBP exchange rate history. Fetch rates to save.'|trans }}
+                                    <td colspan="7" class="text-center py-4 text-body-secondary">
+                                        {{ 'No saved exchange rate history on this tier.'|trans }}
                                     </td>
                                 </tr>
                             {% endfor %}
@@ -253,64 +334,10 @@
     </div>
 </section>
 
-{# Modal: Add currency #}
-<div class="modal fade" id="modal-add-currency" tabindex="-1" aria-labelledby="modal-add-currency-title"
-     aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-            <form method="POST" action="{{ base_path|default('') }}/settings/currencies/add">
-                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="modal-add-currency-title">
-                        <i class="bi bi-plus-circle me-1 text-primary" aria-hidden="true"></i>
-                        {{ 'Add new currency'|trans }}
-                    </h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="
-                    {{ 'Close'|trans }}"></button>
-                </div>
-                <div class="modal-body">
-                    <div class="mb-3">
-                        <label class="form-label required">{{ 'Currency code (ISO 4217, 3 letters)'|trans }}</label>
-                        <input type="text" name="code" class="form-control font-monospace text-uppercase"
-                               placeholder="{{ 'e.g. CHF, JPY, CZK, GBP'|trans }}" maxlength="3" required
-                               pattern="^[A-Za-z]{3}$">
-                        <div class="form-hint">{{ 'Standard 3-letter ISO currency code.'|trans }}</div>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label required">{{ 'Currency name'|trans }}</label>
-                        <input type="text" name="name" class="form-control"
-                               placeholder="{{ 'e.g. Swiss Franc'|trans }}" required>
-                    </div>
-                    <div class="row g-2 mb-3">
-                        <div class="col-6">
-                            <label class="form-label">{{ 'Currency symbol'|trans }}</label>
-                            <input type="text" name="symbol" class="form-control font-monospace"
-                                   placeholder="{{ 'e.g. Fr., ¥, Kč'|trans }}" maxlength="8">
-                        </div>
-                        <div class="col-6">
-                            <label class="form-label">{{ 'Initial rate (PLN)'|trans }}</label>
-                            <input type="number" name="exchange_rate" class="form-control font-monospace"
-                                   placeholder="1.0000" step="0.0001" min="0.0001" value="1.0000">
-                        </div>
-                    </div>
-                    <div class="mb-2">
-                        <label class="form-check form-switch">
-                            <input class="form-check-input" type="checkbox" name="is_active" value="1" checked>
-                            <span class="form-check-label">{{ 'Currency active in system'|trans }}</span>
-                        </label>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
-                        {{ 'Cancel'|trans }}
-                    </button>
-                    <button type="submit" class="btn btn-primary">
-                        <i class="bi bi-check-lg me-1" aria-hidden="true"></i>
-                        {{ 'Save currency'|trans }}
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
+{% include 'currencies/_add_modal.twig' with {
+    base_path: basePath,
+    csrf_token: currencyCsrfToken,
+    selected_tier: activeTier,
+    base_code: activeBaseCode
+} only %}
 {% endblock %}

@@ -43,6 +43,11 @@ final readonly class GlobalSearchApiController
     ) {
     }
 
+    public function getSearchService(): GlobalSearchServiceInterface
+    {
+        return $this->searchService;
+    }
+
     /**
      * Handles search execution request.
      *
@@ -51,20 +56,24 @@ final readonly class GlobalSearchApiController
      */
     public function search(ServerRequestInterface $request): ResponseInterface
     {
-        $context = $this->contextFactory->createFromRequest($request);
+        $attr = $request->getAttribute('permission_context');
+        $context = $attr instanceof PermissionContext
+            ? $attr
+            : $this->contextFactory->createFromRequest($request);
         if (!$context->isAuthenticated()) {
             return $this->jsonResponse(['success' => false, 'error' => 'Authentication required.'], 401);
         }
 
         $params = $request->getQueryParams();
         $term = isset($params['q']) ? trim((string) $params['q']) : '';
+        $resolvedMode = SearchMode::fromInput(isset($params['mode']) ? (string) $params['mode'] : null);
 
         if ($term === '') {
             return $this->jsonResponse([
                 'success' => true,
                 'data'    => [
                     'query'             => '',
-                    'mode'              => 'smart',
+                    'mode'              => $resolvedMode->value,
                     'total_results'     => 0,
                     'modules_count'     => 0,
                     'execution_time_ms' => 0.0,
@@ -73,7 +82,7 @@ final readonly class GlobalSearchApiController
             ]);
         }
 
-        return $this->executeSearch($params, $term, $context);
+        return $this->executeSearch($params, $term, $resolvedMode, $context);
     }
 
     /**
@@ -81,13 +90,16 @@ final readonly class GlobalSearchApiController
      *
      * @param array<string, mixed> $params  Query parameters.
      * @param string               $term    Sanitized search term.
+     * @param SearchMode           $mode    Resolved search mode.
      * @param PermissionContext    $context User permission context.
      * @return ResponseInterface JSON API response.
      */
-    private function executeSearch(array $params, string $term, PermissionContext $context): ResponseInterface
-    {
-        $modeStr = isset($params['mode']) ? (string) $params['mode'] : 'smart';
-        $mode = SearchMode::tryFrom($modeStr) ?? SearchMode::SMART;
+    private function executeSearch(
+        array $params,
+        string $term,
+        SearchMode $mode,
+        PermissionContext $context
+    ): ResponseInterface {
 
         $modules = [];
         if (isset($params['modules']) && is_string($params['modules']) && $params['modules'] !== '') {

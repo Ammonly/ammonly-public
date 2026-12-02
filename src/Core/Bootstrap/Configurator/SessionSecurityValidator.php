@@ -126,7 +126,7 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
         $isUserUser = $this->session->has('impersonated_user_user');
         $userRepo = ($isUserUser && $this->userUserRepository !== null)
             ? $this->userUserRepository
-            : $this->userRepository;
+            : $this->resolveTierUserRepository($targetTier, $isUserUser);
 
         $user = $userRepo->findById($userId);
         $currentPasswordHash = $user?->getPasswordHash() ?? '';
@@ -361,6 +361,24 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
         } catch (\Exception $e) {
             error_log('[SessionSecurityValidator] Session ID regeneration failed: ' . $e->getMessage());
         }
+    }
+
+    private function resolveTierUserRepository(AppTier $targetTier, bool $isUserUser): UserRepositoryInterface
+    {
+        if (
+            $this->pdo !== null
+            && !$isUserUser
+            && !$targetTier->isPanel()
+            && $this->userRepository instanceof \App\Modules\User\Infrastructure\Repository\SqlUserRepository
+        ) {
+            return new \App\Modules\User\Infrastructure\Repository\SqlUserRepository(
+                $this->pdo,
+                $targetTier->prefix(),
+                usersTable: $targetTier->usersTable()
+            );
+        }
+
+        return $this->userRepository;
     }
 
     private function resolveRequestTier(ServerRequestInterface $request): AppTier

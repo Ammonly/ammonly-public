@@ -16,8 +16,8 @@
                 </output>
             </div>
 
-            {# DateGrid Table #}
-            <div class="table-responsive {{ module.defaultView == 'cards' ? 'd-none' : '' }}"
+            {# DataGrid Table #}
+            <div class="table-responsive engine-grid-table-scroll {{ module.defaultView == 'cards' ? 'd-none' : '' }}"
                  id="grid-table-wrapper-{{ module.name|e('html_attr') }}">
                 <table class="table table-vcenter table-hover card-table"
                        id="grid-table-{{ module.name|e('html_attr') }}"
@@ -131,7 +131,7 @@
                                                                   {% if opt.is_active is not defined
                                                                       or opt.is_active != 0 %}
                                                                       <option value="{{ opt.id|e('html_attr') }}">
-                                                                          {{ opt.label|trans('field')|e('html') }}
+                                                                          {{ trans_option(opt.label, opt.id) }}
                                                                       </option>
                                                                   {% endif %}
                                                               {% endfor %}
@@ -143,7 +143,7 @@
                                                                       and (opt.is_active == 0
                                                                           or opt.is_active == '0') %}
                                                                       <option value="{{ opt.id|e('html_attr') }}">
-                                                                          {{ opt.label|trans('field')|e('html') }}
+                                                                          {{ trans_option(opt.label, opt.id) }}
                                                                       </option>
                                                                   {% endif %}
                                                               {% endfor %}
@@ -151,7 +151,7 @@
                                                       {% else %}
                                                           {% for opt in facetedOpts %}
                                                               <option value="{{ opt.id|e('html_attr') }}">
-                                                                  {{ opt.label|trans('field')|e('html') }}
+                                                                  {{ trans_option(opt.label, opt.id) }}
                                                               </option>
                                                           {% endfor %}
                                                       {% endif %}

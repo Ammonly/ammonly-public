@@ -191,15 +191,25 @@
         globalThis.AmmonlyEditorFullscreen?.syncAll?.();
     }
 
+    function detectModalBasePath() {
+        const ds = typeof document !== 'undefined' ? document.body?.dataset : null;
+        if (ds?.basePath || ds?.tierPrefix) return ds.basePath || ds.tierPrefix;
+        const locMatch = /^\/(panel|crm|helpdesk|shop)(\/|$)/i.exec(String(globalThis.location?.pathname || ''));
+        return locMatch ? `/${locMatch[1].toLowerCase()}` : '';
+    }
+
+    function isKnownTierSegment(seg) {
+        return Boolean(seg) && (Boolean(globalThis.AmmonlyUtils?.isValidTierSlug?.(seg))
+            || ['panel', 'crm', 'helpdesk', 'shop'].includes(seg.toLowerCase()));
+    }
+
     function normalizeModalUrl(url) {
         if (typeof url !== 'string' || !url.startsWith('/')) return url;
         if (globalThis.AmmonlyUtils?.prefixPath) return globalThis.AmmonlyUtils.prefixPath(url);
-        const base = (typeof document !== 'undefined' && document.body?.dataset?.basePath) || '';
-        if (base && (url === base || url.startsWith(`${base}/`))) return url;
-        if (/^\/(panel|crm|helpdesk|shop|htmx|api)(\/|$)/.test(url)) return url;
-        if (base) return `${base}${url}`;
-        const m = /^\/(panel|crm|helpdesk|shop)(?:\/|$)/.exec(globalThis.location?.pathname || '');
-        return m ? `/${m[1]}${url}` : url;
+        const base = detectModalBasePath();
+        if (!base || url === base || url.startsWith(`${base}/`) || /^\/(htmx|api)(\/|$)/.test(url)) return url;
+        const seg = /^\/([a-z0-9_-]+)(\/|$)/.exec(url)?.[1] || '';
+        return isKnownTierSegment(seg) ? url : `${base}${url}`;
     }
 
     function hydrateModalPrefill(modalEl, mode, prefillPayload) {

@@ -15,7 +15,7 @@ use PDO;
 
 /**
  * Resolves the active tier shell template across all 4 tiers (`p_`, `h_`, `c_`, `s_`) via the
- * 3-step Joomla 6 cascade (`1. User preference -> 2. Menu item template_id -> 3. Tier default`)
+ * 3-step template cascade (`1. User preference -> 2. Menu item template_id -> 3. Tier default`)
  * and maps all 4 shell contexts (`main`, `login` with fallback to `main`, `component`, `error`).
  *
  * @phpstan-type ResolvedTierShell array{
@@ -194,8 +194,8 @@ final readonly class TierShellTemplateResolver
      */
     private function hydrateResolvedShell(array $row, string $context): array
     {
-        $defaultMain = $this->tier->isShop() ? 'shop/layout.twig' : 'layouts/admin_main.twig';
-        $defaultError = $this->tier->isShop() ? 'shop/404.twig' : 'layouts/error.twig';
+        $defaultMain = $this->tier->isStorefront() ? 'shop/layout.twig' : 'layouts/admin_main.twig';
+        $defaultError = $this->tier->isStorefront() ? 'shop/404.twig' : 'layouts/error.twig';
         $mainTwig = $this->sanitizeTwigPath($row['twig_template'] ?? null, $defaultMain);
         $rawLogin = is_string($row['login_twig_template'] ?? null) ? trim($row['login_twig_template']) : '';
         $usesMainForLogin = $rawLogin === '';
@@ -226,7 +226,7 @@ final readonly class TierShellTemplateResolver
             'uses_main_shell_for_login' => $usesMainForLogin,
             'uses_fontawesome'         => !empty($style['uses_fontawesome']),
             'sticky_header'            => (bool) ($style['sticky_header'] ?? true),
-            'fluid_container'          => (bool) ($style['fluid_container'] ?? !$this->tier->isShop()),
+            'fluid_container'          => (bool) ($style['fluid_container'] ?? !$this->tier->isStorefront()),
             'version_hash'             => substr(hash('sha256', $seed), 0, 10),
             'style_config'             => $style,
         ];
@@ -240,19 +240,21 @@ final readonly class TierShellTemplateResolver
         $isWcag = is_string($userCode) && strtolower(trim($userCode)) === 'wcag';
         $shopCode = $isWcag ? 'shop_theme_wcag_aaa' : 'shop_theme_orbital_pro';
         $adminCode = $isWcag ? 'wcag' : 'tabler';
-        $code = $this->tier->isShop() ? $shopCode : $adminCode;
+        $code = $this->tier->isStorefront() ? $shopCode : $adminCode;
 
         return $this->hydrateResolvedShell([
             'id'                      => null,
             'code'                    => $code,
             'name'                    => $isWcag ? self::LABEL_WCAG_AAA . ' Shell' : 'Default Shell',
             'package_code'            => $isWcag ? 'layout_wcag' : 'layout_tabler',
-            'twig_template'           => $this->tier->isShop() ? 'shop/layout.twig' : 'layouts/admin_main.twig',
-            'login_twig_template'     => $this->tier->isShop() ? 'shop/account/login.twig' : 'layouts/guest_auth.twig',
+            'twig_template'           => $this->tier->isStorefront() ? 'shop/layout.twig' : 'layouts/admin_main.twig',
+            'login_twig_template'     => $this->tier->isStorefront()
+                ? 'shop/account/login.twig'
+                : 'layouts/guest_auth.twig',
             'component_twig_template' => 'layouts/popup_window.twig',
-            'error_twig_template'     => $this->tier->isShop() ? 'shop/404.twig' : 'layouts/error.twig',
+            'error_twig_template'     => $this->tier->isStorefront() ? 'shop/404.twig' : 'layouts/error.twig',
             'sticky_header'           => 1,
-            'fluid_container'         => $this->tier->isShop() ? 0 : 1,
+            'fluid_container'         => $this->tier->isStorefront() ? 0 : 1,
             'style_config_json'       => '{}',
         ], $context);
     }
@@ -265,7 +267,7 @@ final readonly class TierShellTemplateResolver
      */
     private function buildDefaultSwitchableList(): array
     {
-        if ($this->tier->isShop()) {
+        if ($this->tier->isStorefront()) {
             return [
                 [
                     'id' => 29, 'code' => 'shop_theme_orbital_pro', 'theme_slug' => 'storefront_pro',
@@ -303,12 +305,12 @@ final readonly class TierShellTemplateResolver
             || in_array($pkg, ['layout_wcag', 'template_storefront_wcag'], true);
 
         return match (true) {
-            $isWcag                        => 'wcag',
+            $isWcag                          => 'wcag',
             $code === 'tabler',
-            $pkg === 'layout_tabler'       => 'tabler',
-            str_starts_with($pkg, 'joomla_') => substr($pkg, 7),
-            $code !== ''                   => $code,
-            default                        => 'tabler',
+            $pkg === 'layout_tabler'         => 'tabler',
+            str_starts_with($pkg, 'imported_') => substr($pkg, 9),
+            $code !== ''                     => $code,
+            default                          => 'tabler',
         };
     }
 

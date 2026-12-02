@@ -33,6 +33,10 @@ return [
         'label' => 'Tickets',
         'icon' => 'bi bi-ticket-detailed',
     ],
+    'has_list' => true,
+    'has_grid' => true,
+    'has_kanban' => true,
+    'default_view' => 'list',
     'dependencies' => array (
       0 => 'companies',
     ),

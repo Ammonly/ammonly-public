@@ -8,6 +8,7 @@ namespace App\Modules\Shop\Pages\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Cms\Application\Service\CmsRichMediaParser;
 use App\Core\Layout\Application\Service\PositionManager;
 use App\Core\Layout\Domain\Contract\BlockInterface;
 use App\Core\Security\Sanitizer\HtmlSanitizerService;
@@ -16,7 +17,7 @@ use App\Modules\Shop\Application\Service\StorefrontTokenResolver;
 use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
 
 /**
- * CMS Content Plugin Shortcode Processor inspired by Joomla 6 plg_content_loadmodule.
+ * CMS Content Plugin Shortcode Processor.
  *
  * Parses and renders inline widget and layout position shortcodes inside CMS articles:
  *   - `{{ widget:latest_articles limit=3 title="Recent Guides" }}`
@@ -40,11 +41,7 @@ final class CmsContentPluginProcessor
     private array $widgetRegistry = [];
 
     /**
-     * @param ShopPageService|null             $pageService
-     * @param ShopCatalogService|null          $catalogService
-     * @param PositionManager|null             $positionManager
-     * @param array<string, BlockInterface>    $customWidgets
-     * @param \Closure|null                    $positionRenderer
+     * @param array<string, BlockInterface> $customWidgets
      */
     public function __construct(
         private readonly ?ShopPageService $pageService = null,
@@ -54,10 +51,16 @@ final class CmsContentPluginProcessor
         private readonly ?\Closure $positionRenderer = null,
         private readonly ?StorefrontTokenResolver $tokenResolver = null,
         private readonly StorefrontViewAccessPolicy $viewAccessPolicy = new StorefrontViewAccessPolicy(),
+        private readonly ?CmsRichMediaParser $richMediaParser = null,
     ) {
         foreach ($customWidgets as $alias => $block) {
             $this->registerWidget((string) $alias, $block);
         }
+    }
+
+    public function richMediaParser(): CmsRichMediaParser
+    {
+        return $this->richMediaParser ?? new CmsRichMediaParser();
     }
 
     /**
@@ -72,11 +75,10 @@ final class CmsContentPluginProcessor
     }
 
     /**
-     * Processes inline `{{ widget:... }}` and `{{ position:... }}` tags inside HTML content.
+     * Processes inline `{{ video:... }}`, `{{ widget:... }}`, and `{{ position:... }}` tags inside HTML content
+     * while shielding `<pre>` and `<code>` blocks from shortcode/token expansion.
      *
-     * @param string               $contentHtml
      * @param array<string, mixed> $contextOptions
-     * @return string
      */
     public function process(string $contentHtml, array $contextOptions = []): string
     {
@@ -84,14 +86,17 @@ final class CmsContentPluginProcessor
             return $contentHtml;
         }
 
-        $processedWidgets = $this->replaceWidgetTags($contentHtml, $contextOptions);
+        $parser = $this->richMediaParser();
+        $shielded = $parser->shieldCodeBlocks($contentHtml);
+        $processedVideos = $parser->renderVideoShortcodes($shielded['html']);
+        $processedWidgets = $this->replaceWidgetTags($processedVideos, $contextOptions);
         $processedPositions = $this->replacePositionTags($processedWidgets, $contextOptions);
         $processedModules = $this->replaceLoadModuleTags($processedPositions, $contextOptions);
         $tokenResolver = ($contextOptions['token_resolver'] ?? null) instanceof StorefrontTokenResolver
             ? $contextOptions['token_resolver']
             : ($this->tokenResolver ?? new StorefrontTokenResolver());
 
-        return $tokenResolver->resolve($processedModules);
+        return $parser->restoreCodeBlocks($tokenResolver->resolve($processedModules), $shielded['placeholders']);
     }
 
     /** @param array<string, mixed> $contextOptions */
@@ -347,12 +352,13 @@ final class CmsContentPluginProcessor
     private function parseAttributes(string $rawParams): array
     {
         $attributes = [];
-        if (trim($rawParams) === '') {
+        $decoded = html_entity_decode($rawParams, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        if (trim($decoded) === '') {
             return $attributes;
         }
 
         $pattern = '/([a-z0-9_]+)=(?:"([^"]*)"|\'([^\']*)\'|(\S+))/i';
-        if (preg_match_all($pattern, $rawParams, $matches, PREG_SET_ORDER) > 0) {
+        if (preg_match_all($pattern, $decoded, $matches, PREG_SET_ORDER) > 0) {
             foreach ($matches as $match) {
                 $key = strtolower($match[1]);
                 $val = $this->extractMatchedAttrValue($match);

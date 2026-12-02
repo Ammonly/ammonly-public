@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS `p_core_tiers` (
     `last_heartbeat_at`    DATETIME          DEFAULT NULL,
     `description`          TEXT              DEFAULT NULL,
     `sort_order`           SMALLINT UNSIGNED NOT NULL DEFAULT 10,
+    `is_search_indexable`  TINYINT(1)        NOT NULL DEFAULT 0
+        COMMENT '0=Block search indexing (noindex), 1=Allow search indexing',
     `is_active`            TINYINT(1)        NOT NULL DEFAULT 1,
     `special_access`       TINYINT UNSIGNED  NOT NULL DEFAULT 1,
     `created_at`           DATETIME          NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -70,6 +72,39 @@ INSERT IGNORE INTO `p_core_tiers` (
 CREATE TABLE IF NOT EXISTS `h_core_tiers` LIKE `p_core_tiers`;
 CREATE TABLE IF NOT EXISTS `c_core_tiers` LIKE `p_core_tiers`;
 CREATE TABLE IF NOT EXISTS `s_core_tiers` LIKE `p_core_tiers`;
+
+INSERT IGNORE INTO `h_core_tiers` (
+    `id`, `code`, `name`, `prefix`, `subdomain_prefix`, `environment`,
+    `topology_mode`, `pairing_status`, `web_url`, `api_base_url`, `api_doc_url`,
+    `description`, `sort_order`, `is_search_indexable`, `is_active`, `special_access`
+) VALUES (
+    2, 'helpdesk', 'Helpdesk', 'h_', 'helpdesk', 'production',
+    'local', 'local_active', '/helpdesk', '/api/v1/helpdesk', '/helpdesk/api',
+    'Customer Service & Helpdesk Portal: ticketing, communication, and support',
+    20, 0, 1, 1
+);
+
+INSERT IGNORE INTO `c_core_tiers` (
+    `id`, `code`, `name`, `prefix`, `subdomain_prefix`, `environment`,
+    `topology_mode`, `pairing_status`, `web_url`, `api_base_url`, `api_doc_url`,
+    `description`, `sort_order`, `is_search_indexable`, `is_active`, `special_access`
+) VALUES (
+    3, 'crm', 'CRM', 'c_', 'crm', 'production',
+    'local', 'local_active', '/crm', '/api/v1/crm', '/crm/api',
+    'End-User SaaS CRM Business Application: sales, operations, and inventory',
+    30, 0, 1, 1
+);
+
+INSERT IGNORE INTO `s_core_tiers` (
+    `id`, `code`, `name`, `prefix`, `subdomain_prefix`, `environment`,
+    `topology_mode`, `pairing_status`, `web_url`, `api_base_url`, `api_doc_url`,
+    `description`, `sort_order`, `is_search_indexable`, `is_active`, `special_access`
+) VALUES (
+    4, 'shop', 'Shop', 's_', 'shop', 'production',
+    'local', 'local_active', '/shop', '/api/v1/shop', '/shop/api',
+    'Public Storefront & E-Commerce Application: products, services, cart, and orders',
+    40, 0, 1, 1
+);
 
 -- ============================================================================
 -- Table Structure: p_core_api_key_records (3-Plane API Accounts & Identity Bindings)

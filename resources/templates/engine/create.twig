@@ -54,6 +54,8 @@
 {% set tier_query = current_level is defined and current_level != ''
     ? ('?tier=' ~ current_level|url_encode) : '' %}
 <section class="w-100 p-0 m-0 engine-module-section"
+         data-module-name="{{ module.name|e('html_attr') }}"
+         data-ai-prefill-ready="1"
          aria-label="{{ module.label|trans('module')|e('html_attr') }} Create">
 
     {# 2. Main Grid Layout #}

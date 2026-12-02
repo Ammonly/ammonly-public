@@ -247,6 +247,22 @@
 
         ctx.topbarInput.addEventListener("keydown", (e) => handleTopbarKeyNavigation(ctx, e));
 
+        const kbdBtn = document.getElementById("btn-topbar-search-modal-kbd");
+        kbdBtn?.addEventListener("click", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            hideTopbarDropdown(ctx);
+            ctx.open(ctx.topbarInput?.value?.trim() || "");
+        });
+        kbdBtn?.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                e.stopPropagation();
+                hideTopbarDropdown(ctx);
+                ctx.open(ctx.topbarInput?.value?.trim() || "");
+            }
+        });
+
         ctx.btnTopbarSettings?.addEventListener("click", (e) => {
             e.preventDefault();
             e.stopPropagation();

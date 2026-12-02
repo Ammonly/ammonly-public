@@ -10,21 +10,19 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Api\Domain\Model\ApiAccessLevel;
 use App\Core\Api\Domain\Model\ApiMethodDefinition;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
 
 /**
  * Baseline Administration API Method Registrar.
  *
  * Registers access control, security profiles, organizational structure, module builder, and ops endpoints.
- *
- * @package App\Core\Api\Application\Catalog
  */
 final class BaselineAdministrationMethodRegistrar
 {
     private const string PATH_ACCESS_DEF_ITEM = '/api/v1/access-definitions/{id}';
-    /**
-     * @param list<AppTier> $allTiers
-     */
+
+    /** @param list<AppTier> $allTiers */
     public static function register(ApiMethodCatalog $catalog, array $allTiers): void
     {
         self::registerAccessEndpoints($catalog, $allTiers);
@@ -34,12 +32,19 @@ final class BaselineAdministrationMethodRegistrar
         self::registerPlatformOpsEndpoints($catalog);
     }
 
-    /**
-     * @param list<AppTier> $allTiers
-     */
+    /** @return list<AppTier> */
+    private static function controlPlaneTiers(): array
+    {
+        return array_values(array_filter(
+            AppTier::cases(),
+            static fn(AppTier $t): bool => TierAccessPolicy::canManageSystemMetadata($t)
+        ));
+    }
+
+    /** @param list<AppTier> $allTiers */
     private static function registerAccessEndpoints(ApiMethodCatalog $catalog, array $allTiers): void
     {
-        $panelOnly = [AppTier::from('panel')];
+        $panelOnly = self::controlPlaneTiers();
 
         $catalog->register(new ApiMethodDefinition(
             'system.access.matrix', 'GET', '/api/v1/access/matrix', 'Access',
@@ -79,7 +84,7 @@ final class BaselineAdministrationMethodRegistrar
 
     private static function registerAccessDefinitionEndpoints(ApiMethodCatalog $catalog): void
     {
-        $panelOnly = [AppTier::from('panel')];
+        $panelOnly = self::controlPlaneTiers();
 
         $catalog->register(new ApiMethodDefinition(
             'system.access_definitions.list', 'GET', '/api/v1/access-definitions', 'Access',
@@ -137,7 +142,7 @@ final class BaselineAdministrationMethodRegistrar
      */
     private static function registerProfileEndpoints(ApiMethodCatalog $catalog, array $allTiers): void
     {
-        $panelOnly = [AppTier::from('panel')];
+        $panelOnly = self::controlPlaneTiers();
 
         $catalog->register(new ApiMethodDefinition(
             'system.profiles.list', 'GET', '/api/v1/profiles', 'Profiles',
@@ -182,7 +187,7 @@ final class BaselineAdministrationMethodRegistrar
      */
     private static function registerStructureEndpoints(ApiMethodCatalog $catalog, array $allTiers): void
     {
-        $panelOnly = [AppTier::from('panel')];
+        $panelOnly = self::controlPlaneTiers();
 
         $catalog->register(new ApiMethodDefinition(
             'system.structure.tree', 'GET', '/api/v1/structure/tree', 'Structure',
@@ -216,7 +221,7 @@ final class BaselineAdministrationMethodRegistrar
 
     private static function registerModuleBuilderEndpoints(ApiMethodCatalog $catalog): void
     {
-        $panelOnly = [AppTier::from('panel')];
+        $panelOnly = self::controlPlaneTiers();
 
         $catalog->register(new ApiMethodDefinition(
             'system.builder.options', 'GET', '/api/v1/system/module-builder/metadata-options', 'ModuleBuilder',
@@ -254,7 +259,7 @@ final class BaselineAdministrationMethodRegistrar
 
     private static function registerPlatformOpsEndpoints(ApiMethodCatalog $catalog): void
     {
-        $panelOnly = [AppTier::from('panel')];
+        $panelOnly = self::controlPlaneTiers();
         $allTiers  = AppTier::cases();
 
         $catalog->register(new ApiMethodDefinition(
@@ -312,7 +317,7 @@ final class BaselineAdministrationMethodRegistrar
 
     private static function registerClusterTopologyEndpoints(ApiMethodCatalog $catalog): void
     {
-        $panelOnly = [AppTier::from('panel')];
+        $panelOnly = self::controlPlaneTiers();
         $allTiers  = AppTier::cases();
 
         $catalog->register(new ApiMethodDefinition(
@@ -334,6 +339,19 @@ final class BaselineAdministrationMethodRegistrar
         $catalog->register(new ApiMethodDefinition(
             'system.server.instances.unpair', 'DELETE', '/api/v1/server/instances/{id}/pair', 'ServerInstances',
             accessLevel: ApiAccessLevel::PanelOnly, allowedTiers: $panelOnly, isPanelOnly: true
+        ));
+        $catalog->register(new ApiMethodDefinition(
+            'system.server.instances.indexing', 'PATCH', '/api/v1/server/instances/{id}/indexing', 'ServerInstances',
+            accessLevel: ApiAccessLevel::PanelOnly, allowedTiers: $panelOnly, isPanelOnly: true
+        ));
+        $catalog->register(new ApiMethodDefinition(
+            'system.server.instances.indexing_post',
+            'POST',
+            '/api/v1/server/instances/{id}/indexing',
+            'ServerInstances',
+            accessLevel: ApiAccessLevel::PanelOnly,
+            allowedTiers: $panelOnly,
+            isPanelOnly: true
         ));
         $catalog->register(new ApiMethodDefinition(
             'system.cluster.handshake', 'POST', '/api/v1/cluster/handshake', 'Cluster',
@@ -361,7 +379,7 @@ final class BaselineAdministrationMethodRegistrar
 
     private static function registerDebuggingEndpoints(ApiMethodCatalog $catalog): void
     {
-        $panelOnly = [AppTier::from('panel')];
+        $panelOnly = self::controlPlaneTiers();
         foreach ([
             ['system.debugging.tiers', 'GET', '/api/v1/debugging/tiers'],
             ['system.debugging.tier', 'GET', '/api/v1/debugging/tier/{tier}'],

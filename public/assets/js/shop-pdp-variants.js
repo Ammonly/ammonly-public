@@ -13,8 +13,8 @@
 
     function resolveCurrency(priceDisplay) {
         const raw = (priceDisplay?.dataset?.currency || doc.body?.dataset?.activeCurrency
-            || doc.body?.dataset?.baseCurrency || "PLN").trim().toUpperCase();
-        return /^[A-Z]{3}$/.test(raw) ? raw : "PLN";
+            || doc.body?.dataset?.baseCurrency || "EUR").trim().toUpperCase();
+        return /^[A-Z]{3}$/.test(raw) ? raw : "EUR";
     }
 
     function formatMoney(amount, currency) {

@@ -17,10 +17,10 @@ VALUES
  'sync', 'ShopSyncOutboxService::enqueueCartSync()', 1, 1),
 ('sync.outbox_stale_lease_seconds','300', 'integer', 1, 0,
  'Lease timeout in seconds before locked outbox jobs are reclaimed',
- 'sync', 'ShopSyncOutboxService::dispatchDueBatch()', 1, 1),
+ 'sync', 'ShopToCrmSyncOutboxWorker::processDueBatch()', 1, 1),
 ('sync.outbox_max_attempts',       '5',   'integer', 1, 0,
  'Maximum delivery attempts before marking a Shop outbox event failed',
- 'sync', 'ShopSyncOutboxService::dispatchDueBatch()', 1, 1)
+ 'sync', 'ShopToCrmSyncOutboxWorker::processDueBatch()', 1, 1)
 ON DUPLICATE KEY UPDATE
   `setting_value` = VALUES(`setting_value`),
   `description`   = VALUES(`description`);

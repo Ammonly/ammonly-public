@@ -39,6 +39,7 @@ final readonly class GridRequest
      * @param int|null              $recordStatus         Record status code (0..3, null=All).
      * @param int|null              $specialAccess        Special access level (0..3, null=All).
      * @param string|null           $level                System operational level (admin, user, etc.).
+     * @param string|null           $search               Optional cross-column search query (`?search=` / `?q=`).
      */
     public function __construct(
         public int $page = 1,
@@ -51,6 +52,7 @@ final readonly class GridRequest
         public ?int $recordStatus = null,
         public ?int $specialAccess = null,
         public ?string $level = null,
+        public ?string $search = null,
     ) {
     }
 
@@ -85,6 +87,8 @@ final readonly class GridRequest
         $level = is_string($rawLevel) && trim($rawLevel) !== '' ? trim($rawLevel) : null;
 
         $filters = self::parseFilters($queryParams);
+        $search = self::parseSearchQuery($queryParams, $filters);
+        unset($filters['_search']);
 
         return new self(
             $page,
@@ -96,8 +100,24 @@ final readonly class GridRequest
             $hasExplicitDirection,
             $specialAccess,
             $specialAccess,
-            $level
+            $level,
+            $search
         );
+    }
+
+    /**
+     * @param array<string, mixed>  $queryParams
+     * @param array<string, string> $filters
+     */
+    private static function parseSearchQuery(array $queryParams, array $filters): ?string
+    {
+        $raw = $queryParams['search'] ?? ($queryParams['q'] ?? ($filters['_search'] ?? null));
+        if (!is_string($raw) && !is_numeric($raw)) {
+            return null;
+        }
+        $clean = trim(GlobalInputSanitizer::sanitizeString(mb_substr(trim((string) $raw), 0, 200)));
+
+        return $clean !== '' ? $clean : null;
     }
 
     /**
@@ -161,7 +181,8 @@ final readonly class GridRequest
             $this->hasExplicitDirection,
             $this->recordStatus,
             $this->specialAccess,
-            $this->level
+            $this->level,
+            $this->search
         );
     }
 

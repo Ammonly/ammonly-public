@@ -1,0 +1,79 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/cms/smart_search.twig
+  @description Universal 4-Tier Contextual Smart Search (`smart_search`) across accessible CMS articles.
+#}
+{% extends base_layout_twig|default('layouts/admin_main.twig') %}
+
+{% set rootPath = base_path|default('/shop') %}
+{% set actionUrl = current_path|default(rootPath ~ '/cms/search') %}
+{% set queryStr = search_query|default('') %}
+{% set containerCls = style_config.container_size|default('container-xl') %}
+
+{% block title %}{{ (page_title|default('Search'))|e('html') }}{% endblock %}
+
+{% block content %}
+<div class="{{ containerCls|e('html_attr') }} py-4">
+    {% include 'cms/_partials/breadcrumbs.twig' with {
+        'breadcrumbs': breadcrumbs|default([]),
+        'base_path': rootPath,
+        'active_tier': active_tier|default('shop'),
+        'current_label': page_title|default('Search')
+    } only %}
+
+    <header class="card shadow-sm border p-4 p-lg-5 mb-4">
+        <h1 class="h2 fw-bold mb-3">{{ (page_title|default('Search'))|e('html') }}</h1>
+        <form method="get" action="{{ actionUrl|e('html_attr') }}" role="search">
+            <div class="input-group input-group-lg">
+                <input type="search"
+                       name="q"
+                       value="{{ queryStr|e('html_attr') }}"
+                       class="form-control"
+                       placeholder="{{ 'search_placeholder'|trans('cms')
+                           |default('Enter keywords to search...')|e('html_attr') }}"
+                       aria-label="{{ 'search_placeholder'|trans('cms')
+                           |default('Enter keywords to search...')|e('html_attr') }}">
+                <button type="submit" class="btn btn-primary px-4">
+                    <i class="bi bi-search me-1" aria-hidden="true"></i>
+                    {{- 'search_button'|trans('cms')|default('Search') -}}
+                </button>
+            </div>
+        </form>
+    </header>
+
+    {% if queryStr == '' %}
+        <div class="card shadow-sm border p-5 text-center">
+            <p class="text-body-secondary mb-0">
+                {{ 'search_prompt'|trans('cms')
+                    |default('Enter a phrase above to search across available content.') }}
+            </p>
+        </div>
+    {% elseif articles|default([]) is empty %}
+        <div class="card shadow-sm border p-5 text-center">
+            <p class="text-body-secondary mb-0">
+                {{ 'search_empty'|trans('cms')|default('No matching articles found for your query.') }}
+            </p>
+        </div>
+    {% else %}
+        <div class="d-flex align-items-center justify-content-between mb-3">
+            <h2 class="h5 fw-bold mb-0">
+                {{ 'search_results_count'|trans('cms')|default('Matching items') }}:
+                <span class="badge bg-primary-subtle text-primary-emphasis ms-1">{{ articles|length }}</span>
+            </h2>
+        </div>
+        <div class="row g-3">
+            {% for art in articles %}
+                <div class="col-12 col-md-6">
+                    {% include 'cms/_partials/article_card.twig' with {
+                        'article': art,
+                        'article_url': article_urls[art.pageId()]|default(null),
+                        'base_path': rootPath,
+                        'active_tier': active_tier|default('shop'),
+                        'item_heading_tag': 'h3'
+                    } only %}
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

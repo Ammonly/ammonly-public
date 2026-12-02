@@ -248,13 +248,13 @@ final class SqlTableDefinitionParser
         }
 
         [$isUnique, $explicitName, $rawColList] = $header;
-        $cols = $rawColList !== null ? $this->parseIndexColumnNames($rawColList) : [];
+        [$cols, $sqlSpecs] = $rawColList !== null ? $this->parseIndexColumnSpecs($rawColList) : [[], []];
         if ($cols === []) {
             return ['name' => '', 'unique' => $isUnique, 'columns' => [], 'add_sql' => ''];
         }
 
         $indexName = $explicitName !== '' ? $explicitName : $cols[0];
-        $quotedCols = implode(', ', array_map(static fn (string $c): string => '`' . $c . '`', $cols));
+        $quotedCols = implode(', ', $sqlSpecs);
         $keyword = $isUnique ? 'ADD UNIQUE INDEX' : 'ADD INDEX';
 
         return [
@@ -289,19 +289,22 @@ final class SqlTableDefinitionParser
         return null;
     }
 
-    /** @return list<string> */
-    private function parseIndexColumnNames(string $rawColList): array
+    /** @return array{0: list<string>, 1: list<string>} */
+    private function parseIndexColumnSpecs(string $rawColList): array
     {
         $cols = [];
+        $specs = [];
         foreach (explode(',', $rawColList) as $rawCol) {
             $colToken = trim((string) preg_replace('/\b(ASC|DESC)\b/i', '', $rawCol));
-            $colToken = trim((string) preg_replace('/\(\d+\)$/', '', $colToken), " \t\n\r\0\x0B`");
-            if ($colToken !== '') {
-                $cols[] = $colToken;
+            $prefixLen = preg_match('/\((\d+)\)\s*$/', $colToken, $lm) === 1 ? '(' . $lm[1] . ')' : '';
+            $colName = trim((string) preg_replace('/\(\d+\)\s*$/', '', $colToken), " \t\n\r\0\x0B`");
+            if ($colName !== '') {
+                $cols[] = $colName;
+                $specs[] = '`' . $colName . '`' . $prefixLen;
             }
         }
 
-        return $cols;
+        return [$cols, $specs];
     }
 
     /**

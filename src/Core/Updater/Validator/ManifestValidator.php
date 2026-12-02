@@ -8,31 +8,19 @@ namespace App\Core\Updater\Validator;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Updater\Contract\KeyRingInterface;
-use App\Core\Updater\Contract\UpdatePolicyInterface;
-use App\Core\Updater\Dto\KeyRingEntryDto;
-use App\Core\Updater\Dto\UpdateManifestDto;
-use App\Core\Updater\Security\Algorithm\SignatureAlgorithmRegistry;
-use App\Core\Updater\Security\KeyRing\JsonFileKeyRing;
-use App\Core\Updater\Security\Policy\ThresholdQuorumPolicy;
+use App\Core\Tier\Domain\Service\TierRegistry;
+use App\Core\Updater\Contract\{KeyRingInterface, UpdatePolicyInterface};
+use App\Core\Updater\Dto\{KeyRingEntryDto, UpdateManifestDto};
+use App\Core\Updater\Security\{
+    Algorithm\SignatureAlgorithmRegistry, KeyRing\JsonFileKeyRing, Policy\ThresholdQuorumPolicy,
+};
 use App\Shared\Infrastructure\Config\InstallerConfigLoader;
 
-/**
- * Validates release and manual hotfix manifest specifications against runtime environment and cryptographic keys.
- *
- * @package App\Core\Updater\Validator
- */
+/** Validates release and manual hotfix manifests against runtime environment and cryptographic keys. */
 final class ManifestValidator
 {
-    private const array ALLOWED_TARGET_TIERS = ['panel', 'helpdesk', 'crm', 'shop', 'all'];
-    private const array ALLOWED_PACKAGE_TYPES = [
-        UpdateManifestDto::TYPE_RELEASE,
-        UpdateManifestDto::TYPE_HOTFIX,
-    ];
-    private const array HOTFIX_SIGNER_ROLES = [
-        KeyRingEntryDto::ROLE_RELEASE,
-        KeyRingEntryDto::ROLE_HOTFIX,
-    ];
+    private const array ALLOWED_PACKAGE_TYPES = [UpdateManifestDto::TYPE_RELEASE, UpdateManifestDto::TYPE_HOTFIX];
+    private const array HOTFIX_SIGNER_ROLES = [KeyRingEntryDto::ROLE_RELEASE, KeyRingEntryDto::ROLE_HOTFIX];
 
     private readonly SignatureAlgorithmRegistry $registry;
 
@@ -80,12 +68,9 @@ final class ManifestValidator
             return $this->verifyCryptographicSecurity($manifest, $effectiveKeyRing, $currentSystemEpoch);
         }
         if ($effectiveKeyRing === null && $this->requireSignature) {
-            return [
-                'Update package cryptographic signature verification is required, '
-                    . 'but no trusted keyring or public key is configured.',
-            ];
+            return ['Update package cryptographic signature verification is required, '
+                . 'but no trusted keyring or public key is configured.'];
         }
-
         $baselinePolicy = $this->policy ?? new ThresholdQuorumPolicy(minSignatures: 0, registry: $this->registry);
 
         return $baselinePolicy->evaluate($manifest, $currentSystemEpoch, $effectiveKeyRing ?? new JsonFileKeyRing([]));
@@ -98,7 +83,6 @@ final class ManifestValidator
         ?string $activeTier = null,
     ): array {
         $errors = $this->validateTargetTierAlignment($manifest->targetTier, $activeTier);
-
         if (version_compare(PHP_VERSION, $manifest->phpMin, '<')) {
             $errors[] = sprintf(
                 'PHP version %s does not meet the minimum required version %s.',
@@ -106,7 +90,6 @@ final class ManifestValidator
                 $manifest->phpMin
             );
         }
-
         foreach ($manifest->requiredExtensions as $ext) {
             if (!extension_loaded($ext)) {
                 $errors[] = sprintf('Required PHP extension "%s" is not installed or enabled.', $ext);
@@ -161,7 +144,8 @@ final class ManifestValidator
         }
 
         $normManifestTier = strtolower(trim($manifestTier));
-        if (!in_array($normManifestTier, self::ALLOWED_TARGET_TIERS, true)) {
+        $allowedTiers = [...TierRegistry::names(), 'all'];
+        if (!in_array($normManifestTier, $allowedTiers, true)) {
             return [sprintf('Unsupported target_tier "%s" in update manifest.', $manifestTier)];
         }
 

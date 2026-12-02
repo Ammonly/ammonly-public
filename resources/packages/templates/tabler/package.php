@@ -6,6 +6,9 @@ declare(strict_types=1);
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+/** @var list<array<string, mixed>> $cmsViewTemplates */
+$cmsViewTemplates = require __DIR__ . '/templates_cms.php';
+
 $defaultStyleJson = '{"theme_mode":"dark","container_size":"container-fluid","show_breadcrumbs":true}';
 $shellParamsSchema = '[{"name":"sticky_header","type":"boolean","label":"Sticky Header","default":true},'
     . '{"name":"fluid_container","type":"boolean","label":"Fluid Full-Width Container","default":true},'
@@ -32,7 +35,7 @@ return [
     'label' => 'Tabler Fluid UI Theme',
     'theme_name' => 'tabler',
     'version' => '2.0.0',
-    'allowed_profiles' => ['panel', 'helpdesk', 'crm'],
+    'allowed_profiles' => ['@non_storefront'],
     'assets' => [
         'css' => ['tabler.min.css', 'tabler-custom.css'],
         'js' => ['tabler.min.js'],
@@ -124,15 +127,15 @@ return [
         ['theme_name' => 'tabler', 'position_code' => 'search', 'display_name' => 'Global Search Bar'],
         ['theme_name' => 'tabler', 'position_code' => 'status', 'display_name' => 'Header Status & Quick Actions'],
         ['theme_name' => 'tabler', 'position_code' => 'toolbar', 'display_name' => 'Contextual Action Toolbar'],
-        ['theme_name' => 'tabler', 'position_code' => 'title', 'display_name' => 'Page Title Slot (Atum)'],
+        ['theme_name' => 'tabler', 'position_code' => 'title', 'display_name' => 'Page Title Slot'],
         ['theme_name' => 'tabler', 'position_code' => 'sidebar-right', 'display_name' => 'Right Sidebar Zone'],
         ['theme_name' => 'tabler', 'position_code' => 'sidebar-bottom', 'display_name' => 'Sidebar Bottom Zone'],
         ['theme_name' => 'tabler', 'position_code' => 'breadcrumbs', 'display_name' => 'Breadcrumbs Trail'],
         ['theme_name' => 'tabler', 'position_code' => 'main-top', 'display_name' => 'Above Main Content'],
-        ['theme_name' => 'tabler', 'position_code' => 'top', 'display_name' => 'Top Content Slot (Atum)'],
-        ['theme_name' => 'tabler', 'position_code' => 'cpanel', 'display_name' => 'Control Panel Widgets (Atum)'],
+        ['theme_name' => 'tabler', 'position_code' => 'top', 'display_name' => 'Top Content Slot'],
+        ['theme_name' => 'tabler', 'position_code' => 'cpanel', 'display_name' => 'Control Panel Widgets'],
         ['theme_name' => 'tabler', 'position_code' => 'main-bottom', 'display_name' => 'Below Main Content'],
-        ['theme_name' => 'tabler', 'position_code' => 'bottom', 'display_name' => 'Bottom Content Slot (Atum)'],
+        ['theme_name' => 'tabler', 'position_code' => 'bottom', 'display_name' => 'Bottom Content Slot'],
         ['theme_name' => 'tabler', 'position_code' => 'mobile-header', 'display_name' => 'Mobile Header Actions'],
         ['theme_name' => 'tabler', 'position_code' => 'mobile-nav', 'display_name' => 'Mobile Bottom Navigation'],
         ['theme_name' => 'tabler', 'position_code' => 'login', 'display_name' => 'Guest Authentication Card'],
@@ -258,10 +261,11 @@ return [
             'layout_json' => '{"zones":["topbar","brand","menu","search","status","sidebar-left",'
                 . '"sidebar-bottom","breadcrumbs","main-top","content-main","main-bottom","login",'
                 . '"login-showcase","footer","debug"]}',
-            'description' => 'Flagship Tabler Fluid UI master shell template supporting Joomla 6 template positions, '
+            'description' => 'Flagship Tabler Fluid UI master shell template supporting canonical layout positions, '
                 . 'dedicated guest login view, popup component shell, and light/dark color modes.',
             'is_default' => 1,
             'is_active' => 1,
         ],
+        ...$cmsViewTemplates,
     ],
 ];

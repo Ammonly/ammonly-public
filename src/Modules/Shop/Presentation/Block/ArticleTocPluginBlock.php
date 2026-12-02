@@ -8,6 +8,7 @@ namespace App\Modules\Shop\Presentation\Block;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Cms\Application\Service\HeadingAnchorInjector;
 use App\Core\Layout\Domain\Contract\BlockInterface;
 
 /**
@@ -81,46 +82,7 @@ final readonly class ArticleTocPluginBlock implements BlockInterface
      */
     public static function injectHeadingAnchors(string $html): array
     {
-        if (!str_contains($html, '<h2') && !str_contains($html, '<h3')) {
-            return ['html' => $html, 'headings' => []];
-        }
-
-        $headings = [];
-        $index = 0;
-
-        $modifiedHtml = (string) preg_replace_callback(
-            '/<h([23])([^>]*)>(.*?)<\/h\1>/is',
-            static function (array $matches) use (&$headings, &$index): string {
-                $index++;
-                $level = (int) $matches[1];
-                $attrs = $matches[2];
-                $innerHtml = $matches[3];
-                $plainText = trim(html_entity_decode(strip_tags($innerHtml), ENT_QUOTES, 'UTF-8'));
-                if ($plainText === '') {
-                    return $matches[0];
-                }
-
-                if (preg_match('/\bid=["\']([^"\']+)["\']/i', $attrs, $idMatch) === 1) {
-                    $anchorId = $idMatch[1];
-                } else {
-                    $slug = strtolower((string) preg_replace('/[^a-z0-9]+/i', '-', $plainText));
-                    $slug = trim($slug, '-');
-                    $anchorId = ($slug !== '' ? $slug : 'section') . '-' . $index;
-                    $attrs .= ' id="' . htmlspecialchars($anchorId, ENT_QUOTES, 'UTF-8') . '"';
-                }
-
-                $headings[] = [
-                    'id'    => $anchorId,
-                    'text'  => $plainText,
-                    'level' => $level,
-                ];
-
-                return sprintf('<h%d%s>%s</h%d>', $level, $attrs, $innerHtml, $level);
-            },
-            $html
-        );
-
-        return ['html' => $modifiedHtml, 'headings' => $headings];
+        return HeadingAnchorInjector::inject($html);
     }
 
     /**
@@ -128,6 +90,6 @@ final readonly class ArticleTocPluginBlock implements BlockInterface
      */
     public static function extractHeadings(string $html): array
     {
-        return self::injectHeadingAnchors($html)['headings'];
+        return HeadingAnchorInjector::extractHeadings($html);
     }
 }

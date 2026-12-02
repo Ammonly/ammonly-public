@@ -14,7 +14,7 @@ use App\Modules\Shop\Application\Service\StorefrontConfigService;
 use App\Modules\Shop\Application\Service\StorefrontTokenResolver;
 
 /**
- * Custom HTML Widget Block inspired by Joomla 6 mod_custom with allowlisted `{{ store.* }}` token resolution.
+ * Custom HTML Widget Block with allowlisted `{{ store.* }}` token resolution.
  *
  * @package App\Modules\Shop\Presentation\Block
  */

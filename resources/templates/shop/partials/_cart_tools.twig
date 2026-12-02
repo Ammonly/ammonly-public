@@ -70,8 +70,9 @@
 
     {% set est_thresh = free_shipping_threshold|default(storefront_config.free_shipping_threshold|default(0)) %}
     {% set est_countries = shippable_countries|default(
-        storefront_config.shippable_countries|default(['PL', 'DE', 'CZ', 'SK', 'AT', 'NL', 'FR'])
+        storefront_config.shippable_countries|default(['AT', 'CZ', 'DE', 'FR', 'NL', 'PL', 'SK'])
     ) %}
+    {% set est_def_cnt = default_country|default(storefront_config.default_country|default('')) %}
     <div class="shop-shipping-estimator"
          data-shipping-estimator
          data-cart-gross="{{ cart.totalGross }}"
@@ -92,10 +93,13 @@
                 <select id="cart-ship-est-country"
                         class="form-select form-select-sm shop-input"
                         data-ship-est-country>
+                    {% if est_def_cnt == '' %}
+                        <option value="" selected>&mdash;</option>
+                    {% endif %}
                     {% for cc in est_countries %}
                         {% set c_key = 'country_name_' ~ (cc|lower) %}
                         {% set c_tr = c_key|trans('shop') %}
-                        <option value="{{ cc|e('html_attr') }}" {% if cc == 'PL' %}selected{% endif %}>
+                        <option value="{{ cc|e('html_attr') }}"{% if cc == est_def_cnt %} selected{% endif %}>
                             {{- (c_tr != c_key ? c_tr : cc)|e('html') -}}
                         </option>
                     {% endfor %}

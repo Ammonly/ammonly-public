@@ -23,6 +23,25 @@ enum SearchMode: string
     case EXACT_PHRASE = 'exact_phrase';
     case PARTIAL      = 'partial';
 
+    public const self ALL_WORDS = self::WORDS_AND;
+    public const self ANY_WORD  = self::WORDS_OR;
+
+    /**
+     * Resolves canonical SearchMode from query parameter or settings input, supporting shorthand aliases.
+     */
+    public static function fromInput(?string $raw): self
+    {
+        $normalized = strtolower(trim((string) $raw));
+
+        return match ($normalized) {
+            'exact', 'exact_phrase'         => self::EXACT_PHRASE,
+            'prefix', 'partial'             => self::PARTIAL,
+            'all', 'all_words', 'words_and' => self::WORDS_AND,
+            'any', 'any_word', 'words_or'   => self::WORDS_OR,
+            default                         => self::SMART,
+        };
+    }
+
     /**
      * Returns human-readable label.
      *

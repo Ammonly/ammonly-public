@@ -15,40 +15,21 @@
             ".dashboard-section[data-tier], .engine-module-section[data-tier]"
         )?.dataset?.tier || "";
         const tier = (m?.[1] ? decodeURIComponent(m[1]) : domTier).trim().toLowerCase();
-        if (!tier) return url;
-        const sep = url.includes("?") ? "&" : "?";
-        return `${url}${sep}tier=${encodeURIComponent(tier)}`;
+        const prefixed = globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(url) : url;
+        if (!tier) return prefixed;
+        return `${prefixed}${prefixed.includes("?") ? "&" : "?"}tier=${encodeURIComponent(tier)}`;
     }
-    /**
-     * Retrieves CSRF token from document meta tag.
-     * @returns {string} CSRF token.
-     */
-    function getCsrfToken() {
-        return document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
-    }
+    const getCsrfToken = () => document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
 
-    /**
-     * Retrieves the active module name from the current page context.
-     * @returns {string} Current module name.
-     */
     function getPageModuleName() {
         const modal = document.getElementById("modal-add-widget");
-        if (modal?.dataset?.targetModule) {
-            return modal.dataset.targetModule;
-        }
-        const section = document.querySelector(".engine-module-section");
-        return section?.dataset?.moduleName || "dashboard";
+        if (modal?.dataset?.targetModule) return modal.dataset.targetModule;
+        return document.querySelector(".engine-module-section")?.dataset?.moduleName || "dashboard";
     }
 
-    /** Closes the widget builder modal dialog cleanly. */
     function closeModal() {
         const modalEl = document.getElementById("modal-add-widget");
-        if (modalEl && root.bootstrap?.Modal) {
-            const instance = root.bootstrap.Modal.getInstance(modalEl);
-            if (instance) {
-                instance.hide();
-            }
-        }
+        if (modalEl && root.bootstrap?.Modal) root.bootstrap.Modal.getInstance(modalEl)?.hide();
     }
 
     /**
@@ -215,12 +196,17 @@
             }
 
             const json = await response.json();
-            closeModal();
             const targetMod = getPageModuleName();
-            if (root.AmmonlyWidgetManager && typeof root.AmmonlyWidgetManager.loadGridWidgets === "function") {
+            closeModal();
+            const targetGridEl = document.getElementById(`gridstack-${targetMod}`);
+            if (targetGridEl && typeof root.AmmonlyWidgetManager?.loadGridWidgets === "function") {
                 await root.AmmonlyWidgetManager.loadGridWidgets(targetMod);
-            } else if (json?.data?.tile_html) {
+                notifyWidgetBuilder("success", __t("Widget added to grid."));
+            } else if (targetGridEl && json?.data?.tile_html) {
                 insertTileIntoGrid(json.data.tile_html, tileWidth, tileHeight, json?.data?.relation_id);
+                notifyWidgetBuilder("success", __t("Widget added to grid."));
+            } else {
+                notifyWidgetBuilder("success", __t("Widget added to dashboard."));
             }
         } catch (err) {
             console.error("[WidgetBuilder] Failed to create widget:", err);
@@ -243,7 +229,10 @@
         modalEl.dataset.tabId = button?.dataset?.tabId || "";
         const sourceSelect = document.getElementById("widget-select-source-module");
         if (sourceSelect) {
-            root.AmmonlyWidgetBuilderFields?.loadAvailableSources(sourceSelect, prefillSource || targetMod);
+            const lockToTarget = targetMod !== "dashboard";
+            root.AmmonlyWidgetBuilderFields?.loadAvailableSources(
+                sourceSelect, prefillSource || targetMod, lockToTarget
+            );
         }
 
         const typeRadio = document.querySelector('input[name="widget_type_choice"]:checked');
@@ -357,6 +346,10 @@
             if (document.activeElement && modalEl.contains(document.activeElement)) {
                 document.activeElement.blur();
             }
+        });
+        modalEl.addEventListener("hidden.bs.modal", () => {
+            const hiddenFiltersInput = document.getElementById("widget-input-column-filters-json");
+            if (hiddenFiltersInput) hiddenFiltersInput.value = "";
         });
 
         document.getElementById("btn-widget-save-and-add")?.addEventListener("click", submitAddWidget);

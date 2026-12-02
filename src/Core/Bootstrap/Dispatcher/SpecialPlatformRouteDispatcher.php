@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Access\Presentation\Web\AccessWebController;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Security\Http\WebRouteRateLimiter;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Comments\Presentation\Web\MentionsWebController;
 use App\Modules\Dav\Presentation\Web\DavSetupWebController;
@@ -23,8 +24,10 @@ use Psr\Http\Server\RequestHandlerInterface;
 /**
  * Modular route dispatcher for Platform, Authentication, User Impersonation, Access & DAV.
  */
-final readonly class SpecialPlatformRouteDispatcher implements ModuleRouteDispatcherInterface
+final readonly class SpecialPlatformRouteDispatcher implements TierRestrictedRouteDispatcherInterface
 {
+    private const string ROUTE_SETTINGS_ACCESS = '/settings/access';
+    private const string PREFIX_DAV = '/dav/';
     private AuthAndImpersonationRouteDispatcher $authDispatcher;
 
     public function __construct(
@@ -44,7 +47,7 @@ final readonly class SpecialPlatformRouteDispatcher implements ModuleRouteDispat
         return $path === '/mentions'
             || $path === '/mentions/'
             || $path === '/api/mentions/search'
-            || $path === '/settings/access'
+            || $path === self::ROUTE_SETTINGS_ACCESS
             || $path === '/settings/access/admin'
             || $path === '/settings/access/user'
             || $path === '/system/access/admin'
@@ -52,8 +55,20 @@ final readonly class SpecialPlatformRouteDispatcher implements ModuleRouteDispat
             || $path === '/settings/access/rules/drawer'
             || $path === '/settings/access/rules-drawer'
             || $path === '/system/access/rules-drawer'
-            || str_starts_with($path, '/dav/')
+            || str_starts_with($path, self::PREFIX_DAV)
             || $this->authDispatcher->canDispatch($path);
+    }
+
+    public function resolveTierRequirement(string $path): ?TierRouteRequirement
+    {
+        if (str_starts_with($path, self::PREFIX_DAV)) {
+            return TierRouteRequirement::capability('dav');
+        }
+        if (str_starts_with($path, self::ROUTE_SETTINGS_ACCESS) || str_starts_with($path, '/system/access')) {
+            return TierRouteRequirement::controlPlane();
+        }
+
+        return null;
     }
 
     public function dispatch(string $path, ServerRequestInterface $request): ?ResponseInterface
@@ -65,7 +80,7 @@ final readonly class SpecialPlatformRouteDispatcher implements ModuleRouteDispat
         return match (true) {
             $path === '/mentions' || $path === '/mentions/' || $path === '/api/mentions/search' =>
                 $this->dispatchMentionsWebRoute($request),
-            $path === '/settings/access'
+            $path === self::ROUTE_SETTINGS_ACCESS
             || $path === '/settings/access/admin'
             || $path === '/settings/access/user'
             || $path === '/system/access/admin'
@@ -73,7 +88,7 @@ final readonly class SpecialPlatformRouteDispatcher implements ModuleRouteDispat
             $path === '/settings/access/rules/drawer'
             || $path === '/settings/access/rules-drawer'
             || $path === '/system/access/rules-drawer' => $this->dispatchAccessRulesDrawerRoute($request),
-            str_starts_with($path, '/dav/') => $this->dispatchDavRoutes($path, $request),
+            str_starts_with($path, self::PREFIX_DAV) => $this->dispatchDavRoutes($path, $request),
             default => null,
         };
     }
@@ -104,7 +119,7 @@ final readonly class SpecialPlatformRouteDispatcher implements ModuleRouteDispat
 
     private function dispatchAccessWebRoute(ServerRequestInterface $request): ResponseInterface
     {
-        if (!$this->resolveActiveTier($request)->isPanel()) {
+        if (!TierAccessPolicy::canManageSystemMetadata($this->resolveActiveTier($request))) {
             return $this->psr17Factory->createResponse(403);
         }
 
@@ -129,7 +144,7 @@ final readonly class SpecialPlatformRouteDispatcher implements ModuleRouteDispat
 
     private function dispatchAccessRulesDrawerRoute(ServerRequestInterface $request): ResponseInterface
     {
-        if (!$this->resolveActiveTier($request)->isPanel()) {
+        if (!TierAccessPolicy::canManageSystemMetadata($this->resolveActiveTier($request))) {
             return $this->psr17Factory->createResponse(403);
         }
 
@@ -161,22 +176,23 @@ final readonly class SpecialPlatformRouteDispatcher implements ModuleRouteDispat
 
     private function dispatchDavRoutes(string $path, ServerRequestInterface $request): ?ResponseInterface
     {
+        $explicitTier = $request->getAttribute('active_tier');
+        if ($explicitTier instanceof AppTier && !TierAccessPolicy::hasCapability($explicitTier, 'dav')) {
+            return $this->psr17Factory->createResponse(403);
+        }
+        $response = null;
         if (preg_match('#^/dav/setup/([\w-]+)$#', $path, $m)) {
             $rateLimited = WebRouteRateLimiter::checkOrReject($request, $this->psr17Factory, 'web_dav_setup', 20);
-
-            return $rateLimited ?? ($this->davSetupWebController !== null
+            $response = $rateLimited ?? ($this->davSetupWebController !== null
                 ? $this->davSetupWebController->setupPage($m[1])
                 : $this->psr17Factory->createResponse(404));
-        }
-
-        if (preg_match('#^/dav/profile/([\w-]+)\.mobileconfig$#', $path, $m)) {
+        } elseif (preg_match('#^/dav/profile/([\w-]+)\.mobileconfig$#', $path, $m)) {
             $rateLimited = WebRouteRateLimiter::checkOrReject($request, $this->psr17Factory, 'web_dav_profile', 20);
-
-            return $rateLimited ?? ($this->davSetupWebController !== null
+            $response = $rateLimited ?? ($this->davSetupWebController !== null
                 ? $this->davSetupWebController->downloadAppleProfile($m[1])
                 : $this->psr17Factory->createResponse(404));
         }
 
-        return null;
+        return $response;
     }
 }

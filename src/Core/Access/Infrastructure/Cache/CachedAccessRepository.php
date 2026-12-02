@@ -15,6 +15,7 @@ use App\Core\Memory\Domain\Contract\RequestMemoryResettableInterface;
 use App\Core\Security\Path\SafeStoragePathResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use FilesystemIterator;
 use InvalidArgumentException;
 use RecursiveDirectoryIterator;
@@ -59,10 +60,11 @@ final class CachedAccessRepository implements AccessRepositoryInterface, Request
     ) {
         $resolved = $tierPrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $tier = AppTier::tryFromPrefix($resolved);
-        if ($tier === null || $tier->prefix() !== $resolved) {
+        $canonicalPrefix = TierRegistry::findByPrefix($resolved)->prefix ?? $tier?->prefix();
+        if ($canonicalPrefix !== $resolved) {
             throw new InvalidArgumentException(sprintf('Invalid tier table prefix: "%s".', $resolved));
         }
-        $cleanPrefix = trim($tier->prefix(), '_');
+        $cleanPrefix = trim($canonicalPrefix, '_');
         $this->cacheKey = self::CACHE_KEY_LEVELS . '_' . $cleanPrefix;
     }
 
@@ -283,7 +285,8 @@ final class CachedAccessRepository implements AccessRepositoryInterface, Request
         if ($realBase === false || !is_dir($realBase)) {
             return;
         }
-        $relativeDirs = ['security', 'panel/security', 'helpdesk/security', 'crm/security', 'shop/security'];
+        $tierDirs = array_map(static fn(string $n): string => $n . '/security', TierRegistry::names());
+        $relativeDirs = ['security', ...$tierDirs];
         foreach ($relativeDirs as $relDir) {
             $candidateDir = $realBase . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relDir);
             if (!is_dir($candidateDir) || is_link($candidateDir)) {

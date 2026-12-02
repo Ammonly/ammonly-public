@@ -71,7 +71,8 @@ final readonly class OpenApiDocController
         $path = '/' . trim($request->getUri()->getPath(), '/');
         $tierAlt = implode('|', array_map(static fn(string $n) => preg_quote($n, '#'), TierRegistry::names()));
         $tierOrAll = $tierAlt !== '' ? $tierAlt . '|all' : 'all';
-        $isDocRoute = preg_match('#^(?:/(?:' . $tierAlt . '))?/api(?:/(' . $tierOrAll . '))?$#', $path) === 1
+        $isDocRoute = preg_match('#^(?:/(?:' . $tierAlt . '))?/(?:api|docs)(?:/(' . $tierOrAll . '))?$#', $path) === 1
+            || preg_match('#^(?:/(?:' . $tierAlt . '))?/docs/openapi\.json$#', $path) === 1
             || preg_match('#^/api/v1(?:/(' . $tierOrAll . '))?/openapi\.json$#', $path) === 1
             || preg_match('#^/api/v1/(' . $tierOrAll . ')$#', $path) === 1;
 
@@ -250,25 +251,22 @@ final readonly class OpenApiDocController
     /** @return list<array{url: string, name: string, code: string, description: string}> */
     private function buildTierDefinitions(string $s = '', ?AppTier $restrictToTier = null): array
     {
-        $all = [
-            ['url' => "/api/v1/panel/openapi.json{$s}", 'name' => 'Tier 1: Panel & Platform API', 'code' => 'panel',
-                'description' => 'Platform administration, security, audit, identity and engine topology'],
-            ['url' => "/api/v1/helpdesk/openapi.json{$s}", 'name' => 'Tier 2: Helpdesk API', 'code' => 'helpdesk',
-                'description' => 'Customer service, ticketing, communication, webmail, and support'],
-            ['url' => "/api/v1/crm/openapi.json{$s}", 'name' => 'Tier 3: CRM API', 'code' => 'crm',
-                'description' => 'Operational SaaS CRM, sales, quotes, inventory, taxes, and accounting'],
-            ['url' => "/api/v1/shop/openapi.json{$s}", 'name' => 'Tier 4: Storefront & Shop API', 'code' => 'shop',
-                'description' => 'Public storefront catalog, shopping cart, checkout and customer orders'],
-        ];
+        $all = [];
         foreach (AppTier::cases() as $t) {
-            if (!in_array($t->value, ['panel', 'helpdesk', 'crm', 'shop'], true)) {
-                $f = $t->folderName();
-                $all[] = ['url' => "/api/v1/{$f}/openapi.json{$s}", 'name' => "Tier {$t->tierId()}: {$t->label()} API",
-                    'code' => $t->value, 'description' => $t->description()];
-            }
+            $f = $t->folderName();
+            $all[] = [
+                'url' => "/api/v1/{$f}/openapi.json{$s}",
+                'name' => "Tier {$t->tierId()}: {$t->label()} API",
+                'code' => $t->value,
+                'description' => $t->description(),
+            ];
         }
-        $all[] = ['url' => "/api/v1/all/openapi.json{$s}", 'name' => 'Global Complete Specification', 'code' => 'all',
-            'description' => 'Unified full specification across all tiers'];
+        $all[] = [
+            'url' => "/api/v1/all/openapi.json{$s}",
+            'name' => 'Global Complete Specification',
+            'code' => 'all',
+            'description' => 'Unified full specification across all tiers',
+        ];
         if ($restrictToTier === null) {
             return $all;
         }
@@ -289,7 +287,7 @@ final readonly class OpenApiDocController
         return $this->profile !== null ? AppTier::tryFromProfile($this->profile->name) : null;
     }
 
-    /** Filters OpenAPI spec removing foreign-tier routes and updating metadata for specific tier. */
+    /** Filters OpenAPI spec removing foreign-tier routes and enriching compiled tier methods. */
     private function filterTierSpec(
         string $specJson,
         AppTier $tier,
@@ -297,28 +295,9 @@ final readonly class OpenApiDocController
     ): string {
         /** @var array<string, mixed> $spec */
         $spec = JsonArrayHelper::decode($specJson);
-
         if (isset($spec['info']) && is_array($spec['info'])) {
-            $spec['info']['title'] = match ($tier) {
-                AppTier::panel()    => 'Ammonly Panel & Platform API v1',
-                AppTier::helpdesk() => 'Ammonly Helpdesk API v1',
-                AppTier::crm()      => 'Ammonly CRM API v1',
-                AppTier::shop()     => 'Ammonly Storefront & E-commerce API v1',
-                default             => 'Ammonly ' . $tier->displayName() . ' API v1',
-            };
-            $spec['info']['description'] = match ($tier) {
-                AppTier::panel()    => 'Administrative control plane, identity, access control, '
-                    . 'audit and dictionaries.',
-                AppTier::helpdesk() => 'Customer ticketing, support service, email communication '
-                    . 'and knowledge base.',
-                AppTier::crm()      => 'Operational SaaS CRM, quotations, sales pipeline, '
-                    . 'inventory and invoicing.',
-                AppTier::shop()     => 'Public storefront catalog, shopping cart, checkout '
-                    . 'and customer orders.',
-                default             => $tier->description(),
-            };
+            [$spec['info']['title'], $spec['info']['description']] = $this->resolveTierSpecInfo($tier);
         }
-
         $folder = $tier->folderName();
         $serverUrl = AppUrlResolver::resolveTierUrl($tier, $request, true) ?? "/{$folder}";
         $spec['servers'] = [['url' => $serverUrl, 'description' => ucfirst($folder) . ' Tier Production Server']];
@@ -327,68 +306,60 @@ final readonly class OpenApiDocController
         if (isset($spec['paths']) && is_array($spec['paths'])) {
             $filteredPaths = [];
             foreach ($spec['paths'] as $path => $definition) {
-                if ($this->isPathAllowedForTier((string) $path, $tier, $compiled)) {
+                if (OpenApiDocAccessGuard::isPathAllowedForTier((string) $path, $tier, $compiled)) {
                     $filteredPaths[$path] = $definition;
                 }
             }
             $spec['paths'] = $filteredPaths;
         }
+        if ($compiled !== null) {
+            $spec = $this->mergeCompiledTierSpec($spec, $compiled, $serverUrl);
+        }
 
         return json_encode($spec, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
     }
 
-    private function isPathAllowedForTier(
-        string $path,
-        AppTier $tier,
-        ?TierCompiledManifest $compiled = null
-    ): bool {
-        $tierAlt = implode('|', array_map(static fn(string $n) => preg_quote($n, '#'), TierRegistry::names()));
-        $engineRegex = '#^/api/v1/(?:(?:' . $tierAlt . ')/)?'
-            . '(?:(?:system|user|guest)/)?engine/([a-z0-9_]+)(?:/|$)#';
-        if (
-            $compiled !== null
-            && $compiled->activeModules !== []
-            && preg_match($engineRegex, $path, $m) === 1
-            && !in_array($m[1], $compiled->activeModules, true)
-        ) {
-            return false;
-        }
-
-        return match ($tier) {
-            AppTier::panel()    => !$this->isCrmExclusivePath($path),
-            AppTier::helpdesk() => !$this->isAdminOnlyPath($path) && !$this->isCrmCommerceOnlyPath($path),
-            AppTier::crm()      => !$this->isAdminOnlyPath($path),
-            AppTier::shop()     => str_starts_with($path, '/api/v1/shop'),
-            default             => !$this->isAdminOnlyPath($path),
+    /** @return array{0: string, 1: string} */
+    private function resolveTierSpecInfo(AppTier $tier): array
+    {
+        return match ($tier->value) {
+            'panel'    => ['Ammonly Panel & Platform API v1',
+                'Administrative control plane, identity, access control, audit and dictionaries.'],
+            'helpdesk' => ['Ammonly Helpdesk API v1',
+                'Customer ticketing, support service, email communication and knowledge base.'],
+            'crm'      => ['Ammonly CRM API v1',
+                'Operational SaaS CRM, quotations, sales pipeline, inventory and invoicing.'],
+            'shop'     => ['Ammonly Storefront & E-commerce API v1',
+                'Public storefront catalog, shopping cart, checkout and customer orders.'],
+            default    => ['Ammonly ' . $tier->displayName() . ' API v1', $tier->description()],
         };
     }
 
-    /** Determines whether an OpenAPI path belongs strictly to administrative operations. */
-    private function isAdminOnlyPath(string $path): bool
+    /**
+     * @param array<string, mixed> $spec
+     * @return array<string, mixed>
+     */
+    private function mergeCompiledTierSpec(array $spec, TierCompiledManifest $compiled, string $serverUrl): array
     {
-        $prefixes = [
-            '/api/v1/system/context', '/api/v1/instance', '/api/v1/about', '/api/v1/audit', '/api/v1/cron',
-            '/api/v1/layout', '/api/v1/settings', '/api/v1/structure', '/api/v1/access', '/api/v1/users/',
-            '/api/v1/admin/',
-        ];
+        $compiledSpec = JsonArrayHelper::decode((new OpenApiSpecFilterService())->buildForTier($compiled, $serverUrl));
+        $cPaths = is_array($compiledSpec['paths'] ?? null) ? $compiledSpec['paths'] : [];
+        $paths = is_array($spec['paths'] ?? null) ? $spec['paths'] : [];
+        foreach ($cPaths as $cPath => $ops) {
+            if (!is_array($ops)) {
+                continue;
+            }
+            foreach ($ops as $verb => $op) {
+                $paths[$cPath][$verb] ??= $op;
+            }
+        }
+        $spec['paths'] = $paths;
+        $cComp = is_array($compiledSpec['components'] ?? null) ? $compiledSpec['components'] : [];
+        foreach (['securitySchemes', 'schemas'] as $section) {
+            foreach (is_array($cComp[$section] ?? null) ? $cComp[$section] : [] as $k => $v) {
+                $spec['components'][$section][$k] ??= $v;
+            }
+        }
 
-        return array_any($prefixes, static fn(string $p): bool => str_starts_with($path, $p));
-    }
-
-    /** Determines whether an OpenAPI path is exclusive to CRM business operations. */
-    private function isCrmCommerceOnlyPath(string $path): bool
-    {
-        $prefixes = ['/api/v1/tax', '/api/v1/currencies', '/api/v1/inventory', '/api/v1/discounts', '/api/v1/quotes'];
-
-        return array_any($prefixes, static fn(string $p): bool => str_starts_with($path, $p));
-    }
-
-    /** Determines whether an OpenAPI path is exclusive to CRM and excluded from Panel. */
-    private function isCrmExclusivePath(string $path): bool
-    {
-        return str_starts_with($path, '/api/v1/quotes/convert-to-order')
-            || str_starts_with($path, '/api/v1/inventory/calculate')
-            || (bool) preg_match('#^/api/v1/inquiries/[^/]+/convert-to-opportunity$#', $path)
-            || (bool) preg_match('#^/api/v1/carts/[^/]+/convert/#', $path);
+        return $spec;
     }
 }

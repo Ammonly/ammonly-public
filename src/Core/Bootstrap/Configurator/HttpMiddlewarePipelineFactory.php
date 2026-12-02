@@ -19,6 +19,8 @@ use App\Core\Security\Middleware\SessionSecurityMiddleware;
 use App\Core\Security\Middleware\TrustedProxyMiddleware;
 use App\Core\Template\Presentation\Middleware\HtmlMinifierMiddleware;
 use App\Core\Translation\Middleware\LocaleDetectionMiddleware;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Updater\Middleware\MaintenanceModeMiddleware;
 use Psr\Container\ContainerInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -45,6 +47,7 @@ final readonly class HttpMiddlewarePipelineFactory
         private ?ServerTimingMiddleware $serverTimingMiddleware = null,
         private ?MaintenanceModeMiddleware $maintenanceMiddleware = null,
         private ?GuestActivityAuditMiddleware $guestActivityAuditMiddleware = null,
+        private ?AppTier $activeTier = null,
     ) {
     }
 
@@ -54,12 +57,11 @@ final readonly class HttpMiddlewarePipelineFactory
     public function createDispatcher(ContainerInterface $container): MiddlewareDispatcher
     {
         $middlewareFactory = new MiddlewareFactory($container);
-        $rawProfile = defined('AMMONLY_APP_PROFILE') ? (string) constant('AMMONLY_APP_PROFILE') : '';
-        $defaultScope = match ($rawProfile) {
-            'crm', 'user' => ScopeResolverMiddleware::SCOPE_CRM,
-            'helpdesk'    => ScopeResolverMiddleware::SCOPE_HELPDESK,
-            'shop'        => ScopeResolverMiddleware::SCOPE_SHOP,
-            default       => ScopeResolverMiddleware::SCOPE_PANEL,
+        $tier = $this->activeTier ?? (new TierPrefixResolver())->resolveTier();
+        $defaultScope = match ($tier->value) {
+            ScopeResolverMiddleware::SCOPE_PANEL => ScopeResolverMiddleware::SCOPE_PANEL,
+            ScopeResolverMiddleware::SCOPE_CRM   => ScopeResolverMiddleware::SCOPE_CRM,
+            default                              => $tier->value,
         };
         $scopeMiddleware = new ScopeResolverMiddleware($defaultScope);
         $trustedProxyMiddleware = TrustedProxyMiddleware::fromEnvironment();

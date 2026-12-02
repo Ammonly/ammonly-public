@@ -121,13 +121,38 @@ ensure_docker_for_clean_host() {
     exit 1
 }
 
+discover_installed_tiers() {
+    local manifest dir slug
+    for manifest in "$SCRIPT_DIR"/profiles/*/install.php "$SCRIPT_DIR"/extensions/*/tiers/*/install.php; do
+        [ -f "$manifest" ] || continue
+        dir="$(dirname "$manifest")"
+        slug="$(basename "$dir")"
+        case "$slug" in
+            [a-z]* ) echo "$slug" ;;
+        esac
+    done
+}
+
+is_valid_hotfix_tier() {
+    local candidate="$1"
+    [ "$candidate" = "all" ] && return 0
+    case "$candidate" in
+        *[!a-z0-9_-]*|""|[0-9_-]*) return 1 ;;
+    esac
+    local known
+    for known in $(discover_installed_tiers); do
+        [ "$known" = "$candidate" ] && return 0
+    done
+    return 1
+}
+
 refresh_docker_tier_after_hotfix() {
     local tier="$1"
     if [ ! -f "$SCRIPT_DIR/docker-compose.generated.yml" ] || ! command -v docker >/dev/null 2>&1; then
         return 0
     fi
     if [ "$tier" = "all" ]; then
-        for t in panel helpdesk crm shop; do
+        for t in $(discover_installed_tiers); do
             echo "[INFO] Rebuilding read-only container app_${t}..."
             docker compose --env-file "$SCRIPT_DIR/.env.docker" -f "$SCRIPT_DIR/docker-compose.generated.yml" \
                 up -d --build "app_${t}" || true
@@ -141,13 +166,10 @@ refresh_docker_tier_after_hotfix() {
 }
 
 if [ -n "$HOTFIX_TARGET" ]; then
-    case "$HOTFIX_TIER" in
-        panel|helpdesk|crm|shop|all) ;;
-        *)
-            echo "[ERROR] Invalid --tier='$HOTFIX_TIER' (expected panel, helpdesk, crm, shop, or all)." >&2
-            exit 1
-            ;;
-    esac
+    if ! is_valid_hotfix_tier "$HOTFIX_TIER"; then
+        echo "[ERROR] Invalid --tier='$HOTFIX_TIER' (expected an installed tier slug or 'all')." >&2
+        exit 1
+    fi
     ensure_composer_vendor
     if has_valid_host_php; then
         php "$SCRIPT_DIR/bin/yii" system:hotfix "$HOTFIX_TARGET" --profile="$HOTFIX_TIER" --force

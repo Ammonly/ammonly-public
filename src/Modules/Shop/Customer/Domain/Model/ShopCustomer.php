@@ -35,7 +35,7 @@ final class ShopCustomer
         public ?string $vatId = null,
         public string $accountType = 'b2c',
         public bool $isActive = true,
-        public string $locale = 'pl-PL',
+        public string $locale = 'en-US',
         public ?DateTimeImmutable $lastLoginAt = null,
         public ?DateTimeImmutable $createdAt = null,
         public ?DateTimeImmutable $termsAcceptedAt = null,

@@ -28,18 +28,34 @@ final class BaselineCommerceMethodRegistrar
 
     public static function register(ApiMethodCatalog $catalog): void
     {
-        $crmErpTiers = array_values(array_filter(
-            AppTier::cases(),
-            static fn(AppTier $t): bool => !$t->isPanel() && !$t->isHelpdesk() && !$t->isShop()
+        $all = AppTier::cases();
+        $commerceTiers = array_values(array_filter(
+            $all,
+            static fn(AppTier $t): bool => \App\Core\Tier\Application\Policy\TierAccessPolicy::hasCapability(
+                $t,
+                'commerce_catalog'
+            )
         ));
-        $panelAndCrm = [AppTier::from('panel'), ...$crmErpTiers];
-        $crmOnly     = $crmErpTiers;
+        $conversionTiers = array_values(array_filter(
+            $all,
+            static fn(AppTier $t): bool => \App\Core\Tier\Application\Policy\TierAccessPolicy::hasCapability(
+                $t,
+                'sales_conversions'
+            )
+        ));
+        $controlPlaneTiers = array_values(array_filter(
+            $all,
+            static fn(AppTier $t): bool => \App\Core\Tier\Application\Policy\TierAccessPolicy::canManageSystemMetadata(
+                $t
+            )
+        ));
+        $panelAndCommerce = array_values(array_unique([...$controlPlaneTiers, ...$commerceTiers], SORT_REGULAR));
 
-        self::registerTaxMethods($catalog, $panelAndCrm);
-        self::registerDiscountMethods($catalog, $panelAndCrm);
-        self::registerCurrencyMethods($catalog, $panelAndCrm);
-        self::registerPricingAndQuoteMethods($catalog, $panelAndCrm, $crmOnly);
-        self::registerInvoiceMethods($catalog, $crmOnly);
+        self::registerTaxMethods($catalog, $panelAndCommerce);
+        self::registerDiscountMethods($catalog, $panelAndCommerce);
+        self::registerCurrencyMethods($catalog, $panelAndCommerce);
+        self::registerPricingAndQuoteMethods($catalog, $panelAndCommerce, $conversionTiers);
+        self::registerInvoiceMethods($catalog, $commerceTiers);
     }
 
     /**
@@ -162,10 +178,6 @@ final class BaselineCommerceMethodRegistrar
             accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
         ));
         $catalog->register(new ApiMethodDefinition(
-            'commerce.currencies.sync_nbp', 'POST', '/api/v1/currencies/sync-nbp', 'Currencies',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
-        ));
-        $catalog->register(new ApiMethodDefinition(
             'commerce.currencies.sync', 'POST', '/api/v1/currencies/sync', 'Currencies',
             accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
         ));
@@ -178,15 +190,28 @@ final class BaselineCommerceMethodRegistrar
             accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
         ));
         $catalog->register(new ApiMethodDefinition(
+            'commerce.currencies.code.base', 'POST', '/api/v1/currencies/{code}/base', 'Currencies',
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
+        ));
+        $catalog->register(new ApiMethodDefinition(
+            'commerce.currencies.code.status', 'PATCH', '/api/v1/currencies/{code}/status', 'Currencies',
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
+        ));
+        $catalog->register(new ApiMethodDefinition(
             'commerce.currencies.code.history', 'GET', '/api/v1/currencies/{code}/history', 'Currencies',
             accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
         ));
+        $currencyCodePath = '/api/v1/currencies/{code}';
         $catalog->register(new ApiMethodDefinition(
-            'commerce.currencies.code.detail', 'GET', '/api/v1/currencies/{code}', 'Currencies',
+            'commerce.currencies.code.detail', 'GET', $currencyCodePath, 'Currencies',
             accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
         ));
         $catalog->register(new ApiMethodDefinition(
-            'commerce.currencies.code.delete', 'DELETE', '/api/v1/currencies/{code}', 'Currencies',
+            'commerce.currencies.code.update', 'PUT', $currencyCodePath, 'Currencies',
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
+        ));
+        $catalog->register(new ApiMethodDefinition(
+            'commerce.currencies.code.delete', 'DELETE', $currencyCodePath, 'Currencies',
             accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
         ));
     }

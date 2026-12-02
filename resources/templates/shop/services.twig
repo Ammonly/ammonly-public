@@ -186,7 +186,7 @@
     </section>
 
     {% set pos_ctx = {
-        'menu_item_id': menu_route.menuItemId|default(0), 'language_code': current_locale|default('pl')
+        'menu_item_id': menu_route.menuItemId|default(0), 'language_code': current_locale|default('en')
     } %}
     {{ render_position('services-bottom', 'shop', pos_ctx) }}
 </div>

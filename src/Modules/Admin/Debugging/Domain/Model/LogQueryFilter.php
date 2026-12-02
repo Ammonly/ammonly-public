@@ -8,6 +8,8 @@ namespace App\Modules\Admin\Debugging\Domain\Model;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
+
 /**
  * Filter, correlation, and pagination parameter criteria for querying tier log entries.
  *
@@ -106,7 +108,14 @@ final readonly class LogQueryFilter
         if ($level === null) {
             return null;
         }
-        $tierAliases = ['panel', 'helpdesk', 'crm', 'shop', 'admin', 'tenant', 'user', '1', '2', '3', '4'];
+        $ids = [1, ...array_values(TierRegistry::workloadPrefixIdMap())];
+        $tierAliases = [
+            ...TierRegistry::names(),
+            'admin',
+            'tenant',
+            'user',
+            ...array_map('strval', $ids),
+        ];
 
         return in_array(strtolower($level), $tierAliases, true) ? null : $level;
     }

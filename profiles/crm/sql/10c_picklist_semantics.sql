@@ -66,7 +66,13 @@ VALUES
  '{"billing_multiplier":2.0}', 0, 1, 1, 1),
 (656, 120, 'training', 'Training', 28, 'purple', 'bi bi-mortarboard', 'open',
  '{"billing_multiplier":1.0}', 0, 1, 1, 1)
-ON DUPLICATE KEY UPDATE `meta_json` = VALUES(`meta_json`);
+ON DUPLICATE KEY UPDATE
+    `label` = VALUES(`label`),
+    `sort_order` = VALUES(`sort_order`),
+    `color` = VALUES(`color`),
+    `icon_class` = VALUES(`icon_class`),
+    `stage_category` = VALUES(`stage_category`),
+    `meta_json` = VALUES(`meta_json`);
 
 INSERT INTO `c_core_picklist_value_records`
 (`id`, `picklist_id`, `value`, `label`, `sort_order`, `color`, `icon_class`, `stage_category`,

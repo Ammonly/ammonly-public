@@ -45,35 +45,34 @@ final readonly class ShopOrderCrmPayloadBuilder
             }
         }
 
-        $currency = strtoupper((string) ($order['currency'] ?? 'PLN'));
+        $currency = strtoupper((string) ($order['currency'] ?? 'EUR'));
+        [$exchangeRate, $rateTableNo, $rateDate] = $this->extractCurrencySnapshot($order);
         $subtotal = round((float) ($order['subtotal'] ?? $order['total_net'] ?? 0.0), 4);
         $taxTotal = round((float) ($order['tax_total'] ?? $order['total_tax'] ?? 0.0), 4);
-        $discount = round((float) ($order['discount_total'] ?? 0.0), 4);
+        $discount = round((float) ($order['discount_total'] ?? $order['discount_gross'] ?? 0.0), 4);
         $grandTotal = round((float) ($order['grand_total'] ?? $order['total_gross'] ?? 0.0), 4);
         $crmStatus = $this->statusMapper->mapShopToCrmStatus(
             (string) ($order['status'] ?? 'new'),
             (string) ($order['payment_status'] ?? 'pending')
         );
-        $crmCmpId = isset($order['crm_company_id']) && (int) $order['crm_company_id'] > 0
-            ? (int) $order['crm_company_id']
-            : null;
-        $crmCntId = isset($order['crm_contact_id']) && (int) $order['crm_contact_id'] > 0
-            ? (int) $order['crm_contact_id']
-            : null;
+        $crmCmpId = $this->positiveIntOrNull($order['crm_company_id'] ?? null);
+        $crmCntId = $this->positiveIntOrNull($order['crm_contact_id'] ?? null);
 
         return [
-            'shop_order_id'   => isset($order['id']) && (int) $order['id'] > 0 ? (int) $order['id'] : null,
-            'subject'         => 'Shop Order ' . $orderNumber,
-            'order_number'    => $orderNumber,
-            'order_status'    => $crmStatus,
-            'category'        => $this->statusMapper->resolveOrderCategory($hasProducts, $hasServices),
-            'order_source'    => 'shop_sync',
-            'company_id'      => $crmCmpId,
-            'account_id'      => $crmCntId,
-            'delivery_date'   => date('Y-m-d', strtotime('+3 days')),
-            'currency'        => $currency,
-            'currency_id'     => max(1, $currencyId),
-            'exchange_rate'   => 1.000000,
+            'shop_order_id'      => $this->positiveIntOrNull($order['id'] ?? null),
+            'subject'            => 'Shop Order ' . $orderNumber,
+            'order_number'       => $orderNumber,
+            'order_status'       => $crmStatus,
+            'category'           => $this->statusMapper->resolveOrderCategory($hasProducts, $hasServices),
+            'order_source'       => 'shop_sync',
+            'company_id'         => $crmCmpId,
+            'account_id'         => $crmCntId,
+            'delivery_date'      => date('Y-m-d', strtotime('+3 days')),
+            'currency'           => $currency,
+            'currency_id'        => max(1, $currencyId),
+            'exchange_rate'      => $exchangeRate,
+            'currency_table_no'  => $rateTableNo,
+            'currency_rate_date' => $rateDate,
             'subtotal'        => $subtotal,
             'tax_total'       => $taxTotal,
             'discount_total'  => $discount,
@@ -105,10 +104,13 @@ final readonly class ShopOrderCrmPayloadBuilder
      */
     public function buildInventoryRows(array $order, array $items): array
     {
-        $currency = strtoupper((string) ($order['currency'] ?? 'PLN'));
+        $currency = strtoupper((string) ($order['currency'] ?? 'EUR'));
+        [$exchangeRate] = $this->extractCurrencySnapshot($order);
         $rows = [];
         foreach ($items as $item) {
-            $rows[] = $this->buildSingleInventoryRow($item, $currency);
+            $row = $this->buildSingleInventoryRow($item, $currency);
+            $row['exchange_rate'] = $exchangeRate;
+            $rows[] = $row;
         }
 
         $shipGross = round((float) ($order['shipping_cost_gross'] ?? 0.0), 2);
@@ -118,18 +120,19 @@ final readonly class ShopOrderCrmPayloadBuilder
                 ? round($shipGross / (1.0 + ($shipTaxRate / 100.0)), 4)
                 : round($shipGross, 4);
             $rows[] = [
-                'item_id'      => null,
-                'item_type'    => 'service',
-                'item_name'    => 'Shipping (' . (string) ($order['shipping_method'] ?? 'courier') . ')',
-                'currency'     => $currency,
-                'unit'         => 'usl',
-                'quantity'     => 1.0,
-                'unit_price'   => $shipNet,
-                'net_amount'   => $shipNet,
-                'tax_percent'  => $shipTaxRate,
-                'tax_amount'   => round($shipGross - $shipNet, 4),
-                'gross_amount' => $shipGross,
-                'comment'      => null,
+                'item_id'       => null,
+                'item_type'     => 'service',
+                'item_name'     => 'Shipping (' . (string) ($order['shipping_method'] ?? 'courier') . ')',
+                'currency'      => $currency,
+                'exchange_rate' => $exchangeRate,
+                'unit'          => 'usl',
+                'quantity'      => 1.0,
+                'unit_price'    => $shipNet,
+                'net_amount'    => $shipNet,
+                'tax_percent'   => $shipTaxRate,
+                'tax_amount'    => round($shipGross - $shipNet, 4),
+                'gross_amount'  => $shipGross,
+                'comment'       => null,
             ];
         }
 
@@ -254,5 +257,29 @@ final readonly class ShopOrderCrmPayloadBuilder
         }
 
         return $parts !== [] ? implode("\n", $parts) : null;
+    }
+
+    /**
+     * @param array<string, mixed> $order
+     * @return array{0: float, 1: ?string, 2: ?string}
+     */
+    private function extractCurrencySnapshot(array $order): array
+    {
+        $rate = isset($order['exchange_rate']) && (float) $order['exchange_rate'] > 0.0
+            ? round((float) $order['exchange_rate'], 8)
+            : 1.0;
+        $tableNo = isset($order['currency_table_no']) && trim((string) $order['currency_table_no']) !== ''
+            ? trim((string) $order['currency_table_no'])
+            : null;
+        $rateDate = isset($order['currency_rate_date']) && trim((string) $order['currency_rate_date']) !== ''
+            ? trim((string) $order['currency_rate_date'])
+            : null;
+
+        return [$rate, $tableNo, $rateDate];
+    }
+
+    private function positiveIntOrNull(mixed $raw): ?int
+    {
+        return isset($raw) && (int) $raw > 0 ? (int) $raw : null;
     }
 }

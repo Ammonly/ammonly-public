@@ -10,14 +10,20 @@
 (function () {
     const STORAGE_KEY_PREFIX = "ammonly_pinned_menu_";
 
-    /** Resolves active tier identifier (panel, helpdesk, crm). */
+    /** Resolves active tier identifier dynamically via AmmonlyUtils or URL path. */
     function resolveTier() {
         const accordion = document.getElementById("sidebar-menu-accordion");
         const fromDom = accordion?.dataset?.appTier || document.body?.dataset?.appTier;
         if (fromDom) return fromDom;
+        const fromUtils = globalThis.AmmonlyUtils?.resolveActiveTierSlug?.();
+        if (fromUtils) return fromUtils;
         const path = globalThis.location?.pathname || "";
-        if (path.startsWith("/helpdesk") || path.startsWith("/api/v1/helpdesk")) return "helpdesk";
-        if (path.startsWith("/crm") || path.startsWith("/api/v1/crm")) return "crm";
+        const apiMatch = /^\/api\/v1\/([a-z][a-z0-9_-]{1,31})(?:\/|$)/.exec(path);
+        const seg = apiMatch ? apiMatch[1] : (path.replace(/^\/+/, "").split("/")[0]?.toLowerCase() || "");
+        if (seg && globalThis.AmmonlyUtils?.isValidTierSlug?.(seg)) {
+            return seg;
+        }
+        if (seg === "helpdesk" || seg === "crm") return seg;
         return "panel";
     }
 

@@ -19,7 +19,7 @@ return [
     'route_url' => '/system/widgets-layout',
     'api_endpoint' => '/htmx/engine/layout_widgets/list',
     'icon_class' => 'bi bi-plug',
-    'description' => 'Unified Joomla 6 UI plugins and CMS layout widgets assigned to template positions across tiers',
+    'description' => 'Unified UI plugins and CMS layout widgets assigned to template positions across tiers',
     'tier' => 'panel',
     'is_panel_managed' => true,
     'allowed_profiles' => ['panel'],

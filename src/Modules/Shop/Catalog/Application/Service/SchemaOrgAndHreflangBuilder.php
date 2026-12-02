@@ -8,15 +8,15 @@ namespace App\Modules\Shop\Catalog\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Seo\Application\Service\KnowledgeGraphSchemaBuilder;
 use App\Modules\Shop\Catalog\Domain\Model\Product;
 use App\Modules\Shop\Pages\Domain\Model\ShopPage;
 
 /**
- * Dynamic JSON-LD & Multilingual Hreflang Builder for Storefront SEO.
+ * Storefront JSON-LD (`Product`, `OfferShippingDetails`, `MerchantReturnPolicy`) & Hreflang Builder.
  *
- * Generates structured data payloads (`Article`, `BlogPosting`, `Product` / `ProductGroup`,
- * `OfferShippingDetails`, `MerchantReturnPolicy`, `BreadcrumbList`) using a configurable schema
- * context URL from integration settings (returns empty string when unconfigured).
+ * Delegates tier-agnostic `Article` / `TechArticle` / `VideoObject` / `CollectionPage` / `BreadcrumbList`
+ * `@graph` construction to `App\Core\Seo\Application\Service\KnowledgeGraphSchemaBuilder`.
  */
 final readonly class SchemaOrgAndHreflangBuilder
 {
@@ -28,13 +28,19 @@ final readonly class SchemaOrgAndHreflangBuilder
         | JSON_UNESCAPED_UNICODE;
 
     private string $normalizedContextUrl;
+    private string $normalizedDefaultCountry;
+    private KnowledgeGraphSchemaBuilder $graphBuilder;
 
     public function __construct(
         string $schemaContextUrl = '',
         private float $freeShippingThreshold = 0.0,
-        private float $standardCourierPrice = 0.0
+        private float $standardCourierPrice = 0.0,
+        string $defaultCountry = '',
+        private string $defaultLanguage = 'en'
     ) {
         $this->normalizedContextUrl = rtrim(trim($schemaContextUrl), '/');
+        $this->normalizedDefaultCountry = strtoupper(trim($defaultCountry));
+        $this->graphBuilder = new KnowledgeGraphSchemaBuilder($this->normalizedContextUrl, $this->defaultLanguage);
     }
 
     public function contextUrl(): string
@@ -42,40 +48,88 @@ final readonly class SchemaOrgAndHreflangBuilder
         return $this->normalizedContextUrl;
     }
 
+    public function knowledgeGraphBuilder(): KnowledgeGraphSchemaBuilder
+    {
+        return $this->graphBuilder;
+    }
+
     public function buildArticleJsonLd(
         ShopPage $page,
         string $canonicalUrl,
-        string $publisherName = 'Ammonly Store'
+        string $publisherName = 'Ammonly Store',
+        ?string $articleSection = null
     ): string {
-        if ($this->normalizedContextUrl === '') {
+        $graphJson = $this->graphBuilder->buildArticleGraphJsonLd(
+            $page,
+            $canonicalUrl,
+            [],
+            [],
+            $articleSection,
+            $publisherName
+        );
+        if ($graphJson === '') {
+            return '';
+        }
+        $decoded = json_decode($graphJson, true);
+        $firstNode = is_array($decoded['@graph'][0] ?? null) ? $decoded['@graph'][0] : [];
+        if ($firstNode === []) {
             return '';
         }
 
-        $allowedTypes = ['Article', 'BlogPosting', 'NewsArticle', 'TechArticle', 'WebPage'];
-        $schemaType = in_array($page->schemaType, $allowedTypes, true) ? $page->schemaType : 'Article';
+        return (string) json_encode(
+            array_merge(['@context' => $this->normalizedContextUrl], $firstNode),
+            self::JSON_SAFE_FLAGS
+        );
+    }
 
-        $payload = [
-            '@context'    => $this->normalizedContextUrl,
-            '@type'       => $schemaType,
-            'headline'    => $page->metaTitle ?: $page->title,
-            'description' => $page->metaDescription ?: ($page->excerpt ?? ''),
-            'url'         => $canonicalUrl,
-            'inLanguage'  => $page->languageCode !== '*' ? $page->languageCode : 'pl-PL',
-            'author'      => ['@type' => 'Person', 'name' => $page->authorName ?: $publisherName],
-            'publisher'   => ['@type' => 'Organization', 'name' => $publisherName],
-        ];
+    /**
+     * @param list<array{label: string, url: string}> $breadcrumbs
+     * @param list<array{
+     *     id: string, title: string, embed_url: string, thumbnail_url: string,
+     *     start?: int, upload_date?: ?string
+     * }> $videos
+     */
+    public function buildKnowledgeGraphJsonLd(
+        ShopPage $page,
+        string $canonicalUrl,
+        array $breadcrumbs = [],
+        array $videos = [],
+        ?string $articleSection = null,
+        string $baseUrl = '',
+        string $publisherName = 'Ammonly Store'
+    ): string {
+        if ($breadcrumbs === [] && $videos === []) {
+            return $this->buildArticleJsonLd($page, $canonicalUrl, $publisherName, $articleSection);
+        }
 
-        if ($page->imageUrl !== null && $page->imageUrl !== '') {
-            $payload['image'] = [$page->imageUrl];
-        }
-        if ($page->publishUp !== null || $page->createdAt !== null) {
-            $payload['datePublished'] = $page->publishUp ?? $page->createdAt;
-        }
-        if ($page->updatedAt !== null) {
-            $payload['dateModified'] = $page->updatedAt;
-        }
+        return $this->graphBuilder->buildArticleGraphJsonLd(
+            $page,
+            $canonicalUrl,
+            count($breadcrumbs) >= 2 ? $breadcrumbs : [],
+            $videos,
+            $articleSection,
+            $publisherName,
+            $baseUrl
+        );
+    }
 
-        return (string) json_encode($payload, self::JSON_SAFE_FLAGS);
+    /**
+     * @param list<array{label: string, url: string}> $breadcrumbs
+     */
+    public function buildCategoryCollectionJsonLd(
+        string $title,
+        ?string $description,
+        string $canonicalUrl,
+        array $breadcrumbs = [],
+        string $baseUrl = ''
+    ): string {
+        return $this->graphBuilder->buildCollectionPageJsonLd(
+            $title,
+            $description,
+            $canonicalUrl,
+            count($breadcrumbs) >= 2 ? $breadcrumbs : [],
+            $baseUrl
+        );
     }
 
     /**
@@ -94,6 +148,28 @@ final readonly class SchemaOrgAndHreflangBuilder
             ? 0.00
             : $this->standardCourierPrice;
 
+        $shippingDetails = [
+            '@type'        => 'OfferShippingDetails',
+            'shippingRate' => [
+                '@type'    => 'MonetaryAmount',
+                'value'    => number_format($shipValue, 2, '.', ''),
+                'currency' => $product->currency,
+            ],
+        ];
+        $returnPolicy = [
+            '@type'                => 'MerchantReturnPolicy',
+            'returnPolicyCategory' => $this->normalizedContextUrl . '/MerchantReturnFiniteReturnWindow',
+            'merchantReturnDays'   => 14,
+            'returnMethod'         => $this->normalizedContextUrl . '/ReturnByMail',
+        ];
+        if ($this->normalizedDefaultCountry !== '') {
+            $shippingDetails['shippingDestination'] = [
+                '@type'          => 'DefinedRegion',
+                'addressCountry' => $this->normalizedDefaultCountry,
+            ];
+            $returnPolicy['applicableCountry'] = $this->normalizedDefaultCountry;
+        }
+
         $payload = [
             '@context'    => $this->normalizedContextUrl,
             '@type'       => 'Product',
@@ -102,27 +178,13 @@ final readonly class SchemaOrgAndHreflangBuilder
             'description' => strip_tags($product->shortDescription ?: $product->productName),
             'url'         => $canonicalUrl,
             'offers'      => [
-                '@type'                 => 'Offer',
-                'url'                   => $canonicalUrl,
-                'priceCurrency'         => $product->currency,
-                'price'                 => number_format($product->salesPriceGross, 2, '.', ''),
-                'availability'          => $availability,
-                'shippingDetails'       => [
-                    '@type'               => 'OfferShippingDetails',
-                    'shippingDestination' => ['@type' => 'DefinedRegion', 'addressCountry' => 'PL'],
-                    'shippingRate'        => [
-                        '@type'    => 'MonetaryAmount',
-                        'value'    => number_format($shipValue, 2, '.', ''),
-                        'currency' => $product->currency,
-                    ],
-                ],
-                'hasMerchantReturnPolicy' => [
-                    '@type'                => 'MerchantReturnPolicy',
-                    'applicableCountry'    => 'PL',
-                    'returnPolicyCategory' => $this->normalizedContextUrl . '/MerchantReturnFiniteReturnWindow',
-                    'merchantReturnDays'   => 14,
-                    'returnMethod'         => $this->normalizedContextUrl . '/ReturnByMail',
-                ],
+                '@type'                   => 'Offer',
+                'url'                     => $canonicalUrl,
+                'priceCurrency'           => $product->currency,
+                'price'                   => number_format($product->salesPriceGross, 2, '.', ''),
+                'availability'            => $availability,
+                'shippingDetails'         => $shippingDetails,
+                'hasMerchantReturnPolicy' => $returnPolicy,
             ],
         ];
 
@@ -153,17 +215,15 @@ final readonly class SchemaOrgAndHreflangBuilder
         if ($this->normalizedContextUrl === '' || $breadcrumbs === []) {
             return '';
         }
-
-        $cleanBase = rtrim($baseUrl, '/');
+        $cleanBase = rtrim(trim($baseUrl), '/');
         $elements = [];
         foreach (array_values($breadcrumbs) as $idx => $crumb) {
-            $url = (string) ($crumb['url'] ?? '');
-            $fullUrl = ($cleanBase !== '' && str_starts_with($url, '/')) ? $cleanBase . $url : $url;
+            $rawUrl = (string) ($crumb['url'] ?? '');
             $elements[] = [
                 '@type'    => 'ListItem',
                 'position' => $idx + 1,
                 'name'     => (string) ($crumb['label'] ?? ''),
-                'item'     => $fullUrl,
+                'item'     => ($cleanBase !== '' && str_starts_with($rawUrl, '/')) ? $cleanBase . $rawUrl : $rawUrl,
             ];
         }
 
@@ -178,12 +238,11 @@ final readonly class SchemaOrgAndHreflangBuilder
      * @param array<string, string> $languageUrls
      * @return list<array{hreflang: string, href: string}>
      */
-    public function buildHreflangTags(array $languageUrls, string $defaultLang = 'pl-PL'): array
+    public function buildHreflangTags(array $languageUrls, string $defaultLang = 'en'): array
     {
         if ($languageUrls === []) {
             return [];
         }
-
         $tags = [];
         foreach ($languageUrls as $langCode => $href) {
             $cleanLang = strtolower(trim((string) $langCode));
@@ -193,7 +252,6 @@ final readonly class SchemaOrgAndHreflangBuilder
             }
             $tags[] = ['hreflang' => $cleanLang, 'href' => $cleanHref];
         }
-
         $xDefaultHref = $languageUrls[$defaultLang] ?? reset($languageUrls);
         if (is_string($xDefaultHref) && trim($xDefaultHref) !== '' && $tags !== []) {
             $tags[] = ['hreflang' => 'x-default', 'href' => trim($xDefaultHref)];

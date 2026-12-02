@@ -1,0 +1,373 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\Tier\Application\Policy;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
+use App\Core\Module\Domain\Contract\CrudModuleManifestInterface;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
+use PDO;
+
+/**
+ * Central Single Source of Truth enforcing tier capability and operational module boundaries
+ * uniformly across all tiers — including `Panel` (`control_plane`), workload tiers, and custom tiers.
+ */
+final readonly class TierAccessPolicy
+{
+    /** @var array<string, string> Canonical module slug aliases shared across tiers. */
+    private const array GLOBAL_MODULE_ALIASES = [
+        'system_users' => 'users',
+        'structure' => 'system_structure',
+        'pages' => 'shop_pages',
+        'menu' => 'system_menu',
+        'modules' => 'system_modules',
+        'fields' => 'system_fields',
+        'sections' => 'system_sections',
+        'filters' => 'system_filters',
+        'picklists' => 'system_picklists',
+        'tags' => 'system_tags',
+        'uitypes' => 'system_uitypes',
+        'prefixes' => 'system_prefixes',
+        'actions' => 'system_actions',
+        'profiles' => 'system_profiles',
+        'access' => 'system_access',
+        'relations_1m' => 'system_relations_1m',
+        'relations_mm' => 'system_relations_mm',
+        'relations_grid' => 'system_relations_grid',
+        'widgets' => 'system_widgets',
+        'widgets_record' => 'system_widgets_record',
+        'widgets_layout' => 'layout_widgets',
+        'system_widgets_layout' => 'layout_widgets',
+        'settings' => 'settings_parameters',
+        'platform_settings' => 'settings_parameters',
+        'cron' => 'automation_cron',
+        'queue' => 'automation_queue',
+        'instances' => 'server_instances',
+        'serverinstances' => 'server_instances',
+        'system_instances' => 'server_instances',
+        'system_view_templates' => 'view_templates',
+        'about' => 'about_licenses',
+        'system_logs' => 'logs_api',
+        'systemlogs' => 'logs_api',
+        'usermailboxes' => 'user_mailboxes',
+        'mail' => 'webmail',
+        'accounts' => 'companies',
+    ];
+
+    /** @var array<string, string> Storefront-specific aliases mapped on `storefront` tiers. */
+    private const array STOREFRONT_MODULE_ALIASES = [
+        'orders' => 'shop_orders',
+        'order' => 'shop_orders',
+        'cart' => 'shop_cart',
+        'checkout' => 'shop_checkout',
+        'products' => 'shop_products',
+        'services' => 'shop_services',
+        'shop' => 'shop_catalog',
+        'store' => 'shop_catalog',
+        'product_variants' => 'shop_products',
+        'product_attributes' => 'shop_products',
+        'product_media' => 'shop_products',
+    ];
+
+    /** @var list<string> API path prefixes restricted strictly to `control_plane` tiers. */
+    private const array CONTROL_PLANE_API_PREFIXES = [
+        '/api/v1/admin/', '/api/v1/system/', '/api/v1/profiles', '/api/v1/debugging',
+        '/api/v1/security/sharing-policies', '/api/v1/security/lockouts', '/api/v1/administrators',
+        '/api/v1/sync', '/api/v1/instance', '/api/v1/about', '/api/v1/audit', '/api/v1/cron',
+        '/api/v1/layout', '/api/v1/structure', '/api/v1/access', '/api/v1/server/instances',
+        '/api/v1/server-dns', '/api/v1/settings',
+    ];
+
+    /** @var list<string> API path prefixes restricted to `control_plane` or `commerce_catalog` tiers. */
+    private const array COMMERCE_API_PREFIXES = [
+        '/api/v1/tax', '/api/v1/currencies', '/api/v1/inventory', '/api/v1/discounts',
+        '/api/v1/quotes', '/api/v1/inquiries', '/api/v1/carts',
+    ];
+
+    /** @var list<string> Exact sales/pricing conversion endpoints restricted to `sales_conversions`. */
+    private const array SALES_CONVERSION_EXACT_ROUTES = [
+        '/api/v1/quotes/convert-to-order',
+        '/api/v1/inventory/calculate',
+    ];
+
+    public static function hasCapability(AppTier $tier, string $capability): bool
+    {
+        $desc = TierRegistry::descriptor($tier->value);
+        $direct = $desc !== null ? $desc->hasCapability($capability) : match ($capability) {
+            'control_plane', 'admin' => $tier->isPanel(),
+            'storefront', 'shop' => $tier->isShop(),
+            'helpdesk', 'support', 'tickets', 'company_isolation' => $tier->isHelpdesk(),
+            'crm', 'sales', 'commerce_catalog', 'sales_conversions', 'dav' => $tier->isCrm(),
+            default => false,
+        };
+        if ($direct) {
+            return true;
+        }
+
+        return ($capability === 'commerce_catalog' || $capability === 'sales_conversions')
+            && $desc !== null
+            && $desc->hasCapability('sales');
+    }
+
+    public static function allowsModule(AppTier $tier, string $moduleSlug, ?string $projectRoot = null): bool
+    {
+        $desc = TierRegistry::descriptor($tier->value, $projectRoot);
+
+        return TierDescriptorCompatHelper::allowsModule($desc, $moduleSlug, $projectRoot);
+    }
+
+    public static function canManageSystemMetadata(AppTier $tier): bool
+    {
+        return self::hasCapability($tier, 'control_plane');
+    }
+
+    public static function isControlPlaneApiEndpoint(string $normalizedPath): bool
+    {
+        return array_any(
+            self::CONTROL_PLANE_API_PREFIXES,
+            static fn(string $p): bool => str_starts_with($normalizedPath, $p)
+        );
+    }
+
+    public static function isApiEndpointAllowedForTier(AppTier $tier, string $normalizedPath): bool
+    {
+        $salesConversionRx = '#^/api/v1/(?:inquiries/\d+/convert-to-opportunity'
+            . '|carts/\d+/convert/|orders/\d+/generate-invoice)#';
+        if (
+            in_array($normalizedPath, self::SALES_CONVERSION_EXACT_ROUTES, true)
+            || preg_match($salesConversionRx, $normalizedPath) === 1
+        ) {
+            return self::hasCapability($tier, 'sales_conversions');
+        }
+        if (self::canManageSystemMetadata($tier)) {
+            return true;
+        }
+
+        $invoiceMutationRx = '#^/api/v1/invoices/\d+/(?!visualization$)#';
+        $isCommerce = preg_match($invoiceMutationRx, $normalizedPath) === 1 || array_any(
+            self::COMMERCE_API_PREFIXES,
+            static fn(string $p): bool => str_starts_with($normalizedPath, $p)
+        );
+
+        return !self::isControlPlaneApiEndpoint($normalizedPath)
+            && (self::hasCapability($tier, 'commerce_catalog') || !$isCommerce);
+    }
+
+    public static function resolveCanonicalModuleSlug(AppTier $tier, string $rawModuleName): string
+    {
+        $slug = str_replace('-', '_', strtolower(trim($rawModuleName)));
+        if (str_contains($slug, '.')) {
+            $slug = substr($slug, (int) strpos($slug, '.') + 1);
+        }
+        $isStorefront = self::hasCapability($tier, 'storefront');
+        if ($isStorefront && isset(self::STOREFRONT_MODULE_ALIASES[$slug])) {
+            return self::STOREFRONT_MODULE_ALIASES[$slug];
+        }
+        if (!$isStorefront && $slug === 'order') {
+            return 'orders';
+        }
+
+        return self::GLOBAL_MODULE_ALIASES[$slug] ?? $slug;
+    }
+
+    /**
+     * Evaluates whether `$moduleName` is operationally active on `$tier` (including `Panel`).
+     */
+    public static function isModuleOperationalOnTier(
+        AppTier $tier,
+        string $moduleName,
+        ?PDO $pdo = null,
+    ): bool {
+        $raw = strtolower(trim($moduleName));
+        if ($raw === '' || str_contains($raw, '/') || self::violatesExplicitTierPrefix($tier, $raw)) {
+            return false;
+        }
+        $canonical = self::resolveCanonicalModuleSlug($tier, $raw);
+        $isControlPlane = self::canManageSystemMetadata($tier);
+        if (!$isControlPlane && self::isRestrictedToControlPlane($raw, $canonical, $pdo)) {
+            return false;
+        }
+
+        return $pdo !== null
+            ? self::evaluateWithDatabase($tier, $raw, $canonical, $isControlPlane, $pdo)
+            : self::matchesDeclarativeAllowance($tier, $raw, $canonical, $isControlPlane, null);
+    }
+
+    private static function violatesExplicitTierPrefix(AppTier $tier, string $raw): bool
+    {
+        if (!str_contains($raw, '.')) {
+            return false;
+        }
+        [$tierPrefix] = explode('.', $raw, 2);
+        $explicitTier = AppTier::tryFromProfile($tierPrefix);
+
+        return $explicitTier !== null && $explicitTier !== $tier && !self::canManageSystemMetadata($tier);
+    }
+
+    private static function isRestrictedToControlPlane(string $raw, string $canonical, ?PDO $pdo): bool
+    {
+        return SqlModuleCatalogReader::isControlPlaneOnlyModule($canonical, $pdo)
+            || SqlModuleCatalogReader::isConfigurationModule($canonical, $pdo)
+            || ($raw !== $canonical && (
+                SqlModuleCatalogReader::isControlPlaneOnlyModule($raw, $pdo)
+                || SqlModuleCatalogReader::isConfigurationModule($raw, $pdo)
+            ));
+    }
+
+    private static function evaluateWithDatabase(
+        AppTier $tier,
+        string $raw,
+        string $canonical,
+        bool $isControlPlane,
+        PDO $pdo,
+    ): bool {
+        $prefix = (new TierPrefixResolver(pdo: $pdo))->resolvePrefix();
+        $querySlug = str_contains($raw, '.') ? substr($raw, (int) strpos($raw, '.') + 1) : $raw;
+        if (!SqlModuleCatalogReader::isRealDriver($pdo)) {
+            $mockAllowed = SqlModuleCatalogReader::resolveAllowedTiersForModule($querySlug, $pdo, $prefix);
+
+            return in_array($tier->tierId(), $mockAllowed, true);
+        }
+        $allowed = SqlModuleCatalogReader::resolveAllowedTiersForModule($canonical, $pdo, $prefix);
+        if (!in_array($tier->tierId(), $allowed, true) && $tier->prefix() !== $prefix) {
+            $tierAllowed = SqlModuleCatalogReader::resolveAllowedTiersForModule($canonical, $pdo, $tier->prefix());
+            $allowed = array_values(array_unique([...$allowed, ...$tierAllowed]));
+        }
+
+        return in_array($tier->tierId(), $allowed, true)
+            || self::matchesDeclarativeAllowance($tier, $raw, $canonical, $isControlPlane, $pdo);
+    }
+
+    private static function matchesDeclarativeAllowance(
+        AppTier $tier,
+        string $raw,
+        string $canonical,
+        bool $isControlPlane,
+        ?PDO $pdo,
+    ): bool {
+        return self::allowsModule($tier, $canonical)
+            || self::allowsModule($tier, $raw)
+            || TierDescriptorCompatHelper::ownsTierModule($tier->value, $canonical)
+            || ($isControlPlane && self::isRestrictedToControlPlane($raw, $canonical, $pdo));
+    }
+
+    public static function isManifestCompatibleWithProfile(
+        CrudModuleManifestInterface $manifest,
+        string $moduleDir,
+        string $projectRoot,
+        string $profile,
+    ): bool {
+        $targetTier = AppTier::fromProfile($profile);
+        if (!self::canManageSystemMetadata($targetTier) && $manifest->isConfiguration()) {
+            return false;
+        }
+        $normRoot = rtrim(str_replace('\\', '/', $projectRoot), '/');
+        $normDir = str_replace('\\', '/', $moduleDir);
+        $rel = ltrim(str_starts_with($normDir, $normRoot) ? substr($normDir, strlen($normRoot)) : $normDir, '/');
+        $modSlug = self::resolveCanonicalModuleSlug($targetTier, $manifest->getName());
+
+        return match (true) {
+            preg_match('#^(?:extensions/[^/]+/tiers|profiles)/([^/]+)/Modules/#i', $rel, $tm) === 1 =>
+                strtolower($tm[1]) === $targetTier->value,
+            str_starts_with($rel, 'extensions/') =>
+                self::isExtensionOverlayCompatible($manifest, $rel, $targetTier, $modSlug),
+            TierRegistry::discoverPhysical($projectRoot) === [] =>
+                self::isSyntheticManifestCompatible($manifest, $rel, $targetTier, $modSlug),
+            self::canManageSystemMetadata($targetTier) =>
+                $manifest->isConfiguration()
+                || self::allowsModule($targetTier, $modSlug)
+                || self::matchesExplicitAllowedProfile($manifest->getAllowedProfiles(), $targetTier, true),
+            default => self::isCoreWorkloadManifestCompatible($manifest, $rel, $targetTier, $modSlug),
+        };
+    }
+
+    private static function isExtensionOverlayCompatible(
+        CrudModuleManifestInterface $manifest,
+        string $rel,
+        AppTier $targetTier,
+        string $modSlug,
+    ): bool {
+        $allowed = $manifest->getAllowedProfiles();
+        if (array_any($allowed, static fn(string $p): bool => strtolower(trim($p)) !== 'all')) {
+            return self::matchesExplicitAllowedProfile($allowed, $targetTier, false);
+        }
+        if (self::allowsModule($targetTier, $modSlug)) {
+            return true;
+        }
+
+        return match (true) {
+            str_contains($rel, '/Modules/Admin/'), str_contains($rel, '/Modules/Platform/') =>
+                self::canManageSystemMetadata($targetTier),
+            str_contains($rel, '/Modules/Helpdesk/') => $targetTier->isHelpdesk(),
+            str_contains($rel, '/Modules/Shop/') => self::hasCapability($targetTier, 'storefront'),
+            str_contains($rel, '/Modules/User/') => $targetTier->isCrm(),
+            default => self::canManageSystemMetadata($targetTier),
+        };
+    }
+
+    private static function isSyntheticManifestCompatible(
+        CrudModuleManifestInterface $manifest,
+        string $rel,
+        AppTier $targetTier,
+        string $modSlug,
+    ): bool {
+        $allowed = $manifest->getAllowedProfiles();
+        if (array_any($allowed, static fn(string $p): bool => strtolower(trim($p)) !== 'all')) {
+            return self::matchesExplicitAllowedProfile($allowed, $targetTier, false);
+        }
+        if (
+            self::allowsModule($targetTier, $modSlug)
+            || (self::canManageSystemMetadata($targetTier) && $manifest->isConfiguration())
+        ) {
+            return true;
+        }
+
+        return !str_contains($rel, '/Modules/Admin/') || self::canManageSystemMetadata($targetTier);
+    }
+
+    private static function isCoreWorkloadManifestCompatible(
+        CrudModuleManifestInterface $manifest,
+        string $rel,
+        AppTier $targetTier,
+        string $modSlug,
+    ): bool {
+        if (!self::allowsModule($targetTier, $modSlug)) {
+            return false;
+        }
+        $manifestTier = AppTier::tryFromProfile($manifest->getTier());
+        if ($manifestTier !== null && $manifestTier->isHelpdesk()) {
+            return $targetTier->isHelpdesk();
+        }
+        $allowed = array_map('strtolower', $manifest->getAllowedProfiles());
+
+        return !($targetTier->isHelpdesk() && str_contains($rel, '/Modules/User/'))
+            || in_array('helpdesk', $allowed, true)
+            || in_array('all', $allowed, true);
+    }
+
+    /** @param list<string> $allowed */
+    private static function matchesExplicitAllowedProfile(
+        array $allowed,
+        AppTier $targetTier,
+        bool $allowAll,
+    ): bool {
+        return array_any(
+            $allowed,
+            static function (string $raw) use ($targetTier, $allowAll): bool {
+                $clean = strtolower(trim($raw));
+                if ($clean === 'all') {
+                    return $allowAll;
+                }
+
+                return $clean !== '' && AppTier::tryFromProfile($clean) === $targetTier;
+            }
+        );
+    }
+}

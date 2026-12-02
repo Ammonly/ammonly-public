@@ -37,7 +37,13 @@ final readonly class SaveSearchSettingsDto
         #[Count(max: 200)]
         #[Callback(method: 'validateSearchableFields')]
         public array $searchable_fields = [],
-        #[In(['smart', 'words_and', 'words_or', 'exact_phrase', 'partial'], message: 'Invalid search mode.')]
+        #[In(
+            [
+                'smart', 'words_and', 'words_or', 'exact_phrase', 'partial',
+                'exact', 'prefix', 'all', 'all_words', 'any', 'any_word',
+            ],
+            message: 'Invalid search mode.'
+        )]
         public string $default_mode = 'smart',
         #[Integer(min: 1, max: SearchQuery::MAX_LIMIT_PER_MODULE)]
         public int $limit_per_module = SearchQuery::DEFAULT_LIMIT_PER_MODULE,

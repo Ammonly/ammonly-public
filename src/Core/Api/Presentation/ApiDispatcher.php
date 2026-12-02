@@ -74,7 +74,6 @@ use Yiisoft\Session\SessionInterface;
 /** Dispatches versioned REST API v1 routes through security and logging middleware pipeline. */
 readonly class ApiDispatcher
 {
-    private const string PATH_SETTINGS = '/api/v1/settings';
     private EngineApiRouteGroup $engineRouteGroup;
     private CommerceApiRouteGroup $commerceRouteGroup;
     private InvoicesApiRouteGroup $invoicesRouteGroup;
@@ -334,50 +333,18 @@ readonly class ApiDispatcher
         $norm = $this->publicRouteResolver->normalizeApiPath($path);
         $tier = AppTier::fromProfile($this->profile);
 
-        if ($tier->isPanel()) {
-            $crmConversionRx = '#^/api/v1/(?:inquiries/\d+/convert-to-opportunity'
-                . '|carts/\d+/convert/|orders/\d+/generate-invoice)#';
-            return !str_starts_with($norm, '/api/v1/quotes/convert-to-order')
-                && !str_starts_with($norm, '/api/v1/inventory/calculate')
-                && !preg_match($crmConversionRx, $norm);
-        }
-
-        if ($tier->isHelpdesk() || $tier->isShop()) {
-            return !$this->isAdminOnlyEndpoint($path) && !$this->isCrmCommerceEndpoint($path);
-        }
-
-        return !$this->isAdminOnlyEndpoint($path);
+        return \App\Core\Tier\Application\Policy\TierAccessPolicy::isApiEndpointAllowedForTier($tier, $norm);
     }
-
-    private const array ADMIN_ONLY_PREFIXES = [
-        '/api/v1/system/', '/api/v1/profiles', '/api/v1/debugging', '/api/v1/security/sharing-policies',
-        '/api/v1/security/lockouts', '/api/v1/administrators', '/api/v1/sync', '/api/v1/instance', '/api/v1/about',
-        '/api/v1/audit', '/api/v1/cron', '/api/v1/layout', '/api/v1/structure', '/api/v1/access',
-        '/api/v1/server/instances', '/api/v1/server-dns', self::PATH_SETTINGS,
-    ];
-    private const array CRM_COMMERCE_PREFIXES = [
-        '/api/v1/tax', '/api/v1/currencies', '/api/v1/inventory', '/api/v1/discounts',
-        '/api/v1/quotes', '/api/v1/inquiries', '/api/v1/carts',
-    ];
 
     /** Checks if the endpoint path is strictly restricted to administrative consoles. */
     public function isAdminOnlyEndpoint(string $path): bool
     {
-        $norm = $this->publicRouteResolver->normalizeApiPath($path);
-
-        return str_starts_with($path, '/api/v1/admin/')
-            || array_any(self::ADMIN_ONLY_PREFIXES, static fn(string $p): bool => str_starts_with($norm, $p));
-    }
-
-    private function isCrmCommerceEndpoint(string $path): bool
-    {
-        $norm = $this->publicRouteResolver->normalizeApiPath($path);
-        $invoiceMutationRx = '#^/api/v1/(?:orders/\d+/generate-invoice|invoices/\d+/(?!visualization$))#';
-        if (preg_match($invoiceMutationRx, $norm) === 1) {
+        if (str_starts_with($path, '/api/v1/admin/')) {
             return true;
         }
+        $norm = $this->publicRouteResolver->normalizeApiPath($path);
 
-        return array_any(self::CRM_COMMERCE_PREFIXES, static fn(string $p): bool => str_starts_with($norm, $p));
+        return \App\Core\Tier\Application\Policy\TierAccessPolicy::isControlPlaneApiEndpoint($norm);
     }
 
     private function jsonError(ResponseFactoryInterface $factory, string $message, int $status): ResponseInterface

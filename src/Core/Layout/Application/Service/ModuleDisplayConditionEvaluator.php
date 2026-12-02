@@ -82,6 +82,12 @@ final readonly class ModuleDisplayConditionEvaluator
         if ($rawIds !== '' && preg_match_all('/\d+/', $rawIds, $m) > 0) {
             $ids = array_values(array_filter(array_map('intval', $m[0])));
         }
+        $params = is_string($pluginRow['params_json'] ?? null) && $pluginRow['params_json'] !== ''
+            ? json_decode($pluginRow['params_json'], true)
+            : [];
+        $conditions['include_child_items'] = !is_array($params)
+            || !array_key_exists('include_child_items', $params)
+            || (bool) $params['include_child_items'];
         if ($assignment === 'none') {
             $conditions['menu_assignment_mode'] = 'none';
         } elseif ($assignment === 'selected') {
@@ -141,12 +147,21 @@ final readonly class ModuleDisplayConditionEvaluator
         $currentMenuId = isset($context['menu_item_id']) && is_scalar($context['menu_item_id'])
             ? (int) $context['menu_item_id']
             : 0;
+        $includeChildren = !array_key_exists('include_child_items', $conditions)
+            || (bool) $conditions['include_child_items'];
+        $candidateIds = $includeChildren && is_array($context['menu_lineage_ids'] ?? null)
+            ? array_values(array_filter(array_map('intval', $context['menu_lineage_ids'])))
+            : [];
+        if ($currentMenuId > 0 && !in_array($currentMenuId, $candidateIds, true)) {
+            array_unshift($candidateIds, $currentMenuId);
+        }
+
         $excludedInts = $this->extractMenuIdList($conditions, 'excluded_menu_ids');
         $assignedInts = $this->extractMenuIdList($conditions, 'menu_item_ids');
-        $isExcluded = $currentMenuId > 0 && in_array($currentMenuId, $excludedInts, true);
+        $isExcluded = $candidateIds !== [] && array_intersect($candidateIds, $excludedInts) !== [];
         $missingRequired = $assignedInts !== []
             && !in_array(0, $assignedInts, true)
-            && !in_array($currentMenuId, $assignedInts, true);
+            && ($candidateIds === [] || array_intersect($candidateIds, $assignedInts) === []);
 
         return !$isExcluded && !$missingRequired;
     }

@@ -10,6 +10,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 
 /**
@@ -43,20 +45,60 @@ final readonly class SqlAiAtlasMetadataReader
         if (!isset($cols['name'])) {
             return [];
         }
-        $wanted = ['id', 'type', 'name', 'label', 'route_url', 'table_name', 'table_alias'];
+        $wanted = [
+            'id', 'type', 'name', 'label', 'route_url', 'table_name',
+            'table_alias', 'tier_id', 'is_panel_managed',
+        ];
         $select = [];
         foreach ($wanted as $c) {
             if (isset($cols[$c])) {
                 $select[] = SqlIdentifierValidator::quote($c);
             }
         }
+        $conds = [];
+        if (isset($cols['is_active'])) {
+            $conds[] = '`is_active` = 1';
+        }
+        $panelPrefix = AppTier::panel()->prefix();
+        if ($prefix === $panelPrefix && isset($cols['tier_id'])) {
+            $panelCond = '`tier_id` = 1 OR `tier_id` IS NULL';
+            if (isset($cols['is_panel_managed'])) {
+                $panelCond .= ' OR `is_panel_managed` = 1';
+            }
+            $conds[] = '(' . $panelCond . ')';
+        }
         $quoted = SqlIdentifierValidator::quote($modTable);
-        $activeCond = isset($cols['is_active']) ? 'WHERE `is_active` = 1 ' : '';
+        $where = $conds !== [] ? 'WHERE ' . implode(' AND ', $conds) . ' ' : '';
         $stmt = $this->pdo->query(
-            sprintf('SELECT %s FROM %s %sORDER BY `id` ASC LIMIT 140', implode(', ', $select), $quoted, $activeCond)
+            sprintf('SELECT %s FROM %s %sORDER BY `id` ASC LIMIT 140', implode(', ', $select), $quoted, $where)
         );
+        $rows = $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
 
-        return $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+        return $prefix === $panelPrefix ? $this->filterPanelOwnedModuleRows($rows) : $rows;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows
+     * @return list<array<string, mixed>>
+     */
+    private function filterPanelOwnedModuleRows(array $rows): array
+    {
+        $panelPrefix = AppTier::panel()->prefix();
+        $filtered = [];
+        foreach ($rows as $row) {
+            $isPanelManaged = (int) ($row['is_panel_managed'] ?? 0) === 1;
+            $hasForeignTierId = array_key_exists('tier_id', $row)
+                && $row['tier_id'] !== null
+                && (int) $row['tier_id'] !== AppTier::panel()->tierId();
+            $tblPrefix = TierRegistry::extractTablePrefix(trim((string) ($row['table_name'] ?? '')));
+            $hasForeignTable = $tblPrefix !== null && $tblPrefix !== $panelPrefix;
+            if (!$isPanelManaged && ($hasForeignTierId || $hasForeignTable)) {
+                continue;
+            }
+            $filtered[] = $row;
+        }
+
+        return $filtered;
     }
 
     /** @return array<string, string> */
@@ -88,13 +130,24 @@ final readonly class SqlAiAtlasMetadataReader
             return [];
         }
 
+        $selectCols = ['`module_id`', '`field_key`', '`uitype_id`'];
+        foreach (['label', 'is_mandatory', 'is_system', 'is_readonly', 'default_value'] as $optCol) {
+            if (isset($cols[$optCol])) {
+                $selectCols[] = SqlIdentifierValidator::quote($optCol);
+            }
+        }
         $placeholders = implode(',', array_fill(0, count($unique), '?'));
         $quoted = SqlIdentifierValidator::quote($fldTable);
         $orderCol = isset($cols['sort_order']) ? '`sort_order` ASC, `id` ASC' : '`id` ASC';
         $filterOrder = isset($cols['is_filterable']) ? '`is_filterable` DESC, ' . $orderCol : $orderCol;
         $stmt = $this->pdo->prepare(
-            "SELECT `module_id`, `field_key`, `uitype_id` FROM {$quoted} "
-            . "WHERE `module_id` IN ({$placeholders}) ORDER BY {$filterOrder}"
+            sprintf(
+                'SELECT %s FROM %s WHERE `module_id` IN (%s) ORDER BY %s',
+                implode(', ', $selectCols),
+                $quoted,
+                $placeholders,
+                $filterOrder
+            )
         );
         $stmt->execute($unique);
 
@@ -104,6 +157,35 @@ final readonly class SqlAiAtlasMetadataReader
         }
 
         return $grouped;
+    }
+
+    public function findMatchingRecordIdByNameOrLabel(string $tableName, string $candidate): ?int
+    {
+        $needle = mb_strtolower(trim($candidate), 'UTF-8');
+        $cols = ($tableName !== '' && $needle !== '')
+            ? SqlTableSchemaHelper::getTableColumns($this->pdo, $tableName)
+            : [];
+        $searchCols = isset($cols['id'])
+            ? array_values(array_filter(
+                ['name', 'label', 'title', 'command_class'],
+                static fn(string $c): bool => isset($cols[$c])
+            ))
+            : [];
+        if ($searchCols === []) {
+            return null;
+        }
+        $ors = array_map(
+            static fn(string $c): string => 'LOWER(' . SqlIdentifierValidator::quote($c) . ') LIKE :q',
+            $searchCols
+        );
+        $activeClause = isset($cols['special_access']) ? ' AND `special_access` = 1' : '';
+        $where = '(' . implode(' OR ', $ors) . ')' . $activeClause;
+        $quoted = SqlIdentifierValidator::quote($tableName);
+        $stmt = $this->pdo->prepare("SELECT `id` FROM {$quoted} WHERE {$where} ORDER BY `id` ASC LIMIT 2");
+        $stmt->execute([':q' => '%' . $needle . '%']);
+        $ids = $stmt->fetchAll(PDO::FETCH_COLUMN);
+
+        return count($ids) === 1 && (int) $ids[0] > 0 ? (int) $ids[0] : null;
     }
 
     /** @return array<string, string> */

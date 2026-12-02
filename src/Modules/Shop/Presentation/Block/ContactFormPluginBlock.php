@@ -37,7 +37,8 @@ final readonly class ContactFormPluginBlock implements BlockInterface
      */
     public function render(array $options = []): string
     {
-        $lang = strtolower(trim((string) ($options['language_code'] ?? 'pl')));
+        $defaultLang = $this->configService?->defaultLocale() ?? 'en';
+        $lang = strtolower(trim((string) ($options['language_code'] ?? $defaultLang)));
         if ($this->twig !== null && $this->twig->getLoader()->exists('shop/partials/contact_form.twig')) {
             return $this->twig->render('shop/partials/contact_form.twig', [
                 'storefront_config' => $this->configService?->toTwigArray($lang) ?? [],
@@ -52,8 +53,7 @@ final readonly class ContactFormPluginBlock implements BlockInterface
             ENT_QUOTES,
             'UTF-8'
         );
-        $privacySlug = $this->configService?->privacyPageSlug($lang)
-            ?? ($lang === 'en' ? 'privacy-policy' : 'polityka-prywatnosci');
+        $privacySlug = $this->configService?->privacyPageSlug($lang) ?? 'privacy-policy';
         $privacyHref = htmlspecialchars('/shop/' . ltrim($privacySlug, '/'), ENT_QUOTES, 'UTF-8');
         $csrfToken = trim((string) ($options['csrf_token'] ?? ''));
         $csrfHtml = $csrfToken !== ''

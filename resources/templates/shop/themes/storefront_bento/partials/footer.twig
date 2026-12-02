@@ -45,7 +45,7 @@
                         } %}
                     </a>
                     {% set foot_pos_ctx = pos_ctx|default({
-                        'menu_item_id': 0, 'language_code': current_locale|default('pl')
+                        'menu_item_id': 0, 'language_code': current_locale|default('en')
                     }) %}
                     {% set foot_about_html = render_position('footer-about', 'shop', foot_pos_ctx) %}
                     {% if foot_about_html|trim != '' %}

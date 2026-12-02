@@ -11,7 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use InvalidArgumentException;
 
 /**
- * Value Object representing a cross-language record association (Joomla 6 #__associations pattern).
+ * Value Object representing a cross-language record association across multilingual entities.
  *
  * @package App\Core\Translation\Domain\Model
  */

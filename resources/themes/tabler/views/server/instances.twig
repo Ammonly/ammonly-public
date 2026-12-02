@@ -110,6 +110,7 @@
                         <th scope="col">{{ 'cluster.col_web_app'|trans('app')|default('Web Application') }}</th>
                         <th scope="col">REST API Endpoint</th>
                         <th scope="col">{{ 'cluster.col_swagger'|trans('app')|default('Swagger Docs') }}</th>
+                        <th scope="col" class="text-center">{{ 'Google SEO'|trans('app')|default('Google SEO') }}</th>
                         <th scope="col" class="text-center">{{ 'Status'|trans('app')|default('Status') }}</th>
                         <th scope="col" class="text-end">{{ 'Actions'|trans('app')|default('Actions') }}</th>
                     </tr>
@@ -195,6 +196,27 @@
                             {% endif %}
                         </td>
                         <td class="text-center">
+                            {% set idx_on = inst.isSearchIndexable is defined and inst.isSearchIndexable %}
+                            <div class="d-inline-flex align-items-center gap-2">
+                                <input class="form-check-input m-0"
+                                       type="checkbox"
+                                       id="chk-tier-seo-{{ inst.tierId }}"
+                                       data-cluster-indexing-toggle="{{ inst.tierId }}"
+                                       data-tier-name="{{ inst.name|e('html_attr') }}"
+                                       aria-label="Google Indexing: {{ inst.name|e('html_attr') }}"
+                                       {% if idx_on %}checked{% endif %}>
+                                <label class="badge {{ idx_on
+                                           ? 'bg-success-subtle text-success-emphasis'
+                                           : 'bg-secondary-subtle text-secondary-emphasis' }}"
+                                       for="chk-tier-seo-{{ inst.tierId }}"
+                                       data-tier-indexing-badge="{{ inst.tierId }}">
+                                    {{ idx_on
+                                        ? ('Indexable'|trans('app')|default('Indexable'))
+                                        : ('Blocked (noindex)'|trans('app')|default('Blocked (noindex)')) }}
+                                </label>
+                            </div>
+                        </td>
+                        <td class="text-center">
                             {% if inst.pairingStatus is defined and inst.pairingStatus == 'unreachable' %}
                             <span class="badge bg-warning-subtle text-warning-emphasis" data-tier-status-badge>
                                 {{ 'cluster.status_unreachable'|trans('app')|default('Unreachable') }}
@@ -236,7 +258,7 @@
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="8" class="text-center py-4 text-secondary">
+                        <td colspan="9" class="text-center py-4 text-secondary">
                             {{ 'No tiers configured in the system.'|trans('app') }}
                         </td>
                     </tr>

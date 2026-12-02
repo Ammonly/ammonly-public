@@ -181,7 +181,7 @@ final readonly class GlobalSearchService implements GlobalSearchServiceInterface
     public function getSearchableModules(PermissionContext $context): array
     {
         $settings = $this->getSearchSettings($context->actorUserId);
-        $activeModules = $this->metadataRepo->findAllActiveModules();
+        $activeModules = $this->moduleResolver->deduplicateModules($this->metadataRepo->findAllActiveModules());
         $menuRoutes = $this->moduleResolver->resolveAllowedMenuRoutes();
         $result = [];
 

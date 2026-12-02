@@ -9,16 +9,16 @@ namespace App\Modules\Shop\Tax\Infrastructure\Client;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Http\SsrfGuard;
-use App\Modules\Shop\Application\Service\StorefrontConfigService;
+use App\Modules\Shop\Infrastructure\Repository\SqlShopIntegrationConfigRepository;
 use Closure;
 use InvalidArgumentException;
 
 /**
- * SSRF-guarded EU VIES VAT verification connector driven strictly by configured storefront settings.
+ * SSRF-guarded EU VIES VAT verification connector driven strictly by `#80 Integrations`
+ * (`s_mod_integrations_records` where `driver = 'vies_vat'` and `status = 'active'`).
  *
- * Adheres to the Zero Hardcoded External Domains Imperative: returns a safe `false` result without
- * initiating any network request when `shop.vies_api_url` is unconfigured, and enforces DNS-pinned
- * `CURLOPT_RESOLVE` options via `SsrfGuard::buildPinnedCurlOptions()` against TOCTOU rebinding.
+ * Returns a safe `false` result without initiating any outbound network request when `vies_vat`
+ * is `inactive` or unconfigured, and enforces DNS-pinned `CURLOPT_RESOLVE` options via `SsrfGuard`.
  */
 final class ConfigurableViesVerifier
 {
@@ -29,7 +29,7 @@ final class ConfigurableViesVerifier
      * @param Closure(string): list<string>|null                                $dnsResolver
      */
     public function __construct(
-        private readonly ?StorefrontConfigService $configService = null,
+        private readonly ?SqlShopIntegrationConfigRepository $integrationRepo = null,
         private readonly ?Closure $httpTransport = null,
         private readonly ?Closure $dnsResolver = null
     ) {
@@ -41,12 +41,13 @@ final class ConfigurableViesVerifier
     }
 
     /**
-     * Verifies intra-EU VAT activity via the configured VIES endpoint and captures consultation number.
+     * Verifies intra-EU VAT activity via the active `vies_vat` integration and captures consultation number.
      */
     public function verify(string $countryPrefix, string $vatBody): bool
     {
         $this->lastConsultationNumber = null;
-        $endpoint = trim($this->configService?->viesApiUrl() ?? '');
+        $integration = $this->integrationRepo?->findActiveIntegration('vies_vat');
+        $endpoint = is_array($integration) ? trim($integration['api_url']) : '';
         if ($endpoint === '') {
             return false;
         }

@@ -17,7 +17,7 @@ use Exception;
  */
 final readonly class StorefrontShippingCutoffPolicy
 {
-    private const string DEFAULT_TIMEZONE = 'Europe/Warsaw';
+    private const string DEFAULT_TIMEZONE = 'UTC';
 
     /**
      * @return array{

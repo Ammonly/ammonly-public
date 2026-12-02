@@ -174,12 +174,12 @@ final class CrmIdentityPdoStore
     private function findCompany(string $name, string $normVat): ?int
     {
         if ($normVat !== '') {
-            $digits = (string) preg_replace('/^PL/i', '', $normVat);
+            $stripped = (string) preg_replace('/^[A-Z]{2}/i', '', $normVat);
             $idxStmt = $this->pdo->prepare(
                 'SELECT `id` FROM `c_mod_companies_records` '
-                . 'WHERE `tax_identifier` IN (:v1, :v2, :v3) LIMIT 1'
+                . 'WHERE `tax_identifier` IN (:v1, :v2) LIMIT 1'
             );
-            $idxStmt->execute([':v1' => $normVat, ':v2' => $digits, ':v3' => 'PL' . $digits]);
+            $idxStmt->execute([':v1' => $normVat, ':v2' => $stripped]);
             $fastId = $idxStmt->fetchColumn();
             if ($fastId !== false && (int) $fastId > 0) {
                 return (int) $fastId;
@@ -220,7 +220,7 @@ final class CrmIdentityPdoStore
             ':name'   => $name,
             ':tax'    => trim($rawVat) !== '' ? trim($rawVat) : null,
             ':status' => 'active',
-            ':cc'     => (string) ($cleanData['company_country'] ?? $cleanData['country'] ?? 'PL'),
+            ':cc'     => (string) ($cleanData['company_country'] ?? $cleanData['country'] ?? ''),
             ':str'    => (string) ($cleanData['company_street'] ?? $cleanData['street'] ?? ''),
             ':bld'    => (string) ($cleanData['company_building_number'] ?? $cleanData['building_number'] ?? ''),
             ':apt'    => (string) ($cleanData['company_apartment_number'] ?? ''),
@@ -275,7 +275,7 @@ final class CrmIdentityPdoStore
             ':bld'   => (string) ($cleanData['building_number'] ?? ''),
             ':post'  => (string) ($cleanData['postal_code'] ?? ''),
             ':city'  => (string) ($cleanData['city'] ?? ''),
-            ':cc'    => (string) ($cleanData['country'] ?? 'PL'),
+            ':cc'    => (string) ($cleanData['country'] ?? ''),
             ':cb'    => $ownerId,
             ':own'   => $ownerId,
         ]);

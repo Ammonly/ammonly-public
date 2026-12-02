@@ -40,7 +40,7 @@ return [
     'List Filters' => 'Filtry listy',
     'List of current calendar events and tasks assigned to the user.' =>
         'Lista bieżących wydarzeń i zadań z kalendarza przypisanych do użytkownika.',
-    'List of messages linked with ticket' => 'Lista messages linked ze ticket',
+    'List of messages linked with ticket' => 'Lista powiązanych wiadomości ze zgłoszeniem',
     'List of module records based on a saved filter' =>
         'Zestawienie wybranych rekordów z modułu na podstawie zapisanego filtru',
     'List of overdue calendar events and tasks requiring urgent attention.' =>

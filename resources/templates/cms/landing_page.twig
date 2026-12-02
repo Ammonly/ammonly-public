@@ -1,0 +1,108 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/cms/landing_page.twig
+  @description Universal 4-Tier Modular Landing / Home Canvas combining PositionManager slots, hero HTML, and cards.
+#}
+{% extends base_layout_twig|default('layouts/admin_main.twig') %}
+
+{% set rootPath = base_path|default('/shop') %}
+{% set tierTheme = (active_tier|default('shop')) == 'shop' ? 'shop' : 'tabler' %}
+{% set containerCls = style_config.container_size|default('container-xl') %}
+{% set catRoutePrefix = (active_tier|default('shop')) == 'shop' ? (rootPath ~ '/kb/') : (rootPath ~ '/cms/kb/') %}
+
+{% block title %}{{ (page_title|default('Home'))|e('html') }}{% endblock %}
+
+{% block content %}
+<div class="{{ containerCls|e('html_attr') }} py-4">
+    {% if count_position('hero-banner', tierTheme) > 0 %}
+        <section class="mb-4" aria-label="Hero banner">
+            {{ render_position('hero-banner', tierTheme) }}
+        </section>
+    {% endif %}
+    {% if count_position('top-a', tierTheme) > 0 %}
+        <section class="mb-4" aria-label="Top widgets">
+            {{ render_position('top-a', tierTheme) }}
+        </section>
+    {% endif %}
+
+    {% if page is defined and page %}
+        <section class="card shadow-sm border mb-4 overflow-hidden" aria-label="{{ page.pageTitle()|e('html_attr') }}">
+            <div class="card-body p-4 p-lg-5">
+                <h1 class="display-6 fw-bold mb-3">{{ page.pageTitle()|e('html') }}</h1>
+                {% if page.pageExcerpt() %}
+                    <p class="lead text-body-secondary mb-4">{{ page.pageExcerpt()|e('html') }}</p>
+                {% endif %}
+                {% if contentHtml|default('') != '' %}
+                    <div class="cms-landing-content lh-lg">{{ contentHtml|raw }}</div>
+                {% endif %}
+            </div>
+        </section>
+    {% elseif menu_route is defined and menu_route and menu_route.pageHeading() %}
+        <header class="card shadow-sm border p-4 p-lg-5 mb-4">
+            <h1 class="display-6 fw-bold mb-0">{{ menu_route.pageHeading()|e('html') }}</h1>
+        </header>
+    {% endif %}
+
+    {% if count_position('content-top', tierTheme) > 0 %}
+        <section class="mb-4" aria-label="Content top widgets">
+            {{ render_position('content-top', tierTheme) }}
+        </section>
+    {% endif %}
+
+    {% if categories|default([]) is not empty %}
+        <section class="mb-5"
+                 aria-label="{{ 'landing_explore_categories'|trans('cms')
+                     |default('Explore sections')|e('html_attr') }}">
+            <h2 class="h4 fw-bold mb-3">
+                {{ 'landing_explore_categories'|trans('cms')|default('Explore sections') }}
+            </h2>
+            <div class="row g-3">
+                {% for cat in categories|slice(0, 6) %}
+                    {% set catHref = category_urls[cat.categoryId()]
+                        |default(catRoutePrefix ~ (cat.categorySlug()|e('url'))) %}
+                    <div class="col-12 col-sm-6 col-lg-4">
+                        <a href="{{ catHref|e('html_attr') }}"
+                           class="card h-100 shadow-sm border text-decoration-none p-4">
+                            <div class="d-flex align-items-center justify-content-between mb-2">
+                                <span class="fw-bold h5 mb-0 text-body">{{ cat.categoryTitle()|e('html') }}</span>
+                                <i class="bi bi-arrow-right text-primary" aria-hidden="true"></i>
+                            </div>
+                            {% if cat.categoryDescription() %}
+                                <p class="small text-body-secondary mb-0">{{ cat.categoryDescription()|e('html') }}</p>
+                            {% endif %}
+                        </a>
+                    </div>
+                {% endfor %}
+            </div>
+        </section>
+    {% endif %}
+
+    {% if featured_articles|default([]) is not empty %}
+        <section aria-label="{{ 'landing_featured_stories'|trans('cms')|default('Featured stories')|e('html_attr') }}"
+                 class="mb-4">
+            <h2 class="h4 fw-bold mb-3">
+                {{ 'landing_featured_stories'|trans('cms')|default('Featured stories') }}
+            </h2>
+            <div class="row g-4">
+                {% for art in featured_articles %}
+                    <div class="col-12 col-md-6 col-xl-4">
+                        {% include 'cms/_partials/article_card.twig' with {
+                            'article': art,
+                            'article_url': article_urls[art.pageId()]|default(null),
+                            'base_path': rootPath,
+                            'active_tier': active_tier|default('shop'),
+                            'item_heading_tag': 'h3'
+                        } only %}
+                    </div>
+                {% endfor %}
+            </div>
+        </section>
+    {% endif %}
+
+    {% if count_position('content-bottom', tierTheme) > 0 %}
+        <section class="mt-4" aria-label="Content bottom widgets">
+            {{ render_position('content-bottom', tierTheme) }}
+        </section>
+    {% endif %}
+</div>
+{% endblock %}

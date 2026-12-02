@@ -32,7 +32,7 @@ VALUES
 (603, 120, 'business_trip', 'Business Trip', 40, 'info', 'bi bi-car-front', 0, 1, 1, 1),
 (604, 120, 'vacation', 'Vacation Leave', 50, 'success', 'bi bi-sun', 0, 1, 1, 1),
 (605, 120, 'unpaid_leave', 'Unpaid Leave', 60, 'dark', 'bi bi-calendar-x', 0, 1, 1, 1),
-(650, 120, 'sick_leave', 'Sick Leave', 70, 'danger', 'bi bi-bandaid', 0, 1, 1, 1),
+(606, 120, 'sick_leave', 'Sick Leave', 70, 'danger', 'bi bi-bandaid', 0, 1, 1, 1),
 (9755, 120, 'implementation', 'Implementation / Dev', 12, 'indigo', 'bi bi-code-slash', 0, 1, 1, 1),
 (9756, 120, 'consultation', 'IT Consultation', 14, 'azure', 'bi bi-headset', 0, 1, 1, 1),
 (9757, 120, 'analysis_audit', 'Analysis & Security Audit', 16, 'purple', 'bi bi-shield-check', 0, 1, 1, 1),

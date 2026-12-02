@@ -317,9 +317,9 @@ final class StorefrontWebContextHelper
 
     public static function resolveShopLocale(ServerRequestInterface $request): string
     {
-        $loc = strtolower(substr(trim((string) ($request->getAttribute('storefront_locale') ?? 'pl')), 0, 2));
+        $loc = strtolower(substr(trim((string) ($request->getAttribute('storefront_locale') ?? '')), 0, 2));
 
-        return in_array($loc, ['pl', 'en'], true) ? $loc : 'pl';
+        return preg_match('/^[a-z]{2}$/', $loc) === 1 ? $loc : 'en';
     }
 
     public static function translateShopKey(

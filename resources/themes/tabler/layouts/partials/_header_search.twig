@@ -28,7 +28,13 @@
                placeholder="{{ 'app.search'|trans('app')|default('Search') }}"
                aria-label="{{ 'app.search'|trans('app')|default('Search') }}"
                autocomplete="off">
-        <kbd class="topbar-search__shortcut d-none d-xl-inline-block">Ctrl+K</kbd>
+        {% set open_cmd_lbl = 'search.open_command_palette'|trans('app')|default('Open search dialog (Ctrl+K)') %}
+        <kbd class="topbar-search__shortcut pe-auto cursor-pointer d-none d-xl-inline-block"
+             id="btn-topbar-search-modal-kbd"
+             role="button"
+             tabindex="0"
+             title="{{ open_cmd_lbl|e('html_attr') }}"
+             aria-label="{{ open_cmd_lbl|e('html_attr') }}">Ctrl+K</kbd>
     </div>
 
     {# Search Mode Selector #}

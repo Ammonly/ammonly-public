@@ -8,10 +8,9 @@
  * @module EngineGrid/Filters
  */
 
-"use strict";
-
 (function () {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
+    const prefixPath = (u) => (globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(u) : u);
     /**
      * Creates a change handler callback for TomSelect elements in grid column filters.
      *
@@ -56,7 +55,7 @@
                     plugins: ['remove_button', 'clear_button'],
                     maxOptions: 500,
                     searchField: ['text', 'value'],
-                    placeholder: el.dataset.placeholder || 'Select...',
+                    placeholder: el.dataset.placeholder || __t('Select...'),
                     optgroupHeaderClass: 'ts-optgroup-header fw-bold text-uppercase fs-7 text-secondary px-2 py-1',
                     onChange: createTomSelectHandler(state, el, fetchFn)
                 });
@@ -109,7 +108,7 @@
                     dropdownParent: 'body',
                     plugins: selectPlugins,
                     maxOptions: 200,
-                    placeholder: el.dataset.placeholder || 'Select...',
+                    placeholder: el.dataset.placeholder || __t('Select...'),
                     allowEmptyOption: !isRequired,
                 });
             } catch (err) {
@@ -121,7 +120,7 @@
             if (el?.tagName !== 'SELECT' || el.tomselect || el.classList.contains('tomselected')) {
                 return;
             }
-            const autocompleteUrl = el.dataset.autocompleteUrl || '/api/v1/users/autocomplete';
+            const autocompleteUrl = prefixPath(el.dataset.autocompleteUrl || '/api/v1/users/autocomplete');
             try {
                 const isRequired = el.required || el.hasAttribute('required') || el.dataset.required === '1';
                 let selectPlugins = ['clear_button'];
@@ -136,13 +135,13 @@
                     labelField: 'username',
                     searchField: ['username', 'email'],
                     optgroups: [
-                        { value: 'Superusers', label: 'Superusers' },
-                        { value: 'Administrators', label: 'Administrators' }
+                        { value: 'Superusers', label: __t('Superusers') },
+                        { value: 'Administrators', label: __t('Administrators') }
                     ],
                     optgroupField: 'group',
                     plugins: selectPlugins,
                     maxOptions: 50,
-                    placeholder: el.dataset.placeholder || 'Select user...',
+                    placeholder: el.dataset.placeholder || __t('Select user...'),
                     allowEmptyOption: !isRequired,
                     loadThrottle: 250,
                     preload: 'focus',
@@ -211,7 +210,7 @@
                     },
                     plugins: isRequired ? [] : ['clear_button'],
                     maxOptions: 500,
-                    placeholder: el.dataset.placeholder || 'Select icon...',
+                    placeholder: el.dataset.placeholder || __t('Select icon...'),
                     allowEmptyOption: !isRequired,
                     render: {
                         option: function (data, escape) {

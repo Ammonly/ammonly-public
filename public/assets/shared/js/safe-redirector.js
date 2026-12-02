@@ -43,6 +43,23 @@
         return "";
     }
 
+    function resolveQueryBaseUrl(baseOrigin) {
+        if (typeof globalThis.location?.href === "string" && globalThis.location.href !== "") {
+            try {
+                const current = new URL(globalThis.location.href);
+                if (current.origin === baseOrigin && isSafeRelativePath(current.pathname)) {
+                    return `${baseOrigin}${current.pathname}`;
+                }
+            } catch (err) {
+                globalThis.AmmonlyDebug?.(err);
+            }
+        }
+        if (isSafeRelativePath(globalThis.location?.pathname)) {
+            return `${baseOrigin}${globalThis.location.pathname}`;
+        }
+        return baseOrigin;
+    }
+
     /**
      * Sanitizes a candidate redirect URL ensuring it points strictly to the same origin or a valid relative path.
      *
@@ -69,7 +86,8 @@
         }
 
         try {
-            const parsed = new URL(trimmed, baseOrigin);
+            const baseUrl = trimmed.startsWith("?") ? resolveQueryBaseUrl(baseOrigin) : baseOrigin;
+            const parsed = new URL(trimmed, baseUrl);
             const isSameOrigin = parsed.origin === baseOrigin;
             const isHttp = parsed.protocol === "http:" || parsed.protocol === "https:";
 

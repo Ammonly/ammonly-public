@@ -34,8 +34,8 @@
          role="region"
          aria-live="polite"></div>
 </form>
-{% else %}
-<button class="btn wcag-a11y-btn d-sm-none ammonly-plugin-search-mobile"
+{% elseif variant|default('default') == 'compact' %}
+<button class="btn wcag-a11y-btn flex-shrink-0 ammonly-plugin-search-mobile"
         type="button"
         id="btn-topbar-mobile-search"
         data-bs-toggle="modal"
@@ -44,7 +44,17 @@
         aria-label="{{ search_label|e('html_attr') }}">
     <i class="bi bi-search" aria-hidden="true"></i>
 </button>
-<div class="d-none d-sm-flex flex-grow-1 w-100">
+{% else %}
+<button class="btn wcag-a11y-btn d-sm-none flex-shrink-0 ammonly-plugin-search-mobile"
+        type="button"
+        id="btn-topbar-mobile-search"
+        data-bs-toggle="modal"
+        data-bs-target="#global-search-modal"
+        title="{{ search_label|e('html_attr') }}"
+        aria-label="{{ search_label|e('html_attr') }}">
+    <i class="bi bi-search" aria-hidden="true"></i>
+</button>
+<div class="d-none d-sm-flex flex-grow-1 min-w-0">
     {% include 'layouts/partials/_header_search.twig' %}
 </div>
 {% endif %}

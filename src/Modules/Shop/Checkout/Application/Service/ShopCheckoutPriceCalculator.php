@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
+use App\Modules\Shop\Application\Service\StorefrontCurrencyService;
 use App\Modules\Shop\Cart\Application\Service\ShopItemPricingCascadeService;
 use App\Modules\Shop\Cart\Domain\Model\Cart;
 use App\Modules\Shop\Cart\Domain\Model\CartItem;
@@ -39,7 +40,8 @@ final readonly class ShopCheckoutPriceCalculator
         ?StorefrontViewAccessPolicy $accessPolicy = null,
         private ?ShopAutomaticPromotionService $autoPromo = null,
         ?SqlLiveCartCatalogRefresher $sqlRefresher = null,
-        ?SqlShopShippingAndPaymentMethodRepository $methodRepository = null
+        ?SqlShopShippingAndPaymentMethodRepository $methodRepository = null,
+        private ?StorefrontCurrencyService $currencyService = null
     ) {
         $this->accessPolicy = $accessPolicy ?? new StorefrontViewAccessPolicy();
         $this->sqlRefresher = $sqlRefresher ?? new SqlLiveCartCatalogRefresher($this->accessPolicy);
@@ -127,18 +129,12 @@ final readonly class ShopCheckoutPriceCalculator
         }
         $uid = is_int($visitorCtx['user_id'] ?? null) ? $visitorCtx['user_id'] : null;
         [$effGross, $effNet] = $cascade->resolveProductUnitPrices(
-            $product->id,
-            $product->categoryId,
-            $item->quantity,
+            $product->id, $product->categoryId, $item->quantity,
             [
-                'gross'        => $baseGross,
-                'net'          => $baseNet,
-                'tax_rate'     => $product->taxRate,
-                'locked_gross' => $item->unitPriceGross,
-                'locked_net'   => $item->unitPriceNet,
+                'gross' => $baseGross, 'net' => $baseNet, 'tax_rate' => $product->taxRate,
+                'locked_gross' => $item->unitPriceGross, 'locked_net' => $item->unitPriceNet,
             ],
-            $uid,
-            $item->attributesSnapshot
+            $uid, $item->attributesSnapshot
         );
         $this->applyItemPrice($item, $effGross, $effNet, $product->taxRate);
     }
@@ -152,11 +148,8 @@ final readonly class ShopCheckoutPriceCalculator
     }
 
     /** @param array<string, mixed> $ctx */
-    private function isCategoryAccessibleViaRepo(
-        ?int $catId,
-        ShopCatalogRepositoryInterface $repo,
-        array $ctx
-    ): bool {
+    private function isCategoryAccessibleViaRepo(?int $catId, ShopCatalogRepositoryInterface $repo, array $ctx): bool
+    {
         if ($catId === null || $catId <= 0) {
             return true;
         }
@@ -170,9 +163,7 @@ final readonly class ShopCheckoutPriceCalculator
         while ($cursor !== null && !isset($visited[$cursor->id])) {
             $visited[$cursor->id] = true;
             $allowed = $this->accessPolicy->canAccess(
-                $cursor->viewAccess,
-                $ctx,
-                ['owner' => $cursor->owner, 'co_owners' => $cursor->coOwners]
+                $cursor->viewAccess, $ctx, ['owner' => $cursor->owner, 'co_owners' => $cursor->coOwners]
             );
             if (!$cursor->isActive || $cursor->specialAccess !== 1 || !$allowed) {
                 $accessible = false;
@@ -215,8 +206,7 @@ final readonly class ShopCheckoutPriceCalculator
             ?? ($this->methodRepository->findActiveShippingMethods(true)[0] ?? null);
         $delivType = is_array($method) ? (string) ($method['delivery_type'] ?? '') : '';
         $rawFree = is_array($method) ? ($method['free_from_gross'] ?? null) : null;
-        $methodFreeFrom = $rawFree !== null && (float) $rawFree > 0.0 ? (float) $rawFree : null;
-        $threshold = $methodFreeFrom ?? ($this->configService?->freeShippingThreshold() ?? 0.0);
+        $threshold = $rawFree !== null && (float) $rawFree > 0.0 ? (float) $rawFree : 0.0;
         $freeEligible = is_array($method) && !empty($method['free_shipping_eligible']);
         if (
             $delivType === 'electronic'
@@ -246,13 +236,9 @@ final readonly class ShopCheckoutPriceCalculator
     {
         return array_values(array_map(static function (CartItem $ci): array {
             $row = [
-                'sku'              => $ci->sku,
-                'name'             => $ci->itemName,
-                'item_type'        => $ci->itemType,
-                'unit_price_net'   => $ci->unitPriceNet,
-                'unit_price_gross' => $ci->unitPriceGross,
-                'tax_rate'         => $ci->taxRate,
-                'quantity'         => $ci->quantity,
+                'sku' => $ci->sku, 'name' => $ci->itemName, 'item_type' => $ci->itemType,
+                'unit_price_net' => $ci->unitPriceNet, 'unit_price_gross' => $ci->unitPriceGross,
+                'tax_rate' => $ci->taxRate, 'quantity' => $ci->quantity,
             ];
             if (!empty($ci->attributesSnapshot['tax_calc_mode'])) {
                 $row['calculation_mode'] = (string) $ci->attributesSnapshot['tax_calc_mode'];
@@ -349,27 +335,35 @@ final readonly class ShopCheckoutPriceCalculator
         $ship = $this->calculateShippingCost(
             $reqMethod, $effCouponForShip, $cart->totalGross, $serverLockerPriceGross
         );
-        $paymentSurcharge = $this->calculatePaymentSurcharge((string) ($body['payment_method'] ?? 'paynow'));
-        $rawCountry = (string) ($body['country'] ?? $body['shipping_country'] ?? 'PL');
+        $defaultPayment = (string) ($this->methodRepository->findActivePaymentMethods()[0]['code'] ?? 'transfer');
+        $paymentSurcharge = $this->calculatePaymentSurcharge((string) ($body['payment_method'] ?? $defaultPayment));
+        $defaultCountry = $this->configService?->defaultCountry() ?? '';
+        $rawCountry = (string) ($body['country'] ?? $body['shipping_country'] ?? $defaultCountry);
         $type = strtolower(trim((string) ($body['order_type'] ?? '')));
         if (!in_array($type, ['b2c', 'b2b'], true)) {
             $type = (!empty($body['is_b2b']) || !empty($body['vat_id'])) ? 'b2b' : 'b2c';
         }
+        [$taxCart, $shipConv, $surchargeConv, $couponConv, $autoConv, $currCode] = $this->currencyService !== null
+            ? (new StorefrontCheckoutCurrencyProjector($this->currencyService))->projectCalculationInputs(
+                $cart, (string) ($body['currency'] ?? ''), $ship, $paymentSurcharge, $couponResult, $auto
+            )
+            : [$cart, $ship, $paymentSurcharge, $couponResult, $auto, $cart->currency];
         $taxDto = new ShopTaxCalculationRequestDto(
             strtoupper(trim($rawCountry)),
             $type,
             trim((string) ($body['vat_id'] ?? '')),
-            $this->mapCartItemsToTaxPayload($cart),
-            round($ship + $paymentSurcharge, 2)
+            $this->mapCartItemsToTaxPayload($taxCart),
+            round($shipConv + $surchargeConv, 2)
         );
         $payload = $this->buildRecalculatePayload(
             ($this->taxService ?? new ShopTaxDeterminationService())->calculate($taxDto),
-            $couponResult,
+            $couponConv,
             $couponCode,
-            $auto
+            $autoConv
         );
-        $payload['payment_surcharge_gross'] = $paymentSurcharge;
-        $payload['base_shipping_gross'] = $ship;
+        $payload['payment_surcharge_gross'] = $surchargeConv;
+        $payload['base_shipping_gross'] = $shipConv;
+        $payload['currency'] = $currCode;
 
         return $payload;
     }

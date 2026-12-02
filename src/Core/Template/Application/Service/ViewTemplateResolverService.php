@@ -40,8 +40,12 @@ final class ViewTemplateResolverService implements ResettableCacheInterface
 
     private const array DEFAULT_TWIG_MAP = [
         'storefront_theme' => self::DEFAULT_LAYOUT_TWIG, 'single_article' => 'shop/page.twig',
-        'category_blog' => 'shop/cms/category_blog.twig', 'category_list' => 'shop/cms/category_list.twig',
-        'featured_articles' => 'shop/cms/featured_articles.twig', 'shop_home' => 'shop/home.twig',
+        'landing_page' => 'cms/landing_page.twig', 'category_blog' => 'shop/cms/category_blog.twig',
+        'category_list' => 'shop/cms/category_list.twig', 'category_tree_hub' => 'shop/cms/category_tree_hub.twig',
+        'category_faq' => 'cms/category_faq.twig', 'featured_articles' => 'shop/cms/featured_articles.twig',
+        'tagged_items' => 'cms/tagged_items.twig', 'archived_articles' => 'cms/archived_articles.twig',
+        'contact_card' => 'cms/contact_card.twig', 'directory_cards' => 'cms/directory_cards.twig',
+        'smart_search' => 'shop/search.twig', 'shop_home' => 'shop/home.twig',
         'shop_catalog' => 'shop/catalog.twig', 'shop_category' => 'shop/category.twig',
         'shop_product' => 'shop/product.twig', 'shop_services' => 'shop/services.twig',
         'shop_cart' => 'shop/cart.twig', 'shop_checkout' => 'shop/checkout.twig',
@@ -107,20 +111,17 @@ final class ViewTemplateResolverService implements ResettableCacheInterface
 
         [$baseStyle, $themePkg, $themePreset] = $this->resolveInheritedThemeMeta($targetType);
         if ($row === null) {
-            $fallbackLayout = in_array(
-                $targetType,
-                ['shop_order_confirmation', 'featured_articles', 'shop_home', self::STOREFRONT_THEME_TYPE],
-                true
-            ) ? 'full_width' : 'two_columns_8_4';
+            $fullTypes = [
+                'shop_order_confirmation', 'featured_articles', 'shop_home',
+                'landing_page', 'tagged_items', 'directory_cards', self::STOREFRONT_THEME_TYPE,
+            ];
+            $fallbackLayout = in_array($targetType, $fullTypes, true) ? 'full_width' : 'two_columns_8_4';
 
             return $this->resolvedCache[$cacheKey] = [
-                'template_id'      => null,
-                'code'             => 'default_' . $targetType,
-                'twig_template'    => $this->packageResolver->resolve($fallbackTwig, $themePkg, $themePreset),
-                'layout_mode'      => $fallbackLayout,
-                'sidebar_position' => $this->resolveSidebarPosition($fallbackLayout),
-                'widgets_enabled'  => true,
-                'style_config'     => $baseStyle,
+                'template_id' => null, 'code' => 'default_' . $targetType,
+                'twig_template' => $this->packageResolver->resolve($fallbackTwig, $themePkg, $themePreset),
+                'layout_mode' => $fallbackLayout, 'sidebar_position' => $this->resolveSidebarPosition($fallbackLayout),
+                'widgets_enabled' => true, 'style_config' => $baseStyle,
             ];
         }
 

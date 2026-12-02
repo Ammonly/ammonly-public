@@ -133,7 +133,7 @@ final class SqlShopErpMirrorSyncRepository
             return $existingId;
         }
 
-        $currencyCode = (string) ($quoteRow['currency'] ?? 'PLN');
+        $currencyCode = (string) ($quoteRow['currency'] ?? 'EUR');
         $hasCurId = isset(SqlTableSchemaHelper::getTableColumns($crmPdo, self::CRM_QUOTES)['currency_id']);
         $curCol = $hasCurId ? '`currency_id`, ' : '';
         $curVal = $hasCurId ? ':cur_id, ' : '';

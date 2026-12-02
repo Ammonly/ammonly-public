@@ -90,14 +90,14 @@ INSERT IGNORE INTO `s_mod_tax_rules_records` (
   (4, 'Non-EU World Export Zero-Rated', 10, 'all', 'export_world', 'all', 4, 1, 1, 1, 1);
 
 INSERT IGNORE INTO `s_mod_currencies_records` (
-  `code`, `name`, `symbol`, `exchange_rate`, `nbp_table_no`, `effective_date`,
+  `code`, `name`, `symbol`, `exchange_rate`, `rate_table_no`, `effective_date`,
   `is_base`, `is_active`, `special_access`, `sort_order`, `created_by`, `owner`
 ) VALUES
-  ('EUR', 'Euro',          '€',   1.000000, 'BASE', NULL, 1, 1, 1, 10, 1, 1),
-  ('USD', 'US Dollar',     '$',   0.925000, NULL,   NULL, 0, 1, 1, 20, 1, 1),
-  ('GBP', 'British Pound', '£',   1.190000, NULL,   NULL, 0, 1, 1, 30, 1, 1),
-  ('CHF', 'Swiss Franc',   'CHF', 1.065000, NULL,   NULL, 0, 1, 1, 40, 1, 1),
-  ('PLN', 'Polish Zloty',  'PLN', 0.232000, NULL,   NULL, 0, 1, 1, 50, 1, 1);
+  ('EUR', 'Euro',          '€',   1.00000000, 'BASE', NULL, 1, 1, 1, 10, 1, 1),
+  ('USD', 'US Dollar',     '$',   0.92500000, NULL,   NULL, 0, 1, 1, 20, 1, 1),
+  ('GBP', 'British Pound', '£',   1.19000000, NULL,   NULL, 0, 1, 1, 30, 1, 1),
+  ('CHF', 'Swiss Franc',   'CHF', 1.06500000, NULL,   NULL, 0, 1, 1, 40, 1, 1),
+  ('PLN', 'Polish Zloty',  'PLN', 0.23200000, NULL,   NULL, 0, 1, 1, 50, 1, 1);
 
 INSERT IGNORE INTO `s_core_prefix_records` (
   `module_id`, `field_id`, `name`, `prefix`, `postfix`, `pattern`,

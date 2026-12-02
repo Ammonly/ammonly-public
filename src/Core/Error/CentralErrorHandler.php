@@ -43,6 +43,9 @@ final class CentralErrorHandler
     /** Registers global PHP error, exception, and shutdown handlers. */
     public static function register(string $logDirectory): void
     {
+        if (self::$registered) {
+            self::unregister();
+        }
         self::$logDirectory = $logDirectory;
         self::ensureLogDirectoryExists($logDirectory);
 

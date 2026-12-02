@@ -31,6 +31,12 @@ final readonly class TagCatalogServiceAccessPolicy
 {
     public const array ALLOWED_PREFIXES = ['p_', 'h_', 'c_', 's_'];
 
+    /** @return list<string> */
+    public static function allowedPrefixes(): array
+    {
+        return TierRegistry::prefixes();
+    }
+
     private const array RECORD_SECURITY_COLUMNS = [
         'id',
         'owner',
@@ -131,7 +137,8 @@ final readonly class TagCatalogServiceAccessPolicy
 
         $this->assertLifecycleAndTenantScope($context, $modName, $row);
         $row['module_name'] = $modName;
-        $row['tier_id'] = AppTier::fromPrefix($this->tablePrefix)->tierId();
+        $row['tier_id'] = TierRegistry::findByPrefix($this->tablePrefix)->id
+            ?? AppTier::fromPrefix($this->tablePrefix)->tierId();
 
         if (!$this->permissionGuard->canRecord($context, $row, $operation)) {
             throw new PermissionDeniedException("Record-level tag access denied on '{$modName}'.");

@@ -68,10 +68,8 @@ return [
     'key_desc_shop.support_hours' => 'Customer support operating schedule shown to shoppers.',
     'key_desc_shop.bank_iban' => 'Bank account number (IBAN) displayed for wire transfer orders.',
     'key_desc_shop.default_locale' => 'Fallback storefront language when visitor has no saved locale preference.',
-    'key_desc_shop.free_shipping_threshold' => 'Minimum gross cart value qualifying for free standard delivery.',
-    'key_desc_shop.shipping_courier_price' => 'Gross delivery fee charged for standard courier shipping.',
-    'key_desc_shop.shipping_locker_price' => 'Gross delivery fee charged for automated parcel locker pickup.',
-    'key_desc_shop.shipping_express_price' => 'Gross delivery fee charged for priority express courier shipping.',
+    'key_desc_shop.default_country' =>
+        'Fallback ISO-3166-1 alpha-2 country code when visitor has no explicit or browser country preference.',
     'key_desc_shop.require_terms_acceptance' => 'Require customers to accept Terms of Service during checkout.',
     'key_desc_shop.terms_page_slug' => 'URL slug of the CMS page containing Storefront Terms of Service.',
     'key_desc_shop.privacy_page_slug' => 'URL slug of the CMS page containing Privacy and Cookie Policy.',

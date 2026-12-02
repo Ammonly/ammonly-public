@@ -35,20 +35,31 @@ final readonly class SystemLevelResolver implements SystemLevelResolverInterface
     public const string DEFAULT_LEVEL = 'panel';
     private const string SYSTEM_SEGMENT = '/system';
 
-    /** @var array<string, string> Mapping of canonical tier level to table prefix. */
-    private const array LEVEL_PREFIX_MAP = [
-        'panel'    => AppTier::PREFIX_PANEL,
-        'helpdesk' => AppTier::PREFIX_HELPDESK,
-        'crm'      => AppTier::PREFIX_CRM,
-        'shop'     => AppTier::PREFIX_SHOP,
+    /** @var list<string> Scoped table suffixes adapted dynamically across all registered tiers. */
+    private const array SCOPED_RELATION_SUFFIXES = [
+        'core_module_records', 'core_section_records', 'core_field_records', 'core_filter_records',
+        'core_prefix_records', 'core_picklist_records', 'core_picklist_value_records', 'core_tag_records',
+        'core_tag_value_records', 'core_uitype_records', 'core_layout_widgets', 'core_menu_records',
+        'core_view_template_records', 'core_widget_records', 'core_relation_grid_records', 'core_grid_tab_records',
+        'core_action_records', 'core_api_methods', 'core_tier_api_methods', 'core_language_records',
+        'core_settings_records', 'mod_categories_records', 'mod_structure_records', 'mod_profiles_records',
+        'mod_access_records', 'mod_cron_records', 'mod_user_sessions', 'mod_integrations_records',
+        'mod_workflows_records', 'mod_mail_template_records', 'mod_pdf_template_records', 'mod_checklist_records',
+        'mod_ai_threads_records', 'mod_ai_proposals_records', 'logs_user_auth_records', 'logs_audit_guest_records',
+        'logs_audit_create_records', 'logs_audit_read_records', 'logs_audit_update_records',
+        'logs_audit_delete_records', 'logs_audit_actions_records', 'logs_api_requests_records', 'logs_ai_chat_records',
+    ];
+    private const array TIER_UI_STYLES = [
+        'panel'    => ['label' => 'Panel', 'color' => '#0d6efd', 'icon' => 'bi bi-shield-lock'],
+        'helpdesk' => ['label' => 'Helpdesk', 'color' => '#fd7e14', 'icon' => 'bi bi-headset'],
+        'crm'      => ['label' => 'CRM', 'color' => '#198754', 'icon' => 'bi bi-building'],
+        'shop'     => ['label' => 'Shop', 'color' => '#6f42c1', 'icon' => 'bi bi-cart3'],
     ];
 
     private string $tablePrefix;
 
-    public function __construct(
-        private ?PDO $pdo = null,
-        ?string $tablePrefix = null
-    ) {
+    public function __construct(private ?PDO $pdo = null, ?string $tablePrefix = null)
+    {
         $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver(pdo: $pdo))->resolvePrefix();
     }
 
@@ -58,32 +69,22 @@ final readonly class SystemLevelResolver implements SystemLevelResolverInterface
         return SqlModuleCatalogReader::isPanelManagedModule($moduleName, $this->pdo, $this->tablePrefix);
     }
 
-    /**
-     * Resolves the active tier code stored in the Panel administrator session, if active.
-     */
     public static function resolveSessionLevel(?string $tablePrefix = null): ?string
     {
         $prefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $session = $prefix === AppTier::PREFIX_PANEL
-            ? \App\Core\Bootstrap\Configurator\SecurityAndTemplateConfigurator::getActiveSession()
-            : null;
+            ? \App\Core\Bootstrap\Configurator\SecurityAndTemplateConfigurator::getActiveSession() : null;
         if ($session === null || !$session->isActive()) {
             return null;
         }
-        $val = $session->get(
-            \App\Core\Tier\Application\Service\Contract\AdminTierContextServiceInterface::SESSION_KEY
-        );
+        $val = $session->get(\App\Core\Tier\Application\Service\Contract\AdminTierContextServiceInterface::SESSION_KEY);
         if (!is_string($val) || trim($val) === '') {
             return null;
         }
-        $tier = AppTier::tryFromProfile($val);
 
-        return $tier !== null ? $tier->value : strtolower(trim($val));
+        return AppTier::tryFromProfile($val)->value ?? strtolower(trim($val));
     }
 
-    /**
-     * Resolves the effective system level from explicit parameter, active Panel session, or default tier.
-     */
     public static function resolveEffectiveLevel(?string $explicitLevel = null, ?string $tablePrefix = null): string
     {
         $prefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
@@ -101,72 +102,46 @@ final readonly class SystemLevelResolver implements SystemLevelResolverInterface
             return $tier !== null ? $tier->value : $clean;
         }
 
-        $sessionLevel = self::resolveSessionLevel($prefix);
-        if ($sessionLevel !== null) {
-            return $sessionLevel;
-        }
-
-        return AppTier::tryFromPrefix($prefix)->value;
+        return self::resolveSessionLevel($prefix) ?? AppTier::tryFromPrefix($prefix)->value;
     }
 
-    /**
-     * Resolves tier-qualified lookup module name for multi-tier mapped modules when backed by SQL metadata.
-     */
     public static function resolveModuleLookupName(
         string $moduleName,
         ?string $level,
         MetadataRepositoryInterface $metadata
     ): string {
         $effectiveLevel = ($level !== null && trim($level) !== '')
-            ? $level
-            : self::resolveSessionLevel(AppTier::PREFIX_PANEL);
+            ? $level : self::resolveSessionLevel(AppTier::PREFIX_PANEL);
         if (($effectiveLevel ?? '') === '') {
             return $moduleName;
         }
-        if (
-            $metadata instanceof SqlMetadataRepository
-            || $metadata instanceof CachedMetadataRepository
-            || $metadata instanceof RequestScopedMetadataCache
-        ) {
-            return SqlModuleCatalogReader::resolveScopedSystemKey($moduleName, $effectiveLevel);
-        }
+        $isSql = $metadata instanceof SqlMetadataRepository
+            || $metadata instanceof CachedMetadataRepository || $metadata instanceof RequestScopedMetadataCache;
 
-        return $moduleName;
+        return $isSql ? SqlModuleCatalogReader::resolveScopedSystemKey($moduleName, $effectiveLevel) : $moduleName;
     }
 
-    /**
-     * Resolves a remote UserInstance when Panel operates on another tier (helpdesk, crm, shop) via REST API.
-     */
     public static function resolveCrossTierInstance(?string $level): ?UserInstance
     {
-        $effectiveLevel = ($level !== null && trim($level) !== '')
-            ? trim($level)
-            : self::resolveSessionLevel();
+        $effectiveLevel = ($level !== null && trim($level) !== '') ? trim($level) : self::resolveSessionLevel();
         $targetTier = ($effectiveLevel !== null && $effectiveLevel !== '')
-            ? AppTier::tryFromProfile($effectiveLevel)
-            : null;
+            ? AppTier::tryFromProfile($effectiveLevel) : null;
         $activeTier = (new TierPrefixResolver())->resolveTier();
         if ($targetTier === null || !$activeTier->isPanel() || $targetTier->isPanel()) {
             return null;
         }
-
         $isTestEnv = AppSecretKeyResolver::resolveEnvValue('APP_ENV') === 'test';
         $paired = !$isTestEnv ? self::resolvePairedCrossTierInstance($targetTier) : null;
         if ($paired !== null) {
             return $paired;
         }
-
         $allowTestHttp = AppSecretKeyResolver::resolveEnvValue('AMMONLY_ENABLE_CROSS_TIER_HTTP_IN_TEST') === '1';
         $baseUrl = ($isTestEnv && !$allowTestHttp) ? '' : AppUrlResolver::resolveBaseUrl();
 
         return $baseUrl === '' ? null : new UserInstance(
-            id: $targetTier->tierId(),
-            name: $targetTier->displayName(),
-            environment: 'production',
+            id: $targetTier->tierId(), name: $targetTier->displayName(), environment: 'production',
             apiBaseUrl: $baseUrl . '/api/v1/' . $targetTier->folderName() . self::SYSTEM_SEGMENT,
-            apiBearerToken: '',
-            isActive: true,
-            useInterTierSignatureAuth: true,
+            apiBearerToken: '', isActive: true, useInterTierSignatureAuth: true,
         );
     }
 
@@ -181,13 +156,9 @@ final readonly class SystemLevelResolver implements SystemLevelResolverInterface
         $sysUrl = str_ends_with($peerUrl, self::SYSTEM_SEGMENT) ? $peerUrl : ($peerUrl . self::SYSTEM_SEGMENT);
 
         return new UserInstance(
-            id: $targetTier->tierId(),
-            name: $targetTier->displayName(),
-            environment: 'production',
-            apiBaseUrl: $sysUrl,
-            apiBearerToken: (string) ($peerStore->resolvePairedBearerToken($targetTier) ?? ''),
-            isActive: true,
-            useInterTierSignatureAuth: true,
+            id: $targetTier->tierId(), name: $targetTier->displayName(), environment: 'production',
+            apiBaseUrl: $sysUrl, apiBearerToken: (string) ($peerStore->resolvePairedBearerToken($targetTier) ?? ''),
+            isActive: true, useInterTierSignatureAuth: true,
         );
     }
 
@@ -217,18 +188,17 @@ final readonly class SystemLevelResolver implements SystemLevelResolverInterface
         $normalized = strtolower(trim($level));
         if ($normalized === '') {
             $sessionLevel = self::resolveSessionLevel($this->tablePrefix);
-            if ($sessionLevel !== null) {
-                return self::LEVEL_PREFIX_MAP[$sessionLevel]
-                    ?? AppTier::tryFromProfile($sessionLevel)?->prefix()
-                    ?? $this->tablePrefix;
-            }
 
-            return $this->tablePrefix;
+            return $sessionLevel !== null
+                ? (TierRegistry::descriptor($sessionLevel)->prefix
+                    ?? AppTier::tryFromProfile($sessionLevel)?->prefix()
+                    ?? $this->tablePrefix)
+                : $this->tablePrefix;
         }
 
-        return self::LEVEL_PREFIX_MAP[$normalized]
+        return TierRegistry::descriptor($normalized)->prefix
             ?? AppTier::tryFromProfile($normalized)?->prefix()
-            ?? self::LEVEL_PREFIX_MAP[self::DEFAULT_LEVEL];
+            ?? AppTier::PREFIX_PANEL;
     }
 
     /** {@inheritdoc} */
@@ -238,32 +208,29 @@ final readonly class SystemLevelResolver implements SystemLevelResolverInterface
             return $module->tableName;
         }
 
-        $targetPrefix = $this->resolvePrefix($level);
-
-        return $this->prefixBaseTable($module->tableName, $targetPrefix);
+        return $this->prefixBaseTable($module->tableName, $this->resolvePrefix($level));
     }
 
     /** {@inheritdoc} */
     public function adaptFieldsForLevel(array $fields, string $level): array
     {
         $targetPrefix = $this->resolvePrefix($level);
-        $targetUserTable = AppTier::fromPrefix($targetPrefix)->usersTable();
+        $targetDesc = TierRegistry::findByPrefix($targetPrefix);
+        $targetUserTable = $targetDesc !== null && $targetDesc->hasCapability('control_plane')
+            ? $targetPrefix . 'core_users'
+            : AppTier::fromPrefix($targetPrefix)->usersTable();
         $adapted = [];
 
         foreach ($fields as $field) {
             if ($field->hasRelation() && $field->relationTable !== null) {
                 $mappedTable = $this->resolveAdaptedRelationTable(
-                    $field->relationTable,
-                    $targetPrefix,
-                    $targetUserTable
+                    $field->relationTable, $targetPrefix, $targetUserTable
                 );
                 if ($mappedTable !== null) {
-                    $adaptedExpr = str_replace(
-                        ['p_rel_users_structure', 'p_mod_structure_records'],
-                        [$targetPrefix . 'rel_users_structure', $targetPrefix . 'mod_structure_records'],
-                        $field->columnExpression
+                    $adapted[] = $field->withRelationTable(
+                        $mappedTable,
+                        $this->rewriteColumnExpressionPrefixes($field->columnExpression, $targetPrefix)
                     );
-                    $adapted[] = $field->withRelationTable($mappedTable, $adaptedExpr);
                     continue;
                 }
             }
@@ -273,76 +240,128 @@ final readonly class SystemLevelResolver implements SystemLevelResolverInterface
         return $adapted;
     }
 
+    private function rewriteColumnExpressionPrefixes(string $expression, string $targetPrefix): string
+    {
+        [$from, $to] = [[], []];
+        foreach (TierRegistry::prefixes() as $pfx) {
+            if ($pfx !== $targetPrefix) {
+                array_push(
+                    $from,
+                    $pfx . 'rel_users_structure',
+                    $pfx . 'mod_structure_records',
+                    $pfx . 'mod_users_records'
+                );
+                array_push(
+                    $to,
+                    $targetPrefix . 'rel_users_structure',
+                    $targetPrefix . 'mod_structure_records',
+                    $targetPrefix . 'mod_users_records'
+                );
+            }
+        }
+
+        return $from !== [] ? str_replace($from, $to, $expression) : $expression;
+    }
+
     /** {@inheritdoc} */
     public function getAvailableLevels(): array
     {
         if ($this->pdo !== null) {
-            try {
-                $picklistTable = $this->tablePrefix . 'core_picklist_records';
-                $valuesTable = $this->tablePrefix . 'core_picklist_value_records';
-                $stmt = $this->pdo->prepare(
-                    'SELECT v.`value`, v.`label`, v.`color`, v.`icon_class` AS `icon` '
-                    . "FROM `{$picklistTable}` p "
-                    . "JOIN `{$valuesTable}` v ON v.`picklist_id` = p.`id` "
-                    . 'WHERE p.`name` = :name AND v.`is_active` = 1 AND v.`is_pending_delete` = 0 '
-                    . 'ORDER BY v.`sort_order` ASC'
-                );
-                if ($stmt instanceof \PDOStatement) {
-                    $stmt->execute([':name' => 'system_level']);
-                    /** @var list<array{value: string, label: string, color: ?string, icon: ?string}> $rows */
-                    $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-                    if ($rows !== []) {
-                        return $rows;
-                    }
-                }
-            } catch (\Exception $e) {
-                error_log($e->getMessage());
+            $moduleTierRows = $this->fetchPicklistLevels('module_tier');
+            if ($moduleTierRows !== []) {
+                return $this->mergeMissingRegisteredTiers($moduleTierRows);
+            }
+            $legacyRows = $this->fetchPicklistLevels('system_level');
+            if ($legacyRows !== []) {
+                return $legacyRows;
             }
         }
 
-        return [
-            ['value' => 'panel', 'label' => 'Panel', 'color' => '#0d6efd', 'icon' => 'bi bi-shield-lock'],
-            ['value' => 'helpdesk', 'label' => 'Helpdesk', 'color' => '#fd7e14', 'icon' => 'bi bi-headset'],
-            ['value' => 'crm', 'label' => 'CRM', 'color' => '#198754', 'icon' => 'bi bi-building'],
-            ['value' => 'shop', 'label' => 'Shop', 'color' => '#6f42c1', 'icon' => 'bi bi-cart3'],
-        ];
+        return $this->buildRegistryFallbackLevels();
+    }
+
+    /** @return list<array{value: string, label: string, color: ?string, icon: ?string}> */
+    private function fetchPicklistLevels(string $picklistName): array
+    {
+        if ($this->pdo === null) {
+            return [];
+        }
+        try {
+            $pk = $this->tablePrefix . 'core_picklist_records';
+            $val = $this->tablePrefix . 'core_picklist_value_records';
+            $where = $picklistName === 'module_tier' ? '(p.`id` = 191 OR p.`name` = :name)' : 'p.`name` = :name';
+            $stmt = $this->pdo->prepare(
+                "SELECT v.`value`, v.`label`, v.`color`, v.`icon_class` AS `icon` FROM `{$pk}` p "
+                . "JOIN `{$val}` v ON v.`picklist_id` = p.`id` WHERE {$where} AND v.`is_active` = 1 "
+                . 'AND v.`is_pending_delete` = 0 ORDER BY v.`sort_order` ASC'
+            );
+            if ($stmt !== false) {
+                $stmt->execute([':name' => $picklistName]);
+            }
+            /** @var list<array{value: string, label: string, color: ?string, icon: ?string}> */
+            return $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+        } catch (\Exception $e) {
+            error_log($e->getMessage());
+
+            return [];
+        }
+    }
+
+    /**
+     * @param list<array{value: string, label: string, color: ?string, icon: ?string}> $rows
+     * @return list<array{value: string, label: string, color: ?string, icon: ?string}>
+     */
+    private function mergeMissingRegisteredTiers(array $rows): array
+    {
+        $seen = array_fill_keys(array_map(static fn(array $r): string => (string) $r['value'], $rows), true);
+        foreach ($this->buildRegistryFallbackLevels() as $fallback) {
+            if (!isset($seen[$fallback['value']])) {
+                $rows[] = $fallback;
+            }
+        }
+
+        return $rows;
+    }
+
+    /** @return list<array{value: string, label: string, color: ?string, icon: ?string}> */
+    private function buildRegistryFallbackLevels(): array
+    {
+        $levels = [];
+        foreach (TierRegistry::all() as $desc) {
+            $style = self::TIER_UI_STYLES[$desc->name] ?? ['color' => '#0ca678', 'icon' => 'bi bi-layers'];
+            $levels[] = [
+                'value' => $desc->name,
+                'label' => $style['label'] ?? $desc->label,
+                'color' => $style['color'],
+                'icon'  => $style['icon'],
+            ];
+        }
+
+        return $levels;
     }
 
     private function prefixBaseTable(string $baseName, string $targetPrefix): string
     {
-        if (preg_match('/^[a-z]_/', $baseName) === 1) {
-            return $targetPrefix . substr($baseName, 2);
+        $srcPrefix = TierRegistry::extractTablePrefix($baseName);
+        if ($srcPrefix !== null) {
+            return $targetPrefix . substr($baseName, strlen($srcPrefix));
         }
 
-        return $baseName;
+        return preg_match('/^[a-z]_/', $baseName) === 1 ? $targetPrefix . substr($baseName, 2) : $baseName;
     }
 
     private function resolveAdaptedRelationTable(
         string $relationTable,
         string $targetPrefix,
-        string $targetUserTable
+        string $targetUserTable,
     ): ?string {
-        if (str_ends_with($relationTable, 'users_records')) {
+        if (str_ends_with($relationTable, 'users_records') || str_ends_with($relationTable, 'core_users')) {
             return $targetUserTable;
         }
+        $srcPrefix = TierRegistry::extractTablePrefix($relationTable)
+            ?? (preg_match('/^[a-z]_/', $relationTable) === 1 ? substr($relationTable, 0, 2) : null);
+        $suffix = $srcPrefix !== null ? substr($relationTable, strlen($srcPrefix)) : $relationTable;
 
-        $scopedSuffixes = [
-            'core_module_records', 'core_section_records', 'core_uitype_records',
-            'core_layout_widgets', 'core_menu_records', 'core_view_template_records',
-            'core_widget_records', 'core_relation_grid_records', 'core_grid_tab_records',
-            'mod_categories_records', 'mod_structure_records', 'mod_profiles_records',
-            'mod_access_records', 'mod_cron_records', 'mod_user_sessions',
-            'mod_integrations_records', 'mod_ai_threads_records', 'mod_ai_proposals_records',
-            'logs_user_auth_records', 'logs_audit_guest_records', 'logs_audit_create_records',
-            'logs_audit_read_records', 'logs_audit_update_records', 'logs_audit_delete_records',
-            'logs_audit_actions_records', 'logs_api_requests_records', 'logs_ai_chat_records',
-        ];
-        foreach ($scopedSuffixes as $s) {
-            if (str_ends_with($relationTable, $s)) {
-                return $targetPrefix . $s;
-            }
-        }
-
-        return null;
+        return in_array($suffix, self::SCOPED_RELATION_SUFFIXES, true) ? $targetPrefix . $suffix : null;
     }
 }

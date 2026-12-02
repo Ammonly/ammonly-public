@@ -8,6 +8,7 @@ namespace App\Core\Security\Cryptography;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Shared\Utils\JsonArrayHelper;
 use Yiisoft\Json\Json;
 use Yiisoft\Strings\StringHelper;
@@ -263,7 +264,11 @@ final readonly class ActorTokenSigner
         $iss = trim((string) ($claims['iss'] ?? ''));
         $aud = trim((string) ($claims['aud'] ?? ''));
         $jti = trim((string) ($claims['jti'] ?? ''));
-        $validSelfLoop = in_array($iss, ['helpdesk', 'crm', 'shop'], true) && $iss === $aud;
+        $workloadNames = array_values(array_filter(
+            TierRegistry::names(),
+            static fn(string $n): bool => $n !== self::DEFAULT_ISSUER
+        ));
+        $validSelfLoop = in_array($iss, $workloadNames, true) && $iss === $aud;
 
         return $exp >= $now
             && $iat > 0

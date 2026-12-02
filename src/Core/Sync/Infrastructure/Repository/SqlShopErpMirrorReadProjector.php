@@ -222,7 +222,7 @@ final readonly class SqlShopErpMirrorReadProjector
             ':c' => $cid, ':no' => (string) $r['contract_no'], ':nm' => (string) $r['contract_name'],
             ':tp' => (string) ($r['contract_type'] ?? 'sla_support'), ':sla' => (string) ($r['sla_level'] ?? 'std'),
             ':st' => (string) ($r['contract_status'] ?? 'active'), ':sc' => $shopCompId, ':cc' => $ccmp,
-            ':vn' => $r['contract_value_net'] ?? null, ':cur' => (string) ($r['currency'] ?? 'PLN'),
+            ':vn' => $r['contract_value_net'] ?? null, ':cur' => (string) ($r['currency'] ?? 'EUR'),
             ':pt' => (int) ($r['payment_terms_days'] ?? 14), ':ih' => (float) ($r['included_hours'] ?? 0),
             ':uh' => (float) ($r['used_hours_current_cycle'] ?? 0),
             ':rh' => (float) ($r['remaining_hours_current_cycle'] ?? 0),

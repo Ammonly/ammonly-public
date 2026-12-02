@@ -24,7 +24,7 @@
 {% set eff_instr = pm_meta.instructions|default('') %}
 {% set ship_addr = order.shippingAddress|default({}) %}
 {% set is_paid = order.paymentStatus|default('pending') == 'paid' %}
-{% set is_online_pending = not is_paid and order.paymentMethod|default('') in ['paynow', 'blik'] %}
+{% set is_online_pending = not is_paid and pm_meta.is_instant|default(false) %}
 {% set track_href = tracking_token is defined and tracking_token != ''
     ? (oc_base ~ '/order-tracking?order_number=' ~ (order.orderNumber|e('url'))
         ~ '&token=' ~ (tracking_token|e('url')))
@@ -35,7 +35,7 @@
 {% set sm_label = sm_tr != sm_key ? sm_tr : sm_meta.name|default(sm_code) %}
 {% set sm_eta = sm_meta.lead_time_label|default(sm_meta.description|default('')) %}
 {% set copied_lbl = 'confirmation_copied_msg'|trans('shop')|default('Copied!') %}
-{% set pos_ctx = {'menu_item_id': 0, 'language_code': current_locale|default('pl'), 'cart_count': 0} %}
+{% set pos_ctx = {'menu_item_id': 0, 'language_code': current_locale|default('en'), 'cart_count': 0} %}
 
 <div class="container-xl py-4">
     {% if show_stepper %}
@@ -173,9 +173,10 @@
                                                 {{ ship_addr.city|default('')|e('html') -}}
                                             </div>
                                         {% endif %}
-                                        {% if ship_addr.paczkomat_code|default('') != '' %}
+                                        {% set ship_locker = ship_addr.locker_code|default('') %}
+                                        {% if ship_locker != '' %}
                                             <div class="font-monospace">
-                                                {{- ship_addr.paczkomat_code|e('html') -}}
+                                                {{- ship_locker|e('html') -}}
                                             </div>
                                         {% endif %}
                                     </div>

@@ -1,0 +1,182 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/cms/blog_post.twig
+  @description Universal 4-Tier Editorial Blog Post with cover hero, reading time, #tags, Prev/Next, and Related posts.
+#}
+{% extends base_layout_twig|default('layouts/admin_main.twig') %}
+
+{% set pres = presentation_params|default(null) %}
+{% set containerCls = style_config.container_size|default('container-xl') %}
+{% set pubDate = page.publishUp|default(page.createdAt|default(null)) %}
+{% set tagsList = page.pageTags()|default([]) %}
+{% set rootPath = base_path|default('/shop') %}
+{% set tagBasePath = (active_tier|default('shop')) == 'shop' ? (rootPath ~ '/tag/') : (rootPath ~ '/cms/tag/') %}
+
+{% block title %}{{ (page_title|default(page.title))|e('html') }}{% endblock %}
+
+{% block content %}
+<div class="{{ containerCls|e('html_attr') }} py-4">
+    {% if style_config.show_breadcrumbs|default(true) %}
+        {% include 'cms/_partials/breadcrumbs.twig' with {
+            'breadcrumbs': breadcrumbs|default([]),
+            'base_path': rootPath,
+            'active_tier': active_tier|default('shop'),
+            'current_label': page.title
+        } only %}
+    {% endif %}
+
+    <article class="card shadow-sm border overflow-hidden mb-4">
+        {% if page.imageUrl is defined and page.imageUrl %}
+            <img src="{{ page.imageUrl|e('html_attr') }}"
+                 alt="{{ (page.imageAlt|default(page.title))|e('html_attr') }}"
+                 class="card-img-top object-fit-cover"
+                 loading="eager">
+        {% endif %}
+
+        <div class="card-body p-4 p-lg-5">
+            <header class="mb-4 pb-4 border-bottom">
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                    {% if category is defined and category %}
+                        <span class="badge bg-primary-subtle text-primary-emphasis">
+                            {{ category.categoryTitle()|e('html') }}
+                        </span>
+                    {% endif %}
+                    {% if page.isFeatured is defined and page.isFeatured %}
+                        <span class="badge bg-warning-subtle text-warning-emphasis">
+                            <i class="bi bi-star-fill me-1" aria-hidden="true"></i>
+                            {{- 'featured_badge'|trans('cms')|default('Featured') -}}
+                        </span>
+                    {% endif %}
+                </div>
+
+                <h1 class="display-6 fw-bold mb-3">{{ page.title|e('html') }}</h1>
+                {% if page.subtitle is defined and page.subtitle %}
+                    <p class="fs-4 text-body-secondary mb-3">{{ page.subtitle|e('html') }}</p>
+                {% elseif page.excerpt is defined and page.excerpt %}
+                    <p class="lead text-body-secondary mb-3">{{ page.excerpt|e('html') }}</p>
+                {% endif %}
+
+                <div class="d-flex flex-wrap align-items-center gap-3 small text-body-secondary">
+                    {% if (pres is null or pres.showAuthor) and page.authorName %}
+                        <span class="fw-semibold text-body">
+                            <i class="bi bi-person-circle me-1" aria-hidden="true"></i>
+                            {{- page.authorName|e('html') -}}
+                        </span>
+                    {% endif %}
+                    {% if (pres is null or pres.showPublishDate) and pubDate %}
+                        <span>
+                            <i class="bi bi-calendar3 me-1" aria-hidden="true"></i>
+                            {{- pubDate|date('Y-m-d') -}}
+                        </span>
+                    {% endif %}
+                    {% if (pres is null or pres.showReadingTime) and reading_time_minutes|default(0) > 0 %}
+                        <span>
+                            <i class="bi bi-clock me-1" aria-hidden="true"></i>
+                            {{- reading_time_minutes }}
+                            {{ 'blog_reading_time'|trans('cms')|default('min read') -}}
+                        </span>
+                    {% endif %}
+                    {% if page.hits is defined and page.hits > 0 %}
+                        <span>
+                            <i class="bi bi-eye me-1" aria-hidden="true"></i>
+                            {{- page.hits }} {{ 'views_count'|trans('cms')|default('views') -}}
+                        </span>
+                    {% endif %}
+                </div>
+            </header>
+
+            {% set headings = article_headings|default([]) %}
+            {% if (page.showToc|default(false) or style_config.show_toc|default(false)) and headings is not empty %}
+                <nav class="card bg-body-tertiary border p-3 mb-4"
+                     aria-label="{{ 'table_of_contents'|trans('cms')|default('On this page')|e('html_attr') }}">
+                    <div class="small fw-bold text-uppercase text-body-secondary mb-2">
+                        <i class="bi bi-list-nested me-1" aria-hidden="true"></i>
+                        {{- 'table_of_contents'|trans('cms')|default('On this page') -}}
+                    </div>
+                    <ul class="list-unstyled mb-0 row g-1 small">
+                        {% for h in headings %}
+                            <li class="col-12 col-md-6 {{ h.level|default(2) > 2 ? 'ps-3' : '' }}">
+                                <a href="#{{ h.id|e('html_attr') }}" class="text-decoration-none text-body">
+                                    {{ h.text|e('html') }}
+                                </a>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </nav>
+            {% endif %}
+
+            <div class="cms-blog-prose lh-lg mb-4">
+                {{ contentHtml|raw }}
+            </div>
+
+            {% if (pres is null or pres.showTags) and tagsList is not empty %}
+                <footer class="pt-3 border-top d-flex flex-wrap align-items-center gap-2">
+                    <span class="small fw-semibold text-body-secondary me-1">
+                        <i class="bi bi-tags me-1" aria-hidden="true"></i>
+                        {{- 'tags_label'|trans('cms')|default('Tags') }}:
+                    </span>
+                    {% for tag in tagsList %}
+                        {% set tUrl = tagBasePath ~ (tag|lower|replace({' ': '-'})|e('url')) %}
+                        <a href="{{ tUrl|e('html_attr') }}"
+                           class="badge bg-secondary-subtle text-secondary-emphasis text-decoration-none px-2 py-1">
+                            #{{ tag|e('html') }}
+                        </a>
+                    {% endfor %}
+                </footer>
+            {% endif %}
+        </div>
+    </article>
+
+    {% if style_config.show_prev_next|default(true) and (prev_article|default(null) or next_article|default(null)) %}
+        <nav aria-label="Adjacent blog posts" class="row g-3 mb-4">
+            <div class="col-12 col-md-6">
+                {% if prev_article|default(null) and prev_article_url|default(null) %}
+                    <a href="{{ prev_article_url|e('html_attr') }}"
+                       class="card h-100 shadow-sm border text-decoration-none p-3">
+                        <span class="small text-body-secondary d-block mb-1">
+                            <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>
+                            {{- 'blog_prev_post'|trans('cms')|default('Previous article') -}}
+                        </span>
+                        <span class="fw-bold text-body">{{ prev_article.pageTitle()|e('html') }}</span>
+                    </a>
+                {% endif %}
+            </div>
+            <div class="col-12 col-md-6">
+                {% if next_article|default(null) and next_article_url|default(null) %}
+                    <a href="{{ next_article_url|e('html_attr') }}"
+                       class="card h-100 shadow-sm border text-decoration-none p-3 text-md-end">
+                        <span class="small text-body-secondary d-block mb-1">
+                            {{- 'blog_next_post'|trans('cms')|default('Next article') -}}
+                            <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
+                        </span>
+                        <span class="fw-bold text-body">{{ next_article.pageTitle()|e('html') }}</span>
+                    </a>
+                {% endif %}
+            </div>
+        </nav>
+    {% endif %}
+
+    {% if style_config.show_related|default(true) and related_articles|default([]) is not empty %}
+        <section aria-label="{{ 'blog_related_posts'|trans('cms')|default('Related articles')|e('html_attr') }}"
+                 class="mt-4">
+            <h2 class="h4 fw-bold mb-3">
+                {{ 'blog_related_posts'|trans('cms')|default('Related articles') }}
+            </h2>
+            <div class="row g-4">
+                {% for rel in related_articles %}
+                    <div class="col-12 col-md-4">
+                        {% include 'cms/_partials/article_card.twig' with {
+                            'article': rel,
+                            'article_url': related_article_urls[rel.pageId()]|default(null),
+                            'base_path': rootPath,
+                            'active_tier': active_tier|default('shop'),
+                            'card_style': 'editorial',
+                            'item_heading_tag': 'h3'
+                        } only %}
+                    </div>
+                {% endfor %}
+            </div>
+        </section>
+    {% endif %}
+</div>
+{% endblock %}

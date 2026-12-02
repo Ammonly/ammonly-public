@@ -74,6 +74,7 @@ final class ModuleMenuRegistrar
             return;
         }
         if ($currentTier !== null && !empty($allowedProfiles)
+            && !\App\Core\Tier\Application\Policy\TierAccessPolicy::allowsModule($currentTier, $manifest->getName())
             && !$this->isProfileAllowed($allowedProfiles, $currentTier)
         ) {
             return;

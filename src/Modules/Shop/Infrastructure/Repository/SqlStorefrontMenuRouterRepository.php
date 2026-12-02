@@ -109,6 +109,27 @@ final class SqlStorefrontMenuRouterRepository
     }
 
     /**
+     * @param list<string> $targetTypes
+     * @return list<array<string, mixed>>
+     */
+    public function findActiveRowsByTargetTypes(
+        array $targetTypes,
+        string $languageCode,
+        ?string $menuTable = null
+    ): array {
+        $normLang = strtolower(trim($languageCode));
+
+        return array_values(array_filter(
+            $this->loadActiveMenuRows($normLang, $menuTable),
+            static fn(array $row): bool => in_array(
+                strtolower(trim((string) ($row['target_type'] ?? ''))),
+                $targetTypes,
+                true
+            )
+        ));
+    }
+
+    /**
      * @return list<array<string, mixed>>
      */
     private function loadActiveMenuRows(string $normLang, ?string $menuTable = null): array

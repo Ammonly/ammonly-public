@@ -41,7 +41,6 @@ final readonly class ShopOrderCrmSyncService
         ?SyncAuditRepositoryInterface $auditRepository = null,
         ?ShopOrderStatusSyncMapper $statusMapper = null,
         ?ShopOrderCrmPayloadBuilder $payloadBuilder = null,
-        private ?ShopOrderControlPlaneRelay $relay = null,
         private ?SyncOwnershipResolverService $ownershipResolver = null,
     ) {
         $this->statusMapper = $statusMapper ?? new ShopOrderStatusSyncMapper();
@@ -54,7 +53,7 @@ final readonly class ShopOrderCrmSyncService
         );
     }
 
-    public static function createFromPdo(PDO $pdo, ?ShopOrderControlPlaneRelay $relay = null): self
+    public static function createFromPdo(PDO $pdo): self
     {
         $pool = PanelShopTierConnectionPool::fromEnvironment($pdo);
         $helper = new SqlShopCustomerSyncHelper($pdo, null, $pool);
@@ -65,7 +64,6 @@ final readonly class ShopOrderCrmSyncService
             new SqlSyncAuditRepository($pool->panel()),
             null,
             null,
-            $relay ?? ShopOrderControlPlaneRelay::fromEnvironment(),
             new SyncOwnershipResolverService($pool->crm())
         );
     }
@@ -77,11 +75,12 @@ final readonly class ShopOrderCrmSyncService
 
     public function syncShopOrderToCrm(int $shopOrderId): ?int
     {
-        if ($shopOrderId <= 0 || SyncExecutionContext::isSuppressed('shop_orders', $shopOrderId)) {
+        if (
+            $shopOrderId <= 0
+            || SyncExecutionContext::isSuppressed('shop_orders', $shopOrderId)
+            || !$this->repository->canAccessTier('crm')
+        ) {
             return null;
-        }
-        if (!$this->repository->canAccessTier('crm') && $this->relay !== null && $this->relay->isConfigured()) {
-            return $this->relay->relayShopOrderToCrm($shopOrderId);
         }
 
         $shopOrder = $this->repository->findShopOrderWithLinks($shopOrderId);
@@ -102,11 +101,11 @@ final readonly class ShopOrderCrmSyncService
     public function syncOrderPayloadToCrm(array $payload, array $fallbackItems = []): ?int
     {
         $shopOrderId = isset($payload['shop_order_id']) ? (int) $payload['shop_order_id'] : 0;
-        if ($shopOrderId > 0 && SyncExecutionContext::isSuppressed('shop_orders', $shopOrderId)) {
+        if (
+            ($shopOrderId > 0 && SyncExecutionContext::isSuppressed('shop_orders', $shopOrderId))
+            || !$this->repository->canAccessTier('crm')
+        ) {
             return null;
-        }
-        if (!$this->repository->canAccessTier('crm') && $shopOrderId > 0 && $this->relay?->isConfigured() === true) {
-            return $this->relay->relayShopOrderToCrm($shopOrderId);
         }
 
         $dbOrder = $shopOrderId > 0 ? $this->repository->findShopOrderWithLinks($shopOrderId) : null;
@@ -122,14 +121,12 @@ final readonly class ShopOrderCrmSyncService
 
     public function syncCrmOrderStatusToShop(int $crmOrderId, ?string $overrideOrderStatus = null): bool
     {
-        if ($crmOrderId <= 0 || SyncExecutionContext::isSuppressed('orders', $crmOrderId)) {
+        if (
+            $crmOrderId <= 0
+            || SyncExecutionContext::isSuppressed('orders', $crmOrderId)
+            || !$this->repository->canAccessTier('shop')
+        ) {
             return false;
-        }
-        if (!$this->repository->canAccessTier('shop') && $this->relay !== null && $this->relay->isConfigured()) {
-            return $this->relay->relayCrmOrderToShop(
-                $crmOrderId,
-                $overrideOrderStatus === 'cancelled' ? 'delete' : 'update'
-            );
         }
 
         return $this->reconciler->executeCrmOrderStatusSync($crmOrderId, $overrideOrderStatus);
@@ -165,7 +162,7 @@ final readonly class ShopOrderCrmSyncService
                 ? (int) $order['crm_order_id']
                 : $this->repository->findCrmOrderIdByNumber($orderNumber);
 
-            $currencyId = $this->repository->resolveCrmCurrencyId((string) ($order['currency'] ?? 'PLN'));
+            $currencyId = $this->repository->resolveCrmCurrencyId((string) ($order['currency'] ?? ''));
             $resolvedOwn = $this->applyResolvedOrderOwnership($order);
             $header = $this->payloadBuilder->buildHeaderPayload($order, $items, $orderNumber, $currencyId);
             $crmOrderId = $this->upsertHeaderSuppressed($header, $existingCrmId);

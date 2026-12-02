@@ -70,11 +70,11 @@ VALUES
  1, 1, 1, 0, 0, 0, 10, 373, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'net', NULL, 1, 1, 1),
 (70, 7004, 'currency', 'inv.currency', 'Currency', 1001,
  1, 1, 1, 0, 0, 0, 20, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'PLN', NULL, 1, 1, 1),
-(70, 7004, 'exchange_rate', 'inv.exchange_rate', 'Exchange Rate (NBP)', 2002,
- 1, 0, 1, 0, 0, 0, 30, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '1.000000', NULL, 1, 1, 1),
+(70, 7004, 'exchange_rate', 'inv.exchange_rate', 'Exchange Rate', 2002,
+ 1, 0, 1, 0, 0, 0, 30, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '1.00000000', NULL, 1, 1, 1),
 (70, 7004, 'currency_rate_date', 'inv.currency_rate_date', 'Exchange Rate Date', 4001,
  1, 0, 0, 0, 0, 0, 40, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1, 1, 1),
-(70, 7004, 'currency_table_no', 'inv.currency_table_no', 'NBP Table Number', 1001,
+(70, 7004, 'currency_table_no', 'inv.currency_table_no', 'Rate Table Number', 1001,
  0, 0, 0, 0, 0, 0, 50, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1, 1, 1),
 
 -- Section 7005: VAT Summary & Settlements

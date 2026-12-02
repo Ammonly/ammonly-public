@@ -15,7 +15,7 @@ use Exception;
  * Atomic Sign-Out / Logout Action UI Plugin Block (`Users` Module `#250`, `status` position).
  *
  * Renders the CSRF-protected POST `/logout` form via overrideable `blocks/logout_action.twig`
- * across `tabler`, `wcag`, and imported Joomla 6 templates.
+ * across `tabler`, `wcag`, and imported shell templates.
  */
 final readonly class LogoutActionPluginBlock extends AbstractConfigurablePluginBlock
 {

@@ -24,6 +24,8 @@ use App\Core\Preference\Domain\Repository\UserPreferenceRepositoryInterface;
 use App\Core\Preference\Domain\Service\ConfigurationCascadeResolverInterface;
 use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Theme\Domain\Contract\UiPreferencesContract;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Exception;
@@ -274,7 +276,7 @@ final readonly class UserPreferencesApiController
         }
         $tier = UiPreferencesContract::resolveTier($request, $this->session);
         if ($dto->key === 'record_view' && $dto->moduleName !== null && $dto->moduleName !== '') {
-            $prefix = match ($tier) { 'helpdesk' => 'h_', 'crm' => 'c_', 'shop' => 's_', default => 'p_' };
+            $prefix = TierRegistry::descriptor($tier)->prefix ?? AppTier::tryFromProfile($tier)?->prefix() ?? 'p_';
             $sKey = sprintf('record_view_pref.%s.%d.%s', $prefix, $actorId, strtolower(trim($dto->moduleName)));
             if ($this->session !== null && $this->session->isActive()) {
                 $this->session->set($sKey, strtolower(trim($dto->value)));

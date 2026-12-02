@@ -10,7 +10,9 @@
 {% set sel_ship = need_phys ? form_data.shipping_method|default(def_ship) : 'electronic' %}
 {% set sel_pay = form_data.payment_method|default(pay_list|first.code|default('')) %}
 {% set sf_cfg = storefront_config|default({}) %}
-{% set curr_code = cart.currency|default(base_currency|default(sf_cfg.currency|default(''))) %}
+{% set curr_code = active_currency|default(
+    cart.currency|default(base_currency|default(sf_cfg.currency|default('EUR')))
+) %}
 {% set log_info = logistics|default({}) %}
 {% set locker_ok = log_info.locker_eligible is defined ? log_info.locker_eligible : true %}
 {% set locker_dyn_p = log_info.locker_price_gross|default(0) %}
@@ -175,24 +177,24 @@
                                     </span>
                                 </label>
                                 {% if is_locker %}
-                                    <div id="paczkomat-code-box"
+                                    <div id="locker-code-box"
                                          class="mt-1{% if sel_ship != sm.code %} d-none{% endif %}">
                                         <label class="form-label extra-small fw-bold shop-text-heading mb-1"
-                                               for="paczkomat-code-input">
+                                               for="locker-code-input">
                                             <i class="bi bi-geo-alt me-1" aria-hidden="true"></i>
-                                            {{ 'checkout_paczkomat_code_label'|trans('shop')
+                                            {{ 'checkout_locker_code_label'|trans('shop')
                                                 |default('Selected Locker Code:') }}
                                             <span class="text-danger" aria-hidden="true">*</span>
                                         </label>
-                                        {% set l_ph = 'checkout_paczkomat_placeholder'|trans('shop')
+                                        {% set l_ph = 'checkout_locker_placeholder'|trans('shop')
                                             |default('Locker ID') %}
                                         <input type="text"
-                                               id="paczkomat-code-input"
-                                               name="paczkomat_code"
+                                               id="locker-code-input"
+                                               name="locker_code"
                                                class="form-control form-control-sm shop-input text-uppercase mb-1.5"
                                                placeholder="{{ l_ph|e('html_attr') }}"
                                                maxlength="16"
-                                               value="{{ form_data.paczkomat_code|default('')|e('html_attr') }}">
+                                               value="{{ form_data.locker_code|default('')|e('html_attr') }}">
                                         {% set locker_suggestions = suggested_locker_codes|default([]) %}
                                         {% if locker_suggestions is not empty %}
                                             <div class="d-flex flex-wrap gap-1">
@@ -237,7 +239,8 @@
                         {% set pm_max = pm.max_order_gross is defined and pm.max_order_gross is not null
                             ? pm.max_order_gross : '' %}
                         {% set pm_over_cap = pm_max != '' and cart.totalGross|default(0) > pm_max %}
-                        {% set pm_ico = pm.code in ['paynow', 'blik']
+                        {% set pm_is_instant = pm.is_instant|default(false) %}
+                        {% set pm_ico = pm_is_instant
                             ? 'bi-lightning-charge'
                             : (pm.code == 'cod'
                                 ? 'bi-cash-coin'
@@ -257,6 +260,7 @@
                                 <input type="radio"
                                        name="payment_method"
                                        value="{{ pm.code|e('html_attr') }}"
+                                       data-is-instant="{{ pm_is_instant ? '1' : '0' }}"
                                        data-payment-surcharge="{{ pm_fee }}"
                                        data-min-order-gross="{{ pm_min }}"
                                        data-max-order-gross="{{ pm_max }}"

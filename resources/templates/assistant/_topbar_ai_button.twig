@@ -1,0 +1,46 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/assistant/_topbar_ai_button.twig
+  @description Compact accessible AI Copilot topbar launcher button rendered adjacent to Global Search.
+#}
+{% types {
+    label: 'string',
+    assistant_count: 'int',
+    variant?: 'string',
+    is_wcag?: 'bool',
+    is_shop?: 'bool'
+} %}
+{% set cur_variant = variant|default('default') %}
+{% set is_compact = cur_variant == 'compact' %}
+{% set use_wcag = is_wcag|default(false) %}
+{% set use_shop = not use_wcag and is_shop|default(false) %}
+{% set btn_class = use_wcag
+    ? 'btn wcag-a11y-btn fw-bold d-inline-flex align-items-center gap-1 flex-shrink-0'
+    : (use_shop
+        ? 'shop-btn shop-btn--ghost shop-action-pill d-inline-flex align-items-center gap-1 flex-shrink-0'
+        : (is_compact
+            ? 'btn btn-icon btn-ghost-secondary rounded-circle position-relative flex-shrink-0'
+            : ('btn btn-sm btn-ghost-secondary rounded-pill d-inline-flex align-items-center '
+                ~ 'gap-1 px-2 position-relative flex-shrink-0'))) %}
+{% set icon_class = (use_wcag or use_shop)
+    ? 'bi bi-stars'
+    : (is_compact ? 'bi bi-stars fs-3 text-primary' : 'bi bi-stars fs-4 text-primary') %}
+<button type="button"
+        id="btn-topbar-ai-copilot"
+        class="{{ btn_class }}"
+        data-bs-toggle="offcanvas"
+        data-bs-target="#aiCopilotDrawer"
+        aria-controls="aiCopilotDrawer"
+        data-ai-assistants-count="{{ assistant_count|e('html_attr') }}"
+        title="{{ label|e('html_attr') }}"
+        aria-label="{{ label|e('html_attr') }}">
+    <i class="{{ icon_class }}" aria-hidden="true"></i>
+    {% if use_wcag and not is_compact %}
+        <span>{{ label }}</span>
+    {% elseif use_shop and not is_compact %}
+        <span class="d-none d-xl-inline fw-semibold">{{ label }}</span>
+    {% elseif not use_wcag and not use_shop and not is_compact %}
+        <span class="badge bg-primary-lt text-primary-emphasis fw-semibold d-none d-xl-inline-block">AI</span>
+    {% endif %}
+</button>

@@ -188,7 +188,7 @@ final readonly class ShopKsefFa3XmlGenerator
     private function writeInvoiceBody(XMLWriter $xw, array $order, array $items): void
     {
         $xw->startElement('Fa');
-        $xw->writeElement('KodWaluty', strtoupper((string) ($order['currency'] ?? 'PLN')));
+        $xw->writeElement('KodWaluty', strtoupper((string) ($order['currency'] ?? 'EUR')));
         $xw->writeElement('P_1', substr((string) ($order['created_at'] ?? date('Y-m-d')), 0, 10));
         $xw->writeElement('P_2', (string) ($order['order_number'] ?? 'DOC-1'));
         $xw->writeElement('P_13_1', number_format((float) ($order['total_net'] ?? 0.0), 2, '.', ''));

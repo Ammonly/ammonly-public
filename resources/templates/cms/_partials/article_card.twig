@@ -1,0 +1,101 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/cms/_partials/article_card.twig
+  @description Universal 4-Tier editorial card supporting Leading, Intro, Compact, and Bento modes.
+#}
+{% set rootPath = base_path|default('/shop') %}
+{% set artHref = article_url|default(rootPath ~ '/page/' ~ (article.slug|e('url'))) %}
+{% set leadMode = is_lead|default(false) %}
+{% set styleMode = card_style|default('editorial') %}
+{% set headingTag = item_heading_tag|default('h2') %}
+{% set pubDate = article.publishUp|default(article.createdAt|default(null)) %}
+{% set tagsList = article.pageTags()|default([]) %}
+{% set tagBasePath = (active_tier|default('shop')) == 'shop' ? (rootPath ~ '/tag/') : (rootPath ~ '/cms/tag/') %}
+
+<article class="card h-100 shadow-sm border {{ leadMode ? 'border-primary-subtle' : '' }}">
+    <div class="{{ leadMode and article.imageUrl ? 'row g-0 h-100' : 'd-flex flex-column h-100' }}">
+        {% if article.imageUrl is defined and article.imageUrl and styleMode != 'compact' %}
+            <div class="{{ leadMode ? 'col-12 col-lg-5' : '' }}">
+                <a href="{{ artHref|e('html_attr') }}" class="d-block overflow-hidden rounded-top">
+                    <img src="{{ article.imageUrl|e('html_attr') }}"
+                         alt="{{ (article.imageAlt|default(article.title))|e('html_attr') }}"
+                         class="w-100 object-fit-cover"
+                         loading="lazy">
+                </a>
+            </div>
+        {% endif %}
+
+        {% set bodyWrapCls = leadMode and article.imageUrl
+            ? 'col-12 col-lg-7 d-flex flex-column'
+            : 'd-flex flex-column flex-grow-1' %}
+        <div class="{{ bodyWrapCls }}">
+            <div class="card-body d-flex flex-column flex-grow-1 p-4">
+                <div class="d-flex flex-wrap align-items-center gap-2 small text-body-secondary mb-2">
+                    {% if article.isFeatured is defined and article.isFeatured %}
+                        <span class="badge bg-warning-subtle text-warning-emphasis">
+                            <i class="bi bi-star-fill me-1" aria-hidden="true"></i>
+                            {{- 'featured_badge'|trans('cms')|default('Featured') -}}
+                        </span>
+                    {% endif %}
+                    {% if show_date|default(true) and pubDate %}
+                        <span>
+                            <i class="bi bi-calendar3 me-1" aria-hidden="true"></i>
+                            {{- pubDate|date('Y-m-d') -}}
+                        </span>
+                    {% endif %}
+                    {% if show_author|default(true) and article.authorName is defined and article.authorName %}
+                        <span>
+                            <i class="bi bi-person me-1" aria-hidden="true"></i>
+                            {{- article.authorName|e('html') -}}
+                        </span>
+                    {% endif %}
+                    {% if show_reading_time|default(true) and reading_minutes|default(0) > 0 %}
+                        <span>
+                            <i class="bi bi-clock me-1" aria-hidden="true"></i>
+                            {{- reading_minutes }} {{ 'blog_reading_time'|trans('cms')|default('min read') -}}
+                        </span>
+                    {% endif %}
+                </div>
+
+                <{{ headingTag }} class="{{ leadMode ? 'h3' : 'h4' }} fw-bold mb-2">
+                    <a href="{{ artHref|e('html_attr') }}" class="text-reset text-decoration-none">
+                        {{ article.title|e('html') }}
+                    </a>
+                </{{ headingTag }}>
+
+                {% if show_excerpt|default(true) and styleMode != 'compact' %}
+                    <p class="text-body-secondary mb-3 flex-grow-1">
+                        {% if article.excerpt is defined and article.excerpt %}
+                            {{ article.excerpt|e('html') }}
+                        {% else %}
+                            {{ article.content|striptags|slice(0, leadMode ? 260 : 150)|e('html') }}...
+                        {% endif %}
+                    </p>
+                {% endif %}
+
+                {% if show_tags|default(true) and tagsList is not empty %}
+                    <div class="d-flex flex-wrap gap-1 mb-3">
+                        {% for tag in tagsList|slice(0, 5) %}
+                            <a href="{{ (tagBasePath ~ (tag|lower|replace({' ': '-'})|e('url')))|e('html_attr') }}"
+                               class="badge bg-secondary-subtle text-secondary-emphasis text-decoration-none">
+                                #{{ tag|e('html') }}
+                            </a>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+
+                <div class="d-flex align-items-center justify-content-between pt-3 border-top mt-auto">
+                    <a href="{{ artHref|e('html_attr') }}" class="small fw-semibold text-primary text-decoration-none">
+                        {{ 'blog_read_more'|trans('cms')|default('Read article') }}
+                        <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
+                    </a>
+                    {% if article.hits is defined and article.hits > 0 %}
+                        <span class="small text-body-secondary">
+                            <i class="bi bi-eye me-1" aria-hidden="true"></i>{{ article.hits }}
+                        </span>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</article>

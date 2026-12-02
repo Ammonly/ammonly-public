@@ -244,7 +244,7 @@ final readonly class VirtualTierUserProvisioner
             'company_name'   => $this->nullIfEmpty($attributes['company_name'] ?? null),
             'vat_id'         => $this->nullIfEmpty($attributes['vat_id'] ?? null),
             'account_type'   => (string) ($attributes['account_type'] ?? 'b2c'),
-            'locale'         => (string) ($attributes['locale'] ?? ($tier === AppTier::from('shop') ? 'pl-PL' : 'pl')),
+            'locale'         => (string) ($attributes['locale'] ?? 'en'),
             'role'           => 'customer',
             'profile_id'     => $tier === AppTier::from('shop') ? 1 : 2,
             'access_id'      => 2,

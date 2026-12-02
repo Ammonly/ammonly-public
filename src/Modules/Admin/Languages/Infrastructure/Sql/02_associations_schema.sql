@@ -1,7 +1,7 @@
 -- For full copyright and license information, please see the LICENSE.md file.
 
 -- ============================================================================
--- Table Structure: p_core_language_associations (Joomla 6 #__associations pattern)
+-- Table Structure: p_core_language_associations (Cross-Language Entity Association Registry)
 -- ============================================================================
 
 CREATE TABLE IF NOT EXISTS `p_core_language_associations` (

@@ -10,14 +10,15 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
 
 /**
- * Enforces strict single-database 4-tier boundary isolation (`panel`, `helpdesk`, `crm`, `shop`)
+ * Enforces strict single-database multi-tier boundary isolation across all registered tiers
  * on explicit `level`, `tier`, `_level`, and tier-qualified module overrides.
  *
- * Only Panel Control Plane actors (`actorTierId === 1`) may address another tier's namespace;
- * non-Panel actors (`helpdesk`, `crm`, `shop`) are strictly confined to their own active tier.
+ * Only Control Plane actors (`TierAccessPolicy::canManageSystemMetadata()`) may address another
+ * tier's namespace; workload actors are strictly confined to their own active tier.
  *
  * @package App\Core\Engine\Application\Security
  */
@@ -27,7 +28,7 @@ final readonly class CrossTierBoundaryGuard
      * Validates an optional requested tier/level override against the actor's authenticated tier,
      * returning the effective safe level string to pass into `SystemLevelResolver`.
      *
-     * @throws PermissionDeniedException When a non-Panel actor attempts to target another or unknown tier.
+     * @throws PermissionDeniedException When a non-Control-Plane actor attempts to target another or unknown tier.
      */
     public static function assertAndResolveLevel(?string $requestedLevel, PermissionContext $context): ?string
     {
@@ -35,12 +36,12 @@ final readonly class CrossTierBoundaryGuard
         if (!$context->isAuthenticated()) {
             return self::resolveAnonymousLevel($trimmed, $context);
         }
-        if ($context->actorTierId === AppTier::from('panel')->tierId()) {
-            return $trimmed !== '' ? $trimmed : null;
-        }
 
         $actorTier = AppTier::tryFromTierId($context->actorTierId)
             ?? throw new PermissionDeniedException('Authenticated actor tier is invalid or unconfigured.');
+        if (TierAccessPolicy::canManageSystemMetadata($actorTier)) {
+            return $trimmed !== '' ? $trimmed : null;
+        }
         if ($trimmed !== '') {
             $targetTier = AppTier::tryFromProfile($trimmed);
             if ($targetTier === null || $targetTier->tierId() !== $actorTier->tierId()) {
@@ -65,21 +66,19 @@ final readonly class CrossTierBoundaryGuard
             }
         }
 
-        return ($anonTier !== null && !$anonTier->isPanel()) ? $anonTier->value : null;
+        return ($anonTier !== null && !TierAccessPolicy::canManageSystemMetadata($anonTier))
+            ? $anonTier->value
+            : null;
     }
 
     /**
      * Asserts that a module name (including `panel.users`, `helpdesk.users`, `system_users`)
-     * does not cross outside a non-Panel actor's tier boundary.
+     * does not cross outside a non-Control-Plane actor's tier boundary.
      *
-     * @throws PermissionDeniedException When module targets a different tier than the non-Panel actor.
+     * @throws PermissionDeniedException When module targets a different tier than the workload actor.
      */
     public static function assertModuleTierBoundary(string $moduleName, PermissionContext $context): void
     {
-        if ($context->isAuthenticated() && $context->actorTierId === AppTier::from('panel')->tierId()) {
-            return;
-        }
-
         $explicitModuleTier = self::extractExplicitModuleTier($moduleName);
         if (!$context->isAuthenticated()) {
             if ($explicitModuleTier !== null) {
@@ -93,8 +92,10 @@ final readonly class CrossTierBoundaryGuard
         if ($actorTier === null) {
             throw new PermissionDeniedException('Authenticated actor tier is invalid or unconfigured.');
         }
+        if (TierAccessPolicy::canManageSystemMetadata($actorTier)) {
+            return;
+        }
 
-        $explicitModuleTier = self::extractExplicitModuleTier($moduleName);
         if ($explicitModuleTier !== null && $explicitModuleTier->tierId() !== $actorTier->tierId()) {
             throw new PermissionDeniedException(sprintf(
                 'Module "%s" belongs to tier "%s" and is forbidden for "%s" tier actors.',

@@ -23,7 +23,7 @@ use App\Core\Tier\Domain\Model\AppTier;
  * - `type = 'log'` -> strictly read-only (`list`, `read`, `fields`, `schema`, `export`).
  * - Optional capabilities (`kanban`, `gantt`, `calendar`, `nested_set`, `grid`, `inventory`)
  *   generated solely when enabled on the module record.
- * - Separate `edit_state` capability for `special_access` transitions (Joomla 6 `core.edit.state`).
+ * - Separate `edit_state` capability for `special_access` transitions.
  *
  * @package App\Core\Api\Application\Compiler
  */

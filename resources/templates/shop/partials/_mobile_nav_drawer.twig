@@ -9,13 +9,13 @@
   @var string current_locale         Active locale code
   @var array  available_languages    Configured storefront languages
   @var array  language_switcher_urls Localized association URLs map
-  @var array  storefront_currencies  Configured NBP currencies list
+  @var array  storefront_currencies  Configured active currencies list
   @var string theme_mode             Active color mode ('light'|'dark'|'auto')
   @var string ui_theme               Active UI theme ('tabler'|'wcag')
 #}
 {% set base_url = shop_base|default(base_path|default('/shop')) %}
 {% set active_url = current_path|default('') %}
-{% set active_locale = current_locale|default('pl') %}
+{% set active_locale = current_locale|default('en') %}
 {% set is_dark_active = (theme_mode|default('light')) == 'dark' %}
 {% set is_wcag_active = (ui_theme|default('tabler')) == 'wcag' %}
 {% set drawer_title = 'hdr_nav_drawer_title'|trans('shop')|default('Menu & Categories') %}
@@ -249,18 +249,18 @@
                                 {% endif %}
                             {% endfor %}
                         {% else %}
-                            <a href="?lang=pl"
-                               class="shop-chip{{ active_locale == 'pl' ? ' is-active' : '' }}"
-                               {% if active_locale == 'pl' %}aria-current="true"{% endif %}>PL</a>
                             <a href="?lang=en"
                                class="shop-chip{{ active_locale == 'en' ? ' is-active' : '' }}"
                                {% if active_locale == 'en' %}aria-current="true"{% endif %}>EN</a>
+                            <a href="?lang=pl"
+                               class="shop-chip{{ active_locale == 'pl' ? ' is-active' : '' }}"
+                               {% if active_locale == 'pl' %}aria-current="true"{% endif %}>PL</a>
                         {% endif %}
                     </div>
                 </div>
                 {% endif %}
 
-                {% set drawer_curr_base = base_currency|default(storefront_config.currency|default('PLN')) %}
+                {% set drawer_curr_base = base_currency|default(storefront_config.currency|default('EUR')) %}
                 {% set drawer_currencies = storefront_currencies|default(
                     [{'code': drawer_curr_base, 'exchange_rate': 1.0}]
                 ) %}

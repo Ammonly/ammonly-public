@@ -220,7 +220,7 @@ final readonly class SqlShopCartRepository implements ShopCartRepositoryInterfac
             id: $id,
             sessionToken: (string) $row['session_token'],
             userId: isset($row['user_id']) ? (int) $row['user_id'] : null,
-            currency: (string) ($row['currency'] ?? 'PLN'),
+            currency: (string) ($row['currency'] ?? 'EUR'),
             itemsCount: (int) ($row['items_count'] ?? 0),
             totalNet: (float) ($row['total_net'] ?? 0.00),
             totalGross: (float) ($row['total_gross'] ?? 0.00),

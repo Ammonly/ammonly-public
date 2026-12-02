@@ -229,9 +229,8 @@ final readonly class CommerceApiRouteGroup
         ServerRequestInterface $req,
         string $method
     ): ?ResponseInterface {
-        if (($path === '/api/v1/currencies/sync-nbp' || $path === '/api/v1/currencies/sync')
-            && $method === 'POST') {
-            return $this->currenciesApi?->syncNbp($req);
+        if ($path === '/api/v1/currencies/sync' && $method === 'POST') {
+            return $this->currenciesApi?->sync($req);
         }
 
         if ($path === '/api/v1/currencies/history' && $method === 'GET') {
@@ -246,12 +245,16 @@ final readonly class CommerceApiRouteGroup
         ServerRequestInterface $req,
         string $method
     ): ?ResponseInterface {
-        if (preg_match('#^/api/v1/currencies/([A-Za-z]{3})/rate$#', $path, $m) && $method === 'POST') {
-            return $this->currenciesApi?->updateRate($req->withAttribute('code', $m[1]));
-        }
+        if (preg_match('#^/api/v1/currencies/([A-Za-z]{3})/(rate|base|status|history)$#', $path, $m)) {
+            $withCode = $req->withAttribute('code', $m[1]);
 
-        if (preg_match('#^/api/v1/currencies/([A-Za-z]{3})/history$#', $path, $m) && $method === 'GET') {
-            return $this->currenciesApi?->history($req->withAttribute('code', $m[1]));
+            return match ($m[2] . ':' . $method) {
+                'rate:POST'    => $this->currenciesApi?->updateRate($withCode),
+                'base:POST'    => $this->currenciesApi?->setBase($withCode),
+                'status:PATCH' => $this->currenciesApi?->updateStatus($withCode),
+                'history:GET'  => $this->currenciesApi?->history($withCode),
+                default        => null,
+            };
         }
 
         return $this->routeCurrencyCodeCrud($path, $req, $method);
@@ -263,9 +266,11 @@ final readonly class CommerceApiRouteGroup
         string $method
     ): ?ResponseInterface {
         if (preg_match('#^/api/v1/currencies/([A-Za-z]{3})$#', $path, $m)) {
+            $withCode = $req->withAttribute('code', $m[1]);
             return match ($method) {
-                'GET'    => $this->currenciesApi?->detail($req->withAttribute('code', $m[1])),
-                'DELETE' => $this->currenciesApi?->delete($req->withAttribute('code', $m[1])),
+                'GET'    => $this->currenciesApi?->detail($withCode),
+                'PUT'    => $this->currenciesApi?->update($withCode),
+                'DELETE' => $this->currenciesApi?->delete($withCode),
                 default  => null,
             };
         }

@@ -10,32 +10,32 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Template\Application\Service\ViewTemplateResolverService;
-use App\Modules\Shop\Application\Service\StorefrontConfigService;
+use App\Modules\Shop\Application\Service\{StorefrontConfigService, StorefrontCurrencyService};
 use App\Modules\Shop\Cart\Application\Service\ShopCartService;
+use App\Modules\Shop\Cart\Application\Support\ShopCartCookieToken;
 use App\Modules\Shop\Cart\Domain\Model\Cart;
 use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
 use App\Modules\Shop\Checkout\Application\DTO\ShopOrderRequestDto;
-use App\Modules\Shop\Checkout\Application\Service\ShopCheckoutPriceCalculator;
-use App\Modules\Shop\Checkout\Application\Service\ShopCheckoutService;
-use App\Modules\Shop\Checkout\Application\Service\ShopOrderGraceWindowService;
-use App\Modules\Shop\Checkout\Application\Service\ShopShippingMatrixAndPaymentService;
+use App\Modules\Shop\Checkout\Application\Service\{
+    ShopCheckoutPriceCalculator,
+    ShopCheckoutService,
+    ShopOrderGraceWindowService,
+    ShopShippingMatrixAndPaymentService
+};
 use App\Modules\Shop\Checkout\Domain\Exception\ShopCheckoutException;
 use App\Modules\Shop\Checkout\Presentation\Service\ShopCheckoutViewContextBuilder;
 use App\Modules\Shop\Coupons\Application\DTO\ShopCouponCalculationDto;
-use App\Modules\Shop\Coupons\Application\Service\ShopAutomaticPromotionService;
-use App\Modules\Shop\Coupons\Application\Service\ShopDiscountEngineService;
+use App\Modules\Shop\Coupons\Application\Service\{ShopAutomaticPromotionService, ShopDiscountEngineService};
 use App\Modules\Shop\Customer\Application\DTO\ShopCustomerRegisterDto;
-use App\Modules\Shop\Customer\Application\Service\ShopCustomerAccountService;
-use App\Modules\Shop\Customer\Application\Service\ShopCustomerSessionManager;
+use App\Modules\Shop\Customer\Application\Service\{ShopCustomerAccountService, ShopCustomerSessionManager};
 use App\Modules\Shop\Newsletter\Application\DTO\ShopNewsletterSubscribeDto;
 use App\Modules\Shop\Newsletter\Application\Service\ShopNewsletterService;
+use App\Modules\Shop\Presentation\Dispatcher\ShopPluginBlockRegistrar;
 use App\Modules\Shop\Presentation\Service\StorefrontThemeModeResolver;
 use App\Modules\Shop\Tax\Application\Service\ShopTaxDeterminationService;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use InvalidArgumentException;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 use RuntimeException;
 use Twig\Environment as TwigEnvironment;
 use Yiisoft\Session\SessionInterface;
@@ -70,21 +70,13 @@ final readonly class ShopCheckoutWebController
         $pdo = $this->checkoutService->getPdo();
         $this->validationService = $validationService ?? new RequestValidationService();
         $this->calculator = $calculator ?? new ShopCheckoutPriceCalculator(
-            $this->taxService,
-            $this->configService,
-            null,
-            new ShopAutomaticPromotionService($pdo, $this->discountEngine),
-            null,
-            $this->checkoutService->getMethodRepository()
+            $this->taxService, $this->configService, null,
+            new ShopAutomaticPromotionService($pdo, $this->discountEngine), null,
+            $this->checkoutService->getMethodRepository(), new StorefrontCurrencyService($pdo, $this->configService)
         );
         $this->viewBuilder = new ShopCheckoutViewContextBuilder(
-            $pdo,
-            $this->catalogService,
-            $this->templateResolver,
-            $this->configService,
-            $this->discountEngine,
-            $this->session,
-            \App\Modules\Shop\Presentation\Dispatcher\ShopPluginBlockRegistrar::resolveTranslator($this->twig)
+            $pdo, $this->catalogService, $this->templateResolver, $this->configService,
+            $this->discountEngine, $this->session, ShopPluginBlockRegistrar::resolveTranslator($this->twig)
         );
     }
 
@@ -98,19 +90,17 @@ final readonly class ShopCheckoutWebController
         }
         $customer = $customerId !== null && $this->accountService !== null
             ? $this->accountService->getProfile($customerId) : null;
+        $defCountry = (string) ($request->getAttribute('storefront_country') ?? '');
         [$twigPath, $viewParams] = $this->viewBuilder->build(
-            $request,
-            $cart,
-            $customer,
-            $this->viewBuilder->buildInitialFormData($customer, $cart),
-            null,
-            [],
-            $templateIdOverride
+            $request, $cart, $customer,
+            $this->viewBuilder->buildInitialFormData($customer, $cart, $defCountry),
+            null, [], $templateIdOverride
         );
         $effToken = $cart->sessionToken !== '' ? $cart->sessionToken : $token;
-        $res = $this->createHtmlResponse($this->twig->render($twigPath, $viewParams));
 
-        return $this->attachCartCookie($request, $res, $effToken);
+        return $this->attachCartCookie(
+            $request, $this->createHtmlResponse($this->twig->render($twigPath, $viewParams)), $effToken
+        );
     }
 
     public function recalculate(ServerRequestInterface $request): ResponseInterface
@@ -119,13 +109,17 @@ final readonly class ShopCheckoutWebController
         $customerId = $this->sessionManager?->getAuthenticatedCustomerId($request, $this->session);
         $cart = $this->cartService->getOrCreateCart($token, $customerId);
         $body = (array) $request->getParsedBody();
+        if (empty($body['currency'])) {
+            $body['currency'] = (string) ($request->getAttribute('storefront_currency') ?? '');
+        }
         $couponCode = $this->viewBuilder->resolveEffectiveCouponCode((string) ($body['coupon_code'] ?? ''), $cart);
         $email = trim((string) ($body['email'] ?? $body['customer_email'] ?? '')) ?: null;
         $couponResult = $this->resolveAndPersistCoupon($couponCode, $cart, $customerId, $email);
         $logistics = (new ShopShippingMatrixAndPaymentService($this->checkoutService->getPdo()))
             ->evaluateCartLogistics($cart);
-        $body['locker_price_gross'] = $logistics['locker_price_gross'];
-        $payload = $this->calculator->recalculate($cart, $body, $couponResult, $couponCode);
+        $payload = $this->calculator->recalculate(
+            $cart, $body, $couponResult, $couponCode, $logistics['locker_price_gross']
+        );
         $resp = $this->responseFactory->createResponse(200)->withHeader('Content-Type', self::CONTENT_TYPE_JSON);
         $resp->getBody()->write((string) json_encode($payload));
 
@@ -160,6 +154,14 @@ final readonly class ShopCheckoutWebController
         }
         $rawFormData = (array) $request->getParsedBody();
         $rawFormData['requires_physical_shipping'] = $cart->hasPhysicalItems();
+        if (empty($rawFormData['country']) && empty($rawFormData['shipping_country'])) {
+            $rawFormData['default_country'] = (string) (
+                $request->getAttribute('storefront_country') ?? $this->configService?->defaultCountry() ?? ''
+            );
+        }
+        if (empty($rawFormData['currency'])) {
+            $rawFormData['currency'] = (string) ($request->getAttribute('storefront_currency') ?? '');
+        }
         $formData = ShopOrderRequestDto::normalizeRequestData($rawFormData);
         $effCoupon = $this->viewBuilder->resolveEffectiveCouponCode((string) ($formData['coupon_code'] ?? ''), $cart);
         if (empty($formData['coupon_code']) && $effCoupon !== '') {
@@ -181,10 +183,7 @@ final readonly class ShopCheckoutWebController
      * @return array<int|string, mixed>
      */
     private function validateOrderFormData(
-        ServerRequestInterface $request,
-        array $formData,
-        Cart $cart,
-        ?int $customerId = null
+        ServerRequestInterface $request, array $formData, Cart $cart, ?int $customerId = null
     ): array {
         $valResult = $this->validationService->validateRequest(
             $request->withParsedBody($formData), ShopOrderRequestDto::class
@@ -239,13 +238,13 @@ final readonly class ShopCheckoutWebController
         if ($email === '') {
             return;
         }
-        $loc = strtolower(trim((string) ($request->getAttribute('storefront_locale') ?? 'pl')));
+        $allowedLocales = $this->configService?->allowedLocales() ?? ['en', 'pl'];
+        $fallbackLocale = $this->configService?->defaultLocale() ?? ($allowedLocales[0] ?? 'en');
+        $loc = strtolower(trim((string) ($request->getAttribute('storefront_locale') ?? $fallbackLocale)));
         $dto = new ShopNewsletterSubscribeDto(
             email: $email, firstName: (string) ($formData['first_name'] ?? ''),
             lastName: (string) ($formData['last_name'] ?? ''), source: 'shop_checkout'
         );
-        $allowedLocales = $this->configService?->allowedLocales() ?? ['pl', 'en'];
-        $fallbackLocale = $allowedLocales[0] ?? 'pl';
         $this->newsletterService->requestSubscription(
             $dto, in_array($loc, $allowedLocales, true) ? $loc : $fallbackLocale,
             ClientIpResolver::fromEnvironment()->resolve($request), $request->getUri()->getHost()
@@ -274,11 +273,10 @@ final readonly class ShopCheckoutWebController
         $resolved = $this->templateResolver?->resolveViewTemplate('shop_order_confirmation', $tplId);
         $styleCfg = StorefrontThemeModeResolver::enrichStyleConfig($request, $resolved['style_config'] ?? []);
         $methodRepo = $this->checkoutService->getMethodRepository();
-        $payMeta = $methodRepo->findPaymentMethodByCode($order->paymentMethod);
-        $shipMeta = $methodRepo->findShippingMethodByCode($order->shippingMethod);
         $html = $this->twig->render($resolved['twig_template'] ?? 'shop/order_confirmation.twig', [
             'page_title' => 'Order Confirmation ' . $order->orderNumber, 'order' => $order,
-            'payment_method_meta' => $payMeta, 'shipping_method_meta' => $shipMeta,
+            'payment_method_meta' => $methodRepo->findPaymentMethodByCode($order->paymentMethod),
+            'shipping_method_meta' => $methodRepo->findShippingMethodByCode($order->shippingMethod),
             'tracking_token' => $trackTok, 'categories' => $this->catalogService->getAllCategories(),
             'customer' => $customer, 'cart_count' => 0, 'view_template' => $resolved,
             'shop_theme_mode' => StorefrontThemeModeResolver::resolveThemeMode($request),
@@ -320,11 +318,7 @@ final readonly class ShopCheckoutWebController
      * @param array<int|string, mixed> $errors
      */
     private function renderErrorResponse(
-        ServerRequestInterface $request,
-        Cart $cart,
-        array $formData,
-        array $errors,
-        ?int $customerId = null
+        ServerRequestInterface $request, Cart $cart, array $formData, array $errors, ?int $customerId = null
     ): ResponseInterface {
         unset($formData['account_password']);
         $firstError = array_first($errors);
@@ -332,22 +326,15 @@ final readonly class ShopCheckoutWebController
         $customer = $customerId !== null && $this->accountService !== null
             ? $this->accountService->getProfile($customerId) : null;
         [$twigPath, $viewParams] = $this->viewBuilder->build(
-            $request,
-            $cart,
-            $customer,
-            $formData,
-            $errorMsg ?: 'Please correct the errors in the form.',
-            $errors
+            $request, $cart, $customer, $formData,
+            $errorMsg ?: 'Please correct the errors in the form.', $errors
         );
 
         return $this->createHtmlResponse($this->twig->render($twigPath, $viewParams), 422);
     }
 
     private function resolveCouponResult(
-        string $code,
-        Cart $cart,
-        ?int $customerId,
-        ?string $customerEmail = null
+        string $code, Cart $cart, ?int $customerId, ?string $customerEmail = null
     ): ?ShopCouponCalculationDto {
         return ($code === '' || $this->discountEngine === null)
             ? null
@@ -358,30 +345,28 @@ final readonly class ShopCheckoutWebController
 
     private function resolveCartToken(ServerRequestInterface $request): string
     {
-        return \App\Modules\Shop\Cart\Application\Support\ShopCartCookieToken::resolveFromRequest($request)[0];
+        return ShopCartCookieToken::resolveFromRequest($request)[0];
     }
 
     private function attachCartCookie(
-        ServerRequestInterface $request,
-        ResponseInterface $response,
-        string $token
+        ServerRequestInterface $request, ResponseInterface $response, string $token
     ): ResponseInterface {
         $existing = trim((string) ($request->getCookieParams()[self::COOKIE_NAME] ?? ''));
-        if ($existing === $token || !\App\Modules\Shop\Cart\Application\Support\ShopCartCookieToken::isValid($token)) {
+        if ($existing === $token || !ShopCartCookieToken::isValid($token)) {
             return $response;
         }
 
         return $response->withAddedHeader(
-            'Set-Cookie',
-            \App\Modules\Shop\Cart\Application\Support\ShopCartCookieToken::buildSetCookieHeader($request, $token)
+            'Set-Cookie', ShopCartCookieToken::buildSetCookieHeader($request, $token)
         );
     }
 
     private function createHtmlResponse(string $html, int $status = 200): ResponseInterface
     {
-        $res = $this->responseFactory->createResponse($status)->withHeader('Content-Type', self::CONTENT_TYPE_HTML);
-        $res->getBody()->write($html);
+        $response = $this->responseFactory->createResponse($status)
+            ->withHeader('Content-Type', self::CONTENT_TYPE_HTML);
+        $response->getBody()->write($html);
 
-        return $res;
+        return $response;
     }
 }

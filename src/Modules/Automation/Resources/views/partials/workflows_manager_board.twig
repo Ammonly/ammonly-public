@@ -90,7 +90,9 @@
                     <div id="wf-cmd-picker-footer"
                          class="small text-secondary pt-1 px-1 d-flex justify-content-between">
                         <span id="wf-cmd-picker-count">0</span>
-                        <span id="wf-cmd-picker-loading" class="d-none">Loading...</span>
+                        <span id="wf-cmd-picker-loading" class="d-none">
+                            {{ 'loading'|trans('app')|default('Loading...') }}
+                        </span>
                     </div>
                 </div>
             </div>
@@ -177,7 +179,7 @@
                   role="status"
                   aria-live="polite">
                 <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
-                <span id="wf-active-run-text">Running...</span>
+                <span id="wf-active-run-text">{{ 'Running...'|trans('app')|default('Running...') }}</span>
             </span>
 
             <div class="btn-group btn-group-sm" id="wf-run-split-group">

@@ -145,7 +145,7 @@
         if (!countrySel || !methodSel || !methodSel.options) {
             return;
         }
-        const cc = String(countrySel.value || "PL").trim().toUpperCase();
+        const cc = String(countrySel.value || "").trim().toUpperCase();
         let firstEligibleIdx = -1;
         let currentEligible = true;
         Array.from(methodSel.options).forEach((opt, idx) => {
@@ -159,7 +159,7 @@
                     allowed = [];
                 }
             }
-            const ok = allowed.length === 0 || allowed.includes(cc);
+            const ok = allowed.length === 0 || cc === "" || allowed.includes(cc);
             opt.disabled = !ok;
             opt.hidden = !ok;
             if (ok && firstEligibleIdx === -1) {
@@ -180,7 +180,7 @@
         if (!postalEl) {
             return;
         }
-        const cc = String(countrySel?.value || "PL").trim().toUpperCase();
+        const cc = String(countrySel?.value || "").trim().toUpperCase();
         if (cc === "PL") {
             const digits = String(postalEl.value || "").replace(/\D/g, "");
             postalEl.value = digits.length > 2 ? digits.slice(0, 2) + "-" + digits.slice(2, 5) : digits;
@@ -200,7 +200,7 @@
         const rawCurr = String(box.getAttribute?.("data-currency") || "").trim().toUpperCase();
         const bodyCurr = String(doc.body?.dataset?.activeCurrency || doc.body?.dataset?.baseCurrency || "")
             .trim().toUpperCase();
-        let curr = "PLN";
+        let curr = "EUR";
         if (/^[A-Z]{3}$/.test(rawCurr)) {
             curr = rawCurr;
         } else if (/^[A-Z]{3}$/.test(bodyCurr)) {

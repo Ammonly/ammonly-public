@@ -72,7 +72,11 @@ final readonly class SecurityLockoutsRouteDispatcher implements ModuleRouteDispa
     public function dispatch(string $path, ServerRequestInterface $request): ?ResponseInterface
     {
         $isApiRoute = str_starts_with($path, self::API_LOCKOUTS_PATH);
-        if ($this->isAdminLockoutsRoute($path) && !$this->resolveActiveTier($request)->isPanel()) {
+        $tier = $this->resolveActiveTier($request);
+        if (
+            $this->isAdminLockoutsRoute($path)
+            && !\App\Core\Tier\Application\Policy\TierAccessPolicy::canManageSystemMetadata($tier)
+        ) {
             return $isApiRoute
                 ? $this->jsonForbiddenResponse('Access denied: Panel tier required.')
                 : $this->psr17Factory->createResponse(403);

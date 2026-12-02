@@ -21,7 +21,7 @@
 {% set var_cls = form_variant|default('default') %}
 {% set is_compact = var_cls == 'compact' %}
 {% set show_last = (show_last_name is defined ? show_last_name : true) and not is_compact %}
-{% set priv_url = privacy_href|default(storefront_config.privacy_url|default(base ~ '/polityka-prywatnosci')) %}
+{% set priv_url = privacy_href|default(storefront_config.privacy_url|default(base ~ '/privacy-policy')) %}
 {% set unsub_url = storefront_config.newsletter_unsubscribe_url|default(base ~ '/newsletter/unsubscribe') %}
 {% set action_url = (base ~ '/newsletter/subscribe')|safe_storefront_url('/shop/newsletter/subscribe') %}
 

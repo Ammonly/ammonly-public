@@ -12,8 +12,7 @@ use App\Core\Installer\Service\ModuleDatasetResolver;
 use App\Core\Installer\Service\SqlPrefixTransformerService;
 use App\Core\Installer\Service\SqlStatementSplitter;
 use App\Core\Installer\Service\TierDmlPrefixGuard;
-use App\Core\Module\Domain\Contract\ArchetypeModuleManifestInterface;
-use App\Core\Module\Domain\Contract\CrudModuleManifestInterface;
+use App\Core\Module\Domain\Contract\{ArchetypeModuleManifestInterface, CrudModuleManifestInterface};
 use App\Core\Tier\Domain\Model\AppTier;
 use Exception;
 use PDO;
@@ -23,9 +22,8 @@ final readonly class ModuleAutoRegistrar
 {
     /** @param array<string, bool> $alreadyExecutedSqlFiles */
     public static function install(
-        PDO $pdo, string $projectRoot, string $profile = 'user',
-        int $userId = 1, ?string $tablePrefix = null, array $alreadyExecutedSqlFiles = [],
-        bool $onlyExtensions = false
+        PDO $pdo, string $projectRoot, string $profile = 'user', int $userId = 1,
+        ?string $tablePrefix = null, array $alreadyExecutedSqlFiles = [], bool $onlyExtensions = false
     ): int {
         $packages = self::discoverModulePackages($projectRoot, $profile, $onlyExtensions);
         if (empty($packages)) {
@@ -40,27 +38,26 @@ final readonly class ModuleAutoRegistrar
             $effectivePrefix = $tablePrefix ?? AppTier::fromProfile($profile)->prefix();
             $registrar = new ModuleRegistrar($pdo, $effectivePrefix);
             $relationsManager = new DeferredRelationsManager();
-            $registeredModules = self::runInTransaction(
-                $pdo,
-                static fn(): array => self::executePreSqlPhase($registrar, $packages, $userId)
+            $registered = self::runInTransaction(
+                $pdo, static fn(): array => self::executePreSqlPhase($registrar, $packages, $userId)
             );
-            foreach ($registeredModules as $pkg) {
+            foreach ($registered as $pkg) {
                 self::deployModuleSql(
                     $pdo, $pkg['dir'], $pkg['manifest'], $pkg['id'],
                     $relationsManager, $effectivePrefix, $alreadyExecutedSqlFiles
                 );
             }
             $relationsManager->applyPendingRelations($pdo, $effectivePrefix);
-            self::runInTransaction($pdo, static function () use ($registrar, $registeredModules, $userId): void {
-                self::executePostSqlPhase($registrar, $registeredModules, $userId);
-            });
+            self::runInTransaction(
+                $pdo, static fn() => self::executePostSqlPhase($registrar, $registered, $userId)
+            );
         } finally {
             if ($isMysql) {
                 $pdo->exec('SET FOREIGN_KEY_CHECKS = 1;');
             }
         }
 
-        return count($registeredModules);
+        return count($registered);
     }
 
     /**
@@ -91,20 +88,16 @@ final readonly class ModuleAutoRegistrar
      */
     private static function sortPackagesByDependencies(array $packages, string $profile): array
     {
-        $manifestPool = [];
-        foreach ($packages as $name => $pkg) {
-            $manifestPool[$name] = $pkg['manifest'];
-        }
+        $pool = array_map(static fn(array $p): CrudModuleManifestInterface => $p['manifest'], $packages);
         try {
-            $sortedManifests = (new ModuleDependencyResolver())->resolve($manifestPool, $profile);
-            $sortedPackages = [];
-            foreach ($sortedManifests as $sm) {
+            $sorted = [];
+            foreach ((new ModuleDependencyResolver())->resolve($pool, $profile) as $sm) {
                 $pKey = array_find_key($packages, static fn(array $pkg): bool => $pkg['manifest'] === $sm);
                 if ($pKey !== null) {
-                    $sortedPackages[$pKey] = $packages[$pKey];
+                    $sorted[$pKey] = $packages[$pKey];
                 }
             }
-            return $sortedPackages;
+            return $sorted;
         } catch (Exception $e) {
             error_log(sprintf('[ModuleAutoRegistrar] Dependency resolution notice: %s', $e->getMessage()));
             return $packages;
@@ -180,19 +173,21 @@ final readonly class ModuleAutoRegistrar
     /** @return list<string> */
     private static function collectModuleManifestPaths(string $projectRoot, bool $onlyExtensions = false): array
     {
-        $rootClean = rtrim(str_replace('\\', '/', $projectRoot), '/');
-        $core = [$rootClean . '/src/Modules/*/*/Config/module.php', $rootClean . '/src/Modules/*/Config/module.php'];
-        $patterns = [
-            ...($onlyExtensions ? [] : $core),
-            $rootClean . '/extensions/*/src/Modules/*/*/Config/module.php',
-            $rootClean . '/extensions/*/src/Modules/*/Config/module.php',
-            $rootClean . '/extensions/*/tiers/*/Modules/*/*/Config/module.php',
-            $rootClean . '/extensions/*/tiers/*/Modules/*/Config/module.php',
-            $rootClean . '/extensions/*/overlay/Modules/*/*/Config/module.php',
-            $rootClean . '/extensions/*/overlay/Modules/*/Config/module.php',
+        $r = rtrim(str_replace('\\', '/', $projectRoot), '/');
+        $core = [
+            $r . '/src/Modules/*/*/Config/module.php', $r . '/src/Modules/*/Config/module.php',
+            $r . '/profiles/*/Modules/*/*/Config/module.php', $r . '/profiles/*/Modules/*/Config/module.php',
+        ];
+        $ext = [
+            $r . '/extensions/*/src/Modules/*/*/Config/module.php',
+            $r . '/extensions/*/src/Modules/*/Config/module.php',
+            $r . '/extensions/*/tiers/*/Modules/*/*/Config/module.php',
+            $r . '/extensions/*/tiers/*/Modules/*/Config/module.php',
+            $r . '/extensions/*/overlay/Modules/*/*/Config/module.php',
+            $r . '/extensions/*/overlay/Modules/*/Config/module.php',
         ];
         $found = [];
-        foreach ($patterns as $pattern) {
+        foreach (($onlyExtensions ? $ext : [...$core, ...$ext]) as $pattern) {
             foreach (glob($pattern) ?: [] as $path) {
                 $found[$path] = true;
             }
@@ -210,15 +205,15 @@ final readonly class ModuleAutoRegistrar
     ): void {
         try {
             $raw = (static fn(string $f): mixed => include $f)($file);
-            if (is_array($raw) && ($raw['auto_install'] ?? true) === false) {
-                return;
-            }
-            $manifest = $loader->loadFromFile($file);
-            $modDir = dirname($file, 2);
-            $ok = $manifest instanceof CrudModuleManifestInterface
-                && self::isCompatibleWithProfile($manifest, $modDir, $projectRoot, $profile);
-            if ($ok) {
-                self::registerDiscoveredPackage($packages, $manifest, $modDir, $targetTier);
+            if (!is_array($raw) || ($raw['auto_install'] ?? true) !== false) {
+                $manifest = $loader->loadFromFile($file);
+                $modDir = dirname($file, 2);
+                if (
+                    $manifest instanceof CrudModuleManifestInterface
+                    && self::isCompatibleWithProfile($manifest, $modDir, $projectRoot, $profile)
+                ) {
+                    self::registerDiscoveredPackage($packages, $manifest, $modDir, $targetTier);
+                }
             }
         } catch (Exception $e) {
             error_log($e->getMessage());
@@ -244,41 +239,12 @@ final readonly class ModuleAutoRegistrar
     public static function isCompatibleWithProfile(
         CrudModuleManifestInterface $manifest, string $moduleDir, string $projectRoot, string $profile
     ): bool {
-        $targetTier = AppTier::fromProfile($profile);
-        if (!$targetTier->isPanel() && $manifest->isConfiguration()) {
-            return false;
-        }
-        $allowed = $manifest->getAllowedProfiles();
-        if (!empty($allowed)) {
-            $lowerAllowed = array_map('strtolower', $allowed);
-            return in_array('all', $lowerAllowed, true)
-                || array_any($allowed, static fn(string $p): bool => AppTier::fromProfile($p) === $targetTier);
-        }
-        return self::isModulePathCompatibleWithTier($manifest, $moduleDir, $projectRoot, $targetTier);
-    }
-
-    private static function isModulePathCompatibleWithTier(
-        CrudModuleManifestInterface $manifest, string $moduleDir, string $projectRoot, AppTier $targetTier
-    ): bool {
-        $normRoot = rtrim(str_replace('\\', '/', $projectRoot), '/');
-        $normDir = str_replace('\\', '/', $moduleDir);
-        $rel = ltrim(str_starts_with($normDir, $normRoot) ? substr($normDir, strlen($normRoot)) : $normDir, '/');
-        if (preg_match('#^extensions/[^/]+/tiers/([^/]+)/Modules/#i', $rel, $tm) === 1) {
-            return strtolower($tm[1]) === $targetTier->value;
-        }
-        $parts = explode('/', $rel);
-        $modIdx = array_search('Modules', $parts, true);
-        $ctxSeg = is_int($modIdx) ? ($parts[$modIdx + 1] ?? '') : ($parts[2] ?? '');
-        $contextTier = AppTier::fromProfile(strtolower($ctxSeg));
-        $blocksPanelCtx = $targetTier->isCrm()
-            || (!$targetTier->isPanel() && !$targetTier->isHelpdesk() && !$targetTier->isShop());
-        $isSystemHelpdesk = $manifest->getTier() === 'helpdesk' && str_starts_with($manifest->getName(), 'system_');
-
-        return !($blocksPanelCtx && $contextTier->isPanel()) && match (true) {
-            $targetTier->isPanel() && $contextTier->isCrm() => $isSystemHelpdesk,
-            $targetTier->isHelpdesk() => $contextTier->isHelpdesk() || $isSystemHelpdesk,
-            default => $contextTier === $targetTier || AppTier::fromProfile($manifest->getTier()) === $targetTier,
-        };
+        return \App\Core\Tier\Application\Policy\TierAccessPolicy::isManifestCompatibleWithProfile(
+            $manifest,
+            $moduleDir,
+            $projectRoot,
+            $profile
+        );
     }
 
     /** @param array<string, bool> $alreadyExecutedSqlFiles */
@@ -287,24 +253,22 @@ final readonly class ModuleAutoRegistrar
         ?DeferredRelationsManager $relationsManager = null, ?string $tablePrefix = null,
         array $alreadyExecutedSqlFiles = []
     ): void {
-        $physicalFlags = ['schema' => false, 'sections' => false, 'fields' => false, 'filters' => false];
+        $flags = ['schema' => false, 'sections' => false, 'fields' => false, 'filters' => false];
         self::processSqlFiles(
-            $pdo, $moduleDir . '/Infrastructure/Sql', $relationsManager,
-            $physicalFlags, $alreadyExecutedSqlFiles, $tablePrefix
+            $pdo, $moduleDir . '/Infrastructure/Sql', $relationsManager, $flags, $alreadyExecutedSqlFiles, $tablePrefix
         );
-
         if ($manifest instanceof ArchetypeModuleManifestInterface && $alreadyExecutedSqlFiles === []) {
-            self::synthesizeArchetype($pdo, $manifest, $moduleId, $physicalFlags, $tablePrefix);
+            self::synthesizeArchetype($pdo, $manifest, $moduleId, $flags, $tablePrefix);
         }
     }
 
     /**
-     * @param array{schema: bool, sections: bool, fields: bool, filters: bool} $physicalFlags
+     * @param array{schema: bool, sections: bool, fields: bool, filters: bool} $flags
      * @param array<string, bool> $alreadyExecutedSqlFiles
      */
     private static function processSqlFiles(
         PDO $pdo, string $sqlDir, ?DeferredRelationsManager $relationsManager,
-        array &$physicalFlags, array $alreadyExecutedSqlFiles = [], ?string $tablePrefix = null
+        array &$flags, array $alreadyExecutedSqlFiles = [], ?string $tablePrefix = null
     ): void {
         if (!is_dir($sqlDir)) {
             return;
@@ -312,7 +276,6 @@ final readonly class ModuleAutoRegistrar
         $allFiles = glob($sqlDir . '/*.sql') ?: [];
         natsort($allFiles);
         $tierProfile = $tablePrefix !== null ? AppTier::tryFromPrefix($tablePrefix)?->profileName() : null;
-
         foreach ($allFiles as $file) {
             $bName = basename($file);
             if ($tierProfile !== null && !ModuleDatasetResolver::isSqlFileAllowedForProfile($file, $tierProfile)) {
@@ -322,49 +285,43 @@ final readonly class ModuleAutoRegistrar
                 $relationsManager->queueRelationSql($file);
                 continue;
             }
-            self::markPhysicalFlags($bName, $physicalFlags);
+            self::markPhysicalFlags($bName, $flags);
             if (!isset($alreadyExecutedSqlFiles[str_replace('\\', '/', $file)])) {
                 self::executeSqlFile($pdo, $file, $tablePrefix);
             }
         }
     }
 
-    /** @param array{schema: bool, sections: bool, fields: bool, filters: bool} $physicalFlags */
-    private static function markPhysicalFlags(string $bName, array &$physicalFlags): void
+    /** @param array{schema: bool, sections: bool, fields: bool, filters: bool} $flags */
+    private static function markPhysicalFlags(string $bName, array &$flags): void
     {
-        if (str_contains($bName, 'schema') || str_contains($bName, 'table')) {
-            $physicalFlags['schema'] = true;
-        } elseif (str_contains($bName, 'metadata')) {
-            $physicalFlags['sections'] = $physicalFlags['fields'] = $physicalFlags['filters'] = true;
-        } elseif (str_contains($bName, 'sections')) {
-            $physicalFlags['sections'] = true;
-        } elseif (str_contains($bName, 'fields')) {
-            $physicalFlags['fields'] = true;
-        } elseif (str_contains($bName, 'filters')) {
-            $physicalFlags['filters'] = true;
-        }
+        $flags['schema'] = $flags['schema'] || str_contains($bName, 'schema') || str_contains($bName, 'table');
+        $isMeta = str_contains($bName, 'metadata');
+        $flags['sections'] = $flags['sections'] || $isMeta || str_contains($bName, 'sections');
+        $flags['fields'] = $flags['fields'] || $isMeta || str_contains($bName, 'fields');
+        $flags['filters'] = $flags['filters'] || $isMeta || str_contains($bName, 'filters');
     }
 
-    /** @param array{schema: bool, sections: bool, fields: bool, filters: bool} $physicalFlags */
+    /** @param array{schema: bool, sections: bool, fields: bool, filters: bool} $flags */
     private static function synthesizeArchetype(
         PDO $pdo, ArchetypeModuleManifestInterface $manifest, int $moduleId,
-        array $physicalFlags, ?string $tablePrefix = null
+        array $flags, ?string $tablePrefix = null
     ): void {
-        $hasArchetypeFields = !empty($manifest->getDeclaredFields());
-        if (!$hasArchetypeFields && !empty($physicalFlags['schema'])) {
+        $hasFields = !empty($manifest->getDeclaredFields());
+        if (!$hasFields && $flags['schema']) {
             return;
         }
         $compiler = new ModuleArchetypeCompiler($tablePrefix);
-        if (empty($physicalFlags['schema']) && !$manifest->isSchemaLess()) {
+        if (!$flags['schema'] && !$manifest->isSchemaLess()) {
             self::execIfNotEmpty($pdo, $compiler->compileSchemaDdl($manifest));
         }
-        if (empty($physicalFlags['sections'])) {
+        if (!$flags['sections']) {
             self::execIfNotEmpty($pdo, $compiler->compileSectionsSql($manifest, $moduleId));
         }
-        if (empty($physicalFlags['fields']) && $hasArchetypeFields) {
+        if (!$flags['fields'] && $hasFields) {
             self::execIfNotEmpty($pdo, $compiler->compileFieldsSql($manifest, $moduleId));
         }
-        if (empty($physicalFlags['filters']) && ($hasArchetypeFields || !empty($manifest->getDeclaredFilters()))) {
+        if (!$flags['filters'] && ($hasFields || !empty($manifest->getDeclaredFilters()))) {
             self::execIfNotEmpty($pdo, $compiler->compileFiltersSql($manifest, $moduleId));
         }
     }
@@ -378,19 +335,16 @@ final readonly class ModuleAutoRegistrar
 
     private static function executeSqlFile(PDO $pdo, string $filePath, ?string $tablePrefix = null): void
     {
-        if (!file_exists($filePath)) {
-            return;
-        }
-        $sql = file_get_contents($filePath);
+        $sql = file_exists($filePath) ? file_get_contents($filePath) : false;
         if ($sql === false || trim($sql) === '') {
             return;
         }
-        $cleanSql = SqlStatementSplitter::cleanComments($sql);
-        $statements = SqlStatementSplitter::split($cleanSql);
+        $statements = SqlStatementSplitter::split(SqlStatementSplitter::cleanComments($sql));
         $transformer = $tablePrefix !== null ? new SqlPrefixTransformerService() : null;
+        $hasValidTier = $tablePrefix !== null && AppTier::tryFromPrefix($tablePrefix) !== null;
         foreach ($statements as $statement) {
             $finalSql = $transformer !== null ? $transformer->transform($statement, $tablePrefix) : $statement;
-            if ($tablePrefix !== null && AppTier::tryFromPrefix($tablePrefix) !== null) {
+            if ($hasValidTier && $tablePrefix !== null) {
                 TierDmlPrefixGuard::assertAllowed($finalSql, $tablePrefix, basename($filePath));
             }
             $pdo->exec($finalSql);

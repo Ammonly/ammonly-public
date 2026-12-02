@@ -241,8 +241,8 @@ final readonly class ShopGuestCustomerProvisioner
         string $locale
     ): ShopCustomer {
         $normLocale = match (strtolower(substr(trim($locale), 0, 2))) {
-            'en'    => 'en-US',
-            default => 'pl-PL',
+            'pl'    => 'pl-PL',
+            default => 'en-US',
         };
         $randomPasswordHash = password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT);
 

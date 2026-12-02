@@ -79,4 +79,9 @@ return [
     'bot' => 'Bot / Crawler',
     'storefront' => 'Storefront Page',
     'knowledge_base' => 'Knowledge Base / FAQ',
+    'Open' => 'Open',
+    'Wait For Response' => 'Wait For Response',
+    'Canceled By Client' => 'Canceled By Client',
+    'NEEDS-ACTION' => 'Needs Action',
+    'COMPLETED' => 'Completed',
 ];

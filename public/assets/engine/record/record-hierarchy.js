@@ -49,16 +49,19 @@
      * @param {number} recordId 
      */
     function buildHierarchyEndpointUrl(moduleName, recordId) {
-        const pathParts = (globalThis.location?.pathname || "").split("/");
-        const resolvedBase = globalThis.AmmonlyUtils?.resolveBasePath?.() || document.body?.dataset?.basePath || "";
-        const segBase = pathParts[1] && ["panel", "helpdesk", "crm", "shop"].includes(pathParts[1])
-            ? `/${pathParts[1]}`
-            : "";
-        const tierBase = resolvedBase !== "" ? resolvedBase : segBase;
+        const rawPath = `/api/v1/engine/${encodeURIComponent(moduleName)}/${recordId}/hierarchy`;
+        const resolvedBase = globalThis.AmmonlyUtils?.resolveBasePath?.()
+            || document.body?.dataset?.basePath
+            || document.body?.dataset?.tierPrefix
+            || "";
+        const fallbackPath = resolvedBase !== "" ? `${resolvedBase}${rawPath}` : rawPath;
+        const prefixed = globalThis.AmmonlyUtils?.prefixPath
+            ? globalThis.AmmonlyUtils.prefixPath(rawPath)
+            : fallbackPath;
         const urlParams = new URLSearchParams(globalThis.location?.search || "");
         const tierParam = urlParams.get("tier") || urlParams.get("level") || "";
         const tierQs = tierParam ? `?tier=${encodeURIComponent(tierParam)}` : "";
-        return `${tierBase}/api/v1/engine/${encodeURIComponent(moduleName)}/${recordId}/hierarchy${tierQs}`;
+        return `${prefixed}${tierQs}`;
     }
 
     async function loadHierarchyTree(moduleName, recordId) {

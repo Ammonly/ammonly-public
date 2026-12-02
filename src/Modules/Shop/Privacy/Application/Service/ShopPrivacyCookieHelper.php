@@ -25,6 +25,8 @@ final readonly class ShopPrivacyCookieHelper
     public const string COOKIE_UI_THEME_TIER = 'ui_theme_shop';
     public const string COOKIE_LOCALE = 'shop_locale';
     public const string COOKIE_LOCALE_TIER = 'locale_shop';
+    public const string COOKIE_CURRENCY = 'ammonly_currency';
+    public const string COOKIE_COUNTRY = 'shop_country';
     public const string COOKIE_CART = 'ammonly_cart_id';
 
     private const array OPTIONAL_PREF_COOKIES = [
@@ -33,6 +35,11 @@ final readonly class ShopPrivacyCookieHelper
         'ammonly_shop_locale',
         'ammonly_locale',
         'shop_lang',
+        self::COOKIE_CURRENCY,
+        'shop_currency',
+        'currency_shop',
+        self::COOKIE_COUNTRY,
+        'country_shop',
         self::COOKIE_THEME_MODE,
         self::COOKIE_THEME_MODE_TIER,
         'theme_mode',
@@ -224,6 +231,8 @@ final readonly class ShopPrivacyCookieHelper
         $map = [
             'storefront_set_theme_cookie'    => self::COOKIE_THEME_MODE_TIER,
             'storefront_set_ui_theme_cookie' => self::COOKIE_UI_THEME_TIER,
+            'storefront_set_currency_cookie' => self::COOKIE_CURRENCY,
+            'storefront_set_country_cookie'  => self::COOKIE_COUNTRY,
         ];
         foreach ($map as $attr => $cookieName) {
             $val = $request->getAttribute($attr);

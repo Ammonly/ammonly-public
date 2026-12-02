@@ -8,6 +8,7 @@ namespace App\Core\Assistant\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Assistant\Application\Schema\DefaultAiSchemaFactory;
 use App\Core\Assistant\Application\Security\AiOutputAndPromptSanitizer;
 use App\Core\Assistant\Application\Security\AiSchemaPolicyGuard;
 use App\Core\Assistant\Domain\Exception\AiCopilotException;
@@ -67,7 +68,8 @@ final readonly class AiMutationProposalCreatorService
 
         $module = strtolower(trim((string) ($mutation['module'] ?? '')));
         $method = strtoupper(trim((string) ($mutation['http_method'] ?? 'POST')));
-        $payload = is_array($mutation['payload'] ?? null) ? $mutation['payload'] : [];
+        $payload = DefaultAiSchemaFactory::extractMergedPayload($mutation);
+        $mutation['payload'] = $payload;
 
         try {
             $targetTier = $this->policyGuard->assertOperationPermitted(

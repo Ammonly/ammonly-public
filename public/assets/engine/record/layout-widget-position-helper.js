@@ -4,7 +4,7 @@
 
 /**
  * @file public/assets/engine/record/layout-widget-position-helper.js
- * @description Clean Joomla 6 searchable combobox & datalist enhancer for Plugins (`layout_widgets`).
+ * @description Searchable combobox & datalist enhancer for Plugins (`layout_widgets`).
  *              Upgrades `position_code`, `theme_name`, `display_variant`, `chrome`, `plugin_type`,
  *              and `widget_type` selects into searchable TomSelect pickers (with custom value creation
  *              where templates allow custom slots/themes) and attaches canonical `block_class` hints,
@@ -67,8 +67,8 @@
         ["editorial_box", "Shop: Atelier Editorial Box"],
         ["bento_tile", "Shop: Pulse Bento Tile"],
         ["wcag_frame", "WCAG 2.2 AAA Solid 2px Frame"],
-        ["noCard", "Joomla Semantic noCard"],
-        ["html5", "Joomla Semantic HTML5"],
+        ["noCard", "Semantic Container (noCard)"],
+        ["html5", "Semantic HTML5"],
     ];
 
     const CANONICAL_VARIANTS = [
@@ -212,10 +212,10 @@
         const variantEl = findInput(scope, "display_variant");
         const blockEl = findInput(scope, "block_class");
 
-        attachDatalist(posEl, "ammonly-joomla-positions-datalist", CANONICAL_POSITIONS);
-        attachDatalist(chromeEl, "ammonly-joomla-chromes-datalist", CANONICAL_CHROMES);
-        attachDatalist(variantEl, "ammonly-joomla-variants-datalist", CANONICAL_VARIANTS);
-        attachDatalist(blockEl, "ammonly-joomla-blocks-datalist", CANONICAL_BLOCK_CLASSES);
+        attachDatalist(posEl, "ammonly-layout-positions-datalist", CANONICAL_POSITIONS);
+        attachDatalist(chromeEl, "ammonly-layout-chromes-datalist", CANONICAL_CHROMES);
+        attachDatalist(variantEl, "ammonly-layout-variants-datalist", CANONICAL_VARIANTS);
+        attachDatalist(blockEl, "ammonly-layout-blocks-datalist", CANONICAL_BLOCK_CLASSES);
 
         for (const cfg of SELECT_FIELDS) {
             const sel = findInput(scope, cfg.key);
@@ -223,7 +223,7 @@
                 enhanceSelectControl(sel, cfg.allowCustom);
             }
         }
-        if (posEl) posEl.dataset.joomlaPosBound = "1";
+        if (posEl) posEl.dataset.layoutPosBound = "1";
     }
 
     if (document.readyState === "loading") {

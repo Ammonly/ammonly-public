@@ -8,6 +8,23 @@
         {# Right: Action buttons (Record create for list, Widget add for grid) #}
         {% set can_create_record = can_create|default(false) %}
         <div class="d-flex align-items-end gap-1 pb-0 pe-0 engine-tabs-toolbar-actions">
+            {% if module.hasList or module.supportsCards() %}
+                <div class="input-icon engine-grid-quick-search {{
+                         module.defaultView in ['list', 'cards'] ? '' : 'd-none'
+                     }}"
+                     id="grid-quick-search-wrap-{{ module.name|e('html_attr') }}">
+                    <span class="input-icon-addon">
+                        <i class="bi bi-search text-secondary" aria-hidden="true"></i>
+                    </span>
+                    <input type="search"
+                           class="form-control form-control-sm engine-grid-quick-search-input"
+                           id="grid-quick-search-{{ module.name|e('html_attr') }}"
+                           data-module="{{ module.name|e('html_attr') }}"
+                           placeholder="{{ 'search'|trans('action')|default('Search') }}..."
+                           aria-label="{{ 'search'|trans('action')|default('Search') }}"
+                           autocomplete="off">
+                </div>
+            {% endif %}
             {% if module.isModuleCatalog()
                 and module.isWritable() and can_create_record %}
                 <button type="button"

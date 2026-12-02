@@ -8,27 +8,37 @@ namespace App\Modules\Shop\Presentation\Block;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Cms\Application\Service\CategoryHierarchyRouter;
+use App\Core\Cms\Application\Service\CategoryTreeMenuBuilder;
 use App\Core\Layout\Domain\Contract\BlockInterface;
 use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
 use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
-use App\Modules\Shop\Catalog\Domain\Model\Category;
+use App\Modules\Shop\Infrastructure\Adapter\ShopCmsCatalogAdapter;
+use App\Modules\Shop\Pages\Application\Service\ShopPageService;
 use Twig\Environment as TwigEnvironment;
 
 /**
- * Categories Hierarchy Tree Widget Block supporting `tiles` (image tiles) and `compact`/`default`
- * collapsible tree variants via Twig with safe HTML fallback.
+ * Multi-level Categories & Knowledge Base Tree Menu Plugin Block.
  *
  * @package App\Modules\Shop\Presentation\Block
  */
 final readonly class CategoriesTreeWidgetBlock implements BlockInterface
 {
-    public const array SUPPORTED_VARIANTS = ['default', 'tiles', 'compact'];
+    public const array SUPPORTED_VARIANTS = ['default', 'tiles', 'compact', 'kb_sidebar'];
+
+    private CategoryTreeMenuBuilder $treeBuilder;
 
     public function __construct(
         private ?ShopCatalogService $catalogService = null,
         private StorefrontViewAccessPolicy $viewAccessPolicy = new StorefrontViewAccessPolicy(),
-        private ?TwigEnvironment $twig = null
+        private ?TwigEnvironment $twig = null,
+        private ?ShopPageService $pageService = null,
+        private ?CategoryHierarchyRouter $hierarchyRouter = null
     ) {
+        $provider = $this->catalogService !== null
+            ? new ShopCmsCatalogAdapter($this->catalogService, $this->pageService, $this->viewAccessPolicy)
+            : null;
+        $this->treeBuilder = new CategoryTreeMenuBuilder($provider, $this->hierarchyRouter);
     }
 
     /**
@@ -37,34 +47,22 @@ final readonly class CategoriesTreeWidgetBlock implements BlockInterface
     public function render(array $options = []): string
     {
         $title = trim((string) ($options['title'] ?? 'Categories'));
-        $mode = (string) ($options['mode'] ?? 'shop');
         $variant = $this->resolveVariant($options);
+        if ($variant === 'kb_sidebar' && !isset($options['mode'])) {
+            $options['mode'] = 'knowledge_base';
+        }
+        $mode = (string) ($options['mode'] ?? 'shop');
         $base = ShopBlockSupport::shopBase($options);
-        $basePrefix = $mode === 'blog' ? $base . '/blog/' : $base . '/category/';
-        $visitorCtx = ShopBlockSupport::visitorContext($options);
+        $options['base_prefix'] ??= $base;
+        $isCms = in_array(strtolower(trim($mode)), ['blog', 'knowledge_base', 'kb', 'cms'], true);
+        $basePrefix = $isCms ? $base . '/blog/' : $base . '/category/';
 
-        $allCategories = $this->catalogService !== null
-            ? $this->catalogService->getAllCategories()
-            : [];
-        $categories = $this->catalogService !== null
-            ? array_values(array_filter(
-                $this->catalogService->filterAccessibleCategories($allCategories, $this->viewAccessPolicy, $visitorCtx),
-                fn(Category $c): bool => $this->catalogService->isCategoryIdAccessible(
-                    $c->id,
-                    $allCategories,
-                    $this->viewAccessPolicy,
-                    $visitorCtx
-                )
-            ))
-            : [];
-
-        if ($categories === []) {
+        $tree = $this->treeBuilder->buildTree($options);
+        if ($tree === []) {
             return '';
         }
 
-        $tree = $this->normalizeCategories($categories);
         $wrapped = ShopBlockSupport::isWrappedByChrome($options);
-
         $twigHtml = ShopBlockSupport::renderTwig($this->twig, 'shop/plugins/categories_tree.twig', [
             'title'             => $title,
             'variant'           => $variant,
@@ -76,7 +74,7 @@ final readonly class CategoriesTreeWidgetBlock implements BlockInterface
             return $twigHtml;
         }
 
-        return $this->renderFallback($tree, $title, $variant, $basePrefix, $wrapped);
+        return $this->renderFallback($tree, $title, $variant, $wrapped);
     }
 
     /** @param array<string, mixed> $options */
@@ -87,71 +85,23 @@ final readonly class CategoriesTreeWidgetBlock implements BlockInterface
         return in_array($raw, self::SUPPORTED_VARIANTS, true) ? $raw : 'default';
     }
 
-    /**
-     * @param list<Category> $categories
-     * @return list<array{
-     *     slug: string,
-     *     name: string,
-     *     count: int,
-     *     image_url: string,
-     *     children: list<array{slug: string, name: string, count: int}>
-     * }>
-     */
-    private function normalizeCategories(array $categories): array
+    /** @param list<array<string, mixed>> $tree */
+    private function renderFallback(array $tree, string $title, string $variant, bool $wrapped): string
     {
-        $out = [];
-        foreach ($categories as $cat) {
-            $children = [];
-            foreach ($cat->children as $child) {
-                $children[] = [
-                    'slug'  => $child->slug,
-                    'name'  => $child->categoryName,
-                    'count' => $child->totalItemsCount(),
-                ];
-            }
-            $out[] = [
-                'slug'      => $cat->slug,
-                'name'      => $cat->categoryName,
-                'count'     => $cat->totalItemsCount(),
-                'image_url' => ShopBlockSupport::sanitizeLocalMediaUrl(
-                    (string) ($cat->imageUrl ?? ''),
-                    '/assets/images/shop/category-fallback.webp'
-                ),
-                'children'  => $children,
-            ];
-        }
-
-        return $out;
-    }
-
-    /**
-     * @param list<array{
-     *     slug: string,
-     *     name: string,
-     *     count: int,
-     *     image_url: string,
-     *     children: list<array{slug: string, name: string, count: int}>
-     * }> $tree
-     */
-    private function renderFallback(
-        array $tree,
-        string $title,
-        string $variant,
-        string $basePrefix,
-        bool $wrapped
-    ): string {
         $e = ShopBlockSupport::esc(...);
         if ($variant === 'tiles') {
             $cards = '';
             foreach ($tree as $cat) {
-                $href = $basePrefix . rawurlencode($cat['slug']);
+                $href = (string) ($cat['url'] ?? '');
+                $badge = !empty($cat['show_count'])
+                    ? '<span class="shop-badge shop-badge--neutral tabular-nums">' . (int) $cat['count'] . '</span>'
+                    : '';
                 $cards .= '<a href="' . $e($href) . '" class="shop-card shop-cat-tile">'
-                    . '<div class="shop-cat-tile__media"><img src="' . $e($cat['image_url'])
-                    . '" alt="' . $e($cat['name']) . '" width="320" height="200" loading="lazy" '
+                    . '<div class="shop-cat-tile__media"><img src="' . $e((string) $cat['image_url'])
+                    . '" alt="' . $e((string) $cat['name']) . '" width="320" height="200" loading="lazy" '
                     . 'class="shop-cat-tile__img"></div><div class="shop-cat-tile__body">'
-                    . '<strong class="shop-cat-tile__name">' . $e($cat['name']) . '</strong>'
-                    . '<span class="shop-badge shop-badge--neutral tabular-nums">' . $cat['count']
-                    . '</span></div></a>';
+                    . '<strong class="shop-cat-tile__name">' . $e((string) $cat['name']) . '</strong>'
+                    . $badge . '</div></a>';
             }
             $head = (!$wrapped && $title !== '') ? '<h3 class="shop-widget-title">' . $e($title) . '</h3>' : '';
 
@@ -159,28 +109,8 @@ final readonly class CategoriesTreeWidgetBlock implements BlockInterface
                 . '<div class="shop-cat-tiles__grid">' . $cards . '</div></section>';
         }
 
-        $items = '';
-        foreach ($tree as $cat) {
-            $href = $basePrefix . rawurlencode($cat['slug']);
-            $link = '<a href="' . $e($href) . '" class="shop-cat-tree__link"><span>' . $e($cat['name'])
-                . '</span><span class="shop-badge shop-badge--neutral tabular-nums">' . $cat['count'] . '</span></a>';
-            if ($cat['children'] !== []) {
-                $childHtml = '';
-                foreach ($cat['children'] as $ch) {
-                    $cHref = $basePrefix . rawurlencode($ch['slug']);
-                    $childHtml .= '<li><a href="' . $e($cHref)
-                        . '" class="shop-cat-tree__link shop-cat-tree__link--child"><span>' . $e($ch['name'])
-                        . '</span><span class="shop-badge shop-badge--neutral tabular-nums">' . $ch['count']
-                        . '</span></a></li>';
-                }
-                $items .= '<li class="shop-cat-tree__item"><details class="shop-cat-tree__details">'
-                    . '<summary class="shop-cat-tree__summary">' . $link . '</summary>'
-                    . '<ul class="shop-cat-tree__children">' . $childHtml . '</ul></details></li>';
-            } else {
-                $items .= '<li class="shop-cat-tree__item">' . $link . '</li>';
-            }
-        }
-        $list = '<ul class="shop-cat-tree shop-cat-tree--' . $e($variant) . '">' . $items . '</ul>';
+        $list = '<ul class="shop-cat-tree shop-cat-tree--' . $e($variant) . '">'
+            . $this->renderFallbackNodes($tree) . '</ul>';
         if ($wrapped) {
             return $list;
         }
@@ -188,5 +118,73 @@ final readonly class CategoriesTreeWidgetBlock implements BlockInterface
         return '<section class="shop-card shop-cat-tree-card">'
             . ($title !== '' ? '<h3 class="shop-widget-title">' . $e($title) . '</h3>' : '')
             . $list . '</section>';
+    }
+
+    /** @param list<array<string, mixed>> $nodes */
+    private function renderFallbackNodes(array $nodes): string
+    {
+        $items = '';
+        foreach ($nodes as $cat) {
+            $link = $this->renderCategoryLink($cat);
+            $subCats = is_array($cat['children'] ?? null) ? $cat['children'] : [];
+            $articles = is_array($cat['articles'] ?? null) ? $cat['articles'] : [];
+            $nestedHtml = $this->renderFallbackNodes($subCats) . $this->renderFallbackArticles($articles);
+            $items .= $nestedHtml !== ''
+                ? $this->wrapBranchNode($link, $nestedHtml, !empty($cat['is_open']))
+                : '<li class="shop-cat-tree__item">' . $link . '</li>';
+        }
+
+        return $items;
+    }
+
+    /** @param array<string, mixed> $cat */
+    private function renderCategoryLink(array $cat): string
+    {
+        $e = ShopBlockSupport::esc(...);
+        $isAct = !empty($cat['is_active']);
+        $cls = 'shop-cat-tree__link' . ($isAct ? ' is-active fw-semibold' : '');
+        $aria = $isAct ? ' aria-current="page"' : '';
+        $cnt = !empty($cat['show_count'])
+            ? sprintf('<span class="shop-badge shop-badge--neutral tabular-nums">%d</span>', (int) $cat['count'])
+            : '';
+
+        return sprintf(
+            '<a href="%s" class="%s"%s><span>%s</span>%s</a>',
+            $e((string) ($cat['url'] ?? '')),
+            $cls,
+            $aria,
+            $e((string) ($cat['name'] ?? '')),
+            $cnt
+        );
+    }
+
+    private function wrapBranchNode(string $link, string $nestedHtml, bool $isOpen): string
+    {
+        $openAttr = $isOpen ? ' open' : '';
+
+        return '<li class="shop-cat-tree__item"><details class="shop-cat-tree__details"' . $openAttr . '>'
+            . '<summary class="shop-cat-tree__summary">' . $link . '</summary>'
+            . '<ul class="shop-cat-tree__children">' . $nestedHtml . '</ul></details></li>';
+    }
+
+    /** @param list<array<string, mixed>> $articles */
+    private function renderFallbackArticles(array $articles): string
+    {
+        $e = ShopBlockSupport::esc(...);
+        $html = '';
+        foreach ($articles as $art) {
+            $isAct = !empty($art['is_active']);
+            $cls = 'shop-cat-tree__link shop-cat-tree__link--article' . ($isAct ? ' is-active fw-semibold' : '');
+            $aria = $isAct ? ' aria-current="page"' : '';
+            $html .= sprintf(
+                '<li class="shop-cat-tree__article-item"><a href="%s" class="%s"%s><span>%s</span></a></li>',
+                $e((string) ($art['url'] ?? '')),
+                $cls,
+                $aria,
+                $e((string) ($art['title'] ?? ''))
+            );
+        }
+
+        return $html;
     }
 }

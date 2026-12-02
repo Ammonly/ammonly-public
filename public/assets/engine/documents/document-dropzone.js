@@ -55,6 +55,10 @@
         const safeId = escapeHtml(f.id);
         const safeDocId = encodeURIComponent(docId);
         const safeFileIdUrl = encodeURIComponent(f.id);
+        const rawDownloadUrl = `/documents/${safeDocId}/files/${safeFileIdUrl}/download`;
+        const downloadUrl = globalThis.AmmonlyUtils?.prefixPath
+            ? globalThis.AmmonlyUtils.prefixPath(rawDownloadUrl)
+            : rawDownloadUrl;
         const safeSize = escapeHtml(f.file_size_fmt || formatFileSize(f.file_size));
         const safeDate = escapeHtml(f.created_at ? f.created_at.substring(0, 16) : "-");
         return `
@@ -66,7 +70,7 @@
                 <td class="text-muted small">${safeSize}</td>
                 <td class="text-muted small">${safeDate}</td>
                 <td class="text-end">
-                    <a href="/documents/${safeDocId}/files/${safeFileIdUrl}/download"
+                    <a href="${escapeHtml(downloadUrl)}"
                        class="btn btn-icon btn-sm btn-ghost-primary"
                        title="${__t("Download file")}" aria-label="${__t("Download file")}"
                        target="_blank" rel="noopener noreferrer">

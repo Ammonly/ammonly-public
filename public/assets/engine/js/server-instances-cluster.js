@@ -298,6 +298,45 @@
         root.querySelectorAll("[data-cluster-unpair]").forEach((btn) => {
             btn.addEventListener("click", () => handleClusterUnpairClick(btn, apiBase, feedbackBanner));
         });
+        root.querySelectorAll("[data-cluster-indexing-toggle]").forEach((chk) => {
+            chk.addEventListener("change", () => handleIndexingToggleChange(chk, root, apiBase, feedbackBanner));
+        });
+    }
+
+    async function handleIndexingToggleChange(chk, root, apiBase, feedbackBanner) {
+        const tierId = chk.getAttribute("data-cluster-indexing-toggle");
+        const tierName = chk.getAttribute("data-tier-name") || ("Tier #" + tierId);
+        if (!tierId) {
+            return;
+        }
+        const desired = Boolean(chk.checked);
+        chk.disabled = true;
+        try {
+            const url = apiBase + "/" + encodeURIComponent(tierId) + "/indexing";
+            const res = await sendJsonRequest(url, "PATCH", { is_search_indexable: desired });
+            if (!res.ok) {
+                chk.checked = !desired;
+                showBanner(feedbackBanner, extractErrorMessage(res.payload, "Failed to update indexing."), "danger");
+                return;
+            }
+            const badge = root.querySelector('[data-tier-indexing-badge="' + String(tierId) + '"]');
+            if (badge) {
+                badge.className = desired
+                    ? "badge bg-success-subtle text-success-emphasis"
+                    : "badge bg-secondary-subtle text-secondary-emphasis";
+                badge.textContent = desired ? "Indexable" : "Blocked (noindex)";
+            }
+            showBanner(
+                feedbackBanner,
+                tierName + ": " + (desired ? "Google search indexing enabled." : "Blocked via X-Robots-Tag: noindex."),
+                desired ? "success" : "info"
+            );
+        } catch (_err) {
+            chk.checked = !desired;
+            showBanner(feedbackBanner, "Network error while updating tier indexing policy.", "danger");
+        } finally {
+            chk.disabled = false;
+        }
     }
 
     if (doc.readyState === "loading") {

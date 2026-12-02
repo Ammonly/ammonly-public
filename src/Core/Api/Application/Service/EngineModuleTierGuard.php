@@ -12,6 +12,7 @@ use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
@@ -19,7 +20,7 @@ use PDO;
 
 /**
  * Validates module ownership per architectural tier for dynamic engine routes
- * using `*_core_module_records` metadata (`is_control_plane_only`, `tier_id`, `is_panel_managed`).
+ * delegating uniformly to {@see TierAccessPolicy} across all tiers (including `Panel`).
  */
 class EngineModuleTierGuard implements ResettableCacheInterface
 {
@@ -72,16 +73,14 @@ class EngineModuleTierGuard implements ResettableCacheInterface
     {
         [$tier, $moduleName] = $this->normalizeTierAndModule($tierOrModule, $moduleOrTier);
         $cleanName = strtolower(trim($moduleName));
-        if ($tier === null || (!$tier->isPanel() && $cleanName === '')) {
+        if ($tier === null || $cleanName === '') {
             return false;
         }
-        if ($tier->isPanel() || SqlModuleCatalogReader::isCommonModule($cleanName)) {
-            return true;
+        if (isset(self::$seededModuleTierCache[$cleanName])) {
+            return in_array($tier->tierId(), self::$seededModuleTierCache[$cleanName], true);
         }
 
-        return !SqlModuleCatalogReader::isControlPlaneOnlyModule($cleanName, $this->pdo)
-            && !SqlModuleCatalogReader::isConfigurationModule($cleanName, $this->pdo)
-            && $this->evaluateTierModuleAllowance($tier->tierId(), $cleanName);
+        return $this->evaluateTierModuleAllowance($tier, $cleanName);
     }
 
     /**
@@ -146,32 +145,16 @@ class EngineModuleTierGuard implements ResettableCacheInterface
         return [$tier, $tierOrModule];
     }
 
-    private function evaluateTierModuleAllowance(int $tierId, string $cleanName): bool
+    private function evaluateTierModuleAllowance(AppTier $tier, string $cleanName): bool
     {
-        if (isset(self::$seededModuleTierCache[$cleanName])) {
-            return in_array($tierId, self::$seededModuleTierCache[$cleanName], true);
-        }
-
         $prefix = (new TierPrefixResolver(pdo: $this->pdo))->resolvePrefix();
         $pdoSeed = $this->pdo !== null ? spl_object_id($this->pdo) . ':' . $prefix : 'bootstrap';
-        $decisionKey = "{$pdoSeed}:{$tierId}:{$cleanName}";
+        $decisionKey = "{$pdoSeed}:{$tier->tierId()}:{$cleanName}";
         if (BoundedLruMap::has(self::$tierModuleCache, $decisionKey)) {
             return (bool) BoundedLruMap::get(self::$tierModuleCache, $decisionKey);
         }
 
-        $allowedTiers = SqlModuleCatalogReader::resolveAllowedTiersForModule($cleanName, $this->pdo, $prefix);
-        $isAllowed = in_array($tierId, $allowedTiers, true);
-        if (!$isAllowed && $this->pdo !== null && SqlModuleCatalogReader::isRealDriver($this->pdo)) {
-            $tierPrefix = AppTier::tryFromTierId($tierId)?->prefix();
-            if ($tierPrefix !== null && $tierPrefix !== $prefix) {
-                $tierAllowed = SqlModuleCatalogReader::resolveAllowedTiersForModule(
-                    $cleanName,
-                    $this->pdo,
-                    $tierPrefix
-                );
-                $isAllowed = in_array($tierId, $tierAllowed, true);
-            }
-        }
+        $isAllowed = TierAccessPolicy::isModuleOperationalOnTier($tier, $cleanName, $this->pdo);
         if ($isAllowed || $this->pdo !== null) {
             BoundedLruMap::put(self::$tierModuleCache, $decisionKey, $isAllowed, self::MAX_CACHE_ENTRIES, self::class);
         }

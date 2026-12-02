@@ -1,9 +1,10 @@
 {# For full copyright and license information, please see the LICENSE.md file. #}
 {#
   @file resources/templates/shop/partials/head_seo.twig
-  @description Storefront & CMS SEO meta tags, robots directive, canonical URL, OpenGraph, Twitter Cards & JSON-LD.
+  @description Storefront & CMS SEO meta tags, per-tier robots guard, canonical URL, OpenGraph, Twitter & JSON-LD.
 #}
 {% block head_seo %}
+{% set base_url = (app_base_url|default(''))|trim('/') %}
 {% set effective_desc = meta_description|default(
     page_description|default(
         'seo_default_desc'|trans('shop')|default(
@@ -11,13 +12,22 @@
         )
     )
 ) %}
-{% set effective_robots = meta_robots|default('index, follow') %}
-{% set effective_canonical = canonical_url|default(app_base_url|default('') ~ current_path|default('/shop')) %}
-{% set effective_og_image = (page.imageUrl is defined and page.imageUrl)
+{% set indexing_allowed = tier_search_indexable is not defined or tier_search_indexable %}
+{% set effective_robots = indexing_allowed
+    ? meta_robots|default('index, follow')
+    : 'noindex, nofollow, noarchive, nosnippet' %}
+{% set raw_canonical = canonical_url|default(current_path|default('/shop')) %}
+{% set effective_canonical = (base_url != '' and raw_canonical starts with '/')
+    ? (base_url ~ raw_canonical)
+    : raw_canonical %}
+{% set raw_og_image = (page.imageUrl is defined and page.imageUrl)
     ? page.imageUrl
     : ((category.imageUrl is defined and category.imageUrl)
         ? category.imageUrl
-        : og_image|default(app_base_url|default('') ~ '/assets/images/shop/og-default.webp')) %}
+        : og_image|default('/assets/images/shop/og-default.webp')) %}
+{% set effective_og_image = (base_url != '' and raw_og_image starts with '/')
+    ? (base_url ~ raw_og_image)
+    : raw_og_image %}
 {% set effective_og_image_alt = (page.imageAlt is defined and page.imageAlt)
     ? page.imageAlt
     : ((category.imageAlt is defined and category.imageAlt)
@@ -34,8 +44,12 @@
 }}{% endblock %}">
 <meta name="robots" content="{% block meta_robots %}{{ effective_robots|e('html_attr') }}{% endblock %}">
 <link rel="canonical" href="{% block canonical_url %}{{ effective_canonical|e('html_attr') }}{% endblock %}">
-<link rel="alternate" type="application/rss+xml"
-      title="Shopping Product Feed" href="{{ app_base_url|default('') }}/shop/feed.xml">
+{% if indexing_allowed %}
+    <link rel="alternate" type="application/rss+xml"
+          title="Shopping Product Feed" href="{{ base_url }}/shop/feed.xml">
+    <link rel="alternate" type="application/rss+xml"
+          title="Blog & Editorial RSS Feed" href="{{ base_url }}/shop/blog/rss.xml">
+{% endif %}
 
 {% for tag in hreflang_tags|default([]) %}
     <link rel="alternate" hreflang="{{ tag.hreflang|e('html_attr') }}" href="{{ tag.href|e('html_attr') }}">
@@ -51,7 +65,14 @@
 <meta property="og:image" content="{% block og_image %}{{ effective_og_image|e('html_attr') }}{% endblock %}">
 <meta property="og:image:alt" content="{{ effective_og_image_alt|e('html_attr') }}">
 <meta property="og:url" content="{{ effective_canonical|e('html_attr') }}">
-<meta property="og:locale" content="{{ current_locale|default('pl_PL')|e('html_attr') }}">
+<meta property="og:locale" content="{{ current_locale|default('en_US')|e('html_attr') }}">
+{% if page is defined and (page.publishUp|default(page.createdAt|default(null))) %}
+    <meta property="article:published_time"
+          content="{{ (page.publishUp|default(page.createdAt))|date('c')|e('html_attr') }}">
+{% endif %}
+{% if page is defined and page.updatedAt|default(null) %}
+    <meta property="article:modified_time" content="{{ page.updatedAt|date('c')|e('html_attr') }}">
+{% endif %}
 
 {# Twitter Cards #}
 <meta name="twitter:card" content="summary_large_image">
@@ -63,7 +84,7 @@
 }}{% endblock %}">
 <meta name="twitter:image" content="{% block twitter_image %}{{ effective_og_image|e('html_attr') }}{% endblock %}">
 
-{% if schema_json_ld is defined and schema_json_ld %}
+{% if indexing_allowed and schema_json_ld is defined and schema_json_ld %}
     <script type="application/ld+json">{{ schema_json_ld|raw }}</script>
 {% endif %}
 {% endblock %}

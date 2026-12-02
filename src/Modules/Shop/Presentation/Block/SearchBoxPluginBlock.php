@@ -11,7 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Layout\Domain\Contract\BlockInterface;
 
 /**
- * Storefront & CMS Search Box Plugin Block (Joomla 6 mod_finder equivalent).
+ * Storefront & CMS Search Box Plugin Block.
  *
  * Supports display variants: 'inline_bar' (default), 'compact', 'hero_large'.
  *

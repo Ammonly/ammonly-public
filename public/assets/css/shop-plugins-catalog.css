@@ -1,7 +1,7 @@
 /** @license For full copyright and license information, please see the LICENSE.md file. */
 
 /*
- * Ammonly Tier 4 Storefront â€” Catalog, Editorial, Newsletter & Checkout Trust Plugin Styles v2.
+ * Ammonly Tier 4 Storefront — Catalog, Editorial, Newsletter & Checkout Trust Plugin Styles v2.
  */
 
 /* 1. Featured Products & Mini Product Card */
@@ -223,4 +223,66 @@
     font-weight: 600;
     color: var(--shop-text-primary);
     text-decoration: none;
+}
+
+/* 5. Knowledge Base Recursive Category Tree Sidebar (kb_sidebar) */
+.shop-cat-tree--kb-sidebar,
+.shop-cat-tree__articles {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.shop-cat-tree__branch > summary {
+    list-style: none;
+    cursor: pointer;
+}
+
+.shop-cat-tree__branch > summary::-webkit-details-marker {
+    display: none;
+}
+
+.shop-cat-tree__summary {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    border-bottom: 1px solid var(--shop-border);
+}
+
+.shop-cat-tree__chevron {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.35rem;
+    height: 1.35rem;
+    color: var(--shop-text-muted);
+    transition: transform 0.18s ease;
+    flex-shrink: 0;
+}
+
+.shop-cat-tree__branch[open] > .shop-cat-tree__summary .shop-cat-tree__chevron {
+    transform: rotate(90deg);
+}
+
+.shop-cat-tree__summary .shop-cat-tree__link {
+    flex: 1 1 auto;
+    border-bottom: 0;
+    padding: 0.45rem 0.25rem;
+}
+
+.shop-cat-tree__link.is-active {
+    color: var(--shop-accent-azure);
+    font-weight: 700;
+}
+
+.shop-cat-tree__articles {
+    padding-inline-start: 1.25rem;
+    border-inline-start: 1px dashed var(--shop-border);
+    margin-inline-start: 0.5rem;
+}
+
+.shop-cat-tree__link--article {
+    font-size: var(--shop-fs-xs);
+    color: var(--shop-text-secondary);
+    padding: 0.35rem 0.35rem;
 }

@@ -36,6 +36,8 @@ final readonly class SqlFacetedRelationQueryHelper
     private const string COND_FAIL_CLOSED = '1 = 0';
     private const string SQL_AND = ' AND ';
 
+    private const int MAX_FACET_OPTIONS = 50;
+
     private SecurityFilterClauseBuilder $securityFilterBuilder;
 
     public function __construct(
@@ -47,22 +49,14 @@ final readonly class SqlFacetedRelationQueryHelper
         $this->securityFilterBuilder = $securityFilterBuilder ?? new SecurityFilterClauseBuilder(pdo: $pdo);
     }
 
-    /**
-     * Resolves security-scoped relational dropdown options for a single filterable relation field.
-     *
-     * @return array<int, array{id: int, label: string, is_active?: int}>
-     */
+    /** @return array<int, array{id: int, label: string, is_active?: int}> */
     public function resolveRelationOptions(
-        FieldMetadata $field,
-        ?ModuleMetadata $module,
-        ?PermissionContext $context
+        FieldMetadata $field, ?ModuleMetadata $module, ?PermissionContext $context
     ): array {
         $relTable = (string) ($field->relationTable ?? '');
         $relKey = (string) ($field->relationKey ?? '');
         if (
-            $context === null
-            || !$context->isAuthenticated()
-            || $this->guard === null
+            $context === null || !$context->isAuthenticated() || $this->guard === null
             || ($module !== null && $module->name === '')
             || !$this->isRelationTableAllowed($relTable, $relKey, $context)
         ) {
@@ -75,17 +69,10 @@ final readonly class SqlFacetedRelationQueryHelper
             : [];
     }
 
-    /**
-     * Builds WHERE SQL and bound params for user or structure directory option queries.
-     *
-     * @return array{0: string, 1: array<string, int>, 2: bool}
-     */
+    /** @return array{0: string, 1: array<string, int>, 2: bool} */
     public function buildDirectoryScopeClause(
-        string $table,
-        string $effectivePrefix,
-        string $moduleName,
-        ?PermissionContext $context,
-        bool $matchSelfById = false
+        string $table, string $effectivePrefix, string $moduleName,
+        ?PermissionContext $context, bool $matchSelfById = false
     ): array {
         $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $table);
         $where = ($cols === [] || isset($cols[self::COL_SPECIAL_ACCESS])) ? [self::COND_AVAILABLE] : [];
@@ -174,18 +161,37 @@ final readonly class SqlFacetedRelationQueryHelper
         $activeSelect = ($isUserOrStructure && $hasStatusAndAccess)
             ? ', (CASE WHEN rel.`status` = \'active\' AND rel.`special_access` = 1 THEN 1 ELSE 0 END) AS `is_active`'
             : '';
-        $orderBy = ($activeSelect !== '' ? 'ORDER BY `is_active` DESC, ' : 'ORDER BY ') . $labelExpr . ' ASC';
+        $sortExpr = $this->resolveSargableOrderExpression($field, $labelExpr, $cols);
+        $orderBy = ($activeSelect !== '' ? 'ORDER BY `is_active` DESC, ' : 'ORDER BY ') . $sortExpr;
         $sql = sprintf(
-            'SELECT rel.%s AS `id`, %s AS `label`%s FROM %s rel%s %s LIMIT 100',
+            'SELECT rel.%s AS `id`, %s AS `label`%s FROM %s rel%s %s LIMIT %d',
             SqlIdentifierValidator::quote($relKey),
             $labelExpr,
             $activeSelect,
             SqlIdentifierValidator::quote($relTable),
             $whereSql !== '' ? ' WHERE ' . $whereSql : '',
-            $orderBy
+            $orderBy,
+            self::MAX_FACET_OPTIONS
         );
 
         return $this->executePreparedRelationQuery($sql, $params);
+    }
+
+    /** @param array<string, mixed> $cols */
+    private function resolveSargableOrderExpression(FieldMetadata $field, string $labelExpr, array $cols): string
+    {
+        $rawLabel = (string) ($field->relationLabel ?? '');
+        if (!str_contains($rawLabel, ',')) {
+            return $labelExpr . ' ASC';
+        }
+        $orderParts = [];
+        foreach (array_map('trim', explode(',', $rawLabel)) as $col) {
+            if (SqlIdentifierValidator::isValid($col) && ($cols === [] || isset($cols[$col]))) {
+                $orderParts[] = 'rel.' . SqlIdentifierValidator::quote($col) . ' ASC';
+            }
+        }
+
+        return $orderParts !== [] ? implode(', ', $orderParts) : ($labelExpr . ' ASC');
     }
 
     /**
@@ -264,17 +270,9 @@ final readonly class SqlFacetedRelationQueryHelper
         $this->appendDirectOwnerFallback($relTable, $cols, $context, $where, $params);
     }
 
-    /**
-     * @param array<string, mixed> $cols
-     * @param list<string>         $where
-     * @param array<string, mixed> $params
-     */
+    /** @param array<string, mixed> $cols @param list<string> $where @param array<string, mixed> $params */
     private function appendDirectOwnerFallback(
-        string $relTable,
-        array $cols,
-        PermissionContext $context,
-        array &$where,
-        array &$params
+        string $relTable, array $cols, PermissionContext $context, array &$where, array &$params
     ): void {
         if (!isset($cols[self::COL_OWNER])) {
             if (str_ends_with($relTable, 'mod_users_records')) {
@@ -304,11 +302,9 @@ final readonly class SqlFacetedRelationQueryHelper
         }
         $actorTier = $context->actorTierId > 0 ? AppTier::tryFromTierId($context->actorTierId) : null;
         $relPrefix = TierRegistry::extractTablePrefix($relTable);
-        if ($actorTier !== null && !$actorTier->isPanel() && $relPrefix !== null) {
-            return $relPrefix === $actorTier->prefix();
-        }
 
-        return true;
+        return ($actorTier === null || $actorTier->isPanel() || $relPrefix === null)
+            || $relPrefix === $actorTier->prefix();
     }
 
     private function resolveRelationLabelExpression(FieldMetadata $field): ?string
@@ -335,10 +331,7 @@ final readonly class SqlFacetedRelationQueryHelper
             : sprintf("TRIM(CONCAT_WS(' ', %s))", implode(', ', $concatParts));
     }
 
-    /**
-     * @param array<string, mixed> $params
-     * @return array<int, array{id: int, label: string, is_active?: int}>
-     */
+    /** @param array<string, mixed> $params @return array<int, array{id: int, label: string, is_active?: int}> */
     private function executePreparedRelationQuery(string $sql, array $params): array
     {
         $rows = [];
@@ -359,7 +352,7 @@ final readonly class SqlFacetedRelationQueryHelper
 
     private function resolveTargetPrefix(string $relTable): string
     {
-        return TierRegistry::extractTablePrefix(strtolower((string) ($relTable))) ?? $this->tablePrefix;
+        return TierRegistry::extractTablePrefix(strtolower($relTable)) ?? $this->tablePrefix;
     }
 
     private function synthesizeTargetModule(string $relTable, string $targetModuleName): ModuleMetadata
@@ -367,20 +360,10 @@ final readonly class SqlFacetedRelationQueryHelper
         $tier = AppTier::tryFromPrefix($this->resolveTargetPrefix($relTable)) ?? AppTier::from('crm');
 
         return new ModuleMetadata(
-            id: 0,
-            type: 'crud',
-            name: $targetModuleName,
-            label: $targetModuleName,
-            routeUrl: '/' . $targetModuleName,
-            apiEndpoint: '/api/v1/engine/' . $targetModuleName,
-            iconClass: ModuleMetadata::DEFAULT_ICON,
-            version: '1.0.0',
-            isActive: true,
-            description: '',
-            tableName: $relTable,
-            tableAlias: 'rel',
-            primaryKey: 'id',
-            tier: $tier->value
+            id: 0, type: 'crud', name: $targetModuleName, label: $targetModuleName,
+            routeUrl: '/' . $targetModuleName, apiEndpoint: '/api/v1/engine/' . $targetModuleName,
+            iconClass: ModuleMetadata::DEFAULT_ICON, version: '1.0.0', isActive: true,
+            description: '', tableName: $relTable, tableAlias: 'rel', primaryKey: 'id', tier: $tier->value
         );
     }
 

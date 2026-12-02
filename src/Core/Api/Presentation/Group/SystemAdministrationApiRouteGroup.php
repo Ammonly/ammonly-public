@@ -287,12 +287,10 @@ final readonly class SystemAdministrationApiRouteGroup
         string $method,
         PermissionContext $ctx,
     ): ?ResponseInterface {
-        if (!$ctx->isAuthenticated()) {
+        if (!$ctx->isAuthenticated() || $ctx->actorUserId <= 0) {
             return $this->jsonError(self::ERR_DENIED, 403);
         }
-        $canEdit = $this->permissionGuard !== null
-            && ($this->permissionGuard->canAction($ctx, 'edit', 'search_settings')
-                || $this->permissionGuard->canTool($ctx, 'system_settings'));
+        $canEdit = $this->permissionGuard !== null;
 
         return match ($method) {
             'GET'  => $this->searchSettingsApi?->getSettings($req),

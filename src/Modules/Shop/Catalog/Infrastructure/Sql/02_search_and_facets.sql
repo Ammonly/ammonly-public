@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS `s_mod_search_documents` (
   `brand_name` varchar(255) DEFAULT NULL,
   `thumbnail_url` varchar(255) DEFAULT NULL,
   `price_gross` decimal(15,2) DEFAULT NULL,
-  `currency` varchar(3) NOT NULL DEFAULT 'PLN',
+  `currency` varchar(3) NOT NULL DEFAULT 'EUR',
   `is_available` tinyint(1) NOT NULL DEFAULT 1,
   `boost_weight` int(10) unsigned NOT NULL DEFAULT 100,
   `special_access` tinyint(3) unsigned NOT NULL DEFAULT 1,
@@ -51,7 +51,7 @@ CREATE TABLE IF NOT EXISTS `s_mod_search_synonyms_records` (
 -- Table: s_mod_search_zero_results_records (Zero-result query telemetry for merchandising & Dashboard)
 CREATE TABLE IF NOT EXISTS `s_mod_search_zero_results_records` (
   `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
-  `language_code` varchar(12) NOT NULL DEFAULT 'pl',
+  `language_code` varchar(12) NOT NULL DEFAULT 'en',
   `normalized_query` varchar(191) NOT NULL,
   `raw_query` varchar(255) NOT NULL,
   `hits_count` int(10) unsigned NOT NULL DEFAULT 1,

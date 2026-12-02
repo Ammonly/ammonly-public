@@ -37,20 +37,18 @@ final readonly class CentralEngineCrudApiController implements EngineCrudApiInte
         private ?InstanceContextManagerInterface $instanceContextManager = null,
         private ?RemoteInstanceEngineGatewayInterface $remoteGateway = null,
         private ?RelationMmManager $relationMmManager = null,
-    ) {
-    }
+    ) {}
 
     public function actionList(
         ServerRequestInterface $request, string $module, PermissionContext $context
     ): ResponseInterface {
+        self::releaseSessionLock();
         try {
             $gridRequest = GridRequest::fromRequest($request);
             $safeLevel = $this->guardModuleAndLevel($module, $gridRequest->level, $context);
             $params = $request->getQueryParams();
             $filterId = isset($params['filter_id']) ? (int) $params['filter_id'] : null;
-
-            $activeInstance = $this->resolveRemoteInstance($safeLevel);
-            if ($activeInstance !== null) {
+            if (($activeInstance = $this->resolveRemoteInstance($safeLevel)) !== null) {
                 $this->authorizeRemote($module, $context, 'read');
                 $remoteRes = $this->resolveGateway()->fetchList($activeInstance, $module, $gridRequest, $filterId);
                 $data = $remoteRes['data'] ?? $remoteRes;
@@ -80,6 +78,7 @@ final readonly class CentralEngineCrudApiController implements EngineCrudApiInte
     public function actionSchema(
         string $module, PermissionContext $context, ?ServerRequestInterface $request = null
     ): ResponseInterface {
+        self::releaseSessionLock();
         try {
             $safeLevel = $this->guardModuleAndLevel($module, $this->extractRequestLevel($request), $context);
             return $this->tryRemoteSchema($module, $context, $safeLevel)
@@ -87,6 +86,11 @@ final readonly class CentralEngineCrudApiController implements EngineCrudApiInte
         } catch (\Exception $e) {
             return $this->handleApiException($this->psr17, $e);
         }
+    }
+
+    private static function releaseSessionLock(): void
+    {
+        if (session_status() === PHP_SESSION_ACTIVE) { session_write_close(); }
     }
 
     private function tryRemoteSchema(
@@ -119,12 +123,12 @@ final readonly class CentralEngineCrudApiController implements EngineCrudApiInte
     public function actionRead(
         string $module, int $id, PermissionContext $context, ?ServerRequestInterface $request = null
     ): ResponseInterface {
+        self::releaseSessionLock();
         try {
             $level = $this->guardModuleAndLevel($module, $this->extractRequestLevel($request), $context);
-            $activeInstance = $this->resolveRemoteInstance($level);
-            if ($activeInstance !== null) {
+            if (($inst = $this->resolveRemoteInstance($level)) !== null) {
                 $this->authorizeRemote($module, $context, 'read');
-                $remoteRes = $this->resolveGateway()->fetchRecord($activeInstance, $module, $id);
+                $remoteRes = $this->resolveGateway()->fetchRecord($inst, $module, $id);
                 $data = $remoteRes['data'] ?? $remoteRes;
                 return $this->jsonSuccess($this->psr17, is_array($data) ? $data : ['record' => $data]);
             }
@@ -133,7 +137,6 @@ final readonly class CentralEngineCrudApiController implements EngineCrudApiInte
                 $module, $this->crudService->read($module, $id, $context, $level),
                 $manifest instanceof ActorCompiledManifest ? $manifest : null
             );
-
             return $this->jsonSuccess($this->psr17, ['record' => $record]);
         } catch (\Exception $e) {
             return $this->handleApiException($this->psr17, $e);
@@ -143,21 +146,18 @@ final readonly class CentralEngineCrudApiController implements EngineCrudApiInte
     public function actionNavigation(
         ServerRequestInterface $request, string $module, int $id, PermissionContext $context
     ): ResponseInterface {
+        self::releaseSessionLock();
         try {
             $gridRequest = GridRequest::fromRequest($request);
             $safeLevel = $this->guardModuleAndLevel($module, $gridRequest->level, $context);
             $params = $request->getQueryParams();
             $filterId = isset($params['filter_id']) ? (int) $params['filter_id'] : null;
-            $activeInstance = $this->resolveRemoteInstance($safeLevel);
-            if ($activeInstance !== null) {
+            if (($inst = $this->resolveRemoteInstance($safeLevel)) !== null) {
                 $this->authorizeRemote($module, $context, 'read');
-                $remoteRes = $this->resolveGateway()->fetchNavigation(
-                    $activeInstance, $module, $id, $gridRequest, $filterId
-                );
+                $remoteRes = $this->resolveGateway()->fetchNavigation($inst, $module, $id, $gridRequest, $filterId);
                 $data = $remoteRes['data'] ?? $remoteRes;
                 return $this->jsonSuccess($this->psr17, is_array($data) ? $data : []);
             }
-
             return $this->jsonSuccess(
                 $this->psr17,
                 $this->crudService->getNavigation($module, $id, $gridRequest, $context, $filterId)->toArray()
@@ -175,8 +175,7 @@ final readonly class CentralEngineCrudApiController implements EngineCrudApiInte
             $rawLevel = isset($input['_level']) && is_string($input['_level'])
                 ? $input['_level'] : $this->extractRequestLevel($request);
             $level = $this->guardModuleAndLevel($module, $rawLevel, $context);
-            $activeInstance = $this->resolveRemoteInstance($level);
-            if ($activeInstance !== null) {
+            if (($activeInstance = $this->resolveRemoteInstance($level)) !== null) {
                 $this->authorizeRemote($module, $context, 'create');
                 unset($input['_level']);
                 $remoteRes = $this->resolveGateway()->createRecord($activeInstance, $module, $input);
@@ -188,7 +187,6 @@ final readonly class CentralEngineCrudApiController implements EngineCrudApiInte
             if ($linkTarget !== null && $this->relationMmManager !== null) {
                 $this->relationMmManager->linkRecords($linkTarget[0], $linkTarget[1], $module, $newId);
             }
-
             return $this->jsonSuccess($this->psr17, ['id' => $newId], 201);
         } catch (\Exception $e) {
             return $this->handleApiException($this->psr17, $e);
@@ -253,7 +251,6 @@ final readonly class CentralEngineCrudApiController implements EngineCrudApiInte
             } else {
                 $this->crudService->delete($module, $id, $context, $level);
             }
-
             return $this->jsonSuccess($this->psr17, []);
         } catch (\Exception $e) {
             return $this->handleApiException($this->psr17, $e);
@@ -271,7 +268,6 @@ final readonly class CentralEngineCrudApiController implements EngineCrudApiInte
             } else {
                 $this->crudService->updateRecordStatus($module, $id, $status, $context, $level);
             }
-
             return $this->jsonSuccess($this->psr17, ['id' => $id, 'record_status' => $status]);
         } catch (\Exception $e) {
             return $this->handleApiException($this->psr17, $e);
@@ -281,12 +277,12 @@ final readonly class CentralEngineCrudApiController implements EngineCrudApiInte
     public function actionTimeline(
         string $module, int $id, PermissionContext $context, ?ServerRequestInterface $request = null
     ): ResponseInterface {
+        self::releaseSessionLock();
         try {
             $level = $this->guardModuleAndLevel($module, $this->extractRequestLevel($request), $context);
-            $activeInstance = $this->resolveRemoteInstance($level);
-            if ($activeInstance !== null) {
+            if (($inst = $this->resolveRemoteInstance($level)) !== null) {
                 $this->authorizeRemote($module, $context, 'read');
-                $remoteRes = $this->resolveGateway()->fetchTimeline($activeInstance, $module, $id);
+                $remoteRes = $this->resolveGateway()->fetchTimeline($inst, $module, $id);
                 $data = $remoteRes['data'] ?? $remoteRes;
                 return $this->jsonSuccess($this->psr17, is_array($data) ? $data : []);
             }
@@ -305,7 +301,6 @@ final readonly class CentralEngineCrudApiController implements EngineCrudApiInte
                 }
             }
             unset($evt);
-
             return $this->jsonSuccess($this->psr17, [
                 'module' => $module, 'record_id' => $id, 'count' => count($pagedEvents),
                 'total_count' => $totalCount, 'page' => $page, 'limit' => $limit,
@@ -319,6 +314,7 @@ final readonly class CentralEngineCrudApiController implements EngineCrudApiInte
 
     public function actionFields(string $moduleNameOrId, PermissionContext $context): ResponseInterface
     {
+        self::releaseSessionLock();
         try {
             $safeLevel = $this->guardModuleAndLevel($moduleNameOrId, null, $context);
             if (($inst = $this->resolveRemoteInstance($safeLevel)) !== null) {
@@ -337,7 +333,6 @@ final readonly class CentralEngineCrudApiController implements EngineCrudApiInte
                 $meta->findFields($module->id),
                 static fn(FieldMetadata $f): bool => $guard->canField($context, $module->name, $f->fieldKey, 'read')
             ));
-
             return $this->jsonSuccess(
                 $this->psr17, array_map(static fn(FieldMetadata $f): array => $f->toArray(), $readable)
             )->withHeader(self::HEADER_CACHE_CONTROL, self::CACHE_PRIVATE_NO_STORE);
@@ -346,45 +341,38 @@ final readonly class CentralEngineCrudApiController implements EngineCrudApiInte
         }
     }
 
-    private function guardModuleAndLevel(string $module, ?string $rawLevel, PermissionContext $context): ?string
+    private function guardModuleAndLevel(string $m, ?string $lvl, PermissionContext $ctx): ?string
     {
-        return RemoteCrudAccessGuard::guardModuleAndLevel($this->crudService, $module, $rawLevel, $context);
+        return RemoteCrudAccessGuard::guardModuleAndLevel($this->crudService, $m, $lvl, $ctx);
     }
-
-    private function authorizeRemote(string $module, PermissionContext $context, string $operation): void
+    private function authorizeRemote(string $m, PermissionContext $ctx, string $op): void
     {
-        RemoteCrudAccessGuard::authorizeOperation($this->crudService, $module, $context, $operation);
+        RemoteCrudAccessGuard::authorizeOperation($this->crudService, $m, $ctx, $op);
     }
-
     private function resolveRemoteInstance(?string $level = null): ?UserInstance
     {
         return RemoteCrudAccessGuard::resolveRemoteInstance(
             $this->instanceContextManager, $this->remoteGateway, $level, true
         );
     }
-
     private function resolveGateway(): RemoteInstanceEngineGatewayInterface
     {
         return RemoteCrudAccessGuard::resolveGateway($this->remoteGateway);
     }
 
     /** @return array<string, mixed> */
-    private function prepareWriteInput(
-        ServerRequestInterface $request, string $module, PermissionContext $context
-    ): array {
-        $input = $this->parseJsonBody($request);
-        $reqLevel = $this->extractRequestLevel($request);
-        if ($reqLevel !== null && !isset($input['_level'])) {
+    private function prepareWriteInput(ServerRequestInterface $req, string $module, PermissionContext $ctx): array
+    {
+        $input = $this->parseJsonBody($req);
+        if (($reqLevel = $this->extractRequestLevel($req)) !== null && !isset($input['_level'])) {
             $input['_level'] = $reqLevel;
         }
-        $manifest = $request->getAttribute('actor_compiled_manifest');
+        $manifest = $req->getAttribute('actor_compiled_manifest');
         $g = $this->crudService->getGuard();
-        $canState = $g->canAction($context, 'edit_state', $module)
-            || $g->canAction($context, 'modify_special_access', $module);
-
+        $canState = $g->canAction($ctx, 'edit_state', $module) || $g->canAction($ctx, 'modify_special_access', $module);
         return (new ApiFieldProjectionGuard())->guardAndSanitizeEngineWrite(
             $module, $input, $manifest instanceof ActorCompiledManifest ? $manifest : null,
-            $canState, $request->getAttribute('auth_type') === 'token'
+            $canState, $req->getAttribute('auth_type') === 'token'
         );
     }
 
@@ -392,7 +380,6 @@ final readonly class CentralEngineCrudApiController implements EngineCrudApiInte
     {
         $q = $request !== null ? $request->getQueryParams() : [];
         $reqLevel = $q['level'] ?? ($q['tier'] ?? null);
-
         return is_string($reqLevel) && trim($reqLevel) !== '' ? trim($reqLevel) : null;
     }
 }

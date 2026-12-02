@@ -17,9 +17,16 @@
     : (rawCatHtag in allowed_heading_tags ? rawCatHtag : 'h1') %}
 {% set rawItemHtag = (category.itemHeadingTag|default('h2'))|lower %}
 {% set itemHeadingTag = rawItemHtag in allowed_heading_tags ? rawItemHtag : 'h2' %}
+{% set pres = presentation_params|default(null) %}
+{% set blogPag = blog_pagination|default({}) %}
+{% set displayArticles = blogPag.page_items is defined ? (
+    (blogPag.leading_items|default([]))|merge(blogPag.intro_items|default([]))
+) : (articles|default([])) %}
+{% set linkItems = blogPag.link_items|default([]) %}
+{% set readMap = blogPag.reading_minutes|default({}) %}
 {% set descPos = category.descriptionPosition|default('above') %}
-{% set leadCount = category.leadItemsCount|default(0) %}
-{% set cols = style_config.columns|default(category.columnsCount|default(2)) %}
+{% set leadCount = pres ? pres.leadingCount : (category.leadItemsCount|default(0)) %}
+{% set cols = pres ? pres.columns : (style_config.columns|default(category.columnsCount|default(2))) %}
 {% set colClass = cols == 1
     ? 'col-12'
     : (cols == 3 ? 'col-12 col-md-6 col-xl-4' : (cols == 4 ? 'col-12 col-md-6 col-xl-3' : 'col-12 col-md-6')) %}
@@ -83,7 +90,8 @@
                     {{ 'breadcrumb_categories'|trans('shop')|default('Categories') }}:
                 </span>
                 {% for sub in subcategories %}
-                    <a href="/shop/blog/{{ sub.slug|e('url') }}"
+                    {% set sub_href = subcategory_urls[sub.id]|default('/shop/blog/' ~ (sub.slug|e('url'))) %}
+                    <a href="{{ sub_href|safe_storefront_url('/shop')|e('html_attr') }}"
                        class="shop-hud-chip text-decoration-none">
                         <i class="bi bi-folder2-open" aria-hidden="true"></i>
                         <span>{{ sub.categoryName|default(sub.name)|e('html') }}</span>
@@ -93,9 +101,15 @@
         {% endif %}
     </header>
 
+    {% set menuLineage = menu_route.effectiveLineageIds()|default(menu_route.menuLineageIds|default([])) %}
     {% set pos_ctx = (pos_ctx|default({}))|merge({
         'menu_item_id': menu_route.menuItemId|default(0),
-        'language_code': current_locale|default('pl'),
+        'menu_lineage_ids': menuLineage,
+        'active_menu_category_id': menu_route.targetEntityId|default(category.id|default(0)),
+        'active_category_id': category.id|default(0),
+        'language_code': current_locale|default('en'),
+        'current_path': current_path|default(''),
+        'current_slug': category.slug|default(''),
         'cart_count': cart_count|default(0)
     }) %}
     {% set sb_ctx = pos_ctx|merge({'chrome': shop_default_chrome|default('card')}) %}
@@ -111,14 +125,16 @@
             ? ('col-12 col-lg-9 ' ~ (sidePos == 'right' ? 'order-lg-1' : 'order-lg-2'))
             : 'col-12' }}">
             <div class="row g-4">
-                {% for article in articles|default([]) %}
+                {% for article in displayArticles %}
                     {% set isLead = loop.index <= leadCount %}
                     {% set itemCol = isLead ? 'col-12' : colClass %}
                     {% set introMode = article.introDisplayMode|default('both') %}
+                    {% set art_href = article_urls[article.id]|default('/shop/' ~ (article.slug|e('url'))) %}
+                    {% set artTags = article.pageTags is defined ? article.pageTags() : [] %}
                     <div class="{{ itemCol }}">
                         <article class="shop-article-card d-flex flex-column position-relative">
                             {% if article.imageUrl is defined and article.imageUrl %}
-                                <a href="/shop/{{ article.slug|e('url') }}"
+                                <a href="{{ art_href|safe_storefront_url('/shop')|e('html_attr') }}"
                                    class="shop-article-cover-wrap d-block">
                                     <img src="{{ article.imageUrl|e('html_attr') }}"
                                          alt="{{ (article.imageAlt|default(article.title))|e('html_attr') }}"
@@ -148,11 +164,18 @@
                                             {{- article.authorName|e('html') -}}
                                         </span>
                                     {% endif %}
+                                    {% if readMap[article.id]|default(0) > 0 %}
+                                        <span>
+                                            <i class="bi bi-clock me-1" aria-hidden="true"></i>
+                                            {{- readMap[article.id] }}
+                                            {{ 'blog_reading_time'|trans('cms')|default('min read') -}}
+                                        </span>
+                                    {% endif %}
                                 </div>
 
                                 <{{ itemHeadingTag }} class="h4 fw-bold mb-2">
-                                    <a href="/shop/{{ article.slug|e('url') }}"
-                                       class="shop-text-heading text-decoration-none stretched-link">
+                                    <a href="{{ art_href|safe_storefront_url('/shop')|e('html_attr') }}"
+                                       class="shop-text-heading text-decoration-none">
                                         {{ article.title|e('html') }}
                                     </a>
                                 </{{ itemHeadingTag }}>
@@ -165,12 +188,26 @@
                                     </p>
                                 {% endif %}
 
+                                {% if artTags is not empty %}
+                                    <div class="d-flex flex-wrap gap-1 mb-3">
+                                        {% for tag in artTags|slice(0, 5) %}
+                                            {% set tagHref = '/shop/tag/' ~ (tag|lower|replace({' ': '-'})|e('url')) %}
+                                            <a href="{{ tagHref|e('html_attr') }}"
+                                               class="badge bg-secondary-subtle text-secondary-emphasis
+                                                      text-decoration-none">
+                                                #{{ tag|e('html') }}
+                                            </a>
+                                        {% endfor %}
+                                    </div>
+                                {% endif %}
+
                                 <div class="d-flex align-items-center justify-content-between pt-3
                                             border-top shop-border-subtle mt-auto">
-                                    <span class="small shop-price-accent fw-bold">
+                                    <a href="{{ art_href|safe_storefront_url('/shop')|e('html_attr') }}"
+                                       class="small shop-price-accent fw-bold text-decoration-none">
                                         {{ 'blog_read_article'|trans('shop')|default('Read article') }}
                                         <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
-                                    </span>
+                                    </a>
                                     {% if article.hits is defined %}
                                         <span class="small shop-text-muted tabular-nums">
                                             <i class="bi bi-eye me-1" aria-hidden="true"></i>
@@ -196,6 +233,33 @@
                     </div>
                 {% endfor %}
             </div>
+
+            {% if linkItems is not empty %}
+                <section class="shop-surface-card p-4 rounded-4 mt-4"
+                         aria-label="{{ 'blog_more_links'|trans('cms')|default('More articles')|e('html_attr') }}">
+                    <h2 class="h6 fw-bold shop-text-heading text-uppercase mb-3">
+                        {{ 'blog_more_links'|trans('cms')|default('More articles in this category') }}
+                    </h2>
+                    <ul class="list-unstyled mb-0 vstack gap-2">
+                        {% for lnk in linkItems %}
+                            {% set lnkHref = article_urls[lnk.id]|default('/shop/' ~ (lnk.slug|e('url'))) %}
+                            <li class="d-flex align-items-center justify-content-between gap-2">
+                                <a href="{{ lnkHref|safe_storefront_url('/shop')|e('html_attr') }}"
+                                   class="fw-semibold text-decoration-none">
+                                    <i class="bi bi-arrow-right-short me-1" aria-hidden="true"></i>
+                                    {{- lnk.title|e('html') -}}
+                                </a>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </section>
+            {% endif %}
+
+            {% include 'cms/_partials/blog_pagination.twig' with {
+                'pagination': blogPag.pagination|default({}),
+                'current_path': current_path|default(''),
+                'base_path': '/shop'
+            } only %}
 
             {% if descPos == 'below' and category.description is defined and category.description %}
                 <section class="shop-surface-card p-4 rounded-4 mt-4"

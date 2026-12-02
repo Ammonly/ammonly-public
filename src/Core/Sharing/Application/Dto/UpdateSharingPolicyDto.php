@@ -8,6 +8,9 @@ namespace App\Core\Sharing\Application\Dto;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
+use Yiisoft\Validator\Result;
+use Yiisoft\Validator\Rule\Callback;
 use Yiisoft\Validator\Rule\In;
 use Yiisoft\Validator\Rule\Regex;
 use Yiisoft\Validator\Rule\Required;
@@ -20,8 +23,20 @@ use Yiisoft\Validator\Rule\Required;
 final class UpdateSharingPolicyDto
 {
     #[Required]
-    #[In(['panel', 'helpdesk', 'crm', 'shop', '1', '2', '3', '4'])]
+    #[Callback([self::class, 'validateTier'])]
     public string $tier = 'panel';
+
+    public static function validateTier(mixed $value): Result
+    {
+        $result = new Result();
+        $ids = [1, ...array_values(TierRegistry::workloadPrefixIdMap())];
+        $allowed = [...TierRegistry::names(), ...array_map('strval', $ids)];
+        if (!is_string($value) || !in_array(trim($value), $allowed, true)) {
+            $result->addError('Invalid target tier.');
+        }
+
+        return $result;
+    }
 
     #[Required]
     #[Regex('/^[a-z0-9_]{1,64}$/')]

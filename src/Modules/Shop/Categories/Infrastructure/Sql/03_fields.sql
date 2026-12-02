@@ -38,7 +38,7 @@ VALUES
  NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Category description displayed in the storefront...',
  1, 1, 1),
 
--- Section 12205: Images & Media (Joomla 6 Images tab)
+-- Section 12205: Images & Media
 (122, 'image_url', 'scat.image_url', 'Image / Banner URL', 1007,
  0, 0, 0, 0, 0, 0, 54, 12205, NULL, NULL,
  NULL, NULL, NULL, NULL, NULL, NULL, NULL, '/assets/img/categories/default.svg',
@@ -48,7 +48,7 @@ VALUES
  NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Alternative text for category image',
  1, 1, 1),
 
--- Section 12202: Display Options & Layout (Joomla 6 Options tab)
+-- Section 12202: Display Options & Layout
 (122, 'template_id', 'scat.template_id', 'View Template', 7001,
  1, 1, 0, 0, 0, 0, 60, 12202, NULL, 'view_templates',
  'p_core_view_template_records', 'id', 'name', NULL, NULL, NULL, NULL, NULL,

@@ -1,0 +1,148 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/cms/directory_cards.twig
+  @description Universal 4-Tier Business Card Directory (`directory_cards`) for teams, departments, or partners.
+#}
+{% extends base_layout_twig|default('layouts/admin_main.twig') %}
+
+{% set pres = presentation_params|default(null) %}
+{% set rootPath = base_path|default('/shop') %}
+{% set cols = pres ? pres.columns : (style_config.columns|default(3)) %}
+{% set colCls = cols == 1
+    ? 'col-12'
+    : (cols == 2 ? 'col-12 col-md-6' : (cols == 4 ? 'col-12 col-md-6 col-xl-3' : 'col-12 col-md-6 col-xl-4')) %}
+{% set containerCls = style_config.container_size|default('container-xl') %}
+
+{% block title %}{{ (page_title|default('Directory'))|e('html') }}{% endblock %}
+
+{% block content %}
+<div class="{{ containerCls|e('html_attr') }} py-4">
+    {% include 'cms/_partials/breadcrumbs.twig' with {
+        'breadcrumbs': breadcrumbs|default([]),
+        'base_path': rootPath,
+        'active_tier': active_tier|default('shop'),
+        'current_label': page_title|default('Directory')
+    } only %}
+
+    <header class="card shadow-sm border p-4 mb-4">
+        <div class="row align-items-center g-3">
+            <div class="col-12 col-lg-7">
+                <h1 class="h2 fw-bold mb-1">{{ (page_title|default('Directory'))|e('html') }}</h1>
+                {% if category is defined and category and category.categoryDescription() %}
+                    <p class="text-body-secondary mb-0">{{ category.categoryDescription()|e('html') }}</p>
+                {% endif %}
+            </div>
+            {% if pres is null or pres.showSearchBar %}
+                <div class="col-12 col-lg-5">
+                    <input type="search"
+                           class="form-control"
+                           data-cms-filter-input="dir-cards"
+                           placeholder="{{ 'directory_filter_placeholder'|trans('cms')
+                               |default('Filter directory by name, role, or contact...')|e('html_attr') }}"
+                           aria-label="{{ 'directory_filter_placeholder'|trans('cms')
+                               |default('Filter directory by name, role, or contact...')|e('html_attr') }}">
+                </div>
+            {% endif %}
+        </div>
+    </header>
+
+    {% if directory_cards|default([]) is empty %}
+        <div class="card shadow-sm border p-5 text-center">
+            <p class="text-body-secondary mb-0">
+                {{ 'directory_empty'|trans('cms')|default('No directory entries available.') }}
+            </p>
+        </div>
+    {% else %}
+        <div class="row g-4" data-cms-filter-container="dir-cards">
+            {% for card in directory_cards %}
+                <div class="{{ colCls }}" data-cms-filter-item="1">
+                    <article class="card h-100 shadow-sm border p-4 d-flex flex-column">
+                        <div class="d-flex align-items-center gap-3 mb-3">
+                            {% if card.imageUrl %}
+                                <img src="{{ card.imageUrl|e('html_attr') }}"
+                                     alt="{{ card.title|e('html_attr') }}"
+                                     class="avatar avatar-lg rounded object-fit-cover"
+                                     loading="lazy">
+                            {% else %}
+                                <span class="avatar avatar-lg rounded bg-primary-subtle text-primary-emphasis fw-bold">
+                                    {{ card.title|slice(0, 2)|upper|e('html') }}
+                                </span>
+                            {% endif %}
+                            <div class="min-w-0">
+                                <h2 class="h5 fw-bold mb-1 text-truncate">{{ card.title|e('html') }}</h2>
+                                {% if card.roleOrDepartment %}
+                                    <span class="badge bg-secondary-subtle text-secondary-emphasis">
+                                        {{ card.roleOrDepartment|e('html') }}
+                                    </span>
+                                {% elseif card.subtitle %}
+                                    <div class="small text-body-secondary text-truncate">
+                                        {{ card.subtitle|e('html') }}
+                                    </div>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        {% if card.description %}
+                            <p class="small text-body-secondary mb-3">{{ card.description|e('html') }}</p>
+                        {% endif %}
+
+                        <ul class="list-unstyled small vstack gap-2 mb-3">
+                            {% if card.phone %}
+                                <li>
+                                    <i class="bi bi-telephone text-primary me-2" aria-hidden="true"></i>
+                                    <a href="tel:{{ card.phone|e('html_attr') }}" class="text-decoration-none">
+                                        {{ card.phone|e('html') }}
+                                    </a>
+                                </li>
+                            {% endif %}
+                            {% if card.email %}
+                                <li>
+                                    <i class="bi bi-envelope text-primary me-2" aria-hidden="true"></i>
+                                    <a href="mailto:{{ card.email|e('html_attr') }}" class="text-decoration-none">
+                                        {{ card.email|e('html') }}
+                                    </a>
+                                </li>
+                            {% endif %}
+                            {% if card.address %}
+                                <li class="text-body-secondary">
+                                    <i class="bi bi-geo-alt text-primary me-2" aria-hidden="true"></i>
+                                    {{- card.address|e('html') -}}
+                                </li>
+                            {% endif %}
+                            {% if card.websiteUrl %}
+                                <li>
+                                    <i class="bi bi-globe2 text-primary me-2" aria-hidden="true"></i>
+                                    <a href="{{ card.websiteUrl|e('html_attr') }}"
+                                       target="_blank"
+                                       rel="noopener noreferrer"
+                                       class="text-decoration-none">
+                                        {{ 'directory_website'|trans('cms')|default('Website') }}
+                                    </a>
+                                </li>
+                            {% endif %}
+                        </ul>
+
+                        {% if card.detailUrl %}
+                            <div class="mt-auto pt-3 border-top">
+                                <a href="{{ card.detailUrl|e('html_attr') }}"
+                                   class="small fw-semibold text-primary text-decoration-none">
+                                    {{ 'directory_view_profile'|trans('cms')|default('View details') }}
+                                    <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
+                                </a>
+                            </div>
+                        {% endif %}
+                    </article>
+                </div>
+            {% endfor %}
+        </div>
+        <div class="card shadow-sm border p-4 mt-3 text-center text-body-secondary d-none"
+             data-cms-filter-empty="dir-cards">
+            {{ 'search_empty'|trans('cms')|default('No matching entries found.') }}
+        </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/cms/cms-view-filters.js') }}" defer></script>
+{% endblock %}

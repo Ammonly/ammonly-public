@@ -31,6 +31,9 @@ final class TierAiAtlasCompiler implements ResettableCacheInterface
 {
     private const int MAX_MEMORY_ENTRIES = 64;
     private const array TEMPORAL_UITYPES = [4001, 4002, 4003];
+    private const array AUDIT_AND_PK_KEYS = [
+        'id', 'created_at', 'updated_at', 'created_by', 'updated_by', 'special_access', 'owner',
+    ];
 
     /** @var array<string, string> */
     private static array $memoryCache = [];
@@ -46,9 +49,8 @@ final class TierAiAtlasCompiler implements ResettableCacheInterface
         $this->reader = $metadataSource instanceof SqlAiAtlasMetadataReader
             ? $metadataSource
             : new SqlAiAtlasMetadataReader($metadataSource);
-        $root = dirname(__DIR__, 5);
         $this->cacheBaseDir = rtrim(
-            str_replace('\\', '/', $cacheBaseDir ?? ($root . '/storage/cache')),
+            str_replace('\\', '/', $cacheBaseDir ?? (dirname(__DIR__, 5) . '/storage/cache')),
             '/'
         );
     }
@@ -64,21 +66,55 @@ final class TierAiAtlasCompiler implements ResettableCacheInterface
         return $this->reader->fetchModuleRouteMap($tier->prefix());
     }
 
+    /** @param list<array<string, mixed>> $rawFields */
+    public static function hasLockedMandatorySystemFields(array $rawFields): bool
+    {
+        foreach ($rawFields as $f) {
+            $key = strtolower(trim((string) ($f['field_key'] ?? '')));
+            $uiId = (int) ($f['uitype_id'] ?? 1001);
+            if ($key === '' || in_array($key, self::AUDIT_AND_PK_KEYS, true) || $uiId === 1005) {
+                continue;
+            }
+            $locked = (int) ($f['is_mandatory'] ?? 0) === 1
+                && (int) ($f['is_system'] ?? 0) === 1
+                && (int) ($f['is_readonly'] ?? 0) === 1;
+            if ($locked && trim((string) ($f['default_value'] ?? '')) === '') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /**
-     * Returns the compiled API & Module Atlas tailored to `$humanContext` on `$tier`.
+     * @return list<array{
+     *     id: int, name: string, row: array<string, mixed>, menu: ?string,
+     *     fields: list<array<string, mixed>>, operations: list<string>
+     * }>
      */
+    public function collectPermittedModules(
+        AppTier $tier, PermissionContext $ctx, ?AiHardPolicy $policy = null,
+    ): array {
+        $effectivePolicy = $policy ?? AiHardPolicy::defaultsForTier($tier);
+        $items = $this->collectVisibleModules($tier, $ctx, $effectivePolicy);
+        foreach ($items as &$item) {
+            $type = strtolower(trim((string) ($item['row']['type'] ?? 'crud')));
+            $item['operations'] = $this->resolveModuleOperations(
+                $item['name'], $type, $ctx, $effectivePolicy, $item['fields']
+            );
+        }
+
+        return $items;
+    }
+
     public function compileAtlas(
-        AppTier $tier,
-        PermissionContext $humanContext,
-        AiHardPolicy $policy,
-        string $focusModule = '',
+        AppTier $tier, PermissionContext $humanContext, AiHardPolicy $policy, string $focusModule = '',
     ): string {
         $normFocus = strtolower(trim($focusModule));
         $cacheKey = $this->buildCacheKey($tier, $humanContext, $policy, $normFocus);
         if (BoundedLruMap::has(self::$memoryCache, $cacheKey)) {
             return (string) BoundedLruMap::get(self::$memoryCache, $cacheKey);
         }
-
         $diskFile = $this->resolveDiskCachePath($tier, $cacheKey);
         if ($diskFile !== null && is_readable($diskFile)) {
             $cachedText = (string) file_get_contents($diskFile);
@@ -89,7 +125,6 @@ final class TierAiAtlasCompiler implements ResettableCacheInterface
                 return $cachedText;
             }
         }
-
         $compiled = $this->buildFreshAtlas($tier, $humanContext, $policy, $normFocus);
         BoundedLruMap::put(self::$memoryCache, $cacheKey, $compiled, self::MAX_MEMORY_ENTRIES, self::class);
         RuntimeMemoryRegistry::register(self::class);
@@ -99,10 +134,7 @@ final class TierAiAtlasCompiler implements ResettableCacheInterface
     }
 
     private function buildFreshAtlas(
-        AppTier $tier,
-        PermissionContext $humanContext,
-        AiHardPolicy $policy,
-        string $focusModule,
+        AppTier $tier, PermissionContext $humanContext, AiHardPolicy $policy, string $focusModule,
     ): string {
         $dateTokens = implode(', ', RelativeDateFilterClauseBuilder::supportedColumnDateTokens());
         $grammarLines = [
@@ -126,21 +158,16 @@ final class TierAiAtlasCompiler implements ResettableCacheInterface
             . 'modal & resolves relation names/NIP automatically), "picklist_value" (opens dictionary editor with '
             . 'new option), "navigate_list" (opens filtered module view), or "print_pdf".',
         ];
-
         $catalogLines = $this->compilePermittedModuleLines($tier, $humanContext, $policy, $focusModule);
-        $picklistSection = $this->compilePicklistSection($tier, $humanContext, $policy);
 
         return implode("\n", $grammarLines)
             . "\nPERMITTED MENU TABS & MODULES ON TIER " . $tier->value . ":\n"
             . ($catalogLines !== [] ? implode("\n", $catalogLines) : '- (none permitted for this account)')
-            . $picklistSection;
+            . $this->compilePicklistSection($tier, $humanContext, $policy);
     }
 
-    private function compilePicklistSection(
-        AppTier $tier,
-        PermissionContext $ctx,
-        AiHardPolicy $policy,
-    ): string {
+    private function compilePicklistSection(AppTier $tier, PermissionContext $ctx, AiHardPolicy $policy): string
+    {
         if (
             !$tier->isPanel()
             || !$policy->allowSchemaBuilder
@@ -149,63 +176,73 @@ final class TierAiAtlasCompiler implements ResettableCacheInterface
             return '';
         }
         $items = $this->reader->fetchEditablePicklists($tier->prefix());
+        $hdr = "\nEDITABLE DICTIONARIES (system_picklists for action_type=\"picklist_value\"):\n";
         if ($items === []) {
-            return "\nEDITABLE DICTIONARIES (system_picklists for action_type=\"picklist_value\"):\n"
-                . '- (no custom user dictionaries yet; use action_type="record_form" on module="system_picklists" '
-                . 'to create a custom dictionary first)';
+            return $hdr . '- (no custom user dictionaries yet; use action_type="record_form" on '
+                . 'module="system_picklists" to create a custom dictionary first)';
         }
         $formatted = array_map(
             static fn(array $p): string => sprintf('%d:%s="%s"', $p['id'], $p['name'], $p['label']),
             $items
         );
 
-        return "\nEDITABLE DICTIONARIES (system_picklists for action_type=\"picklist_value\"):\n"
-            . implode(', ', $formatted);
+        return $hdr . implode(', ', $formatted);
     }
 
     /** @return list<string> */
     private function compilePermittedModuleLines(
-        AppTier $tier,
-        PermissionContext $humanContext,
-        AiHardPolicy $policy,
-        string $focusModule,
+        AppTier $tier, PermissionContext $humanContext, AiHardPolicy $policy, string $focusModule,
     ): array {
+        $lines = [];
+        foreach ($this->collectVisibleModules($tier, $humanContext, $policy) as $item) {
+            $lines[] = $this->formatModuleAtlasLine(
+                $item['name'], $item['row'], $item['menu'],
+                $item['fields'], $humanContext, $policy, $item['name'] === $focusModule
+            );
+        }
+
+        return $lines;
+    }
+
+    /**
+     * @return list<array{
+     *     id: int, name: string, row: array<string, mixed>, menu: ?string, fields: list<array<string, mixed>>
+     * }>
+     */
+    private function collectVisibleModules(AppTier $tier, PermissionContext $ctx, AiHardPolicy $policy): array
+    {
         $prefix = $tier->prefix();
         $modRows = $this->reader->fetchActiveModules($prefix);
         if ($modRows === []) {
             return [];
         }
-
         $menuMap = $this->reader->fetchMenuPathsByModule($prefix);
-        $visibleMods = [];
+        $visible = [];
         $modIds = [];
-
         foreach ($modRows as $row) {
             $name = strtolower(trim((string) ($row['name'] ?? '')));
-            if (!$this->isModuleCandidateAllowed($name, $policy)) {
-                continue;
-            }
-            $meta = $this->hydrateModuleMetadata($tier, $row, $name);
-            if (!$this->permissionGuard->canReadModule($meta, $humanContext)) {
+            if (
+                !$this->isModuleCandidateAllowed($name, $policy)
+                || !$this->permissionGuard->canReadModule($this->hydrateModuleMetadata($tier, $row, $name), $ctx)
+            ) {
                 continue;
             }
             $id = (int) ($row['id'] ?? 0);
-            $visibleMods[] = ['id' => $id, 'name' => $name, 'row' => $row];
+            $visible[] = ['id' => $id, 'name' => $name, 'row' => $row];
             if ($id > 0) {
                 $modIds[] = $id;
             }
         }
-
         $fieldsByModId = $this->reader->fetchFieldsBatch($prefix, $modIds);
-        $lines = [];
-        foreach ($visibleMods as $item) {
-            $lines[] = $this->formatModuleAtlasLine(
-                $item['name'], $item['row'], $menuMap[$item['name']] ?? null,
-                $fieldsByModId[$item['id']] ?? [], $humanContext, $policy, $item['name'] === $focusModule
-            );
+        $out = [];
+        foreach ($visible as $item) {
+            $out[] = [
+                'id' => $item['id'], 'name' => $item['name'], 'row' => $item['row'],
+                'menu' => $menuMap[$item['name']] ?? null, 'fields' => $fieldsByModId[$item['id']] ?? [],
+            ];
         }
 
-        return $lines;
+        return $out;
     }
 
     private function isModuleCandidateAllowed(string $name, AiHardPolicy $policy): bool
@@ -238,13 +275,14 @@ final class TierAiAtlasCompiler implements ResettableCacheInterface
         PermissionContext $ctx, AiHardPolicy $policy, bool $isFocus,
     ): string {
         $type = strtolower(trim((string) ($row['type'] ?? 'crud')));
-        $ops = $this->resolveModuleOperations($name, $type, $ctx, $policy);
+        $ops = $this->resolveModuleOperations($name, $type, $ctx, $policy, $rawFields);
         $fields = $this->formatPermittedFields($name, $rawFields, $ctx, $isFocus);
         $rawRoute = trim((string) ($row['route_url'] ?? ''));
         $routeUrl = '/' . ltrim($rawRoute !== '' ? $rawRoute : ('/' . $name), '/');
         $menuPart = $menuPath !== null ? ' menu="' . $menuPath . '"' : '';
-        $hasMenuUrl = $menuPath !== null && str_contains($menuPath, '(' . $routeUrl . ')');
-        $routePart = !$hasMenuUrl ? ' route="' . $routeUrl . '"' : '';
+        $routePart = ($menuPath === null || !str_contains($menuPath, '(' . $routeUrl . ')'))
+            ? ' route="' . $routeUrl . '"'
+            : '';
         $fieldsPart = $fields !== [] ? ' fields=[' . implode(',', $fields) . ']' : '';
 
         return sprintf(
@@ -253,18 +291,22 @@ final class TierAiAtlasCompiler implements ResettableCacheInterface
         );
     }
 
-    /** @return list<string> */
+    /**
+     * @param list<array<string, mixed>> $rawFields
+     * @return list<string>
+     */
     private function resolveModuleOperations(
-        string $name,
-        string $type,
-        PermissionContext $ctx,
-        AiHardPolicy $policy,
+        string $name, string $type, PermissionContext $ctx, AiHardPolicy $policy, array $rawFields = [],
     ): array {
         $ops = ['GET'];
         if ($type !== 'crud' || AiHardPolicy::isImmutableReadOnlyModule($name)) {
             return $ops;
         }
-        if ($policy->allowCreate && $this->permissionGuard->canAction($ctx, 'create', $name)) {
+        $canCreate = $name !== 'automation_cron'
+            && !self::hasLockedMandatorySystemFields($rawFields)
+            && $policy->allowCreate
+            && $this->permissionGuard->canAction($ctx, 'create', $name);
+        if ($canCreate) {
             $ops[] = 'POST';
         }
         if ($policy->allowUpdate && $this->permissionGuard->canAction($ctx, 'edit', $name)) {
@@ -282,10 +324,7 @@ final class TierAiAtlasCompiler implements ResettableCacheInterface
      * @return list<string>
      */
     private function formatPermittedFields(
-        string $moduleName,
-        array $rawFields,
-        PermissionContext $ctx,
-        bool $isFocus,
+        string $moduleName, array $rawFields, PermissionContext $ctx, bool $isFocus,
     ): array {
         $limit = $isFocus ? 60 : 18;
         $out = [];
@@ -298,8 +337,9 @@ final class TierAiAtlasCompiler implements ResettableCacheInterface
                 continue;
             }
             $uiId = (int) ($f['uitype_id'] ?? 1001);
+            $cleanLbl = trim(str_replace(['"', '[', ']', "\r", "\n"], '', (string) ($f['label'] ?? '')));
             if ($isFocus) {
-                $out[] = $key . ':' . $uiId;
+                $out[] = $cleanLbl !== '' ? sprintf('%s:%d("%s")', $key, $uiId, $cleanLbl) : ($key . ':' . $uiId);
             } elseif (in_array($uiId, self::TEMPORAL_UITYPES, true) || str_ends_with($key, '_at')) {
                 $out[] = $key . ':date';
             } else {
@@ -311,22 +351,14 @@ final class TierAiAtlasCompiler implements ResettableCacheInterface
     }
 
     private function buildCacheKey(
-        AppTier $tier,
-        PermissionContext $ctx,
-        AiHardPolicy $policy,
-        string $focusModule,
+        AppTier $tier, PermissionContext $ctx, AiHardPolicy $policy, string $focusModule,
     ): string {
         $raw = implode('|', [
-            $this->reader->connectionId(),
-            $tier->value,
-            $this->readEpoch($tier, 'tier_api_epoch.txt'),
-            $this->readEpoch($tier, 'actor_perm_epoch.txt'),
-            (int) ($ctx->actorProfileId ?? 0),
-            (int) ($ctx->actorAccessId ?? 0),
-            $ctx->isSuperuser ? '1' : '0',
-            (int) ($ctx->actorCompanyId ?? 0),
-            $focusModule,
-            json_encode($policy->toArray()),
+            $this->reader->connectionId(), $tier->value,
+            $this->readEpoch($tier, 'tier_api_epoch.txt'), $this->readEpoch($tier, 'actor_perm_epoch.txt'),
+            (int) ($ctx->actorProfileId ?? 0), (int) ($ctx->actorAccessId ?? 0),
+            $ctx->isSuperuser ? '1' : '0', (int) ($ctx->actorCompanyId ?? 0),
+            $focusModule, json_encode($policy->toArray()),
         ]);
 
         return hash('sha256', $raw);
@@ -335,33 +367,25 @@ final class TierAiAtlasCompiler implements ResettableCacheInterface
     private function readEpoch(AppTier $tier, string $fileName): int
     {
         $path = SafeStoragePathResolver::resolve($this->cacheBaseDir, 'tier_' . $tier->value . '/' . $fileName);
-        if ($path === null || !is_readable($path)) {
-            return 1;
-        }
-        $val = trim((string) file_get_contents($path));
+        $val = ($path !== null && is_readable($path)) ? trim((string) file_get_contents($path)) : '';
 
         return ctype_digit($val) && (int) $val > 0 ? (int) $val : 1;
     }
 
     private function resolveDiskCachePath(AppTier $tier, string $cacheKey): ?string
     {
-        if (!$this->reader->isMysqlDriver()) {
-            return null;
-        }
-
-        return SafeStoragePathResolver::resolve(
-            $this->cacheBaseDir,
-            'tier_' . $tier->value . '/ai_atlas_' . substr($cacheKey, 0, 32) . '.cache'
-        );
+        return $this->reader->isMysqlDriver()
+            ? SafeStoragePathResolver::resolve(
+                $this->cacheBaseDir,
+                'tier_' . $tier->value . '/ai_atlas_' . substr($cacheKey, 0, 32) . '.cache'
+            )
+            : null;
     }
 
     private function persistDiskCache(?string $diskFile, string $compiled): void
     {
-        if ($diskFile === null) {
-            return;
-        }
-        $dir = dirname($diskFile);
-        if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) {
+        $dir = $diskFile !== null ? dirname($diskFile) : null;
+        if ($diskFile === null || ($dir !== null && !is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir))) {
             return;
         }
         if (@file_put_contents($diskFile, $compiled, LOCK_EX) !== false) {

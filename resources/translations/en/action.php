@@ -187,7 +187,7 @@ return [
     'helpdesk.reply_ticket' => 'Reply to Support Ticket',
     'sharing.manage' => 'Manage Sharing Policies',
     'import_template_zip' => 'Import Template (.zip)',
-    'template_zip_archive' => 'Joomla 6 Template Package (.zip)',
+    'template_zip_archive' => 'Shell Template Package (.zip)',
     'template_slug_optional' => 'Template Slug (optional)',
     'apply_update' => 'Upload & Apply System Update',
     'Upload & Apply System Update' => 'Upload & Apply System Update',

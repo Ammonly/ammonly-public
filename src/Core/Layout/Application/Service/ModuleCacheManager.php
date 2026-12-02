@@ -16,7 +16,7 @@ use UnitEnum;
 use Yiisoft\Cache\CacheInterface;
 
 /**
- * Service managing caching for layout blocks and modules (Joomla 5+ multi-tier cache architecture).
+ * Service managing multi-tier caching for layout blocks and UI/CMS plugin modules.
  *
  * Supports shared, role-isolated, and user-isolated caching with persistent cross-request
  * tag-version invalidation stored inside the PSR-16 cache backend and Closure-safe key hashing.

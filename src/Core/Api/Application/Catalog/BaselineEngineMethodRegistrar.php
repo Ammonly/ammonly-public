@@ -376,7 +376,9 @@ final class BaselineEngineMethodRegistrar
         ));
         $folderTiers = array_values(array_filter(
             AppTier::cases(),
-            static fn(AppTier $t): bool => !$t->isPanel() && !$t->isShop()
+            static fn(AppTier $t): bool => !\App\Core\Tier\Application\Policy\TierAccessPolicy::canManageSystemMetadata(
+                $t
+            ) && !\App\Core\Tier\Application\Policy\TierAccessPolicy::hasCapability($t, 'storefront')
         ));
         foreach ([
             ['engine.documents.folders.tree', 'GET', '/api/v1/documents/folders'],

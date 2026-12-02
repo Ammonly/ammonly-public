@@ -37,5 +37,6 @@ return [
     ],
     'has_list' => 1,
     'has_grid' => 1,
+    'has_kanban' => true,
     'default_view' => 'list',
 ];

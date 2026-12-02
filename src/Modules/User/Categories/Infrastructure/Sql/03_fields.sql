@@ -38,7 +38,7 @@ VALUES
  NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Describe category usage or storefront intro...',
  1, 1, 1),
 
--- Section 9405: Images & Media (Joomla 6 Images tab)
+-- Section 9405: Images & Media
 (94, 'image_url', 'cat.image_url', 'Image / Banner URL', 1007,
  0, 0, 0, 0, 0, 0, 54, 9405, NULL, NULL,
  NULL, NULL, NULL, NULL, NULL, NULL, NULL, '/assets/img/categories/default.svg',
@@ -48,7 +48,7 @@ VALUES
  NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Alternative text for category image',
  1, 1, 1),
 
--- Section 9402: Display Options & Layout (Joomla 6 Options tab)
+-- Section 9402: Display Options & Layout
 (94, 'template_id', 'cat.template_id', 'View Template', 7001,
  1, 1, 0, 0, 0, 0, 60, 9402, NULL, 'view_templates',
  'p_core_view_template_records', 'id', 'name', NULL, NULL, NULL, NULL, NULL,

@@ -203,7 +203,7 @@ final class SqlShopCustomerSyncHelper
                 'company_apartment_number' => $cmp['apartment_number'] ?? '',
                 'company_postal_code'      => $cmp['postal_code'] ?? '',
                 'company_city'             => $cmp['city'] ?? '',
-                'company_country'          => $cmp['country_code'] ?? 'PL',
+                'company_country'          => $cmp['country_code'] ?? '',
                 'phone'                    => $cmp['phone'] ?? '',
                 'email'                    => $cmp['email'] ?? '',
             ],
@@ -248,7 +248,7 @@ final class SqlShopCustomerSyncHelper
                 'building_number' => $cnt['building_number'] ?? '',
                 'postal_code'     => $cnt['postal_code'] ?? '',
                 'city'            => $cnt['city'] ?? '',
-                'country'         => $cnt['country_code'] ?? 'PL',
+                'country'         => $cnt['country_code'] ?? '',
             ],
             $shopCntId
         );

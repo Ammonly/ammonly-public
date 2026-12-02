@@ -64,9 +64,9 @@ final readonly class TierMetadataSnapshotLoader
             }
         }
 
-        [$actionsByModule, $globalActions] = $this->loadActiveActions($prefix, $moduleNamesById);
+        [$actionsByModule, $globalActions] = $this->loadActiveActions($tier, $prefix, $moduleNamesById);
         $fieldsByModule = $this->loadActiveFields($prefix, $moduleNamesById);
-        $customApis = $this->loadCustomModuleApis(array_keys($activeNames));
+        $customApis = $this->loadCustomModuleApis($tier, array_keys($activeNames));
 
         return [
             'modules'            => $modules,
@@ -127,14 +127,14 @@ final readonly class TierMetadataSnapshotLoader
      * @param array<int, string> $moduleNamesById
      * @return array{0: array<string, list<array<string, mixed>>>, 1: list<array<string, mixed>>}
      */
-    private function loadActiveActions(string $prefix, array $moduleNamesById): array
+    private function loadActiveActions(AppTier $tier, string $prefix, array $moduleNamesById): array
     {
         $byModule = [];
         $global = [];
         $rows = $this->catalogRepository->queryActiveActionRows($prefix);
 
         foreach ($rows as $row) {
-            $this->indexActionRow($row, $moduleNamesById, $byModule, $global);
+            $this->indexActionRow($tier, $row, $moduleNamesById, $byModule, $global);
         }
 
         return [$byModule, $global];
@@ -147,12 +147,18 @@ final readonly class TierMetadataSnapshotLoader
      * @param list<array<string, mixed>>                  $global
      */
     private function indexActionRow(
+        AppTier $tier,
         array $row,
         array $moduleNamesById,
         array &$byModule,
         array &$global,
     ): void {
-        if (trim((string) ($row['name'] ?? '')) === '') {
+        $name = strtolower(trim((string) ($row['name'] ?? '')));
+        $category = strtolower(trim((string) ($row['category'] ?? '')));
+        $isStorefront = \App\Core\Tier\Application\Policy\TierAccessPolicy::hasCapability($tier, 'storefront');
+        $isForeignShopAction = !$isStorefront
+            && ($category === 'storefront' || str_starts_with($name, 'shop.'));
+        if ($name === '' || $isForeignShopAction) {
             return;
         }
         $rawModuleId = $row['module_id'] ?? null;
@@ -164,11 +170,9 @@ final readonly class TierMetadataSnapshotLoader
             return;
         }
 
-        if ($this->appendTargetModuleActions($row, $moduleNamesById, $byModule)) {
-            return;
+        if (!$this->appendTargetModuleActions($row, $moduleNamesById, $byModule)) {
+            $global[] = $row;
         }
-
-        $global[] = $row;
     }
 
     /**
@@ -228,26 +232,35 @@ final readonly class TierMetadataSnapshotLoader
      * @param list<string> $activeModuleNames
      * @return array<string, list<array<string, mixed>>>
      */
-    private function loadCustomModuleApis(array $activeModuleNames): array
+    private function loadCustomModuleApis(AppTier $tier, array $activeModuleNames): array
     {
         if ($this->projectRoot === null || $activeModuleNames === []) {
             return [];
         }
-        $modulesDir = rtrim(str_replace('\\', '/', $this->projectRoot), '/') . '/src/Modules';
-        if (!is_dir($modulesDir)) {
-            return [];
-        }
-
+        $root = rtrim(str_replace('\\', '/', $this->projectRoot), '/');
+        $tierDirs = \App\Core\Tier\Domain\Service\TierRegistry::extensionTierModuleDirs($root, $tier->value);
+        $scanDirs = array_values(array_filter([$root . '/src/Modules', ...$tierDirs], 'is_dir'));
         $activeLookup = array_fill_keys($activeModuleNames, true);
         $custom = [];
+        foreach ($scanDirs as $modulesDir) {
+            $custom = array_merge($custom, $this->collectCustomModuleApisFromDir($modulesDir, $activeLookup));
+        }
+
+        return $custom;
+    }
+
+    /**
+     * @param array<string, bool> $activeLookup
+     * @return array<string, list<array<string, mixed>>>
+     */
+    private function collectCustomModuleApisFromDir(string $modulesDir, array $activeLookup): array
+    {
+        $found = [];
         $iterator = new \RecursiveIteratorIterator(
             new \RecursiveDirectoryIterator($modulesDir, \FilesystemIterator::SKIP_DOTS)
         );
         /** @var \SplFileInfo $file */
         foreach ($iterator as $file) {
-            if ($file->getFilename() !== 'module.php') {
-                continue;
-            }
             $norm = str_replace('\\', '/', $file->getPathname());
             if (!str_ends_with($norm, '/Config/module.php')) {
                 continue;
@@ -256,10 +269,12 @@ final readonly class TierMetadataSnapshotLoader
             $cfg = include $file->getPathname();
             $modName = is_array($cfg) && is_string($cfg['name'] ?? null) ? $cfg['name'] : '';
             if ($modName !== '' && isset($activeLookup[$modName]) && is_array($cfg['api'] ?? null)) {
-                $custom[$modName] = array_values(array_filter($cfg['api'], 'is_array'));
+                /** @var list<array<string, mixed>> $apiDefs */
+                $apiDefs = array_values(array_filter($cfg['api'], 'is_array'));
+                $found[$modName] = $apiDefs;
             }
         }
 
-        return $custom;
+        return $found;
     }
 }

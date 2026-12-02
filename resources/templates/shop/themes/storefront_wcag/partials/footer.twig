@@ -8,7 +8,7 @@
 {% set brand_label = sf_cfg.display_company_name|default(app_name|default('Ammonly Store')) %}
 {% set privacy_href = (sf_cfg.privacy_url|default('/shop/privacy-policy'))
     |safe_storefront_url('/shop/privacy-policy') %}
-{% set foot_pos_ctx = pos_ctx|default({'menu_item_id': 0, 'language_code': current_locale|default('pl')}) %}
+{% set foot_pos_ctx = pos_ctx|default({'menu_item_id': 0, 'language_code': current_locale|default('en')}) %}
 {% set visible_footer_menu = (storefront_footer_menu is defined and storefront_footer_menu is iterable)
     ? (storefront_footer_menu|filter(item => item.show_in_menu|default(1) != 0))
     : [] %}

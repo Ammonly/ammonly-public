@@ -6,18 +6,18 @@ declare(strict_types=1);
 
 namespace App\Core\Installer\Service;
 
+use App\Core\Bootstrap\Configurator\ExtensionClassOverlayAutoloader;
 use App\Core\Installer\InstallerException;
 use InvalidArgumentException;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 /**
- * Service for publishing frontend module assets (CSS, JS, images)
- * from module Resources/assets directory into public/assets/modules/{module-name}/.
+ * Publishes frontend module and extension assets from Resources/assets into public/assets/.
  */
 final readonly class ModuleAssetPublisher
 {
-    private const string MODULE_NAME_PATTERN = '/^[a-z0-9_-]+$/i';
+    private const string MODULE_NAME_PATTERN = '/^[\w-]+$/';
     private const string BLOCKED_ASSET_PATTERN = '/\.(?:php[0-9s]?|phtml|phar|pht)(?:\.|$)/i';
 
     public function __construct(
@@ -27,11 +27,6 @@ final readonly class ModuleAssetPublisher
 
     /**
      * Publishes assets for a given module path and target module name.
-     *
-     * @param string $moduleSourceDir Absolute path to module root (e.g. src/Modules/User/Comments)
-     * @param string $moduleName Target public directory name (e.g. comments, layout-tabler)
-     * @param bool   $pruneOrphaned Whether to remove files in target that no longer exist in source
-     * @return int Number of published asset files
      */
     public function publish(string $moduleSourceDir, string $moduleName, bool $pruneOrphaned = true): int
     {
@@ -76,41 +71,29 @@ final readonly class ModuleAssetPublisher
             : null;
     }
 
-    /**
-     * Compares target published assets directory against source directory to identify orphaned files and folders
-     * removed in newer module versions.
-     *
-     * @return array{files: list<string>, folders: list<string>}
-     */
+    /** @return array{files: list<string>, folders: list<string>} */
     public function findDeletedFiles(string $sourceDir, string $targetDir): array
     {
         if (is_link($sourceDir) || is_link($targetDir) || !is_dir($sourceDir) || !is_dir($targetDir)) {
             return ['files' => [], 'folders' => []];
         }
-
         $realSource = realpath($sourceDir);
         $realTarget = realpath($targetDir);
         if ($realSource === false || $realTarget === false) {
             return ['files' => [], 'folders' => []];
         }
-
-        $files = [];
-        $folders = [];
+        [$files, $folders] = [[], []];
         $this->collectOrphanedEntries($realSource, $realTarget, '', $files, $folders);
 
         return ['files' => $files, 'folders' => $folders];
     }
 
-    /**
-     * Removes orphaned files and folders from target directory that no longer exist in source directory.
-     */
     public function pruneOrphanedFiles(string $sourceDir, string $targetDir): int
     {
         $realTargetRoot = (!is_link($targetDir) && is_dir($targetDir)) ? realpath($targetDir) : false;
         if ($realTargetRoot === false) {
             return 0;
         }
-
         $deleted = $this->findDeletedFiles($sourceDir, $realTargetRoot);
         $removedFiles = 0;
         foreach ($deleted['files'] as $relFile) {
@@ -150,27 +133,64 @@ final readonly class ModuleAssetPublisher
         }
     }
 
-    /** Discovers all modules in src/Modules, filters by active profile, and publishes their assets. */
+    /** Discovers all modules in src/Modules and extensions/*, filters by profile, and publishes their assets. */
     public static function publishAll(string $rootDir, string $profile): int
     {
         \App\Core\Updater\Service\LegacyInMemoryFinalizerBridge::syncIfInvokedFromLegacyFinalizer($rootDir, $profile);
         $publisher = new self($rootDir . '/public/assets');
-        $moduleRootDirs = array_unique([
+        $coreDirs = array_unique([
             ...(glob($rootDir . '/src/Modules/*/*', GLOB_ONLYDIR) ?: []),
             ...(glob($rootDir . '/src/Modules/*', GLOB_ONLYDIR) ?: []),
-            ...(glob($rootDir . '/extensions/*/src/Modules/*/*', GLOB_ONLYDIR) ?: []),
-            ...(glob($rootDir . '/extensions/*/src/Modules/*', GLOB_ONLYDIR) ?: []),
         ]);
+        $extDirs = [];
+        foreach (ExtensionClassOverlayAutoloader::mergeOrderedExtensionDirs($rootDir) as $extRoot) {
+            foreach (['/src/Modules', '/overlay/Modules', '/Modules'] as $modSub) {
+                array_push(
+                    $extDirs,
+                    ...(glob($extRoot . $modSub . '/*/*', GLOB_ONLYDIR) ?: []),
+                    ...(glob($extRoot . $modSub . '/*', GLOB_ONLYDIR) ?: []),
+                );
+            }
+        }
         $totalPublished = 0;
-
-        foreach ($moduleRootDirs as $mDir) {
+        $publishedCoreModules = [];
+        foreach ($coreDirs as $mDir) {
             $modName = self::resolvePublishableModuleName($mDir, $profile);
             if ($modName !== null) {
-                $totalPublished += $publisher->publish($mDir, $modName);
+                $totalPublished += $publisher->publish($mDir, $modName, true);
+                $publishedCoreModules[$modName] = true;
+            }
+        }
+        foreach (array_unique($extDirs) as $mDir) {
+            $modName = self::resolvePublishableModuleName($mDir, $profile);
+            if ($modName !== null) {
+                $totalPublished += $publisher->publish($mDir, $modName, !isset($publishedCoreModules[$modName]));
+            }
+        }
+        $totalPublished += $publisher->publishGlobalOverlayAssets($rootDir);
+
+        return $totalPublished;
+    }
+
+    private function publishGlobalOverlayAssets(string $rootDir): int
+    {
+        $realBase = is_dir($this->publicAssetsBasePath) ? realpath($this->publicAssetsBasePath) : false;
+        if ($realBase === false) {
+            return 0;
+        }
+        $count = 0;
+        foreach ([ExtensionClassOverlayAutoloader::SLUG_RELEASE, ExtensionClassOverlayAutoloader::SLUG_CUSTOM] as $s) {
+            $src = rtrim($rootDir, '/\\') . '/extensions/' . $s . '/public/assets';
+            $dst = $realBase . DIRECTORY_SEPARATOR . $s;
+            if (!is_link($src) && is_dir($src) && !is_link($dst)) {
+                $realSrc = realpath($src);
+                if ($realSrc !== false) {
+                    $count += $this->copyDirectory($realSrc, $dst, $realSrc, $realBase);
+                }
             }
         }
 
-        return $totalPublished;
+        return $count;
     }
 
     private static function resolvePublishableModuleName(string $mDir, string $profile): ?string
@@ -329,49 +349,26 @@ final readonly class ModuleAssetPublisher
         }
     }
 
-    /**
-     * Recursively collects relative file and folder paths present in targetRoot but absent in sourceRoot.
-     *
-     * @param list<string> $files
-     * @param list<string> $folders
-     */
+    /** @param list<string> $files @param list<string> $folders */
     private function collectOrphanedEntries(
-        string $sourceRoot,
-        string $targetRoot,
-        string $relativeDir,
-        array &$files,
-        array &$folders,
+        string $sourceRoot, string $targetRoot, string $relativeDir, array &$files, array &$folders,
     ): void {
         $currentTarget = $relativeDir === '' ? $targetRoot : $targetRoot . DIRECTORY_SEPARATOR . $relativeDir;
-        if (is_link($currentTarget) || !is_dir($currentTarget)) {
-            return;
-        }
-        $items = scandir($currentTarget);
+        $items = (!is_link($currentTarget) && is_dir($currentTarget)) ? scandir($currentTarget) : false;
         if (!is_array($items)) {
             return;
         }
-
         foreach ($items as $item) {
-            if ($item === '.' || $item === '..') {
-                continue;
+            if ($item !== '.' && $item !== '..') {
+                $relPath = $relativeDir === '' ? $item : $relativeDir . '/' . $item;
+                $this->inspectTargetEntry($sourceRoot, $targetRoot, $relPath, $files, $folders);
             }
-            $relPath = $relativeDir === '' ? $item : $relativeDir . '/' . $item;
-            $this->inspectTargetEntry($sourceRoot, $targetRoot, $relPath, $files, $folders);
         }
     }
 
-    /**
-     * Inspects a single target entry and records it if missing in sourceRoot or blocked.
-     *
-     * @param list<string> $files
-     * @param list<string> $folders
-     */
+    /** @param list<string> $files @param list<string> $folders */
     private function inspectTargetEntry(
-        string $sourceRoot,
-        string $targetRoot,
-        string $relPath,
-        array &$files,
-        array &$folders,
+        string $sourceRoot, string $targetRoot, string $relPath, array &$files, array &$folders,
     ): void {
         $normalizedRel = str_replace('/', DIRECTORY_SEPARATOR, $relPath);
         $srcPath = $sourceRoot . DIRECTORY_SEPARATOR . $normalizedRel;

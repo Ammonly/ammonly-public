@@ -57,13 +57,9 @@ final readonly class ShopRouteDispatcher implements ModuleRouteDispatcherInterfa
 
     /** @param array<string, mixed> $options */
     public function __construct(
-        private ShopCatalogWebController $catalogWebController,
-        private ShopCartWebController $cartWebController,
-        private ShopCheckoutWebController $checkoutWebController,
-        private ShopPageWebController $pageWebController,
-        private ShopPageService $pageService,
-        private ResponseFactoryInterface $responseFactory,
-        array $options = []
+        private ShopCatalogWebController $catalogWebController, private ShopCartWebController $cartWebController,
+        private ShopCheckoutWebController $checkoutWebController, private ShopPageWebController $pageWebController,
+        private ShopPageService $pageService, private ResponseFactoryInterface $responseFactory, array $options = []
     ) {
         $csrf = $options['csrfMiddleware'] ?? null;
         $this->activeProfile = (string) ($options['activeProfile'] ?? '');
@@ -91,14 +87,11 @@ final readonly class ShopRouteDispatcher implements ModuleRouteDispatcherInterfa
         $catalogAdapter = $options['cmsCatalogProvider']
             ?? new ShopCmsCatalogAdapter($options['catalogService'] ?? null, $pageService);
         $this->cmsMenuDispatcher = $options['cmsMenuDispatcher'] ?? new CmsMenuRouteDispatcher(
-            $pageWebController,
-            $responseFactory,
-            $options['menuRouter'] ?? null,
-            $options['hierarchyRouter'] ?? null,
+            $pageWebController, $responseFactory, $options['menuRouter'] ?? null, $options['hierarchyRouter'] ?? null,
             $catalogAdapter,
             fn(MenuRouteNodeInterface $r, string $s, ServerRequestInterface $req): ?ResponseInterface =>
                 $this->dispatchShopMenuTarget($r, $s, $req),
-            self::ROUTE_SHOP
+            $this->isShopProfile() ? '' : self::ROUTE_SHOP
         );
     }
 
@@ -148,7 +141,7 @@ final readonly class ShopRouteDispatcher implements ModuleRouteDispatcherInterfa
         if (str_starts_with($path, '/api/v1/shop/')) {
             return $this->apiDispatcher->dispatch($path, $request);
         }
-        $redirect = $this->resolveTrailingSlashRedirect($path);
+        $redirect = $this->resolveCanonicalPathRedirect($path, $request);
         if ($redirect !== null) {
             return $redirect;
         }
@@ -157,7 +150,7 @@ final readonly class ShopRouteDispatcher implements ModuleRouteDispatcherInterfa
         $method = strtoupper($request->getMethod());
         $shopPrefix = $this->isShopProfile() ? '' : self::ROUTE_SHOP;
         $fallbackLocale = StorefrontThemeModeResolver::resolveLanguageCode($request);
-        $response = ($method === 'GET'
+        $response = (($method === 'GET' || $method === 'HEAD')
                 ? $this->cmsMenuDispatcher->dispatchDynamicRoute(
                     $norm, $path, $shopPrefix, $request, $fallbackLocale, 'Home'
                 ) : null)
@@ -193,13 +186,34 @@ final readonly class ShopRouteDispatcher implements ModuleRouteDispatcherInterfa
         };
     }
 
-    private function resolveTrailingSlashRedirect(string $path): ?ResponseInterface
+    private function resolveCanonicalPathRedirect(string $path, ServerRequestInterface $req): ?ResponseInterface
     {
+        $isReadMethod = in_array(strtoupper($req->getMethod()), ['GET', 'HEAD'], true);
+        if ($this->isShopProfile() && $isReadMethod) {
+            $target = $this->resolveShopProfileRedirectTarget($path, $req->getUri()->getQuery());
+            return $target !== null
+                ? $this->responseFactory->createResponse(301)->withHeader('Location', $target)
+                : null;
+        }
         if ($path === self::ROUTE_SHOP_SLASH) {
             return $this->responseFactory->createResponse(301)->withHeader('Location', self::ROUTE_SHOP);
         }
-        return (!$this->isShopProfile() && str_starts_with($path, self::ROUTE_SHOP_SLASH) && str_ends_with($path, '/'))
+        return (str_starts_with($path, self::ROUTE_SHOP_SLASH) && str_ends_with($path, '/'))
             ? $this->responseFactory->createResponse(301)->withHeader('Location', rtrim($path, '/')) : null;
+    }
+
+    private function resolveShopProfileRedirectTarget(string $path, string $qs): ?string
+    {
+        if ($path === self::ROUTE_SHOP || str_starts_with($path, self::ROUTE_SHOP_SLASH)) {
+            $rest = trim(substr($path, strlen(self::ROUTE_SHOP)), '/');
+            $baseTarget = $rest === '' ? '/' : '/' . $rest;
+            $suffix = '';
+            if ($qs !== '') {
+                $suffix = '?' . $qs;
+            }
+            return SafeRedirectPathNormalizer::isSafe($baseTarget) ? $baseTarget . $suffix : '/';
+        }
+        return ($path !== '/' && str_ends_with($path, '/')) ? rtrim($path, '/') : null;
     }
 
     private function dispatchCatalogWeb(string $norm, string $method, ServerRequestInterface $req): ?ResponseInterface
@@ -368,7 +382,8 @@ final readonly class ShopRouteDispatcher implements ModuleRouteDispatcherInterfa
     private function isShopProfile(): bool
     {
         return $this->activeProfile === 'shop'
-            || (defined('AMMONLY_APP_PROFILE') && constant('AMMONLY_APP_PROFILE') === 'shop');
+            || (defined('AMMONLY_APP_PROFILE') && constant('AMMONLY_APP_PROFILE') === 'shop')
+            || ($_SERVER['AMMONLY_APP_PROFILE'] ?? ($_ENV['AMMONLY_APP_PROFILE'] ?? '')) === 'shop';
     }
 
     private function normalizePath(string $path): string

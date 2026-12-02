@@ -166,7 +166,11 @@ final readonly class HighRiskAdminSudoGate
 
             return ['kind' => 'crud', 'module' => 'system_profiles', 'op' => $op];
         }
-        if (str_starts_with($path, '/api/v1/server/instances') || $path === '/api/v1/cluster/unpair') {
+        if (
+            str_starts_with($path, '/api/v1/server/instances')
+            || $path === '/api/v1/cluster/unpair'
+            || $path === '/api/v1/cluster/indexing'
+        ) {
             $op = ($method === 'DELETE' || $path === '/api/v1/cluster/unpair') ? 'delete' : 'edit';
             return ['kind' => 'crud', 'module' => 'server_instances', 'op' => $op];
         }

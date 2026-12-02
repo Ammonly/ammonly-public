@@ -8,12 +8,12 @@ namespace App\Modules\Admin\Updates\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Installer\Service\TierPhysicalTableSynchronizer;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Updater\Contract\KeyRingInterface;
 use App\Core\Updater\Domain\Model\SystemPatchRecordDto;
 use App\Core\Updater\Domain\Model\SystemVersionRecordDto;
-use App\Core\Updater\Domain\Repository\SystemVersionRepositoryInterface;
 use App\Core\Updater\Domain\Service\SystemSerialNumberGenerator;
 use App\Core\Updater\Dto\StagedHotfixPreviewDto;
 use App\Core\Updater\Dto\StagedUpdatePreviewDto;
@@ -41,49 +41,64 @@ use PDO;
 /**
  * Application service orchestrating per-tier release updates (List 1) and manual versionless hotfixes (List 2).
  */
-final readonly class SystemUpdatesApplicationService implements SystemUpdatesServiceInterface
+final class SystemUpdatesApplicationService implements SystemUpdatesServiceInterface
 {
+    private RemoteTierUpdatesProxyService $remoteProxy;
+
     public function __construct(
-        private string $projectRoot,
-        private ?PDO $pdo = null,
-        private ?PDO $schemaAdminPdo = null,
-        private SystemSerialNumberGenerator $serialGenerator = new SystemSerialNumberGenerator(),
-        private ?KeyRingInterface $keyRingOverride = null,
-        private bool $requireSignature = true,
-        private ?RemotePatchFetcherService $remoteFetcherOverride = null,
+        private readonly string $projectRoot,
+        private readonly ?PDO $pdo = null,
+        private readonly ?PDO $schemaAdminPdo = null,
+        private readonly SystemSerialNumberGenerator $serialGenerator = new SystemSerialNumberGenerator(),
+        private readonly ?KeyRingInterface $keyRingOverride = null,
+        private readonly bool $requireSignature = true,
+        private readonly ?RemotePatchFetcherService $remoteFetcherOverride = null,
     ) {
+        $this->remoteProxy = new RemoteTierUpdatesProxyService($this->projectRoot, $this->pdo);
     }
 
+    public function withRemoteProxy(RemoteTierUpdatesProxyService $proxy): self
+    {
+        $clone = clone $this;
+        $clone->remoteProxy = $proxy;
+        return $clone;
+    }
     public function getAllTierCards(): array
     {
         $cards = [];
-        $baseVer = SystemVersionRepositoryInterface::INITIAL_BASELINE_VERSION;
-        foreach (AppTier::cases() as $tier) {
+        foreach ($this->remoteProxy->listInstalledTierTopologies() as $dto) {
+            $tier = AppTier::tryFromProfile($dto->code) ?? AppTier::tryFromTierId($dto->tierId);
+            if ($tier === null || $this->remoteProxy->shouldProxyOverClusterApi($tier, $dto)) {
+                $cards[$dto->code] = $this->remoteProxy->buildCustomOrRemoteTierCard($dto);
+                continue;
+            }
             $repo = $this->createTierVersionRepo($tier);
-            $patchRepo = $this->createTierPatchRepo($tier);
             $latest = $repo?->findLatestInstalled();
             $history = $repo?->listHistory(1, 1);
             $cards[$tier->value] = [
-                'tier'                  => $tier->value,
-                'name'                  => $tier->displayName(),
-                'prefix'                => $tier->prefix(),
-                'icon'                  => $tier->iconClass(),
-                'current_version'       => $latest !== null ? $latest->version : $baseVer,
-                'serial_number'         => $this->resolveOrInitializeTierSerial($tier),
-                'installed_at'          => $latest?->installedAt,
-                'updates_count'         => $history !== null ? $history['total'] : 0,
-                'active_hotfixes_count' => $patchRepo !== null ? $patchRepo->countActivePatches() : 0,
+                'tier' => $tier->value, 'name' => $dto->name !== '' ? $dto->name : $tier->displayName(),
+                'prefix' => $tier->prefix(), 'icon' => $tier->iconClass(), 'current_version' => $latest?->version,
+                'serial_number' => $this->resolveOrInitializeTierSerial($tier), 'installed_at' => $latest?->installedAt,
+                'updates_count' => $history !== null ? $history['total'] : 0,
+                'active_hotfixes_count' => $this->createTierPatchRepo($tier)?->countActivePatches() ?? 0,
+                'topology_mode' => 'local', 'connection_status' => 'online',
             ];
         }
-
         return $cards;
     }
 
     public function getTierOverview(AppTier $tier): array
     {
+        $dto = $this->remoteProxy->findTierTopology($tier);
+        if ($this->remoteProxy->isTierUninstalled($tier, $dto)) {
+            return $this->remoteProxy->buildOfflineOverview($tier, 'unpaired', 'Tier is not installed or paired.');
+        }
+        if ($this->remoteProxy->shouldProxyOverClusterApi($tier, $dto)) {
+            return $this->remoteProxy->fetchRemoteOverview($tier);
+        }
+
         $latest = $this->createTierVersionRepo($tier)?->findLatestInstalled();
-        $patchRepo = $this->createTierPatchRepo($tier);
-        $activeHotfixes = $patchRepo !== null ? $patchRepo->countActivePatches() : 0;
+        $activeHotfixes = $this->createTierPatchRepo($tier)?->countActivePatches() ?? 0;
         $serial = $this->resolveOrInitializeTierSerial($tier);
         $effectivePdo = $this->schemaAdminPdo ?? $this->pdo;
         $envReport = (new PreUpdateCheckService($this->projectRoot, '8.4.0', pdo: $effectivePdo))->checkEnvironment();
@@ -94,46 +109,48 @@ final readonly class SystemUpdatesApplicationService implements SystemUpdatesSer
                 $activeKeyIds[] = $entry->keyId;
             }
         }
-        $currentVer = $latest !== null ? $latest->version : SystemVersionRepositoryInterface::INITIAL_BASELINE_VERSION;
+        $currentVer = $latest?->version;
         $diagnostics = (new UpdateReadinessDiagnosticsService(
             $this->projectRoot, $effectivePdo, $keyRing, $this->requireSignature
-        ))->evaluate($tier, $currentVer, $activeHotfixes);
+        ))->evaluate($tier, $currentVer ?? 'unknown', $activeHotfixes);
 
         return [
-            'tier'                  => $tier->value,
-            'tier_id'               => $tier->tierId(),
-            'tier_name'             => $tier->displayName(),
-            'tier_prefix'           => $tier->prefix(),
-            'tier_icon'             => $tier->iconClass(),
-            'current_version'       => $currentVer,
-            'current_epoch'         => $latest !== null ? $latest->epoch : 1,
-            'active_hotfixes_count' => $activeHotfixes,
-            'last_installed_at'     => $latest?->installedAt,
-            'last_applied_by'       => $latest?->appliedBy,
-            'serial_number'         => $serial,
-            'serial_valid'          => $this->serialGenerator->isValid($serial),
-            'environment_report'    => $envReport,
-            'diagnostics'           => $diagnostics,
-            'signing_keys'          => $activeKeyIds,
-            'upload_limits'         => [
+            'tier' => $tier->value, 'tier_id' => $tier->tierId(), 'tier_name' => $tier->displayName(),
+            'tier_prefix' => $tier->prefix(), 'tier_icon' => $tier->iconClass(),
+            'current_version' => $currentVer, 'current_epoch' => $latest !== null ? $latest->epoch : 0,
+            'active_hotfixes_count' => $activeHotfixes, 'last_installed_at' => $latest?->installedAt,
+            'last_applied_by' => $latest?->appliedBy, 'serial_number' => $serial,
+            'serial_valid' => $serial !== '' && $this->serialGenerator->isValid($serial),
+            'topology_mode' => 'local', 'connection_status' => 'online',
+            'environment_report' => $envReport, 'diagnostics' => $diagnostics, 'signing_keys' => $activeKeyIds,
+            'upload_limits' => [
                 'upload_max_filesize' => (string) ini_get('upload_max_filesize'),
-                'post_max_size'       => (string) ini_get('post_max_size'),
+                'post_max_size' => (string) ini_get('post_max_size'),
             ],
         ];
     }
 
     public function listHistory(AppTier $tier, int $page = 1, int $perPage = 25): array
     {
-        $repo = $this->createTierVersionRepo($tier);
-
-        return $repo !== null
-            ? $repo->listHistory($page, $perPage)
-            : ['items' => [], 'total' => 0, 'page' => max(1, $page), 'per_page' => min(100, max(1, $perPage))];
+        $dto = $this->remoteProxy->findTierTopology($tier);
+        if ($this->remoteProxy->isTierUninstalled($tier, $dto)) {
+            return $this->emptyPage($page, $perPage);
+        }
+        if ($this->remoteProxy->shouldProxyOverClusterApi($tier, $dto)) {
+            return $this->remoteProxy->fetchRemoteHistory($tier, $page, $perPage);
+        }
+        return $this->createTierVersionRepo($tier)?->listHistory($page, $perPage) ?? $this->emptyPage($page, $perPage);
     }
 
     public function findHistoryEntry(AppTier $tier, int $id): ?SystemVersionRecordDto
     {
-        return $this->createTierVersionRepo($tier)?->findById($id);
+        $dto = $this->remoteProxy->findTierTopology($tier);
+        if ($this->remoteProxy->isTierUninstalled($tier, $dto)) {
+            return null;
+        }
+        return $this->remoteProxy->shouldProxyOverClusterApi($tier, $dto)
+            ? $this->remoteProxy->fetchRemoteHistoryDetail($tier, $id)
+            : $this->createTierVersionRepo($tier)?->findById($id);
     }
 
     public function inspectUploadedPackage(
@@ -146,12 +163,12 @@ final readonly class SystemUpdatesApplicationService implements SystemUpdatesSer
     public function inspectRemoteReleaseUrl(
         AppTier $tier, string $url, int $actorId, ?string $expectedSha256 = null,
     ): StagedUpdatePreviewDto {
-        $baseFetcher = $this->remoteFetcherOverride ?? new RemotePatchFetcherService(
+        $base = $this->remoteFetcherOverride ?? new RemotePatchFetcherService(
             $this->projectRoot,
             $this->resolveConfiguredAllowedPatchHosts(),
             RemotePatchFetcherService::MAX_RELEASE_BYTES
         );
-        $fetched = $baseFetcher->withMaxBytes(RemotePatchFetcherService::MAX_RELEASE_BYTES)
+        $fetched = $base->withMaxBytes(RemotePatchFetcherService::MAX_RELEASE_BYTES)
             ->fetchToTempArchive($url, $expectedSha256);
         try {
             return $this->createPackageInspector($tier)->inspectUploadedArchive(
@@ -167,22 +184,20 @@ final readonly class SystemUpdatesApplicationService implements SystemUpdatesSer
     public function applyStagedUpdate(
         AppTier $tier, string $stagingToken, int $actorId, string $appliedBy, bool $deferFinalize = false,
     ): array {
-        $effectivePdo = $this->schemaAdminPdo ?? $this->pdo;
+        $pdo = $this->schemaAdminPdo ?? $this->pdo;
         $keyRing = $this->resolveKeyRingOrThrow();
-        $finalizer = $this->createFinalizer($effectivePdo, $tier);
+        $finalizer = $this->createFinalizer($pdo, $tier);
         if ($deferFinalize) {
             return (new TwoPhaseUpdateCoordinatorService(
-                $this->projectRoot, $keyRing, $this->requireSignature, $effectivePdo, $finalizer
+                $this->projectRoot, $keyRing, $this->requireSignature, $pdo, $finalizer
             ))->prepareAndSwapFiles($stagingToken, $actorId, $appliedBy, $tier);
         }
-        $manager = new UpdateManagerService(
+        $res = (new UpdateManagerService(
             projectRoot: $this->projectRoot, keyRing: $keyRing, requireSignature: $this->requireSignature,
-            pdo: $effectivePdo, postUpdateFinalizer: $finalizer, requireDetachedEnvelope: false, targetTier: $tier
-        );
-        $result = $manager->applyStagedToken($stagingToken, $actorId, $appliedBy, null, $tier);
-        $result['tier'] = $tier->value;
-
-        return $result;
+            pdo: $pdo, postUpdateFinalizer: $finalizer, requireDetachedEnvelope: false, targetTier: $tier
+        ))->applyStagedToken($stagingToken, $actorId, $appliedBy, null, $tier);
+        $res['tier'] = $tier->value;
+        return $res;
     }
 
     public function appendAndInspectChunk(
@@ -198,7 +213,6 @@ final readonly class SystemUpdatesApplicationService implements SystemUpdatesSer
         $assembledPath = $chunkRes['assembled_path'];
         try {
             $preview = $this->inspectUploadedPackage($tier, $assembledPath, $clientFilename, $actorId);
-
             return array_merge($preview->toArray(), ['complete' => true, 'upload_id' => $chunkRes['upload_id']]);
         } finally {
             if (is_file($assembledPath)) {
@@ -209,11 +223,10 @@ final readonly class SystemUpdatesApplicationService implements SystemUpdatesSer
 
     public function finalizeStagedUpdate(AppTier $tier, string $finalizeToken, int $actorId): array
     {
-        $effectivePdo = $this->schemaAdminPdo ?? $this->pdo;
-
+        $pdo = $this->schemaAdminPdo ?? $this->pdo;
         return (new TwoPhaseUpdateCoordinatorService(
             $this->projectRoot, $this->resolveKeyRingOrThrow(), $this->requireSignature,
-            $effectivePdo, $this->createFinalizer($effectivePdo, $tier)
+            $pdo, $this->createFinalizer($pdo, $tier)
         ))->finalizePendingUpdate($finalizeToken, $actorId, $tier);
     }
 
@@ -225,16 +238,31 @@ final readonly class SystemUpdatesApplicationService implements SystemUpdatesSer
 
     public function listHotfixes(AppTier $tier, int $page = 1, int $perPage = 25): array
     {
-        $repo = $this->createTierPatchRepo($tier);
+        $dto = $this->remoteProxy->findTierTopology($tier);
+        if ($this->remoteProxy->isTierUninstalled($tier, $dto)) {
+            return $this->emptyPage($page, $perPage);
+        }
+        if ($this->remoteProxy->shouldProxyOverClusterApi($tier, $dto)) {
+            return $this->remoteProxy->fetchRemoteHotfixes($tier, $page, $perPage);
+        }
+        return $this->createTierPatchRepo($tier)?->listPatches($page, $perPage) ?? $this->emptyPage($page, $perPage);
+    }
 
-        return $repo !== null
-            ? $repo->listPatches($page, $perPage)
-            : ['items' => [], 'total' => 0, 'page' => max(1, $page), 'per_page' => min(100, max(1, $perPage))];
+    /** @return array{items: list<never>, total: int, page: int, per_page: int} */
+    private function emptyPage(int $page, int $perPage): array
+    {
+        return ['items' => [], 'total' => 0, 'page' => max(1, $page), 'per_page' => min(100, max(1, $perPage))];
     }
 
     public function findHotfixEntry(AppTier $tier, int $id): ?SystemPatchRecordDto
     {
-        return $this->createTierPatchRepo($tier)?->findById($id);
+        $dto = $this->remoteProxy->findTierTopology($tier);
+        if ($this->remoteProxy->isTierUninstalled($tier, $dto)) {
+            return null;
+        }
+        return $this->remoteProxy->shouldProxyOverClusterApi($tier, $dto)
+            ? $this->remoteProxy->fetchRemoteHotfixDetail($tier, $id)
+            : $this->createTierPatchRepo($tier)?->findById($id);
     }
 
     public function inspectUploadedHotfix(
@@ -265,16 +293,20 @@ final readonly class SystemUpdatesApplicationService implements SystemUpdatesSer
     {
         $result = $this->createHotfixManager($tier)->applyStagedToken($stagingToken, $actorId, $appliedBy, $tier);
         $result['tier'] = $tier->value;
-
         return $result;
     }
-
     public function verifyIntegrity(AppTier $tier): array
     {
+        $dto = $this->remoteProxy->findTierTopology($tier);
+        if ($this->remoteProxy->isTierUninstalled($tier, $dto)) {
+            return ['passed' => false, 'tier' => $tier->value, 'error' => 'Tier is not installed or paired.'];
+        }
+        if ($this->remoteProxy->shouldProxyOverClusterApi($tier, $dto)) {
+            return $this->remoteProxy->verifyRemoteIntegrity($tier);
+        }
         return (new FileIntegrityVerifierService($this->projectRoot, $this->schemaAdminPdo ?? $this->pdo))
             ->verify($tier);
     }
-
     private function createPackageInspector(AppTier $tier): StagedPackageInspectorService
     {
         return new StagedPackageInspectorService(
@@ -282,27 +314,23 @@ final readonly class SystemUpdatesApplicationService implements SystemUpdatesSer
             pdo: $this->schemaAdminPdo ?? $this->pdo, requireSignature: $this->requireSignature, targetTier: $tier
         );
     }
-
     private function createHotfixManager(AppTier $tier): HotfixManagerService
     {
-        $effectivePdo = $this->schemaAdminPdo ?? $this->pdo;
-
+        $pdo = $this->schemaAdminPdo ?? $this->pdo;
         return new HotfixManagerService(
-            projectRoot: $this->projectRoot, keyRing: $this->resolveKeyRingOrThrow(), pdo: $effectivePdo,
+            projectRoot: $this->projectRoot, keyRing: $this->resolveKeyRingOrThrow(), pdo: $pdo,
             requireSignature: $this->requireSignature,
-            postUpdateFinalizer: $this->createFinalizer($effectivePdo, $tier), targetTier: $tier
+            postUpdateFinalizer: $this->createFinalizer($pdo, $tier), targetTier: $tier
         );
     }
 
-    private function createFinalizer(?PDO $effectivePdo, AppTier $tier): ?PostUpdateFinalizerService
+    private function createFinalizer(?PDO $pdo, AppTier $tier): ?PostUpdateFinalizerService
     {
-        return $effectivePdo !== null
-            ? new PostUpdateFinalizerService(
-                projectRoot: $this->projectRoot, pdo: $effectivePdo,
-                schemaSynchronizer: new DeclarativeSchemaSynchronizer($effectivePdo, $this->projectRoot),
-                tierSynchronizer: new TierPhysicalTableSynchronizer(), publishModuleAssets: true, profile: $tier->value
-            )
-            : null;
+        return $pdo !== null ? new PostUpdateFinalizerService(
+            projectRoot: $this->projectRoot, pdo: $pdo,
+            schemaSynchronizer: new DeclarativeSchemaSynchronizer($pdo, $this->projectRoot),
+            tierSynchronizer: new TierPhysicalTableSynchronizer(), publishModuleAssets: true, profile: $tier->value
+        ) : null;
     }
 
     /** @return list<string> */
@@ -314,23 +342,20 @@ final readonly class SystemUpdatesApplicationService implements SystemUpdatesSer
     private function createTierVersionRepo(AppTier $tier): ?SqlSystemVersionRepository
     {
         $pdo = $this->schemaAdminPdo ?? $this->pdo;
-        if ($pdo === null) {
+        $verTable = $tier->prefix() . 'core_system_version';
+        if ($pdo === null || SqlTableSchemaHelper::getTableColumns($pdo, $verTable) === []) {
             return null;
         }
-        $verTable = $tier->prefix() . 'core_system_version';
         if (!SystemVersionBaselineRepairService::hasInitialInstallRow($pdo, $verTable)) {
-            (new SystemVersionBaselineRepairService())->ensureInitialInstallBaseline(
-                $pdo, $this->projectRoot, $tier->prefix(), $tier->value
-            );
+            (new SystemVersionBaselineRepairService())
+                ->ensureInitialInstallBaseline($pdo, $this->projectRoot, $tier->prefix(), $tier->value);
         }
-
         return new SqlSystemVersionRepository($pdo, $tier->prefix());
     }
 
     private function createTierPatchRepo(AppTier $tier): ?SqlSystemPatchRepository
     {
         $pdo = $this->schemaAdminPdo ?? $this->pdo;
-
         return $pdo !== null ? new SqlSystemPatchRepository($pdo, $tier->prefix()) : null;
     }
 
@@ -351,22 +376,17 @@ final readonly class SystemUpdatesApplicationService implements SystemUpdatesSer
         }
         $raw = (string) file_get_contents($path);
         $decoded = json_validate($raw) ? json_decode($raw, true) : null;
-
         return is_array($decoded) ? JsonFileKeyRing::fromArray($decoded) : null;
     }
 
     private function resolveKeyRingOrThrow(): ?KeyRingInterface
     {
-        if (!$this->requireSignature) {
-            return $this->resolveKeyRingSafe();
-        }
         $keyRing = $this->resolveKeyRingSafe();
-        if ($keyRing === null || $keyRing->getAllKeys() === []) {
+        if ($this->requireSignature && ($keyRing === null || $keyRing->getAllKeys() === [])) {
             throw new UpdaterException(
                 'Trusted Ed25519 release keyring (config/updater/keyring.json) is missing or contains no active keys.'
             );
         }
-
         return $keyRing;
     }
 }

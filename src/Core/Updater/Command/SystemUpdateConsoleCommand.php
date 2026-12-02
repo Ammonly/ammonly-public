@@ -29,14 +29,6 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
  * Console command for applying platform updates and auditing/healing database schema drift.
- *
- * Usage:
- *   php bin/yii system:update <package.zip> [--profile=panel] [--force]
- *   php bin/yii system:update --check-schema
- *   php bin/yii system:update --fix-schema
- *   php bin/yii system:update --precheck
- *
- * @package App\Core\Updater\Command
  */
 final class SystemUpdateConsoleCommand extends Command
 {
@@ -63,11 +55,8 @@ final class SystemUpdateConsoleCommand extends Command
             ->addOption('precheck', null, InputOption::VALUE_NONE, 'Run pre-update environment readiness check')
             ->addOption('db-admin-user', null, InputOption::VALUE_REQUIRED, 'Optional privileged DB username', '')
             ->addOption(
-                'db-admin-pass',
-                null,
-                InputOption::VALUE_REQUIRED,
-                'Deprecated: privileged DB password (prefer AMMONLY_DB_ADMIN_PASS env var)',
-                ''
+                'db-admin-pass', null, InputOption::VALUE_REQUIRED,
+                'Deprecated: privileged DB password (prefer AMMONLY_DB_ADMIN_PASS env var)', ''
             );
     }
 
@@ -102,11 +91,7 @@ final class SystemUpdateConsoleCommand extends Command
         }
 
         return $this->performUpdate(
-            $packagePath,
-            $profile,
-            $io,
-            $adminUser !== '' ? $adminUser : null,
-            $adminPass
+            $packagePath, $profile, $io, $adminUser !== '' ? $adminUser : null, $adminPass
         );
     }
 
@@ -123,20 +108,16 @@ final class SystemUpdateConsoleCommand extends Command
 
     private function runPrecheck(SymfonyStyle $io): int
     {
-        $checker = $this->preUpdateCheck ?? new PreUpdateCheckService($this->projectRoot);
-        $report = $checker->checkEnvironment();
-        $rows = [];
-        foreach ($report['checks'] as $chk) {
-            $rows[] = [$chk['name'], $chk['passed'] ? 'PASS' : 'FAIL', $chk['current'], $chk['required']];
-        }
+        $report = ($this->preUpdateCheck ?? new PreUpdateCheckService($this->projectRoot))->checkEnvironment();
+        $rows = array_map(
+            static fn(array $c): array => [$c['name'], $c['passed'] ? 'PASS' : 'FAIL', $c['current'], $c['required']],
+            $report['checks']
+        );
         $io->table(['Check', 'Status', 'Current', 'Required'], $rows);
-
         if ($report['passed']) {
             $io->success('Environment passed all pre-update readiness checks.');
-
             return Command::SUCCESS;
         }
-
         $io->error('Environment failed one or more pre-update readiness checks.');
 
         return Command::FAILURE;
@@ -329,11 +310,20 @@ final class SystemUpdateConsoleCommand extends Command
                 }
             );
             $io->newLine();
-            $io->success([
+            $summary = [
                 sprintf('Update to version %s completed successfully!', $result['to_version']),
                 sprintf('Files updated: %d | Files deleted: %d', $result['files_updated'], $result['files_deleted']),
                 sprintf('Safety backup archived at: %s', $result['backup_path']),
-            ]);
+            ];
+            $preserved = $result['preserved_modified_files'] ?? [];
+            if ($preserved !== []) {
+                $summary[] = sprintf('Preserved %d locally modified core file(s) untouched.', count($preserved));
+            }
+            $relCleaned = (int) ($result['release_overlay_cleaned'] ?? 0);
+            if ($relCleaned > 0) {
+                $summary[] = sprintf('Cleaned %d temporary file(s) from extensions/release/.', $relCleaned);
+            }
+            $io->success($summary);
 
             return Command::SUCCESS;
         } catch (Exception $e) {

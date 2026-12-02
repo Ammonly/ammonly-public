@@ -6,10 +6,11 @@
 {% extends base_layout_twig|default('layouts/admin_main.twig') %}
 
 {% set pres = presentation_params|default(null) %}
-{% set containerCls = style_config.container_size|default('container-xl') %}
+{% set _rawCont = style_config.container_size|default('container-xl') %}
+{% set containerCls = _rawCont in ['standard', 'wide', 'full', ''] ? 'container-xl' : _rawCont %}
 {% set pubDate = page.publishUp|default(page.createdAt|default(null)) %}
 {% set tagsList = page.pageTags()|default([]) %}
-{% set rootPath = base_path|default('/shop') %}
+{% set rootPath = base_path is defined and base_path is not null ? base_path : '/shop' %}
 {% set tagBasePath = (active_tier|default('shop')) == 'shop' ? (rootPath ~ '/tag/') : (rootPath ~ '/cms/tag/') %}
 
 {% block title %}{{ (page_title|default(page.title))|e('html') }}{% endblock %}

@@ -9,16 +9,15 @@ namespace App\Core\Database;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
-use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Infrastructure\Config\InstallerConfigLoader;
 use Exception;
 use PDO;
 
 /**
- * Fallback PDO Connection Resolver.
+ * Fallback PDO Connection Resolver for the current node's own database and local DDL schema-admin account.
  *
- * Resolves tier-scoped and privileged schema-admin PDO connections against the unified
- * single database (ammonly_dev) from the instance configuration files.
+ * Cross-tier SQL connection resolution is strictly retired; all cross-tier operations must traverse
+ * authenticated `/api/v1/*` REST APIs via `TierApiClientInterface` (`ClusterAwareTierApiClient`).
  *
  * @package App\Core\Database
  */
@@ -27,52 +26,14 @@ final class FallbackPdoResolver implements ResettableCacheInterface
     private const string DEFAULT_DB_NAME = 'ammonly_dev';
 
     /** @var array<string, PDO> */
-    private static array $tierConnections = [];
-
-    /** @var array<string, PDO> */
     private static array $resolvedConnections = [];
 
     private static ?PDO $schemaAdminConnection = null;
 
     public static function resetMemoryState(): void
     {
-        self::$tierConnections = [];
         self::$resolvedConnections = [];
         self::$schemaAdminConnection = null;
-    }
-
-    /**
-     * Resolves a tier-scoped PDO connection when the fallback connection is MySQL,
-     * falling back to $fallbackPdo in SQLite/mock test environments or when unavailable.
-     */
-    public static function resolveTierConnection(AppTier $tier, PDO $fallbackPdo): PDO
-    {
-        try {
-            if ((string) $fallbackPdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') {
-                return $fallbackPdo;
-            }
-
-            return self::$tierConnections[$tier->value] ?? self::openTierConnection($tier, $fallbackPdo);
-        } catch (Exception $e) {
-            error_log('FallbackPdoResolver tier connection fallback: ' . $e->getMessage());
-
-            return $fallbackPdo;
-        }
-    }
-
-    private static function openTierConnection(AppTier $tier, PDO $fallbackPdo): PDO
-    {
-        $dbParams = InstallerConfigLoader::resolveTierDbConfig($tier);
-        if ($dbParams === []) {
-            return $fallbackPdo;
-        }
-        if (empty($dbParams['dbname'])) {
-            $dbParams['dbname'] = self::DEFAULT_DB_NAME;
-        }
-        $resolved = (new MultiDbRouter([$tier->value => $dbParams]))->getConnection($tier->value);
-        self::$tierConnections[$tier->value] = $resolved;
-
-        return $resolved;
     }
 
     /**
@@ -121,51 +82,17 @@ final class FallbackPdoResolver implements ResettableCacheInterface
     }
 
     /**
-     * Resolves default PDO connection within unified single database (ammonly_dev) or returns null on failure.
+     * Resolves the current node's default PDO connection from local configuration or returns null on failure.
      */
     public static function resolveDefaultConnection(): ?PDO
     {
-        return self::resolveConnection('default');
-    }
-
-    /**
-     * Resolves CRM tier PDO connection within unified single database (ammonly_dev).
-     */
-    public static function resolveUserConnection(): ?PDO
-    {
-        return self::resolveConnection('crm');
-    }
-
-    /**
-     * Resolves CRM tier PDO connection (alias for backward compatibility).
-     */
-    public static function resolveClientConnection(): ?PDO
-    {
-        return self::resolveConnection('crm');
-    }
-
-    /**
-     * Resolves Panel tier PDO connection within unified single database (ammonly_dev).
-     */
-    public static function resolveAdminConnection(): ?PDO
-    {
-        return self::resolveConnection('panel');
-    }
-
-    /**
-     * Resolves a named PDO connection within unified single database (ammonly_dev) or returns null on failure.
-     *
-     * @param string $target Target tier profile scope ('default', 'panel', 'helpdesk', 'crm', 'shop').
-     */
-    public static function resolveConnection(string $target = 'default'): ?PDO
-    {
         $connection = null;
         try {
-            $dbParams = self::resolveConnectionDbParams($target);
+            $dbParams = self::resolveDefaultConnectionDbParams();
             if ($dbParams !== null) {
-                $cacheKey = self::buildConnectionCacheKey($target, $dbParams);
+                $cacheKey = self::buildConnectionCacheKey('default', $dbParams);
                 $connection = self::$resolvedConnections[$cacheKey]
-                    ??= (new MultiDbRouter([$target => $dbParams]))->getConnection($target);
+                    ??= (new MultiDbRouter(['default' => $dbParams]))->getConnection('default');
             }
         } catch (Exception $e) {
             error_log('FallbackPdoResolver connection resolution failed: ' . $e->getMessage());
@@ -177,7 +104,7 @@ final class FallbackPdoResolver implements ResettableCacheInterface
     /**
      * @return array<string, mixed>|null
      */
-    private static function resolveConnectionDbParams(string $target): ?array
+    private static function resolveDefaultConnectionDbParams(): ?array
     {
         $config = InstallerConfigLoader::load();
         $baseDb = is_array($config['db'] ?? null) ? $config['db'] : [];
@@ -185,13 +112,8 @@ final class FallbackPdoResolver implements ResettableCacheInterface
             return null;
         }
 
-        if ($target !== 'default') {
-            $dbParams = InstallerConfigLoader::resolveTierDbConfig(AppTier::fromProfile($target), $config);
-        } else {
-            $dbParams = $baseDb;
-            unset($dbParams['tiers'], $dbParams['schema_admin']);
-        }
-
+        $dbParams = $baseDb;
+        unset($dbParams['tiers'], $dbParams['schema_admin']);
         if (empty($dbParams['dbname'])) {
             $dbParams['dbname'] = self::DEFAULT_DB_NAME;
         }

@@ -39,6 +39,51 @@ final class TwigAssetExtension extends AbstractAttributeTwigExtension
         return $this->assetManager->getAssetIntegrity($path);
     }
 
+    #[AsTwigFunction('optional_asset')]
+    public function optionalAsset(string $path): ?string
+    {
+        return $this->assetManager->getAssetIntegrity($path) !== null
+            ? $this->assetManager->getAssetUrl($path)
+            : null;
+    }
+
+    #[AsTwigFunction('render_extension_css', isSafe: ['html'])]
+    public function renderExtensionCss(): string
+    {
+        $html = '';
+        foreach (['/assets/release/custom.css', '/assets/custom/custom.css'] as $relPath) {
+            $url = $this->optionalAsset($relPath);
+            if ($url !== null) {
+                $html .= sprintf('<link rel="stylesheet" href="%s">' . "\n", htmlspecialchars($url, ENT_QUOTES));
+            }
+        }
+
+        return $html;
+    }
+
+    #[AsTwigFunction('render_extension_js', isSafe: ['html'])]
+    public function renderExtensionJs(): string
+    {
+        $nonceAttr = '';
+        if ($this->cspNonceManager !== null) {
+            $nonce = htmlspecialchars($this->cspNonceManager->getNonce(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $nonceAttr = ' nonce="' . $nonce . '"';
+        }
+        $html = '';
+        foreach (['/assets/release/custom.js', '/assets/custom/custom.js'] as $relPath) {
+            $url = $this->optionalAsset($relPath);
+            if ($url !== null) {
+                $html .= sprintf(
+                    '<script%s src="%s" defer></script>' . "\n",
+                    $nonceAttr,
+                    htmlspecialchars($url, ENT_QUOTES)
+                );
+            }
+        }
+
+        return $html;
+    }
+
     /**
      * @param string $bundleClass Fully qualified AssetBundle class-string.
      */

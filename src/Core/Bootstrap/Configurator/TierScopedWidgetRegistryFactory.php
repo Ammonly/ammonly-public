@@ -78,9 +78,7 @@ final readonly class TierScopedWidgetRegistryFactory implements TierScopedWidget
         );
         $authStatsRepo = new SqlAdminAuthStatisticsRepository($pdo, $prefix);
         $shopAnalytics = new StorefrontDashboardAnalyticsService(
-            new SqlStorefrontDashboardAnalyticsRepository(
-                PanelShopTierConnectionPool::fromEnvironment($pdo)->shop()
-            )
+            new SqlStorefrontDashboardAnalyticsRepository($pdo)
         );
         $activeGuard = $guard ?? new PermissionGuard();
         $scopedMeta = new SqlMetadataRepository($pdo, null, null, null, $prefix);

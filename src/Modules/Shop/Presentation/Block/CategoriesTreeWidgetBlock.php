@@ -24,7 +24,7 @@ use Twig\Environment as TwigEnvironment;
  */
 final readonly class CategoriesTreeWidgetBlock implements BlockInterface
 {
-    public const array SUPPORTED_VARIANTS = ['default', 'tiles', 'compact', 'kb_sidebar'];
+    public const array SUPPORTED_VARIANTS = ['default', 'tiles', 'compact', 'kb_sidebar', 'docs_sidebar'];
 
     private CategoryTreeMenuBuilder $treeBuilder;
 
@@ -48,8 +48,9 @@ final readonly class CategoriesTreeWidgetBlock implements BlockInterface
     {
         $title = trim((string) ($options['title'] ?? 'Categories'));
         $variant = $this->resolveVariant($options);
-        if ($variant === 'kb_sidebar' && !isset($options['mode'])) {
-            $options['mode'] = 'knowledge_base';
+        if (in_array($variant, ['kb_sidebar', 'docs_sidebar'], true)) {
+            $options['mode'] ??= 'knowledge_base';
+            $options['show_articles_in_tree'] ??= true;
         }
         $mode = (string) ($options['mode'] ?? 'shop');
         $base = ShopBlockSupport::shopBase($options);

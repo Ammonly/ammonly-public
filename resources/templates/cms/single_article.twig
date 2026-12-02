@@ -6,12 +6,18 @@
 {% extends base_layout_twig|default('layouts/admin_main.twig') %}
 
 {% set pres = presentation_params|default(null) %}
-{% set containerCls = style_config.container_size|default('container-xl') %}
+{% set _rawCont = style_config.container_size|default('container-xl') %}
+{% set containerCls = _rawCont in ['standard', 'wide', 'full', ''] ? 'container-xl' : _rawCont %}
 {% set headings = article_headings|default([]) %}
+{% set docsTree = docs_sidebar_tree|default([]) %}
+{% set hasDocsSidebar = docsTree is not empty and (sidebar_position|default('left')) != 'none' %}
 {% set hasToc = (page.showToc|default(false) or style_config.show_toc|default(false)) and headings is not empty %}
+{% set mainColCls = hasDocsSidebar and hasToc
+    ? 'col-12 col-lg-6'
+    : ((hasDocsSidebar or hasToc) ? 'col-12 col-lg-9' : 'col-12') %}
 {% set pubDate = page.publishUp|default(page.createdAt|default(null)) %}
 {% set tagsList = page.pageTags()|default([]) %}
-{% set rootPath = base_path|default('/shop') %}
+{% set rootPath = base_path is defined and base_path is not null ? base_path : '/shop' %}
 {% set tagBasePath = (active_tier|default('shop')) == 'shop' ? (rootPath ~ '/tag/') : (rootPath ~ '/cms/tag/') %}
 
 {% block title %}{{ (page_title|default(page.title))|e('html') }}{% endblock %}
@@ -28,7 +34,22 @@
     {% endif %}
 
     <div class="row g-4">
-        <div class="{{ hasToc ? 'col-12 col-lg-9' : 'col-12' }}">
+        {% if hasDocsSidebar %}
+            <aside class="col-12 col-lg-3"
+                   aria-label="{{ 'kb_docs_nav_title'|trans('cms')|default('Documentation')|e('html_attr') }}">
+                <div class="sticky-top">
+                    {% include 'shop/plugins/categories_tree.twig' with {
+                        'title': category is defined and category ? category.categoryTitle() : 'Documentation',
+                        'variant': 'docs_sidebar',
+                        'base_prefix': rootPath ~ '/blog/',
+                        'categories': docsTree,
+                        'wrapped_by_chrome': false
+                    } only %}
+                </div>
+            </aside>
+        {% endif %}
+
+        <div class="{{ mainColCls }}">
             <article class="card shadow-sm border">
                 {% if page.imageUrl is defined and page.imageUrl %}
                     <img src="{{ page.imageUrl|e('html_attr') }}"

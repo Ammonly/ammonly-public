@@ -5,7 +5,8 @@
                `.shop-btn` primitives and `shop_base` routing.
 #}
 {% if show_account|default(true) %}
-{% set base_url = shop_base|default(base_path|default('/shop')) %}
+{% set base_url = shop_base is defined and shop_base is not null
+    ? shop_base : (base_path is defined and base_path is not null ? base_path : '/shop') %}
 {% set acct_lbl = 'account'|trans('shop')|default('Account') %}
 <div class="dropdown">
     <button type="button"

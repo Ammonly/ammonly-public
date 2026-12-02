@@ -106,12 +106,16 @@ final readonly class ShopStockAlertNotificationCronJob implements CronTaskInterf
     private function resolveShopPdo(): ?PDO
     {
         $basePdo = $this->pdo ?? FallbackPdoResolver::resolveDefaultConnection();
-        if (!$basePdo instanceof PDO) {
+        if (
+            !$basePdo instanceof PDO
+            || ($this->pdo === null
+                && !\App\Core\Tier\Application\Service\LocalHostingTierResolver::isLocallyHosted(
+                    AppTier::from('shop'), $basePdo, 'mod_products_records'
+                ))
+        ) {
             return null;
         }
 
-        return $this->pdo === null
-            ? FallbackPdoResolver::resolveTierConnection(AppTier::from('shop'), $basePdo)
-            : $basePdo;
+        return $basePdo;
     }
 }

@@ -11,7 +11,8 @@
 {% set colCls = cols == 1
     ? 'col-12'
     : (cols == 2 ? 'col-12 col-md-6' : (cols == 4 ? 'col-12 col-md-6 col-xl-3' : 'col-12 col-md-6 col-xl-4')) %}
-{% set containerCls = style_config.container_size|default('container-xl') %}
+{% set _rawCont = style_config.container_size|default('container-xl') %}
+{% set containerCls = _rawCont in ['standard', 'wide', 'full', ''] ? 'container-xl' : _rawCont %}
 
 {% block title %}{{ (page_title|default('Directory'))|e('html') }}{% endblock %}
 

@@ -84,11 +84,12 @@ final readonly class TicketPendingAndSlaMonitorTask implements CronTaskInterface
     /** @return array<string, string> */
     private function resolveActiveTicketTables(PDO $pdo): array
     {
-        $primaryPrefix = (new TierPrefixResolver())->resolvePrefix('tickets');
-        $prefixes = [$primaryPrefix];
-        foreach (AppTier::cases() as $tier) {
-            $prefixes[] = $tier->prefix();
-        }
+        $localTiers = \App\Core\Tier\Application\Service\LocalHostingTierResolver::resolveLocallyHostedTiers(
+            $pdo,
+            null,
+            'mod_tickets_records'
+        );
+        $prefixes = array_map(static fn(AppTier $tier): string => $tier->prefix(), $localTiers);
 
         $tables = [];
         foreach (array_unique($prefixes) as $prefix) {

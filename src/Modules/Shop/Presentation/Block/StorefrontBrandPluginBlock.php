@@ -55,7 +55,8 @@ final readonly class StorefrontBrandPluginBlock extends AbstractConfigurablePlug
         $logoDark = SafeStorefrontUrlFilter::sanitize($rawDark, StorefrontConfigService::DEFAULT_LOGO_ON_DARK);
         $logoLight = SafeStorefrontUrlFilter::sanitize($rawLight, StorefrontConfigService::DEFAULT_LOGO_ON_LIGHT);
         $isSingleLogo = $logoDark === $logoLight;
-        $href = SafeStorefrontUrlFilter::sanitize((string) ($options['base_path'] ?? '/shop'), '/shop');
+        $rawBase = array_key_exists('base_path', $options) ? (string) $options['base_path'] : '/shop';
+        $href = trim($rawBase) === '' ? '/' : SafeStorefrontUrlFilter::sanitize($rawBase, '/shop');
 
         $viewData = [
             'variant'        => $variant,

@@ -18,8 +18,12 @@ publish landing pages / legal terms / blog articles, or configure B2B vs B2C cat
    `s_core_layout_assignments`).
 2. **Strict Sale Visibility (`is_for_sale = 1`)**: Internal CRM supplies or draft items with `is_for_sale = 0` or
    `special_access != 1` are strictly excluded from storefront listings, search, sitemaps, and cart endpoints.
-3. **Storefront View Templates (`storefront_*`)**: Storefront themes live in `s_core_view_template_records` and
-   `resources/themes/` (never copy storefront view template rows into `panel`/`helpdesk`/`crm`).
+3. **Storefront View Templates & Safe Twig Overrides (`extensions/custom/`)**:
+   Storefront themes live in `s_core_view_template_records`. To override any Twig template or partial without modifying
+   core files, place the mirror path inside `extensions/custom/resources/templates/shop/...` (permanent) or
+   `extensions/release/resources/templates/shop/...` (temporary until next release), and place custom styles/scripts in
+   `extensions/custom/public/assets/custom.{css,js}`. Never copy storefront view template rows into `panel`/`helpdesk`/
+   `crm`.
 
 ---
 

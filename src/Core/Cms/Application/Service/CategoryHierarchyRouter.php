@@ -25,6 +25,7 @@ final readonly class CategoryHierarchyRouter
 {
     public const array CATEGORY_TARGET_TYPES = [
         'category_blog', 'category_list', 'category_tree_hub', 'category_faq', 'directory_cards',
+        'shop_category', 'category_view',
     ];
 
     public function __construct(

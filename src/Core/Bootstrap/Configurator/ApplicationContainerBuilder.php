@@ -9,6 +9,7 @@ namespace App\Core\Bootstrap\Configurator;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Access\Domain\Repository\AccessRepositoryInterface;
+use App\Core\Api\Client\ClusterAwareTierApiClient;
 use App\Core\Api\Client\InternalSubRequestApiClient;
 use App\Core\Api\Client\TierApiClientInterface;
 use App\Core\Api\Domain\Repository\ApiLoggerInterface;
@@ -151,6 +152,10 @@ final readonly class ApplicationContainerBuilder
         $basePath = (string)($services['basePath'] ?? dirname(__DIR__, 4));
         $moduleDefinitions = ModuleDiRegistry::loadModuleDefinitions($basePath);
         $profileDefinitions = $sec->profileManager->loadDiDefinitions($sec->activeProfile);
+        $extensionDefinitions = ModuleDiRegistry::loadExtensionOverrideDefinitions(
+            $basePath,
+            $sec->activeProfile->name
+        );
         $providers = [
             \App\Core\Bootstrap\Provider\CoreServiceProvider::class,
             \App\Core\Bootstrap\Provider\SecurityServiceProvider::class,
@@ -165,7 +170,7 @@ final readonly class ApplicationContainerBuilder
         ];
 
         return ContainerConfigurator::create(
-            array_merge($moduleDefinitions, $profileDefinitions, $coreDefinitions),
+            array_merge($moduleDefinitions, $profileDefinitions, $coreDefinitions, $extensionDefinitions),
             $providers
         );
     }
@@ -204,17 +209,18 @@ final readonly class ApplicationContainerBuilder
         $tierSigner = new TierCryptographicSigner();
         $actorSigner = \App\Core\Security\Cryptography\ActorTokenRuntimeFactory::createForTier($activeTier);
 
-        $tierApiClient = $apiDispatcher !== null
+        $localSubRequestClient = $apiDispatcher !== null
             ? new InternalSubRequestApiClient(
-                $apiDispatcher,
-                $psr17Factory,
-                $tierSigner,
-                $activeTier,
-                $currentUser,
-                $actorSigner,
-                $session
+                $apiDispatcher, $psr17Factory, $tierSigner, $activeTier, $currentUser, $actorSigner, $session
             )
             : null;
+        $tierApiClient = $this->createClusterAwareTierClient(
+            $activeTier,
+            $localSubRequestClient,
+            $pdo instanceof PDO ? $pdo : null,
+            $tierSigner,
+            (string) ($services['basePath'] ?? dirname(__DIR__, 4))
+        );
 
         /** @var array<string, mixed> $dispatcherDefs */
         $dispatcherDefs = is_array($services['dispatcher_defs'] ?? null) ? $services['dispatcher_defs'] : [];
@@ -257,7 +263,7 @@ final readonly class ApplicationContainerBuilder
             TierCryptographicSigner::class         => $tierSigner,
             ActorTokenSigner::class                => $actorSigner,
             TierApiClientInterface::class          => $tierApiClient,
-            InternalSubRequestApiClient::class     => $tierApiClient,
+            InternalSubRequestApiClient::class     => $localSubRequestClient,
             ApiDispatcher::class                   => $apiDispatcher,
             TwigEnvironment::class                 => $sec->twig,
             LoaderInterface::class                 => $sec->twig->getLoader(),
@@ -322,5 +328,26 @@ final readonly class ApplicationContainerBuilder
                 $services['sales_workflow']['inquiries_conversion_web'] ?? null,
             CartsConversionWebController::class   => $services['sales_workflow']['carts_conversion_web'] ?? null,
         ]);
+    }
+
+    private function createClusterAwareTierClient(
+        AppTier $activeTier,
+        ?TierApiClientInterface $localClient,
+        ?PDO $pdo,
+        TierCryptographicSigner $signer,
+        string $basePath,
+    ): ?TierApiClientInterface {
+        if (!$activeTier->isPanel()) {
+            return $localClient;
+        }
+
+        return new ClusterAwareTierApiClient(
+            $activeTier,
+            $localClient,
+            new \App\Core\Tier\Application\Service\TierTopologyService($pdo),
+            new \App\Core\Tier\Application\Service\ClusterPeerKeyStore($basePath),
+            $signer,
+            $basePath
+        );
     }
 }

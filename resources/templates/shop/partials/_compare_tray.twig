@@ -4,7 +4,7 @@
   @description Sticky floating Compare Tray rendered whenever >= 1 product is selected for comparison.
                Initialized from server-resolved `compare_ids` / `compare_tray_items` and synced live by JS.
 #}
-{% set shop_base = base_path|default('/shop') %}
+{% set shop_base = base_path is defined and base_path is not null ? base_path : '/shop' %}
 {% set cmp_ids = compare_ids|default([]) %}
 {% set cmp_items = compare_tray_items|default([]) %}
 {% set cmp_count = cmp_ids|length %}

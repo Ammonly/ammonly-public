@@ -13,7 +13,8 @@
   @var string theme_mode             Active color mode ('light'|'dark'|'auto')
   @var string ui_theme               Active UI theme ('tabler'|'wcag')
 #}
-{% set base_url = shop_base|default(base_path|default('/shop')) %}
+{% import 'shop/partials/_mega_menu.twig' as mega_m %}
+{% set base_url = shop_base is defined ? shop_base : (base_path is defined ? base_path : '/shop') %}
 {% set active_url = current_path|default('') %}
 {% set active_locale = current_locale|default('en') %}
 {% set is_dark_active = (theme_mode|default('light')) == 'dark' %}
@@ -63,13 +64,10 @@
                             {% set raw_lbl = item.label|default('') %}
                             {% set item_lbl = (raw_lbl|trans('menu'))|default(raw_lbl) %}
                             {% set raw_u = item.route_url|default(item.routeUrl|default(''))|trim %}
-                            {% set item_url = '' %}
-                            {% if raw_u != '' and raw_u != '#' %}
-                                {% set pref_u = (raw_u starts with 'http' or raw_u starts with base_url)
-                                    ? raw_u
-                                    : (base_url ~ (raw_u starts with '/' ? raw_u : ('/' ~ raw_u))) %}
-                                {% set item_url = pref_u|safe_storefront_url(base_url) %}
-                            {% endif %}
+                            {% set item_url = mega_m.resolve_nav_url(raw_u, base_url)|trim %}
+                            {% set item_nt = item.open_in_new_tab
+                                |default(item.openInNewTab|default(0)) in [1, '1', true] %}
+                            {% set btn_var = item.button_variant|default(item.params.button_variant|default('')) %}
                             {% set children = item.children|default([]) %}
                             {% set is_act = item_url != '' and active_url == item_url %}
                             <li class="shop-drawer-nav__item">
@@ -84,7 +82,8 @@
                                             {% if item_url != '' %}
                                             <li>
                                                 <a href="{{ item_url|e('html_attr') }}"
-                                                   class="shop-drawer-sublink shop-drawer-sublink--all">
+                                                   class="shop-drawer-sublink shop-drawer-sublink--all"
+                                                   {% if item_nt %}target="_blank" rel="noopener noreferrer"{% endif %}>
                                                     {{ 'hdr_view_all_category'|trans('shop', {'name': item_lbl})
                                                         |default('View all in ' ~ item_lbl) }}
                                                 </a>
@@ -96,19 +95,20 @@
                                                     {% set c_lbl = (c_raw|trans('menu'))|default(c_raw) %}
                                                     {% set c_u = child.route_url|default(child.routeUrl|default(''))
                                                         |trim %}
-                                                    {% if c_u != '' and c_u != '#' %}
-                                                        {% set c_pref = (c_u starts with 'http'
-                                                            or c_u starts with base_url)
-                                                            ? c_u
-                                                            : (base_url ~ (c_u starts with '/' ? c_u : ('/' ~ c_u))) %}
-                                                        {% set c_safe = c_pref|safe_storefront_url(base_url) %}
+                                                    {% set c_safe = mega_m.resolve_nav_url(c_u, base_url)|trim %}
+                                                    {% set c_nt = child.open_in_new_tab|default(
+                                                        child.openInNewTab|default(0)
+                                                    ) in [1, '1', true] %}
+                                                    {% if c_safe != '' %}
+                                                        {% set c_act = active_url == c_safe %}
+                                                        {% set c_cls = 'shop-drawer-sublink'
+                                                            ~ (c_act ? ' is-active' : '') %}
                                                         <li>
                                                             <a href="{{ c_safe|e('html_attr') }}"
-                                                               class="shop-drawer-sublink
-                                                                      {{ active_url == c_safe ? 'is-active' : '' }}"
-                                                               {% if active_url == c_safe %}
-                                                               aria-current="page"
-                                                               {% endif %}>
+                                                               class="{{ c_cls }}"
+                                                               {% if c_act %}aria-current="page"{% endif %}
+                                                               {% if c_nt %}target="_blank"
+                                                               rel="noopener noreferrer"{% endif %}>
                                                                 {{- c_lbl -}}
                                                             </a>
                                                         </li>
@@ -118,11 +118,20 @@
                                         </ul>
                                     </details>
                                 {% elseif item_url != '' %}
+                                    {% set drw_cls = btn_var == 'primary'
+                                        ? 'shop-btn shop-btn--primary shop-btn--block'
+                                        : (btn_var in ['outline', 'secondary']
+                                            ? 'shop-btn shop-btn--secondary shop-btn--block'
+                                            : ('shop-drawer-link' ~ (is_act ? ' is-active' : ''))) %}
                                     <a href="{{ item_url|e('html_attr') }}"
-                                       class="shop-drawer-link{{ is_act ? ' is-active' : '' }}"
-                                       {% if is_act %}aria-current="page"{% endif %}>
+                                       class="{{ drw_cls }}"
+                                       {% if is_act %}aria-current="page"{% endif %}
+                                       {% if item_nt %}target="_blank" rel="noopener noreferrer"{% endif %}>
                                         <span>{{ item_lbl }}</span>
-                                        <i class="bi bi-chevron-right shop-drawer-link__arrow" aria-hidden="true"></i>
+                                        {% if btn_var == '' %}
+                                            <i class="bi bi-chevron-right shop-drawer-link__arrow"
+                                               aria-hidden="true"></i>
+                                        {% endif %}
                                     </a>
                                 {% endif %}
                             </li>

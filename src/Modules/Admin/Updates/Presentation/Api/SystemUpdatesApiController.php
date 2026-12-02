@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\StepUp\Middleware\SudoModeMiddleware;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Updater\Dto\StagedUpdatePreviewDto;
 use App\Core\Updater\Exception\UpdaterException;
@@ -78,10 +79,8 @@ final readonly class SystemUpdatesApiController
         if (!$dto instanceof InspectUpdatePackageRequestDto) {
             return $dto;
         }
-        $tier = $this->resolveRequestedTier($dto->targetTier, $request);
-        return $this->jsonResponse($this->responseFactory, [
-            'success' => true, 'data' => $this->updatesService->verifyIntegrity($tier),
-        ]);
+        $data = $this->updatesService->verifyIntegrity($this->resolveRequestedTier($dto->targetTier, $request));
+        return $this->jsonResponse($this->responseFactory, ['success' => true, 'data' => $data]);
     }
     public function history(ServerRequestInterface $request, PermissionContext $ctx): ResponseInterface
     {
@@ -94,15 +93,13 @@ final readonly class SystemUpdatesApiController
             $tier, max(1, (int) ($q['page'] ?? 1)), min(100, max(1, (int) ($q['per_page'] ?? 25)))
         );
         return $this->jsonResponse($this->responseFactory, [
-            'success' => true,
-            'data'    => array_map(static fn($r): array => $r->toArray(), $res['items']),
-            'meta'    => [
+            'success' => true, 'data' => array_map(static fn($r): array => $r->toArray(), $res['items']),
+            'meta' => [
                 'tier' => $tier->value, 'page' => $res['page'], 'per_page' => $res['per_page'],
                 'total_count' => $res['total'], 'total_pages' => max(1, (int) ceil($res['total'] / $res['per_page'])),
             ],
         ]);
     }
-
     public function historyDetail(int $id, ServerRequestInterface $request, PermissionContext $ctx): ResponseInterface
     {
         if (($denied = $this->authorizeRead($request, $ctx)) !== null) {
@@ -113,7 +110,6 @@ final readonly class SystemUpdatesApiController
             ? $this->jsonError($this->responseFactory, 'Update history entry not found.', 404)
             : $this->jsonResponse($this->responseFactory, ['success' => true, 'data' => $record->toArray()]);
     }
-
     public function inspect(ServerRequestInterface $request, PermissionContext $ctx): ResponseInterface
     {
         if (($denied = $this->authorizeMutation($request, $ctx)) !== null) {
@@ -121,13 +117,13 @@ final readonly class SystemUpdatesApiController
         }
         $dto = $this->validateDto($request, InspectUpdatePackageRequestDto::class);
         $upload = !$dto instanceof InspectUpdatePackageRequestDto ? $dto : $this->extractVerifiedZipUpload($request);
-        return $upload instanceof ResponseInterface
-            ? $upload
-            : $this->executeArchiveInspection(
-                $this->resolveRequestedTier($dto->targetTier, $request), $upload, $ctx->actorUserId
-            );
+        if ($upload instanceof ResponseInterface) {
+            return $upload;
+        }
+        return $this->executeArchiveInspection(
+            $this->resolveRequestedTier($dto->targetTier, $request), $upload, $ctx->actorUserId
+        );
     }
-
     public function uploadChunk(ServerRequestInterface $request, PermissionContext $ctx): ResponseInterface
     {
         if (($denied = $this->authorizeMutation($request, $ctx)) !== null) {
@@ -135,24 +131,21 @@ final readonly class SystemUpdatesApiController
         }
         $dto = $this->validateDto($request, UploadUpdateChunkRequestDto::class);
         $chunk = !$dto instanceof UploadUpdateChunkRequestDto
-            ? $dto
-            : $this->extractUploadedPackageFile($request, 'Missing binary archive chunk upload.');
+            ? $dto : $this->extractUploadedPackageFile($request, 'Missing binary archive chunk upload.');
         return $chunk instanceof ResponseInterface
-            ? $chunk
-            : $this->executeChunkAppend($dto, $chunk, $request, $ctx->actorUserId);
+            ? $chunk : $this->executeChunkAppend($dto, $chunk, $request, $ctx->actorUserId);
     }
-
     public function inspectUrl(ServerRequestInterface $request, PermissionContext $ctx): ResponseInterface
     {
         if (($denied = $this->authorizeMutation($request, $ctx)) !== null) {
             return $denied;
         }
         $dto = $this->validateDto($request, InspectRemoteHotfixUrlRequestDto::class);
-        return !$dto instanceof InspectRemoteHotfixUrlRequestDto
-            ? $dto
-            : $this->executeRemoteReleaseInspection(
-                $this->resolveRequestedTier($dto->targetTier, $request), $dto, $ctx->actorUserId
-            );
+        if (!$dto instanceof InspectRemoteHotfixUrlRequestDto) {
+            return $dto;
+        }
+        $tier = $this->resolveRequestedTier($dto->targetTier, $request);
+        return $this->executeRemoteReleaseInspection($tier, $dto, $ctx->actorUserId);
     }
 
     public function apply(ServerRequestInterface $request, PermissionContext $ctx): ResponseInterface
@@ -165,12 +158,11 @@ final readonly class SystemUpdatesApiController
             return $dto;
         }
         $tier = $this->resolveRequestedTier($dto->targetTier, $request);
-        $id = $ctx->actorUserId;
+        $uid = $ctx->actorUserId;
         return $this->runServiceMutation(
             fn(): array => $this->updatesService
-                ->applyStagedUpdate($tier, $dto->stagingToken, $id, 'panel:user#' . $id, $dto->deferFinalize),
-            'Apply failed',
-            'Platform update execution failed.'
+                ->applyStagedUpdate($tier, $dto->stagingToken, $uid, 'panel:user#' . $uid, $dto->deferFinalize),
+            'Apply failed', 'Platform update execution failed.'
         );
     }
 
@@ -186,8 +178,7 @@ final readonly class SystemUpdatesApiController
         $tier = $this->resolveRequestedTier($dto->targetTier, $request);
         return $this->runServiceMutation(
             fn(): array => $this->updatesService->finalizeStagedUpdate($tier, $dto->finalizeToken, $ctx->actorUserId),
-            'Finalize failed',
-            'Platform update finalization failed.'
+            'Finalize failed', 'Platform update finalization failed.'
         );
     }
 
@@ -201,8 +192,7 @@ final readonly class SystemUpdatesApiController
         $val = $this->validator->validateRequest($req, $dtoClass);
         $dto = $val->getDto();
         return ($val->isValid() && is_object($dto) && is_a($dto, $dtoClass))
-            ? $dto
-            : $this->jsonError($this->responseFactory, self::ERR_VALIDATION, 422, $val->getErrors());
+            ? $dto : $this->jsonError($this->responseFactory, self::ERR_VALIDATION, 422, $val->getErrors());
     }
 
     public function discardStaged(string $token, ServerRequestInterface $req, PermissionContext $ctx): ResponseInterface
@@ -225,8 +215,7 @@ final readonly class SystemUpdatesApiController
         return $this->runPreviewCallback(
             fn(): StagedUpdatePreviewDto => $this->updatesService
                 ->inspectRemoteReleaseUrl($tier, $dto->url, $actorId, $dto->expectedSha256),
-            'inspectUrl failed',
-            'Failed to download and inspect remote release.'
+            'inspectUrl failed', 'Failed to download and inspect remote release.'
         );
     }
 
@@ -320,22 +309,36 @@ final readonly class SystemUpdatesApiController
 
     public function authorizeRead(ServerRequestInterface $request, PermissionContext $ctx): ?ResponseInterface
     {
-        return $this->authorizeActorAndScope($request, $ctx, false)
-            ?? ($this->permissionGuard->canView($ctx, self::MODULE_NAME)
-                ? null
-                : $this->jsonError($this->responseFactory, 'Access denied: missing view capability.', 403));
+        if (($denied = $this->authorizeActorAndScope($request, $ctx, false)) !== null) {
+            return $denied;
+        }
+        return ($this->isVerifiedPanelControlPlaneCall($request)
+            || $this->permissionGuard->canView($ctx, self::MODULE_NAME))
+            ? null : $this->jsonError($this->responseFactory, 'Access denied: missing view capability.', 403);
     }
 
     public function authorizeMutation(ServerRequestInterface $request, PermissionContext $ctx): ?ResponseInterface
     {
-        return $this->authorizeActorAndScope($request, $ctx, true)
-            ?? ($this->permissionGuard->canAction($ctx, self::ACTION_APPLY, self::MODULE_NAME)
-                ? SystemHotfixesApiController::verifyProfileMfa(
-                    $request, $ctx, $this->profileMfaRepo, $this->sudoMiddleware
-                )
-                : $this->jsonError($this->responseFactory, 'Access denied: missing apply_update capability.', 403));
+        if (($denied = $this->authorizeActorAndScope($request, $ctx, true)) !== null) {
+            return $denied;
+        }
+        if ($this->isVerifiedPanelControlPlaneCall($request)) {
+            return null;
+        }
+        return $this->permissionGuard->canAction($ctx, self::ACTION_APPLY, self::MODULE_NAME)
+            ? SystemHotfixesApiController::verifyProfileMfa(
+                $request, $ctx, $this->profileMfaRepo, $this->sudoMiddleware
+            )
+            : $this->jsonError($this->responseFactory, 'Access denied: missing apply_update capability.', 403);
     }
-
+    private function isVerifiedPanelControlPlaneCall(ServerRequestInterface $request): bool
+    {
+        $issuer = $request->getAttribute('issuer_tier');
+        $appTier = $request->getAttribute('app_tier');
+        return $issuer instanceof AppTier && $issuer->isPanel()
+            && $request->getAttribute('tier_signature_verified') === true
+            && $appTier instanceof AppTier && !$appTier->isPanel();
+    }
     private function authorizeActorAndScope(
         ServerRequestInterface $request, PermissionContext $ctx, bool $mutation,
     ): ?ResponseInterface {
@@ -346,14 +349,11 @@ final readonly class SystemUpdatesApiController
             return $this->jsonError($this->responseFactory, 'Access denied: Panel tier required.', 403);
         }
         $scopes = $request->getAttribute('api_key_scopes');
-        $allowed = $mutation
-            ? ['*', 'system:write', 'system_updates:write']
+        $allowed = $mutation ? ['*', 'system:write', 'system_updates:write']
             : ['*', 'system:read', 'system:write', 'system_updates:read', 'system_updates:write'];
         return is_array($scopes) && array_intersect($allowed, $scopes) === []
-            ? $this->jsonError($this->responseFactory, 'Insufficient API key scopes.', 403)
-            : null;
+            ? $this->jsonError($this->responseFactory, 'Insufficient API key scopes.', 403) : null;
     }
-
     public function extractVerifiedZipUpload(
         ServerRequestInterface $request, int $maxBytes = self::MAX_UPLOAD_BYTES, string $kind = 'update',
     ): UploadedFileInterface|ResponseInterface {
@@ -364,22 +364,18 @@ final readonly class SystemUpdatesApiController
         $err = SystemHotfixesApiController::validateZipUploadFile($file, $maxBytes, $kind);
         return $err !== null ? $this->jsonError($this->responseFactory, $err, 422) : $file;
     }
-
     private function extractUploadedPackageFile(
         ServerRequestInterface $req, string $msg,
     ): UploadedFileInterface|ResponseInterface {
         $files = $req->getUploadedFiles();
         $f = $files['chunk'] ?? $files['package'] ?? $files['file'] ?? null;
         return !$f instanceof UploadedFileInterface || $f->getError() !== UPLOAD_ERR_OK
-            ? $this->jsonError($this->responseFactory, $msg, 400)
-            : $f;
+            ? $this->jsonError($this->responseFactory, $msg, 400) : $f;
     }
-
     public function writeTempUpload(UploadedFileInterface $file): string
     {
         return SystemHotfixesApiController::persistVerifiedTempUpload($this->basePath, $file);
     }
-
     private function resolveQueryTier(ServerRequestInterface $request): AppTier
     {
         return $this->resolveRequestedTier(null, $request);
@@ -387,11 +383,15 @@ final readonly class SystemUpdatesApiController
 
     public function resolveRequestedTier(?string $explicit, ServerRequestInterface $request): AppTier
     {
-        $fromExp = $explicit !== null && trim($explicit) !== ''
-            ? AppTier::tryFromProfile(strtolower(trim($explicit)))
-            : null;
+        $attrTier = $request->getAttribute('app_tier');
+        $runtimeTier = $attrTier instanceof AppTier ? $attrTier : (new TierPrefixResolver())->resolveTier();
+        if (!$runtimeTier->isPanel()) {
+            return $runtimeTier;
+        }
+        $expTier = ($explicit !== null && trim($explicit) !== '')
+            ? AppTier::tryFromProfile(strtolower(trim($explicit))) : null;
         $q = $request->getQueryParams()['tier'] ?? $request->getQueryParams()['target_tier'] ?? null;
-        $fromQ = is_string($q) && trim($q) !== '' ? AppTier::tryFromProfile(strtolower(trim($q))) : null;
-        return $fromExp ?? $fromQ ?? AppTier::panel();
+        $qTier = is_string($q) && trim($q) !== '' ? AppTier::tryFromProfile(strtolower(trim($q))) : null;
+        return $expTier ?? $qTier ?? $runtimeTier;
     }
 }

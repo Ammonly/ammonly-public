@@ -8,10 +8,10 @@ namespace App\Modules\Security\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Database\FallbackPdoResolver;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Service\SystemLevelResolver;
 use App\Core\Instance\Infrastructure\Client\RemoteInstanceApiClient;
+use App\Core\Tier\Application\Service\LocalHostingTierResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Security\Domain\Model\AccountLockout;
@@ -56,19 +56,12 @@ final class SqlAccountLockoutRepository implements AccountLockoutRepositoryInter
 
     public function forTier(AppTier $tier): self
     {
-        return new self(
-            FallbackPdoResolver::resolveTierConnection($tier, $this->pdo),
-            $tier->prefix(),
-            $this->remoteFetcher
-        );
+        return new self($this->pdo, $tier->prefix(), $this->remoteFetcher);
     }
 
     public function forPrefix(string $prefix): self
     {
-        $tier = AppTier::tryFromPrefix($prefix);
-        $pdo = $tier !== null ? FallbackPdoResolver::resolveTierConnection($tier, $this->pdo) : $this->pdo;
-
-        return new self($pdo, $prefix, $this->remoteFetcher);
+        return new self($this->pdo, $prefix, $this->remoteFetcher);
     }
 
     public function findById(int $id): ?AccountLockout
@@ -191,6 +184,11 @@ final class SqlAccountLockoutRepository implements AccountLockoutRepositoryInter
         $sql = self::SELECT_COLUMNS_QUERY . "{$table} {$where} " .
                "ORDER BY id DESC LIMIT {$limit} OFFSET {$offset}";
 
+        $targetTier = AppTier::tryFromPrefix($this->tablePrefix);
+        if ($targetTier !== null && LocalHostingTierResolver::isRemotePaired($targetTier, $this->pdo)) {
+            $rows = $this->fetchRemoteLockouts($statusFilter, $search, $limit, $offset)['items'];
+            return array_map(fn (array $row): AccountLockout => $this->mapRowToLockout($row), $rows);
+        }
         try {
             $stmt = $this->pdo->prepare($sql);
             $stmt->execute($params);
@@ -202,16 +200,20 @@ final class SqlAccountLockoutRepository implements AccountLockoutRepositoryInter
             }
             $rows = $this->fetchRemoteLockouts($statusFilter, $search, $limit, $offset)['items'];
         }
-
         return array_map(fn (array $row): AccountLockout => $this->mapRowToLockout($row), $rows);
     }
 
     public function countAll(?string $statusFilter = null, ?string $search = null): int
     {
+        $targetTier = AppTier::tryFromPrefix($this->tablePrefix);
+        if ($targetTier !== null && LocalHostingTierResolver::isRemotePaired($targetTier, $this->pdo)) {
+            $filterKey = $this->buildFilterCacheKey($statusFilter, $search);
+            return $this->remoteTotalCache[$filterKey]
+                ?? $this->fetchRemoteLockouts($statusFilter, $search, 20, 0)['total'];
+        }
         [$where, $params] = $this->buildFilterWhere($statusFilter, $search);
         $table = SqlIdentifierValidator::quote($this->tablePrefix . 'sys_account_lockouts');
         $sql = "SELECT COUNT(*) FROM {$table} {$where}";
-
         try {
             $stmt = $this->pdo->prepare($sql);
             $stmt->execute($params);
@@ -224,7 +226,6 @@ final class SqlAccountLockoutRepository implements AccountLockoutRepositoryInter
             $total = $this->remoteTotalCache[$filterKey]
                 ?? $this->fetchRemoteLockouts($statusFilter, $search, 20, 0)['total'];
         }
-
         return $total;
     }
 

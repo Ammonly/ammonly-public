@@ -51,7 +51,6 @@ final class SystemVerifyIntegrityConsoleCommand extends Command
         $tier = AppTier::tryFromProfile($rawProfile) ?? AppTier::from('panel');
         $effectivePdo = $this->pdo
             ?? FallbackPdoResolver::resolveSchemaAdminConnection()
-            ?? FallbackPdoResolver::resolveConnection($tier->value)
             ?? FallbackPdoResolver::resolveDefaultConnection();
 
         $verifier = new FileIntegrityVerifierService($this->projectRoot, $effectivePdo);

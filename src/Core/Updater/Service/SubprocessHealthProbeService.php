@@ -69,18 +69,19 @@ final readonly class SubprocessHealthProbeService
     /** @param list<string> $modifiedRelativePaths */
     private function assertModifiedPhpFilesSyntaxValid(array $modifiedRelativePaths, bool $canSpawn): void
     {
-        $root = rtrim(str_replace('\\', '/', $this->projectRoot), '/');
-        $phpCli = $this->resolvePhpCliBinary();
-        foreach ($modifiedRelativePaths as $relPath) {
-            $norm = ltrim(str_replace('\\', '/', trim($relPath)), '/');
-            $absPath = $norm !== '' && str_ends_with(strtolower($norm), '.php') ? $root . '/' . $norm : '';
-            if ($absPath === '' || !is_file($absPath)) {
-                continue;
-            }
-            if (!$canSpawn) {
+        $targets = $this->collectExistingPhpTargets($modifiedRelativePaths);
+        if ($targets === []) {
+            return;
+        }
+        if (!$canSpawn || ($this->processRunner === null && count($targets) > 16)) {
+            foreach ($targets as [$absPath, $norm]) {
                 $this->assertTokenParseSyntax($absPath, $norm);
-                continue;
             }
+            return;
+        }
+
+        $phpCli = $this->resolvePhpCliBinary();
+        foreach ($targets as [$absPath, $norm]) {
             $res = $this->executeChildProcess([$phpCli, '-l', $absPath], $this->projectRoot, 10);
             if ($res['exit_code'] !== 0) {
                 throw new UpdaterException(sprintf(
@@ -90,6 +91,24 @@ final readonly class SubprocessHealthProbeService
                 ));
             }
         }
+    }
+
+    /**
+     * @param list<string> $modifiedRelativePaths
+     * @return list<array{0: string, 1: string}>
+     */
+    private function collectExistingPhpTargets(array $modifiedRelativePaths): array
+    {
+        $root = rtrim(str_replace('\\', '/', $this->projectRoot), '/');
+        $targets = [];
+        foreach ($modifiedRelativePaths as $relPath) {
+            $norm = ltrim(str_replace('\\', '/', trim($relPath)), '/');
+            $absPath = ($norm !== '' && str_ends_with(strtolower($norm), '.php')) ? $root . '/' . $norm : '';
+            if ($absPath !== '' && is_file($absPath)) {
+                $targets[] = [$absPath, $norm];
+            }
+        }
+        return $targets;
     }
 
     private function assertTokenParseSyntax(string $absPath, string $normRelPath): void

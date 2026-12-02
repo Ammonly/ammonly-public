@@ -23,32 +23,19 @@ final readonly class LegacyColumnRenameReconciler
 {
     private const string LOG_PREFIX = '[LegacyColumnRenameReconciler] ';
 
-    /**
-     * @var list<array{
-     *     suffix: string,
-     *     legacy_col: string,
-     *     target_col: string,
-     *     relax_mysql_type: ?string
-     * }>
-     */
+    /** @var list<array{suffix: string, legacy_col: string, target_col: string, relax_mysql_type: ?string}> */
     private const array RENAME_RULES = [
         [
-            'suffix'           => 'mod_currencies_records',
-            'legacy_col'       => 'nbp_table_no',
-            'target_col'       => 'rate_table_no',
-            'relax_mysql_type' => null,
+            'suffix' => 'mod_currencies_records', 'legacy_col' => 'nbp_table_no',
+            'target_col' => 'rate_table_no', 'relax_mysql_type' => null,
         ],
         [
-            'suffix'           => 'mod_currency_rates_history',
-            'legacy_col'       => 'nbp_table_no',
-            'target_col'       => 'rate_table_no',
-            'relax_mysql_type' => 'VARCHAR(64) NULL DEFAULT NULL',
+            'suffix' => 'mod_currency_rates_history', 'legacy_col' => 'nbp_table_no',
+            'target_col' => 'rate_table_no', 'relax_mysql_type' => 'VARCHAR(64) NULL DEFAULT NULL',
         ],
         [
-            'suffix'           => 'mod_customer_addresses_records',
-            'legacy_col'       => 'paczkomat_code',
-            'target_col'       => 'locker_code',
-            'relax_mysql_type' => null,
+            'suffix' => 'mod_customer_addresses_records', 'legacy_col' => 'paczkomat_code',
+            'target_col' => 'locker_code', 'relax_mysql_type' => null,
         ],
     ];
 
@@ -90,6 +77,8 @@ final readonly class LegacyColumnRenameReconciler
         if ($driver !== 'sqlite' && isset($liveTables['s_mod_categories_records'])) {
             $reconciled += $this->dropLegacyShopCategoriesIndexes($driver);
         }
+        $reconciled += (new LegacyColumnMetadataReconciler($this->pdo, $this->introspector))
+            ->reconcileAll($liveTables, $driver);
 
         return $reconciled;
     }
@@ -107,7 +96,8 @@ final readonly class LegacyColumnRenameReconciler
         }
         $this->introspector->resetCache();
         $liveTables = $this->introspector->fetchLiveTables($driver);
-        $dropped = 0;
+        $dropped = (new LegacyColumnMetadataReconciler($this->pdo, $this->introspector))
+            ->reconcileAll($liveTables, $driver);
 
         foreach (array_unique($tableNames) as $tableName) {
             if (!isset($liveTables[$tableName])) {

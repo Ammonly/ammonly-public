@@ -66,6 +66,10 @@ final readonly class PluginArchetypeRegistry
             'bi bi-bullseye', 'Interactive Shop-the-Look image with accessible product hotspot pins and popovers.',
             ['default', 'card'],
         ],
+        'pricing_comparison' => [
+            'bi bi-table', 'Configurable plan & license comparison matrix synced with Net/Gross and store currencies.',
+            ['default', 'cards_only', 'matrix_only', 'compact'],
+        ],
     ];
 
     /** @var array<string, array{0: string, 1: string, 2: string, 3: string, 4: list<string>, 5: list<string>}> */
@@ -119,17 +123,13 @@ final readonly class PluginArchetypeRegistry
             ['default', 'cards', 'card', 'compact'], ['limit'],
         ],
         'categories_tree' => [
-            'bi bi-diagram-3',
-            'Renders N-level category/subcategory or Knowledge Base tree starting from any root category.',
-            '/categories', 'Manage Categories',
-            ['default', 'tiles', 'compact', 'kb_sidebar'],
+            'bi bi-diagram-3', 'Renders N-level category/subcategory or Knowledge Base tree starting from any root.',
+            '/categories', 'Manage Categories', ['default', 'tiles', 'compact', 'kb_sidebar', 'docs_sidebar'],
             ['mode', 'root_category_id', 'max_depth', 'show_articles_in_tree', 'show_counts', 'expand_mode'],
         ],
         'store_identity' => [
-            'bi bi-building-check',
-            'Displays seller legal identity, address, Tax ID, and contact data from Settings.',
-            self::ROUTE_SETTINGS_PARAMS, 'Edit Store Settings',
-            ['default', 'compact'], [],
+            'bi bi-building-check', 'Displays seller legal identity, address, Tax ID, and contact data from Settings.',
+            self::ROUTE_SETTINGS_PARAMS, 'Edit Store Settings', ['default', 'compact'], [],
         ],
         'newsletter' => [
             'bi bi-envelope-paper-heart',
@@ -261,6 +261,17 @@ final readonly class PluginArchetypeRegistry
         return [];
     }
 
+    /** @return list<string> */
+    public static function allTypes(): array
+    {
+        return array_values(array_unique([
+            'custom_html',
+            ...array_keys(self::STRUCTURED_MAP),
+            ...array_keys(self::DYNAMIC_MAP),
+            ...array_keys(self::SYSTEM_MAP),
+        ]));
+    }
+
     /** @return array<string, array{label: string, tone: string, icon: string}> */
     public static function catalog(): array
     {
@@ -366,6 +377,7 @@ final readonly class PluginArchetypeRegistry
             'FeaturedProductsWidgetBlock' => 'featured_products',
             'LatestArticlesWidgetBlock' => 'latest_articles',
             'CategoriesTreeWidgetBlock' => 'categories_tree',
+            'PricingComparisonWidgetBlock' => 'pricing_comparison',
             'CalendarFilterSidebarPluginBlock' => 'calendar_filter_sidebar',
             'DocumentFoldersTreePluginBlock' => 'document_folders_tree',
             'StoreIdentityWidgetBlock' => 'store_identity',

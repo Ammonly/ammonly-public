@@ -45,6 +45,7 @@ readonly class AuditRetentionService
 
     private string $prefix;
     private AuditMaintenanceRepositoryInterface $repository;
+    private ?PDO $sourcePdo;
 
     /**
      * AuditRetentionService constructor.
@@ -63,6 +64,7 @@ readonly class AuditRetentionService
     ) {
         $resolvedPrefix = $prefix ?? (new TierPrefixResolver())->resolvePrefix();
         $this->prefix = SqlIdentifierValidator::assertIdentifier($resolvedPrefix, self::PREFIX_CONTEXT);
+        $this->sourcePdo = $repositorySource instanceof PDO ? $repositorySource : null;
         $this->repository = $this->resolveRepository($repositorySource, $repository);
     }
 
@@ -145,7 +147,11 @@ readonly class AuditRetentionService
     ): array {
         $targetPrefixes = $prefixes ?? array_map(
             static fn(AppTier $tier): string => $tier->prefix(),
-            AppTier::cases()
+            \App\Core\Tier\Application\Service\LocalHostingTierResolver::resolveLocallyHostedTiers(
+                $this->sourcePdo,
+                null,
+                'logs_audit_create_records'
+            )
         );
 
         $aggregated = [];

@@ -103,13 +103,14 @@ final readonly class SystemClusterAndInstancesRouteGroup
         string $method,
         ServerRequestInterface $req,
     ): ?ResponseInterface {
-        $isHealth = $path === '/api/v1/cluster/health' && $method === 'GET';
-        $isUnpair = $path === '/api/v1/cluster/unpair' && $method === 'POST';
-        if (!$isHealth && !$isUnpair) {
-            return null;
-        }
         $clusterApi = $this->clusterNodeApi ?? new ClusterNodeHandshakeApiController($this->factory);
 
-        return $isHealth ? $clusterApi->health($req) : $clusterApi->unpair($req);
+        return match ([$path, $method]) {
+            ['/api/v1/cluster/health', 'GET']      => $clusterApi->health($req),
+            ['/api/v1/cluster/unpair', 'POST']     => $clusterApi->unpair($req),
+            ['/api/v1/cluster/indexing', 'POST']   => $clusterApi->updateIndexing($req),
+            ['/api/v1/system/cache/purge', 'POST'] => $clusterApi->purgeCache($req),
+            default                                => null,
+        };
     }
 }

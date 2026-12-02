@@ -364,10 +364,11 @@ final readonly class BootstrapApiDispatcherFactory
             $permissionGuard,
             $contextFactory
         );
+        $clusterPairingSvc = new \App\Core\Tier\Application\Service\ClusterPairingService($clusterRegistryRepo);
         $serverInstancesApi = new \App\Core\Tier\Presentation\Api\ServerInstancesApiController(
             $this->psr17Factory,
-            new \App\Core\Tier\Application\Service\TierTopologyService($pdo),
-            new \App\Core\Tier\Application\Service\ClusterPairingService($clusterRegistryRepo),
+            new \App\Core\Tier\Application\Service\TierTopologyService($pdo, null, $clusterPairingSvc),
+            $clusterPairingSvc,
             null,
             $permissionGuard,
             $this->session

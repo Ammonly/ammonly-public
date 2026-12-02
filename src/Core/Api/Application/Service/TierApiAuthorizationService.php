@@ -45,7 +45,8 @@ class TierApiAuthorizationService
         AppTier $tier,
         string $httpMethod,
         string $normalizedPath,
-        ?array $grantedScopes = null
+        ?array $grantedScopes = null,
+        ?AppTier $issuerTier = null,
     ): TierApiAuthResult {
         $definition = $this->catalog->match($httpMethod, $normalizedPath);
 
@@ -58,7 +59,7 @@ class TierApiAuthorizationService
             );
         }
 
-        $accessError = $this->checkTierAndModuleAccess($definition, $tier, $normalizedPath)
+        $accessError = $this->checkTierAndModuleAccess($definition, $tier, $normalizedPath, $issuerTier)
             ?? $this->checkGrantedScopes($definition, $grantedScopes);
         if ($accessError !== null) {
             return $accessError;
@@ -93,9 +94,12 @@ class TierApiAuthorizationService
     private function checkTierAndModuleAccess(
         ApiMethodDefinition $definition,
         AppTier $tier,
-        string $normalizedPath
+        string $normalizedPath,
+        ?AppTier $issuerTier = null,
     ): ?TierApiAuthResult {
-        if (!$definition->isAllowedForTier($tier)) {
+        $isMethodAllowed = $definition->isAllowedForTier($tier)
+            || ($issuerTier !== null && $issuerTier->isPanel() && $definition->isAllowedForTier($issuerTier));
+        if (!$isMethodAllowed) {
             $status = $definition->isPanelOnly ? 404 : 403;
             return TierApiAuthResult::forbidden(
                 'TIER_METHOD_FORBIDDEN',

@@ -12,7 +12,8 @@
 {% set colCls = cols == 1
     ? 'col-12'
     : (cols == 3 ? 'col-12 col-md-6 col-xl-4' : (cols == 4 ? 'col-12 col-md-6 col-xl-3' : 'col-12 col-md-6')) %}
-{% set containerCls = style_config.container_size|default('container-xl') %}
+{% set _rawCont = style_config.container_size|default('container-xl') %}
+{% set containerCls = _rawCont in ['standard', 'wide', 'full', ''] ? 'container-xl' : _rawCont %}
 {% set blogPag = blog_pagination|default({}) %}
 {% set leadItems = blogPag.leading_items|default([]) %}
 {% set introItems = blogPag.intro_items|default(articles|default([])) %}

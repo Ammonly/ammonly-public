@@ -17,6 +17,7 @@ use App\Modules\Shop\Catalog\Application\Service\ShopCategoryHierarchyService;
 use App\Modules\Shop\Catalog\Domain\Model\Category;
 use App\Modules\Shop\Pages\Application\Service\ShopPageService;
 use App\Modules\Shop\Pages\Domain\Model\ShopPage;
+use PDOException;
 
 /**
  * Adapter bridging Tier 4 (`shop`) catalog & pages services into the tier-agnostic `Core\Cms` contracts.
@@ -33,7 +34,12 @@ final readonly class ShopCmsCatalogAdapter implements CmsContentCatalogProviderI
     /** @return list<CategoryNodeInterface> */
     public function getAllCategories(): array
     {
-        return $this->catalogService?->getAllCategories() ?? [];
+        try {
+            return $this->catalogService?->getAllCategories() ?? [];
+        } catch (PDOException $e) {
+            error_log('[ShopCmsCatalogAdapter] getAllCategories fallback: ' . $e->getMessage());
+            return [];
+        }
     }
 
     /**
@@ -84,13 +90,23 @@ final readonly class ShopCmsCatalogAdapter implements CmsContentCatalogProviderI
 
     public function findPageBySlug(string $slug, ?string $locale = null): ?PageNodeInterface
     {
-        return $this->pageService?->getPageBySlug($slug, $locale);
+        try {
+            return $this->pageService?->getPageBySlug($slug, $locale);
+        } catch (PDOException $e) {
+            error_log('[ShopCmsCatalogAdapter] findPageBySlug fallback: ' . $e->getMessage());
+            return null;
+        }
     }
 
     /** @return list<PageNodeInterface> */
     public function getNavigationPages(string $locale = '*'): array
     {
-        return $this->pageService?->getNavigationPages($locale) ?? [];
+        try {
+            return $this->pageService?->getNavigationPages($locale) ?? [];
+        } catch (PDOException $e) {
+            error_log('[ShopCmsCatalogAdapter] getNavigationPages fallback: ' . $e->getMessage());
+            return [];
+        }
     }
 
     /**

@@ -114,7 +114,9 @@ final readonly class MetadataZeroLicenseAndRegionalRepairer
         return $this->repairModuleDescriptions($safePrefix, $driver, $existingTables)
             + $this->repairWorkloadModuleFlagsAndIds($safePrefix, $driver, $existingTables)
             + $this->repairFieldMetadata($safePrefix, $driver, $existingTables)
-            + $this->repairPicklistCatalog($safePrefix, $driver, $existingTables);
+            + $this->repairPicklistCatalog($safePrefix, $driver, $existingTables)
+            + (new \App\Core\Updater\Service\LegacyColumnMetadataReconciler($this->pdo))
+                ->reconcileAll($existingTables, $driver);
     }
 
     /** @param array<string, bool> $existingTables */

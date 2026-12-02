@@ -112,9 +112,9 @@ final readonly class SqlSettingsCatalogRepository implements SettingsCatalogRepo
 
     private function resolveConnection(string $tablePrefix): PDO
     {
-        $tier = AppTier::tryFromPrefix($tablePrefix);
+        unset($tablePrefix);
 
-        return $tier !== null ? FallbackPdoResolver::resolveTierConnection($tier, $this->pdo) : $this->pdo;
+        return $this->pdo;
     }
 
     private function quoteSettingsTable(string $tablePrefix): string

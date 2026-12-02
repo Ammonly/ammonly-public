@@ -210,19 +210,25 @@
         const copyLabelText = t("kb_copy_code", "Copy");
         const copiedLabelText = t("kb_code_copied", "Copied!");
         copyBtn.setAttribute("aria-label", copyLabelText);
+        copyBtn.setAttribute("title", copyLabelText);
         const icon = el(doc, "i", "bi bi-clipboard");
         icon.setAttribute("aria-hidden", "true");
         const btnText = el(doc, "span", "cms-code-copy-label", copyLabelText);
+        btnText.setAttribute("aria-live", "polite");
         copyBtn.append(icon, btnText);
 
         copyBtn.addEventListener("click", async () => {
             try {
                 await copyTextToClipboard(copyPayload);
                 copyBtn.classList.add("is-copied");
+                copyBtn.setAttribute("aria-label", copiedLabelText);
+                copyBtn.setAttribute("title", copiedLabelText);
                 icon.className = "bi bi-check2";
                 btnText.textContent = copiedLabelText;
                 root.setTimeout(() => {
                     copyBtn.classList.remove("is-copied");
+                    copyBtn.setAttribute("aria-label", copyLabelText);
+                    copyBtn.setAttribute("title", copyLabelText);
                     icon.className = "bi bi-clipboard";
                     btnText.textContent = copyLabelText;
                 }, 2000);
@@ -276,9 +282,18 @@
         });
     }
 
+    const ARTICLE_PRE_SELECTOR = [
+        ".shop-prose pre",
+        ".cms-article-body pre",
+        ".cms-blog-prose pre",
+        ".tpl-article-content pre",
+        "pre.cms-code-pre",
+        "pre[data-code-lang]",
+    ].join(", ");
+
     function enhanceAll(scope) {
         const container = scope && typeof scope.querySelectorAll === "function" ? scope : document;
-        container.querySelectorAll(".shop-prose pre, pre.cms-code-pre, pre[data-code-lang]").forEach(enhancePreBlock);
+        container.querySelectorAll(ARTICLE_PRE_SELECTOR).forEach(enhancePreBlock);
         container.querySelectorAll('.cms-video-embed[data-cms-video="1"]').forEach(bindVideoFacade);
     }
 

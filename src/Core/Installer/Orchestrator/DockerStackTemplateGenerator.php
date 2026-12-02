@@ -141,7 +141,7 @@ final readonly class DockerStackTemplateGenerator
         $lines[] = "  vol_mysql_data:\n    name: ammonly_vol_mysql_data\n\nservices:";
         $lines = array_merge($lines, $this->renderIngressAndDbServices($blueprint, $tlsMeta));
         foreach ($tiers as $tier) {
-            $lines = array_merge($lines, $this->renderAppTierService($tier, $tiers, $blueprint->dbName, $envVars));
+            $lines = array_merge($lines, $this->renderAppTierService($tier, $blueprint, $envVars));
         }
         $lines = array_merge($lines, $this->renderGotenbergService($tiers));
 
@@ -213,15 +213,19 @@ final readonly class DockerStackTemplateGenerator
     }
 
     /**
-     * @param list<string>          $allEnabledTiers
      * @param array<string, string> $envVars
      * @return list<string>
      */
-    private function renderAppTierService(string $tier, array $allEnabledTiers, string $dbName, array $envVars): array
+    private function renderAppTierService(string $tier, InstallBlueprintDto $blueprint, array $envVars): array
     {
+        $allEnabledTiers = $blueprint->enabledTiers;
         $desc = $this->tierResolver->resolveOrFallback($tier);
         $safeTier = $desc->name;
         $passVar = $desc->sqlPassEnvKey();
+        $appUrl = \App\Core\Installer\Service\TopologyApiDomainsResolver::resolveBlueprintTierAppUrl(
+            $blueprint,
+            $safeTier
+        );
         $buildSpec = $desc->usesWorkloadDockerTarget
             ? "    build:\n      context: .\n      target: workload-tier\n"
                 . "      args:\n        AMMONLY_APP_PROFILE: " . $this->yamlQuote($safeTier)
@@ -240,9 +244,10 @@ final readonly class DockerStackTemplateGenerator
             ...$this->buildAppTierVolumes($desc, $envVars),
             '    environment:',
             '      AMMONLY_APP_PROFILE: ' . $this->yamlQuote($safeTier),
+            '      APP_URL: ' . $this->yamlQuote($appUrl),
             '      TZ: Europe/Warsaw',
             '      DB_HOST: db_mysql',
-            '      DB_NAME: ' . $this->yamlQuote($dbName),
+            '      DB_NAME: ' . $this->yamlQuote($blueprint->dbName),
             '      DB_USER: ' . $this->yamlQuote('usr_' . $safeTier),
             "      DB_PASS: \${{$passVar}}",
             "      {$passVar}: \${{$passVar}}",
@@ -340,24 +345,17 @@ final readonly class DockerStackTemplateGenerator
         );
     }
 
-    /**
-     * @param list<string>          $allEnabledTiers
-     * @param array<string, string> $envVars
-     * @return list<string>
-     */
+    /** @param list<string> $allEnabledTiers @param array<string, string> $envVars @return list<string> */
     private function buildAppTierNetworkLines(
-        DockerTierDescriptor $desc,
-        array $allEnabledTiers,
-        array $envVars,
+        DockerTierDescriptor $desc, array $allEnabledTiers, array $envVars,
     ): array {
         $tierNetworks = $desc->isPanel ? $allEnabledTiers : [$desc->name];
         $lines = [self::YAML_NETWORKS];
         foreach ($tierNetworks as $netTier) {
             $lines[] = '      - net_' . DockerTierManifestResolver::assertSafeTierIdentifier($netTier);
         }
-        $attachExtNet = ($desc->isPanel && trim($envVars['AMMONLY_PANEL_EXTERNAL_NETWORK'] ?? '') !== '')
-            || ($desc->mountsExtensions && trim($envVars['AMMONLY_EXT_EXTERNAL_NETWORK'] ?? '') !== '');
-        if ($attachExtNet) {
+        if (($desc->isPanel && trim($envVars['AMMONLY_PANEL_EXTERNAL_NETWORK'] ?? '') !== '')
+            || ($desc->mountsExtensions && trim($envVars['AMMONLY_EXT_EXTERNAL_NETWORK'] ?? '') !== '')) {
             $lines[] = '      - ext_source';
         }
 

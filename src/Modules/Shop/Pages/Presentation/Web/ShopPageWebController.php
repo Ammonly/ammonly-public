@@ -334,7 +334,8 @@ final readonly class ShopPageWebController implements ExtendedCmsRouteActionHand
             $this->catalogService->getAllCategories(), $this->accessPolicy, $vCtx
         ) ?? []);
         $qty = $cart !== null ? $cart->totalQuantity() : 0;
-        return [
+        $seo = \App\Modules\Shop\Presentation\Service\StorefrontBaseUrlResolver::buildSeoViewGlobals($req);
+        return array_merge($seo, [
             'nav_pages' => $nav, 'mini_cart' => $cart, 'cart_count' => $qty, 'cart_items_count' => $qty,
             'categories' => $vis, 'shop_theme_mode' => StorefrontThemeModeResolver::resolveThemeMode($req),
             'customer' => StorefrontWebContextHelper::resolveCustomer(
@@ -343,16 +344,12 @@ final readonly class ShopPageWebController implements ExtendedCmsRouteActionHand
             'base_path' => $this->resolveShopPrefix($req),
             'active_tier' => 'shop',
             'current_path' => $req->getUri()->getPath(),
-        ];
+        ]);
     }
 
     /**
-     * @return array{
-     *     common: array<string, mixed>,
-     *     visitor: array{is_authenticated: bool, user_id: ?int},
-     *     lang: string,
-     *     prefix: string
-     * }
+     * @return array{common: array<string, mixed>, visitor: array{is_authenticated: bool, user_id: ?int},
+     *     lang: string, prefix: string}
      */
     private function buildRenderCtx(ServerRequestInterface $r): array
     {
@@ -380,9 +377,10 @@ final readonly class ShopPageWebController implements ExtendedCmsRouteActionHand
     private function resolveShopPrefix(ServerRequestInterface $request): string
     {
         $path = $request->getUri()->getPath();
-        return ($path === '/shop' || str_starts_with($path, '/shop/')
-            || !(defined('AMMONLY_APP_PROFILE') && constant('AMMONLY_APP_PROFILE') === 'shop'))
-            ? '/shop' : '';
+        $isShopProfile = (defined('AMMONLY_APP_PROFILE') && constant('AMMONLY_APP_PROFILE') === 'shop')
+            || ($_SERVER['AMMONLY_APP_PROFILE'] ?? ($_ENV['AMMONLY_APP_PROFILE'] ?? '')) === 'shop';
+
+        return ($path === '/shop' || str_starts_with($path, '/shop/') || !$isShopProfile) ? '/shop' : '';
     }
     private function resolveSafeTwigPath(string $preferred, string $fallback): string
     {

@@ -4,7 +4,7 @@
   @description Swappable Mini-Cart v2 body with just-added highlight, exact <progress> free-shipping bar,
                qty-1 trash affordance, 6-second Undo banner, and subtle cross-sell suggestions.
 #}
-{% set mc_base = shop_base|default('/shop') %}
+{% set mc_base = shop_base is defined and shop_base is not null ? shop_base : '/shop' %}
 {% set active_cart = mini_cart|default(cart|default(null)) %}
 {% set mc_curr = active_cart and active_cart.currency is defined and active_cart.currency
     ? active_cart.currency

@@ -19,7 +19,9 @@
     const CAT_TARGETS = new Set([
         "shop_category", "category_blog", "category_tree_hub", "category_list", "category_faq", "directory_cards",
     ]);
-    const BLOG_PARAM_TARGETS = new Set(["category_blog", "featured_articles", "directory_cards"]);
+    const BLOG_PARAM_TARGETS = new Set([
+        "category_blog", "category_tree_hub", "category_list", "featured_articles", "tagged_items", "directory_cards",
+    ]);
     let activeLocFilter = "";
     const entityCache = {};
 
@@ -208,6 +210,7 @@
         [
             ["leading-count", map.leading_count ?? 1], ["intro-count", map.intro_count ?? 6],
             ["links-count", map.links_count ?? 4], ["columns", map.columns ?? 2],
+            ["subcategory-columns", map.subcategory_columns ?? ""],
             ["card-style", map.card_style || "editorial"], ["search-scope", map.search_scope || "all"],
             ["contact-phone", map.contact_phone || ""], ["contact-email", map.contact_email || ""],
             ["department-role", map.department_role || ""], ["contact-address", map.contact_address || ""],
@@ -220,6 +223,7 @@
             ["show-author", map.show_author], ["show-reading-time", map.show_reading_time],
             ["show-publish-date", map.show_publish_date], ["show-tags", map.show_tags],
             ["show-excerpt", map.show_excerpt], ["show-subcategories", map.show_subcategories],
+            ["show-search-bar", map.show_search_bar],
             ["enable-vcard", map.enable_vcard], ["show-contact-form", map.show_contact_form],
         ].forEach(([k, v]) => {
             const el = document.getElementById("item-param-" + k);
@@ -230,16 +234,21 @@
     function collectParamsJson(targetType) {
         const pChk = (k) => Boolean(document.getElementById("item-param-" + k)?.checked ?? true);
         if (BLOG_PARAM_TARGETS.has(targetType)) {
-            return {
+            const subRaw = Number.parseInt(getVal("item-param-subcategory-columns", ""), 10);
+            const sbEl = document.getElementById("item-param-show-search-bar");
+            const out = {
                 leading_count: Number.parseInt(getVal("item-param-leading-count", "1"), 10) || 0,
                 intro_count: Number.parseInt(getVal("item-param-intro-count", "6"), 10) || 6,
                 links_count: Number.parseInt(getVal("item-param-links-count", "4"), 10) || 0,
                 columns: Number.parseInt(getVal("item-param-columns", "2"), 10) || 2,
+                ...(subRaw >= 1 && subRaw <= 4 ? { subcategory_columns: subRaw } : {}),
                 card_style: getVal("item-param-card-style", "editorial"),
                 show_author: pChk("show-author"), show_reading_time: pChk("show-reading-time"),
                 show_publish_date: pChk("show-publish-date"), show_tags: pChk("show-tags"),
                 show_excerpt: pChk("show-excerpt"), show_subcategories: pChk("show-subcategories"),
+                ...(sbEl && "checked" in sbEl ? { show_search_bar: Boolean(sbEl.checked) } : {}),
             };
+            return out;
         }
         if (targetType === "smart_search") return { search_scope: getVal("item-param-search-scope", "all") };
         if (targetType !== "contact_card") return null;

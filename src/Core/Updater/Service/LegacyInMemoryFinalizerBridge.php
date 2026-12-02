@@ -61,7 +61,7 @@ $f = new \App\Core\Updater\Service\PostUpdateFinalizerService(
     getenv('AMMONLY_FINALIZE_ASSETS') === '1',
     getenv('AMMONLY_FINALIZE_PROFILE') ?: 'panel'
 );
-echo 'AMMONLY_FINALIZE_JSON:' . json_encode($f->finalize(), JSON_THROW_ON_ERROR);
+echo "\nAMMONLY_FINALIZE_JSON:" . json_encode($f->finalize(), JSON_THROW_ON_ERROR) . "\n";
 PHP;
         $env = array_merge($_ENV, getenv() ?: [], [
             self::ENV_FINALIZE_ROOT    => $projectRoot,
@@ -71,26 +71,31 @@ PHP;
             'AMMONLY_FINALIZE_DB_PASS' => $dbAdminPass ?? '',
         ]);
         $descriptors = [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
-        $proc = proc_open([PHP_BINARY, '-d', 'memory_limit=1G'], $descriptors, $pipes, $projectRoot, $env);
+        $cmd = [
+            PHP_BINARY, '-d', 'pcov.enabled=0', '-d', 'opcache.enable_cli=0', '-d', 'memory_limit=512M', '-r',
+            $inlinePhp,
+        ];
+        $proc = proc_open($cmd, $descriptors, $pipes, $projectRoot, $env);
         if (!is_resource($proc)) {
             throw new UpdaterException('Failed to spawn isolated post-update finalizer subprocess.');
         }
-        fwrite($pipes[0], "<?php\n" . $inlinePhp);
         fclose($pipes[0]);
         $stdout = (string) stream_get_contents($pipes[1]);
         fclose($pipes[1]);
         $stderr = (string) stream_get_contents($pipes[2]);
         fclose($pipes[2]);
-        $output = $stdout . $stderr;
         $exitCode = proc_close($proc);
-        if ($exitCode !== 0 || !str_contains($output, 'AMMONLY_FINALIZE_JSON:')) {
+        $markerPos = strrpos($stdout, 'AMMONLY_FINALIZE_JSON:');
+        if ($exitCode !== 0 || $markerPos === false) {
+            $combinedDiag = trim($stdout . ($stderr !== '' ? "\n" . $stderr : ''));
             throw new UpdaterException(
-                'Isolated post-update finalizer failed: ' . trim(substr($output, -800))
+                'Isolated post-update finalizer failed: ' . trim(substr($combinedDiag, -800))
             );
         }
-        $jsonPart = substr($output, (int) strrpos($output, 'AMMONLY_FINALIZE_JSON:') + 22);
+        $afterMarker = substr($stdout, $markerPos + 22);
+        $jsonLine = strtok($afterMarker, "\r\n");
         /** @var mixed $decoded */
-        $decoded = json_decode(trim($jsonPart), true);
+        $decoded = is_string($jsonLine) ? json_decode(trim($jsonLine), true) : null;
         if (!is_array($decoded)) {
             throw new UpdaterException('Invalid JSON returned by post-update finalizer subprocess.');
         }

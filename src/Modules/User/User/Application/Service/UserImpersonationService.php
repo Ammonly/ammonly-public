@@ -343,10 +343,10 @@ final class UserImpersonationService implements ResettableCacheInterface
         if ($this->grantsRepository instanceof SqlUserImpersonationRepository) {
             return $this->grantsRepository->forTier(AppTier::from('crm'));
         }
-        $userPdo = FallbackPdoResolver::resolveUserConnection();
+        $defaultPdo = FallbackPdoResolver::resolveDefaultConnection();
 
-        return $userPdo !== null
-            ? new SqlUserImpersonationRepository($userPdo, AppTier::PREFIX_CRM)
+        return $defaultPdo !== null
+            ? new SqlUserImpersonationRepository($defaultPdo, AppTier::PREFIX_CRM)
             : $this->grantsRepository;
     }
 
@@ -373,10 +373,10 @@ final class UserImpersonationService implements ResettableCacheInterface
         if ($this->userRepository instanceof SqlUserRepository) {
             return $this->userRepository->forTier(AppTier::from('crm'));
         }
-        $userPdo = FallbackPdoResolver::resolveUserConnection();
+        $defaultPdo = FallbackPdoResolver::resolveDefaultConnection();
 
-        return $userPdo !== null
-            ? new SqlUserRepository($userPdo, AppTier::PREFIX_CRM)
+        return $defaultPdo !== null
+            ? new SqlUserRepository($defaultPdo, AppTier::PREFIX_CRM)
             : $this->userRepository;
     }
 

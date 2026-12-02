@@ -48,12 +48,16 @@ final readonly class ShopBlockSupport
      */
     public static function shopBase(array $options): string
     {
-        $raw = trim((string) ($options['base_path'] ?? $options['shop_base'] ?? self::DEFAULT_SHOP_BASE));
-        $safe = SafeStorefrontUrlFilter::sanitize($raw, self::DEFAULT_SHOP_BASE);
-        if (!str_starts_with($safe, '/')) {
-            return self::DEFAULT_SHOP_BASE;
+        $isShopProfile = (defined('AMMONLY_APP_PROFILE') && constant('AMMONLY_APP_PROFILE') === 'shop')
+            || ($_SERVER['AMMONLY_APP_PROFILE'] ?? ($_ENV['AMMONLY_APP_PROFILE'] ?? '')) === 'shop';
+        $defaultBase = $isShopProfile ? '' : self::DEFAULT_SHOP_BASE;
+        $hasExplicit = array_key_exists('base_path', $options) || array_key_exists('shop_base', $options);
+        $raw = $hasExplicit ? trim((string) ($options['base_path'] ?? $options['shop_base'] ?? '')) : $defaultBase;
+        if ($raw === '') {
+            return '';
         }
-        $trimmed = rtrim($safe, '/');
+        $safe = SafeStorefrontUrlFilter::sanitize($raw, self::DEFAULT_SHOP_BASE);
+        $trimmed = str_starts_with($safe, '/') ? rtrim($safe, '/') : '';
 
         return $trimmed !== '' ? $trimmed : self::DEFAULT_SHOP_BASE;
     }

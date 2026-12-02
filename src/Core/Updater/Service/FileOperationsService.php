@@ -16,17 +16,9 @@ use ZipArchive;
 
 /**
  * Service managing atomic file extraction, verification, copy, and deletion for updates.
- *
- * @package App\Core\Updater\Service
  */
 final class FileOperationsService
 {
-    /**
-     * FileOperationsService constructor.
-     *
-     * @param string $projectRoot Absolute path to application root.
-     * @param ZipSecurityGuard $securityGuard Security path and checksum validator.
-     */
     public function __construct(
         private readonly string $projectRoot,
         private readonly ZipSecurityGuard $securityGuard = new ZipSecurityGuard(),
@@ -36,8 +28,6 @@ final class FileOperationsService
     /**
      * Extracts ZIP archive to a temporary staging directory safely.
      *
-     * @param string $zipPath Path to the update ZIP.
-     * @param string $stagingDir Target staging directory.
      * @throws UpdaterException If extraction fails or archive is invalid.
      */
     public function extractToStaging(string $zipPath, string $stagingDir): void
@@ -106,12 +96,7 @@ final class FileOperationsService
         $expectedCrc32 = isset($entry['crc']) ? (int) $entry['crc'] : null;
         try {
             $copied = AtomicFileWriter::copyStreamAtomically(
-                $stream,
-                $targetPath,
-                $remaining,
-                0644,
-                $expectedSize,
-                $expectedCrc32
+                $stream, $targetPath, $remaining, 0644, $expectedSize, $expectedCrc32
             );
         } finally {
             fclose($stream);
@@ -123,38 +108,58 @@ final class FileOperationsService
     /**
      * Applies file changes (adds, updates, deletes) from staging directory into project root.
      *
-     * @return array{added_or_updated: int, deleted: int, skipped_unchanged: int}
+     * @param array<string, true> $activeHotfixMap
+     * @return array{added_or_updated: int, deleted: int, skipped_unchanged: int, preserved_modified: list<string>}
      * @throws UpdaterException If file operations fail.
      */
     public function applyChanges(
         string $stagingDir,
         UpdateManifestDto $manifest,
         ?UpdateManifestDto $previousManifest = null,
+        array $activeHotfixMap = [],
     ): array {
         $addedOrUpdated = 0;
         $skippedUnchanged = 0;
+        $preservedModified = [];
+        $modGuard = new LocalCoreModificationGuard($this->projectRoot, $this->securityGuard);
+        $prevMap = LocalCoreModificationGuard::buildBaselineChecksumMap($previousManifest);
 
         foreach ($manifest->filesAddOrUpdate as $fileItem) {
-            if ($this->applySingleStagedFile($stagingDir, $fileItem)) {
-                $addedOrUpdated++;
-            } else {
-                $skippedUnchanged++;
-            }
+            $applied = $this->applySingleStagedFile(
+                $stagingDir, $fileItem, $manifest->version, $modGuard, $prevMap, $activeHotfixMap, $preservedModified
+            );
+            $applied ? $addedOrUpdated++ : $skippedUnchanged++;
         }
 
         $filesToDelete = array_values(array_unique($manifest->filesDelete));
-        $deleted = $this->deleteObsoleteFiles($filesToDelete);
+        $deleted = $this->deleteObsoleteFiles(
+            $filesToDelete, $modGuard, $prevMap, $activeHotfixMap, $preservedModified
+        );
+        sort($preservedModified);
 
         return [
-            'added_or_updated' => $addedOrUpdated,
-            'deleted' => $deleted,
-            'skipped_unchanged' => $skippedUnchanged,
+            'added_or_updated'   => $addedOrUpdated,
+            'deleted'            => $deleted,
+            'skipped_unchanged'  => $skippedUnchanged,
+            'preserved_modified' => array_values(array_unique($preservedModified)),
         ];
     }
 
-    /** @param array{target_path: string, sha256?: string|null, permissions?: string} $fileItem */
-    private function applySingleStagedFile(string $stagingDir, array $fileItem): bool
-    {
+    /**
+     * @param array{target_path: string, sha256?: string|null, permissions?: string} $fileItem
+     * @param array<string, string>                                                  $prevMap
+     * @param array<string, true>                                                    $activeHotfixMap
+     * @param list<string>                                                           $preservedModified
+     */
+    private function applySingleStagedFile(
+        string $stagingDir,
+        array $fileItem,
+        string $targetVersion,
+        LocalCoreModificationGuard $modGuard,
+        array $prevMap,
+        array $activeHotfixMap,
+        array &$preservedModified,
+    ): bool {
         $relPath = $fileItem['target_path'];
         if ($this->isProtectedRuntimeSettingsFile($relPath)) {
             return false;
@@ -165,7 +170,7 @@ final class FileOperationsService
         }
 
         $expectedSha256 = isset($fileItem['sha256']) ? trim((string) $fileItem['sha256']) : '';
-        if ($expectedSha256 === '' || !preg_match('/^[a-fA-F0-9]{64}$/', $expectedSha256)) {
+        if ($expectedSha256 === '' || !preg_match('/^[a-fA-F\d]{64}$/', $expectedSha256)) {
             throw new UpdaterException(
                 sprintf('Missing or invalid mandatory SHA-256 checksum for staged file: %s', $relPath)
             );
@@ -173,7 +178,6 @@ final class FileOperationsService
         if (!$this->securityGuard->verifyChecksum($stagingFile, $expectedSha256)) {
             throw new UpdaterException(sprintf('Integrity check failed for staged file: %s', $relPath));
         }
-
         if (isset($fileItem['permissions']) && trim($fileItem['permissions']) !== '') {
             AtomicFileWriter::parseValidatedOctalMode($fileItem['permissions']);
         }
@@ -182,7 +186,15 @@ final class FileOperationsService
         if (is_link($destPath)) {
             throw new UpdaterException(sprintf('Refusing to write update file through symlink: %s', $relPath));
         }
-        if (is_file($destPath) && $this->securityGuard->verifyChecksum($destPath, $expectedSha256)) {
+        $guardCtx = [
+            'version'    => $targetVersion,
+            'mod_guard'  => $modGuard,
+            'prev_map'   => $prevMap,
+            'hotfix_map' => $activeHotfixMap,
+        ];
+        if ($this->shouldSkipDestSwap(
+            $destPath, $stagingFile, $relPath, $expectedSha256, $guardCtx, $preservedModified
+        )) {
             return false;
         }
 
@@ -190,6 +202,42 @@ final class FileOperationsService
         $this->atomicSwapFile($stagingFile, $destPath, (string) ($fileItem['permissions'] ?? '0644'));
 
         return true;
+    }
+
+    /**
+     * @param array{
+     *     version: string,
+     *     mod_guard: LocalCoreModificationGuard,
+     *     prev_map: array<string, string>,
+     *     hotfix_map: array<string, true>
+     * } $guardCtx
+     * @param list<string> $preservedModified
+     */
+    private function shouldSkipDestSwap(
+        string $destPath,
+        string $stagingFile,
+        string $relPath,
+        string $expectedSha256,
+        array $guardCtx,
+        array &$preservedModified,
+    ): bool {
+        if (is_file($destPath) && $this->securityGuard->verifyChecksum($destPath, $expectedSha256)) {
+            return true;
+        }
+        $modGuard = $guardCtx['mod_guard'];
+        if ($modGuard->shouldPreserveOnWrite(
+            $relPath,
+            $expectedSha256,
+            $guardCtx['prev_map'],
+            $guardCtx['hotfix_map']
+        )) {
+            $modGuard->saveIncomingReferenceCopy($stagingFile, $guardCtx['version'], $relPath);
+            $preservedModified[] = ltrim(str_replace('\\', '/', $relPath), '/');
+
+            return true;
+        }
+
+        return false;
     }
 
     private function atomicSwapFile(string $stagingFile, string $destPath, string $octalPermissions): void
@@ -215,12 +263,26 @@ final class FileOperationsService
         }
     }
 
-    /** @param list<string> $filesToDelete */
-    private function deleteObsoleteFiles(array $filesToDelete): int
-    {
+    /**
+     * @param list<string>          $filesToDelete
+     * @param array<string, string> $prevMap
+     * @param array<string, true>   $activeHotfixMap
+     * @param list<string>          $preservedModified
+     */
+    private function deleteObsoleteFiles(
+        array $filesToDelete,
+        LocalCoreModificationGuard $modGuard,
+        array $prevMap,
+        array $activeHotfixMap,
+        array &$preservedModified,
+    ): int {
         $deleted = 0;
         foreach ($filesToDelete as $delRelPath) {
             if ($this->isProtectedRuntimeSettingsFile($delRelPath)) {
+                continue;
+            }
+            if ($modGuard->shouldPreserveOnDelete($delRelPath, $prevMap, $activeHotfixMap)) {
+                $preservedModified[] = ltrim(str_replace('\\', '/', $delRelPath), '/');
                 continue;
             }
             $destPath = $this->securityGuard->assertSafePath($this->projectRoot, $delRelPath);
@@ -236,15 +298,9 @@ final class FileOperationsService
         return $deleted;
     }
 
-    /**
-     * Computes files present in the previous release manifest that no longer exist in the current manifest.
-     *
-     * @return list<string>
-     */
-    public function computeOrphanedFiles(
-        UpdateManifestDto $currentManifest,
-        UpdateManifestDto $previousManifest,
-    ): array {
+    /** @return list<string> */
+    public function computeOrphanedFiles(UpdateManifestDto $currentManifest, UpdateManifestDto $previousManifest): array
+    {
         /** @var array<string, bool> $currentPaths */
         $currentPaths = [];
         foreach ($currentManifest->filesAddOrUpdate as $item) {
@@ -261,7 +317,6 @@ final class FileOperationsService
                 $orphaned[] = $norm;
             }
         }
-
         sort($orphaned);
 
         return array_values(array_unique($orphaned));
@@ -278,7 +333,8 @@ final class FileOperationsService
         }
 
         return $rel === 'config/updater/keyring.json'
-            || preg_match('#^storage/(?:logs|cache|uploads|temp|documents)(?:/\.gitkeep)?$#', $rel) === 1;
+            || preg_match('#^storage/(?:logs|cache|uploads|temp|documents)(?:/\.gitkeep)?$#', $rel) === 1
+            || preg_match('#^extensions(?:/(?:custom|release)(?:/\.gitkeep)?)?$#', $rel) === 1;
     }
 
     private function resolveStagedFilePath(string $stagingDir, string $relPath): string
@@ -288,15 +344,11 @@ final class FileOperationsService
         if (file_exists($directPath)) {
             return $directPath;
         }
-
         $prefixedPath = $stagingDir . '/ammonly/' . $cleanRel;
 
         return file_exists($prefixedPath) ? $prefixedPath : $directPath;
     }
 
-    /**
-     * Cleans up staging directory recursively.
-     */
     public function cleanStaging(string $stagingDir): void
     {
         if (!is_link($stagingDir) && is_dir($stagingDir)) {
@@ -304,29 +356,8 @@ final class FileOperationsService
         }
     }
 
-    /**
-     * Protects active instance credentials, storage state, and root-of-trust keyrings from update overwrite/deletion.
-     */
     private function isProtectedRuntimeSettingsFile(string $relPath): bool
     {
-        $norm = strtolower(ltrim(str_replace('\\', '/', $relPath), '/'));
-        if (
-            $norm === 'keyring.json'
-            || str_ends_with($norm, '/keyring.json')
-            || $norm === 'storage'
-            || str_starts_with($norm, 'storage/')
-        ) {
-            return true;
-        }
-        if (!str_starts_with($norm, 'config/settings/')) {
-            return false;
-        }
-
-        $base = basename($norm);
-
-        return $base !== '.htaccess'
-            && $base !== 'web.config'
-            && $base !== 'index.php'
-            && !str_ends_with($base, '.example.php');
+        return ZipSecurityGuard::isProtectedRuntimePath($relPath);
     }
 }

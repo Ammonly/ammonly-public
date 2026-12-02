@@ -10,7 +10,9 @@
   @var bool   show_account  Whether account link is enabled
   @var object|null customer Authenticated customer or null
 #}
-{% set base_url = shop_base|default(base_path|default('/shop')) %}
+{% set base_url = shop_base is defined and shop_base is not null
+    ? shop_base : (base_path is defined and base_path is not null ? base_path : '/shop') %}
+{% set home_href = base_url != '' ? base_url : '/' %}
 {% set active_url = current_path|default('') %}
 {% set mob_cnt = cart_count|default(cart_items_count|default(0)) %}
 {% set is_home = active_url == base_url or active_url == (base_url ~ '/') or active_url == '' %}
@@ -22,7 +24,7 @@
 <nav class="shop-mobile-bottom-nav d-lg-none"
      aria-label="{{ nav_aria|e('html_attr') }}"
      data-shop-mobile-bottom-nav="1">
-    <a href="{{ base_url|e('html_attr') }}"
+    <a href="{{ home_href|e('html_attr') }}"
        class="shop-mobile-bottom-nav__item{{ is_home ? ' is-active' : '' }}"
        {% if is_home %}aria-current="page"{% endif %}>
         <i class="bi {{ is_home ? 'bi-house-fill' : 'bi-house' }}" aria-hidden="true"></i>

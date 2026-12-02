@@ -7,7 +7,10 @@
 #}
 {% extends "shop/layout.twig" %}
 
-{% set containerClass = style_config.container_size|default('container-xl') %}
+{% set _rawCont = style_config.container_size|default('container-xl') %}
+{% set containerClass = _rawCont in ['standard', 'wide', 'full', ''] ? 'container-xl' : _rawCont %}
+{% set root_url = base_path is defined and base_path is not null
+    ? base_path : (shop_base is defined and shop_base is not null ? shop_base : '/shop') %}
 {% set featTitle = page_title|default('Featured Stories') %}
 
 {% block title %}{{ featTitle }}{% endblock %}
@@ -39,7 +42,9 @@
                     {% if leadArticle.excerpt %}
                         <p class="fs-5 shop-text-muted mb-4">{{ leadArticle.excerpt|e('html') }}</p>
                     {% endif %}
-                    <a href="/shop/{{ leadArticle.slug|e('url') }}"
+                    {% set leadHref = article_urls[leadArticle.id]
+                        |default(root_url ~ '/' ~ (leadArticle.slug|e('url'))) %}
+                    <a href="{{ leadHref|e('html_attr') }}"
                        class="btn btn-shop-primary px-4 py-2 d-inline-flex align-items-center gap-2">
                         <span>{{ 'read_full_story'|trans('shop')|default('Read Full Article') }}</span>
                         <i class="bi bi-arrow-right" aria-hidden="true"></i>
@@ -60,8 +65,9 @@
                 {% for item in gridArticles %}
                     <div class="col-12 col-md-6 col-lg-4">
                         <article class="shop-article-card p-4 d-flex flex-column position-relative">
+                            {% set itemHref = article_urls[item.id]|default(root_url ~ '/' ~ (item.slug|e('url'))) %}
                             <h3 class="h5 fw-bold mb-2">
-                                <a href="/shop/{{ item.slug|e('url') }}"
+                                <a href="{{ itemHref|e('html_attr') }}"
                                    class="shop-text-heading text-decoration-none stretched-link">
                                     {{ item.title|e('html') }}
                                 </a>
@@ -86,7 +92,7 @@
             <p class="shop-text-muted mb-4">
                 {{ 'explore_store_instead'|trans('shop')|default('Explore our product catalog instead.') }}
             </p>
-            <a href="/shop/products" class="btn btn-shop-primary btn-sm px-4">
+            <a href="{{ (root_url ~ '/products')|e('html_attr') }}" class="btn btn-shop-primary btn-sm px-4">
                 {{ 'go_to_catalog'|trans('shop')|default('Go to catalog') }}
             </a>
         </div>

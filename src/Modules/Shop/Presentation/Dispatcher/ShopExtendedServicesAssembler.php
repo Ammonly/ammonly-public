@@ -282,12 +282,14 @@ final readonly class ShopExtendedServicesAssembler
             )
         );
 
+        $activeProfile = defined('AMMONLY_APP_PROFILE') ? (string) constant('AMMONLY_APP_PROFILE') : '';
         $aiFeedWeb = new ShopAiAndComparisonFeedWebController(
             $shared['catalog'],
             $shared['pages'] ?? new ShopPageService(new SqlShopPageRepository($pdo)),
             $d->psr17Factory,
             viewAccessPolicy: $shared['policy'] ?? new StorefrontViewAccessPolicy(),
             configService: $shared['config'],
+            activeProfile: $activeProfile,
             integrations: \App\Modules\Shop\Application\Service\StorefrontIntegrationAvailabilityService::fromPdo($pdo)
         );
         $tplResolver = new \App\Core\Template\Application\Service\ViewTemplateResolverService(

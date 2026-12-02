@@ -197,6 +197,18 @@ final class NodeClusterIdentityService
         return ['unpaired' => true, 'tier' => $localTier->value, 'timestamp' => $currentTime];
     }
 
+    /** @return array{tier: string, tier_id: int, is_search_indexable: bool} */
+    public function applySearchIndexing(AppTier $localTier, bool $isSearchIndexable): array
+    {
+        $this->registryRepo->updateTierSearchIndexing($localTier, $isSearchIndexable);
+
+        return [
+            'tier'                => $localTier->value,
+            'tier_id'             => $localTier->tierId(),
+            'is_search_indexable' => $isSearchIndexable,
+        ];
+    }
+
     /**
      * Resolves the local standalone tier from explicit input, `config/settings/installed.php`, or env profile.
      */

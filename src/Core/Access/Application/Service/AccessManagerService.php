@@ -83,14 +83,8 @@ final readonly class AccessManagerService implements AccessManagerServiceInterfa
 
     private function resolvePdo(?string $scope = null): PDO
     {
-        if ($this->resolveTier($scope)?->isCrm() === true) {
-            if ($this->userPdo !== null) {
-                return $this->userPdo;
-            }
-            $fallback = FallbackPdoResolver::resolveUserConnection();
-            if ($fallback !== null) {
-                return $fallback;
-            }
+        if ($this->resolveTier($scope)?->isCrm() === true && $this->userPdo !== null) {
+            return $this->userPdo;
         }
 
         return $this->pdo;

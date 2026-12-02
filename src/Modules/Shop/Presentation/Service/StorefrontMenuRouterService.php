@@ -14,6 +14,7 @@ use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
 use App\Modules\Shop\Infrastructure\Repository\SqlStorefrontMenuRouterRepository;
 use App\Modules\Shop\Presentation\DTO\ResolvedMenuRouteDto;
 use App\Modules\Shop\Shared\Domain\Security\SafeStorefrontUrlSanitizer;
+use App\Shared\Utils\JsonArrayHelper;
 use PDO;
 
 /**
@@ -328,6 +329,12 @@ final readonly class StorefrontMenuRouterService implements MenuRouteLookupInter
         if (isset($row['route_url']) && is_string($row['route_url']) && trim($row['route_url']) !== '') {
             $row['route_url'] = SafeStorefrontUrlSanitizer::sanitize($row['route_url'], '#');
         }
+        $params = is_array($row['params'] ?? null)
+            ? $row['params']
+            : JsonArrayHelper::decode($row['params_json'] ?? null);
+        $row['params'] = $params;
+        $rawVariant = strtolower(trim((string) ($row['button_variant'] ?? ($params['button_variant'] ?? ''))));
+        $row['button_variant'] = in_array($rawVariant, ['primary', 'outline', 'secondary'], true) ? $rawVariant : '';
 
         return $row;
     }

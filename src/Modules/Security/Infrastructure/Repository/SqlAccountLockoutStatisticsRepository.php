@@ -39,10 +39,7 @@ final readonly class SqlAccountLockoutStatisticsRepository implements AccountLoc
 
     public function forTier(AppTier $tier): self
     {
-        return new self(
-            FallbackPdoResolver::resolveTierConnection($tier, $this->pdo),
-            $tier->prefix()
-        );
+        return new self($this->pdo, $tier->prefix());
     }
 
     public function getKpiSummary(int $windowSeconds = 900, int $ipThreshold = 25): array

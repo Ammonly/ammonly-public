@@ -19,8 +19,10 @@
 {% else %}
 {% set sf_cfg = storefront_config|default({}) %}
 {% set brand_label = sf_cfg.display_company_name|default(app_name|default('Ammonly Store')) %}
-{% set privacy_href = (sf_cfg.privacy_url|default('/shop/privacy-policy'))
-    |safe_storefront_url('/shop/privacy-policy') %}
+{% set foot_base = shop_base is defined and shop_base is not null ? shop_base : '/shop' %}
+{% set foot_home = foot_base != '' ? foot_base : '/' %}
+{% set privacy_href = (sf_cfg.privacy_url|default(foot_base ~ '/privacy-policy'))
+    |safe_storefront_url(foot_base ~ '/privacy-policy') %}
 {% set visible_footer_menu = (storefront_footer_menu is defined and storefront_footer_menu is iterable)
     ? (storefront_footer_menu|filter(item => item.show_in_menu|default(1) != 0))
     : [] %}
@@ -34,7 +36,7 @@
     <div class="container-xl">
         <div class="row g-4 pb-2">
             <div class="col-12 col-lg-3">
-                <a href="{{ shop_base|default('/shop')|safe_storefront_url('/shop')|e('html_attr') }}"
+                <a href="{{ foot_home|safe_storefront_url('/')|e('html_attr') }}"
                    class="d-inline-block mb-3"
                    aria-label="{{ brand_label|e('html_attr') }}">
                     {% include 'shop/partials/_brand_logo.twig' with {

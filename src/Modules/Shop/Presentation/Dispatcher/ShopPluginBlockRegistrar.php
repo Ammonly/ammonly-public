@@ -25,6 +25,7 @@ use App\Modules\Admin\Notifications\Application\Service\ActiveNotificationFeedSe
 use App\Modules\Admin\Notifications\Infrastructure\Repository\SqlNotificationFeedRepository;
 use App\Modules\Admin\Notifications\Presentation\Block\NotificationBannerPluginBlock;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
+use App\Modules\Shop\Application\Service\StorefrontCurrencyService;
 use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
 use App\Modules\Shop\Checkout\Infrastructure\Repository\SqlShopShippingAndPaymentMethodRepository;
 use App\Modules\Shop\Pages\Application\Service\ShopPageService;
@@ -50,6 +51,7 @@ use App\Modules\Shop\Presentation\Block\LookbookHotspotsWidgetBlock;
 use App\Modules\Shop\Presentation\Block\MediaTextSplitWidgetBlock;
 use App\Modules\Shop\Presentation\Block\NavigationMenuPluginBlock;
 use App\Modules\Shop\Presentation\Block\NewsletterPluginBlock;
+use App\Modules\Shop\Presentation\Block\PricingComparisonWidgetBlock;
 use App\Modules\Shop\Presentation\Block\PrivacyRetentionMatrixPluginBlock;
 use App\Modules\Shop\Presentation\Block\ProductInquiryPluginBlock;
 use App\Modules\Shop\Presentation\Block\PromoBannerWidgetBlock;
@@ -163,6 +165,9 @@ final readonly class ShopPluginBlockRegistrar
                 LookbookHotspotsWidgetBlock::class          => $lookbookHotspots,
                 HomeMerchandisingTabsWidgetBlock::class     => $homeMerchTabs,
                 CategoriesTreeWidgetBlock::class            => $categoriesTree,
+                PricingComparisonWidgetBlock::class         => new PricingComparisonWidgetBlock(
+                    new StorefrontCurrencyService($pdo, $configService), $twig, $translator
+                ),
                 LatestArticlesWidgetBlock::class            => $latestArticles,
                 FeaturedProductsWidgetBlock::class          => $featuredProducts,
                 LanguageSwitcherWidgetBlock::class          => new LanguageSwitcherWidgetBlock(),

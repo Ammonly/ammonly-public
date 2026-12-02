@@ -350,16 +350,13 @@ final class SqlUserRepository implements UserRepositoryInterface, ResettableCach
         if ($tier === null) {
             throw new InvalidArgumentException(sprintf('Invalid user repository table prefix "%s".', $prefix));
         }
-        $pdo = FallbackPdoResolver::resolveTierConnection($tier, $this->pdo);
 
-        return new self($pdo, $tier->prefix(), $this->hydrator, null, null, $tier->usersTable());
+        return new self($this->pdo, $tier->prefix(), $this->hydrator, null, null, $tier->usersTable());
     }
 
     public function forTier(AppTier $tier): self
     {
-        $pdo = FallbackPdoResolver::resolveTierConnection($tier, $this->pdo);
-
-        return new self($pdo, $tier->prefix(), $this->hydrator, null, null, $tier->usersTable());
+        return new self($this->pdo, $tier->prefix(), $this->hydrator, null, null, $tier->usersTable());
     }
 
     private function colSuperuser(): string

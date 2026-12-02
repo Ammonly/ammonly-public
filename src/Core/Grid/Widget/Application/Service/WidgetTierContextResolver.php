@@ -266,6 +266,8 @@ final readonly class WidgetTierContextResolver
 
     private function resolveScopedPdo(PDO $pdo, WidgetTierScope $scope): PDO
     {
-        return $scope->isCrossTier ? FallbackPdoResolver::resolveTierConnection($scope->tier, $pdo) : $pdo;
+        unset($scope);
+
+        return $pdo;
     }
 }

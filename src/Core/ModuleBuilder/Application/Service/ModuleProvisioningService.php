@@ -274,7 +274,6 @@ final readonly class ModuleProvisioningService
             return $this->router->getConnectionForTier($tier);
         }
 
-        return FallbackPdoResolver::resolveSchemaAdminConnection($this->pdo)
-            ?? FallbackPdoResolver::resolveTierConnection($tier, $this->pdo);
+        return FallbackPdoResolver::resolveSchemaAdminConnection($this->pdo) ?? $this->pdo;
     }
 }

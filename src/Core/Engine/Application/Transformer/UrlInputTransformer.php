@@ -29,20 +29,24 @@ final class UrlInputTransformer extends AbstractStringTransformer
     public function transformWrite(mixed $inputValue, FieldMetadata $field): mixed
     {
         $raw = is_scalar($inputValue) ? trim((string) $inputValue) : '';
-        if ($raw === '') {
-            return null;
-        }
-
-        if (
-            !str_contains($raw, '..')
-            && preg_match('#^/(?:assets|uploads|shop)/[a-zA-Z0-9_\-./]+$#', $raw) === 1
-        ) {
+        if ($this->isSafeLocalPath($raw)) {
             return $raw;
+        }
+        if ($raw === '' || str_starts_with($raw, '/') || str_starts_with($raw, '\\')) {
+            return null;
         }
 
         $url = preg_match('#^https?://#i', $raw) ? $raw : 'https://' . $raw;
         $validated = filter_var($url, FILTER_VALIDATE_URL);
 
         return $validated !== false ? $validated : null;
+    }
+
+    private function isSafeLocalPath(string $raw): bool
+    {
+        return $raw !== ''
+            && !str_contains($raw, '..')
+            && !str_contains($raw, '//')
+            && preg_match('#^/[A-Za-z0-9_\-][A-Za-z0-9_\-./]*$#', $raw) === 1;
     }
 }

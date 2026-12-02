@@ -208,11 +208,8 @@ final readonly class BootstrapWidgetsFactory
         WidgetListQueryService $listQueryService,
         WidgetMapDataService $mapDataService
     ): WidgetRegistry {
-        $shopAnalyticsPdo = \App\Core\Sync\Infrastructure\Repository\PanelShopTierConnectionPool::fromEnvironment(
-            $context->pdo
-        )->shop();
         $shopAnalytics = new StorefrontDashboardAnalyticsService(
-            new SqlStorefrontDashboardAnalyticsRepository($shopAnalyticsPdo)
+            new SqlStorefrontDashboardAnalyticsRepository($context->pdo)
         );
 
         $authStatsRepo = new SqlAdminAuthStatisticsRepository($context->pdo, $context->prefix);

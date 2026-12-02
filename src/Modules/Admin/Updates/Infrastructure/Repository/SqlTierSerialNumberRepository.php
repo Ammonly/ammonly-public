@@ -37,17 +37,14 @@ final readonly class SqlTierSerialNumberRepository implements TierSerialNumberRe
 
         $quotedTable = SqlIdentifierValidator::quote($table);
         $lookup = $this->readStoredSerial($this->pdo, $quotedTable);
-        if ($lookup['value'] !== null) {
-            return $lookup['value'];
+        if ($lookup['value'] !== null || !$lookup['table_exists']) {
+            return $lookup['value'] ?? '';
         }
 
         $serial = $this->serialGenerator->generate($tier->value);
-        if ($lookup['table_exists']) {
-            $this->persistSerial($this->pdo, $quotedTable, $serial);
-            $serial = $this->readStoredSerial($this->pdo, $quotedTable)['value'] ?? $serial;
-        }
+        $this->persistSerial($this->pdo, $quotedTable, $serial);
 
-        return $serial;
+        return $this->readStoredSerial($this->pdo, $quotedTable)['value'] ?? $serial;
     }
 
     /** @return array{value: ?string, table_exists: bool} */
@@ -62,8 +59,10 @@ final readonly class SqlTierSerialNumberRepository implements TierSerialNumberRe
         } catch (PDOException $e) {
             $msg = strtolower($e->getMessage());
             $missing = (string) $e->getCode() === '42S02'
+                || (string) $e->getCode() === '42000'
                 || str_contains($msg, 'no such table')
-                || str_contains($msg, "doesn't exist");
+                || str_contains($msg, "doesn't exist")
+                || str_contains($msg, 'command denied');
             if (!$missing) {
                 error_log('[SqlTierSerialNumberRepository] Read serial notice: ' . $e->getMessage());
             }

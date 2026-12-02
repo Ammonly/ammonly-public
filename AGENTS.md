@@ -18,15 +18,23 @@ Ammonly runs **4 isolated application tiers** inside a single MariaDB / MySQL `u
 | **`shop`** | `4` | `s_` | B2B/B2C storefront, CMS pages, checkout, customer account (`src/Modules/Shop/*`). |
 
 ### Non-Negotiable Platform Conventions for Customizations
-1. **Safe Custom ID Range (`>= 10000`)**: Official Ammonly releases reserve IDs `1..9999` for core modules, sections,
+1. **Isolated Client Extension Directories (`extensions/custom/` & `extensions/release/`)**:
+   - Place all permanent custom modules, Twig view overrides (`resources/templates/`, `resources/themes/`), DI service
+     overrides (`Config/di.php`), PHP class overrides (`src/`), SQL overlays (`overlay/sql/<tier>/`), and custom assets
+     (`public/assets/`) inside **`extensions/custom/`** — updates NEVER touch or overwrite `extensions/custom/`.
+   - Place temporary workarounds awaiting the next official Ammonly release inside **`extensions/release/`** (mirroring
+     the exact same structure) — Ammonly automatically archives and cleans `extensions/release/` upon a successful
+     version upgrade so temporary fixes never shadow new upstream releases.
+2. **Safe Custom ID Range (`>= 10000`)**: Official Ammonly releases reserve IDs `1..9999` for core modules, sections,
    fields, filters, and picklists. Always assign IDs **`>= 10000`** to custom metadata rows so platform updates never
    overwrite your customizations.
-2. **Unified Record Lifecycle (`special_access`)**: Every entity table uses `special_access TINYINT UNSIGNED NOT NULL
+3. **Unified Record Lifecycle (`special_access`)**: Every entity table uses `special_access TINYINT UNSIGNED NOT NULL
    DEFAULT 1` (UIType `6010`, Picklist `80`: `1 = Available`, `0 = Blocked/Hidden`, `2 = Archived`, `3 = Deleted`).
    Never add custom `is_active` or `is_deleted` columns to entity record tables.
-3. **Zero Migration Files**: Ammonly uses declarative base SQL schemas (`profiles/*/sql/*.sql` and
-   `src/Modules/*/*/Infrastructure/Sql/*.sql`). Apply schema and metadata updates safely via CLI without losing data.
-4. **API-First & Security**: Route mutations through `/api/v1/*` or `UniversalCrudService`, validate inputs via DTOs
+4. **Zero Migration Files**: Ammonly uses declarative base SQL schemas
+   (`extensions/custom/overlay/Modules/*/*/Infrastructure/Sql/*.sql` and `extensions/custom/overlay/sql/<tier>/*.sql`).
+   Apply schema and metadata updates safely via CLI without losing data.
+5. **API-First & Security**: Route mutations through `/api/v1/*` or `UniversalCrudService`, validate inputs via DTOs
    (`RequestValidationService`), and enforce capability checks via `PermissionGuard` (`canView`, `canAction`,
    `canRecord`).
 

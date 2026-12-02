@@ -42,6 +42,12 @@
         feature_pillars: [
             { key: "columns", label: "Columns (2-4)", type: "number" },
         ],
+        pricing_comparison: [
+            { key: "title", label: "Section Headline", type: "text" },
+            { key: "subtitle", label: "Section Subtitle", type: "textarea" },
+            { key: "billing_period", label: "Billing Period Label", type: "text" },
+            { key: "tax_rate", label: "Tax Rate % (for Net/Gross calc)", type: "number" },
+        ],
     };
 
     const DYNAMIC_PARAM_LABELS = {

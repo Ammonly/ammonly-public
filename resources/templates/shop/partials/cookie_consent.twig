@@ -4,9 +4,11 @@
   @description Compact, non-occluding GDPR / ePrivacy cookie consent banner & preferences modal using Design System v2.
 #}
 {% if storefront_config.cookie_banner_enabled|default(true) %}
-    {% set base_url = shop_base|default(base_path|default('/shop')) %}
+    {% set base_url = shop_base is defined and shop_base is not null
+        ? shop_base : (base_path is defined and base_path is not null ? base_path : '/shop') %}
+    {% set home_fb = base_url != '' ? base_url : '/' %}
     {% set priv_url = (storefront_config.privacy_url|default(base_url ~ '/privacy-policy'))
-        |safe_storefront_url(base_url) %}
+        |safe_storefront_url(home_fb) %}
     {% set priv_ctx = shop_privacy|default({}) %}
     {% set priv_ep = priv_ctx.endpoints|default({}) %}
     {% set is_cust = (priv_ctx.actor_type|default(customer ? 'customer' : 'guest')) == 'customer' %}

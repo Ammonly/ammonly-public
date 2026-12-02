@@ -42,12 +42,34 @@ final readonly class ReconcileShopOrdersTask implements CronTaskInterface
             return sprintf('ReconcileShopOrdersTask skipped on tier %s.', $tier->value);
         }
 
-        if ($this->oneWayHub !== null) {
-            $this->oneWayHub->drainTierOutbox(AppTier::from('shop'), AppTier::from('crm'), null, 50);
-            $this->oneWayHub->drainTierOutbox(AppTier::from('crm'), AppTier::from('shop'), null, 50);
+        if ($this->syncService !== null) {
+            if ($this->oneWayHub !== null) {
+                $this->oneWayHub->drainTierOutbox(AppTier::from('shop'), AppTier::from('crm'), null, 50);
+                $this->oneWayHub->drainTierOutbox(AppTier::from('crm'), AppTier::from('shop'), null, 50);
+            }
+            $stats = $this->syncService->reconcileOrdersBatch(100);
+        } else {
+            $pdo = $this->resolvePanelPdo();
+            $shopRemote = \App\Core\Tier\Application\Service\LocalHostingTierResolver::isRemotePaired(
+                AppTier::from('shop'), $pdo
+            );
+            $crmRemote = \App\Core\Tier\Application\Service\LocalHostingTierResolver::isRemotePaired(
+                AppTier::from('crm'), $pdo
+            );
+            $hub = $this->oneWayHub ?? OneWayPanelSyncHubService::fromPanelPdo($pdo);
+            $s2c = $hub->drainTierOutbox(AppTier::from('shop'), AppTier::from('crm'), null, 50);
+            $c2s = $hub->drainTierOutbox(AppTier::from('crm'), AppTier::from('shop'), null, 50);
+            $bothLocal = !$shopRemote && !$crmRemote
+                && \App\Core\Tier\Application\Service\LocalHostingTierResolver::isLocallyHosted(
+                    AppTier::from('shop'), $pdo, 'mod_orders_records'
+                )
+                && \App\Core\Tier\Application\Service\LocalHostingTierResolver::isLocallyHosted(
+                    AppTier::from('crm'), $pdo, 'mod_orders_records'
+                );
+            $stats = $bothLocal
+                ? ShopOrderCrmSyncService::createFromPdo($pdo)->reconcileOrdersBatch(100)
+                : ['shop_to_crm' => $s2c['acked'], 'crm_to_shop' => $c2s['acked']];
         }
-        $service = $this->syncService ?? $this->buildDefaultPanelService();
-        $stats = $service->reconcileOrdersBatch(100);
         $durationMs = (int) round((microtime(true) - $started) * 1000);
 
         return sprintf(
@@ -58,7 +80,7 @@ final readonly class ReconcileShopOrdersTask implements CronTaskInterface
         );
     }
 
-    private function buildDefaultPanelService(): ShopOrderCrmSyncService
+    private function resolvePanelPdo(): \PDO
     {
         $dbConfig = InstallerConfigLoader::resolveTierDbConfig(AppTier::from('panel'));
         $hasTierCredentials = trim((string) ($dbConfig['username'] ?? $dbConfig['user'] ?? '')) !== '';
@@ -69,6 +91,6 @@ final readonly class ReconcileShopOrdersTask implements CronTaskInterface
             throw new LogicException('Unable to resolve Panel database connection for ReconcileShopOrdersTask.');
         }
 
-        return ShopOrderCrmSyncService::createFromPdo($pdo);
+        return $pdo;
     }
 }

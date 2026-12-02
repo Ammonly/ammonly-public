@@ -61,14 +61,17 @@ final readonly class ShopRetentionCleanupCronJob implements CronTaskInterface
         }
 
         $basePdo = $this->source ?? FallbackPdoResolver::resolveDefaultConnection();
-        if (!$basePdo instanceof PDO) {
+        if (
+            !$basePdo instanceof PDO
+            || ($this->source === null
+                && !\App\Core\Tier\Application\Service\LocalHostingTierResolver::isLocallyHosted(
+                    AppTier::from('shop'), $basePdo, 'mod_orders_records'
+                ))
+        ) {
             return null;
         }
-        $pdo = $this->source instanceof PDO
-            ? $this->source
-            : FallbackPdoResolver::resolveTierConnection(AppTier::from('shop'), $basePdo);
 
-        return new ShopRetentionCleanupService($pdo, null, $this->tablePrefix);
+        return new ShopRetentionCleanupService($basePdo, null, $this->tablePrefix);
     }
 
     private function releaseShopEscrowIfPossible(): int
@@ -77,14 +80,17 @@ final readonly class ShopRetentionCleanupCronJob implements CronTaskInterface
             return 0;
         }
         $basePdo = $this->source ?? FallbackPdoResolver::resolveDefaultConnection();
-        if (!$basePdo instanceof PDO) {
+        if (
+            !$basePdo instanceof PDO
+            || ($this->source === null
+                && !\App\Core\Tier\Application\Service\LocalHostingTierResolver::isLocallyHosted(
+                    AppTier::from('shop'), $basePdo, 'mod_orders_records'
+                ))
+        ) {
             return 0;
         }
-        $pdo = $this->source instanceof PDO
-            ? $this->source
-            : FallbackPdoResolver::resolveTierConnection(AppTier::from('shop'), $basePdo);
 
-        return (new \App\Modules\Shop\Cart\Application\Service\ShopEwalletService($pdo))
+        return (new \App\Modules\Shop\Cart\Application\Service\ShopEwalletService($basePdo))
             ->releaseAllDueEscrowEntries();
     }
 }

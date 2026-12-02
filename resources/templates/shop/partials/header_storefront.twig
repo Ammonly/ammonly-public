@@ -13,7 +13,8 @@
     : (is_floating ? 'shop-header-floating' : 'shop-header-sticky') %}
 {% set ctx = pos_ctx|default({}) %}
 {% set sf = sf_cfg|default(storefront_config|default({})) %}
-{% set base_url = shop_base|default(base_path|default('/shop')) %}
+{% set base_url = shop_base is defined and shop_base is not null
+    ? shop_base : (base_path is defined and base_path is not null ? base_path : '/shop') %}
 {% set use_plugins = has_configured_plugins() %}
 {% set mob_cart_cnt = ctx.cart_count|default(cart_count|default(cart_items_count|default(0))) %}
 {% set prefs_lbl = 'display_preferences'|trans('shop')|default('Display & currency preferences') %}

@@ -161,10 +161,15 @@ final readonly class TwoPhaseUpdateCoordinatorService
         $orphaned = $prevManifest !== null ? $fileOps->computeOrphanedFiles($manifest, $prevManifest) : [];
         $backupPath = '';
         $sqlBackupPath = null;
+        $relOverlaySnap = null;
+        $hotfixMap = LocalCoreModificationGuard::resolveActiveHotfixFileMap($this->pdo, $ctx['tier']);
 
         try {
             $log('backup', 'Creating pre-update file backup archive...');
             $backupPath = $rollback->createPreUpdateBackup($manifest, $backupDir, $orphaned, $prevManifest);
+            $relOverlaySnap = ReleaseOverlayCleanupService::createBackupSnapshot(
+                $this->projectRoot, $backupDir, $manifest->version
+            );
             if ($this->pdo !== null) {
                 $log('db_backup', 'Creating consistent pre-update SQL database snapshot...');
                 $sqlBackupPath = (new DatabaseBackupService($this->pdo, $backupDir))
@@ -172,7 +177,8 @@ final readonly class TwoPhaseUpdateCoordinatorService
             }
 
             $log('files_apply', 'Applying atomic file replacements and orphan cleanup...');
-            $filesReport = $fileOps->applyChanges($ctx['staging_dir'], $manifest, $prevManifest);
+            $filesReport = $fileOps->applyChanges($ctx['staging_dir'], $manifest, $prevManifest, $hotfixMap);
+            $cleanedRel = ReleaseOverlayCleanupService::purgeReleaseOverlay($this->projectRoot);
             $this->persistStagedManifestCopy($ctx['staging_dir'], $ctx['tier'], $manifest->targetTier);
             $stateService->purgeCache();
 
@@ -187,6 +193,8 @@ final readonly class TwoPhaseUpdateCoordinatorService
                 'package_filename' => $ctx['staged']['filename'], 'package_size_bytes' => $ctx['staged']['size_bytes'],
                 'package_checksum' => hash_file('sha256', (string) $ctx['staged']['zip']) ?: null,
                 'files_updated' => $filesReport['added_or_updated'], 'files_deleted' => $filesReport['deleted'],
+                'preserved_modified_files' => $filesReport['preserved_modified'],
+                'release_overlay_cleaned' => $cleanedRel, 'release_overlay_backup' => $relOverlaySnap,
                 'backup_path' => $backupPath, 'sql_backup_path' => $sqlBackupPath, 'started_ms' => $ctx['started_ms'],
                 'expires_at' => time() + self::FINALIZE_TTL_SECONDS, 'execution_log' => $ctx['log_entries'],
             ], JSON_PRETTY_PRINT));
@@ -197,11 +205,14 @@ final readonly class TwoPhaseUpdateCoordinatorService
                 'tier' => $ctx['tier']->value, 'from_version' => $ctx['current_version'],
                 'to_version' => $manifest->version, 'files_updated' => $filesReport['added_or_updated'],
                 'files_deleted' => $filesReport['deleted'], 'backup_path' => $backupPath,
+                'preserved_modified_files' => $filesReport['preserved_modified'],
+                'release_overlay_cleaned' => $cleanedRel,
             ];
         } catch (Exception|Error $e) {
             if ($backupPath !== '' && is_file($backupPath)) {
                 $this->restoreBackups($rollback, $stateService, [
                     'backup_path' => $backupPath, 'sql_backup_path' => $sqlBackupPath,
+                    'release_overlay_backup' => $relOverlaySnap,
                 ]);
             }
             $lock->release();
@@ -299,6 +310,8 @@ final readonly class TwoPhaseUpdateCoordinatorService
             if ($this->pdo !== null && $sqlPath !== '' && is_file($sqlPath)) {
                 (new DatabaseBackupService($this->pdo, dirname($sqlPath)))->restoreBackup($sqlPath);
             }
+            $relSnap = isset($state['release_overlay_backup']) ? (string) $state['release_overlay_backup'] : null;
+            ReleaseOverlayCleanupService::restoreSnapshot($this->projectRoot, $relSnap);
             $svc->purgeCache();
 
             return null;
@@ -327,12 +340,7 @@ final readonly class TwoPhaseUpdateCoordinatorService
      * @return array<string, mixed>
      */
     private function buildHistoryRow(
-        array $state,
-        string $status,
-        string $profile,
-        int $schemaChanges,
-        int $durationMs,
-        array $log,
+        array $state, string $status, string $profile, int $schemaChanges, int $durationMs, array $log,
     ): array {
         return [
             'version' => (string) ($state['to_version'] ?? '0.0.1'), 'from_version' => $state['from_version'] ?? null,

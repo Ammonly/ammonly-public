@@ -55,10 +55,9 @@ final readonly class GridTabsManagementService
         if (!$scope->isCrossTier) {
             return $this;
         }
-        $tierPdo = FallbackPdoResolver::resolveTierConnection($scope->tier, $this->pdo);
-        $tierMeta = new SqlMetadataRepository($tierPdo, null, null, null, $scope->tablePrefix);
+        $tierMeta = new SqlMetadataRepository($this->pdo, null, null, null, $scope->tablePrefix);
 
-        return new self($tierMeta, $tierPdo, $this->guard, $scope->tablePrefix);
+        return new self($tierMeta, $this->pdo, $this->guard, $scope->tablePrefix);
     }
 
     /**

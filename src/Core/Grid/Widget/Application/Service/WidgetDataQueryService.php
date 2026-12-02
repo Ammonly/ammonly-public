@@ -291,10 +291,11 @@ final readonly class WidgetDataQueryService
         try {
             $actorTier = AppTier::tryFromTierId($context->actorTierId);
             $dataTier = AppTier::tryFromPrefix($this->tablePrefix);
-            $isCrossTier = $actorTier !== null && $dataTier !== null && $actorTier !== $dataTier;
-            $prefPdo = $isCrossTier
-                ? FallbackPdoResolver::resolveTierConnection($actorTier, $this->pdo)
-                : $this->pdo;
+            $isCrossTier = $actorTier !== null && $dataTier !== null && $actorTier !== $dataTier
+                && \App\Core\Tier\Application\Service\LocalHostingTierResolver::isLocallyHosted(
+                    $actorTier, $this->pdo, 'core_user_preference_records'
+                );
+            $prefPdo = $this->pdo;
             $prefTable = ($isCrossTier ? $actorTier->prefix() : $this->tablePrefix) . 'core_user_preference_records';
             $sql = "SELECT `preference_value` FROM `{$prefTable}` "
                 . "WHERE `user_id` = :user_id AND `preference_key` IN ('grid_widgets_layout', 'grid_layout') ";

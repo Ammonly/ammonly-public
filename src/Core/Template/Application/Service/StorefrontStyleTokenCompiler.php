@@ -9,20 +9,17 @@ namespace App\Core\Template\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 /**
- * Sanitizes extended Storefront Theme Studio `style_config` keys and compiles them into
- * CSP-safe CSS custom properties and WCAG-protected rules without `!important` or `parent :is(...)`.
- *
- * @package App\Core\Template\Application\Service
+ * Sanitizes extended Storefront Theme Studio `style_config` keys and compiles CSP-safe CSS rules.
  */
 final readonly class StorefrontStyleTokenCompiler
 {
-    /** @var array<string, string> Container width tokens mapped to `--shop-container-max`. */
+    /** @var array<string, string> */
     public const array CONTAINER_WIDTHS = [
         'standard' => '1200px', 'wide' => '1360px', 'full' => '1520px',
         'container-lg' => '1200px', 'container-fluid' => '1520px',
     ];
 
-    /** @var list<string> Canonical container sizes honored over legacy `container-xl` column default. */
+    /** @var list<string> */
     public const array CANONICAL_CONTAINER_SIZES = ['standard', 'wide', 'full'];
 
     /** @var array<string, array<string, string>> Corner radius scales. */
@@ -382,6 +379,15 @@ final readonly class StorefrontStyleTokenCompiler
             . '--shop-btn-bg-hover:var(--shop-color-primary);'
             . '--shop-btn-fg-hover:var(--shop-color-primary-fg);'
             . "--shop-btn-border-hover:var(--shop-color-primary);}\n";
+    }
+
+    public static function resolveContainerCssClass(?string $containerSize): string
+    {
+        return match (self::normEnum($containerSize)) {
+            'container-fluid', 'fluid' => 'container-fluid',
+            'container-lg'             => 'container-lg',
+            default                    => 'container-xl',
+        };
     }
 
     private static function normEnum(mixed $raw): string

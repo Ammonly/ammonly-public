@@ -29,7 +29,8 @@ use PDO;
  *
  * @phpstan-type UpdateExecutionResult array{
  *     success: bool, record_id: int, from_version: ?string, to_version: string,
- *     files_updated: int, files_deleted: int, schema_changes: int, duration_ms: int, backup_path: string
+ *     files_updated: int, files_deleted: int, schema_changes: int, duration_ms: int, backup_path: string,
+ *     preserved_modified_files?: list<string>, release_overlay_cleaned?: int
  * }
  */
 final class UpdateManagerService
@@ -53,8 +54,7 @@ final class UpdateManagerService
         private readonly bool $requireDetachedEnvelope = true,
         private readonly ?AppTier $targetTier = null,
         private readonly ?string $profile = null,
-    ) {
-    }
+    ) {}
 
     public function withHealthProbe(SubprocessHealthProbeService $probe): self
     {
@@ -152,17 +152,11 @@ final class UpdateManagerService
             $report('validate', sprintf('Validating target %s on tier "%s"...', $manifest->version, $activeTierName));
             $currentVersion = $stateService->resolveCurrentVersion();
             $this->assertManifestValid(
-                $manifest,
-                $currentVersion,
-                $stateService->resolveCurrentEpoch(),
-                $activeTierName,
-                $effectiveRing
+                $manifest, $currentVersion, $stateService->resolveCurrentEpoch(), $activeTierName, $effectiveRing
             );
             PostUpdateFinalizerService::verifyArchivePackageBindings($manifest, $immutableZip);
             KeyRingRotationService::persistRotatedRing(
-                $this->keyRing,
-                $effectiveRing,
-                $this->resolveWritableKeyringPath()
+                $this->keyRing, $effectiveRing, $this->resolveWritableKeyringPath()
             );
             $report('staging', 'Extracting update package to staging directory...');
             $fileOps->extractToStaging($immutableZip, $stagingDir);
@@ -172,13 +166,7 @@ final class UpdateManagerService
             $lock->acquire($manifest->version);
             try {
                 return $this->executeLockedMutation(
-                    $manifest,
-                    $fileOps,
-                    $rollback,
-                    $stateService,
-                    $report,
-                    $executionLog,
-                    [
+                    $manifest, $fileOps, $rollback, $stateService, $report, $executionLog, [
                         'zip' => $immutableZip, 'staging_dir' => $stagingDir, 'lock' => $lock,
                         'current_version' => $currentVersion, 'started_ns' => $startedNs,
                         'audit_context' => $auditContext,
@@ -220,26 +208,34 @@ final class UpdateManagerService
 
         $report('backup', 'Creating safety snapshot and pre-update backup of modified files...');
         $backupPath = $rollback->createPreUpdateBackup($manifest, $backupDir, [], $previousManifest);
+        $relOverlaySnap = ReleaseOverlayCleanupService::createBackupSnapshot(
+            $this->projectRoot, $backupDir, $manifest->version
+        );
         $lock->refreshHeartbeat();
         [$dbBackup, $sqlBackupPath] = PostUpdateFinalizerService::createSelectiveTierBackup(
-            $this->pdo,
-            $this->postUpdateFinalizer,
-            $this->dbBackupService,
-            $tier,
-            $manifest->version,
-            $backupDir,
-            $report
+            $this->pdo, $this->postUpdateFinalizer, $this->dbBackupService, $tier, $manifest->version,
+            $backupDir, $report
         );
 
         $packageHash = hash_file('sha256', $immutableZip) ?: null;
         $packageSize = max(0, (int) (@filesize($immutableZip) ?: 0));
         $baseMeta = $this->buildAuditMetadata($manifest, $currentVersion, $packageSize, $backupPath, $auditContext);
         $updatedPaths = array_map(static fn(array $f): string => $f['target_path'], $manifest->filesAddOrUpdate);
+        $hotfixMap = LocalCoreModificationGuard::resolveActiveHotfixFileMap($this->pdo, $tier);
 
         try {
             $lock->refreshHeartbeat();
             $report('files_apply', 'Applying atomic file additions, replacements, and deletions...');
-            $filesReport = $fileOps->applyChanges($stagingDir, $manifest, $previousManifest);
+            $filesReport = $fileOps->applyChanges($stagingDir, $manifest, $previousManifest, $hotfixMap);
+            $preserved = $filesReport['preserved_modified'];
+            if ($preserved !== []) {
+                $report('preserve_custom', sprintf('Preserved %d locally modified file(s).', count($preserved)));
+            }
+            $cleanedRelease = ReleaseOverlayCleanupService::purgeReleaseOverlay($this->projectRoot);
+            if ($cleanedRelease > 0) {
+                $msg = sprintf('Purged %d temporary extensions/release file(s).', $cleanedRelease);
+                $report('clean_release_overlay', $msg);
+            }
 
             $lock->refreshHeartbeat();
             $schemaChanges = $this->postUpdateFinalizer !== null
@@ -257,14 +253,11 @@ final class UpdateManagerService
                 ...$baseMeta,
                 'status' => 'installed', 'files_updated' => $filesReport['added_or_updated'],
                 'files_deleted' => $filesReport['deleted'], 'schema_changes' => $schemaChanges,
+                'preserved_modified_files' => $preserved, 'release_overlay_cleaned' => $cleanedRelease,
                 'duration_ms' => $durationMs, 'execution_log' => $executionLog,
             ];
             $recordId = $stateService->persistVersionState(
-                $manifest->version,
-                $manifest->epoch,
-                $packageHash,
-                $stagingDir,
-                $meta
+                $manifest->version, $manifest->epoch, $packageHash, $stagingDir, $meta
             );
             PostUpdateFinalizerService::supersedeCoveredHotfixes($this->pdo, $manifest, $tier);
             $rollback->pruneOldBackups($backupDir, 3);
@@ -275,10 +268,12 @@ final class UpdateManagerService
                 'to_version' => $manifest->version, 'files_updated' => $filesReport['added_or_updated'],
                 'files_deleted' => $filesReport['deleted'], 'schema_changes' => $schemaChanges,
                 'duration_ms' => $durationMs, 'backup_path' => $backupPath,
+                'preserved_modified_files' => $preserved, 'release_overlay_cleaned' => $cleanedRelease,
             ];
         } catch (Exception | Error $e) {
             $report('error', 'Update encountered an error: ' . $e->getMessage() . '. Triggering atomic rollback...');
             $rollbackError = $rollback->restoreUpdateSnapshot($backupPath, $stateService, $dbBackup, $sqlBackupPath);
+            ReleaseOverlayCleanupService::restoreSnapshot($this->projectRoot, $relOverlaySnap);
             $durationMs = (int) round((hrtime(true) - $startedNs) / 1_000_000);
             $stateService->persistVersionState($manifest->version, $manifest->epoch, $packageHash, null, [
                 ...$baseMeta, 'status' => 'rolled_back', 'duration_ms' => $durationMs, 'execution_log' => $executionLog,

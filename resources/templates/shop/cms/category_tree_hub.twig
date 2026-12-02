@@ -13,7 +13,28 @@
 {% set catHeadingTag = rawCatHtag == 'hidden'
     ? 'hidden'
     : (rawCatHtag in allowed_heading_tags ? rawCatHtag : 'h1') %}
-{% set containerClass = style_config.container_size|default('container-xl') %}
+{% set rawItemHtag = (category.itemHeadingTag|default('h3'))|lower %}
+{% set itemHeadingTag = rawItemHtag in allowed_heading_tags ? rawItemHtag : 'h3' %}
+{% set pres = presentation_params|default(null) %}
+{% set blogPag = blog_pagination|default({}) %}
+{% set displayArticles = blogPag.page_items is defined
+    ? ((blogPag.leading_items|default([]))|merge(blogPag.intro_items|default([])))
+    : (articles|default([])) %}
+{% set linkItems = blogPag.link_items|default([]) %}
+{% set leadCount = pres ? pres.leadingCount : (category.leadItemsCount|default(0)) %}
+{% set cols = pres ? pres.columns : (category.columnsCount|default(style_config.columns|default(2))) %}
+{% set subCols = (pres and pres.subcategoryColumns) ? pres.subcategoryColumns : cols %}
+{% set colClass = cols == 1
+    ? 'col-12'
+    : (cols == 3 ? 'col-12 col-md-6 col-xl-4' : (cols == 4 ? 'col-12 col-md-6 col-xl-3' : 'col-12 col-md-6')) %}
+{% set subColClass = subCols == 1
+    ? 'col-12'
+    : (subCols == 3 ? 'col-12 col-md-6 col-xl-4' : (subCols == 4 ? 'col-12 col-md-6 col-xl-3' : 'col-12 col-md-6')) %}
+{% set rawContainer = style_config.container_size|default('container-xl') %}
+{% set containerClass = rawContainer in ['standard', 'wide', 'full', ''] ? 'container-xl' : rawContainer %}
+{% set root_url = base_path is defined and base_path is not null
+    ? base_path : (shop_base is defined and shop_base is not null ? shop_base : '/shop') %}
+{% set home_href = root_url != '' ? root_url : '/' %}
 {% set sidePos = sidebar_position|default(category.sidebarPosition|default('left')) %}
 {% set menuLineage = menu_route.effectiveLineageIds()|default(menu_route.menuLineageIds|default([])) %}
 {% set pos_ctx = (pos_ctx|default({}))|merge({
@@ -43,7 +64,7 @@
                             <li class="breadcrumb-item active" aria-current="page">{{ crumb.label|e('html') }}</li>
                         {% else %}
                             <li class="breadcrumb-item">
-                                <a href="{{ crumb.url|safe_storefront_url('/shop')|e('html_attr') }}">
+                                <a href="{{ crumb.url|safe_storefront_url(home_href)|e('html_attr') }}">
                                     {{- crumb.label|e('html') -}}
                                 </a>
                             </li>
@@ -51,7 +72,9 @@
                     {% endfor %}
                 {% else %}
                     <li class="breadcrumb-item">
-                        <a href="/shop">{{ 'breadcrumb_store'|trans('shop')|default('Store') }}</a>
+                        <a href="{{ home_href|e('html_attr') }}">
+                            {{- 'breadcrumb_store'|trans('shop')|default('Store') -}}
+                        </a>
                     </li>
                     <li class="breadcrumb-item active" aria-current="page">{{ catTitle|e('html') }}</li>
                 {% endif %}
@@ -75,18 +98,21 @@
                     <p class="shop-text-muted mb-0 fs-5">{{ category.description|e('html') }}</p>
                 {% endif %}
             </div>
-            <div class="col-12 col-lg-5">
-                <form action="/shop/search" method="get" role="search" class="d-flex gap-2">
-                    <input type="search" name="q" class="form-control"
-                           placeholder="{{ 'kb_search_placeholder'|trans('shop')
-                               |default('Search guides, tutorials, commands...')|e('html_attr') }}"
-                           aria-label="{{ 'kb_search_placeholder'|trans('shop')
-                               |default('Search Knowledge Base')|e('html_attr') }}">
-                    <button type="submit" class="btn btn-shop-primary px-3 flex-shrink-0">
-                        <i class="bi bi-search" aria-hidden="true"></i>
-                    </button>
-                </form>
-            </div>
+            {% if (pres is null or pres.showSearchBar) and style_config.show_search_bar|default(true) %}
+                <div class="col-12 col-lg-5">
+                    <form action="{{ (root_url ~ '/search')|e('html_attr') }}"
+                          method="get" role="search" class="d-flex gap-2">
+                        <input type="search" name="q" class="form-control"
+                               placeholder="{{ 'kb_search_placeholder'|trans('shop')
+                                   |default('Search guides, tutorials, commands...')|e('html_attr') }}"
+                               aria-label="{{ 'kb_search_placeholder'|trans('shop')
+                                   |default('Search Knowledge Base')|e('html_attr') }}">
+                        <button type="submit" class="btn btn-shop-primary px-3 flex-shrink-0">
+                            <i class="bi bi-search" aria-hidden="true"></i>
+                        </button>
+                    </form>
+                </div>
+            {% endif %}
         </div>
     </header>
 
@@ -106,11 +132,11 @@
             {% if category_tree_nodes|default([]) is not empty %}
                 <div class="row g-4 mb-4">
                     {% for node in category_tree_nodes %}
-                        <div class="col-12 col-md-6">
+                        <div class="{{ subColClass|e('html_attr') }}">
                             <section class="shop-surface-card p-4 rounded-4 h-100 d-flex flex-column">
                                 <div class="d-flex align-items-start justify-content-between gap-2 mb-2">
                                     <h2 class="h4 fw-bold mb-0">
-                                        <a href="{{ node.url|safe_storefront_url('/shop')|e('html_attr') }}"
+                                        <a href="{{ node.url|safe_storefront_url(home_href)|e('html_attr') }}"
                                            class="shop-text-heading text-decoration-none">
                                             <i class="bi bi-folder2-open text-info me-1.5" aria-hidden="true"></i>
                                             {{- node.name|e('html') -}}
@@ -124,7 +150,7 @@
                                 {% if node.children|default([]) is not empty %}
                                     <div class="d-flex flex-wrap gap-1.5 mb-3">
                                         {% for sub in node.children %}
-                                            <a href="{{ sub.url|safe_storefront_url('/shop')|e('html_attr') }}"
+                                            <a href="{{ sub.url|safe_storefront_url(home_href)|e('html_attr') }}"
                                                class="shop-hud-chip text-decoration-none">
                                                 <i class="bi bi-diagram-2" aria-hidden="true"></i>
                                                 <span>{{ sub.name|e('html') }}</span>
@@ -137,7 +163,7 @@
                                     <ul class="list-unstyled small mb-0 mt-auto pt-2 border-top shop-border-subtle">
                                         {% for art in node.articles|slice(0, 4) %}
                                             <li class="py-1">
-                                                <a href="{{ art.url|safe_storefront_url('/shop')|e('html_attr') }}"
+                                                <a href="{{ art.url|safe_storefront_url(home_href)|e('html_attr') }}"
                                                    class="shop-text-heading text-decoration-none d-inline-flex
                                                           align-items-center gap-1.5">
                                                     <i class="bi bi-file-earmark-code text-info" aria-hidden="true"></i>
@@ -153,33 +179,68 @@
                 </div>
             {% endif %}
 
-            {% if articles|default([]) is not empty %}
+            {% if displayArticles is not empty %}
                 <section aria-label="{{ 'kb_recent_guides'|trans('shop')|default('Guides')|e('html_attr') }}">
                     <h2 class="h5 fw-bold shop-text-heading mb-3">
                         <i class="bi bi-journal-code text-info me-1.5" aria-hidden="true"></i>
                         {{ 'kb_recent_guides'|trans('shop')|default('Articles & Guides in this Section') }}
                     </h2>
                     <div class="row g-3">
-                        {% for article in articles %}
-                            {% set art_fallback = '/shop/page/' ~ (article.slug|e('url')) %}
+                        {% for article in displayArticles %}
+                            {% set isLead = loop.index <= leadCount %}
+                            {% set art_fallback = root_url ~ '/page/' ~ (article.slug|e('url')) %}
                             {% set art_href = article_urls[article.id]|default(art_fallback) %}
-                            <div class="col-12 col-md-6">
-                                <article class="shop-surface-card p-3.5 rounded-4 h-100 position-relative">
-                                    <h3 class="h6 fw-bold mb-1.5">
-                                        <a href="{{ art_href|safe_storefront_url('/shop')|e('html_attr') }}"
+                            <div class="{{ (isLead ? 'col-12' : colClass)|e('html_attr') }}">
+                                <article class="shop-surface-card p-4 rounded-4 h-100 position-relative">
+                                    <{{ itemHeadingTag }} class="{{ isLead or cols == 1 ? 'h4' : 'h5' }} fw-bold mb-2">
+                                        <a href="{{ art_href|safe_storefront_url(home_href)|e('html_attr') }}"
                                            class="shop-text-heading text-decoration-none stretched-link">
                                             {{- article.title|e('html') -}}
                                         </a>
-                                    </h3>
-                                    {% set art_preview = article.excerpt|default(article.content|striptags) %}
-                                    <p class="extra-small shop-text-muted mb-0">
-                                        {{- art_preview|slice(0, 140)|e('html') -}}
-                                    </p>
+                                    </{{ itemHeadingTag }}>
+                                    {% if pres is null or pres.showExcerpt %}
+                                        {% set art_preview = article.excerpt|default(article.content|striptags) %}
+                                        <p class="small shop-text-muted mb-0">
+                                            {{- art_preview|slice(0, isLead or cols == 1 ? 260 : 160)|e('html') -}}
+                                        </p>
+                                    {% endif %}
                                 </article>
                             </div>
                         {% endfor %}
                     </div>
                 </section>
+            {% endif %}
+
+            {% if linkItems is not empty %}
+                <section class="shop-surface-card p-4 rounded-4 mt-4"
+                         aria-label="{{ 'more_articles_in_category'|trans('shop')
+                             |default('More guides')|e('html_attr') }}">
+                    <h3 class="h6 text-uppercase fw-bold shop-text-muted mb-3">
+                        {{ 'more_articles_in_category'|trans('shop')|default('More guides in this section') }}
+                    </h3>
+                    <ul class="list-unstyled mb-0 vstack gap-2">
+                        {% for linkArt in linkItems %}
+                            {% set lHref = article_urls[linkArt.id]|default(
+                                root_url ~ '/page/' ~ (linkArt.slug|e('url'))
+                            ) %}
+                            <li class="d-flex justify-content-between align-items-center gap-3">
+                                <a href="{{ lHref|safe_storefront_url(home_href)|e('html_attr') }}"
+                                   class="shop-text-heading text-decoration-none fw-semibold small">
+                                    <i class="bi bi-chevron-right text-info me-1" aria-hidden="true"></i>
+                                    {{- linkArt.title|e('html') -}}
+                                </a>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </section>
+            {% endif %}
+
+            {% if blogPag.total_pages|default(1) > 1 %}
+                {% include 'cms/_partials/blog_pagination.twig' with {
+                    'current_page': blogPag.current_page|default(1),
+                    'total_pages': blogPag.total_pages|default(1),
+                    'base_url': current_path|default(root_url)
+                } only %}
             {% endif %}
         </div>
     </div>

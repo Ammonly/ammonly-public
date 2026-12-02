@@ -18,8 +18,6 @@ use App\Modules\Shop\Catalog\Domain\Model\Category;
  */
 final readonly class ShopCategoryHierarchyService
 {
-    private const string ROUTE_CATEGORY_PREFIX = '/shop/category/';
-
     /**
      * @param list<Category> $flatOrTreeCategories
      * @return list<Category>
@@ -127,19 +125,29 @@ final readonly class ShopCategoryHierarchyService
     }
 
     /**
-     * @param list<Category> $allCategories
-     * @param list<string>   $allowedLocales
+     * @param list<Category>        $allCategories
+     * @param list<string>          $allowedLocales
+     * @param array<string, mixed>  $visitorContext
      * @return list<array{hreflang: string, href: string}>
      */
     public static function buildHreflangAlternates(
         Category $target,
         array $allCategories,
         SchemaOrgAndHreflangBuilder $seoBuilder,
-        array $allowedLocales = ['en', 'pl']
+        array $allowedLocales = ['en', 'pl'],
+        ?\App\Core\Cms\Application\Service\CategoryHierarchyRouter $hierarchyRouter = null,
+        ?string $pathPrefix = null,
+        array $visitorContext = [],
     ): array {
-        $alternates = self::collectAssociatedCategoryLinks($target, $allCategories);
+        $prefix = $pathPrefix
+            ?? \App\Modules\Shop\Presentation\Service\StorefrontBaseUrlResolver::resolveShopPathPrefix();
+        $alternates = self::collectAssociatedCategoryLinks(
+            $target, $allCategories, $hierarchyRouter, $prefix, $visitorContext
+        );
         if ($alternates === []) {
-            $base = self::ROUTE_CATEGORY_PREFIX . $target->slug;
+            $base = self::resolveCategoryBasePath(
+                $target, $allCategories, $hierarchyRouter, '*', $prefix, $visitorContext
+            );
             foreach ($allowedLocales !== [] ? $allowedLocales : ['en', 'pl'] as $loc) {
                 $cleanLoc = strtolower(trim($loc));
                 if ($cleanLoc !== '') {
@@ -152,18 +160,27 @@ final readonly class ShopCategoryHierarchyService
     }
 
     /**
-     * @param list<Category> $allCategories
+     * @param list<Category>       $allCategories
+     * @param array<string, mixed> $visitorContext
      * @return array<string, string>
      */
-    private static function collectAssociatedCategoryLinks(Category $target, array $allCategories): array
-    {
+    private static function collectAssociatedCategoryLinks(
+        Category $target,
+        array $allCategories,
+        ?\App\Core\Cms\Application\Service\CategoryHierarchyRouter $hierarchyRouter = null,
+        string $pathPrefix = '/shop',
+        array $visitorContext = [],
+    ): array {
         if ($target->associationKey === null || $target->associationKey === '') {
             return [];
         }
         $alternates = [];
         foreach (self::flatten($allCategories) as $cand) {
             if ($cand->associationKey === $target->associationKey && $cand->languageCode !== '*') {
-                $alternates[strtolower($cand->languageCode)] = self::ROUTE_CATEGORY_PREFIX . $cand->slug;
+                $lang = strtolower($cand->languageCode);
+                $alternates[$lang] = self::resolveCategoryBasePath(
+                    $cand, $allCategories, $hierarchyRouter, $lang, $pathPrefix, $visitorContext
+                );
             }
         }
 
@@ -171,9 +188,38 @@ final readonly class ShopCategoryHierarchyService
     }
 
     /**
+     * @param list<Category>       $allCategories
+     * @param array<string, mixed> $visitorContext
+     */
+    public static function resolveCategoryBasePath(
+        Category $category,
+        array $allCategories = [],
+        ?\App\Core\Cms\Application\Service\CategoryHierarchyRouter $hierarchyRouter = null,
+        string $locale = '*',
+        ?string $pathPrefix = null,
+        array $visitorContext = [],
+    ): string {
+        $prefix = $pathPrefix
+            ?? \App\Modules\Shop\Presentation\Service\StorefrontBaseUrlResolver::resolveShopPathPrefix();
+        if ($hierarchyRouter !== null) {
+            return $hierarchyRouter->buildCategoryUrl(
+                $category,
+                $allCategories,
+                $locale,
+                $prefix,
+                $category->categoryScope === 'cms' ? 'blog' : 'shop',
+                $visitorContext
+            );
+        }
+
+        return ($prefix !== '' ? rtrim($prefix, '/') : '') . '/category/' . rawurlencode($category->slug);
+    }
+
+    /**
      * @param array<string, mixed> $catalogState
      * @param list<Category>       $allCategories
      * @param list<Category>       $visibleCategories
+     * @param array<string, mixed> $routingOptions
      * @return array<string, mixed>
      */
     public static function enrichCategoryPageState(
@@ -181,7 +227,8 @@ final readonly class ShopCategoryHierarchyService
         array $catalogState,
         array $allCategories,
         array $visibleCategories,
-        ?SchemaOrgAndHreflangBuilder $seoBuilder = null
+        ?SchemaOrgAndHreflangBuilder $seoBuilder = null,
+        array $routingOptions = [],
     ): array {
         $page = max(1, (int) ($catalogState['current_page'] ?? 1));
         $seoDesc = self::splitSeoDescriptions(
@@ -191,7 +238,18 @@ final readonly class ShopCategoryHierarchyService
         );
         $seo = $seoBuilder ?? new SchemaOrgAndHreflangBuilder();
         $products = is_array($catalogState['products'] ?? null) ? $catalogState['products'] : [];
-        $catUrl = self::ROUTE_CATEGORY_PREFIX . $currentCategory->slug;
+        $router = ($routingOptions['hierarchy_router'] ?? null)
+            instanceof \App\Core\Cms\Application\Service\CategoryHierarchyRouter
+            ? $routingOptions['hierarchy_router'] : null;
+        $prefix = isset($routingOptions['path_prefix']) && is_string($routingOptions['path_prefix'])
+            ? $routingOptions['path_prefix']
+            : \App\Modules\Shop\Presentation\Service\StorefrontBaseUrlResolver::resolveShopPathPrefix();
+        $locale = isset($routingOptions['locale']) && is_string($routingOptions['locale'])
+            ? $routingOptions['locale'] : '*';
+        $visitorCtx = is_array($routingOptions['visitor_ctx'] ?? null) ? $routingOptions['visitor_ctx'] : [];
+        $catUrl = self::resolveCategoryBasePath(
+            $currentCategory, $allCategories, $router, $locale, $prefix, $visitorCtx
+        );
 
         $ancestryPool = $visibleCategories !== [] ? $visibleCategories : $allCategories;
 
@@ -207,7 +265,9 @@ final readonly class ShopCategoryHierarchyService
             'category_display_mode'  => self::resolveDisplayMode($currentCategory, count($products)),
             'seo_top_description'    => $seoDesc['top'],
             'seo_bottom_description' => $seoDesc['bottom'],
-            'hreflang_tags'          => self::buildHreflangAlternates($currentCategory, $visibleCategories, $seo),
+            'hreflang_tags'          => self::buildHreflangAlternates(
+                $currentCategory, $visibleCategories, $seo, ['en', 'pl'], $router, $prefix, $visitorCtx
+            ),
             'pagination_base_url'    => $catUrl,
         ]);
     }
@@ -219,7 +279,9 @@ final readonly class ShopCategoryHierarchyService
      *     catalog: ShopCatalogService,
      *     filter: ShopCatalogQueryFilterService,
      *     policy: StorefrontViewAccessPolicy,
-     *     seo: ?SchemaOrgAndHreflangBuilder
+     *     seo: ?SchemaOrgAndHreflangBuilder,
+     *     hierarchy_router?: ?\App\Core\Cms\Application\Service\CategoryHierarchyRouter,
+     *     path_prefix?: string
      * } $services
      * @param list<Category>                               $allCategories
      * @param array<string, mixed>                         $queryParams
@@ -242,7 +304,12 @@ final readonly class ShopCategoryHierarchyService
             $visitorCtx
         );
         $filteredCurrent = self::findById($visibleCategories, $currentCategory->id) ?? $currentCategory;
-        $baseUrl = self::ROUTE_CATEGORY_PREFIX . $filteredCurrent->slug;
+        $router = $services['hierarchy_router'] ?? null;
+        $prefix = $services['path_prefix']
+            ?? \App\Modules\Shop\Presentation\Service\StorefrontBaseUrlResolver::resolveShopPathPrefix();
+        $baseUrl = self::resolveCategoryBasePath(
+            $filteredCurrent, $allCategories, $router, $locale, $prefix, $visitorCtx
+        );
         $params = array_merge($queryParams, ['category' => $filteredCurrent->slug]);
         $perPage = isset($queryParams['_per_page']) && is_int($queryParams['_per_page'])
             ? max(1, min(100, $queryParams['_per_page']))
@@ -259,7 +326,13 @@ final readonly class ShopCategoryHierarchyService
             $rawState,
             $allCategories,
             $visibleCategories,
-            $services['seo']
+            $services['seo'],
+            [
+                'hierarchy_router' => $router,
+                'path_prefix'      => $prefix,
+                'locale'           => $locale,
+                'visitor_ctx'      => $visitorCtx,
+            ]
         );
         $enriched['services'] = $catalogService->filterServicesByCategoryAccess(
             $catalogService->getCategoryServices($filteredCurrent->id, 48),

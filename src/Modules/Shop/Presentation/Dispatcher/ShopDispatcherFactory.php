@@ -200,7 +200,7 @@ final readonly class ShopDispatcherFactory
             $hierarchyRouter, $indexingPolicy
         );
         $catalogWeb = self::buildCatalogWeb(
-            $shared, $chatService, $templateResolver, $seoBuilder, $viewAccessPolicy, $redirectService
+            $shared, $chatService, $templateResolver, $seoBuilder, $viewAccessPolicy, $redirectService, $hierarchyRouter
         );
         $cartWeb = new ShopCartWebController(
             $cartService, $catalogService, $d->twig, $d->psr17Factory, null,
@@ -264,7 +264,7 @@ final readonly class ShopDispatcherFactory
     private static function buildCatalogWeb(
         array $s, ShopProductChatService $chat, ViewTemplateResolverService $tplResolver,
         ?SchemaOrgAndHreflangBuilder $seoBuilder = null, ?StorefrontViewAccessPolicy $viewAccessPolicy = null,
-        ?UrlRedirectService $redirectService = null
+        ?UrlRedirectService $redirectService = null, ?CategoryHierarchyRouter $hierarchyRouter = null,
     ): ShopCatalogWebController {
         $d = $s['d'];
         $gpsr = ShopExtendedServicesAssembler::createGpsrService($s['pdo'], $s['config']);
@@ -274,7 +274,7 @@ final readonly class ShopDispatcherFactory
             $seoBuilder, ShopExtendedServicesAssembler::createCatalogFilterService($s['pdo'], $s['catalog']),
             $viewAccessPolicy, $redirectService, $gpsr,
             ShopExtendedServicesAssembler::createPdpMerchandisingService($s['pdo'], $s['catalog']), $s['pages'],
-            null, new ShopCatalogListingEnricher($s['pdo'])
+            null, new ShopCatalogListingEnricher($s['pdo']), $hierarchyRouter
         );
     }
 

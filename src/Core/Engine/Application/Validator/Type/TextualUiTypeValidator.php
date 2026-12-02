@@ -97,9 +97,13 @@ final readonly class TextualUiTypeValidator
         $stringVal = trim((string) $value);
         if (
             !str_contains($stringVal, '..')
-            && preg_match('#^/(?:assets|uploads|shop)/[a-zA-Z0-9_\-./]+$#', $stringVal) === 1
+            && !str_contains($stringVal, '//')
+            && preg_match('#^/[A-Za-z0-9_\-][A-Za-z0-9_\-./]*$#', $stringVal) === 1
         ) {
             return null;
+        }
+        if (str_starts_with($stringVal, '/') || str_starts_with($stringVal, '\\')) {
+            return sprintf('Field "%s" must be a valid URL starting with http:// or https://.', $field->label);
         }
         if (!preg_match('#^https?://#i', $stringVal)) {
             $stringVal = 'https://' . $stringVal;

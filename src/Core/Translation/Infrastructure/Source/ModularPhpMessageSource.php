@@ -8,6 +8,7 @@ namespace App\Core\Translation\Infrastructure\Source;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Bootstrap\Configurator\ExtensionClassOverlayAutoloader;
 use App\Core\Translation\Domain\Security\TranslationSecurityValidator;
 use App\Core\Translation\Infrastructure\Storage\SafeTranslationFileStorage;
 use Yiisoft\Translator\MessageReaderInterface;
@@ -105,17 +106,13 @@ final class ModularPhpMessageSource implements MessageReaderInterface
         return strtr($message, $replace);
     }
 
-    /**
-     * {@inheritdoc}
-     *
-     * @return array<string, array{message: string}>
-     */
+    /** @return array<string, array{message: string}> */
     public function getMessages(string $category, string $locale): array
     {
-        $normalizedCat = strtolower(trim($category));
-        $normalizedLang = TranslationSecurityValidator::normalizeLocale($locale);
-
-        $catalog = $this->loadCategoryMessages($normalizedCat, $normalizedLang);
+        $catalog = $this->loadCategoryMessages(
+            strtolower(trim($category)),
+            TranslationSecurityValidator::normalizeLocale($locale)
+        );
         $formatted = [];
         foreach ($catalog as $key => $message) {
             $formatted[$key] = ['message' => $message];
@@ -124,23 +121,14 @@ final class ModularPhpMessageSource implements MessageReaderInterface
         return $formatted;
     }
 
-    /**
-     * Builds an ordered, cycle-free fallback chain for a given locale.
-     *
-     * Example: `'en_GB'` with `$fallbackMap['en_gb' => 'en_us']` -> `['en_gb', 'en_us', 'en']`.
-     *
-     * @param string $locale Input locale code.
-     * @return list<string> Ordered list of locales to try.
-     */
+    /** @return list<string> */
     public function getFallbackChain(string $locale): array
     {
         $current = TranslationSecurityValidator::normalizeLocale($locale);
         if ($current === '') {
             return ['en'];
         }
-
-        $chain = [];
-        $visited = [];
+        [$chain, $visited] = [[], []];
 
         while ($current !== '' && !isset($visited[$current])) {
             $visited[$current] = true;
@@ -286,11 +274,7 @@ final class ModularPhpMessageSource implements MessageReaderInterface
         return $merged;
     }
 
-    /**
-     * Loads raw catalog messages for a category and locale before alias indexing.
-     *
-     * @return array<string, string>
-     */
+    /** @return array<string, string> */
     private function loadRawCatalog(string $category, string $locale): array
     {
         $merged = $this->fileStorage->loadCatalog($this->globalTranslationsDir, $locale, $category);
@@ -298,6 +282,9 @@ final class ModularPhpMessageSource implements MessageReaderInterface
         foreach ($this->discoverModuleTranslationFiles($category, $locale) as $mFile) {
             $baseDir = dirname($mFile, 2);
             $merged = array_replace($merged, $this->fileStorage->loadCatalog($baseDir, $locale, $category));
+        }
+        foreach ($this->discoverExtensionGlobalTranslationDirs() as $extTransDir) {
+            $merged = array_replace($merged, $this->fileStorage->loadCatalog($extTransDir, $locale, $category));
         }
 
         if ($this->overridesDir !== '') {
@@ -310,11 +297,38 @@ final class ModularPhpMessageSource implements MessageReaderInterface
         return $merged;
     }
 
-    /**
-     * Discovers all modular translation files for a given category and locale across modules.
-     *
-     * @return list<string>
-     */
+    /** @return list<string> */
+    private function discoverExtensionGlobalTranslationDirs(): array
+    {
+        $projectRoot = $this->resolveProjectRootForExtensions();
+        if ($projectRoot === '') {
+            return [];
+        }
+        $dirs = [];
+        foreach (ExtensionClassOverlayAutoloader::mergeOrderedExtensionDirs($projectRoot) as $extDir) {
+            foreach (['/resources/translations', '/overlay/resources/translations'] as $rel) {
+                if (!is_link($extDir . $rel) && is_dir($extDir . $rel)) {
+                    $dirs[] = $extDir . $rel;
+                }
+            }
+        }
+
+        return $dirs;
+    }
+
+    private function resolveProjectRootForExtensions(): string
+    {
+        if ($this->modulesBasePath !== '' && is_dir($this->modulesBasePath)) {
+            return dirname($this->modulesBasePath, 2);
+        }
+        if ($this->globalTranslationsDir !== '' && is_dir($this->globalTranslationsDir)) {
+            return dirname($this->globalTranslationsDir, 2);
+        }
+
+        return '';
+    }
+
+    /** @return list<string> */
     private function discoverModuleTranslationFiles(string $category, string $locale): array
     {
         if (
@@ -326,21 +340,23 @@ final class ModularPhpMessageSource implements MessageReaderInterface
             return [];
         }
 
-        $pattern = "{$this->modulesBasePath}/*/*/Resources/translations/{$locale}/{$category}.php";
-        $files = glob($pattern) ?: [];
-
-        $patternSingle = "{$this->modulesBasePath}/*/Resources/translations/{$locale}/{$category}.php";
-        $filesSingle = glob($patternSingle) ?: [];
-
-        $extBase = dirname($this->modulesBasePath, 2) . '/extensions';
-        $extFiles = [];
-        if (is_dir($extBase)) {
-            $extNested = glob("{$extBase}/*/src/Modules/*/*/Resources/translations/{$locale}/{$category}.php");
-            $extSingle = glob("{$extBase}/*/src/Modules/*/Resources/translations/{$locale}/{$category}.php");
-            $extFiles = [...($extNested ?: []), ...($extSingle ?: [])];
+        $tail = "/Resources/translations/{$locale}/{$category}.php";
+        $files = [
+            ...(glob("{$this->modulesBasePath}/*/*{$tail}") ?: []),
+            ...(glob("{$this->modulesBasePath}/*{$tail}") ?: []),
+        ];
+        $projectRoot = dirname($this->modulesBasePath, 2);
+        foreach (ExtensionClassOverlayAutoloader::mergeOrderedExtensionDirs($projectRoot) as $extDir) {
+            foreach (['/src/Modules', '/overlay/Modules', '/Modules'] as $modSub) {
+                array_push(
+                    $files,
+                    ...(glob($extDir . $modSub . '/*/*' . $tail) ?: []),
+                    ...(glob($extDir . $modSub . '/*' . $tail) ?: []),
+                );
+            }
         }
 
-        return array_values(array_unique([...$files, ...$filesSingle, ...$extFiles]));
+        return array_values(array_unique($files));
     }
 
     /**

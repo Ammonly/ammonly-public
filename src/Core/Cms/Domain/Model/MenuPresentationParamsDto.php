@@ -21,6 +21,7 @@ final readonly class MenuPresentationParamsDto
     public int $introCount;
     public int $linksCount;
     public int $columns;
+    public ?int $subcategoryColumns;
     public string $cardStyle;
     public string $searchScope;
 
@@ -47,11 +48,13 @@ final readonly class MenuPresentationParamsDto
         public ?string $companyTaxId = null,
         public bool $showContactForm = true,
         public bool $enableVcard = true,
+        ?int $subcategoryColumns = null,
     ) {
         $this->leadingCount = max(0, min(5, $leadingCount));
         $this->introCount = max(1, min(48, $introCount));
         $this->linksCount = max(0, min(20, $linksCount));
         $this->columns = max(1, min(4, $columns));
+        $this->subcategoryColumns = $subcategoryColumns !== null ? max(1, min(4, $subcategoryColumns)) : null;
         $normStyle = strtolower(trim($cardStyle));
         $this->cardStyle = in_array($normStyle, self::ALLOWED_CARD_STYLES, true) ? $normStyle : 'editorial';
         $normScope = strtolower(trim($searchScope));
@@ -115,6 +118,7 @@ final readonly class MenuPresentationParamsDto
                 (bool) ($styleConfigFallback['show_contact_form'] ?? true)
             ),
             enableVcard: self::boolVal($map, 'enable_vcard', true),
+            subcategoryColumns: self::nullableIntVal($map, 'subcategory_columns'),
         );
     }
 
@@ -131,6 +135,7 @@ final readonly class MenuPresentationParamsDto
             'intro_count'        => $this->introCount,
             'links_count'        => $this->linksCount,
             'columns'            => $this->columns,
+            ...($this->subcategoryColumns !== null ? ['subcategory_columns' => $this->subcategoryColumns] : []),
             'card_style'         => $this->cardStyle,
             'show_author'        => $this->showAuthor,
             'show_reading_time'  => $this->showReadingTime,
@@ -170,6 +175,16 @@ final readonly class MenuPresentationParamsDto
     private static function decodeMap(array|string|null $raw): array
     {
         return self::parseRawMap($raw);
+    }
+
+    /** @param array<string, mixed> $map */
+    private static function nullableIntVal(array $map, string $key): ?int
+    {
+        if (!array_key_exists($key, $map) || $map[$key] === null || $map[$key] === '') {
+            return null;
+        }
+
+        return is_numeric($map[$key]) ? (int) $map[$key] : null;
     }
 
     /** @param array<string, mixed> $map */

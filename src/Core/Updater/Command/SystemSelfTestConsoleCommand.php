@@ -56,6 +56,19 @@ final class SystemSelfTestConsoleCommand extends Command
     {
         $rawProfile = strtolower(trim((string) $input->getOption('profile')));
         $tier = AppTier::tryFromProfile($rawProfile) ?? AppTier::from('panel');
+        $prevServerProfile = $_SERVER['AMMONLY_APP_PROFILE'] ?? null;
+        $prevEnvProfile = $_ENV['AMMONLY_APP_PROFILE'] ?? null;
+        $prevProcessEnv = getenv('AMMONLY_APP_PROFILE');
+
+        if (!defined('AMMONLY_APP_PROFILE') && !defined('PHPUNIT_COMPOSER_INSTALL')) {
+            define('AMMONLY_APP_PROFILE', $tier->value);
+        }
+        $_SERVER['AMMONLY_APP_PROFILE'] = $tier->value;
+        $_ENV['AMMONLY_APP_PROFILE'] = $tier->value;
+        putenv('AMMONLY_APP_PROFILE=' . $tier->value);
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
 
         try {
             $effectivePdo = $this->pdo ?? FallbackPdoResolver::resolveDefaultConnection();
@@ -65,7 +78,8 @@ final class SystemSelfTestConsoleCommand extends Command
 
             $app = new ApplicationBootstrap($this->projectRoot, $effectivePdo);
             $factory = new Psr17Factory();
-            $paths = ['/api/v1/guest/health', '/login'];
+            $loginProbePath = $tier->isStorefront() ? '/account/login' : '/login';
+            $paths = ['/api/v1/guest/health', $loginProbePath];
             if ($tier->isPanel()) {
                 $paths[] = '/api/v1/system/updates';
             }
@@ -95,7 +109,26 @@ final class SystemSelfTestConsoleCommand extends Command
 
             return Command::FAILURE;
         } finally {
+            $this->restoreProfileEnvironment($prevServerProfile, $prevEnvProfile, $prevProcessEnv);
             CentralErrorHandler::unregister();
         }
+    }
+
+    private function restoreProfileEnvironment(
+        mixed $prevServerProfile,
+        mixed $prevEnvProfile,
+        string|false $prevProcessEnv,
+    ): void {
+        if ($prevServerProfile === null) {
+            unset($_SERVER['AMMONLY_APP_PROFILE']);
+        } else {
+            $_SERVER['AMMONLY_APP_PROFILE'] = $prevServerProfile;
+        }
+        if ($prevEnvProfile === null) {
+            unset($_ENV['AMMONLY_APP_PROFILE']);
+        } else {
+            $_ENV['AMMONLY_APP_PROFILE'] = $prevEnvProfile;
+        }
+        putenv($prevProcessEnv === false ? 'AMMONLY_APP_PROFILE' : 'AMMONLY_APP_PROFILE=' . $prevProcessEnv);
     }
 }

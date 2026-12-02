@@ -46,34 +46,20 @@ final class BaselineAdministrationMethodRegistrar
     {
         $panelOnly = self::controlPlaneTiers();
 
-        $catalog->register(new ApiMethodDefinition(
-            'system.access.matrix', 'GET', '/api/v1/access/matrix', 'Access',
-            accessLevel: ApiAccessLevel::PanelOnly, allowedTiers: $panelOnly, isPanelOnly: true
-        ));
-        $catalog->register(new ApiMethodDefinition(
-            'system.access.module_level', 'POST', '/api/v1/access/module-level', 'Access',
-            accessLevel: ApiAccessLevel::PanelOnly, allowedTiers: $panelOnly, isPanelOnly: true
-        ));
-        $catalog->register(new ApiMethodDefinition(
-            'system.access.bulk_module_level', 'POST', '/api/v1/access/bulk-module-level', 'Access',
-            accessLevel: ApiAccessLevel::PanelOnly, allowedTiers: $panelOnly, isPanelOnly: true
-        ));
-        $catalog->register(new ApiMethodDefinition(
-            'system.access.rules.list', 'GET', '/api/v1/access/rules/{module}', 'Access',
-            accessLevel: ApiAccessLevel::PanelOnly, allowedTiers: $panelOnly, isPanelOnly: true
-        ));
-        $catalog->register(new ApiMethodDefinition(
-            'system.access.rules.create', 'POST', '/api/v1/access/rules', 'Access',
-            accessLevel: ApiAccessLevel::PanelOnly, allowedTiers: $panelOnly, isPanelOnly: true
-        ));
-        $catalog->register(new ApiMethodDefinition(
-            'system.access.rules.delete', 'DELETE', '/api/v1/access/rules/{id}', 'Access',
-            accessLevel: ApiAccessLevel::PanelOnly, allowedTiers: $panelOnly, isPanelOnly: true
-        ));
-        $catalog->register(new ApiMethodDefinition(
-            'system.access.recompile', 'POST', '/api/v1/access/recompile', 'Access',
-            accessLevel: ApiAccessLevel::PanelOnly, allowedTiers: $panelOnly, isPanelOnly: true
-        ));
+        foreach ([
+            ['system.access.matrix', 'GET', '/api/v1/access/matrix'],
+            ['system.access.module_level', 'POST', '/api/v1/access/module-level'],
+            ['system.access.bulk_module_level', 'POST', '/api/v1/access/bulk-module-level'],
+            ['system.access.rules.list', 'GET', '/api/v1/access/rules/{module}'],
+            ['system.access.rules.create', 'POST', '/api/v1/access/rules'],
+            ['system.access.rules.delete', 'DELETE', '/api/v1/access/rules/{id}'],
+            ['system.access.recompile', 'POST', '/api/v1/access/recompile'],
+        ] as [$name, $method, $pattern]) {
+            $catalog->register(new ApiMethodDefinition(
+                $name, $method, $pattern, 'Access',
+                accessLevel: ApiAccessLevel::PanelOnly, allowedTiers: $panelOnly, isPanelOnly: true
+            ));
+        }
         $catalog->register(new ApiMethodDefinition(
             'system.users.access_matrix', 'GET', '/api/v1/users/{id}/access-matrix', 'Access',
             accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
@@ -363,6 +349,10 @@ final class BaselineAdministrationMethodRegistrar
         ));
         $catalog->register(new ApiMethodDefinition(
             'system.cluster.unpair', 'POST', '/api/v1/cluster/unpair', 'Cluster',
+            requiredScope: 'cluster:write', accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
+        ));
+        $catalog->register(new ApiMethodDefinition(
+            'system.cluster.indexing', 'POST', '/api/v1/cluster/indexing', 'Cluster',
             requiredScope: 'cluster:write', accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
         ));
         foreach ([

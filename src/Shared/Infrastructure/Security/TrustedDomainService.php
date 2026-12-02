@@ -62,13 +62,15 @@ final class TrustedDomainService
         $domains = $config['domains']['allowed'] ?? null;
         $envDomains = (string) ($_ENV['ALLOWED_DOMAINS'] ?? getenv('ALLOWED_DOMAINS') ?: '');
 
-        if (is_array($domains) && !empty($domains)) {
-            $this->allowedDomains = $this->normalizeDomains($domains);
-        } elseif ($envDomains !== '') {
-            $this->allowedDomains = $this->normalizeDomains(explode(',', $envDomains));
-        } else {
-            $this->allowedDomains = self::FALLBACK_DOMAINS;
+        $combined = [];
+        if (is_array($domains)) {
+            $combined = array_merge($combined, $domains);
         }
+        if ($envDomains !== '') {
+            $combined = array_merge($combined, explode(',', $envDomains));
+        }
+        $normalized = $this->normalizeDomains($combined);
+        $this->allowedDomains = $normalized !== [] ? $normalized : self::FALLBACK_DOMAINS;
 
         return $this->allowedDomains;
     }

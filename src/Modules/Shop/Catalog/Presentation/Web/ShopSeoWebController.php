@@ -340,29 +340,17 @@ final readonly class ShopSeoWebController
 
     private function resolveBaseUrl(ServerRequestInterface $request): string
     {
-        $uri = $request->getUri();
-        $scheme = ClientIpResolver::resolveScheme($request);
-        $rawHost = $request->getHeaderLine('Host') ?: $uri->getHost();
-        $cleanHost = strtolower(trim(explode(':', $rawHost)[0]));
-        $isTrusted = $cleanHost !== ''
-            && preg_match('/^[a-z0-9.-]+$/i', $cleanHost) === 1
-            && $this->trustedDomainService->isHostTrusted($rawHost);
-
-        if (!$isTrusted) {
-            $envUrl = (string) (getenv('APP_URL') ?: ($_ENV['APP_URL'] ?? ''));
-            return $envUrl !== '' ? rtrim($envUrl, '/') : 'https://localhost';
-        }
-        $port = $uri->getPort();
-        $portSuffix = ($port !== null && $port !== 80 && $port !== 443) ? ":{$port}" : '';
-
-        return "{$scheme}://{$cleanHost}{$portSuffix}";
+        return \App\Modules\Shop\Presentation\Service\StorefrontBaseUrlResolver::resolveBaseUrl(
+            $request,
+            $this->trustedDomainService
+        );
     }
 
     private function resolvePathPrefix(): string
     {
-        return ($this->activeProfile === 'shop'
-            || (defined('AMMONLY_APP_PROFILE') && constant('AMMONLY_APP_PROFILE') === 'shop'))
-            ? ''
-            : '/shop';
+        return \App\Modules\Shop\Presentation\Service\StorefrontBaseUrlResolver::resolveShopPathPrefix(
+            null,
+            $this->activeProfile
+        );
     }
 }

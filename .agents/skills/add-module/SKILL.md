@@ -13,11 +13,13 @@ Project Milestones, Warranties) without clicking through the UI.
 
 ## 1. Choose Tier, Safe IDs (`>= 10000`), and Archetype
 
-1. **Target Tier & Folder**:
-   - `crm` (`tier_id = 3`, prefix `c_`): `src/Modules/User/<PascalName>/`
-   - `helpdesk` (`tier_id = 2`, prefix `h_`): `src/Modules/Helpdesk/<PascalName>/` (include `company_id INT UNSIGNED`)
-   - `panel` (`tier_id = 1`, prefix `p_`): `src/Modules/Admin/<PascalName>/`
-   - `shop` (`tier_id = 4`, prefix `s_`): `src/Modules/Shop/<PascalName>/`
+1. **Target Tier & Protected Extension Folder (`extensions/custom/`)**:
+   Always place custom modules inside `extensions/custom/overlay/Modules/` so platform updates never overwrite or mix
+   with core code:
+   - `crm` (`tier_id = 3`, prefix `c_`): `extensions/custom/overlay/Modules/User/<PascalName>/`
+   - `helpdesk` (`tier_id = 2`, prefix `h_`): `extensions/custom/overlay/Modules/Helpdesk/<PascalName>/` (`company_id`)
+   - `panel` (`tier_id = 1`, prefix `p_`): `extensions/custom/overlay/Modules/Admin/<PascalName>/`
+   - `shop` (`tier_id = 4`, prefix `s_`): `extensions/custom/overlay/Modules/Shop/<PascalName>/`
 2. **Reserve Non-Colliding IDs (`>= 10000`)**:
    Inspect `p_core_module_records`, `p_core_section_records`, `p_core_field_records`, `p_core_filter_records`, and
    `<prefix>core_menu_records` to pick unused IDs `>= 10000` (e.g., `module_id = 10010`, sections `10010..10011`,
@@ -31,7 +33,7 @@ Project Milestones, Warranties) without clicking through the UI.
 
 ## 2. Create Module Directory & `Config/module.php`
 
-Create `src/Modules/User/<PascalName>/Config/module.php` (example for `fleet_vehicles` in `crm`):
+Create `extensions/custom/overlay/Modules/User/<PascalName>/Config/module.php` (example for `fleet_vehicles` in `crm`):
 
 ```php
 <?php
@@ -85,7 +87,7 @@ return [
 
 ## 3. Author Declarative SQL Files (`Infrastructure/Sql/`)
 
-Place SQL files inside `src/Modules/User/<PascalName>/Infrastructure/Sql/`:
+Place SQL files inside `extensions/custom/overlay/Modules/User/<PascalName>/Infrastructure/Sql/`:
 
 ### `01_schema.sql` — Physical Entity Table
 Every `crud` table MUST include `id`, `special_access`, `owner`, `created_by`, `created_at`, and `updated_at`:

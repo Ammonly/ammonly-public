@@ -8261,6 +8261,70 @@
         }
       }
     },
+    "/api/v1/cluster/indexing": {
+      "post": {
+        "tags": [
+          "Server & Cluster Topology"
+        ],
+        "summary": "Synchronize tier search engine indexing flag from paired Panel control-plane",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "is_search_indexable"
+                ],
+                "properties": {
+                  "is_search_indexable": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Local node search engine indexing flag updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseSuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Caller is not the paired Panel control-plane",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseError"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
     "/api/v1/about": {
       "get": {
         "tags": [
@@ -26915,6 +26979,39 @@
         }
       }
     },
+    "/api/v1/system/cache/purge": {
+      "post": {
+        "tags": [
+          "System Plane"
+        ],
+        "summary": "Purge runtime metadata, Twig, translation, APCu, and OPcache caches on the target tier node",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Node runtime caches purged"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
     "/api/v1/system/sync/ack": {
       "post": {
         "tags": [
@@ -27907,7 +28004,7 @@
         },
         "responses": {
           "200": {
-            "description": "Package verified and staged",
+            "description": "Package verified and staged (includes preserved_modified_files and release_overlay_files_to_clean)",
             "content": {
               "application/json": {
                 "schema": {

@@ -18,6 +18,7 @@ use App\Core\Security\Cryptography\Psr16NonceCache;
 use App\Core\Security\Cryptography\TierCryptographicSigner;
 use App\Core\Security\Cryptography\TierSignaturePayload;
 use App\Core\Tier\Application\DTO\ClusterHandshakeRequestDto;
+use App\Core\Tier\Application\DTO\UpdateTierIndexingRequestDto;
 use App\Core\Tier\Application\Service\ClusterPeerKeyStore;
 use App\Core\Tier\Application\Service\NodeClusterIdentityService;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
@@ -132,6 +133,56 @@ final readonly class ClusterNodeHandshakeApiController
         $revoked = $this->identityService->revokePanelPairing($localTier);
 
         return $this->jsonResponse(200, ['success' => true, 'data' => $revoked]);
+    }
+
+    /**
+     * POST /api/v1/{tier}/cluster/indexing
+     */
+    public function updateIndexing(ServerRequestInterface $request): ResponseInterface
+    {
+        if (!$this->isAuthorizedClusterUnpair($request)) {
+            return $this->jsonResponse(403, [
+                'success' => false,
+                'error'   => 'Only the paired Panel control-plane may update node search indexing.',
+            ]);
+        }
+
+        $validation = $this->validationService->validateRequest($request, UpdateTierIndexingRequestDto::class);
+        if (!$validation->isValid() || $validation->getDto() === null) {
+            return $this->jsonResponse(422, [
+                'success' => false,
+                'error'   => 'Invalid cluster indexing payload.',
+                'errors'  => $validation->getErrors(),
+            ]);
+        }
+
+        /** @var UpdateTierIndexingRequestDto $dto */
+        $dto = $validation->getDto();
+        $localTier = $this->resolveLocalTier($request);
+        $applied = $this->identityService->applySearchIndexing($localTier, $dto->enabled());
+
+        return $this->jsonResponse(200, ['success' => true, 'data' => $applied]);
+    }
+
+    /**
+     * POST /api/v1/system/cache/purge
+     */
+    public function purgeCache(ServerRequestInterface $request): ResponseInterface
+    {
+        $issuer = $request->getAttribute('issuer_tier');
+        $isGatewayVerifiedPanel = ($issuer === AppTier::panel() || $issuer === AppTier::panel()->value)
+            && $request->getAttribute('tier_signature_verified') === true;
+        if (!$isGatewayVerifiedPanel && !$this->isAuthorizedClusterUnpair($request)) {
+            return $this->jsonResponse(403, [
+                'success' => false,
+                'error'   => 'Only the paired Panel control-plane may purge runtime caches on this node.',
+            ]);
+        }
+
+        $localTier = $this->resolveLocalTier($request);
+        $stats = \App\Core\Cache\Service\RuntimeCachePurgerService::purgeTier(dirname(__DIR__, 4), $localTier);
+
+        return $this->jsonResponse(200, ['success' => true, 'data' => $stats]);
     }
 
     private function isPanelCaller(ServerRequestInterface $request): bool

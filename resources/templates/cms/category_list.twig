@@ -8,7 +8,8 @@
 {% set pres = presentation_params|default(null) %}
 {% set rootPath = base_path|default('/shop') %}
 {% set catTitle = category ? category.categoryTitle() : (page_title|default('Documentation')) %}
-{% set containerCls = style_config.container_size|default('container-xl') %}
+{% set _rawCont = style_config.container_size|default('container-xl') %}
+{% set containerCls = _rawCont in ['standard', 'wide', 'full', ''] ? 'container-xl' : _rawCont %}
 {% set readMap = blog_pagination.reading_minutes|default({}) %}
 
 {% block title %}{{ (page_title|default(catTitle))|e('html') }}{% endblock %}

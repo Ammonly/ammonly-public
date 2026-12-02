@@ -9,7 +9,11 @@
     <div>
         <strong>{{ 'Version stays unchanged'|trans('app')|default('Version stays unchanged') }}:</strong>
         {{ 'Applying a hotfix never increments your system version'|trans('app') }}
-        (<code>v{{ overview.current_version|default('0.0.1') }}</code>).
+        {% if overview.current_version is defined and overview.current_version %}
+            (<code>v{{ overview.current_version }}</code>).
+        {% else %}
+            (<code>—</code>).
+        {% endif %}
     </div>
 </div>
 

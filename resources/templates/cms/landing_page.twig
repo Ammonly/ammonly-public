@@ -7,7 +7,8 @@
 
 {% set rootPath = base_path|default('/shop') %}
 {% set tierTheme = (active_tier|default('shop')) == 'shop' ? 'shop' : 'tabler' %}
-{% set containerCls = style_config.container_size|default('container-xl') %}
+{% set _rawCont = style_config.container_size|default('container-xl') %}
+{% set containerCls = _rawCont in ['standard', 'wide', 'full', ''] ? 'container-xl' : _rawCont %}
 {% set catRoutePrefix = (active_tier|default('shop')) == 'shop' ? (rootPath ~ '/kb/') : (rootPath ~ '/cms/kb/') %}
 
 {% block title %}{{ (page_title|default('Home'))|e('html') }}{% endblock %}

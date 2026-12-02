@@ -44,12 +44,16 @@ final readonly class ShopEwalletEscrowReleaseCronJob implements CronTaskInterfac
         }
 
         $basePdo = $this->source ?? FallbackPdoResolver::resolveDefaultConnection();
-        if (!$basePdo instanceof PDO) {
+        if (
+            !$basePdo instanceof PDO
+            || ($this->source === null
+                && !\App\Core\Tier\Application\Service\LocalHostingTierResolver::isLocallyHosted(
+                    AppTier::from('shop'), $basePdo, 'mod_orders_records'
+                ))
+        ) {
             return null;
         }
-        $pdo = $this->source instanceof PDO
-            ? $this->source
-            : FallbackPdoResolver::resolveTierConnection(AppTier::from('shop'), $basePdo);
+        $pdo = $basePdo;
 
         return new ShopEwalletService($pdo);
     }

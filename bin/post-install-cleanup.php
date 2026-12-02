@@ -161,6 +161,7 @@ $removeTree(
         'src/Core/Installer/Service/TierDmlPrefixGuard.php',
         'src/Core/Installer/Service/TierInstallCatalog.php',
         'src/Core/Installer/Service/TierPhysicalTableSynchronizer.php',
+        'src/Core/Installer/Service/TopologyApiDomainsResolver.php',
         'src/Core/Installer/Service/TopologyManifestWriter.php',
     ]
 );

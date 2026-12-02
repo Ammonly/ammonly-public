@@ -77,5 +77,7 @@ php bin/install --status
 php bin/yii system:update ammonly-v0.0.2.zip --profile=panel --force
 ```
 During updates, `ZipSecurityGuard` and `FileOperationsService` automatically protect `config/settings/*.php`,
-`config/updater/keyring.json`, and `storage/*`, synchronize schema drift via `DeclarativeSchemaSynchronizer`, and
-preserve all custom modules/fields created in the `>= 10000` ID range.
+`config/updater/keyring.json`, `storage/*`, and permanent client extensions (`extensions/custom/*`,
+`extensions/<slug>/*`), clean temporary pre-release workarounds in `extensions/release/*` once the upgrade succeeds,
+preserve any locally modified core files untouched on disk (saving incoming reference files under
+`storage/updates/incoming-reference/`), and leave all custom modules/fields (`id >= 10000`) intact.

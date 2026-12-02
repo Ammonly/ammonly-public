@@ -12,7 +12,8 @@
 {% set vcardUrl = menuId > 0
     ? (isShop ? (rootPath ~ '/contact/' ~ menuId ~ '/vcard') : (rootPath ~ '/cms/contact/' ~ menuId ~ '/vcard'))
     : null %}
-{% set containerCls = style_config.container_size|default('container-xl') %}
+{% set _rawCont = style_config.container_size|default('container-xl') %}
+{% set containerCls = _rawCont in ['standard', 'wide', 'full', ''] ? 'container-xl' : _rawCont %}
 
 {% block title %}{{ (page_title|default('Contact'))|e('html') }}{% endblock %}
 

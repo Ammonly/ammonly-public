@@ -38,9 +38,11 @@ When custom domain logic beyond standard CRUD is required:
 2. **Authorization & BOLA Check**:
    Verify `$currentUser->isAuthenticated()`, check API key `scopes`, and enforce `PermissionGuard` (`canView`,
    `canAction`, and `canRecord()` for any ID lookup) before executing business logic.
-3. **Standard JSON Envelope**:
+3. **Standard JSON Envelope & Extension Route Registration**:
    Return consistent JSON responses (`{"success": true, "data": ...}` or RFC 9457 error envelope with HTTP `400`/`401`/
-   `403`/`404`/`422`) and document the route in `resources/openapi/openapi.json` + `config/routes/`.
+   `403`/`404`/`422`). Register custom routes and controllers via `extensions/custom/` (`extension.php` runner
+   `getRouteDispatchers` implementing `ModuleRouteDispatcherInterface` + `extensions/custom/Config/di.php`) — never edit
+   core `config/routes/*` or `resources/openapi/openapi.json` directly so platform updates stay conflict-free.
 
 ---
 

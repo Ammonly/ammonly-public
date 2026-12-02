@@ -36,13 +36,16 @@ class ThemeAwareFilesystemLoader extends FilesystemLoader
      * @param string|null $rootPath Root filesystem path.
      * @param ThemeContextInterface $themeContext Active theme context.
      * @param string $themesBasePath Absolute path to resources/themes directory.
+     * @param string $importedTemplatesBasePath Absolute path to imported tier templates directory.
+     * @param list<string> $extensionThemesBasePaths Ordered extension theme roots (`custom` -> `<slug>` -> `release`).
      */
     public function __construct(
         string|array $paths = [],
         ?string $rootPath = null,
         private readonly ThemeContextInterface $themeContext = new \App\Core\Theme\ThemeContext(),
         private readonly string $themesBasePath = '',
-        private readonly string $importedTemplatesBasePath = ''
+        private readonly string $importedTemplatesBasePath = '',
+        private readonly array $extensionThemesBasePaths = [],
     ) {
         parent::__construct($paths, $rootPath);
     }
@@ -92,32 +95,53 @@ class ThemeAwareFilesystemLoader extends FilesystemLoader
 
     private function canUseThemeOverride(string $activeTheme, string $activeVersion): bool
     {
-        return $activeTheme !== ThemeContextInterface::THEME_TABLER
-            && ($this->themesBasePath !== '' || $this->importedTemplatesBasePath !== '')
+        $hasAnyRoot = $this->extensionThemesBasePaths !== []
+            || $this->importedTemplatesBasePath !== ''
+            || ($activeTheme !== ThemeContextInterface::THEME_TABLER && $this->themesBasePath !== '');
+
+        return $hasAnyRoot
             && $this->isSafeThemeSegment($activeTheme)
             && ($activeVersion === '' || $this->isSafeThemeSegment($activeVersion));
     }
 
     private function findFirstReadableCandidate(string $activeTheme, string $activeVersion, string $name): ?string
     {
-        $roots = array_values(array_filter([$this->importedTemplatesBasePath, $this->themesBasePath]));
+        $coreThemeRoot = $activeTheme !== ThemeContextInterface::THEME_TABLER ? $this->themesBasePath : '';
+        $roots = array_values(array_filter([
+            ...$this->extensionThemesBasePaths,
+            $this->importedTemplatesBasePath,
+            $coreThemeRoot,
+        ]));
         foreach ($roots as $baseDir) {
-            $realBase = realpath($baseDir);
-            if ($realBase === false) {
-                continue;
+            $found = $this->resolveCandidateInSingleRoot($baseDir, $activeTheme, $activeVersion, $name);
+            if ($found !== null) {
+                return $found;
             }
+        }
 
-            $basePrefix = rtrim($realBase, '/\\') . DIRECTORY_SEPARATOR;
-            foreach ($this->buildCandidatePaths($baseDir, $activeTheme, $activeVersion, $name) as $candidate) {
-                $realCandidate = realpath($candidate);
-                if (
-                    $realCandidate !== false
-                    && str_starts_with($realCandidate, $basePrefix)
-                    && is_file($realCandidate)
-                    && is_readable($realCandidate)
-                ) {
-                    return $realCandidate;
-                }
+        return null;
+    }
+
+    private function resolveCandidateInSingleRoot(
+        string $baseDir,
+        string $activeTheme,
+        string $activeVersion,
+        string $name,
+    ): ?string {
+        $realBase = !is_link($baseDir) ? realpath($baseDir) : false;
+        if ($realBase === false) {
+            return null;
+        }
+        $basePrefix = rtrim($realBase, '/\\') . DIRECTORY_SEPARATOR;
+        foreach ($this->buildCandidatePaths($baseDir, $activeTheme, $activeVersion, $name) as $candidate) {
+            $realCandidate = !is_link($candidate) ? realpath($candidate) : false;
+            if (
+                $realCandidate !== false
+                && str_starts_with($realCandidate, $basePrefix)
+                && is_file($realCandidate)
+                && is_readable($realCandidate)
+            ) {
+                return $realCandidate;
             }
         }
 

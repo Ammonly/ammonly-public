@@ -26,6 +26,7 @@ final readonly class TierTopologyService
     public function __construct(
         PDO|ClusterTierRegistryRepositoryInterface|null $pdo = null,
         ?ClusterTierRegistryRepositoryInterface $repository = null,
+        private ?ClusterPairingService $pairingService = null,
     ) {
         if ($repository !== null) {
             $this->repository = $repository;
@@ -89,11 +90,26 @@ final readonly class TierTopologyService
     /**
      * Updates whether search engines (`Googlebot`, `Bingbot`, etc.) are permitted to index a tier.
      */
-    public function updateSearchIndexing(int $tierId, bool $isSearchIndexable): TierTopologyDto
-    {
+    public function updateSearchIndexing(
+        int $tierId,
+        bool $isSearchIndexable,
+        ?ClusterPairingService $pairingService = null,
+    ): TierTopologyDto {
         $tier = AppTier::tryFromTierId($tierId);
         if ($tier === null) {
             throw new \InvalidArgumentException('Unknown architectural tier ID.');
+        }
+
+        $current = $this->listTiers('all', $tier->value, true)[0] ?? null;
+        $effectivePairing = $pairingService ?? $this->pairingService;
+        if (
+            !$tier->isPanel()
+            && $current !== null
+            && $current->topologyMode === 'remote'
+            && $current->pairingStatus === 'paired'
+            && $effectivePairing !== null
+        ) {
+            $effectivePairing->syncRemoteSearchIndexing($tier, $isSearchIndexable);
         }
 
         $this->repository->updateTierSearchIndexing($tier, $isSearchIndexable);

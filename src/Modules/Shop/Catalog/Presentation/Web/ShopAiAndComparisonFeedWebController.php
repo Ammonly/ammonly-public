@@ -144,27 +144,18 @@ final readonly class ShopAiAndComparisonFeedWebController
 
     private function resolveBaseUrl(ServerRequestInterface $request): string
     {
-        $uri = $request->getUri();
-        $rawHost = $request->getHeaderLine('Host') ?: $uri->getHost();
-        $cleanHost = strtolower(trim(explode(':', $rawHost)[0]));
-        $trusted = $cleanHost !== ''
-            && preg_match('/^[a-z0-9.-]+$/i', $cleanHost) === 1
-            && $this->trustedDomainService->isHostTrusted($rawHost);
-        if (!$trusted) {
-            $envUrl = (string) (getenv('APP_URL') ?: ($_ENV['APP_URL'] ?? ''));
-            return $envUrl !== '' ? rtrim($envUrl, '/') : 'https://localhost';
-        }
-        $scheme = ClientIpResolver::isHttps($request) ? 'https' : 'http';
-
-        return "{$scheme}://{$cleanHost}";
+        return \App\Modules\Shop\Presentation\Service\StorefrontBaseUrlResolver::resolveBaseUrl(
+            $request,
+            $this->trustedDomainService
+        );
     }
 
     private function resolvePathPrefix(): string
     {
-        $isShop = $this->activeProfile === 'shop'
-            || (defined('AMMONLY_APP_PROFILE') && constant('AMMONLY_APP_PROFILE') === 'shop');
-
-        return $isShop ? '' : '/shop';
+        return \App\Modules\Shop\Presentation\Service\StorefrontBaseUrlResolver::resolveShopPathPrefix(
+            null,
+            $this->activeProfile
+        );
     }
 
     private function textResponse(

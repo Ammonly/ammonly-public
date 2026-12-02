@@ -54,14 +54,11 @@ final readonly class GridTabsQueryService implements GridTabsQueryServiceInterfa
     /** Returns a clone scoped to the validated tier's physical metadata tables and query parameter. */
     public function forScope(WidgetTierScope $scope): self
     {
-        $tierPdo = $scope->isCrossTier
-            ? FallbackPdoResolver::resolveTierConnection($scope->tier, $this->pdo)
-            : $this->pdo;
         $repo = $scope->isCrossTier
-            ? new SqlMetadataRepository($tierPdo, null, null, null, $scope->tablePrefix)
+            ? new SqlMetadataRepository($this->pdo, null, null, null, $scope->tablePrefix)
             : $this->metadataRepository;
 
-        return new self($repo, $tierPdo, $scope->tablePrefix, $this->guard, $scope->tierQueryValue());
+        return new self($repo, $this->pdo, $scope->tablePrefix, $this->guard, $scope->tierQueryValue());
     }
 
     /** {@inheritDoc} */

@@ -72,15 +72,12 @@ final class TrustedTierHostPolicy
     /** @return list<string> */
     private static function resolveAllowedDomains(?string $basePath = null): array
     {
-        $envRaw = (string) ($_ENV['ALLOWED_DOMAINS'] ?? (getenv('ALLOWED_DOMAINS') ?: ''));
-        $envDomains = $envRaw !== '' ? self::normalizeDomains(explode(',', $envRaw)) : [];
-        if ($envDomains !== []) {
-            return $envDomains;
-        }
-
         $configDomains = self::loadConfiguredApiDomains($basePath ?? dirname(__DIR__, 5));
+        $envRaw = (string) ($_ENV['ALLOWED_DOMAINS'] ?? (getenv('ALLOWED_DOMAINS') ?: ''));
+        $envDomains = $envRaw !== '' ? explode(',', $envRaw) : [];
+        $merged = self::normalizeDomains(array_merge($configDomains, $envDomains));
 
-        return $configDomains !== [] ? $configDomains : self::FALLBACK_DOMAINS;
+        return $merged !== [] ? $merged : self::FALLBACK_DOMAINS;
     }
 
     /** @return list<string> */

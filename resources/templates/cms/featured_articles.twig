@@ -7,7 +7,8 @@
 
 {% set pres = presentation_params|default(null) %}
 {% set rootPath = base_path|default('/shop') %}
-{% set containerCls = style_config.container_size|default('container-xl') %}
+{% set _rawCont = style_config.container_size|default('container-xl') %}
+{% set containerCls = _rawCont in ['standard', 'wide', 'full', ''] ? 'container-xl' : _rawCont %}
 {% set blogPag = blog_pagination|default({}) %}
 {% set leadItems = blogPag.leading_items|default([]) %}
 {% set introItems = blogPag.intro_items|default(articles|default([])) %}

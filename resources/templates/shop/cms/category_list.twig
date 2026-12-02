@@ -15,7 +15,11 @@
     ? 'hidden'
     : (rawCatHtag in allowed_heading_tags ? rawCatHtag : 'h1') %}
 {% set descPos = category.descriptionPosition|default('above') %}
-{% set containerClass = style_config.container_size|default('container-xl') %}
+{% set _rawCont = style_config.container_size|default('container-xl') %}
+{% set containerClass = _rawCont in ['standard', 'wide', 'full', ''] ? 'container-xl' : _rawCont %}
+{% set root_url = base_path is defined and base_path is not null
+    ? base_path : (shop_base is defined and shop_base is not null ? shop_base : '/shop') %}
+{% set home_href = root_url != '' ? root_url : '/' %}
 {% set sidePos = sidebar_position|default(category.sidebarPosition|default('none')) %}
 {% set menuLineage = menu_route.effectiveLineageIds()|default(menu_route.menuLineageIds|default([])) %}
 {% set pos_ctx = (pos_ctx|default({}))|merge({
@@ -45,7 +49,7 @@
                             <li class="breadcrumb-item active" aria-current="page">{{ crumb.label|e('html') }}</li>
                         {% else %}
                             <li class="breadcrumb-item">
-                                <a href="{{ crumb.url|safe_storefront_url('/shop')|e('html_attr') }}">
+                                <a href="{{ crumb.url|safe_storefront_url(home_href)|e('html_attr') }}">
                                     {{- crumb.label|e('html') -}}
                                 </a>
                             </li>
@@ -53,7 +57,9 @@
                     {% endfor %}
                 {% else %}
                     <li class="breadcrumb-item">
-                        <a href="/shop">{{ 'breadcrumb_store'|trans('shop')|default('Store') }}</a>
+                        <a href="{{ home_href|e('html_attr') }}">
+                            {{- 'breadcrumb_store'|trans('shop')|default('Store') -}}
+                        </a>
                     </li>
                     <li class="breadcrumb-item active" aria-current="page">{{ catTitle|e('html') }}</li>
                 {% endif %}
@@ -111,10 +117,11 @@
                 </thead>
                 <tbody>
                     {% for article in articles|default([]) %}
-                        {% set art_href = article_urls[article.id]|default('/shop/page/' ~ (article.slug|e('url'))) %}
+                        {% set art_href = article_urls[article.id]
+                            |default(root_url ~ '/page/' ~ (article.slug|e('url'))) %}
                         <tr>
                             <td class="ps-4 py-3">
-                                <a href="{{ art_href|safe_storefront_url('/shop')|e('html_attr') }}"
+                                <a href="{{ art_href|safe_storefront_url(home_href)|e('html_attr') }}"
                                    class="fw-bold shop-text-heading text-decoration-none d-block">
                                     {{ article.title|e('html') }}
                                 </a>

@@ -10,7 +10,8 @@
 
 {% block content %}
 {% set cart_cfg = style_config|default({}) %}
-{% set container_cls = cart_cfg.container_size|default('container-xl') %}
+{% set _rawCont = cart_cfg.container_size|default('container-xl') %}
+{% set container_cls = _rawCont in ['standard', 'wide', 'full', ''] ? 'container-xl' : _rawCont %}
 {% set show_stepper = cart_cfg.show_stepper|default(true) %}
 {% set c_base = shop_base|default('/shop') %}
 {% set pos_ctx = {

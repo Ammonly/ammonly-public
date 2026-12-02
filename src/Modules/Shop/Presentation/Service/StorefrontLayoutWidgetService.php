@@ -15,6 +15,7 @@ use App\Modules\Admin\Notifications\Application\Service\ActiveNotificationFeedSe
 use App\Modules\Admin\Notifications\Infrastructure\Repository\SqlNotificationFeedRepository;
 use App\Modules\Admin\Notifications\Presentation\Block\NotificationBannerPluginBlock;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
+use App\Modules\Shop\Application\Service\StorefrontCurrencyService;
 use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
 use App\Modules\Shop\Infrastructure\Repository\SqlStorefrontLayoutRepository;
 use App\Modules\Shop\Pages\Application\Service\ShopPageService;
@@ -40,6 +41,7 @@ use App\Modules\Shop\Presentation\Block\LookbookHotspotsWidgetBlock;
 use App\Modules\Shop\Presentation\Block\MediaTextSplitWidgetBlock;
 use App\Modules\Shop\Presentation\Block\NavigationMenuPluginBlock;
 use App\Modules\Shop\Presentation\Block\NewsletterPluginBlock;
+use App\Modules\Shop\Presentation\Block\PricingComparisonWidgetBlock;
 use App\Modules\Shop\Presentation\Block\PromoBannerWidgetBlock;
 use App\Modules\Shop\Presentation\Block\RecentlyViewedWidgetBlock;
 use App\Modules\Shop\Presentation\Block\SearchBoxPluginBlock;
@@ -317,11 +319,10 @@ final readonly class StorefrontLayoutWidgetService
                 $this->translator
             ),
             'CategoriesTreeWidgetBlock' => new CategoriesTreeWidgetBlock(
-                $this->catalogService,
-                $this->accessPolicy,
-                $this->twig,
-                $this->pageService,
-                $this->hierarchyRouter
+                $this->catalogService, $this->accessPolicy, $this->twig, $this->pageService, $this->hierarchyRouter
+            ),
+            'PricingComparisonWidgetBlock' => new PricingComparisonWidgetBlock(
+                new StorefrontCurrencyService(null, $this->configService), $this->twig, $this->translator
             ),
             'LatestArticlesWidgetBlock' => new LatestArticlesWidgetBlock(
                 $this->pageService,

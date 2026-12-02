@@ -9,6 +9,7 @@ namespace App\Core\Installer\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Bootstrap\Configurator\BootstrapRouteDispatcher;
+use App\Core\Bootstrap\Configurator\ExtensionClassOverlayAutoloader;
 use App\Core\Bootstrap\Dispatcher\ModuleRouteDispatcherInterface;
 use App\Core\DataExchange\Domain\Contract\ExternalMigrationPluginInterface;
 use App\Core\Engine\Application\Security\PermissionGuard;
@@ -47,6 +48,7 @@ final class WorkspaceExtensionBridge
     {
         self::$registeredRunners = [];
         self::$allowDefaultDiscovery = $allowDefaultDiscovery;
+        ExtensionClassOverlayAutoloader::resetMemoryState();
     }
 
     /**
@@ -57,18 +59,10 @@ final class WorkspaceExtensionBridge
      */
     public static function discoverExtensions(string $rootDir): array
     {
-        $extRoot = self::getExtensionsRoot($rootDir);
-        $entries = is_dir($extRoot) ? scandir($extRoot) : false;
-        if ($entries === false) {
-            return [];
-        }
-        sort($entries);
+        ExtensionClassOverlayAutoloader::register($rootDir);
         $descriptors = [];
-        foreach ($entries as $entry) {
-            if ($entry === '.' || $entry === '..' || str_starts_with($entry, '.')) {
-                continue;
-            }
-            $descriptor = self::loadSingleExtensionDirectory($extRoot . '/' . $entry);
+        foreach (ExtensionClassOverlayAutoloader::orderedExtensionDirs($rootDir) as $extDir) {
+            $descriptor = self::loadSingleExtensionDirectory($extDir);
             if ($descriptor !== null) {
                 $descriptors[] = $descriptor;
             }
@@ -97,7 +91,7 @@ final class WorkspaceExtensionBridge
     public static function loadConfig(string $rootDir): array
     {
         $merged = [];
-        foreach (self::discoverExtensions($rootDir) as $desc) {
+        foreach (array_reverse(self::discoverExtensions($rootDir)) as $desc) {
             $cfgFile = $desc[self::CONFIG_FILE_KEY];
             if ($cfgFile !== '' && is_file($cfgFile) && is_array($loaded = require $cfgFile)) {
                 $merged = array_replace_recursive($merged, $loaded);
@@ -130,15 +124,10 @@ final class WorkspaceExtensionBridge
     }
 
     /** @return list<ModuleRouteDispatcherInterface> */
-    public static function getRouteDispatchers(BootstrapRouteDispatcher $dispatcher): array
+    public static function getRouteDispatchers(BootstrapRouteDispatcher $d): array
     {
         /** @var list<ModuleRouteDispatcherInterface> */
-        return self::collectTypedHookItems(
-            'getRouteDispatchers',
-            ModuleRouteDispatcherInterface::class,
-            null,
-            $dispatcher
-        );
+        return self::collectTypedHookItems('getRouteDispatchers', ModuleRouteDispatcherInterface::class, null, $d);
     }
 
     /** @return list<WidgetRendererInterface> */
@@ -146,11 +135,7 @@ final class WorkspaceExtensionBridge
     {
         /** @var list<WidgetRendererInterface> */
         return self::collectTypedHookItems(
-            'getWidgetRenderers',
-            WidgetRendererInterface::class,
-            null,
-            $pdo,
-            $tablePrefix
+            'getWidgetRenderers', WidgetRendererInterface::class, null, $pdo, $tablePrefix
         );
     }
 
@@ -159,30 +144,17 @@ final class WorkspaceExtensionBridge
     {
         /** @var list<RecordLifecycleHookInterface> */
         return self::collectTypedHookItems(
-            'getRecordLifecycleHooks',
-            RecordLifecycleHookInterface::class,
-            null,
-            $pdo,
-            $tablePrefix
+            'getRecordLifecycleHooks', RecordLifecycleHookInterface::class, null, $pdo, $tablePrefix
         );
     }
 
     /** @return list<DomainActionHandlerInterface> */
     public static function getDomainActionHandlers(
-        ?PDO $pdo,
-        string $tablePrefix,
-        ?UniversalCrudServiceInterface $crudService = null,
-        ?PermissionGuard $guard = null,
+        ?PDO $pdo, string $tablePrefix, ?UniversalCrudServiceInterface $crud = null, ?PermissionGuard $guard = null,
     ): array {
         /** @var list<DomainActionHandlerInterface> */
         return self::collectTypedHookItems(
-            'getDomainActionHandlers',
-            DomainActionHandlerInterface::class,
-            null,
-            $pdo,
-            $tablePrefix,
-            $crudService,
-            $guard
+            'getDomainActionHandlers', DomainActionHandlerInterface::class, null, $pdo, $tablePrefix, $crud, $guard
         );
     }
 
@@ -191,11 +163,7 @@ final class WorkspaceExtensionBridge
     {
         /** @var list<RecordStateLockPolicyInterface> */
         return self::collectTypedHookItems(
-            'getRecordStateLockPolicies',
-            RecordStateLockPolicyInterface::class,
-            null,
-            $pdo,
-            $tablePrefix
+            'getRecordStateLockPolicies', RecordStateLockPolicyInterface::class, null, $pdo, $tablePrefix
         );
     }
 
@@ -340,26 +308,45 @@ final class WorkspaceExtensionBridge
     {
         $autoload = $dir . self::AUTOLOAD_FILENAME;
         $manifest = $dir . self::MANIFEST_FILENAME;
-        if (!is_dir($dir) || (!is_file($autoload) && !is_file($manifest))) {
+        $isZeroConfig = self::isActiveZeroConfigOverlayDir($dir);
+        if (!is_dir($dir) || (!is_file($autoload) && !is_file($manifest) && !$isZeroConfig)) {
             return null;
         }
         if (is_file($autoload)) {
             require_once $autoload;
         }
-        $parsed = self::parseManifestFile($manifest);
+        $parsed = self::parseManifestFile($manifest, $isZeroConfig);
         self::registerRunnerIfPresent($parsed[self::RUNNER_CLASS_KEY]);
 
         return ['dir' => $dir, ...$parsed];
     }
 
+    private static function isActiveZeroConfigOverlayDir(string $dir): bool
+    {
+        $slug = basename($dir);
+        if (
+            $slug !== ExtensionClassOverlayAutoloader::SLUG_CUSTOM
+            && $slug !== ExtensionClassOverlayAutoloader::SLUG_RELEASE
+        ) {
+            return false;
+        }
+        foreach (['/overlay', '/src', '/resources', '/Config', '/Modules', '/public'] as $sub) {
+            if (!is_link($dir . $sub) && is_dir($dir . $sub)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** @return array{runner_class: string, config_file: string, cli_script: string, auto_overlay: bool} */
-    private static function parseManifestFile(string $manifest): array
+    private static function parseManifestFile(string $manifest, bool $defaultAutoOverlay = false): array
     {
         $raw = is_file($manifest) ? include $manifest : null;
         if (!is_array($raw)) {
             return [
                 self::RUNNER_CLASS_KEY => '', self::CONFIG_FILE_KEY => '',
-                self::CLI_SCRIPT_KEY => '', self::AUTO_OVERLAY_KEY => false,
+                self::CLI_SCRIPT_KEY => '', self::AUTO_OVERLAY_KEY => $defaultAutoOverlay,
             ];
         }
         $str = static fn(string $k): string => is_string($raw[$k] ?? null) ? $raw[$k] : '';
@@ -368,7 +355,7 @@ final class WorkspaceExtensionBridge
             self::RUNNER_CLASS_KEY => $str(self::RUNNER_CLASS_KEY),
             self::CONFIG_FILE_KEY => $str(self::CONFIG_FILE_KEY),
             self::CLI_SCRIPT_KEY => $str(self::CLI_SCRIPT_KEY),
-            self::AUTO_OVERLAY_KEY => (bool) ($raw[self::AUTO_OVERLAY_KEY] ?? false),
+            self::AUTO_OVERLAY_KEY => (bool) ($raw[self::AUTO_OVERLAY_KEY] ?? $defaultAutoOverlay),
         ];
     }
 

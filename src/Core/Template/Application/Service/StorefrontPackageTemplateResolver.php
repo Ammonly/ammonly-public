@@ -8,6 +8,7 @@ namespace App\Core\Template\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Bootstrap\Configurator\ExtensionClassOverlayAutoloader;
 use App\Core\Security\Path\SafeStoragePathResolver;
 
 /**
@@ -32,11 +33,15 @@ final readonly class StorefrontPackageTemplateResolver
         'wcag-aaa'          => 'storefront_wcag',
     ];
 
+    private const string SHOP_THEMES_REL = '/resources/templates/shop/themes';
     private string $themesRoot;
+    private string $projectRoot;
 
-    public function __construct(?string $templatesBasePath = null)
+    public function __construct(?string $templatesBasePath = null, ?string $projectRoot = null)
     {
-        $base = $templatesBasePath ?? dirname(__DIR__, 5) . '/resources/templates';
+        $defaultProjectRoot = dirname(__DIR__, 5);
+        $this->projectRoot = $projectRoot ?? ($templatesBasePath === null ? $defaultProjectRoot : '');
+        $base = $templatesBasePath ?? $defaultProjectRoot . '/resources/templates';
         $this->themesRoot = rtrim($base, '/\\') . '/shop/themes';
     }
 
@@ -73,16 +78,37 @@ final readonly class StorefrontPackageTemplateResolver
 
         $fallback = 'shop/' . $relative;
         $slug = self::normalizeThemeSlug($packageCode, $preset);
-        if ($slug === null || !is_dir($this->themesRoot)) {
-            return $fallback;
+
+        return $slug !== null ? ($this->findThemeOverridePath($slug . '/' . $relative) ?? $fallback) : $fallback;
+    }
+
+    private function findThemeOverridePath(string $candidateRel): ?string
+    {
+        foreach ($this->collectThemeRoots() as $rootDir) {
+            if (!is_link($rootDir) && is_dir($rootDir)) {
+                $safeFile = SafeStoragePathResolver::resolve($rootDir, $candidateRel);
+                if ($safeFile !== null && is_file($safeFile) && is_readable($safeFile)) {
+                    return 'shop/themes/' . $candidateRel;
+                }
+            }
         }
 
-        $candidateRel = $slug . '/' . $relative;
-        $safeFile = SafeStoragePathResolver::resolve($this->themesRoot, $candidateRel);
+        return null;
+    }
 
-        return ($safeFile !== null && is_file($safeFile) && is_readable($safeFile))
-            ? ('shop/themes/' . $candidateRel)
-            : $fallback;
+    /** @return list<string> */
+    private function collectThemeRoots(): array
+    {
+        $roots = [];
+        if ($this->projectRoot !== '') {
+            foreach (ExtensionClassOverlayAutoloader::orderedExtensionDirs($this->projectRoot) as $extDir) {
+                $roots[] = $extDir . self::SHOP_THEMES_REL;
+                $roots[] = $extDir . '/overlay' . self::SHOP_THEMES_REL;
+            }
+        }
+        $roots[] = $this->themesRoot;
+
+        return $roots;
     }
 
     private function normalizeShopRelativeTwigPath(string $rawPath): ?string

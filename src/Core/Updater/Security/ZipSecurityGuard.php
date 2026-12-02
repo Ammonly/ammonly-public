@@ -210,6 +210,10 @@ final class ZipSecurityGuard
             || str_ends_with($rel, '/keyring.json')
             || $rel === 'storage'
             || str_starts_with($rel, 'storage/')
+            || $rel === 'extensions'
+            || str_starts_with($rel, 'extensions/')
+            || $rel === 'public/assets/custom'
+            || str_starts_with($rel, 'public/assets/custom/')
             || $rel === '.env'
             || str_starts_with($rel, '.env.')
             || str_contains($rel, '/.env')
@@ -249,13 +253,9 @@ final class ZipSecurityGuard
             $rel = substr($rel, 8);
         }
 
-        if ($rel === '') {
-            return;
-        }
-        if (preg_match('#^storage/(?:logs|cache|uploads|temp|documents)(?:/\.gitkeep)?$#', $rel) === 1) {
-            return;
-        }
-        if ($allowIgnoredReleaseKeyring && $rel === 'config/updater/keyring.json') {
+        $isSkeleton = preg_match('#^storage/(?:logs|cache|uploads|temp|documents)(?:/\.gitkeep)?$#', $rel) === 1
+            || preg_match('#^extensions(?:/(?:custom|release)(?:/\.gitkeep)?)?$#', $rel) === 1;
+        if ($rel === '' || $isSkeleton || ($allowIgnoredReleaseKeyring && $rel === 'config/updater/keyring.json')) {
             return;
         }
 

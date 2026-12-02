@@ -9,11 +9,13 @@ namespace App\Core\Updater\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Service\MetadataCompilerService;
+use App\Core\Installer\Service\ExtensionOverlayProvisioner;
 use App\Core\Installer\Service\MetadataCatalogSyncService;
 use App\Core\Installer\Service\ModuleAssetPublisher;
 use App\Core\Installer\Service\TierPhysicalTableSynchronizer;
 use App\Core\Tier\Application\Service\TierStoragePathResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Updater\Dto\UpdateManifestDto;
 use App\Core\Updater\Exception\UpdaterException;
 use App\Core\Updater\Infrastructure\Repository\SqlSystemPatchRepository;
@@ -170,6 +172,7 @@ final class PostUpdateFinalizerService
         [$schemaApplied, $schemaFailed] = $this->runSchemaSynchronization();
         $metadataSynced = $this->runMetadataSynchronization();
         $tiersSynced = $this->runTierSynchronization($metadataSynced);
+        $this->runExtensionOverlayProvisioning();
         $this->recompileMetadataCaches();
         $assetsPublished = $this->publishModuleAssets
             ? ModuleAssetPublisher::publishAll($this->projectRoot, $this->profile)
@@ -182,6 +185,22 @@ final class PostUpdateFinalizerService
             'tiers_synced' => $tiersSynced,
             'assets_published' => $assetsPublished,
         ];
+    }
+
+    private function runExtensionOverlayProvisioning(): void
+    {
+        if ($this->pdo === null || (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+            return;
+        }
+        try {
+            $provisioner = new ExtensionOverlayProvisioner($this->projectRoot);
+            if ($provisioner->shouldRun([])) {
+                $tiers = array_values(TierRegistry::all($this->projectRoot));
+                $provisioner->provision($this->pdo, $tiers);
+            }
+        } catch (Exception $e) {
+            error_log('PostUpdateFinalizerService extension overlay notice: ' . $e->getMessage());
+        }
     }
 
     private function shouldRunInIsolatedSubprocess(): bool
@@ -283,7 +302,13 @@ final class PostUpdateFinalizerService
         }
 
         $pathResolver = new TierStoragePathResolver();
-        foreach (AppTier::cases() as $tier) {
+        $explicitTier = $this->profile !== '' ? AppTier::tryFromProfile($this->profile) : null;
+        $localTiers = \App\Core\Tier\Application\Service\LocalHostingTierResolver::resolveLocallyHostedTiers(
+            $this->pdo,
+            $explicitTier,
+            'core_module_records'
+        );
+        foreach ($localTiers as $tier) {
             try {
                 $cacheDir = $pathResolver->getRuntimeCachePath($this->projectRoot, $tier);
                 (new MetadataCompilerService($this->pdo, $cacheDir, $tier->prefix()))->compile($tier->value);

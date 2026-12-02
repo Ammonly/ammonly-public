@@ -104,6 +104,7 @@ final readonly class StorefrontRequestContextSynchronizer
         ]);
 
         $tierIndexable = $this->indexingPolicy !== null ? $this->indexingPolicy->isRequestIndexable($request) : true;
+        $seoGlobals = StorefrontBaseUrlResolver::buildSeoViewGlobals($request);
         $this->publishTwigGlobals($path, $locale, $allowed, $widgetVisitorContext, $menuRoute?->menuItemId, [
             'query' => $request->getQueryParams(), 'theme_mode' => $ts['theme_mode'], 'ui_theme' => $uiTheme,
             'preset' => $ts['preset'], 'privacy' => $privacy->buildLightweightContext($requestForPrivacy, $customerId),
@@ -112,7 +113,7 @@ final readonly class StorefrontRequestContextSynchronizer
             'available_themes' => $this->templateResolver?->listStorefrontThemes() ?? [],
             'menu_route' => $menuRoute, 'active_currency' => $prefs['currency'],
             'base_currency' => $currSvc->resolveBaseCurrencyCode(), 'default_country' => $prefs['country'],
-            'tier_search_indexable' => $tierIndexable,
+            'tier_search_indexable' => $tierIndexable, 'seo_globals' => $seoGlobals,
         ]);
 
         $enriched = $request
@@ -195,6 +196,7 @@ final readonly class StorefrontRequestContextSynchronizer
                 'active_currency' => $ui['active_currency'] ?? $cfg->defaultCurrency(),
                 'default_country' => $ui['default_country'] ?? $cfg->defaultCountry(),
                 'tier_search_indexable' => (bool) ($ui['tier_search_indexable'] ?? true),
+                ...(is_array($ui['seo_globals'] ?? null) ? $ui['seo_globals'] : []),
             ] as $key => $val) {
                 $this->twig->addGlobal($key, $val);
             }

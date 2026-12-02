@@ -41,7 +41,12 @@ final readonly class PruneAiChatLogsTask implements CronTaskInterface
         $logger = new SqlAiChatAuditLogger($conn);
         $totalDeleted = 0;
 
-        foreach (AppTier::cases() as $tier) {
+        $localTiers = \App\Core\Tier\Application\Service\LocalHostingTierResolver::resolveLocallyHostedTiers(
+            $conn,
+            null,
+            'logs_ai_chat_records'
+        );
+        foreach ($localTiers as $tier) {
             $days = $this->overrideRetentionDays ?? $limits->logRetentionDays($tier);
             $totalDeleted += $logger->purgeExpiredForTier($tier, $days);
         }

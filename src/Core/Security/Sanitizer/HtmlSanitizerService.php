@@ -161,9 +161,12 @@ final class HtmlSanitizerService implements ResettableCacheInterface
                 ->allowElement('pre', ['class', 'data-code-lang', 'data-code-title', 'data-code-prompt'])
                 ->allowElement('code', ['class'])
                 ->allowLinkSchemes(['http', 'https', 'mailto', 'tel'])
+                ->allowRelativeLinks(true)
                 ->allowMediaSchemes(['https', 'http', 'data'])
+                ->allowRelativeMedias(true)
                 ->forceAttribute('a', 'rel', 'noopener noreferrer nofollow')
                 ->forceAttribute('a', 'target', '_blank')
+                ->withAttributeSanitizer(self::createRelativeUrlGuardSanitizer())
                 ->withAttributeSanitizer(self::createCodeBlockAttributeSanitizer())
         );
 
@@ -251,6 +254,54 @@ final class HtmlSanitizerService implements ResettableCacheInterface
                 HtmlSanitizerConfig $config
             ): ?string {
                 return HtmlSanitizerService::sanitizeEmailStyleValue($value, $this->allowRemoteUrls);
+            }
+        };
+    }
+
+    private static function createRelativeUrlGuardSanitizer(): AttributeSanitizerInterface
+    {
+        return new readonly class () implements AttributeSanitizerInterface {
+            /** @return list<string> */
+            public function getSupportedElements(): array
+            {
+                return ['a', 'img', 'source', 'video', 'audio'];
+            }
+
+            /** @return list<string> */
+            public function getSupportedAttributes(): array
+            {
+                return ['href', 'src', 'srcset', 'poster'];
+            }
+
+            public function sanitizeAttribute(
+                string $element,
+                string $attribute,
+                string $value,
+                HtmlSanitizerConfig $config
+            ): ?string {
+                $clean = trim($value);
+                if ($this->isForbiddenRelativeReference($clean)) {
+                    return null;
+                }
+                if ($attribute === 'srcset') {
+                    foreach (explode(',', $clean) as $entry) {
+                        $urlPart = trim(explode(' ', trim($entry), 2)[0]);
+                        if ($this->isForbiddenRelativeReference($urlPart)) {
+                            return null;
+                        }
+                    }
+                }
+
+                return $clean;
+            }
+
+            private function isForbiddenRelativeReference(string $candidate): bool
+            {
+                return $candidate === ''
+                    || str_starts_with($candidate, '//')
+                    || str_starts_with($candidate, '/\\')
+                    || str_starts_with($candidate, '\\')
+                    || str_contains($candidate, '..');
             }
         };
     }

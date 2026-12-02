@@ -291,6 +291,13 @@ final readonly class CmsMenuRouteDispatcher
         [$tid, $sort] = [$route->templateId(), $route->sortMode()];
 
         return match ($route->targetType()) {
+            'shop_category', 'category_view' => $this->moduleTargetDispatcher !== null
+                ? ($this->moduleTargetDispatcher)(
+                    $route->withLineageIds($route->effectiveLineageIds(), true),
+                    $slug,
+                    $req
+                ) ?? $this->cmsController->categoryBlog($req, $slug, $tid, $sort, $catId)
+                : $this->cmsController->categoryBlog($req, $slug, $tid, $sort, $catId),
             'category_list'     => $this->cmsController->categoryList($req, $slug, $tid, $sort, $catId),
             'category_tree_hub' => $this->cmsController->categoryTreeHub($req, $slug, $tid, $sort, $catId),
             'category_faq'      => $this->cmsController instanceof ExtendedCmsRouteActionHandlerInterface

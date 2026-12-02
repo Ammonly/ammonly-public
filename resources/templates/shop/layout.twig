@@ -33,7 +33,7 @@
 {% set show_cart = layout_cfg.show_cart|default(true) %}
 {% set show_account = layout_cfg.show_account|default(true) %}
 {% set shop_tier = active_tier|default('shop') %}
-{% set shop_base = base_path|default('/shop') %}
+{% set shop_base = base_path is defined and base_path is not null ? base_path : '/shop' %}
 {% set eff_base_curr_ctx = base_currency|default(sf_cfg.currency|default('')) %}
 {% set pos_ctx = {
     'menu_item_id': menu_route.menuItemId|default(0),
@@ -131,6 +131,7 @@
           href="{{ shop_base|e('html_attr') }}/assets/theme-tokens/{{ active_tpl_id }}.css?{{ tok_qs|e('html_attr') }}">
     {% endif %}
     {% block styles %}{% endblock %}
+    {{ render_extension_css() }}
     {{ block('head_seo') }}
     <script {{ csp_script_attr() }} src="{{ asset('/assets/js/trusted-types-policy.js') }}"></script>
     <script {{ csp_script_attr() }} src="/assets/vendor/tabler/tabler.min.js" defer></script>
@@ -283,8 +284,12 @@
             {{ render_position('top-b', 'shop', pos_ctx|merge({'chrome': shop_default_chrome})) }}
         </div>
         {% endif %}
-        {{ render_position('breadcrumbs', 'shop', pos_ctx) }}
-        {{ render_position('main-top', 'shop', pos_ctx) }}
+        {% if count_position('breadcrumbs', 'shop', pos_ctx) > 0 %}
+        <div class="container-xl">{{ render_position('breadcrumbs', 'shop', pos_ctx) }}</div>
+        {% endif %}
+        {% if count_position('main-top', 'shop', pos_ctx) > 0 %}
+        <div class="container-xl">{{ render_position('main-top', 'shop', pos_ctx) }}</div>
+        {% endif %}
         <div class="{{ shop_grid_cls }}">
             {% if has_shop_left %}
             <aside class="shop-sidebar-left shop-sidebar--left min-w-0"
@@ -293,10 +298,28 @@
             </aside>
             {% endif %}
             <div class="min-w-0">
-                {{ render_position('content-top', 'shop', pos_ctx) }}
-                {{ render_position('content-main', 'shop', pos_ctx) }}
+                {% if count_position('content-top', 'shop', pos_ctx) > 0 %}
+                    {% if shop_grid_cls == '' %}
+                    <div class="container-xl">{{ render_position('content-top', 'shop', pos_ctx) }}</div>
+                    {% else %}
+                    {{ render_position('content-top', 'shop', pos_ctx) }}
+                    {% endif %}
+                {% endif %}
+                {% if count_position('content-main', 'shop', pos_ctx) > 0 %}
+                    {% if shop_grid_cls == '' %}
+                    <div class="container-xl">{{ render_position('content-main', 'shop', pos_ctx) }}</div>
+                    {% else %}
+                    {{ render_position('content-main', 'shop', pos_ctx) }}
+                    {% endif %}
+                {% endif %}
                 {% block content %}{% endblock %}
-                {{ render_position('content-bottom', 'shop', pos_ctx) }}
+                {% if count_position('content-bottom', 'shop', pos_ctx) > 0 %}
+                    {% if shop_grid_cls == '' %}
+                    <div class="container-xl">{{ render_position('content-bottom', 'shop', pos_ctx) }}</div>
+                    {% else %}
+                    {{ render_position('content-bottom', 'shop', pos_ctx) }}
+                    {% endif %}
+                {% endif %}
             </div>
             {% if has_shop_right %}
             <aside class="shop-sidebar-right shop-sidebar--right min-w-0"
@@ -305,7 +328,9 @@
             </aside>
             {% endif %}
         </div>
-        {{ render_position('main-bottom', 'shop', pos_ctx) }}
+        {% if count_position('main-bottom', 'shop', pos_ctx) > 0 %}
+        <div class="container-xl">{{ render_position('main-bottom', 'shop', pos_ctx) }}</div>
+        {% endif %}
         {% if count_position('bottom-a or bottom-b', 'shop', pos_ctx) > 0 %}
         <div class="container-xl shop-multi-slot-row">
             {{ render_position('bottom-a', 'shop', pos_ctx|merge({'chrome': shop_default_chrome})) }}
@@ -359,6 +384,7 @@
     <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/ai/ai-copilot-workspace.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/ai/ai-copilot.js') }}" defer></script>
     {% block scripts %}{% endblock %}
+    {{ render_extension_js() }}
     {{ render_position('debug', 'shop', pos_ctx) }}
     {{ render_position_companions() }}
 </body>

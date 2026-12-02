@@ -302,7 +302,7 @@ final class StorefrontWebContextHelper
 
         $baseStyle = is_array($request->getAttribute('storefront_base_style'))
             ? $request->getAttribute('storefront_base_style') : [];
-        return [
+        return array_merge(StorefrontBaseUrlResolver::buildSeoViewGlobals($request), [
             'active_tier' => 'shop', 'is_shop_auth' => true, 'shop_theme_mode' => $theme,
             'current_path' => $request->getUri()->getPath(), 'cart_items_count' => $cartCount,
             'cart_count' => $cartCount, 'categories' => $catalogService->getAllCategories(),
@@ -312,7 +312,7 @@ final class StorefrontWebContextHelper
                 'header_variant' => 'minimal_checkout', 'theme_mode' => $theme,
                 'show_topbar' => false, 'show_footer' => true,
             ]),
-        ];
+        ]);
     }
 
     public static function resolveShopLocale(ServerRequestInterface $request): string

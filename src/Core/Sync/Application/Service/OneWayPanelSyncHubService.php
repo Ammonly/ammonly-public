@@ -45,6 +45,29 @@ final readonly class OneWayPanelSyncHubService
         }
     }
 
+    public static function fromPanelPdo(\PDO $panelPdo, ?string $basePath = null): self
+    {
+        $root = $basePath ?? dirname(__DIR__, 5);
+        $panel = AppTier::from('panel');
+        $client = new \App\Core\Api\Client\ClusterAwareTierApiClient(
+            $panel,
+            null,
+            new \App\Core\Tier\Application\Service\TierTopologyService($panelPdo),
+            new \App\Core\Tier\Application\Service\ClusterPeerKeyStore($root),
+            new \App\Core\Security\Cryptography\TierCryptographicSigner(),
+            $root
+        );
+        $identityMap = new \App\Core\Sync\Infrastructure\Repository\SqlSyncIdentityMapRepository($panelPdo);
+
+        return new self(
+            $client,
+            new \App\Core\Sync\Infrastructure\Repository\SqlSyncProfileRepository($panelPdo),
+            $identityMap,
+            new SyncPayloadTransformer($identityMap),
+            $panel
+        );
+    }
+
     /**
      * Executes a `Panel -> Panel` (or `Panel -> Tier`) System-plane command strictly through `TierApiClientInterface`.
      *

@@ -9,6 +9,7 @@ define('AMMONLY_APP', true);
 use App\Core\Bootstrap\ApplicationBootstrap;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
+use App\Shared\Http\Psr7HostHeaderNormalizer;
 use App\Shared\Infrastructure\Config\InstanceConfigPaths;
 use App\Shared\Infrastructure\Security\TrustedDomainService;
 use Nyholm\Psr7\Factory\Psr17Factory;
@@ -16,6 +17,7 @@ use Nyholm\Psr7Server\ServerRequestCreator;
 use Yiisoft\PsrEmitter\SapiEmitter;
 
 require_once __DIR__ . '/../vendor/autoload.php';
+\App\Core\Bootstrap\Configurator\ExtensionClassOverlayAutoloader::register(dirname(__DIR__));
 
 const ROUTE_DASHBOARD = '/dashboard';
 const ROUTE_PANEL = '/panel';
@@ -24,14 +26,8 @@ const CONTENT_TYPE_JSON = 'application/json';
 const BODY_CROSS_TIER_API_MISMATCH = '{"status":"error","message":"Cross-tier API path mismatch."}';
 
 $psr17Factory = new Psr17Factory();
-$creator = new ServerRequestCreator(
-    $psr17Factory,
-    $psr17Factory,
-    $psr17Factory,
-    $psr17Factory
-);
-
-$request = $creator->fromGlobals();
+$creator = new ServerRequestCreator($psr17Factory, $psr17Factory, $psr17Factory, $psr17Factory);
+$request = Psr7HostHeaderNormalizer::normalize($creator->fromGlobals());
 
 $rootDir = dirname(__DIR__);
 $isInstalled = InstanceConfigPaths::isInstalled($rootDir);

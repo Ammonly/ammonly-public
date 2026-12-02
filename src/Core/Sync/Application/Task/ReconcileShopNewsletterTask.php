@@ -40,8 +40,25 @@ final readonly class ReconcileShopNewsletterTask implements CronTaskInterface
             return sprintf('ReconcileShopNewsletterTask skipped on tier %s.', $tier->value);
         }
 
-        $service = $this->syncService ?? $this->buildDefaultPanelService();
-        $stats = $service->reconcileNewsletterBatch(100);
+        if ($this->syncService !== null) {
+            $stats = $this->syncService->reconcileNewsletterBatch(100);
+        } else {
+            $pdo = $this->resolvePanelPdo();
+            $shopLocal = \App\Core\Tier\Application\Service\LocalHostingTierResolver::isLocallyHosted(
+                AppTier::from('shop'), $pdo, 'mod_newsletter_subscriptions'
+            );
+            $crmLocal = \App\Core\Tier\Application\Service\LocalHostingTierResolver::isLocallyHosted(
+                AppTier::from('crm'), $pdo, 'mod_newsletter_records'
+            );
+            if (!$shopLocal || !$crmLocal) {
+                $hub = \App\Core\Sync\Application\Service\OneWayPanelSyncHubService::fromPanelPdo($pdo);
+                $s2c = $hub->drainTierOutbox(AppTier::from('shop'), AppTier::from('crm'), null, 50);
+                $c2s = $hub->drainTierOutbox(AppTier::from('crm'), AppTier::from('shop'), null, 50);
+                $stats = ['dictionary_values' => 0, 'shop_to_crm' => $s2c['acked'], 'crm_to_shop' => $c2s['acked']];
+            } else {
+                $stats = WorkflowNewsletterSyncService::createFromPdo($pdo)->reconcileNewsletterBatch(100);
+            }
+        }
         $durationMs = (int) round((microtime(true) - $started) * 1000);
 
         return sprintf(
@@ -53,7 +70,7 @@ final readonly class ReconcileShopNewsletterTask implements CronTaskInterface
         );
     }
 
-    private function buildDefaultPanelService(): WorkflowNewsletterSyncService
+    private function resolvePanelPdo(): \PDO
     {
         $dbConfig = InstallerConfigLoader::resolveTierDbConfig(AppTier::from('panel'));
         $hasCreds = trim((string) ($dbConfig['username'] ?? $dbConfig['user'] ?? '')) !== '';
@@ -64,6 +81,6 @@ final readonly class ReconcileShopNewsletterTask implements CronTaskInterface
             throw new LogicException('Unable to resolve Panel database connection for ReconcileShopNewsletterTask.');
         }
 
-        return WorkflowNewsletterSyncService::createFromPdo($pdo);
+        return $pdo;
     }
 }

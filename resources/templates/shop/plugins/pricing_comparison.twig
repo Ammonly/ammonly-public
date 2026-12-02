@@ -1,0 +1,176 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/plugins/pricing_comparison.twig
+  @description Responsive Storefront Pricing & Plan Comparison Matrix (`PricingComparisonWidgetBlock`),
+               wired to Storefront Net/Gross (`data-price-gross` / `data-price-net`) and currency switching.
+  @var string title
+  @var string subtitle
+  @var string billing_period
+  @var string variant
+  @var list<array<string, mixed>> plans
+  @var list<array<string, mixed>> comparison_rows
+  @var bool show_price_mode_toggle
+  @var string gross_label
+  @var string net_label
+  @var string net_suffix
+  @var bool wrapped_by_chrome
+#}
+{% set show_cards = variant != 'matrix_only' %}
+{% set show_matrix = variant != 'cards_only' and comparison_rows is not empty %}
+{% set col_cls = plans|length >= 4
+    ? 'col-12 col-md-6 col-xl-3'
+    : (plans|length == 3 ? 'col-12 col-lg-4' : 'col-12 col-md-6') %}
+
+<section class="shop-pricing-comparison my-4" data-pricing-comparison="1">
+    {% if (not wrapped_by_chrome and (title != '' or subtitle != '')) or show_price_mode_toggle %}
+        <div class="d-flex flex-wrap align-items-end justify-content-between gap-3 mb-4">
+            <div>
+                {% if not wrapped_by_chrome and title != '' %}
+                    <h2 class="h3 fw-extrabold shop-text-heading mb-1">{{ title }}</h2>
+                {% endif %}
+                {% if subtitle != '' %}
+                    <p class="shop-text-muted mb-0">{{ subtitle }}</p>
+                {% endif %}
+            </div>
+            {% if show_price_mode_toggle %}
+                <div class="d-flex align-items-center gap-2">
+                    {% if billing_period != '' %}
+                        <span class="small shop-text-muted">{{ billing_period }}</span>
+                    {% endif %}
+                    {% set toggle_lbl = ('hdr_price_mode_label'|trans('shop')|default('Toggle Net / Gross')) %}
+                    <button type="button"
+                            class="shop-btn shop-btn--secondary shop-btn--sm"
+                            data-shop-price-mode-toggle="1"
+                            aria-pressed="false"
+                            aria-label="{{ toggle_lbl|e('html_attr') }}"
+                            title="{{ toggle_lbl|e('html_attr') }}">
+                        <i class="bi bi-calculator" aria-hidden="true"></i>
+                        <span data-price-mode-label
+                              data-gross-label="{{ gross_label|e('html_attr') }}"
+                              data-net-label="{{ net_label|e('html_attr') }}">{{ gross_label }}</span>
+                    </button>
+                </div>
+            {% endif %}
+        </div>
+    {% endif %}
+
+    {% if show_cards %}
+        <div class="row g-4 mb-4 align-items-stretch">
+            {% for plan in plans %}
+                <div class="{{ col_cls }}">
+                    <article class="shop-surface-card rounded-4 p-4 h-100 d-flex flex-column
+                                    {{ plan.is_featured ? 'border border-2 border-primary shadow-sm' : '' }}">
+                        <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                            <h3 class="h5 fw-bold shop-text-heading mb-0">{{ plan.name }}</h3>
+                            {% if plan.badge != '' %}
+                                {% set b_cls = plan.is_featured ? 'shop-badge--featured' : 'shop-badge--neutral' %}
+                                <span class="shop-badge {{ b_cls }}">
+                                    {{- plan.badge -}}
+                                </span>
+                            {% endif %}
+                        </div>
+
+                        {% if plan.description != '' %}
+                            <p class="small shop-text-muted mb-3">{{ plan.description }}</p>
+                        {% endif %}
+
+                        <div class="my-2 pb-3 border-bottom shop-border-subtle">
+                            {% if plan.is_custom_price %}
+                                <div class="h3 fw-extrabold shop-text-heading mb-0">{{ plan.custom_price_text }}</div>
+                            {% else %}
+                                <div class="d-flex align-items-baseline flex-wrap gap-1.5">
+                                    <span class="h3 fw-extrabold shop-text-heading tabular-nums mb-0"
+                                          data-price-gross="{{ plan.price_gross_base|e('html_attr') }}"
+                                          data-price-net="{{ plan.price_net_base|e('html_attr') }}">
+                                        {{- plan.formatted_gross -}}
+                                    </span>
+                                    {% set eff_period = plan.period_label != '' ? plan.period_label : billing_period %}
+                                    {% if eff_period != '' %}
+                                        <span class="small shop-text-muted">/ {{ eff_period }}</span>
+                                    {% endif %}
+                                </div>
+                                {% if plan.price_net_base != plan.price_gross_base %}
+                                    <div class="extra-small shop-text-muted tabular-nums mt-1"
+                                         data-price-net-sub="{{ plan.price_net_base|e('html_attr') }}"
+                                         data-price-gross-sub="{{ plan.price_gross_base|e('html_attr') }}">
+                                        {{- plan.formatted_net }} {{ net_suffix -}}
+                                    </div>
+                                {% endif %}
+                            {% endif %}
+                        </div>
+
+                        {% if plan.features is not empty %}
+                            <ul class="list-unstyled small vstack gap-2 my-3 flex-grow-1">
+                                {% for feat in plan.features %}
+                                    <li class="d-flex align-items-start gap-2">
+                                        <i class="bi bi-check-circle-fill text-success mt-0.5 flex-shrink-0"
+                                           aria-hidden="true"></i>
+                                        <span>{{ feat }}</span>
+                                    </li>
+                                {% endfor %}
+                            </ul>
+                        {% else %}
+                            <div class="flex-grow-1"></div>
+                        {% endif %}
+
+                        {% if plan.cta_url != '' and plan.cta_label != '' %}
+                            <a href="{{ plan.cta_url|e('html_attr') }}"
+                               class="shop-btn {{ plan.is_featured ? 'shop-btn--primary' : 'shop-btn--secondary' }}
+                                      shop-btn--block mt-3"
+                               {% if plan.open_in_new_tab %}target="_blank" rel="noopener noreferrer"{% endif %}>
+                                <span>{{ plan.cta_label }}</span>
+                            </a>
+                        {% endif %}
+                    </article>
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    {% if show_matrix %}
+        <div class="shop-surface-card rounded-4 overflow-hidden">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                        <tr class="small text-uppercase shop-text-muted">
+                            <th scope="col" class="ps-4 py-3">
+                                {{ 'pricing_feature_col'|trans('shop')|default('Feature / Capability') }}
+                            </th>
+                            {% for plan in plans %}
+                                <th scope="col" class="text-center py-3 {{ loop.last ? 'pe-4' : '' }}">
+                                    <span class="fw-bold shop-text-heading">{{ plan.name }}</span>
+                                </th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in comparison_rows %}
+                            <tr>
+                                <th scope="row" class="ps-4 py-2.5 fw-semibold small shop-text-heading">
+                                    {{ row.label }}
+                                </th>
+                                {% for cell in row.cells %}
+                                    <td class="text-center py-2.5 small {{ loop.last ? 'pe-4' : '' }}">
+                                        {% if cell.type == 'yes' %}
+                                            <i class="bi bi-check-circle-fill text-success" aria-hidden="true"></i>
+                                            <span class="visually-hidden">
+                                                {{- 'included'|trans('shop')|default('Included') -}}
+                                            </span>
+                                        {% elseif cell.type == 'no' %}
+                                            <i class="bi bi-dash-lg shop-text-muted opacity-50" aria-hidden="true"></i>
+                                            <span class="visually-hidden">
+                                                {{- 'not_included'|trans('shop')|default('Not included') -}}
+                                            </span>
+                                        {% else %}
+                                            <span class="tabular-nums">{{ cell.text }}</span>
+                                        {% endif %}
+                                    </td>
+                                {% endfor %}
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    {% endif %}
+</section>

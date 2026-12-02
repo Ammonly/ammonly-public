@@ -76,23 +76,37 @@ final readonly class CategoryTreeMenuBuilder
             return $scopedRoots;
         }
         if (in_array(strtolower($rawRoot), ['active_menu', 'dynamic', 'menu'], true)) {
-            $menuCatId = (int) ($options['active_menu_category_id'] ?? 0);
-            $anchor = $menuCatId > 0 ? $this->findNodeInTree($scopedRoots, (string) $menuCatId) : null;
-            return $anchor !== null
-                ? array_values(array_filter(
-                    $anchor->childCategories(),
-                    static fn(CategoryNodeInterface $c): bool => $c->matchesScope($scope)
-                ))
-                : $scopedRoots;
+            return $this->resolveDynamicMenuStartingNodes($scopedRoots, $scope, $options);
         }
         $target = $this->findNodeInTree($scopedRoots, $rawRoot);
 
-        return $target !== null
-            ? array_values(array_filter(
-                $target->childCategories(),
-                static fn(CategoryNodeInterface $c): bool => $c->matchesScope($scope)
-            ))
-            : [];
+        return $target !== null ? $this->filterScopedChildren($target, $scope) : [];
+    }
+
+    /**
+     * @param list<CategoryNodeInterface> $scopedRoots
+     * @param array<string, mixed>        $options
+     * @return list<CategoryNodeInterface>
+     */
+    private function resolveDynamicMenuStartingNodes(array $scopedRoots, string $scope, array $options): array
+    {
+        $menuCatId = (int) ($options['active_menu_category_id'] ?? 0);
+        $anchor = $menuCatId > 0 ? $this->findNodeInTree($scopedRoots, (string) $menuCatId) : null;
+        if ($anchor === null) {
+            return $scopedRoots;
+        }
+        $children = $this->filterScopedChildren($anchor, $scope);
+
+        return ($children === [] && !empty($options['show_articles_in_tree'])) ? [$anchor] : $children;
+    }
+
+    /** @return list<CategoryNodeInterface> */
+    private function filterScopedChildren(CategoryNodeInterface $node, string $scope): array
+    {
+        return array_values(array_filter(
+            $node->childCategories(),
+            static fn(CategoryNodeInterface $c): bool => $c->matchesScope($scope)
+        ));
     }
 
     /** @param list<CategoryNodeInterface> $nodes */

@@ -29,7 +29,14 @@ use Yiisoft\Session\SessionInterface;
 final class TwigLoaderPathRegistrar implements ResettableCacheInterface
 {
     private const string PATH_RESOURCES_TEMPLATES = '/resources/templates';
+    private const string PATH_RESOURCES_THEMES = '/resources/themes';
     private const string PATH_THEMES_TABLER = '/resources/themes/tabler';
+    private const string PATH_THEMES_WCAG = '/resources/themes/wcag';
+    private const string SUBPATH_VIEWS = '/views';
+    private const string SUBPATH_OVERLAY = '/overlay';
+    private const string SUBPATH_PROFILES = '/profiles/';
+    private const string GLOB_MODULE_VIEWS_2 = '/*/*/Resources/views';
+    private const string GLOB_MODULE_VIEWS_1 = '/*/Resources/views';
 
     /** @var array<string, array<string, string>> */
     private static array $moduleViewDirsCache = [];
@@ -53,13 +60,18 @@ final class TwigLoaderPathRegistrar implements ResettableCacheInterface
         RuntimeMemoryRegistry::register(self::class);
         $tierPathResolver = new TierStoragePathResolver();
         $importedTemplatesDir = $tierPathResolver->getImportedTemplatesPath($basePath, $activeTier);
+        $orderedExtDirs = ExtensionClassOverlayAutoloader::orderedExtensionDirs($basePath);
+        [$extTemplatePaths, $extThemesRoots] = self::collectExtensionTemplateAndThemeRoots(
+            $orderedExtDirs,
+            $activeProfile->name
+        );
 
         $templatePaths = [
+            ...$extTemplatePaths,
             ...($activeProfile->hasViews() ? [$activeProfile->viewsPath] : []),
-            $basePath . self::PATH_THEMES_TABLER . '/views',
+            $basePath . self::PATH_THEMES_TABLER . self::SUBPATH_VIEWS,
             $basePath . self::PATH_THEMES_TABLER,
             $basePath . self::PATH_RESOURCES_TEMPLATES,
-            ...(glob($basePath . '/extensions/*/resources/templates', GLOB_ONLYDIR) ?: []),
         ];
 
         $themeContext = new ThemeContext(session: $session);
@@ -67,18 +79,18 @@ final class TwigLoaderPathRegistrar implements ResettableCacheInterface
             $templatePaths,
             null,
             $themeContext,
-            $basePath . '/resources/themes',
-            $importedTemplatesDir
+            $basePath . self::PATH_RESOURCES_THEMES,
+            $importedTemplatesDir,
+            $extThemesRoots
         );
         if ($activeProfile->hasViews()) {
             $loader->addPath($activeProfile->viewsPath, 'profile');
         }
+        self::registerExtensionNamespacePaths($loader, $orderedExtDirs);
         $loader->addPath($basePath . self::PATH_THEMES_TABLER, 'tabler');
-        foreach (['wcag', 'themes'] as $themeDir) {
-            $tRel = $themeDir === 'themes' ? '/resources/themes' : '/resources/themes/' . $themeDir;
-            $tPath = $basePath . $tRel;
-            if (is_dir($tPath)) {
-                $loader->addPath($tPath, $themeDir);
+        foreach (['wcag' => self::PATH_THEMES_WCAG, 'themes' => self::PATH_RESOURCES_THEMES] as $ns => $tRel) {
+            if (is_dir($basePath . $tRel)) {
+                $loader->addPath($basePath . $tRel, $ns);
             }
         }
         if (is_dir($importedTemplatesDir)) {
@@ -87,8 +99,8 @@ final class TwigLoaderPathRegistrar implements ResettableCacheInterface
         $loader->addPath($basePath . self::PATH_RESOURCES_TEMPLATES, 'templates');
         $loader->addPath($basePath . self::PATH_RESOURCES_TEMPLATES, 'app');
 
-        self::registerModuleViewPaths($loader, $basePath);
-        self::registerTemplateDirPaths($loader, $basePath);
+        self::registerModuleViewPaths($loader, $basePath, $orderedExtDirs);
+        self::registerTemplateDirPaths($loader, $basePath, $orderedExtDirs);
 
         $twigCachePath = $tierPathResolver->getTwigCachePath($basePath, profile: $activeProfile->name);
         try {
@@ -108,20 +120,79 @@ final class TwigLoaderPathRegistrar implements ResettableCacheInterface
         return $twig;
     }
 
-    private static function registerModuleViewPaths(FilesystemLoader $loader, string $basePath): void
+    /**
+     * @param list<string> $orderedExtDirs
+     * @return array{0: list<string>, 1: list<string>}
+     */
+    private static function collectExtensionTemplateAndThemeRoots(array $orderedExtDirs, string $profileName): array
     {
-        if (!isset(self::$moduleViewDirsCache[$basePath])) {
-            $dirs = array_unique([
-                ...(glob($basePath . '/src/Modules/*/*/Resources/views', GLOB_ONLYDIR) ?: []),
-                ...(glob($basePath . '/src/Modules/*/Resources/views', GLOB_ONLYDIR) ?: []),
-                ...(glob($basePath . '/extensions/*/src/Modules/*/*/Resources/views', GLOB_ONLYDIR) ?: []),
-            ]);
-            $resolved = [];
-            foreach ($dirs as $vDir) {
-                $parts = explode('/', str_replace('\\', '/', $vDir));
-                $resolved[$vDir] = $parts[count($parts) - 3];
+        $templatePaths = [];
+        $themeRoots = [];
+        foreach (self::expandExtensionBases($orderedExtDirs) as $base) {
+            if ($profileName !== '') {
+                $profViews = $base . self::SUBPATH_PROFILES . $profileName . self::SUBPATH_VIEWS;
+                self::appendRealDir($templatePaths, $profViews);
             }
-            self::$moduleViewDirsCache[$basePath] = $resolved;
+            self::appendRealDir($templatePaths, $base . self::PATH_THEMES_TABLER . self::SUBPATH_VIEWS);
+            self::appendRealDir($templatePaths, $base . self::PATH_THEMES_TABLER);
+            self::appendRealDir($templatePaths, $base . self::PATH_RESOURCES_TEMPLATES);
+            self::appendRealDir($themeRoots, $base . self::PATH_RESOURCES_THEMES);
+        }
+
+        return [array_values(array_unique($templatePaths)), array_values(array_unique($themeRoots))];
+    }
+
+    /** @param list<string> $orderedExtDirs */
+    private static function registerExtensionNamespacePaths(FilesystemLoader $loader, array $orderedExtDirs): void
+    {
+        $map = [
+            'tabler'    => self::PATH_THEMES_TABLER,
+            'wcag'      => self::PATH_THEMES_WCAG,
+            'themes'    => self::PATH_RESOURCES_THEMES,
+            'templates' => self::PATH_RESOURCES_TEMPLATES,
+            'app'       => self::PATH_RESOURCES_TEMPLATES,
+        ];
+        foreach (self::expandExtensionBases($orderedExtDirs) as $base) {
+            foreach ($map as $ns => $rel) {
+                $dir = $base . $rel;
+                if (!is_link($dir) && is_dir($dir)) {
+                    $loader->addPath($dir, $ns);
+                }
+            }
+        }
+    }
+
+    /**
+     * @param list<string> $orderedExtDirs
+     * @return list<string>
+     */
+    private static function expandExtensionBases(array $orderedExtDirs): array
+    {
+        $bases = [];
+        foreach ($orderedExtDirs as $extDir) {
+            $bases[] = $extDir;
+            $bases[] = $extDir . self::SUBPATH_OVERLAY;
+        }
+
+        return $bases;
+    }
+
+    /** @param list<string> $list */
+    private static function appendRealDir(array &$list, string $candidate): void
+    {
+        if (!is_link($candidate) && is_dir($candidate)) {
+            $list[] = $candidate;
+        }
+    }
+
+    /** @param list<string> $orderedExtDirs */
+    private static function registerModuleViewPaths(
+        FilesystemLoader $loader,
+        string $basePath,
+        array $orderedExtDirs,
+    ): void {
+        if (!isset(self::$moduleViewDirsCache[$basePath])) {
+            self::$moduleViewDirsCache[$basePath] = self::discoverModuleViewMap($basePath, $orderedExtDirs);
         }
 
         foreach (self::$moduleViewDirsCache[$basePath] as $vDir => $modName) {
@@ -130,13 +201,57 @@ final class TwigLoaderPathRegistrar implements ResettableCacheInterface
         }
     }
 
-    private static function registerTemplateDirPaths(FilesystemLoader $loader, string $basePath): void
+    /**
+     * @param list<string> $orderedExtDirs
+     * @return array<string, string>
+     */
+    private static function discoverModuleViewMap(string $basePath, array $orderedExtDirs): array
     {
+        $roots = [];
+        foreach ($orderedExtDirs as $extDir) {
+            $roots[] = $extDir . self::SUBPATH_OVERLAY . '/Modules';
+            $roots[] = $extDir . '/src/Modules';
+            $roots[] = $extDir . '/Modules';
+        }
+        $roots[] = $basePath . '/src/Modules';
+
+        $dirs = [];
+        foreach ($roots as $modRoot) {
+            array_push(
+                $dirs,
+                ...(glob($modRoot . self::GLOB_MODULE_VIEWS_2, GLOB_ONLYDIR) ?: []),
+                ...(glob($modRoot . self::GLOB_MODULE_VIEWS_1, GLOB_ONLYDIR) ?: []),
+            );
+        }
+
+        $resolved = [];
+        foreach (array_unique($dirs) as $vDir) {
+            if (!is_link($vDir)) {
+                $parts = explode('/', str_replace('\\', '/', $vDir));
+                $resolved[$vDir] = $parts[count($parts) - 3];
+            }
+        }
+
+        return $resolved;
+    }
+
+    /** @param list<string> $orderedExtDirs */
+    private static function registerTemplateDirPaths(
+        FilesystemLoader $loader,
+        string $basePath,
+        array $orderedExtDirs,
+    ): void {
         if (!isset(self::$templateDirsCache[$basePath])) {
-            $tDirs = glob($basePath . self::PATH_RESOURCES_TEMPLATES . '/*', GLOB_ONLYDIR) ?: [];
+            $tDirs = [];
+            foreach (self::expandExtensionBases($orderedExtDirs) as $base) {
+                array_push($tDirs, ...(glob($base . self::PATH_RESOURCES_TEMPLATES . '/*', GLOB_ONLYDIR) ?: []));
+            }
+            array_push($tDirs, ...(glob($basePath . self::PATH_RESOURCES_TEMPLATES . '/*', GLOB_ONLYDIR) ?: []));
             $resolvedT = [];
-            foreach ($tDirs as $tDir) {
-                $resolvedT[$tDir] = ucfirst(basename($tDir));
+            foreach (array_unique($tDirs) as $tDir) {
+                if (!is_link($tDir)) {
+                    $resolvedT[$tDir] = ucfirst(basename($tDir));
+                }
             }
             self::$templateDirsCache[$basePath] = $resolvedT;
         }

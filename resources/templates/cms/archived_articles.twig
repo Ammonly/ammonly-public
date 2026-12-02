@@ -11,7 +11,8 @@
     ? menu_route.routeUrl()
     : (isShop ? (rootPath ~ '/archive') : (rootPath ~ '/cms/archive')) %}
 {% set archStepBase = isShop ? (rootPath ~ '/archive/') : (rootPath ~ '/cms/archive/') %}
-{% set containerCls = style_config.container_size|default('container-xl') %}
+{% set _rawCont = style_config.container_size|default('container-xl') %}
+{% set containerCls = _rawCont in ['standard', 'wide', 'full', ''] ? 'container-xl' : _rawCont %}
 
 {% block title %}{{ (page_title|default('Article Archive'))|e('html') }}{% endblock %}
 

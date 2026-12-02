@@ -41,10 +41,7 @@ final readonly class ShopPostDeliveryReviewInviteCronJob implements CronTaskInte
 
     public function run(): string
     {
-        $basePdo = $this->pdo ?? FallbackPdoResolver::resolveDefaultConnection();
-        $pdo = ($basePdo instanceof PDO && $this->pdo === null)
-            ? FallbackPdoResolver::resolveTierConnection(AppTier::from('shop'), $basePdo)
-            : $basePdo;
+        $pdo = $this->resolveShopConnection();
         $ordCols = $pdo instanceof PDO ? SqlTableSchemaHelper::getTableColumns($pdo, 's_mod_orders_records') : [];
         if (!$pdo instanceof PDO || $ordCols === [] || !isset($ordCols['review_invited_at'])) {
             return 'ShopPostDeliveryReviewInvite: skipped (no Shop database schema).';
@@ -137,5 +134,23 @@ final readonly class ShopPostDeliveryReviewInviteCronJob implements CronTaskInte
         $host = isset($allowed[0]) && trim($allowed[0]) !== '' ? strtolower(trim($allowed[0])) : 'localhost';
 
         return 'https://' . $host;
+    }
+
+    private function resolveShopConnection(): ?PDO
+    {
+        $basePdo = $this->pdo ?? FallbackPdoResolver::resolveDefaultConnection();
+        if (!$basePdo instanceof PDO) {
+            return null;
+        }
+        if ($this->pdo !== null) {
+            return $this->pdo;
+        }
+        $hosted = \App\Core\Tier\Application\Service\LocalHostingTierResolver::isLocallyHosted(
+            AppTier::from('shop'),
+            $basePdo,
+            'mod_orders_records'
+        );
+
+        return $hosted ? $basePdo : null;
     }
 }

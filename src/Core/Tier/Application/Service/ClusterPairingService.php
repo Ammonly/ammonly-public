@@ -30,11 +30,13 @@ use UnexpectedValueException;
 final class ClusterPairingService
 {
     private const string JSON_MIME = 'application/json';
+    private const string JSON_CONTENT_TYPE = 'Content-Type: application/json';
     private const string PAIRING_PAIRED = 'paired';
     private const string PAIRING_UNINSTALLED = 'uninstalled';
     private const string PAIRING_UNREACHABLE = 'unreachable';
     private const string CANONICAL_HEALTH_PATH = '/api/v1/cluster/health';
     private const string CANONICAL_UNPAIR_PATH = '/api/v1/cluster/unpair';
+    private const string CANONICAL_INDEXING_PATH = '/api/v1/cluster/indexing';
     private const string SQL_DATETIME_FORMAT = 'Y-m-d H:i:s';
 
     private string $basePath;
@@ -59,15 +61,10 @@ final class ClusterPairingService
         $this->peerKeyStore = $peerKeyStore ?? new ClusterPeerKeyStore($this->basePath);
         $this->registryRepo = $registryRepo ?? SqlClusterTierRegistryRepository::createDefault($this->basePath);
         $this->localIdentity = $localIdentity ?? new NodeClusterIdentityService(
-            $this->basePath,
-            $this->crypto,
-            $this->peerKeyStore,
-            $this->registryRepo,
-            $this->allowPrivateNetworkNodes
+            $this->basePath, $this->crypto, $this->peerKeyStore, $this->registryRepo, $this->allowPrivateNetworkNodes
         );
         $this->transport = $transport ?? new ClusterHttpTransportClient(
-            $this->basePath,
-            $this->allowPrivateNetworkNodes
+            $this->basePath, $this->allowPrivateNetworkNodes
         );
     }
 
@@ -75,8 +72,8 @@ final class ClusterPairingService
     public function previewJoinToken(string $rawToken, ?int $now = null): array
     {
         $payload = ClusterJoinTokenPayloadDto::decode($rawToken);
-        $computedFp = $this->crypto->computeFingerprint($payload->publicKey, $payload->algorithm);
-        if (!hash_equals($computedFp, $payload->fingerprint)) {
+        $fp = $this->crypto->computeFingerprint($payload->publicKey, $payload->algorithm);
+        if (!hash_equals($fp, $payload->fingerprint)) {
             throw new InvalidArgumentException('Join Token public key does not match embedded fingerprint.');
         }
 
@@ -85,11 +82,8 @@ final class ClusterPairingService
 
     /** Executes cryptographic handshake with a standalone remote tier node and activates it in `p_core_tiers`. */
     public function pairNode(
-        string $rawToken,
-        ?string $expectedFingerprint = null,
-        string $environment = 'production',
-        ?int $now = null,
-        ?int $actorUserId = null,
+        string $rawToken, ?string $expectedFingerprint = null, string $environment = 'production',
+        ?int $now = null, ?int $actorUserId = null,
     ): TierTopologyDto {
         $currentTime = $now ?? time();
         $payload = $this->validateJoinPayload($rawToken, $expectedFingerprint, $currentTime);
@@ -98,8 +92,7 @@ final class ClusterPairingService
         $clusterBearerToken = 'amk_cluster_' . bin2hex(random_bytes(24));
         $sealedCredentials = $this->crypto->seal(
             (string) json_encode([
-                'pair_signing_key'     => $pairSigningKey,
-                'cluster_bearer_token' => $clusterBearerToken,
+                'pair_signing_key' => $pairSigningKey, 'cluster_bearer_token' => $clusterBearerToken,
             ], JSON_THROW_ON_ERROR),
             $payload->publicKey,
             $payload->algorithm
@@ -108,7 +101,7 @@ final class ClusterPairingService
         $response = $this->transport->send(
             'POST',
             rtrim($payload->apiBaseUrl, '/') . '/cluster/handshake',
-            ['Accept: ' . self::JSON_MIME, 'Content-Type: ' . self::JSON_MIME],
+            ['Accept: ' . self::JSON_MIME, self::JSON_CONTENT_TYPE],
             (string) json_encode([
                 'join_secret' => $payload->joinSecret, 'panel_node_uuid' => $panelMeta['node_uuid'],
                 'panel_fingerprint' => $panelMeta['fingerprint'], 'panel_public_key' => $panelMeta['public_key'],
@@ -191,15 +184,44 @@ final class ClusterPairingService
         $this->registryRepo->markTierUninstalled($tier);
     }
 
+    /**
+     * Propagates `is_search_indexable` to a paired remote workload node via signed cluster API.
+     */
+    public function syncRemoteSearchIndexing(AppTier $tier, bool $isSearchIndexable): void
+    {
+        if ($tier->isPanel()) {
+            return;
+        }
+        $peer = $this->peerKeyStore->getPeer($tier);
+        if ($peer === null || empty($peer['api_base_url'])) {
+            throw new UnexpectedValueException(
+                sprintf('Missing paired peer credentials for remote tier "%s".', $tier->value)
+            );
+        }
+
+        $url = $this->buildEndpointUrl(rtrim((string) $peer['api_base_url'], '/'), $tier, '/cluster/indexing');
+        $body = (string) json_encode(['is_search_indexable' => $isSearchIndexable], JSON_THROW_ON_ERROR);
+        $headers = [
+            ...$this->buildSignedClusterHeaders($tier, 'POST', self::CANONICAL_INDEXING_PATH, $body, $peer),
+            self::JSON_CONTENT_TYPE,
+        ];
+        $tlsPin = is_string($peer['tls_cert_fingerprint'] ?? null) ? $peer['tls_cert_fingerprint'] : null;
+        $res = $this->transport->send('POST', $url, $headers, $body, $tlsPin);
+        if ($res['status'] < 200 || $res['status'] >= 300) {
+            throw new UnexpectedValueException(
+                sprintf('Remote cluster indexing sync returned HTTP %d.', $res['status'])
+            );
+        }
+    }
+
     /** @param array<string, mixed> $peer */
     private function notifyRemoteNodeUnpair(AppTier $tier, array $peer): string
     {
-        $apiBase = rtrim((string) $peer['api_base_url'], '/');
-        $unpairUrl = $this->buildEndpointUrl($apiBase, $tier, '/cluster/unpair');
+        $unpairUrl = $this->buildEndpointUrl(rtrim((string) $peer['api_base_url'], '/'), $tier, '/cluster/unpair');
         $body = '{"action":"unpair"}';
         $headers = [
             ...$this->buildSignedClusterHeaders($tier, 'POST', self::CANONICAL_UNPAIR_PATH, $body, $peer),
-            'Content-Type: ' . self::JSON_MIME,
+            self::JSON_CONTENT_TYPE,
         ];
         $tlsPin = is_string($peer['tls_cert_fingerprint'] ?? null) ? $peer['tls_cert_fingerprint'] : null;
 
@@ -315,9 +337,8 @@ final class ClusterPairingService
     /** @return array<string, mixed> */
     private function probeLocalOrUnconfiguredTier(AppTier $tier): array
     {
-        $rows = $this->registryRepo->fetchTierRows($tier);
         $matched = null;
-        foreach ($rows as $row) {
+        foreach ($this->registryRepo->fetchTierRows($tier) as $row) {
             if ((int) ($row['id'] ?? 0) === $tier->tierId()) {
                 $matched = TierTopologyDto::fromRow($row);
                 break;
@@ -327,25 +348,15 @@ final class ClusterPairingService
         $fallbackStatus = $isActive ? 'local_active' : self::PAIRING_UNINSTALLED;
 
         return [
-            'tier_id'    => $tier->tierId(),
-            'tier'       => $tier->value,
-            'reachable'  => $isActive,
-            'latency_ms' => 0,
-            'mode'       => $matched !== null ? $matched->topologyMode : 'local',
-            'status'     => $matched !== null ? $matched->pairingStatus : $fallbackStatus,
+            'tier_id' => $tier->tierId(), 'tier' => $tier->value, 'reachable' => $isActive, 'latency_ms' => 0,
+            'mode' => $matched !== null ? $matched->topologyMode : 'local',
+            'status' => $matched !== null ? $matched->pairingStatus : $fallbackStatus,
         ];
     }
 
-    /**
-     * @param array<string, mixed> $peer
-     * @return list<string>
-     */
+    /** @param array<string, mixed> $peer @return list<string> */
     private function buildSignedClusterHeaders(
-        AppTier $tier,
-        string $method,
-        string $path,
-        string $body,
-        array $peer,
+        AppTier $tier, string $method, string $path, string $body, array $peer
     ): array {
         $signingKey = (string) ($peer['pair_signing_key'] ?? '');
         $bearer = (string) ($peer['cluster_bearer_token'] ?? '');
@@ -354,12 +365,8 @@ final class ClusterPairingService
         $nonce = $signer->generateNonce();
         $sig = $signer->sign(AppTier::from('panel'), TierSignaturePayload::fromRaw($method, $path, $ts, $nonce, $body));
         $headers = [
-            'Accept: ' . self::JSON_MIME,
-            'X-Tier-Id: panel',
-            'X-App-Tier: ' . $tier->value,
-            'X-Signature: ' . $sig,
-            'X-Timestamp: ' . $ts,
-            'X-Nonce: ' . $nonce,
+            'Accept: ' . self::JSON_MIME, 'X-Tier-Id: panel', 'X-App-Tier: ' . $tier->value,
+            'X-Signature: ' . $sig, 'X-Timestamp: ' . $ts, 'X-Nonce: ' . $nonce,
         ];
 
         return $bearer !== '' ? [...$headers, 'Authorization: Bearer ' . $bearer] : $headers;

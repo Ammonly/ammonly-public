@@ -31,7 +31,8 @@ final class AdminTierContextService implements AdminTierContextServiceInterface
      */
     public function __construct(
         private readonly ?SessionInterface $session = null,
-        private readonly ?TierPrefixResolverInterface $prefixResolver = null
+        private readonly ?TierPrefixResolverInterface $prefixResolver = null,
+        private readonly ?TierTopologyService $topologyService = null,
     ) {
     }
 
@@ -83,7 +84,18 @@ final class AdminTierContextService implements AdminTierContextServiceInterface
      */
     public function getAllTiers(): array
     {
-        return AppTier::cases();
+        if ($this->topologyService === null) {
+            return AppTier::cases();
+        }
+        $activeTiers = [];
+        foreach ($this->topologyService->listTiers() as $dto) {
+            $tier = AppTier::tryFromProfile($dto->code) ?? AppTier::tryFromTierId($dto->tierId);
+            if ($tier !== null) {
+                $activeTiers[$tier->value] = $tier;
+            }
+        }
+
+        return $activeTiers !== [] ? array_values($activeTiers) : AppTier::cases();
     }
 
     /**

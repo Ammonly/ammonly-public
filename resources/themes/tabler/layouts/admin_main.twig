@@ -58,6 +58,7 @@
     <link rel="stylesheet" href="{{ asset('/assets/css/engine-mobile-template.css') }}">
     {% endif %}
     {% block styles %}{% endblock %}
+    {{ render_extension_css() }}
     {{ csrf_meta()|raw }}
     <script {{ csp_script_attr() }}
             src="/assets/vendor/tom-select/tom-select.complete.min.js"
@@ -245,6 +246,7 @@
         i18n_js_dictionary: i18n_js_dictionary|default({})
     } only %}
     {% block scripts %}{% endblock %}
+    {{ render_extension_js() }}
     {{ render_position('debug', 'tabler') }}
     {{ render_position_companions() }}
 </body>

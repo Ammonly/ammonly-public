@@ -50,6 +50,30 @@ final readonly class ReconcileShopCartsAndInquiriesTask implements CronTaskInter
             return sprintf('ReconcileShopCartsAndInquiriesTask skipped on tier %s.', $tier->value);
         }
 
+        if ($this->outboxWorker === null && $this->cartSync === null && $this->inquirySync === null) {
+            $panelPdo = $this->resolvePanelPdo();
+            $shopLocal = \App\Core\Tier\Application\Service\LocalHostingTierResolver::isLocallyHosted(
+                AppTier::from('shop'), $panelPdo, 'mod_carts_records'
+            );
+            $crmLocal = \App\Core\Tier\Application\Service\LocalHostingTierResolver::isLocallyHosted(
+                AppTier::from('crm'), $panelPdo, 'mod_inquiries_records'
+            );
+            if (!$shopLocal || !$crmLocal) {
+                $hub = \App\Core\Sync\Application\Service\OneWayPanelSyncHubService::fromPanelPdo($panelPdo);
+                $s2c = $hub->drainTierOutbox(AppTier::from('shop'), AppTier::from('crm'), null, 100);
+                $c2s = $hub->drainTierOutbox(AppTier::from('crm'), AppTier::from('shop'), null, 100);
+                $durationMs = (int) round((microtime(true) - $started) * 1000);
+                return sprintf(
+                    'ReconcileShopCartsAndInquiriesTask completed via API in %d ms '
+                    . '(outbox_ok=%d, outbox_err=%d, abandoned=0, carts=0, inquiries=%d).',
+                    $durationMs,
+                    $s2c['acked'] + $c2s['acked'],
+                    $s2c['failed'] + $c2s['failed'],
+                    $s2c['acked']
+                );
+            }
+        }
+
         [$worker, $cartService, $inquiryService, $mirrorService, $resolvedPdo] = $this->resolveServices();
         $idleMinutes = max(1, RuntimeSettingResolver::getInt(
             'sync.abandoned_cart_idle_minutes',
@@ -94,17 +118,7 @@ final readonly class ReconcileShopCartsAndInquiriesTask implements CronTaskInter
             return [$this->outboxWorker, $this->cartSync, $this->inquirySync, $this->erpMirrorSync, $this->pdo];
         }
 
-        $pdo = $this->pdo;
-        if ($pdo === null) {
-            $dbConfig = InstallerConfigLoader::resolveTierDbConfig(AppTier::from('panel'));
-            $hasCreds = trim((string) ($dbConfig['username'] ?? $dbConfig['user'] ?? '')) !== '';
-            $pdo = $hasCreds
-                ? (new MultiDbRouter(['default' => $dbConfig]))->getConnection('default')
-                : FallbackPdoResolver::resolveDefaultConnection();
-            if ($pdo === null) {
-                throw new LogicException('Unable to resolve Panel database connection for Shop sync task.');
-            }
-        }
+        $pdo = $this->resolvePanelPdo();
         $pool = PanelShopTierConnectionPool::fromEnvironment($pdo);
         $inquiryService = $this->inquirySync ?? ShopInquiryCrmSyncService::createFromPdo($pdo);
         $cartService = $this->cartSync ?? ShopCartCrmSyncService::createFromPdo($pdo);
@@ -123,5 +137,22 @@ final readonly class ReconcileShopCartsAndInquiriesTask implements CronTaskInter
         );
 
         return [$worker, $cartService, $inquiryService, $mirrorService, $pdo];
+    }
+
+    private function resolvePanelPdo(): PDO
+    {
+        if ($this->pdo !== null) {
+            return $this->pdo;
+        }
+        $dbConfig = InstallerConfigLoader::resolveTierDbConfig(AppTier::from('panel'));
+        $hasCreds = trim((string) ($dbConfig['username'] ?? $dbConfig['user'] ?? '')) !== '';
+        $pdo = $hasCreds
+            ? (new MultiDbRouter(['default' => $dbConfig]))->getConnection('default')
+            : FallbackPdoResolver::resolveDefaultConnection();
+        if ($pdo === null) {
+            throw new LogicException('Unable to resolve Panel database connection for Shop sync task.');
+        }
+
+        return $pdo;
     }
 }

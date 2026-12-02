@@ -8,7 +8,11 @@
 {% extends "shop/layout.twig" %}
 
 {% set layout_cfg = style_config|default({}) %}
-{% set containerClass = layout_cfg.container_size|default('container-xl') %}
+{% set root_url = base_path is defined and base_path is not null
+    ? base_path : (shop_base is defined and shop_base is not null ? shop_base : '/shop') %}
+{% set home_href = root_url != '' ? root_url : '/' %}
+{% set _rawCont = layout_cfg.container_size|default('container-xl') %}
+{% set containerClass = _rawCont in ['standard', 'wide', 'full', ''] ? 'container-xl' : _rawCont %}
 {% set showBreadcrumbs = layout_cfg.show_breadcrumbs|default(true) %}
 {% set rawSidePos = sidebar_position|default(page.sidebarPosition|default('left')) %}
 {% set sidePos = rawSidePos == 'default' ? (layout_cfg.show_sidebar|default(true) ? 'left' : 'none') : rawSidePos %}
@@ -24,8 +28,9 @@
     'nav_pages': nav_pages|default([]),
     'headings': article_headings|default([])
 }) %}
+{% set docsTree = docs_sidebar_tree|default([]) %}
 {% set hasLeftPosition = has_position('sidebar-left', 'shop', pos_ctx) %}
-{% set hasLeftContent = (nav_pages|default([]) is not empty) or hasLeftPosition %}
+{% set hasLeftContent = (docsTree is not empty) or (nav_pages|default([]) is not empty) or hasLeftPosition %}
 {% set hasRightContent = has_position('sidebar-right', 'shop', pos_ctx) %}
 {% set showSidebar = sidePos != 'none' and (hasLeftContent or hasRightContent) %}
 
@@ -42,7 +47,7 @@
                             <li class="breadcrumb-item active" aria-current="page">{{ crumb.label|e('html') }}</li>
                         {% else %}
                             <li class="breadcrumb-item">
-                                <a href="{{ crumb.url|safe_storefront_url('/shop')|e('html_attr') }}">
+                                <a href="{{ crumb.url|safe_storefront_url(home_href)|e('html_attr') }}">
                                     {{- crumb.label|e('html') -}}
                                 </a>
                             </li>
@@ -50,10 +55,12 @@
                     {% endfor %}
                 {% else %}
                     <li class="breadcrumb-item">
-                        <a href="/shop">{{ 'breadcrumb_store'|trans('shop')|default('Store') }}</a>
+                        <a href="{{ home_href|e('html_attr') }}">
+                            {{- 'breadcrumb_store'|trans('shop')|default('Store') -}}
+                        </a>
                     </li>
                     <li class="breadcrumb-item">
-                        <a href="/shop/pages">
+                        <a href="{{ (root_url ~ '/pages')|e('html_attr') }}">
                             {{ 'information_pages'|trans('shop')|default('Information Pages') }}
                         </a>
                     </li>
@@ -84,7 +91,18 @@
                aria-label="{{ 'cms_article_sidebar'|trans('shop')
                    |default('Article sidebar navigation')|e('html_attr') }}">
             <div class="shop-toc-sticky">
-                {% if (not hasLeftPosition) and (nav_pages|default([]) is not empty) %}
+                {% if (not hasLeftPosition) and (docsTree is not empty) %}
+                    {% set docsNavLbl = 'kb_docs_nav_title'|trans('shop')|default('Documentation') %}
+                    <div class="mb-4">
+                        {% include 'shop/plugins/categories_tree.twig' with {
+                            'title': category.categoryName|default(docsNavLbl),
+                            'variant': 'docs_sidebar',
+                            'base_prefix': root_url ~ '/blog/',
+                            'categories': docsTree,
+                            'wrapped_by_chrome': false
+                        } only %}
+                    </div>
+                {% elseif (not hasLeftPosition) and (nav_pages|default([]) is not empty) %}
                 <div class="shop-surface-card p-3 rounded-4 mb-4">
                     <h3 class="h6 fw-bold shop-text-heading text-uppercase tracking-wide px-2 mb-3">
                         <i class="bi bi-file-earmark-text me-1 text-info" aria-hidden="true"></i>
@@ -94,7 +112,7 @@
                          aria-label="{{ 'cms_info_pages_nav'|trans('shop')
                              |default('Information pages')|e('html_attr') }}">
                         {% for nav_page in nav_pages %}
-                            <a href="/shop/{{ nav_page.slug|e('url') }}"
+                            <a href="{{ (root_url ~ '/' ~ (nav_page.slug|e('url')))|e('html_attr') }}"
                                class="nav-link d-flex align-items-center justify-content-between
                                       {{ nav_page.slug == page.slug ? 'active' : '' }}">
                                 <span>{{ nav_page.title|e('html') }}</span>
@@ -232,11 +250,12 @@
 
                 <footer class="border-top shop-border-subtle mt-5 pt-4 d-flex flex-wrap
                                justify-content-between align-items-center gap-3">
-                    <a href="/shop" class="btn btn-shop-ghost btn-sm px-3 d-inline-flex align-items-center gap-1">
+                    <a href="{{ home_href|e('html_attr') }}"
+                       class="btn btn-shop-ghost btn-sm px-3 d-inline-flex align-items-center gap-1">
                         <i class="bi bi-arrow-left" aria-hidden="true"></i>
                         <span>{{ 'back_to_store'|trans('shop')|default('Back to store') }}</span>
                     </a>
-                    <a href="/shop/products"
+                    <a href="{{ (root_url ~ '/products')|e('html_attr') }}"
                        class="btn btn-shop-primary btn-sm px-4 d-inline-flex align-items-center gap-1">
                         <i class="bi bi-grid-fill" aria-hidden="true"></i>
                         <span>{{ 'go_to_catalog'|trans('shop')|default('Go to catalog') }}</span>

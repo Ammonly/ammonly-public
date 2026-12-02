@@ -30,7 +30,11 @@
 {% set colClass = cols == 1
     ? 'col-12'
     : (cols == 3 ? 'col-12 col-md-6 col-xl-4' : (cols == 4 ? 'col-12 col-md-6 col-xl-3' : 'col-12 col-md-6')) %}
-{% set containerClass = style_config.container_size|default('container-xl') %}
+{% set _rawCont = style_config.container_size|default('container-xl') %}
+{% set containerClass = _rawCont in ['standard', 'wide', 'full', ''] ? 'container-xl' : _rawCont %}
+{% set root_url = base_path is defined and base_path is not null
+    ? base_path : (shop_base is defined and shop_base is not null ? shop_base : '/shop') %}
+{% set home_href = root_url != '' ? root_url : '/' %}
 {% set sidePos = sidebar_position|default(category.sidebarPosition|default('none')) %}
 
 {% block title %}{{ (page_title|default(catTitle))|e('html') }}{% endblock %}
@@ -41,11 +45,13 @@
         <nav aria-label="breadcrumb" class="mb-4">
             <ol class="breadcrumb mb-0">
                 <li class="breadcrumb-item">
-                    <a href="/shop">{{ 'breadcrumb_store'|trans('shop')|default('Store') }}</a>
+                    <a href="{{ home_href|e('html_attr') }}">
+                        {{- 'breadcrumb_store'|trans('shop')|default('Store') -}}
+                    </a>
                 </li>
                 {% for crumb in breadcrumbs|default([]) %}
                     <li class="breadcrumb-item">
-                        <a href="{{ crumb.url|default('/shop')|safe_storefront_url('/shop')|e('html_attr') }}">
+                        <a href="{{ crumb.url|default(home_href)|safe_storefront_url(home_href)|e('html_attr') }}">
                             {{- crumb.label|e('html') -}}
                         </a>
                     </li>
@@ -72,11 +78,11 @@
                 {% endif %}
             </div>
             <div class="d-flex align-items-center gap-2">
-                <a href="/shop/featured" class="btn btn-shop-ghost btn-sm px-3">
+                <a href="{{ (root_url ~ '/featured')|e('html_attr') }}" class="btn btn-shop-ghost btn-sm px-3">
                     <i class="bi bi-star me-1" aria-hidden="true"></i>
                     {{- 'featured_lead_story'|trans('shop')|default('Featured Story') -}}
                 </a>
-                <a href="/shop/products" class="btn btn-shop-primary btn-sm px-3">
+                <a href="{{ (root_url ~ '/products')|e('html_attr') }}" class="btn btn-shop-primary btn-sm px-3">
                     <i class="bi bi-bag me-1" aria-hidden="true"></i>
                     {{- 'go_to_catalog'|trans('shop')|default('Go to catalog') -}}
                 </a>
@@ -90,8 +96,8 @@
                     {{ 'breadcrumb_categories'|trans('shop')|default('Categories') }}:
                 </span>
                 {% for sub in subcategories %}
-                    {% set sub_href = subcategory_urls[sub.id]|default('/shop/blog/' ~ (sub.slug|e('url'))) %}
-                    <a href="{{ sub_href|safe_storefront_url('/shop')|e('html_attr') }}"
+                    {% set sub_href = subcategory_urls[sub.id]|default(root_url ~ '/blog/' ~ (sub.slug|e('url'))) %}
+                    <a href="{{ sub_href|safe_storefront_url(home_href)|e('html_attr') }}"
                        class="shop-hud-chip text-decoration-none">
                         <i class="bi bi-folder2-open" aria-hidden="true"></i>
                         <span>{{ sub.categoryName|default(sub.name)|e('html') }}</span>
@@ -129,12 +135,12 @@
                     {% set isLead = loop.index <= leadCount %}
                     {% set itemCol = isLead ? 'col-12' : colClass %}
                     {% set introMode = article.introDisplayMode|default('both') %}
-                    {% set art_href = article_urls[article.id]|default('/shop/' ~ (article.slug|e('url'))) %}
+                    {% set art_href = article_urls[article.id]|default(root_url ~ '/' ~ (article.slug|e('url'))) %}
                     {% set artTags = article.pageTags is defined ? article.pageTags() : [] %}
                     <div class="{{ itemCol }}">
                         <article class="shop-article-card d-flex flex-column position-relative">
                             {% if article.imageUrl is defined and article.imageUrl %}
-                                <a href="{{ art_href|safe_storefront_url('/shop')|e('html_attr') }}"
+                                <a href="{{ art_href|safe_storefront_url(home_href)|e('html_attr') }}"
                                    class="shop-article-cover-wrap d-block">
                                     <img src="{{ article.imageUrl|e('html_attr') }}"
                                          alt="{{ (article.imageAlt|default(article.title))|e('html_attr') }}"
@@ -174,7 +180,7 @@
                                 </div>
 
                                 <{{ itemHeadingTag }} class="h4 fw-bold mb-2">
-                                    <a href="{{ art_href|safe_storefront_url('/shop')|e('html_attr') }}"
+                                    <a href="{{ art_href|safe_storefront_url(home_href)|e('html_attr') }}"
                                        class="shop-text-heading text-decoration-none">
                                         {{ article.title|e('html') }}
                                     </a>
@@ -191,7 +197,8 @@
                                 {% if artTags is not empty %}
                                     <div class="d-flex flex-wrap gap-1 mb-3">
                                         {% for tag in artTags|slice(0, 5) %}
-                                            {% set tagHref = '/shop/tag/' ~ (tag|lower|replace({' ': '-'})|e('url')) %}
+                                            {% set cleanTag = tag|lower|replace({' ': '-'})|e('url') %}
+                                            {% set tagHref = root_url ~ '/tag/' ~ cleanTag %}
                                             <a href="{{ tagHref|e('html_attr') }}"
                                                class="badge bg-secondary-subtle text-secondary-emphasis
                                                       text-decoration-none">
@@ -203,7 +210,7 @@
 
                                 <div class="d-flex align-items-center justify-content-between pt-3
                                             border-top shop-border-subtle mt-auto">
-                                    <a href="{{ art_href|safe_storefront_url('/shop')|e('html_attr') }}"
+                                    <a href="{{ art_href|safe_storefront_url(home_href)|e('html_attr') }}"
                                        class="small shop-price-accent fw-bold text-decoration-none">
                                         {{ 'blog_read_article'|trans('shop')|default('Read article') }}
                                         <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
@@ -242,9 +249,9 @@
                     </h2>
                     <ul class="list-unstyled mb-0 vstack gap-2">
                         {% for lnk in linkItems %}
-                            {% set lnkHref = article_urls[lnk.id]|default('/shop/' ~ (lnk.slug|e('url'))) %}
+                            {% set lnkHref = article_urls[lnk.id]|default(root_url ~ '/' ~ (lnk.slug|e('url'))) %}
                             <li class="d-flex align-items-center justify-content-between gap-2">
-                                <a href="{{ lnkHref|safe_storefront_url('/shop')|e('html_attr') }}"
+                                <a href="{{ lnkHref|safe_storefront_url(home_href)|e('html_attr') }}"
                                    class="fw-semibold text-decoration-none">
                                     <i class="bi bi-arrow-right-short me-1" aria-hidden="true"></i>
                                     {{- lnk.title|e('html') -}}
@@ -258,7 +265,7 @@
             {% include 'cms/_partials/blog_pagination.twig' with {
                 'pagination': blogPag.pagination|default({}),
                 'current_path': current_path|default(''),
-                'base_path': '/shop'
+                'base_path': home_href
             } only %}
 
             {% if descPos == 'below' and category.description is defined and category.description %}

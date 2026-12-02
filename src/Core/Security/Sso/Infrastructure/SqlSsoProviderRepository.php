@@ -184,9 +184,7 @@ final readonly class SqlSsoProviderRepository implements SsoProviderRepositoryIn
             return $this;
         }
 
-        $targetPdo = FallbackPdoResolver::resolveTierConnection($targetTier, $this->pdo);
-
-        return new self($targetPdo, $targetTier->prefix(), $this->encryption, $this->ntpClock);
+        return new self($this->pdo, $targetTier->prefix(), $this->encryption, $this->ntpClock);
     }
 
     /**

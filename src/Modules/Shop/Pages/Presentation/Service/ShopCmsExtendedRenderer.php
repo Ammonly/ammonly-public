@@ -71,7 +71,8 @@ final readonly class ShopCmsExtendedRenderer
         $ctx = $this->assembler->buildLandingContext($hero, $featured, $cats, $route, 'Storefront', [
             'all_cats'    => $cats,
             'lang'        => $lang,
-            'prefix'      => self::DEFAULT_SHOP_PREFIX,
+            'prefix'      => array_key_exists('base_path', $commonCtx)
+                ? (string) $commonCtx['base_path'] : self::DEFAULT_SHOP_PREFIX,
             'visitor_ctx' => $visitorCtx,
         ]);
 

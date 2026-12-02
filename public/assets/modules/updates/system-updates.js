@@ -1,30 +1,17 @@
 /*! For full copyright and license information, please see the LICENSE.md file. */
 "use strict";
 
-/**
- * Frontend controller for Panel System Updates (`/system/updates`).
- *
- * Handles serial copy, dm-verity file integrity verification, Step 1 release `.zip` upload (>4 MB chunked)
- * or SSRF-pinned HTTPS link inspection, Step 2 two-phase backup/file swap + isolated HTTP schema finalization,
- * staged package cancellation, and modal dismiss.
- */
+/** Frontend controller for Panel System Updates (`/system/updates`). */
 (function () {
     const CHUNK_SIZE_BYTES = 4 * 1024 * 1024;
-
-    const tr = (key, fallback) => {
-        const resolved = globalThis.AmmonlyUtils?.t?.(key);
-        return resolved && resolved !== key ? resolved : (fallback || key);
+    const tr = (key, fb) => {
+        const res = globalThis.AmmonlyUtils?.t?.(key);
+        return res && res !== key ? res : (fb || key);
     };
-
-    const escapeHtml = (raw) => {
-        if (typeof globalThis.AmmonlyUtils?.escapeHtml === "function") {
-            return globalThis.AmmonlyUtils.escapeHtml(String(raw ?? ""));
-        }
-        return String(raw ?? "")
-            .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
-    };
-
+    const escapeHtml = (raw) => typeof globalThis.AmmonlyUtils?.escapeHtml === "function"
+        ? globalThis.AmmonlyUtils.escapeHtml(String(raw ?? ""))
+        : String(raw ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;")
+            .replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
     const resolveCsrfToken = (rootDoc) => {
         const doc = rootDoc || globalThis.document;
         if (!doc || typeof doc.querySelector !== "function") return "";
@@ -32,7 +19,6 @@
         if (meta && typeof meta.getAttribute === "function") return String(meta.getAttribute("content") || "").trim();
         return String(doc.querySelector('input[name="_csrf"]')?.value || "").trim();
     };
-
     const generateHexId = () => {
         if (typeof globalThis.crypto?.getRandomValues === "function") {
             const bytes = new Uint8Array(16);
@@ -43,13 +29,11 @@
         while (out.length < 32) out += Math.floor(Math.random() * 16).toString(16);
         return out.slice(0, 32);
     };
-
     const formatBytes = (bytes) => {
         const num = Number(bytes) || 0;
         if (num < 1024) return `${num} B`;
         return num < 1048576 ? `${(num / 1024).toFixed(1)} KB` : `${(num / 1048576).toFixed(2)} MB`;
     };
-
     const showBanner = (bannerEl, variant, message) => {
         if (!bannerEl) return;
         bannerEl.className = `alert alert-${variant} mb-3`;
@@ -72,8 +56,28 @@
         "Content-Type": "application/json", "X-CSRF-Token": resolveCsrfToken(doc), Accept: "application/json",
     });
 
+    function renderOverlayNoticesHtml(preview) {
+        const preserved = Array.isArray(preview.preserved_modified_files) ? preview.preserved_modified_files : [];
+        const relFiles = Array.isArray(preview.release_overlay_files_to_clean)
+            ? preview.release_overlay_files_to_clean : [];
+        let html = "";
+        if (preserved.length > 0) {
+            const sample = preserved.slice(0, 5).map((p) => `<code>${escapeHtml(p)}</code>`).join(", ");
+            const msg = escapeHtml(tr("Locally modified core files preserved untouched", "Preserved custom edits"));
+            html += `<div class="alert alert-info py-1 px-2 mt-2 mb-0 small"><strong>${msg} (${preserved.length}):` +
+                `</strong> ${sample}</div>`;
+        }
+        if (relFiles.length > 0) {
+            const sample = relFiles.slice(0, 5).map((p) => `<code>${escapeHtml(p)}</code>`).join(", ");
+            const msg = escapeHtml(tr("Temporary extensions/release files to clean", "extensions/release cleanup"));
+            html += `<div class="alert alert-warning py-1 px-2 mt-2 mb-0 small"><strong>${msg} (${relFiles.length}):` +
+                `</strong> ${sample}</div>`;
+        }
+        return html;
+    }
+
     function renderStagedPreviewHtml(preview) {
-        const curVer = escapeHtml(preview.current_version || "0.0.1");
+        const curVer = escapeHtml(preview.current_version || "—");
         const targetVer = escapeHtml(preview.target_version || "");
         const tier = escapeHtml(String(preview.active_tier || "panel").toUpperCase());
         const fileName = escapeHtml(preview.package_filename || "package.zip");
@@ -96,7 +100,7 @@
             `<div class="mb-1"><strong>SHA-256:</strong> <code class="text-break">${sha}</code></div>` +
             `<div><strong>${escapeHtml(tr("Planned Changes", "Planned Changes"))}:</strong> ` +
             `<span class="text-success">+${addCnt}</span> / <span class="text-danger">-${delCnt}</span> ` +
-            `/ SQL: ${sqlCnt}</div></div>`
+            `/ SQL: ${sqlCnt}</div>${renderOverlayNoticesHtml(preview)}</div>`
         );
     }
 
@@ -333,7 +337,6 @@
             }
             showBanner(ctx.bannerEl, "secondary", tr("Staged update package discarded."));
         });
-
         const modalSlot = ctx.doc.getElementById("update-log-modal-slot");
         const closeLogModal = () => { if (modalSlot) modalSlot.innerHTML = ""; };
         ctx.doc.addEventListener("click", (ev) => {
@@ -341,12 +344,10 @@
         });
         ctx.doc.addEventListener("keydown", (ev) => { if (ev.key === "Escape") closeLogModal(); });
     }
-
     function initSystemUpdatesWorkspace(rootDoc) {
         const doc = rootDoc || globalThis.document;
         const workspace = doc?.getElementById?.("system-updates-workspace") || null;
         if (!workspace) return null;
-
         const getId = (id) => doc.getElementById(id);
         let activeStagingToken = "";
         const ctx = {
@@ -370,21 +371,17 @@
                 if (ctx.applyBtn) ctx.applyBtn.disabled = true;
             },
         };
-
         bindHeaderControls(ctx);
         ctx.confirmCheckbox?.addEventListener("change", () => {
             if (ctx.applyBtn) ctx.applyBtn.disabled = !(ctx.confirmCheckbox.checked && activeStagingToken !== "");
         });
         bindInspectSubmits(ctx);
         bindApplyAndCancel(ctx);
-
         return { resetPreviewState: ctx.resetPreviewState, renderStagedPreviewHtml, resolveCsrfToken };
     }
-
     globalThis.AmmonlySystemUpdates = {
         init: initSystemUpdatesWorkspace, renderStagedPreviewHtml, resolveCsrfToken, CHUNK_SIZE_BYTES,
     };
-
     if (globalThis.document && globalThis.document.readyState !== "loading") {
         initSystemUpdatesWorkspace(globalThis.document);
     } else if (typeof globalThis.document?.addEventListener === "function") {

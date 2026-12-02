@@ -70,6 +70,7 @@ final class CoreEnvironmentInitializer implements ResettableCacheInterface
     {
         $this->loadDotEnv($basePath);
         $this->checkAndHandleOpcacheReset($basePath);
+        ExtensionClassOverlayAutoloader::register($basePath);
         WorkspaceExtensionBridge::ensureAutoloaded($basePath);
         $appEnv = (string)($_ENV['APP_ENV'] ?? (getenv('APP_ENV') ?: 'prod'));
         if ($appEnv !== 'prod' && $appEnv !== 'production') {

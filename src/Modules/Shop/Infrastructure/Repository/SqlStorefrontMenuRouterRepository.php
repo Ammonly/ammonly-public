@@ -75,20 +75,51 @@ final class SqlStorefrontMenuRouterRepository
     ): ?array {
         $normLang = strtolower(trim($languageCode));
         $rows = $this->loadActiveMenuRows($normLang, $menuTable);
-        $fallback = null;
+        $bestRow = null;
+        $bestRank = 0;
         foreach ($rows as $row) {
             $routeUrl = (string) ($row['route_url'] ?? '');
             $rowPath = (string) ($row['path'] ?? '');
             if ($routeUrl !== $cleanUrl && $routeUrl !== $shopUrl && $rowPath !== $cleanPath) {
                 continue;
             }
-            if (strtolower(trim((string) ($row['language_code'] ?? '*'))) === $normLang) {
-                return $row;
+            $rank = $this->rankMatchedMenuRow($row, $normLang);
+            if ($rank > $bestRank) {
+                $bestRow = $row;
+                $bestRank = $rank;
+                if ($bestRank === 6) {
+                    break;
+                }
             }
-            $fallback ??= $row;
         }
 
-        return $fallback;
+        return $bestRow;
+    }
+
+    /**
+     * Ranks candidate menu rows so routable `type = view` / `menu_alias` items always win
+     * over footer or shortcut `custom_url` links sharing the same URL.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function rankMatchedMenuRow(array $row, string $normLang): int
+    {
+        $isExactLang = strtolower(trim((string) ($row['language_code'] ?? '*'))) === $normLang;
+        $type = strtolower(trim((string) ($row['type'] ?? 'view')));
+        $targetType = strtolower(trim((string) ($row['target_type'] ?? '')));
+        $nonRoutableTypes = ['custom_url', 'external_url', 'separator', 'divider', 'heading', 'link'];
+        $isRoutable = !in_array($type, $nonRoutableTypes, true)
+            && $targetType !== ''
+            && !in_array($targetType, $nonRoutableTypes, true);
+        if (!$isRoutable) {
+            return $isExactLang ? 2 : 1;
+        }
+        $isFooter = str_contains(strtolower((string) ($row['menu_location'] ?? '')), 'footer');
+        if ($isExactLang) {
+            return $isFooter ? 5 : 6;
+        }
+
+        return $isFooter ? 3 : 4;
     }
 
     /**

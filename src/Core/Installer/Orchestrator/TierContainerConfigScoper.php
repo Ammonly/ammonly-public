@@ -58,7 +58,7 @@ final readonly class TierContainerConfigScoper
 
         $apiRaw = $this->readPhpArray(InstanceConfigPaths::apiFile($rootDir));
         if ($apiRaw !== []) {
-            $files['api.php'] = $this->renderScopedApi($apiRaw, $canonicalTier, $desc->isPanel);
+            $files['api.php'] = $this->renderScopedApi($apiRaw, $canonicalTier, $desc->isPanel, $rootDir);
         }
 
         $intRaw = $this->readPhpArray(InstanceConfigPaths::integrationsFile($rootDir));
@@ -170,8 +170,12 @@ final readonly class TierContainerConfigScoper
     /**
      * @param array<string, mixed> $apiRaw
      */
-    private function renderScopedApi(array $apiRaw, string $tier = 'panel', bool $isPanel = true): string
-    {
+    private function renderScopedApi(
+        array $apiRaw,
+        string $tier = 'panel',
+        bool $isPanel = true,
+        string $rootDir = '',
+    ): string {
         $token = $isPanel ? (string) ($apiRaw['system_api_token'] ?? '') : '';
         $domains = is_array($apiRaw['domains'] ?? null) ? $apiRaw['domains'] : [];
         $baseUrl = (string) ($domains['base_url'] ?? '');
@@ -180,6 +184,17 @@ final readonly class TierContainerConfigScoper
             ? array_values(array_map('strval', $domains['allowed']))
             : [];
         $tierUrls = $this->extractStringMap($domains['tiers'] ?? null);
+        if ($rootDir !== '') {
+            $topo = \App\Core\Installer\Service\TopologyApiDomainsResolver::resolveFromRootDir(
+                $rootDir,
+                $baseUrl,
+                $allowed,
+                $tierUrls
+            );
+            $baseUrl = $topo['base_url'] ?? $baseUrl;
+            $allowed = $topo['allowed'] ?? $allowed;
+            $tierUrls = $topo['tiers'] ?? $tierUrls;
+        }
         if (isset($tierUrls[$tier]) && trim($tierUrls[$tier]) !== '') {
             $baseUrl = trim($tierUrls[$tier]);
         }

@@ -98,9 +98,23 @@
                                         {{ 'Installed System Version'|trans('app') }}
                                     </div>
                                     <div class="d-flex align-items-center gap-2 flex-wrap">
+                                        {% set conn_state = overview.connection_status|default('online') %}
                                         <div class="h2 m-0 font-monospace text-primary" id="current-tier-version">
-                                            v{{ overview.current_version|default('0.0.1') }}
+                                            {% if overview.current_version is defined and overview.current_version %}
+                                                v{{ overview.current_version }}
+                                            {% else %}
+                                                —
+                                            {% endif %}
                                         </div>
+                                        {% if conn_state == 'unreachable' %}
+                                            <span class="badge bg-danger-subtle text-danger-emphasis">
+                                                {{ 'Node Unreachable'|trans('app')|default('Node Unreachable') }}
+                                            </span>
+                                        {% elseif conn_state == 'unpaired' %}
+                                            <span class="badge bg-secondary-subtle text-secondary-emphasis">
+                                                {{ 'Not Installed'|trans('app')|default('Not Installed') }}
+                                            </span>
+                                        {% endif %}
                                         {% if active_hotfixes > 0 %}
                                             <span class="badge bg-amber-lt text-amber">
                                                 +{{ active_hotfixes }}

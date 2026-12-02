@@ -16,6 +16,7 @@ umask(0027);
 
 $basePath = dirname(__DIR__);
 require_once $basePath . '/vendor/autoload.php';
+\App\Core\Bootstrap\Configurator\ExtensionClassOverlayAutoloader::register($basePath);
 \App\Core\Bootstrap\Configurator\ModularAutoloadRepairer::repair($basePath);
 
 use App\Core\Console\Command\CacheClearCommand;

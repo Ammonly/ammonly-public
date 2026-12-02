@@ -117,7 +117,7 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
             $_ENV['AMMONLY_SESSION_STRICT_UA'] ?? true,
             FILTER_VALIDATE_BOOLEAN
         );
-        $this->session = self::$activeSession = $this->initSession($pdo);
+        $this->session = self::$activeSession = $this->initSession($pdo, $prefix);
         RuntimeMemoryRegistry::register(self::class);
 
         $registry = new FilesystemProfileRegistry($basePath);
@@ -180,13 +180,8 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
             );
         }
         $this->twig = TwigLoaderPathRegistrar::createEnvironment(
-            $basePath,
-            $this->activeProfile,
-            $activeTier,
-            $appDebug,
-            $this->session
+            $basePath, $this->activeProfile, $activeTier, $appDebug, $this->session
         );
-
         $publicPath = $basePath . self::PUBLIC_DIR_SUFFIX;
         $assetManager = new \App\Core\Asset\YiiAssetManager($publicPath);
         $aliases = new Aliases(['@root' => $publicPath]);
@@ -218,19 +213,24 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
             $this->twig,
             \App\Core\Security\StepUp\Presentation\Twig\TwigSudoExtension::class,
             static function () use ($pdo, $userRepo, $userPrefix, $sessionRef): object {
-                $sudoMfa = new \App\Modules\User\Application\Service\UserMfaDeviceService(
+                $mfa = new \App\Modules\User\Application\Service\UserMfaDeviceService(
                     $pdo, $userRepo, null, null, $userPrefix
                 );
-                $sudoReAuth = new \App\Core\Security\StepUp\ReAuthenticationService($userRepo, $sudoMfa);
-                return new \App\Core\Security\StepUp\Presentation\Twig\TwigSudoExtension($sudoReAuth, $sessionRef);
+                return new \App\Core\Security\StepUp\Presentation\Twig\TwigSudoExtension(
+                    new \App\Core\Security\StepUp\ReAuthenticationService($userRepo, $mfa), $sessionRef
+                );
             }
         );
         $this->twig->addGlobal('app_env', $appEnv);
         $this->twig->addGlobal('app_debug', $appDebug);
         $this->twig->addGlobal('app_profile', $appProfile);
         $this->twig->addGlobal('app_name', $settings['appName']);
+        $isRootShop = $activeTier->isStorefront() && (
+            (defined('AMMONLY_APP_PROFILE') && constant('AMMONLY_APP_PROFILE') === 'shop')
+            || ($_SERVER['AMMONLY_APP_PROFILE'] ?? '') === 'shop'
+        );
         $this->twig->addGlobal('active_tier', $activeTier->value);
-        $this->twig->addGlobal('base_path', $activeTier->baseUri());
+        $this->twig->addGlobal('base_path', $isRootShop ? '' : $activeTier->baseUri());
         $isTierIndexable = !$isJsonApiUri && $indexingPolicy->isTierIndexable($activeTier);
         $this->twig->addGlobal('tier_search_indexable', $isTierIndexable);
         $this->seedLayoutTwigGlobals($pdo, $activeTier, $shellResolver, $publicPath, $isJsonApiUri, $isHtmxPartialUri);
@@ -239,14 +239,20 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
         $this->twig->addGlobal('execution_time_ms', new \App\Core\Template\Presentation\Twig\ExecutionTimeTracker());
     }
 
-    private function initSession(PDO $pdo): Session
+    private function initSession(PDO $pdo, string $prefix = ''): Session
     {
         $isHttps = \App\Core\Security\Http\ClientIpResolver::isServerHttps($_SERVER);
 
-        $uriPath = (string)($_SERVER['REQUEST_URI'] ?? '');
+        $uriPath = (string) ($_SERVER['REQUEST_URI'] ?? '');
         $tier = AppTier::fromPath($uriPath);
+        $envProfile = $_SERVER['AMMONLY_APP_PROFILE']
+            ?? ($_ENV['AMMONLY_APP_PROFILE'] ?? (getenv('AMMONLY_APP_PROFILE') ?: null));
         if (defined('AMMONLY_APP_PROFILE')) {
             $tier = AppTier::fromProfile((string) AMMONLY_APP_PROFILE);
+        } elseif (is_string($envProfile) && trim($envProfile) !== '') {
+            $tier = AppTier::tryFromProfile(trim($envProfile)) ?? $tier;
+        } elseif ($uriPath === '' && $prefix !== '') {
+            $tier = AppTier::tryFromPrefix($prefix) ?? $tier;
         }
 
         $sessionHandler = new SqlSessionHandler($pdo, $tier->prefix(), enableAgentBinding: $this->sessionStrictUa);
@@ -341,18 +347,16 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
     }
 
     private function seedLayoutTwigGlobals(
-        PDO $pdo,
-        AppTier $activeTier,
+        PDO $pdo, AppTier $activeTier,
         \App\Core\Template\Application\Service\TierShellTemplateResolver $shellResolver,
-        string $publicPath,
-        bool $isJsonApiUri,
-        bool $isHtmxPartialUri,
+        string $publicPath, bool $isJsonApiUri, bool $isHtmxPartialUri,
     ): void {
         $defaultDarkLogo = '/assets/images/brand/ammonly-logo-white.svg';
         if ($isJsonApiUri) {
-            $this->twig->addGlobal('app_logo', null);
-            $this->twig->addGlobal('active_shell_template', null);
-            $this->twig->addGlobal('available_shell_templates', []);
+            $emptyGlobals = ['app_logo' => null, 'active_shell_template' => null, 'available_shell_templates' => []];
+            foreach ($emptyGlobals as $k => $v) {
+                $this->twig->addGlobal($k, $v);
+            }
             $this->twig->addGlobal('app_logo_dark', $defaultDarkLogo . '?v=1');
             $this->twig->addGlobal('system_version', '0.0.1');
             return;
@@ -363,8 +367,7 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
         $activeThemeCode = $this->twigUserExtension->getActiveTheme();
         $this->twig->addGlobal('active_shell_template', $shellResolver->resolveActiveShell($activeThemeCode));
         $this->twig->addGlobal(
-            'available_shell_templates',
-            $isHtmxPartialUri ? [] : $shellResolver->listSwitchableTemplates()
+            'available_shell_templates', $isHtmxPartialUri ? [] : $shellResolver->listSwitchableTemplates()
         );
         if (!isset(self::$darkLogoCache[$publicPath])) {
             $darkFsPath = $publicPath . $defaultDarkLogo;
@@ -374,11 +377,10 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
         $this->twig->addGlobal('app_logo_dark', self::$darkLogoCache[$publicPath]);
         $verKey = spl_object_id($pdo) . ':' . $activeTier->prefix();
         if (!$isHtmxPartialUri && !isset(self::$systemVersionCache[$verKey])) {
-            $sysVer = (new \App\Core\Updater\Infrastructure\Repository\SqlSystemVersionRepository(
-                $pdo,
-                $activeTier->prefix()
-            ))->getCurrentVersion();
-            BoundedLruMap::put(self::$systemVersionCache, $verKey, $sysVer, 16, self::class);
+            $verRepo = new \App\Core\Updater\Infrastructure\Repository\SqlSystemVersionRepository(
+                $pdo, $activeTier->prefix()
+            );
+            BoundedLruMap::put(self::$systemVersionCache, $verKey, $verRepo->getCurrentVersion(), 16, self::class);
         }
         $this->twig->addGlobal('system_version', self::$systemVersionCache[$verKey] ?? '0.0.1');
     }

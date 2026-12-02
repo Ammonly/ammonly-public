@@ -8,7 +8,8 @@
 {% set rootPath = base_path|default('/shop') %}
 {% set actionUrl = current_path|default(rootPath ~ '/cms/search') %}
 {% set queryStr = search_query|default('') %}
-{% set containerCls = style_config.container_size|default('container-xl') %}
+{% set _rawCont = style_config.container_size|default('container-xl') %}
+{% set containerCls = _rawCont in ['standard', 'wide', 'full', ''] ? 'container-xl' : _rawCont %}
 
 {% block title %}{{ (page_title|default('Search'))|e('html') }}{% endblock %}
 

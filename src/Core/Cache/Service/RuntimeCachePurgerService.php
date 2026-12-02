@@ -8,8 +8,16 @@ namespace App\Core\Cache\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Api\Client\ClusterAwareTierApiClient;
+use App\Core\Api\Client\TierApiClientInterface;
+use App\Core\Api\Domain\Model\ApiPlane;
 use App\Core\Memory\Application\Service\RuntimeMemoryCleaner;
+use App\Core\Security\Cryptography\TierCryptographicSigner;
+use App\Core\Tier\Application\Service\ClusterPeerKeyStore;
+use App\Core\Tier\Application\Service\LocalHostingTierResolver;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Application\Service\TierStoragePathResolver;
+use App\Core\Tier\Application\Service\TierTopologyService;
 use App\Core\Tier\Domain\Model\AppTier;
 use Exception;
 use FilesystemIterator;
@@ -96,7 +104,7 @@ final class RuntimeCachePurgerService
         $removedTotal = 0;
         $perTier = [];
 
-        foreach (AppTier::cases() as $tier) {
+        foreach (LocalHostingTierResolver::resolveLocallyHostedTiers() as $tier) {
             $res = self::purgeTier($base, $tier, false, false);
             $perTier[$tier->profileName()] = $res['removed_files'];
             $removedTotal += $res['removed_files'];
@@ -131,6 +139,48 @@ final class RuntimeCachePurgerService
             'tiers'            => $perTier,
             'memory_reclaimed' => $memStats,
         ];
+    }
+
+    /**
+     * Purges local caches and dispatches signed `/api/v1/{tier}/system/cache/purge` calls to paired remote nodes.
+     *
+     * @return array{local: array<string, mixed>, remote: array<string, int>}
+     */
+    public static function purgeCluster(
+        string $rootDir,
+        ?TierApiClientInterface $apiClient = null,
+        ?TierTopologyService $topology = null,
+    ): array {
+        $base = rtrim(str_replace('\\', '/', $rootDir), '/');
+        $localStats = self::purgeAll($base);
+        $localTier = (new TierPrefixResolver())->resolveTier();
+        if (!$localTier->isPanel()) {
+            return ['local' => $localStats, 'remote' => []];
+        }
+
+        $topo = $topology ?? new TierTopologyService();
+        $client = $apiClient ?? new ClusterAwareTierApiClient(
+            $localTier,
+            null,
+            $topo,
+            new ClusterPeerKeyStore($base),
+            new TierCryptographicSigner(),
+            $base
+        );
+
+        $remoteStatuses = [];
+        foreach ($topo->listTiers() as $dto) {
+            if ($dto->topologyMode !== 'remote' || !$dto->isActive) {
+                continue;
+            }
+            $tier = AppTier::tryFromProfile($dto->code) ?? AppTier::tryFromTierId($dto->tierId);
+            if ($tier !== null && !$tier->isPanel()) {
+                $res = $client->post($tier, '/system/cache/purge', [], ApiPlane::System);
+                $remoteStatuses[$tier->value] = $res->statusCode;
+            }
+        }
+
+        return ['local' => $localStats, 'remote' => $remoteStatuses];
     }
 
     /**

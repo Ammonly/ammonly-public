@@ -120,6 +120,11 @@ final readonly class StagedPackageInspectorService
         }
 
         $schemaChanges = $this->estimateSchemaChangesCount($staged['zip'], $manifest, $staged['dir']);
+        $previousManifest = $stateService->loadInstalledManifest();
+        $hotfixMap = LocalCoreModificationGuard::resolveActiveHotfixFileMap($this->pdo, $effectiveTier);
+        $preservedModified = (new LocalCoreModificationGuard($this->projectRoot, $security))
+            ->detectConflicts($manifest, $previousManifest, $hotfixMap);
+        $releaseOverlayFiles = ReleaseOverlayCleanupService::listPendingFiles($this->projectRoot);
         $rawHash = is_file($staged['zip']) ? hash_file('sha256', $staged['zip']) : false;
         $packageSha256 = is_string($rawHash) ? $rawHash : '';
         if ($validationErrors !== []) {
@@ -147,6 +152,8 @@ final readonly class StagedPackageInspectorService
             validationErrors: $validationErrors,
             environmentReport: $envReport,
             expiresAt: $staged['expires_at'],
+            preservedModifiedFiles: $preservedModified,
+            releaseOverlayFilesToClean: $releaseOverlayFiles,
         );
     }
 

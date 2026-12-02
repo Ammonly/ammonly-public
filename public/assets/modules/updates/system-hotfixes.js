@@ -49,7 +49,7 @@
         const tier = escapeHtml(String(preview.active_tier || "panel").toUpperCase());
         const patchId = escapeHtml(preview.patch_id || "hotfix");
         const title = escapeHtml(preview.title || "");
-        const curVer = escapeHtml(preview.current_system_version || "0.0.1");
+        const curVer = escapeHtml(preview.current_system_version || "—");
         const keyId = escapeHtml(preview.signing_key_id || "—");
         const sha = escapeHtml(preview.package_sha256 || "");
         const updList = Array.isArray(preview.files_to_update) ? preview.files_to_update : [];

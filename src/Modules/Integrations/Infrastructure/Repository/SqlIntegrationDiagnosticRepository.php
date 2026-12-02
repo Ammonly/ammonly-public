@@ -41,11 +41,12 @@ final readonly class SqlIntegrationDiagnosticRepository
         if ($basePdo === null) {
             return [$targetTier, $targetTier->prefix(), null];
         }
-        $conn = (string) $basePdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
-            ? $basePdo
-            : FallbackPdoResolver::resolveTierConnection($targetTier, $basePdo);
+        $isLocal = (string) $basePdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
+            || \App\Core\Tier\Application\Service\LocalHostingTierResolver::isLocallyHosted(
+                $targetTier, $basePdo, 'mod_integrations_records'
+            );
 
-        return [$targetTier, $targetTier->prefix(), $conn];
+        return [$targetTier, $targetTier->prefix(), $isLocal ? $basePdo : null];
     }
 
     /** @return array<string, mixed>|null */

@@ -7,6 +7,49 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.0.5] - 2026-12-02 (Early Public Preview — Testing Only, Not for Production)
+
+> [!WARNING]
+> **Early Testing & Architecture Review Release (`v0.0.5`):** Intended strictly for sandbox evaluation and community
+> security/architecture feedback — **not for live production use**. Use `ammonly-v0.0.5.{zip,tar.gz}` for fresh
+> installations and `ammonly-update-0.0.4-to-0.0.5.zip` (+ `.sig`) for upgrading existing `0.0.4` preview instances.
+
+### Added
+- **Cluster-Aware Signed Tier API Routing, Remote Updates Workspace & Distributed Cache Purge**: Introduced
+  `ClusterAwareTierApiClient` and `RemoteTierUpdatesProxyService` so `/panel/system/updates` dynamically lists active
+  and paired tiers from `p_core_tiers` (including custom `Tier 5..N`, excluding uninstalled tiers), fetches live
+  readiness/versions/serials from remote cluster nodes via signed `Ed25519` API without fake fallback data, and purges
+  remote caches via `POST /api/v1/system/cache/purge`.
+- **5-Tier Extension Cascade, Release Overlay Lifecycle & Storefront Docs/Pricing Components**: Added deterministic
+  5-tier extension resolution with `CoreModificationGuardService` integrity verification across upgrades; introduced
+  documentation sidebar article tree navigation, accessible code-copy buttons, `pricing_matrix` storefront blocks, and
+  configurable `subcategory_columns` (`1..4`) on `category_tree_hub` knowledge-base cards.
+
+### Changed
+- **API-First Multi-Server Isolation & Retirement of Cross-Tier `FallbackPdoResolver`**: Permanently retired cross-tier
+  `FallbackPdoResolver` SQL shortcuts, introduced `LocalHostingTierResolver` so node cron jobs and post-update
+  finalizers execute strictly against locally hosted `<prefix>` schemas, and routed Panel reconciliation tasks through
+  `OneWayPanelSyncHubService` (`Panel -> Tiers`).
+- **Parallel Release Packaging Pipeline & 16 GB Sandbox Tuning**: Upgraded `build_release.js`, `zip_writer.js`, and
+  `release_migration_builder.js` with parallel preflight gates, content-addressable `--no-dev` Composer `vendor/`
+  caching, multi-threaded `worker_threads` `DEFLATE`/`CRC32`/`SHA-256`, and zero-copy in-memory migration ZIP assembly.
+
+### Fixed
+- **Standalone Cluster Installer, `ControlPlaneMutationObserver` & Signed Gateway Routing**: Populated `api.php`
+  `tier_domains` from standalone topology flags and merged `ALLOWED_DOMAINS` in `TrustedDomainService`; bound
+  `ControlPlaneMutationObserver` to the local hosting tier prefix on workload nodes; forwarded target tier context to
+  `EngineModuleTierGuard` on signed Panel requests; and propagated search-indexing flags to paired remote nodes.
+- **Storefront SEO Canonical URLs, Duplicate PSR-7 `Host` Normalization & Layout Alignment**: Added
+  `Psr7HostHeaderNormalizer` to deduplicate proxy `Host` headers before routing; resolved configured `APP_URL` /
+  `app_base_url` across sitemaps, `robots.txt`, RSS feeds, JSON-LD, and canonical tags; supported `HTTP HEAD` on dynamic
+  CMS/menu routes; normalized semantic `container_size` tokens (`standard`/`wide`/`full` -> `container-xl`) across
+  storefront zones; upgraded `category_tree_hub` typography; and allowed safe relative links in `HtmlSanitizerService`.
+- **In-Place Updater Subprocess IPC, Legacy Column Rename Metadata & CLI Self-Test Binding**: Isolated `stdout` JSON
+  markers from `stderr` in `LegacyInMemoryFinalizerBridge`, reconciled field/filter metadata on legacy column renames,
+  and bound `system:self-test` CLI sessions and profiles to the target tier.
+
+---
+
 ## [0.0.4] - 2026-12-02 (Early Public Preview — Testing Only, Not for Production)
 
 > [!WARNING]

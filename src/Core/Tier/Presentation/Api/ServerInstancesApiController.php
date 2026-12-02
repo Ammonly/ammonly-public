@@ -209,19 +209,12 @@ final readonly class ServerInstancesApiController
         return $response;
     }
 
-    /**
-     * PATCH /api/v1/server/instances/{id}/indexing
-     */
+    /** PATCH /api/v1/server/instances/{id}/indexing */
     public function updateIndexing(
-        ServerRequestInterface $request,
-        int $id,
-        ?PermissionContext $ctx = null,
+        ServerRequestInterface $request, int $id, ?PermissionContext $ctx = null
     ): ResponseInterface {
         [, $denied] = $this->authorizeRequest(
-            $request,
-            $ctx,
-            true,
-            'Access denied: insufficient permissions to update tier search indexing.'
+            $request, $ctx, true, 'Access denied: insufficient permissions to update tier search indexing.'
         );
         if ($denied !== null) {
             return $denied;
@@ -229,24 +222,27 @@ final readonly class ServerInstancesApiController
         $validation = $this->validationService->validateRequest($request, UpdateTierIndexingRequestDto::class);
         if (!$validation->isValid() || $validation->getDto() === null) {
             return $this->jsonResponse(422, [
-                'success' => false,
-                'error'   => 'Invalid tier indexing payload.',
-                'errors'  => $validation->getErrors(),
+                'success' => false, 'error' => 'Invalid tier indexing payload.', 'errors' => $validation->getErrors(),
             ]);
         }
         try {
             /** @var UpdateTierIndexingRequestDto $dto */
             $dto = $validation->getDto();
-            $updated = $this->topologyService->updateSearchIndexing($id, $dto->enabled());
+            $updated = $this->topologyService->updateSearchIndexing($id, $dto->enabled(), $this->pairingService);
             $response = $this->jsonResponse(200, ['success' => true, 'data' => $updated->toArray()]);
         } catch (InvalidArgumentException $e) {
             $msg = DatabaseErrorSanitizer::sanitizeMessage($e, self::ERR_INVALID_INSTANCE_REQ);
             $response = $this->jsonResponse(422, ['success' => false, 'error' => $msg]);
+        } catch (RuntimeException $e) {
+            error_log('ServerInstancesApiController::updateIndexing upstream error: ' . $e->getMessage());
+            $response = $this->jsonResponse(502, [
+                'success' => false,
+                'error'   => 'Failed to propagate tier search indexing policy to remote cluster node.',
+            ]);
         } catch (\Exception $e) {
             error_log('ServerInstancesApiController::updateIndexing error: ' . $e->getMessage());
             $response = $this->jsonResponse(500, [
-                'success' => false,
-                'error'   => 'Failed to update tier indexing policy.',
+                'success' => false, 'error' => 'Failed to update tier indexing policy.',
             ]);
         }
 

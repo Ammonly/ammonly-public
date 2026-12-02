@@ -141,7 +141,11 @@ final readonly class TranslationAndMenuConfigurator
         $this->translator->addCategorySources(...$categories);
 
         $twig->addExtension(new TwigTranslationExtension($this->translator, $this->localeContext));
-        $tierContextService = new \App\Core\Tier\Application\Service\AdminTierContextService($session);
+        $tierContextService = new \App\Core\Tier\Application\Service\AdminTierContextService(
+            $session,
+            null,
+            new \App\Core\Tier\Application\Service\TierTopologyService($pdo)
+        );
         $twig->addExtension(new TwigTierModuleExtension($metadataRepo, $activeTier, $tierContextService));
 
         $menuRepository = new SqlMenuRepository($pdo, $prefix, $appProfile);

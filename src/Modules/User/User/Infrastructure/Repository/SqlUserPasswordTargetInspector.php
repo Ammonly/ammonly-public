@@ -32,11 +32,18 @@ final readonly class SqlUserPasswordTargetInspector implements UserPasswordTarge
     /** {@inheritdoc} */
     public function inspectTarget(AppTier $tier, int $id): ?array
     {
-        if ($id <= 0) {
+        if (
+            $id <= 0
+            || (!\App\Core\Tier\Application\Service\LocalHostingTierResolver::isLocallyHosted(
+                $tier, $this->pdo, 'mod_users_records'
+            ) && \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::getTableColumns(
+                $this->pdo, $tier->usersTable()
+            ) === [])
+        ) {
             return null;
         }
 
-        $pdo = FallbackPdoResolver::resolveTierConnection($tier, $this->pdo);
+        $pdo = $this->pdo;
         $table = SqlIdentifierValidator::assertIdentifier($tier->usersTable());
         $cols = $this->buildSelectProjection($pdo, $tier, $table);
         $sql = "SELECT {$cols} FROM `{$table}` WHERE `id` = :id LIMIT 1";
@@ -81,11 +88,12 @@ final readonly class SqlUserPasswordTargetInspector implements UserPasswordTarge
             'name' => 'Have I Been Pwned - Pwned Passwords',
             'url' => '/automation/integrations',
         ];
-        $pdo = FallbackPdoResolver::resolveTierConnection(AppTier::from('panel'), $this->pdo);
+        $localPrefix = (new \App\Core\Tier\Application\Service\TierPrefixResolver(pdo: $this->pdo))->resolvePrefix();
+        $integrationsTable = SqlIdentifierValidator::assertIdentifier($localPrefix . 'mod_integrations_records');
 
         try {
-            $stmt = $pdo->prepare(
-                'SELECT `id`, `name` FROM `p_mod_integrations_records` ' .
+            $stmt = $this->pdo->prepare(
+                "SELECT `id`, `name` FROM `{$integrationsTable}` " .
                 'WHERE `driver` IN (:d1, :d2) AND `special_access` = 1 ' .
                 'ORDER BY `id` ASC LIMIT 1'
             );

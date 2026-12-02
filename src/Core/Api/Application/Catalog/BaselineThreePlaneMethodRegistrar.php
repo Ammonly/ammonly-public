@@ -46,6 +46,7 @@ final class BaselineThreePlaneMethodRegistrar
         $panel = [AppTier::from('panel')];
         $sysSpecs = [
             ['system.plane.health', 'GET', '/api/v1/system/health', $allTiers, false, null],
+            ['system.cache.purge', 'POST', '/api/v1/system/cache/purge', $allTiers, false, 'system'],
             ['system.sync.outbox', 'GET', '/api/v1/system/sync/outbox', $allTiers, false, 'system'],
             ['system.sync.inbox', 'POST', '/api/v1/system/sync/inbox', $allTiers, false, 'system'],
             ['system.sync.ack', 'POST', '/api/v1/system/sync/ack', $allTiers, false, 'system'],

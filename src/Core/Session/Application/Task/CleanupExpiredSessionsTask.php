@@ -98,7 +98,13 @@ readonly class CleanupExpiredSessionsTask implements CronTaskInterface
     private function runAcrossAllTiers(PDO $pdo): string
     {
         $totalDeleted = 0;
-        foreach (TierRegistry::prefixes() as $prefix) {
+        $localTiers = \App\Core\Tier\Application\Service\LocalHostingTierResolver::resolveLocallyHostedTiers(
+            $pdo,
+            null,
+            'mod_user_sessions'
+        );
+        foreach ($localTiers as $tier) {
+            $prefix = $tier->prefix();
             try {
                 $lifetime = $this->resolveLifetime($pdo, $prefix);
                 $absoluteLifetime = $this->resolveAbsoluteLifetime($pdo, $prefix);
@@ -114,7 +120,7 @@ readonly class CleanupExpiredSessionsTask implements CronTaskInterface
             }
         }
 
-        $tierList = implode(', ', array_map(static fn(AppTier $tier): string => $tier->value, AppTier::cases()));
+        $tierList = implode(', ', array_map(static fn(AppTier $tier): string => $tier->value, $localTiers));
 
         return sprintf(
             'Cleaned up %d expired user session(s) across all active tiers (%s).',

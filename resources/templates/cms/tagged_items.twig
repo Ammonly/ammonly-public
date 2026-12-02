@@ -9,7 +9,8 @@
 {% set isShop = (active_tier|default('shop')) == 'shop' %}
 {% set tagsIndexUrl = isShop ? (rootPath ~ '/tags') : (rootPath ~ '/cms/tags') %}
 {% set tagBasePath = isShop ? (rootPath ~ '/tag/') : (rootPath ~ '/cms/tag/') %}
-{% set containerCls = style_config.container_size|default('container-xl') %}
+{% set _rawCont = style_config.container_size|default('container-xl') %}
+{% set containerCls = _rawCont in ['standard', 'wide', 'full', ''] ? 'container-xl' : _rawCont %}
 
 {% block title %}{{ (page_title|default('Tags'))|e('html') }}{% endblock %}
 

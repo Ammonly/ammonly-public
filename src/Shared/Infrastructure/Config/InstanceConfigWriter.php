@@ -235,6 +235,17 @@ final readonly class InstanceConfigWriter
                 }
             }
         }
+        if ($baseUrl === null || $allowedDomains === null || $tierUrls === null) {
+            $topo = \App\Core\Installer\Service\TopologyApiDomainsResolver::resolveFromRootDir(
+                $rootDir,
+                $effectiveBaseUrl,
+                $effectiveAllowed,
+                $effectiveTiers
+            );
+            $effectiveBaseUrl = $baseUrl ?? ($topo['base_url'] ?? $effectiveBaseUrl);
+            $effectiveAllowed = $allowedDomains ?? ($topo['allowed'] ?? $effectiveAllowed);
+            $effectiveTiers = $tierUrls ?? ($topo['tiers'] ?? $effectiveTiers);
+        }
 
         $written = $this->writeAtomically(
             $target,

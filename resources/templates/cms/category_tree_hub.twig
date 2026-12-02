@@ -6,10 +6,25 @@
 {% extends base_layout_twig|default('layouts/admin_main.twig') %}
 
 {% set pres = presentation_params|default(null) %}
+{% set blogPag = blog_pagination|default({}) %}
+{% set displayArticles = blogPag.page_items is defined
+    ? ((blogPag.leading_items|default([]))|merge(blogPag.intro_items|default([])))
+    : (articles|default([])) %}
+{% set linkItems = blogPag.link_items|default([]) %}
+{% set leadCount = pres ? pres.leadingCount : (category ? category.categoryLeadItemsCount() : 0) %}
+{% set cols = pres ? pres.columns : (category ? category.categoryColumnsCount() : (style_config.columns|default(2))) %}
+{% set subCols = (pres and pres.subcategoryColumns) ? pres.subcategoryColumns : cols %}
+{% set colClass = cols == 1
+    ? 'col-12'
+    : (cols == 3 ? 'col-12 col-md-6 col-xl-4' : (cols == 4 ? 'col-12 col-md-6 col-xl-3' : 'col-12 col-md-6')) %}
+{% set subColClass = subCols == 1
+    ? 'col-12'
+    : (subCols == 3 ? 'col-12 col-md-6 col-xl-4' : (subCols == 4 ? 'col-12 col-md-6 col-xl-3' : 'col-12 col-md-6')) %}
 {% set rootPath = base_path|default('/shop') %}
 {% set catTitle = category ? category.categoryTitle() : (page_title|default('Knowledge Base')) %}
 {% set searchAction = (active_tier|default('shop')) == 'shop' ? (rootPath ~ '/search') : (rootPath ~ '/cms/search') %}
-{% set containerCls = style_config.container_size|default('container-xl') %}
+{% set rawContainer = style_config.container_size|default('container-xl') %}
+{% set containerCls = rawContainer in ['standard', 'wide', 'full', ''] ? 'container-xl' : rawContainer %}
 
 {% block title %}{{ (page_title|default(catTitle))|e('html') }}{% endblock %}
 
@@ -59,7 +74,7 @@
                  aria-label="{{ 'category_subcategories'|trans('cms')|default('Subcategories')|e('html_attr') }}">
             <div class="row g-4">
                 {% for node in category_tree_nodes %}
-                    <div class="col-12 col-md-6 col-xl-4">
+                    <div class="{{ subColClass|e('html_attr') }}">
                         <div class="card h-100 shadow-sm border p-4">
                             <div class="d-flex align-items-start justify-content-between gap-2 mb-2">
                                 <h2 class="h5 fw-bold mb-0">
@@ -101,24 +116,41 @@
         </section>
     {% endif %}
 
-    {% if articles|default([]) is not empty %}
+    {% if displayArticles is not empty %}
         <section aria-label="{{ 'kb_popular_guides'|trans('cms')|default('Articles & Guides')|e('html_attr') }}">
             <h2 class="h4 fw-bold mb-3">{{ 'kb_popular_guides'|trans('cms')|default('Articles & Guides') }}</h2>
             <div class="row g-3">
-                {% for art in articles %}
-                    <div class="col-12 col-md-6">
+                {% for art in displayArticles %}
+                    {% set isLead = loop.index <= leadCount %}
+                    <div class="{{ (isLead ? 'col-12' : colClass)|e('html_attr') }}">
                         {% include 'cms/_partials/article_card.twig' with {
                             'article': art,
                             'article_url': article_urls[art.pageId()]|default(null),
                             'base_path': rootPath,
                             'active_tier': active_tier|default('shop'),
-                            'card_style': 'compact',
-                            'item_heading_tag': 'h3'
+                            'card_style': pres ? pres.cardStyle : 'editorial',
+                            'item_heading_tag': 'h3',
+                            'pres': pres
                         } only %}
                     </div>
                 {% endfor %}
             </div>
         </section>
+    {% endif %}
+    {% if linkItems is not empty %}
+        <div class="card shadow-sm border p-3 mt-4">
+            <ul class="list-unstyled mb-0 vstack gap-1">
+                {% for linkArt in linkItems %}
+                    <li>
+                        <a href="{{ (article_urls[linkArt.pageId()]|default(
+                            rootPath ~ '/page/' ~ (linkArt.pageSlug()|e('url'))
+                        ))|e('html_attr') }}" class="text-decoration-none fw-semibold small">
+                            {{- linkArt.pageTitle()|e('html') -}}
+                        </a>
+                    </li>
+                {% endfor %}
+            </ul>
+        </div>
     {% endif %}
 </div>
 {% endblock %}

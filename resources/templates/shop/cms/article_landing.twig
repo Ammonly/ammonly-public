@@ -7,7 +7,8 @@
 #}
 {% extends "shop/layout.twig" %}
 
-{% set containerClass = style_config.container_size|default('container-xl') %}
+{% set _rawCont = style_config.container_size|default('container-xl') %}
+{% set containerClass = _rawCont in ['standard', 'wide', 'full', ''] ? 'container-xl' : _rawCont %}
 {% set wordCount = (page.content|default('')|striptags|split(' ')|length) %}
 {% set readMins = wordCount > 220 ? ((wordCount / 200)|round(0, 'ceil')) : 1 %}
 

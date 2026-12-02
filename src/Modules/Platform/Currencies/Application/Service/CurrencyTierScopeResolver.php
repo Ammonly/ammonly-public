@@ -121,10 +121,15 @@ final readonly class CurrencyTierScopeResolver
         if ($basePdo === null) {
             return null;
         }
-        if ((string) $basePdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
-            return $basePdo;
+        if (
+            (string) $basePdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'sqlite'
+            && !\App\Core\Tier\Application\Service\LocalHostingTierResolver::isLocallyHosted(
+                $targetTier, $basePdo, 'mod_currencies_records'
+            )
+        ) {
+            return null;
         }
 
-        return FallbackPdoResolver::resolveTierConnection($targetTier, $basePdo);
+        return $basePdo;
     }
 }

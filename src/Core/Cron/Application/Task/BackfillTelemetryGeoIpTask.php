@@ -106,16 +106,23 @@ final readonly class BackfillTelemetryGeoIpTask implements CronTaskInterface
     }
 
     /** @return list<AppTier> */
-    private function resolveTargetTiers(?string $tierName): array
+    private function resolveTargetTiers(?string $tierName, ?PDO $pdo = null): array
     {
         $normalized = strtolower(trim((string) $tierName));
         if ($normalized === '' || $normalized === 'all') {
-            return AppTier::cases();
+            return \App\Core\Tier\Application\Service\LocalHostingTierResolver::resolveLocallyHostedTiers(
+                $pdo ?? $this->pdo,
+                null,
+                'logs_user_auth_records'
+            );
         }
 
         $tier = AppTier::tryFromProfile($normalized);
+        $fallbackPdo = $pdo ?? $this->pdo;
 
-        return $tier !== null ? [$tier] : AppTier::cases();
+        return $tier !== null
+            ? [$tier]
+            : \App\Core\Tier\Application\Service\LocalHostingTierResolver::resolveLocallyHostedTiers($fallbackPdo);
     }
 
     /**

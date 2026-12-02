@@ -16,6 +16,8 @@ use App\Core\Api\Domain\Service\PayloadSanitizer;
 use App\Core\Audit\Application\Service\ActionAuditHashChainService;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Admin\SystemApi\Infrastructure\Repository\SqlSecurityConfigVersionRepository;
 use PDO;
@@ -38,18 +40,27 @@ final readonly class ControlPlaneMutationObserver
         private SqlSecurityConfigVersionRepository $versionRepository,
         private ActionAuditHashChainService $hashChainService,
         private PayloadSanitizer $payloadSanitizer = new PayloadSanitizer(),
+        private ?AppTier $localTier = null,
+        private ?PDO $pdo = null,
     ) {
     }
 
-    public static function fromPdo(PDO $pdo, ?PermissionGuard $guard = null): self
-    {
+    public static function fromPdo(
+        PDO $pdo,
+        ?PermissionGuard $guard = null,
+        ?AppTier $localTier = null,
+    ): self {
+        $resolvedLocal = $localTier ?? self::detectHostingTier($pdo);
         $tierCompiler = new TierApiCompilerService($pdo);
         $actorCompiler = new ActorApiCompilerService($tierCompiler, $guard);
 
         return new self(
             new ApiManifestInvalidationService($tierCompiler, $actorCompiler),
-            new SqlSecurityConfigVersionRepository($pdo),
-            new ActionAuditHashChainService($pdo)
+            new SqlSecurityConfigVersionRepository($pdo, $resolvedLocal->prefix()),
+            new ActionAuditHashChainService($pdo),
+            new PayloadSanitizer(),
+            $resolvedLocal,
+            $pdo
         );
     }
 
@@ -67,7 +78,9 @@ final readonly class ControlPlaneMutationObserver
         ?PermissionContext $ctx = null,
         bool $rebuildTier = false,
     ): void {
-        $this->persistAndInvalidate($entityType, $entityId, $actionCode, $snapshot, $targetTier, $ctx, $rebuildTier);
+        $auditTier = $this->resolveWritableAuditTier($targetTier, $this->localTier);
+        $this->persistMutation($entityType, $entityId, $actionCode, $snapshot, $targetTier, $auditTier, $ctx);
+        $this->invalidateTierManifest($targetTier, $rebuildTier);
     }
 
     /**
@@ -92,37 +105,43 @@ final readonly class ControlPlaneMutationObserver
         $entityId = preg_match('#/(\d+)(?:/|$)#', $path, $m) === 1 ? (int) $m[1] : 0;
         $rawBody = is_array($request->getParsedBody()) ? $request->getParsedBody() : [];
         $explicitTier = $this->resolveExplicitTargetTier($request, $rawBody);
-        $targetTier = $explicitTier ?? AppTier::tryFromTierId($ctx->actorTierId) ?? AppTier::from('panel');
+        $runtimeTier = $this->resolveRequestRuntimeTier($request);
+        $targetTier = $this->resolveTargetTier($path, $entityId, $explicitTier, $runtimeTier, $ctx);
+        $auditTier = $this->resolveWritableAuditTier($targetTier, $runtimeTier);
 
-        $this->persistAndInvalidate(
+        $this->persistMutation(
             $entityType,
             $entityId,
             strtolower($method) . ':' . $path,
             ['path' => $path, 'method' => $method, 'payload' => $rawBody],
             $targetTier,
-            $ctx,
-            $rebuildTier
+            $auditTier,
+            $ctx
         );
+        $this->invalidateTierManifest($targetTier, $rebuildTier);
         if ($explicitTier === null && $crossTierDefault) {
-            $this->invalidateOtherTiers($targetTier, $rebuildTier);
+            $this->invalidateOtherTiers($targetTier, $rebuildTier, $runtimeTier);
         }
     }
 
     /** @param array<string, mixed> $snapshot */
-    private function persistAndInvalidate(
+    private function persistMutation(
         string $entityType,
         int $entityId,
         string $actionCode,
         array $snapshot,
         AppTier $targetTier,
+        AppTier $auditTier,
         ?PermissionContext $ctx,
-        bool $rebuildTier,
     ): void {
         $actorId = ($ctx !== null && $ctx->actorUserId > 0) ? $ctx->actorUserId : 0;
         $ip = ($ctx !== null && $ctx->actorIp !== '') ? $ctx->actorIp : '127.0.0.1';
         $reqId = $ctx?->requestId;
         if ($reqId !== null && $reqId !== '') {
             $snapshot['_request_id'] = $reqId;
+        }
+        if ($auditTier !== $targetTier) {
+            $snapshot['target_tier'] = $targetTier->value;
         }
         $safeSnapshot = $this->sanitizeSnapshot($snapshot);
 
@@ -136,7 +155,7 @@ final readonly class ControlPlaneMutationObserver
             $actionCode
         );
         $this->hashChainService->recordAction(
-            $targetTier,
+            $auditTier,
             ApiPlane::System,
             $actorId,
             $entityType,
@@ -144,26 +163,101 @@ final readonly class ControlPlaneMutationObserver
             $entityId > 0 ? $entityId : null,
             ['ip_address' => $ip, 'request_id' => $reqId, 'payload' => $safeSnapshot]
         );
+    }
 
-        if ($rebuildTier) {
-            $this->manifestInvalidator->rebuildTier($targetTier);
-        } else {
-            $this->manifestInvalidator->invalidateActorsForTier($targetTier);
+    private function invalidateOtherTiers(
+        AppTier $alreadyInvalidated,
+        bool $rebuildTier,
+        ?AppTier $runtimeTier,
+    ): void {
+        if ($runtimeTier !== null && !$runtimeTier->isPanel()) {
+            return;
+        }
+        foreach (AppTier::cases() as $tier) {
+            if ($tier !== $alreadyInvalidated) {
+                $this->invalidateTierManifest($tier, $rebuildTier);
+            }
         }
     }
 
-    private function invalidateOtherTiers(AppTier $alreadyInvalidated, bool $rebuildTier): void
+    private function invalidateTierManifest(AppTier $tier, bool $rebuildTier): void
     {
-        foreach (AppTier::cases() as $tier) {
-            if ($tier === $alreadyInvalidated) {
-                continue;
-            }
-            if ($rebuildTier) {
-                $this->manifestInvalidator->rebuildTier($tier);
-            } else {
-                $this->manifestInvalidator->invalidateActorsForTier($tier);
+        $canRebuildSql = $this->pdo === null
+            || SqlTableSchemaHelper::getTableColumns($this->pdo, $tier->prefix() . 'core_module_records') !== [];
+        if ($rebuildTier && $canRebuildSql) {
+            $this->manifestInvalidator->rebuildTier($tier);
+            return;
+        }
+        $this->manifestInvalidator->invalidateActorsForTier($tier);
+    }
+
+    private function resolveTargetTier(
+        string $path,
+        int $entityId,
+        ?AppTier $explicitTier,
+        ?AppTier $runtimeTier,
+        PermissionContext $ctx,
+    ): AppTier {
+        if ($runtimeTier !== null && !$runtimeTier->isPanel()) {
+            return $runtimeTier;
+        }
+        $routeTier = str_starts_with($path, '/api/v1/server/instances/') && $entityId > 0
+            ? AppTier::tryFromTierId($entityId)
+            : null;
+
+        return $explicitTier
+            ?? $routeTier
+            ?? $runtimeTier
+            ?? AppTier::tryFromTierId($ctx->actorTierId)
+            ?? AppTier::from('panel');
+    }
+
+    private function resolveRequestRuntimeTier(ServerRequestInterface $request): ?AppTier
+    {
+        $attr = $request->getAttribute('app_tier');
+        if ($attr instanceof AppTier) {
+            return $attr;
+        }
+        if (is_string($attr) && trim($attr) !== '') {
+            $parsed = AppTier::tryFromProfile($attr);
+            if ($parsed !== null) {
+                return $parsed;
             }
         }
+
+        return $this->localTier;
+    }
+
+    private function resolveWritableAuditTier(AppTier $targetTier, ?AppTier $runtimeTier): AppTier
+    {
+        if ($this->pdo === null) {
+            return $targetTier;
+        }
+        $targetAuditTable = $targetTier->prefix() . 'logs_audit_actions_records';
+        if (SqlTableSchemaHelper::getTableColumns($this->pdo, $targetAuditTable) !== []) {
+            return $targetTier;
+        }
+
+        return $runtimeTier ?? $this->localTier ?? AppTier::from('panel');
+    }
+
+    private static function detectHostingTier(PDO $pdo): AppTier
+    {
+        $resolved = (new TierPrefixResolver(pdo: $pdo))->resolveTier();
+        $hasPanelTable = SqlTableSchemaHelper::getTableColumns($pdo, 'p_core_security_config_versions') !== [];
+        if (!$resolved->isPanel() || $hasPanelTable) {
+            return $resolved;
+        }
+        $detected = $resolved;
+        foreach ([AppTier::shop(), AppTier::crm(), AppTier::helpdesk()] as $candidate) {
+            $table = $candidate->prefix() . 'core_security_config_versions';
+            if (SqlTableSchemaHelper::getTableColumns($pdo, $table) !== []) {
+                $detected = $candidate;
+                break;
+            }
+        }
+
+        return $detected;
     }
 
     /** @return array{0: string, 1: bool, 2: bool} */

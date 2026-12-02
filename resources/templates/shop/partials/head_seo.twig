@@ -16,16 +16,24 @@
 {% set effective_robots = indexing_allowed
     ? meta_robots|default('index, follow')
     : 'noindex, nofollow, noarchive, nosnippet' %}
-{% set raw_canonical = canonical_url|default(current_path|default('/shop')) %}
-{% set effective_canonical = (base_url != '' and raw_canonical starts with '/')
+{% set seo_prefix = base_path is defined and base_path is not null
+    ? base_path : (shop_path_prefix is defined and shop_path_prefix is not null
+        ? shop_path_prefix : (shop_base is defined and shop_base is not null ? shop_base : '/shop')) %}
+{% set seo_home = seo_prefix != '' ? seo_prefix : '/' %}
+{% set raw_canonical = canonical_url|default(current_path|default(seo_home)) %}
+{% set effective_canonical = (base_url != '' and raw_canonical starts with '/' and not (raw_canonical starts with '//'))
     ? (base_url ~ raw_canonical)
     : raw_canonical %}
 {% set raw_og_image = (page.imageUrl is defined and page.imageUrl)
     ? page.imageUrl
-    : ((category.imageUrl is defined and category.imageUrl)
-        ? category.imageUrl
-        : og_image|default('/assets/images/shop/og-default.webp')) %}
-{% set effective_og_image = (base_url != '' and raw_og_image starts with '/')
+    : ((product.primaryImageUrl is defined and product.primaryImageUrl)
+        ? product.primaryImageUrl
+        : ((service.thumbnailUrl is defined and service.thumbnailUrl)
+            ? service.thumbnailUrl
+            : ((category.imageUrl is defined and category.imageUrl)
+                ? category.imageUrl
+                : og_image|default('/assets/images/shop/og-default.webp')))) %}
+{% set effective_og_image = (base_url != '' and raw_og_image starts with '/' and not (raw_og_image starts with '//'))
     ? (base_url ~ raw_og_image)
     : raw_og_image %}
 {% set effective_og_image_alt = (page.imageAlt is defined and page.imageAlt)
@@ -46,13 +54,15 @@
 <link rel="canonical" href="{% block canonical_url %}{{ effective_canonical|e('html_attr') }}{% endblock %}">
 {% if indexing_allowed %}
     <link rel="alternate" type="application/rss+xml"
-          title="Shopping Product Feed" href="{{ base_url }}/shop/feed.xml">
+          title="Shopping Product Feed" href="{{ (base_url ~ seo_prefix ~ '/feed.xml')|e('html_attr') }}">
     <link rel="alternate" type="application/rss+xml"
-          title="Blog & Editorial RSS Feed" href="{{ base_url }}/shop/blog/rss.xml">
+          title="Blog & Editorial RSS Feed" href="{{ (base_url ~ seo_prefix ~ '/blog/rss.xml')|e('html_attr') }}">
 {% endif %}
 
 {% for tag in hreflang_tags|default([]) %}
-    <link rel="alternate" hreflang="{{ tag.hreflang|e('html_attr') }}" href="{{ tag.href|e('html_attr') }}">
+    {% set eff_href = (base_url != '' and tag.href starts with '/' and not (tag.href starts with '//'))
+        ? (base_url ~ tag.href) : tag.href %}
+    <link rel="alternate" hreflang="{{ tag.hreflang|e('html_attr') }}" href="{{ eff_href|e('html_attr') }}">
 {% endfor %}
 
 {# OpenGraph / Facebook #}

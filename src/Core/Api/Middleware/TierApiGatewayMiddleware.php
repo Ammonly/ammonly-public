@@ -205,18 +205,21 @@ final readonly class TierApiGatewayMiddleware implements MiddlewareInterface
         $grantedScopes = $request->getAttribute('scopes');
         $scopesList = is_array($grantedScopes) ? $grantedScopes : null;
         $issuerTierAttr = $request->getAttribute('issuer_tier');
-        $effectiveAuthTier = ($issuerTierAttr instanceof AppTier && $issuerTierAttr->isPanel())
+        $verifiedPanelIssuer = ($issuerTierAttr instanceof AppTier
+            && $issuerTierAttr->isPanel()
+            && $request->getAttribute('tier_signature_verified') === true)
             ? AppTier::panel()
-            : $targetTier;
+            : null;
         $resolved = $request->getAttribute(ResolvedApiRouteContext::ATTRIBUTE_NAME);
         $catalogPath = $resolved instanceof ResolvedApiRouteContext
             ? $resolved->normalizedHandlerPath
             : $normalizedPath;
         $authError = $this->checkAuthorization(
-            $effectiveAuthTier,
+            $targetTier,
             $request->getMethod(),
             $catalogPath,
-            $scopesList
+            $scopesList,
+            $verifiedPanelIssuer
         );
         if ($authError !== null) {
             return $authError;
@@ -358,14 +361,12 @@ final readonly class TierApiGatewayMiddleware implements MiddlewareInterface
         AppTier $tier,
         string $httpMethod,
         string $normalizedPath,
-        ?array $grantedScopes = null
+        ?array $grantedScopes = null,
+        ?AppTier $issuerTier = null,
     ): ?ResponseInterface {
-        $authResult = $this->authorizationService->authorize(
-            $tier,
-            $httpMethod,
-            $normalizedPath,
-            $grantedScopes
-        );
+        $authResult = $issuerTier !== null
+            ? $this->authorizationService->authorize($tier, $httpMethod, $normalizedPath, $grantedScopes, $issuerTier)
+            : $this->authorizationService->authorize($tier, $httpMethod, $normalizedPath, $grantedScopes);
         if ($authResult->isForbidden()) {
             return $this->jsonError($this->responseFactory, $authResult->errorMessage, $authResult->httpStatus);
         }

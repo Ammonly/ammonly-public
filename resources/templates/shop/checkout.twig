@@ -11,7 +11,8 @@
 {% block content %}
 {% set chk_base = shop_base|default('/shop') %}
 {% set chk_cfg = style_config|default({}) %}
-{% set container_cls = chk_cfg.container_size|default('container-xl') %}
+{% set _rawCont = chk_cfg.container_size|default('container-xl') %}
+{% set container_cls = _rawCont in ['standard', 'wide', 'full', ''] ? 'container-xl' : _rawCont %}
 {% set show_stepper = chk_cfg.show_stepper|default(true) %}
 {% set summary_side = sidebar_position|default(chk_cfg.sidebar_position|default('right')) %}
 {% set form_ord_cls = summary_side == 'left' ? 'order-lg-2' : 'order-lg-1' %}

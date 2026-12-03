@@ -24,7 +24,8 @@ final class ModuleMenuRegistrar
 
     /** @var array<string, array{0: string, 1: string, 2: int}> */
     private const array PARENT_MENU_DEFAULTS = [
-        'virtual_desk' => ['Virtual_desk', 'bi bi-laptop', 5],
+        'virtual_desk' => ['Virtual Desk', 'bi bi-grid-1x2', 100],
+        'desktop' => ['Virtual Desk', 'bi bi-grid-1x2', 100],
         'monitoring' => ['Monitoring', 'bi bi-speedometer2', 100],
         'permissions' => ['Permissions', 'bi bi-shield-lock', 200],
         'security' => ['Security', self::ICON_SHIELD_CHECK, 250],
@@ -42,10 +43,14 @@ final class ModuleMenuRegistrar
         'about' => ['About', 'bi bi-info-circle', 1200],
         'other' => ['Other', 'bi bi-three-dots', 9900],
         'crm' => ['CRM', 'bi bi-people', 10],
-        'sales' => ['Sales', 'bi bi-cart3', 20],
-        'projects' => ['Projects', 'bi bi-kanban', 30],
-        'helpdesk' => ['Support', 'bi bi-headset', 40],
-        'inventory' => ['Inventory', 'bi bi-box-seam', 50],
+        'marketing' => ['Marketing', 'bi bi-megaphone', 300],
+        'sales' => ['Sales', 'bi bi-briefcase', 400],
+        'projects' => ['Execution', 'bi bi-kanban', 500],
+        'helpdesk' => ['Support', 'bi bi-life-preserver', 600],
+        'accounting' => ['Accounting', 'bi bi-calculator', 700],
+        'catalog' => ['Products & Services', 'bi bi-box-seam', 800],
+        'inventory' => ['Products & Services', 'bi bi-box-seam', 800],
+        'tools' => ['Tools', 'bi bi-tools', 900],
         'organization' => ['Organization', 'bi bi-building-gear', 10],
     ];
 

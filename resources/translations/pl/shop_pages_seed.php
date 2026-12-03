@@ -142,5 +142,5 @@ return [
         . '{"icon":"bi bi-headset","title":"Wsparcie ekspertów","description":"Formularz kontaktowy i czat"}]}',
     'seed_widget_footer_about_json' => '{"html":"<p class=\\"small shop-text-muted lh-base mb-3\\">'
         . 'Nowoczesny sklep internetowy B2C i B2B zintegrowany z ekosystemem Ammonly CRM — automatyczne faktury VAT, '
-        . 'panel klienta oraz przejrzysta obsługa zwrotów RMA.</p>{{ store.contact_block }}"}',
+        . 'panel klienta oraz przejrzysta obsługa zwrotów RMA.</p>"}',
 ];

@@ -7,6 +7,7 @@ declare(strict_types=1);
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
+    'id' => 67,
     'name' => 'emails',
     'label' => 'Emails',
     'type' => 'crud',
@@ -22,10 +23,10 @@ return [
       0 => 'crm',
     ),
     'menu' => [
-        'parent' => 'virtual_desk',
-        'parent_label' => 'Virtual Desk',
-        'parent_icon' => 'bi bi-laptop',
-        'sort_order' => 5,
+        'parent' => 'tools',
+        'parent_label' => 'Tools',
+        'parent_icon' => 'bi bi-tools',
+        'sort_order' => 50,
         'label' => 'Emails',
         'icon' => 'bi bi-envelope-at',
     ],

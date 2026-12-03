@@ -48,6 +48,7 @@ final readonly class SystemLevelResolver implements SystemLevelResolverInterface
         'mod_ai_threads_records', 'mod_ai_proposals_records', 'logs_user_auth_records', 'logs_audit_guest_records',
         'logs_audit_create_records', 'logs_audit_read_records', 'logs_audit_update_records',
         'logs_audit_delete_records', 'logs_audit_actions_records', 'logs_api_requests_records', 'logs_ai_chat_records',
+        'mod_mail_reputation_records', 'logs_mail_reputation_records', 'logs_ksef_sync_records',
     ];
     private const array TIER_UI_STYLES = [
         'panel'    => ['label' => 'Panel', 'color' => '#0d6efd', 'icon' => 'bi bi-shield-lock'],

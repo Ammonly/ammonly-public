@@ -20,8 +20,8 @@ return [
     'tier' => 'crm',
     'allowed_profiles' => ['crm'],
     'menu' => [
-        'parent' => 'inventory',
-        'parent_label' => 'Inventory',
+        'parent' => 'catalog',
+        'parent_label' => 'Products & Services',
         'parent_icon' => 'bi bi-box-seam',
         'label' => 'Services',
         'icon' => 'bi bi-gear-wide-connected',

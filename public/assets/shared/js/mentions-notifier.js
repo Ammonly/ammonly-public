@@ -73,10 +73,24 @@
         return Boolean(document.getElementById("topbar-mentions-badge"));
     }
 
+    let authHalted = false;
+
+    function stopPolling() {
+        authHalted = true;
+        if (pollTimer) {
+            clearInterval(pollTimer);
+            pollTimer = null;
+        }
+    }
+
     /**
      * Fetches unread mentions count from REST API endpoint.
      */
     function fetchUnreadCount() {
+        if (authHalted || globalThis.AmmonlyUtils?.isSessionExpired?.()) {
+            stopPolling();
+            return;
+        }
         if (!hasMentionsContext() || document.visibilityState === "hidden") {
             return;
         }
@@ -94,9 +108,9 @@
         })
             .then(function (response) {
                 if (response.status === 401 || response.status === 403) {
-                    if (pollTimer) {
-                        clearInterval(pollTimer);
-                        pollTimer = null;
+                    stopPolling();
+                    if (response.status === 401) {
+                        globalThis.AmmonlyUtils?.markSessionExpired?.();
                     }
                     return null;
                 }
@@ -158,6 +172,7 @@
             }
         });
 
+        globalThis.addEventListener?.("ammonly:session-expired", stopPolling);
         document.addEventListener("visibilitychange", function () {
             if (document.visibilityState === "visible") {
                 fetchUnreadCount();

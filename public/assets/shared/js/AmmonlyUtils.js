@@ -341,6 +341,22 @@
         return prefixPath(raw);
     }
 
+    let sessionExpired = false;
+
+    function markSessionExpired() {
+        if (sessionExpired) {
+            return;
+        }
+        sessionExpired = true;
+        if (typeof globalThis.CustomEvent === 'function' && typeof globalThis.dispatchEvent === 'function') {
+            globalThis.dispatchEvent(new globalThis.CustomEvent('ammonly:session-expired'));
+        }
+    }
+
+    function isSessionExpired() {
+        return sessionExpired;
+    }
+
     const AmmonlyUtils = Object.freeze({
         escapeHtml,
         getCsrfToken,
@@ -355,6 +371,8 @@
         resolveBasePath,
         prefixPath,
         prefixApiPath,
+        markSessionExpired,
+        isSessionExpired,
         t,
     });
 

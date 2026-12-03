@@ -28,6 +28,7 @@ return [
     'All Documents' => 'All Documents',
     'All Inquiries' => 'All Inquiries',
     'All Lockouts' => 'All Lockouts',
+    'All Messages' => 'All Messages',
     'All Opportunities' => 'All Opportunities',
     'All Orders' => 'All Orders',
     'All Products' => 'All Products',
@@ -76,4 +77,9 @@ return [
     'Unsubscribed' => 'Unsubscribed',
     'user' => 'User',
     'User' => 'User',
+    'All Reputation Rules' => 'All Reputation Rules',
+    'Untrusted & Blocked' => 'Untrusted & Blocked',
+    'All Reputation Events' => 'All Reputation Events',
+    'All KSeF Operations' => 'All KSeF Operations',
+    'Failed & Retrying' => 'Failed & Retrying',
 ];

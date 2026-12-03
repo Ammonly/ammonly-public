@@ -132,4 +132,9 @@ return [
     'users' => 'Użytkownicy',
     'user_records' => 'Rekordy użytkownika',
     'whose_records' => 'Czyje rekordy:',
+    'Access mail reputation registry' => 'Dostęp do rejestru reputacji poczty',
+    'Create mail reputation rule' => 'Tworzenie reguły reputacji poczty',
+    'Edit mail reputation rule and override status' => 'Edycja reguły reputacji poczty i nadpisanie statusu',
+    'Archive or delete mail reputation rule' => 'Archiwizacja lub usuwanie reguły reputacji poczty',
+    'Access mail reputation telemetry events' => 'Dostęp do zdarzeń telemetrii reputacji poczty',
 ];

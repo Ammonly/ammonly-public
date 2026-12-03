@@ -28,6 +28,11 @@ final class BaselineThreePlaneMethodRegistrar
     private const string ROUTE_UPDATES_INTEGRITY = '/api/v1/system/updates/verify-integrity';
     private const string ROUTE_UPDATES_INSPECT_URL = '/api/v1/system/updates/inspect-url';
     private const string ROUTE_HOTFIX_URL = '/api/v1/system/updates/hotfixes/inspect-url';
+    private const string ROUTE_UPDATES_OFFLINE = '/api/v1/system/updates/offline';
+    private const string ROUTE_UPDATES_OFFLINE_TOK = '/api/v1/system/updates/offline/preview-token';
+    private const string ROUTE_ACC_ROTATE = '/api/v1/system/api-accounts/{id}/rotate-secret';
+    private const string ROUTE_ACC_OPENAPI = '/api/v1/system/api-accounts/{id}/openapi.json';
+    private const string ROUTE_CERT_PL = '/api/v1/security/threat-feeds/cert-pl/import';
 
     /**
      * @param list<AppTier> $allTiers
@@ -44,33 +49,21 @@ final class BaselineThreePlaneMethodRegistrar
     private static function registerSystemPlaneMethods(ApiMethodCatalog $catalog, array $allTiers): void
     {
         $panel = [AppTier::from('panel')];
+        $mailTiers = [AppTier::from('crm'), AppTier::from('helpdesk')];
         $sysSpecs = [
             ['system.plane.health', 'GET', '/api/v1/system/health', $allTiers, false, null],
             ['system.cache.purge', 'POST', '/api/v1/system/cache/purge', $allTiers, false, 'system'],
             ['system.sync.outbox', 'GET', '/api/v1/system/sync/outbox', $allTiers, false, 'system'],
             ['system.sync.inbox', 'POST', '/api/v1/system/sync/inbox', $allTiers, false, 'system'],
             ['system.sync.ack', 'POST', '/api/v1/system/sync/ack', $allTiers, false, 'system'],
+            ['system.mail_servers.sync', 'PUT', '/api/v1/system/mail-servers/sync', $mailTiers, false, 'system'],
             ['system.api_compiler.rebuild', 'POST', '/api/v1/system/api-compiler/rebuild', $panel, true, null],
             ['system.api_accounts.list', 'GET', '/api/v1/system/api-accounts', $panel, true, null],
             ['system.api_accounts.create', 'POST', '/api/v1/system/api-accounts', $panel, true, null],
             ['system.api_accounts.delete', 'DELETE', '/api/v1/system/api-accounts/{id}', $panel, true, null],
-            [
-                'system.api_accounts.rotate',
-                'POST',
-                '/api/v1/system/api-accounts/{id}/rotate-secret',
-                $panel,
-                true,
-                null,
-            ],
+            ['system.api_accounts.rotate', 'POST', self::ROUTE_ACC_ROTATE, $panel, true, null],
             ['system.api_accounts.inspector', 'GET', '/api/v1/system/api-accounts/{id}/inspector', $panel, true, null],
-            [
-                'system.api_accounts.openapi',
-                'GET',
-                '/api/v1/system/api-accounts/{id}/openapi.json',
-                $panel,
-                true,
-                null,
-            ],
+            ['system.api_accounts.openapi', 'GET', self::ROUTE_ACC_OPENAPI, $panel, true, null],
             ['system.api_accounts.options', 'GET', '/api/v1/system/api-accounts/options', $panel, true, null],
             ['system.api_accounts.versions', 'GET', '/api/v1/system/api-accounts/{id}/versions', $panel, true, null],
             ['system.api_accounts.rollback', 'POST', '/api/v1/system/api-accounts/{id}/rollback', $panel, true, null],
@@ -82,7 +75,13 @@ final class BaselineThreePlaneMethodRegistrar
             ['system.builder.update_patch', 'PATCH', '/api/v1/system/module-builder/update/{id}', $panel, true, null],
             ['system.builder.suggest_get', 'GET', '/api/v1/system/module-builder/suggest-field', $panel, true, null],
             ['system.view_templates.import', 'POST', '/api/v1/system/view-templates/import', $panel, true, null],
+            ['system.view_templates.clone', 'POST', '/api/v1/system/view-templates/clone', $panel, true, null],
+            ['system.cluster.offline', 'POST', '/api/v1/cluster/offline', $allTiers, false, 'system'],
+            ['system.cluster.vt_clone', 'POST', '/api/v1/cluster/view-templates/clone', $allTiers, false, 'system'],
             ['system.updates.overview', 'GET', '/api/v1/system/updates', $panel, true, null],
+            ['system.updates.offline.status', 'GET', self::ROUTE_UPDATES_OFFLINE, $panel, true, null],
+            ['system.updates.offline.toggle', 'PUT', self::ROUTE_UPDATES_OFFLINE, $panel, true, null],
+            ['system.updates.offline.preview_token', 'POST', self::ROUTE_UPDATES_OFFLINE_TOK, $panel, true, null],
             ['system.updates.verify_integrity', 'POST', self::ROUTE_UPDATES_INTEGRITY, $panel, true, null],
             ['system.updates.history', 'GET', '/api/v1/system/updates/history', $panel, true, null],
             ['system.updates.history_detail', 'GET', '/api/v1/system/updates/history/{id}', $panel, true, null],
@@ -118,14 +117,7 @@ final class BaselineThreePlaneMethodRegistrar
             ['system.sharing_policies.list', 'GET', '/api/v1/security/sharing-policies', $panel, true, null],
             ['system.sharing_policies.save', 'POST', '/api/v1/security/sharing-policies', $panel, true, null],
             ['system.sharing_policies.bulk', 'POST', '/api/v1/security/sharing-policies/bulk', $panel, true, null],
-            [
-                'system.threat_feeds.cert_pl_import',
-                'POST',
-                '/api/v1/security/threat-feeds/cert-pl/import',
-                $panel,
-                true,
-                null,
-            ],
+            ['system.threat_feeds.cert_pl_import', 'POST', self::ROUTE_CERT_PL, $panel, true, null],
             ['system.admin.list', 'GET', '/api/v1/administrators', $panel, true, null],
             ['system.admin.auth_hist', 'GET', '/api/v1/administrators/{id}/auth-history', $panel, true, null],
             ['system.admin.login_loc', 'GET', '/api/v1/administrators/{id}/login-locations', $panel, true, null],

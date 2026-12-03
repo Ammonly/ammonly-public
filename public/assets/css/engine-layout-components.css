@@ -390,7 +390,8 @@
     border: 1px solid #e2e8f0;
 }
 
-/* User Profiles Offcanvas Stacking Hierarchy (Guaranteed Above Breadcrumbs & Bars) */
+/* User Profiles Centered Modal Stacking Hierarchy */
+#modal-user-profiles,
 #offcanvas-user-profiles {
     z-index: 1065;
 }

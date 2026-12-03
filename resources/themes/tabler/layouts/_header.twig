@@ -59,14 +59,21 @@
         </div>
 
         <div class="ammonly-topbar-status ms-auto">
+            <button type="button"
+                    class="btn btn-sm btn-warning text-dark fw-bold rounded-pill px-2 py-0.5 d-none"
+                    id="btn-bext-topbar-pending"
+                    data-bs-toggle="modal"
+                    data-bs-target="#modal-browser-extension-import"
+                    title="{{ 'bext_open_import_modal'|trans('app')
+                        |default('Review pending contacts from browser extension')|e('html_attr') }}"
+                    aria-label="{{ 'bext_open_import_modal'|trans('app')
+                        |default('Review pending contacts from browser extension')|e('html_attr') }}">
+                <i class="bi bi-puzzle-fill me-1" aria-hidden="true"></i>
+                <span id="bext-topbar-pending-count">0</span>
+            </button>
             {% if has_configured_plugins() %}
                 {{ render_position('status', 'tabler', {'chrome': 'dock_pill'}) }}
             {% else %}
-                {{ render_plugin(
-                    'ui_user_profile_launcher',
-                    {},
-                    'App\\Modules\\User\\Presentation\\Block\\UserProfileLauncherPluginBlock'
-                ) }}
                 {{ render_plugin(
                     'ui_logout_action',
                     {},

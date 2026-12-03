@@ -75,6 +75,9 @@ final class ImapMessageMutationHandler
             $cmd = sprintf('UID MOVE %s "%s"', implode(',', $validUids), $escapedTarget);
             $client->executeCommand($cmd);
         } catch (Exception $e) {
+            if ($this->isMissingTargetMailboxError($e)) {
+                $this->tryAutoCreateMailbox($client, $targetFolder);
+            }
             error_log('[ImapMessageMutationHandler] UID MOVE fallback to copy+delete: ' . $e->getMessage());
             $this->copyMessages($client, $searchResolver, $targetFolder, $validUids);
             $this->deleteMessages($client, $searchResolver, $validUids, true);
@@ -98,7 +101,14 @@ final class ImapMessageMutationHandler
         }
 
         $cmd = sprintf('UID COPY %s "%s"', implode(',', $validUids), addcslashes($targetFolder, '"\\'));
-        $client->executeCommand($cmd);
+        try {
+            $client->executeCommand($cmd);
+        } catch (Exception $e) {
+            if (!$this->isMissingTargetMailboxError($e) || !$this->tryAutoCreateMailbox($client, $targetFolder)) {
+                throw $e;
+            }
+            $client->executeCommand($cmd);
+        }
     }
 
     /**
@@ -133,9 +143,8 @@ final class ImapMessageMutationHandler
         ?string $existingDraftUid = null,
         ?callable $deleteDraftCallback = null
     ): string {
-        $draftFolder = $activeMailbox !== null
-            ? ($activeMailbox->folderDrafts ?? 'Drafts')
-            : 'Drafts';
+        $resolver = new \App\Modules\Mail\Domain\Service\SpecialFolderPathResolver();
+        $draftFolder = $resolver->resolveDrafts($activeMailbox);
 
         if ($existingDraftUid !== null && (!ctype_digit($existingDraftUid) || (int) $existingDraftUid <= 0)) {
             throw new \InvalidArgumentException('Invalid IMAP draft UID.');
@@ -148,7 +157,7 @@ final class ImapMessageMutationHandler
             allowEmptyRecipientsForDraft: true
         )->toString();
 
-        $res = $client->appendMessage($draftFolder, '\\Draft \\Seen', $payload);
+        $res = $this->appendWithAutoCreate($client, $draftFolder, '\\Draft \\Seen', $payload);
         $newUid = preg_match(self::REGEX_APPEND_UID, $res, $m) ? $m[1] : (string) time();
 
         if ($existingDraftUid !== null && $deleteDraftCallback !== null) {
@@ -170,9 +179,7 @@ final class ImapMessageMutationHandler
         ?UserMailbox $activeMailbox,
         MailOutgoingMessageDto $message
     ): MailSendResultDto {
-        $sentFolder = $activeMailbox !== null
-            ? ($activeMailbox->folderSent ?? 'Sent')
-            : 'Sent';
+        $sentFolder = (new \App\Modules\Mail\Domain\Service\SpecialFolderPathResolver())->resolveSent($activeMailbox);
 
         $mimeBuilder = new WebmailMimeMessageBuilder();
         $payload = $mimeBuilder->buildEmail(
@@ -181,10 +188,53 @@ final class ImapMessageMutationHandler
             allowEmptyRecipientsForDraft: true
         )->toString();
 
-        $res = $client->appendMessage($sentFolder, '\\Seen', $payload);
+        $res = $this->appendWithAutoCreate($client, $sentFolder, '\\Seen', $payload);
         $sentUid = preg_match(self::REGEX_APPEND_UID, $res, $m) ? $m[1] : null;
 
         return MailSendResultDto::success(sprintf('<%s@ammonly>', bin2hex(random_bytes(16))), $sentUid);
+    }
+
+    private function appendWithAutoCreate(
+        ImapSocketClient $client,
+        string $folder,
+        string $flags,
+        string $payload
+    ): string {
+        try {
+            return $client->appendMessage($folder, $flags, $payload);
+        } catch (Exception $e) {
+            if (!$this->isMissingTargetMailboxError($e) || !$this->tryAutoCreateMailbox($client, $folder)) {
+                throw $e;
+            }
+            return $client->appendMessage($folder, $flags, $payload);
+        }
+    }
+
+    private function isMissingTargetMailboxError(Exception $e): bool
+    {
+        $msg = strtolower($e->getMessage());
+
+        return str_contains($msg, '[trycreate]')
+            || str_contains($msg, "doesn't exist")
+            || str_contains($msg, 'does not exist')
+            || str_contains($msg, 'nonexistent');
+    }
+
+    private function tryAutoCreateMailbox(ImapSocketClient $client, string $folder): bool
+    {
+        $trimmed = trim($folder);
+        if ($trimmed === '' || strtoupper($trimmed) === 'INBOX' || preg_match('/[\r\n\x00]/', $trimmed) === 1) {
+            return false;
+        }
+        try {
+            $escaped = addcslashes($trimmed, '"\\');
+            $client->executeCommand(sprintf('CREATE "%s"', $escaped));
+            $client->executeCommand(sprintf('SUBSCRIBE "%s"', $escaped));
+            return true;
+        } catch (Exception $e) {
+            error_log('[ImapMessageMutationHandler] Auto-create mailbox failed: ' . $e->getMessage());
+            return false;
+        }
     }
 
     /**

@@ -170,4 +170,7 @@ return [
     'SEO & Language' => 'SEO & Language',
     'Publishing & System' => 'Publishing & System',
     'Menu Item Details' => 'Menu Item Details',
+    'Reputation & Policy' => 'Reputation & Policy',
+    'System & Audit' => 'System & Audit',
+    'Telemetry Event Details' => 'Telemetry Event Details',
 ];

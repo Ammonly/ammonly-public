@@ -26,22 +26,9 @@
                 {% set foot_about_html = render_position('footer-about', 'shop', foot_pos_ctx) %}
                 {% if foot_about_html|trim != '' %}
                     {{ foot_about_html }}
-                {% else %}
-                    <p class="small mb-3">
-                        {{ 'footer_about_text'|trans('shop')|default('Accessible enterprise storefront.') }}
-                    </p>
-                    {% if sf_cfg.has_seller_identity|default(false) %}
-                        <address class="small mb-2 fst-normal d-flex flex-column gap-1">
-                            {% if sf_cfg.company_name|default('') != '' %}
-                                <strong>{{ sf_cfg.company_name|e('html') }}</strong>
-                            {% endif %}
-                            {% if sf_cfg.contact_email|default('') != '' %}
-                                <a href="mailto:{{ sf_cfg.contact_email|e('html_attr') }}">
-                                    {{ sf_cfg.contact_email|e('html') }}
-                                </a>
-                            {% endif %}
-                        </address>
-                    {% endif %}
+                {% endif %}
+                {% if '<address' not in (foot_about_html ~ '') %}
+                    {% include 'shop/partials/_footer_seller_identity.twig' with { 'sf_cfg': sf_cfg } %}
                 {% endif %}
                 {{ render_position('footer-col-1', 'shop', foot_pos_ctx) }}
             </div>

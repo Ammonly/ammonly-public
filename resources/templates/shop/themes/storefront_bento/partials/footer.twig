@@ -50,12 +50,8 @@
                     {% set foot_about_html = render_position('footer-about', 'shop', foot_pos_ctx) %}
                     {% if foot_about_html|trim != '' %}
                         {{ foot_about_html }}
-                    {% else %}
-                        <p class="small shop-text-muted lh-base mb-3">
-                            {{ 'footer_about_text'|trans('shop')|default(
-                                'Modern e-commerce store & CMS integrated with the CRM ecosystem.'
-                            ) }}
-                        </p>
+                    {% endif %}
+                    {% if '<address' not in (foot_about_html ~ '') %}
                         {% include 'shop/partials/_footer_seller_identity.twig' with { 'sf_cfg': sf_cfg } %}
                     {% endif %}
                     {{ render_position('footer-col-1', 'shop', pos_ctx) }}

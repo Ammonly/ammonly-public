@@ -7,6 +7,45 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.0.6] - 2026-12-03 (Early Public Preview — Testing Only, Not for Production)
+
+> [!WARNING]
+> **Early Testing & Architecture Review Release (`v0.0.6`):** Intended strictly for sandbox evaluation and community
+> security/architecture feedback — **not for live production use**. Use `ammonly-v0.0.6.{zip,tar.gz}` for fresh
+> installations and `ammonly-update-0.0.5-to-0.0.6.zip` (+ `.sig`) for upgrading existing `0.0.5` preview instances.
+
+### Added
+- **Workspace Sidebar User Profile Header & Centered Profile Modal (`#modal-user-profiles`)**: Replaced static tier
+  labels in `BrandIdentityPluginBlock` across Panel, Helpdesk, and CRM sidebars with the signed-in user's avatar, full
+  name, primary role (`resolveProfileName()`), and a settings button opening a centered `#modal-user-profiles` dialog
+  (`max-width: 640px`), retiring the duplicate right-topbar profile trigger.
+- **Per-Tier Offline Maintenance Shield & Update-Safe Storefront Child Themes**: Added Joomla-style Offline Mode with
+  `HTTP 503` + `Retry-After` responses, customizable maintenance copy, and HMAC-signed operator preview bypass cookies,
+  plus cloning of Storefront child themes into update-safe `storage/templates/imported_<slug>/` directories.
+- **One-Way Panel `MailServers` Synchronization (`Panel -> Tiers`)**: Propagated `#53 mail_servers` configurations one-
+  way from Panel to CRM and Helpdesk tiers so shared IMAP/SMTP server definitions stay synchronized without upward SQL
+  or HTTP calls.
+
+### Changed
+- **CRM 9-Section Navigation Taxonomy, `Virtual Desk` & 4-Tier Reputation/KSeF Governance**: Reorganized CRM sidebar
+  navigation into 9 domain groups (**Virtual Desk**, **Companies & Contacts**, **Marketing**, **Sales**, **Execution**,
+  **Support**, **Accounting**, **Products & Services**, and **Tools** — moving **Invoices** / **Purchase Invoices** to
+  **Accounting** and **Sales Targets**, **Mailboxes**, **Map**, **Notifications**, **Comments**, and **Emails** to
+  **Tools**, while keeping **Users** strictly in **Panel**); renamed `Workspace` to **Virtual Desk** across CRM and
+  Helpdesk; shortened `#1063` to **KSeF Logs**; and consolidated `#58 Mail Reputation`, `#59 Mail Reputation Events`,
+  and `#1063 KSeF Logs` under Panel-only 4-tier governance (`allowed_hosts = [1,2,3,4]`).
+
+### Fixed
+- **Enterprise Webmail Subdomain Routing, Active Tier-Prefix Isolation & Responsive 3-Pane Layout**: Resolved Webmail
+  subdomain routing and `401` polling storms, bound `Mail` services strictly to the active tier prefix (`c_`/`h_`/`p_`),
+  routed `/assets/theme-tokens.css` in `nginx-gateway.conf`, enforced RFC 6154 folder mapping and CBAC actions, and
+  refined the responsive 3-pane Webmail workspace.
+- **Storefront Footer Deduplication, Complete EN/PL Reputation i18n & `0.0.5 -> 0.0.6` Catalog Sync**: Removed duplicate
+  `{{ store.contact_block }}` footer markup and hardcoded fallback text in Shop, completed EN/PL translations for Mail
+  Reputation and `KSeF Logs`, and added `MetadataV006CatalogRepairer` for `1:1` `0.0.5 -> 0.0.6` catalog convergence.
+
+---
+
 ## [0.0.5] - 2026-12-02 (Early Public Preview — Testing Only, Not for Production)
 
 > [!WARNING]

@@ -39,12 +39,11 @@ final class MetadataCatalogRepairer
         . '"badge_field":"status","body_fields":["email","phone","address_city"],'
         . '"density":"standard","show_labels":false,"hide_empty":true,"show_quick_actions":true}';
     private const array SALES_MENU_LAYOUT = [
-        3305 => ['module' => 'carts', 'sort' => 10, 'active' => 1],
-        3308 => ['module' => 'inquiries', 'sort' => 20, 'active' => 1],
-        3310 => ['module' => 'opportunities', 'sort' => 30, 'active' => 1],
-        3315 => ['module' => 'group_sales_divider', 'sort' => 35, 'active' => 1],
-        3320 => ['module' => 'quotes', 'sort' => 40, 'active' => 1],
-        3330 => ['module' => 'orders', 'sort' => 50, 'active' => 1],
+        3305 => ['parent' => 3700, 'module' => 'carts', 'sort' => 10, 'active' => 1],
+        3308 => ['parent' => 3700, 'module' => 'inquiries', 'sort' => 20, 'active' => 1],
+        3310 => ['parent' => 3300, 'module' => 'opportunities', 'sort' => 10, 'active' => 1],
+        3320 => ['parent' => 3300, 'module' => 'quotes', 'sort' => 20, 'active' => 1],
+        3330 => ['parent' => 3300, 'module' => 'orders', 'sort' => 30, 'active' => 1],
     ];
     /** @var list<array{modules: string, field: string, from: int, to: int}> */
     private const array PICKLIST_MIGRATIONS = [
@@ -58,54 +57,53 @@ final class MetadataCatalogRepairer
 
     public function __construct(private readonly PDO $pdo) {}
 
-    /**
-     * Executes idempotent structural repairs for a single tier prefix.
-     *
-     * @param array<string, bool> $existingTables Lowercase map of live tables.
-     */
+    /** @param array<string, bool> $existingTables Lowercase map of live tables. */
     public function repairTier(string $prefix, string $driver, array $existingTables): int
     {
         $safePrefix = SqlIdentifierValidator::assertIdentifier($prefix, 'table_prefix');
-        $isolationRepairer = new MetadataWorkloadIsolationRepairer($this->pdo);
+        $iso = new MetadataWorkloadIsolationRepairer($this->pdo);
+        $zero = new MetadataZeroLicenseAndRegionalRepairer($this->pdo);
+        $v006 = new MetadataV006CatalogRepairer($this->pdo);
 
         return $this->repairFieldsAndSections($safePrefix, $driver, $existingTables)
             + $this->repairModuleCapabilities($safePrefix, $driver, $existingTables)
-            + $isolationRepairer->repairTier($safePrefix, $driver, $existingTables)
+            + $v006->repairTier($safePrefix, $driver, $existingTables)
+            + $iso->repairTier($safePrefix, $driver, $existingTables)
             + $this->repairSalesMenu($safePrefix, $existingTables)
             + $this->repairLegacyViewTemplatesAndCopilotSlot($safePrefix, $driver, $existingTables)
-            + (new MetadataZeroLicenseAndRegionalRepairer($this->pdo))
-                ->repairTier($safePrefix, $driver, $existingTables);
+            + $zero->repairTier($safePrefix, $driver, $existingTables);
     }
 
     /** @param array<string, bool> $existingTables */
-    private function repairLegacyViewTemplatesAndCopilotSlot(
-        string $prefix,
-        string $driver,
-        array $existingTables,
-    ): int {
-        $repairs = $this->migrateLegacyViewTemplates($prefix, $existingTables);
-        $desc = TierRegistry::findByPrefix($prefix);
-        $isStorefront = $prefix === 's_' || ($desc !== null && $desc->hasCapability('storefront'));
-        $widgetsTable = $prefix . 'core_layout_widgets';
-        if ($isStorefront || !isset($existingTables[$widgetsTable])) {
+    private function repairLegacyViewTemplatesAndCopilotSlot(string $pfx, string $drv, array $existingTables): int
+    {
+        $repairs = $this->migrateLegacyViewTemplates($pfx, $existingTables);
+        $desc = TierRegistry::findByPrefix($pfx);
+        $isShop = $pfx === 's_' || ($desc !== null && $desc->hasCapability('storefront'));
+        $widgetsTable = $pfx . 'core_layout_widgets';
+        if ($isShop || !isset($existingTables[$widgetsTable])) {
             return $repairs;
         }
-        $wCols = $this->fetchTableColumns($widgetsTable, $driver);
-        $posCol = match (true) {
-            isset($wCols['position_code']) => 'position_code',
-            isset($wCols['position_name']) => 'position_name',
-            default => null,
-        };
+        $wCols = $this->fetchTableColumns($widgetsTable, $drv);
+        $posCol = null;
+        if (isset($wCols['position_code'])) {
+            $posCol = 'position_code';
+        } elseif (isset($wCols['position_name'])) {
+            $posCol = 'position_name';
+        }
         if ($posCol === null) {
             return $repairs;
         }
-        $qW = SqlIdentifierValidator::quote($widgetsTable);
-        $qPos = SqlIdentifierValidator::quote($posCol);
+        [$qW, $qPos] = [SqlIdentifierValidator::quote($widgetsTable), SqlIdentifierValidator::quote($posCol)];
 
-        return $repairs + $this->execAffected(
-            "UPDATE {$qW} SET {$qPos} = 'search', `sort_order` = 20 "
-            . "WHERE `widget_key` = 'ui_shell_ai_copilot' AND {$qPos} = 'status'"
-        );
+        return $repairs
+            + $this->execAffected(
+                "UPDATE {$qW} SET {$qPos} = 'search', `sort_order` = 20 "
+                . "WHERE `widget_key` = 'ui_shell_ai_copilot' AND {$qPos} = 'status'"
+            )
+            + $this->execAffected(
+                "DELETE FROM {$qW} WHERE `widget_key` = 'ui_shell_user_profile' AND {$qPos} = 'status'"
+            );
     }
 
     /** @param array<string, bool> $existingTables */
@@ -166,46 +164,32 @@ final class MetadataCatalogRepairer
         $fieldsTable = $prefix . 'core_field_records';
         if (isset($existingTables[$fieldsTable])) {
             $qF = SqlIdentifierValidator::quote($fieldsTable);
-            $repairs += $this->execAffected(
-                "UPDATE {$qF} SET `uitype_id` = 6010, `label` = 'Special Access' WHERE `module_id` IN "
-                . "(86, 66, 69, 80, 109, 2109) AND `field_key` = 'special_access' "
-                . "AND (`uitype_id` = 6001 OR `label` = 'Access')"
-            );
-            $repairs += $this->execAffected(
-                "UPDATE {$qF} SET `label` = 'Status' WHERE `module_id` IN (86, 66, 69) "
-                . "AND `field_key` = 'status' AND `label` = 'Access'"
-            );
-            $repairs += $this->execAffected(
-                "DELETE FROM {$qF} WHERE (`module_id` = 1083 AND `field_key` = 'is_active') "
-                . "OR (`module_id` = 83 AND `field_key` = 'code')"
-            );
+            $repairs += $this->execAffected("UPDATE {$qF} SET `uitype_id` = 6010, `label` = 'Special Access' "
+                . "WHERE `module_id` IN (86, 66, 69, 80, 109, 2109) AND `field_key` = 'special_access' "
+                . "AND (`uitype_id` = 6001 OR `label` = 'Access')")
+                + $this->execAffected("UPDATE {$qF} SET `label` = 'Status' WHERE `module_id` IN (86, 66, 69) "
+                    . "AND `field_key` = 'status' AND `label` = 'Access'")
+                + $this->execAffected("DELETE FROM {$qF} WHERE (`module_id` = 1083 AND `field_key` = 'is_active') "
+                    . "OR (`module_id` = 83 AND `field_key` = 'code')");
             $fCols = $this->fetchTableColumns($fieldsTable, $driver);
             $repairs += isset($fCols['picklist_id']) ? $this->repairCollidedFieldPicklists($fieldsTable) : 0;
             if (isset($fCols['is_system'], $fCols['is_readonly'])) {
-                $repairs += $this->execAffected(
-                    "UPDATE {$qF} SET `is_system` = 0, `is_readonly` = 0 WHERE `module_id` IN (29, 33) "
-                    . "AND `field_key` = 'name' AND (`is_system` = 1 OR `is_readonly` = 1)"
-                );
-                $repairs += $this->execAffected(
-                    "UPDATE {$qF} SET `is_system` = 0 WHERE `module_id` = 11 AND `field_key` = 'module_id' "
-                    . 'AND `is_system` = 1'
-                );
+                $repairs += $this->execAffected("UPDATE {$qF} SET `is_system` = 0, `is_readonly` = 0 WHERE `module_id`"
+                    . " IN (29, 33) AND `field_key` = 'name' AND (`is_system` = 1 OR `is_readonly` = 1)")
+                    + $this->execAffected("UPDATE {$qF} SET `is_system` = 0 WHERE `module_id` = 11 "
+                        . "AND `field_key` = 'module_id' AND `is_system` = 1");
             }
             if (isset($fCols['default_value'])) {
-                $repairs += $this->execAffected(
-                    "UPDATE {$qF} SET `default_value` = '0' WHERE `module_id` IN (29, 33) "
-                    . "AND `field_key` = 'is_system' AND `default_value` = '1'"
-                );
+                $repairs += $this->execAffected("UPDATE {$qF} SET `default_value` = '0' WHERE `module_id` IN (29, 33) "
+                    . "AND `field_key` = 'is_system' AND `default_value` = '1'");
             }
         }
         $repairs += $this->repairWidgetCategoryPicklistValues($prefix, $driver, $existingTables);
         $sectionsTable = $prefix . 'core_section_records';
         if (isset($existingTables[$sectionsTable])) {
             $qS = SqlIdentifierValidator::quote($sectionsTable);
-            $repairs += $this->execAffected(
-                "UPDATE {$qS} SET `label` = 'Parties & Partners' WHERE `module_id` = 86 AND `id` = 8602 "
-                . "AND `label` = 'Kontrahent i Partner'"
-            );
+            $repairs += $this->execAffected("UPDATE {$qS} SET `label` = 'Parties & Partners' WHERE `module_id` = 86 "
+                . "AND `id` = 8602 AND `label` = 'Kontrahent i Partner'");
         }
 
         return $repairs;
@@ -263,8 +247,10 @@ final class MetadataCatalogRepairer
                 "(`id` = 65 OR `name` = 'workflows')");
             $repairs += $this->updateColumns($modulesTable, $cols,
                 ['tier_id' => 1, 'tier' => 'panel', 'is_panel_managed' => 1,
-                    'is_configuration' => 1, 'has_tree' => 1, 'has_nested_set' => 1],
+                    'is_configuration' => 0, 'has_tree' => 1, 'has_nested_set' => 1],
                 "(`id` = 94 AND `name` = 'categories')");
+            $repairs += $this->updateColumns($modulesTable, $cols,
+                ['label' => 'KSeF Logs'], "(`name` = 'ksef_sync_logs' AND `label` = 'KSeF Sync Logs')");
         } else {
             $prune = self::PANEL_ONLY_MODULES;
             if (!\App\Core\Tier\Application\Policy\TierDescriptorCompatHelper::allowsModule($desc, 'workflows')) {
@@ -320,18 +306,31 @@ final class MetadataCatalogRepairer
             return 0;
         }
         $qMenu = SqlIdentifierValidator::quote($menuTable);
+        $tierScope = $prefix === 'p_' ? '`target_tier_id` = 3 AND ' : '';
         $repairs = $this->execAffected(
             "UPDATE {$qMenu} SET `is_active` = 0 "
             . "WHERE ((`id` IN (3840, 3880) AND `module_name` IN ('abandoned_carts', 'product_chats')) "
             . "OR (`id` = 3810 AND `module_name` = 'shop_orders')) AND `is_active` != 0"
         );
+        $repairs += $this->execAffected(
+            "DELETE FROM {$qMenu} WHERE {$tierScope}(`id` IN (3155, 3315, 3339, 3800, 3820, 3825) "
+            . "OR `module_name` IN ('group_shop', 'group_inventory', 'shop_products', 'shop_categories', "
+            . "'mail_reputation', 'mail_reputation_events', 'ksef_sync_logs'))"
+        );
+        $cols = $this->fetchTableColumns($menuTable, (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME));
+        $hasParent = isset($cols['parent_id']);
         $stmt = $this->pdo->prepare(
-            "UPDATE {$qMenu} SET `sort_order` = :sort, `is_active` = :active "
+            "UPDATE {$qMenu} SET " . ($hasParent ? '`parent_id` = COALESCE(:pid, `parent_id`), ' : '')
+            . '`sort_order` = :sort, `is_active` = :active '
             . 'WHERE `id` = :id AND `module_name` = :mod AND (`sort_order` != :sort2 OR `is_active` != :active2)'
         );
         foreach (self::SALES_MENU_LAYOUT as $id => $spec) {
-            $stmt->execute([':sort' => $spec['sort'], ':active' => $spec['active'], ':id' => $id,
-                ':mod' => $spec['module'], ':sort2' => $spec['sort'], ':active2' => $spec['active']]);
+            $params = [':sort' => $spec['sort'], ':active' => $spec['active'], ':id' => $id,
+                ':mod' => $spec['module'], ':sort2' => $spec['sort'], ':active2' => $spec['active']];
+            if ($hasParent) {
+                $params[':pid'] = $spec['parent'];
+            }
+            $stmt->execute($params);
             $repairs += $stmt->rowCount();
         }
 

@@ -345,8 +345,8 @@ return [
     'e.g. 1.2 &rarr; 2.0 (completely new edition or restructuring)' =>
         'e.g. 1.2 → 2.0 (completely new edition or restructuring)',
     'e.g. a3f89e1b2c4d' => 'e.g. a3f89e1b2c4d',
-    'e.g. Ammonly Mail Cloud' => 'e.g. Ammonly Mail Cloud',
-    'e.g. ammonly_cloud' => 'e.g. ammonly_cloud',
+    'e.g. Corporate Mail Server' => 'e.g. Corporate Mail Server',
+    'e.g. corporate_mail' => 'e.g. corporate_mail',
     'e.g. Approved by Board, After legal review' => 'e.g. Approved by Board, After legal review',
     'e.g. assoc_page_about' => 'e.g. assoc_page_about',
     'e.g. CHF, JPY, CZK, GBP' => 'e.g. CHF, JPY, CZK, GBP',

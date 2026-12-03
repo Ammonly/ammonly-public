@@ -323,7 +323,7 @@ final readonly class WebmailMessageMutationService
     public function deleteMessages(int $mailboxId, int $userId, string $folder, array $uids): void
     {
         $mailbox = $this->assertMailboxAccess($mailboxId, $userId);
-        $trashFolder = $mailbox->folderTrash ?? 'Trash';
+        $trashFolder = (new \App\Modules\Mail\Domain\Service\SpecialFolderPathResolver())->resolveTrash($mailbox);
 
         if (strtolower($folder) !== strtolower($trashFolder)) {
             $this->moveMessages($mailboxId, $userId, $folder, $trashFolder, $uids);

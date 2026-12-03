@@ -39,8 +39,8 @@
                    aria-label="{{ 'Mail folder tree'|trans }}">
                 <div class="webmail-folders-toolbar border-bottom d-flex align-items-center justify-content-between
                             gap-1">
-                    {% if can_action('webmail_send') %}
-                    {% set composeUrl = '/htmx/mail/compose'
+                    {% if can_action('webmail_send', 'webmail') %}
+                    {% set composeUrl = (base_path|default('')) ~ '/htmx/mail/compose'
                         ~ (active_mailbox ? '?mailbox_id=' ~ active_mailbox.id : '') %}
                     <button type="button"
                             class="btn btn-primary btn-sm flex-grow-1 d-flex align-items-center justify-content-center
@@ -148,11 +148,11 @@
                  aria-hidden="true"></div>
 
             {# 2. Middle Column: Message List with Server Filters #}
-            <section class="webmail-list-pane flex-column flex-shrink-0"
+            <section class="webmail-list-pane flex-column"
                      id="webmail-list-pane"
                      aria-label="{{ 'Email message list'|trans }}">
-                {% set initialMessagesUrl = '/htmx/mail/messages?mailbox_id=' ~ active_mailbox_id
-                    ~ '&folder=' ~ active_folder|e('url') %}
+                {% set initialMessagesUrl = (base_path|default('')) ~ '/htmx/mail/messages?mailbox_id='
+                    ~ active_mailbox_id ~ '&folder=' ~ active_folder|e('url') %}
                 <div class="h-100"
                      id="webmail-messages-container"
                      {% if active_mailbox_id > 0 %}
@@ -191,7 +191,7 @@
         </div>
 
         {# Mobile Floating Action Button (FAB) for Compose #}
-        {% if can_action('webmail_send') %}
+        {% if can_action('webmail_send', 'webmail') %}
         {% set composeUrl = base_path|default('') ~ '/htmx/mail/compose'
             ~ (active_mailbox ? '?mailbox_id=' ~ active_mailbox.id : '') %}
         <button type="button"

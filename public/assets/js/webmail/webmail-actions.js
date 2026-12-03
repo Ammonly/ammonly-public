@@ -15,10 +15,8 @@
 
     function handleBulkSelectAll(checked) {
         root.AmmonlyWebmailSelection?.setAllScopeSelected(false);
-        document.querySelectorAll(".webmail-message-row").forEach(function (r) {
-            if (!r.closest(".d-none")) {
-                r.classList.toggle("selected", checked);
-            }
+        document.querySelectorAll(".webmail-message-row").forEach((r) => {
+            if (!r.closest(".d-none")) r.classList.toggle("selected", checked);
         });
         root.AmmonlyWebmailSelection?.updateBulkToolbarUI();
     }
@@ -27,9 +25,7 @@
         const row = cb.closest(".webmail-message-row");
         if (row) {
             row.classList.toggle("selected", cb.checked);
-            if (!cb.checked) {
-                root.AmmonlyWebmailSelection?.setAllScopeSelected(false);
-            }
+            if (!cb.checked) root.AmmonlyWebmailSelection?.setAllScopeSelected(false);
         }
         root.AmmonlyWebmailSelection?.updateBulkToolbarUI();
     }
@@ -39,13 +35,9 @@
         const folder = toolbar.getAttribute("data-folder");
         const filter = toolbar.getAttribute("data-filter") || "all";
         const isAllScope = root.AmmonlyWebmailSelection?.isAllScopeSelected();
-
         const selectedRows = Array.from(document.querySelectorAll(".webmail-message-row.selected"));
         const uids = selectedRows.map((r) => r.getAttribute("data-uid")).filter(Boolean);
-
-        if (uids.length === 0 && !isAllScope) {
-            return;
-        }
+        if (uids.length === 0 && !isAllScope) return;
 
         const formData = new FormData();
         formData.append("mailbox_id", mailboxId);
@@ -61,13 +53,9 @@
         const actionUrl = globalThis.AmmonlyUtils?.prefixPath?.("/htmx/mail/messages/action")
             || "/htmx/mail/messages/action";
         fetch(actionUrl, {
-            method: "POST",
-            headers: { "X-CSRF-Token": getCsrf() },
-            body: formData
+            method: "POST", headers: { "X-CSRF-Token": getCsrf() }, body: formData
         }).then(function () {
-            document.body.dispatchEvent(new CustomEvent("webmailMessageActionCompleted", {
-                detail: { action: action }
-            }));
+            document.body.dispatchEvent(new CustomEvent("webmailMessageActionCompleted", { detail: { action } }));
         }).catch(function (err) {
             globalThis.AmmonlyDebug?.(err);
         });
@@ -192,16 +180,24 @@
         row.querySelectorAll("input[type='text']").forEach((inp) => { inp.value = ""; });
     }
 
+    function isDrawerFoldersMode(ws) {
+        return root.innerWidth < 768 || Boolean(ws && ws.clientWidth > 0 && ws.clientWidth <= 1040);
+    }
+
     function executeWebmailAction(action, actionEl, e) {
         switch (action) {
-            case "toggle-folders":
+            case "toggle-folders": {
                 e.preventDefault();
-                if (root.innerWidth < 768) {
-                    document.getElementById("webmail-workspace")?.classList.toggle("is-mobile-folders-open");
+                const ws = document.getElementById("webmail-workspace");
+                if (isDrawerFoldersMode(ws)) {
+                    document.getElementById("webmail-folders-pane")?.classList.remove("is-collapsed");
+                    ws?.classList.toggle("is-mobile-folders-open");
                 } else {
+                    ws?.classList.remove("is-mobile-folders-open");
                     root.webmailToggleFoldersPane?.();
                 }
                 break;
+            }
             case "back-to-list":
                 e.preventDefault();
                 document.getElementById("webmail-workspace")?.classList.remove("is-viewing-message");
@@ -344,10 +340,9 @@
             const folderLink = e.target.closest(".webmail-folder-link");
             if (folderLink) {
                 const ws = document.getElementById("webmail-workspace");
-                if (root.innerWidth < 768) {
-                    ws?.classList.remove("is-mobile-folders-open", "is-viewing-message");
-                } else if (ws?.getAttribute("data-layout") === "list") {
-                    ws.classList.remove("is-viewing-message");
+                ws?.classList.remove("is-mobile-folders-open");
+                if (root.innerWidth < 768 || ws?.getAttribute("data-layout") === "list") {
+                    ws?.classList.remove("is-viewing-message");
                 }
             }
 

@@ -12,6 +12,7 @@ use App\Core\Engine\Domain\Event\RecordCreatedEvent;
 use App\Core\Engine\Domain\Event\RecordDeletedEvent;
 use App\Core\Engine\Domain\Event\RecordUpdatedEvent;
 use App\Core\Sync\Application\Service\HelpdeskUserProvisioningService;
+use App\Core\Sync\Application\Service\PanelMailServerSyncService;
 use App\Core\Sync\Application\Service\ShopCustomerTicketCrmSyncService;
 use App\Core\Sync\Application\Service\ShopOrderCrmSyncService;
 use App\Core\Sync\Application\Service\SyncActorRegistryService;
@@ -42,6 +43,7 @@ final readonly class SyncRecordLifecycleListener
         private ?SyncHandlerRegistry $handlerRegistry = null,
         private ?PDO $pdo = null,
         private ?AppTier $activeTier = null,
+        private ?PanelMailServerSyncService $mailServerSync = null,
     ) {
     }
 
@@ -71,6 +73,10 @@ final readonly class SyncRecordLifecycleListener
             SyncExecutionContext::isOriginatingFromSync()
             || SyncExecutionContext::isSuppressed($event->moduleName, $event->recordId)
         ) {
+            return;
+        }
+
+        if ($this->dispatchPanelMailServerSync($event->moduleName, $event->recordId, 'delete')) {
             return;
         }
 
@@ -127,7 +133,7 @@ final readonly class SyncRecordLifecycleListener
     /** @param array<string, mixed> $data */
     private function processEvent(string $module, int $recordId, array $data, string $operation): void
     {
-        if ($this->shouldSkipEvent($module, $recordId, $data)) {
+        if (!$this->shouldDispatchEngineSync($module, $recordId, $data, $operation)) {
             return;
         }
 
@@ -138,26 +144,36 @@ final readonly class SyncRecordLifecycleListener
         }
 
         if (
-            $this->orchestrator === null
-            || !SqlDeclarativeSyncProfileReader::isModuleSynchronized($module, $this->pdo, $activeTier)
+            $this->orchestrator !== null
+            && SqlDeclarativeSyncProfileReader::isModuleSynchronized($module, $this->pdo, $activeTier)
         ) {
-            return;
+            $this->orchestrator->syncRecord($activeTier, $module, $recordId, null, $operation);
         }
-
-        $this->orchestrator->syncRecord($activeTier, $module, $recordId, null, $operation);
     }
 
     /** @param array<string, mixed> $data */
-    private function shouldSkipEvent(string $module, int $recordId, array $data): bool
+    private function shouldDispatchEngineSync(string $module, int $recordId, array $data, string $operation): bool
     {
-        if (
-            SyncExecutionContext::isOriginatingFromSync()
-            || SyncExecutionContext::isSuppressed($module, $recordId)
-        ) {
-            return true;
+        if (SyncExecutionContext::isOriginatingFromSync() || SyncExecutionContext::isSuppressed($module, $recordId)) {
+            return false;
+        }
+        if ($this->dispatchPanelMailServerSync($module, $recordId, $operation)) {
+            return false;
         }
 
-        return !SharedRecordPolicy::isRecordShared($data);
+        return SharedRecordPolicy::isRecordShared($data);
+    }
+
+    private function dispatchPanelMailServerSync(string $module, int $recordId, string $operation): bool
+    {
+        if ($module !== 'mail_servers' || $this->resolveSourceTier() !== 'panel') {
+            return false;
+        }
+        $sync = $this->mailServerSync
+            ?? ($this->pdo instanceof PDO ? new PanelMailServerSyncService($this->pdo) : null);
+        $sync?->replicateFromPanel($recordId, $operation);
+
+        return true;
     }
 
     /** @param array<string, mixed> $data */

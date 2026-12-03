@@ -356,7 +356,9 @@ final readonly class MailSenderService implements MailSenderServiceInterface
         }
 
         try {
-            $prefix = (new \App\Core\Tier\Application\Service\TierPrefixResolver())->resolvePrefix('user_mailboxes');
+            $prefix = (new \App\Core\Tier\Application\Service\TierPrefixResolver(
+                \App\Core\Tier\Domain\Model\AppTier::from('crm')
+            ))->resolvePrefix();
             $secret = $mailbox->isOAuth2()
                 ? (new \App\Modules\Mail\Application\Service\Auth\WebmailOAuth2TokenService($this->encryption))
                     ->resolveAccessToken($mailbox, $server)

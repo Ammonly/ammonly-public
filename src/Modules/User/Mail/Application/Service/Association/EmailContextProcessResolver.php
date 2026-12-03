@@ -9,11 +9,12 @@ namespace App\Modules\Mail\Application\Service\Association;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
  * Resolves and queries CRM process/subprocess entities
- * (Ticket, Task, Project, Contract, Opportunity) across tiers (p_, t_, c_).
+ * (Ticket, Task, Project, Contract, Opportunity) across tiers (p_, h_, c_).
  *
  * @package App\Modules\Mail\Application\Service\Association
  */
@@ -33,7 +34,7 @@ final readonly class EmailContextProcessResolver
         ?string $tablePrefix = null,
         ?EmailPrefixMatchService $prefixMatcher = null
     ) {
-        $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix('tickets');
+        $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver(AppTier::from('helpdesk')))->resolvePrefix();
         $this->prefixMatcher = $prefixMatcher ?? new EmailPrefixMatchService($this->pdo, $this->tablePrefix);
     }
 

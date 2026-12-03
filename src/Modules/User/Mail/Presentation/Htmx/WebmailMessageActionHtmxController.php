@@ -9,15 +9,12 @@ namespace App\Modules\Mail\Presentation\Htmx;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Modules\Mail\Application\Contract\EmailContextCrmResolverInterface;
-use App\Modules\Mail\Application\Service\Message\WebmailRichContentInspector;
-use App\Modules\Mail\Application\Service\WebmailAuthService;
-use App\Modules\Mail\Application\Service\WebmailMessageService;
-use App\Modules\Mail\Domain\Model\MailSearchCriteriaDto;
+use App\Modules\Mail\Application\Service\{
+    Encoding\MailCharsetConverter, Message\WebmailRichContentInspector, WebmailAuthService, WebmailMessageService,
+};
+use App\Modules\Mail\Domain\{Model\MailSearchCriteriaDto, Model\UserMailbox, Service\SpecialFolderPathResolver};
 use Exception;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
-use Psr\Http\Message\UploadedFileInterface;
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface, UploadedFileInterface};
 use Twig\Environment as TwigEnvironment;
 use Yiisoft\User\CurrentUser;
 
@@ -82,18 +79,25 @@ final readonly class WebmailMessageActionHtmxController
             return $this->executeFolderLevelAction($action, $mailboxId, $userId, $folder);
         }
 
-        $uids = $this->resolveActionUids($body, $allScope, $mailboxId, $userId, $folder, $filter);
-        if ($uids !== []) {
-            $this->applyAction($action, $userId, [
-                'mailbox_id'        => $mailboxId,
-                'target_mailbox_id' => $targetMailboxId,
-                'folder'            => $folder,
-                'target_folder'     => $targetFolder,
-                'keyword'           => $keyword,
-            ], $uids);
+        try {
+            $uids = $this->resolveActionUids($body, $allScope, $mailboxId, $userId, $folder, $filter);
+            $mailbox = null;
+            if ($uids !== []) {
+                $mailbox = $this->applyAction($action, $userId, [
+                    'mailbox_id'        => $mailboxId,
+                    'target_mailbox_id' => $targetMailboxId,
+                    'folder'            => $folder,
+                    'target_folder'     => $targetFolder,
+                    'keyword'           => $keyword,
+                ], $uids);
+            }
+            $html = $this->renderActionResultHtml($action, $body, $mailboxId, $userId, $folder, $uids, $mailbox);
+        } catch (Exception $e) {
+            error_log('[WebmailMessageActionHtmxController] messageAction failed: ' . $e->getMessage());
+            return $this->renderToastTriggerResponse('danger', 'Message operation failed on mail server.', 422)
+                ->withHeader('HX-Reswap', 'none');
         }
 
-        $html = $this->renderActionResultHtml($action, $body, $mailboxId, $userId, $folder, $uids);
         return $this->htmlResponse($html)->withHeader('HX-Trigger', 'webmailMessageActionCompleted');
     }
 
@@ -230,7 +234,7 @@ final readonly class WebmailMessageActionHtmxController
      * @param array<string, mixed> $context
      * @param list<string>         $uids
      */
-    private function applyAction(string $action, int $userId, array $context, array $uids): void
+    private function applyAction(string $action, int $userId, array $context, array $uids): UserMailbox
     {
         $mailboxId = (int) ($context['mailbox_id'] ?? 0);
         $targetMailboxId = (int) ($context['target_mailbox_id'] ?? $mailboxId);
@@ -239,8 +243,9 @@ final readonly class WebmailMessageActionHtmxController
         $keyword = (string) ($context['keyword'] ?? '$Important');
 
         $mailbox = $this->authService->getMailboxForUser($mailboxId, $userId);
-        $spamFolder = $mailbox->folderSpam ?? 'Spam';
-        $archiveFolder = $mailbox->folderArchive ?? 'Archive';
+        $folderResolver = new SpecialFolderPathResolver();
+        $spamFolder = $folderResolver->resolveSpam($mailbox);
+        $archiveFolder = $folderResolver->resolveArchive($mailbox);
         match ($action) {
             'trash'   => $this->messageService->deleteMessages($mailboxId, $userId, $folder, $uids),
             'spam'    => $this->messageService->moveMessages($mailboxId, $userId, $folder, $spamFolder, $uids),
@@ -265,47 +270,35 @@ final readonly class WebmailMessageActionHtmxController
             'unlabel' => $this->messageService->setFlags($mailboxId, $userId, $folder, $uids, [$keyword], false),
             default   => null,
         };
+
+        return $mailbox;
     }
 
-    /**
-     * @param array<string, mixed> $body
-     * @param list<string>         $uids
-     */
+    /** @param array<string, mixed> $body @param list<string> $uids */
     private function renderActionResultHtml(
-        string $action,
-        array $body,
-        int $mailboxId,
-        int $userId,
-        string $folder,
-        array $uids
+        string $action, array $body, int $mailboxId, int $userId, string $folder, array $uids, ?UserMailbox $mbox = null
     ): string {
         if (in_array($action, ['trash', 'spam', 'archive', 'move'], true)) {
             return $this->twig->render('mail/webmail/partials/empty_preview.twig', [
                 'message' => 'Select a message from the list to preview.',
             ]);
         }
-
         if (count($uids) === 1 && !empty($body['refresh_preview'])) {
-            return $this->renderRefreshedPreview($mailboxId, $userId, $folder, (string) array_first($uids));
+            $firstUid = reset($uids);
+            return $this->renderRefreshedPreview($mailboxId, $userId, $folder, (string) $firstUid, $mbox);
         }
 
         return '';
     }
 
     private function renderRefreshedPreview(
-        int $mailboxId,
-        int $userId,
-        string $folder,
-        string $singleUid
+        int $mailboxId, int $userId, string $folder, string $singleUid, ?UserMailbox $mailbox = null
     ): string {
         try {
             $detail = $this->messageService->getMessageDetail($mailboxId, $userId, $folder, $singleUid, false);
             $classification = $this->crmResolver?->classifySender((string) $detail->summary->fromEmail) ?? [
-                'is_internal' => false,
-                'is_known'    => false,
-                'type'        => 'unknown',
-                'type_label'  => 'Unknown',
-                'name'        => null,
+                'is_internal' => false, 'is_known' => false, 'type' => 'unknown',
+                'type_label' => 'Unknown', 'name' => null,
             ];
             $cleanFrom = $this->messageService->normalizeSenderEmail((string) $detail->summary->fromEmail);
             $isTrusted = $cleanFrom !== '' && $this->messageService->isSenderImagesTrusted($userId, $cleanFrom);
@@ -317,6 +310,11 @@ final readonly class WebmailMessageActionHtmxController
                 'allow_images'          => $isTrusted,
                 'sender_classification' => $classification,
                 'rich_content'          => (new WebmailRichContentInspector())->inspect($detail),
+                'view_format'           => 'html',
+                'paper_theme'           => 'auto',
+                'supported_charsets'    => MailCharsetConverter::SUPPORTED_OVERRIDE_CHARSETS,
+                'reader_dir'            => 'auto',
+                'target_folders'        => (new SpecialFolderPathResolver())->flattenTargetFolders($mailbox),
             ]);
         } catch (Exception $e) {
             error_log('[WebmailMessageActionHtmxController] preview refresh error: ' . $e->getMessage());

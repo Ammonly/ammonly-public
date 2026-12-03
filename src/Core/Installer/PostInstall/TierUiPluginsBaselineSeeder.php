@@ -34,7 +34,7 @@ use App\Modules\{
     Shop\Presentation\Block\StorefrontB2bControlsPluginBlock, Shop\Presentation\Block\StorefrontBrandPluginBlock,
     Shop\Presentation\Block\StoreIdentityWidgetBlock, User\Presentation\Block\AuthLoginFormPluginBlock,
     User\Presentation\Block\ImpersonationSwitcherPluginBlock, User\Presentation\Block\LogoutActionPluginBlock,
-    User\Presentation\Block\TierShowcasePluginBlock, User\Presentation\Block\UserProfileLauncherPluginBlock,
+    User\Presentation\Block\TierShowcasePluginBlock,
     User\Webmail\Presentation\Block\WebmailQuickActionPluginBlock,
 };
 use PDO;
@@ -308,8 +308,6 @@ final readonly class TierUiPluginsBaselineSeeder implements PostInstallHookInter
                 'Active Scheduled Notifications Banner', 'below-top', NotificationBannerPluginBlock::class, [$a, 5]),
             self::def('ui_shell_notifications_bell', 'notifications', 'notifications_bell',
                 'Notifications Bell', self::POS_STATUS, NotificationsBellPluginBlock::class, [$a, 60]),
-            self::def('ui_shell_user_profile', 'users', 'user_profile_launcher',
-                'User Profile & Avatar Launcher', self::POS_STATUS, UserProfileLauncherPluginBlock::class, [$a, 70]),
             self::def('ui_shell_logout_action', 'users', 'logout_action',
                 'Sign Out Action Button', self::POS_STATUS, LogoutActionPluginBlock::class, [$a, 80]),
             self::def('ui_shell_footer_status', 'about_licenses', 'system_footer_status',

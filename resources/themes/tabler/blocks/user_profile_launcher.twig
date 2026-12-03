@@ -4,7 +4,8 @@
   @file resources/themes/tabler/blocks/user_profile_launcher.twig
   @description Overrideable User Profile & Avatar Launcher UI plugin template (`status` position).
 #}
-{% set profiles = current_user_profile() %}
+{% set raw_prof = current_user_profile() %}
+{% set profiles = raw_prof is iterable ? raw_prof : {} %}
 {% set default_name = app_profile|default('') == 'crm' ? 'User' : 'Administrator' %}
 {% set display_name = profiles.full_name|default(current_user_name(default_name)) %}
 {% set profile_aria = profile_label ~ ': ' ~ display_name %}
@@ -27,9 +28,8 @@
     <button type="button"
             class="btn {{ btn_cls }} topbar-profiles-btn"
             id="btn-topbar-user-profiles"
-            data-bs-toggle="offcanvas"
-            data-bs-target="#offcanvas-user-profiles"
-            aria-controls="offcanvas-user-profiles"
+            data-bs-toggle="modal"
+            data-bs-target="#modal-user-profiles"
             title="{{ profile_aria|e('html_attr') }}"
             aria-label="{{ profile_aria|e('html_attr') }}">
         {% if profiles.avatar_url is defined and profiles.avatar_url is not empty %}

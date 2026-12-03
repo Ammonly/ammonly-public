@@ -77,10 +77,10 @@ return [
     'cron' => array (
     ),
     'menu' => [
-        'parent' => 'crm',
-        'sort_order' => 50,
-        'parent_label' => 'CRM',
-        'parent_icon' => 'bi bi-people',
+        'parent' => 'tools',
+        'sort_order' => 40,
+        'parent_label' => 'Tools',
+        'parent_icon' => 'bi bi-tools',
         'label' => 'Comments',
         'icon' => $icon,
     ],

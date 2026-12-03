@@ -242,6 +242,8 @@
     body.sidebar-collapsed aside.navbar-vertical .nav-link-title,
     html.sidebar-collapsed aside.navbar-vertical .sidebar-brand-text,
     body.sidebar-collapsed aside.navbar-vertical .sidebar-brand-text,
+    html.sidebar-collapsed aside.navbar-vertical .sidebar-user-settings-btn,
+    body.sidebar-collapsed aside.navbar-vertical .sidebar-user-settings-btn,
     html.sidebar-collapsed aside.navbar-vertical .sidebar-tier-icon,
     body.sidebar-collapsed aside.navbar-vertical .sidebar-tier-icon,
     html.sidebar-collapsed aside.navbar-vertical .dropdown-toggle:after,

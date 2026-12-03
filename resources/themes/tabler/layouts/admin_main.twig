@@ -91,6 +91,9 @@
        aria-label="{{ 'app.skip_to_content'|trans|default('Skip to main content') }}">
         {{ 'app.skip_to_content'|trans|default('Skip to main content') }}
     </a>
+    {% if offline_mode_banner|default(false) %}
+        {% include 'partials/_offline_mode_banner.twig' only %}
+    {% endif %}
 
     {% set admin_layout_cfg = style_config|default(layout_config|default({})) %}
     {% set shell_layout_mode = active_shell_template.layout_mode

@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Modules\Admin\Updates\Presentation\Api\SystemHotfixesApiController;
+use App\Modules\Admin\Updates\Presentation\Api\SystemOfflineModeApiController;
 use App\Modules\Admin\Updates\Presentation\Api\SystemUpdatesApiController;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -34,6 +35,8 @@ final readonly class SystemUpdatesApiRouteGroup
     private const string PATH_HOTFIXES_INSPECT = '/api/v1/system/updates/hotfixes/inspect';
     private const string PATH_HOTFIXES_INSPECT_URL = '/api/v1/system/updates/hotfixes/inspect-url';
     private const string PATH_HOTFIXES_APPLY = '/api/v1/system/updates/hotfixes/apply';
+    private const string PATH_OFFLINE = '/api/v1/system/updates/offline';
+    private const string PATH_OFFLINE_PREVIEW_TOKEN = '/api/v1/system/updates/offline/preview-token';
 
     private ?SystemHotfixesApiController $hotfixesApi;
 
@@ -41,6 +44,7 @@ final readonly class SystemUpdatesApiRouteGroup
         private ResponseFactoryInterface $factory,
         private ?SystemUpdatesApiController $updatesApi = null,
         ?SystemHotfixesApiController $hotfixesApi = null,
+        private ?SystemOfflineModeApiController $offlineApi = null,
     ) {
         $this->hotfixesApi = $hotfixesApi ?? $updatesApi?->createHotfixesController();
     }
@@ -48,15 +52,42 @@ final readonly class SystemUpdatesApiRouteGroup
     public function route(string $path, ServerRequestInterface $req, PermissionContext $ctx): ?ResponseInterface
     {
         $isUpdatesPath = $path === self::PATH_OVERVIEW || str_starts_with($path, self::PATH_OVERVIEW . '/');
-        if ($this->updatesApi === null || !$isUpdatesPath) {
+        if (!$isUpdatesPath || ($this->updatesApi === null && $this->offlineApi === null)) {
             return null;
         }
 
         $method = strtoupper($req->getMethod());
+        $offlineRes = $this->routeOfflineEndpoint($path, $method, $req, $ctx);
+        if ($offlineRes !== null || $this->updatesApi === null) {
+            return $offlineRes;
+        }
 
         return $this->routeFixedEndpoint($path, $method, $req, $ctx)
             ?? $this->routeHotfixEndpoint($path, $method, $req, $ctx)
             ?? $this->routeParameterizedEndpoint($path, $method, $req, $ctx);
+    }
+
+    private function routeOfflineEndpoint(
+        string $path,
+        string $method,
+        ServerRequestInterface $req,
+        PermissionContext $ctx,
+    ): ?ResponseInterface {
+        if ($this->offlineApi === null) {
+            return null;
+        }
+
+        return match ($path) {
+            self::PATH_OFFLINE => match ($method) {
+                'GET'   => $this->offlineApi->status($req, $ctx),
+                'PUT'   => $this->offlineApi->toggle($req, $ctx),
+                default => $this->factory->createResponse(405),
+            },
+            self::PATH_OFFLINE_PREVIEW_TOKEN => $method === 'POST'
+                ? $this->offlineApi->issuePreviewToken($req, $ctx)
+                : $this->factory->createResponse(405),
+            default => null,
+        };
     }
 
     private function routeFixedEndpoint(

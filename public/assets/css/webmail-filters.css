@@ -199,38 +199,42 @@
    Responsive Multi-Device & Mobile Drill-Down Architecture (Bootstrap 5.3+)
    ========================================================================== */
 
-@media (max-width: 1199.98px) {
-    /* Tablet Tier: 2-Column mode with folders in collapsible drawer */
-    .webmail-folders-pane.is-collapsed {
-        width: 0;
-        min-width: 0;
-        display: none;
-    }
-
-    .webmail-list-pane {
-        width: 360px;
-        min-width: 280px;
-    }
-
-    .webmail-preview-pane {
-        flex: 1 1 auto;
-        min-width: 340px;
-    }
-}
-
-@media (max-width: 991.98px) and (min-width: 768px) {
-    .webmail-workspace:not(.is-folders-visible) .webmail-folders-pane {
-        width: 0;
-        min-width: 0;
-        opacity: 0;
-        display: none;
-    }
-    .webmail-workspace:not(.is-folders-visible) .webmail-folders-pane + .webmail-resizer {
-        display: none;
-    }
-    .webmail-list-pane {
-        width: 320px;
-        min-width: 260px;
+/* Compact 2-Column Workspace (< 1040px container width on Desktop/Tablet >= 768px) */
+@media (min-width: 768px) {
+    @container webmailWorkspace (max-width: 1040px) {
+        .webmail-folders-pane {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            inset-inline-start: 0;
+            z-index: 35;
+            width: 264px;
+            min-width: 264px;
+            max-width: 82%;
+            opacity: 1;
+            pointer-events: auto;
+            transform: translateX(-100%);
+            box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.28);
+        }
+        :dir(rtl) .webmail-folders-pane { transform: translateX(100%); }
+        .webmail-folders-pane + .webmail-resizer { display: none; }
+        .webmail-workspace.is-mobile-folders-open .webmail-folders-pane { transform: translateX(0); }
+        .webmail-workspace.is-mobile-folders-open::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background-color: rgba(0, 0, 0, 0.35);
+            z-index: 30;
+            pointer-events: auto;
+        }
+        .webmail-list-pane {
+            width: clamp(230px, 38%, 320px);
+            min-width: 220px;
+        }
+        .webmail-preview-pane {
+            flex: 1 1 0;
+            min-width: 0;
+        }
     }
 }
 

@@ -24,6 +24,10 @@ use Psr\Http\Message\ServerRequestInterface;
  */
 final readonly class StorefrontThemeAssetController
 {
+    private const string UNSAFE_CSS_RX = '/(?:@import\s+(?:url\s*\(\s*)?[\'"]?(?:https?:|\/\/|data:)|'
+        . 'url\s*\(\s*[\'"]?\s*(?:https?:|\/\/|javascript:|vbscript:|data\s*:\s*text\/html)|'
+        . 'expression\s*\(|-moz-binding\s*:|behavior\s*:)/i';
+
     private StorefrontPreviewTokenService $previewTokenService;
 
     public function __construct(
@@ -48,7 +52,8 @@ final readonly class StorefrontThemeAssetController
             $styleConfig = $this->mergeQueryStyleOverrides($styleConfig, $query);
         }
 
-        $css = StorefrontColorTokenResolver::buildThemeTokensCss($themeId, $styleConfig);
+        $css = StorefrontColorTokenResolver::buildThemeTokensCss($themeId, $styleConfig)
+            . $this->loadSafeCustomThemeCss($resolved, $styleConfig);
         $cacheControl = ($hasValidToken || $hasPreviewQuery)
             ? 'private, no-store'
             : 'public, max-age=3600, stale-while-revalidate=86400';
@@ -60,6 +65,25 @@ final readonly class StorefrontThemeAssetController
         $response->getBody()->write($css);
 
         return $response;
+    }
+
+    /**
+     * @param array<string, mixed> $resolved
+     * @param array<string, mixed> $styleConfig
+     */
+    private function loadSafeCustomThemeCss(array $resolved, array $styleConfig): string
+    {
+        $packageCode = is_string($resolved['package_code'] ?? null) ? $resolved['package_code'] : null;
+        $preset = is_string($styleConfig['preset'] ?? null) ? $styleConfig['preset'] : null;
+        $cssPath = $this->templateResolver?->getPackageResolver()->resolveCustomStylesheetPath($packageCode, $preset);
+        if ($cssPath === null) {
+            return '';
+        }
+
+        $rawCss = @file_get_contents($cssPath);
+        $isSafe = $rawCss !== false && trim($rawCss) !== '' && preg_match(self::UNSAFE_CSS_RX, $rawCss) !== 1;
+
+        return $isSafe ? "\n" . $rawCss : '';
     }
 
     /** @param array<string, mixed> $query */

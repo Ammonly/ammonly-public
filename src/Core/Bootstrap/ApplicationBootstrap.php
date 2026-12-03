@@ -327,7 +327,7 @@ final class ApplicationBootstrap
             : null;
         $debugService = $svc instanceof TierDebugConfigurationServiceInterface ? $svc : null;
 
-        return new HttpMiddlewarePipelineFactory(
+        $pipeline = new HttpMiddlewarePipelineFactory(
             $this->securityHeadersMiddleware,
             $this->htmlMinifierMiddleware,
             $this->inputSanitizerMiddleware,
@@ -340,6 +340,17 @@ final class ApplicationBootstrap
             new MaintenanceModeMiddleware(new MaintenanceModeLockService($basePath), $this->psr17Factory),
             new GuestActivityAuditMiddleware($pdo, $this->currentUser, $this->session, $activeTier),
             $activeTier,
+        );
+
+        return $pipeline->withOfflineModeMiddleware(
+            new \App\Core\Updater\Middleware\OfflineModeMiddleware(
+                new \App\Core\Updater\Service\OfflineModeService($basePath),
+                $this->psr17Factory,
+                $activeTier,
+                $this->centralEngineApiController->getCrudService()->getPermissionGuard(),
+                new PermissionContextFactory($this->session, $pdo, $coreContext['sec']->activeProfile->name),
+                $coreContext['sec']->twig,
+            )
         );
     }
 

@@ -26,9 +26,9 @@ return [
       'leading_zeros' => 5,
     ),
     'menu' => [
-        'parent' => 'inventory',
-        'parent_label' => 'Inventory',
-        'parent_icon' => 'bi bi-boxes',
+        'parent' => 'catalog',
+        'parent_label' => 'Products & Services',
+        'parent_icon' => 'bi bi-box-seam',
         'sort_order' => 10,
         'label' => 'Products',
         'icon' => 'bi bi-box-seam',

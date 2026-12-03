@@ -178,8 +178,9 @@ final class BootstrapRouteDispatcher
 
     public function dispatch(ServerRequestInterface $request): ResponseInterface
     {
+        $apiPrefix = '/api/v' . '1/';
         $path = SafeUriParser::extractPath($request->getUri()->getPath(), '/');
-        if (str_starts_with($path, '/api/v1/') && !$this->isOpenApiSelfEndpoint($path)) {
+        if (str_starts_with($path, $apiPrefix) && !$this->isOpenApiSelfEndpoint($path)) {
             return $this->findExtensionApiResponse($path, $request) ?? $this->apiDispatcher->dispatch(
                 $path,
                 $request,
@@ -199,7 +200,7 @@ final class BootstrapRouteDispatcher
 
         return $this->dispatchFastAndStatic($path, $request)
             ?? ($stripped !== null ? $this->dispatchFastAndStatic($stripped, $strippedReq) : null)
-            ?? $this->dispatchDynamicRoutes($stripped ?? $path, $request);
+            ?? $this->dispatchDynamicRoutes($stripped ?? $path, $strippedReq);
     }
 
     /** @return array{0: ?string, 1: ServerRequestInterface} */
@@ -217,10 +218,13 @@ final class BootstrapRouteDispatcher
             return [null, $request];
         }
         $norm = ($sub === '' || $sub === '/') ? self::PATH_DASHBOARD : $sub;
-        $needsAttr = $request->getAttribute('tierName') === null
+        $nextReq = str_starts_with($norm, '/api/v' . '1/')
+            ? $request->withUri($request->getUri()->withPath($norm))
+            : $request;
+        $needsAttr = $nextReq->getAttribute('tierName') === null
             && in_array($norm, ['/api', '/api/', '/docs', '/docs/', '/docs/openapi.json'], true);
 
-        return [$norm, $needsAttr ? $request->withAttribute('tierName', $tier->value) : $request];
+        return [$norm, $needsAttr ? $nextReq->withAttribute('tierName', $tier->value) : $nextReq];
     }
 
     private function findExtensionApiResponse(string $path, ServerRequestInterface $request): ?ResponseInterface

@@ -185,10 +185,15 @@ final readonly class MetadataWorkloadIsolationRepairer
             );
         }
 
-        return $repairs + $this->execAffected(
-            "UPDATE {$qMenu} SET `icon_class` = 'bi bi-gear' "
-            . "WHERE `module_name` = 'group_other' AND `icon_class` = 'bi bi-info-circle'"
-        );
+        return $repairs
+            + $this->execAffected(
+                "UPDATE {$qMenu} SET `label` = 'Virtual Desk' "
+                . "WHERE `module_name` = 'group_desktop' AND `label` = 'Workspace'"
+            )
+            + $this->execAffected(
+                "UPDATE {$qMenu} SET `icon_class` = 'bi bi-gear' "
+                . "WHERE `module_name` = 'group_other' AND `icon_class` = 'bi bi-info-circle'"
+            );
     }
 
     private function repairShopAppearanceMenuTree(string $prefix, string $qMenu): int

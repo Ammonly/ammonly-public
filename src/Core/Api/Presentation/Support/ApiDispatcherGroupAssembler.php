@@ -105,7 +105,12 @@ final readonly class ApiDispatcherGroupAssembler
                     ?? ApiControlPlaneServiceFactory::createSyncOutboxInboxApi($engineApi, $factory),
                 $deps['auditRollbackApi']
                     ?? ApiControlPlaneServiceFactory::createAuditAndRollbackApi($engineApi, $factory, $guard),
-                new SystemUpdatesApiRouteGroup($factory, $updatesApi),
+                new SystemUpdatesApiRouteGroup(
+                    $factory,
+                    $updatesApi,
+                    null,
+                    ApiControlPlaneServiceFactory::createSystemOfflineModeApi($factory, $guard, $sudoMw)
+                ),
                 $guard
             ),
         ];

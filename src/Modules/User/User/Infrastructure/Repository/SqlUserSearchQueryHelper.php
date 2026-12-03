@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
+use PDOException;
 
 /**
  * Cohesive query helper handling user autocomplete, batch ID lookup, and active user listings.
@@ -128,6 +129,31 @@ final readonly class SqlUserSearchQueryHelper
         $stmt->closeCursor();
 
         return array_map(fn(array $row): array => $this->mapUserResultRow($row, false), $rows);
+    }
+
+    /**
+     * Resolves the assigned permission profile name from same-tier `{prefix}mod_profiles_records`.
+     */
+    public function resolveProfileName(?int $profileId): ?string
+    {
+        if ($profileId === null || $profileId <= 0) {
+            return null;
+        }
+        $table = SqlIdentifierValidator::quote($this->tier->prefix() . 'mod_profiles_records');
+        try {
+            $stmt = $this->pdo->prepare(
+                "SELECT `name` FROM {$table} WHERE `id` = :id AND `special_access` = 1 LIMIT 1"
+            );
+            $stmt->execute([':id' => $profileId]);
+            $name = $stmt->fetchColumn();
+            $stmt->closeCursor();
+
+            return is_string($name) && trim($name) !== '' ? trim($name) : null;
+        } catch (PDOException $e) {
+            error_log('[SqlUserSearchQueryHelper] Profile lookup skipped: ' . $e->getMessage());
+
+            return null;
+        }
     }
 
     /**

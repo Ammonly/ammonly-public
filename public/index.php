@@ -311,6 +311,7 @@ if (!$isInstalled && !$isAssetsPath) {
                 || str_starts_with($safeRelPath, '/htmx/')
                 || $safeRelPath === '/api'
                 || str_starts_with($safeRelPath, '/api/')
+                || str_starts_with($safeRelPath, '/assets/theme-tokens/')
                 || strtolower($request->getHeaderLine('X-Requested-With')) === 'xmlhttprequest'
                 || isset($request->getQueryParams()['modal']);
 

@@ -31,7 +31,7 @@ return [
         'leading_zeros' => 5,
     ],
     'menu' => [
-        'parent' => 'inventory',
+        'parent' => 'catalog',
         'parent_label' => 'Products & Services',
         'parent_icon' => 'bi bi-box-seam',
         'sort_order' => 30,

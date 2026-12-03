@@ -49,4 +49,23 @@ return [
     'system_updates' => 'Updates',
     'Panel Managed' => 'Panel Managed',
     'Configuration Module' => 'Configuration Module',
+    'Mail Reputation' => 'Mail Reputation',
+    'mail_reputation' => 'Mail Reputation',
+    'Mail Reputation Events' => 'Mail Reputation Events',
+    'mail_reputation_events' => 'Mail Reputation Events',
+    'KSeF Logs' => 'KSeF Logs',
+    'KSeF Sync Logs' => 'KSeF Logs',
+    'ksef_sync_logs' => 'KSeF Logs',
+    'Purchase Invoices' => 'Purchase Invoices',
+    'cost_invoices' => 'Purchase Invoices',
+    'Sales Targets' => 'Sales Targets',
+    'Knowledge Base' => 'Knowledge Base',
+    'knowledge_base' => 'Knowledge Base',
+    'Reputation History & Telemetry' => 'Reputation History & Telemetry',
+    'Domain and IP email reputation, trusted senders, RBL/CERT.pl telemetry, and admin overrides' =>
+        'Domain and IP email reputation, trusted senders, RBL/CERT.pl telemetry, and admin overrides',
+    'Audit and security telemetry events linked 1:M to mail reputation domains and IPs' =>
+        'Audit and security telemetry events linked 1:M to mail reputation domains and IPs',
+    'Audit and security telemetry events linked 1:M to mail reputation targets' =>
+        'Audit and security telemetry events linked 1:M to mail reputation targets',
 ];

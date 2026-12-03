@@ -3,10 +3,9 @@
 "use strict";
 
 /**
- * @file public/assets/js/user-profiles.js
- * @description Manages user profiles interactions, password change requests, and clipboard copy helpers.
+ * @file public/assets/js/user-profile.js
+ * @description Manages centered user profile modal interactions, password change requests, and clipboard helpers.
  */
-"use strict";
 
 (function () {
     const I18N = {
@@ -39,9 +38,8 @@
      * Shows feedback toast or logs warning if copy fails.
      *
      * @param {HTMLElement} btn Target button.
-     * @param {string} textToCopy Copied text.
      */
-    function handleCopySuccess(btn, textToCopy) {
+    function handleCopySuccess(btn) {
         const originalHtml = btn.innerHTML;
         btn.innerHTML = '<i class="bi bi-check text-success" aria-hidden="true"></i>';
         setTimeout(() => {
@@ -67,7 +65,7 @@
 
         navigator.clipboard
             .writeText(textToCopy)
-            .then(() => handleCopySuccess(btn, textToCopy))
+            .then(() => handleCopySuccess(btn))
             .catch((err) => {
                 console.warn("Clipboard copy operation was denied or failed:", err);
             });
@@ -101,152 +99,143 @@
     }
 
     /**
-     * Programmatically binds offcanvas trigger buttons with robust fallback.
+     * Hides mobile sidebar offcanvas if currently open before showing the profile modal.
      */
-    function initOffcanvasTriggers() {
-        const offcanvasEl = document.getElementById("offcanvas-user-profiles");
-        if (!offcanvasEl) {
-            return;
-        }
-
-        const openOffcanvas = () => {
-            const sidebarOffcanvas = document.getElementById("sidebar-menu-offcanvas");
-            if (sidebarOffcanvas && globalThis.bootstrap?.Offcanvas) {
-                const sidebarInst = globalThis.bootstrap.Offcanvas.getInstance(sidebarOffcanvas);
-                if (sidebarInst) {
-                    sidebarInst.hide();
-                }
+    function hideMobileSidebarIfOpen() {
+        const sidebarOffcanvas = document.getElementById("sidebar-menu-offcanvas");
+        if (sidebarOffcanvas && globalThis.bootstrap?.Offcanvas) {
+            const sidebarInst = globalThis.bootstrap.Offcanvas.getInstance(sidebarOffcanvas);
+            if (sidebarInst) {
+                sidebarInst.hide();
             }
-            if (globalThis.bootstrap?.Offcanvas) {
-                globalThis.bootstrap.Offcanvas.getOrCreateInstance(offcanvasEl).show();
-                return;
-            }
-            offcanvasEl.classList.add("show");
-            offcanvasEl.style.visibility = "visible";
-            let backdrop = document.querySelector(".offcanvas-backdrop");
-            if (!backdrop) {
-                backdrop = document.createElement("div");
-                backdrop.className = "offcanvas-backdrop fade show";
-                document.body.appendChild(backdrop);
-                backdrop.addEventListener("click", closeOffcanvas);
-            }
-        };
-
-        const closeOffcanvas = () => {
-            if (globalThis.bootstrap?.Offcanvas) {
-                const inst = globalThis.bootstrap.Offcanvas.getInstance(offcanvasEl);
-                if (inst) {
-                    inst.hide();
-                }
-            }
-            offcanvasEl.classList.remove("show");
-            offcanvasEl.style.visibility = "";
-            const backdrop = document.querySelector(".offcanvas-backdrop");
-            if (backdrop) {
-                backdrop.remove();
-            }
-        };
-
-        const triggers = document.querySelectorAll("#btn-open-user-profiles, #btn-topbar-profiles");
-        triggers.forEach((btn) => {
-            btn.addEventListener("click", openOffcanvas);
-        });
-
-        const closeBtn = offcanvasEl.querySelector('[data-bs-dismiss="offcanvas"]');
-        if (closeBtn) {
-            closeBtn.addEventListener("click", closeOffcanvas);
         }
     }
 
     /**
-     * Hides offcanvas panel and removes lingering backdrop.
+     * Shows a Bootstrap modal element with non-Bootstrap DOM fallback.
      *
-     * @param {HTMLElement|null} offcanvasEl Offcanvas container element.
+     * @param {HTMLElement} modalEl Modal element.
+     * @param {() => void} onFallbackClose Callback for fallback backdrop dismissal.
      */
-    function dismissOffcanvas(offcanvasEl) {
-        if (!offcanvasEl) {
+    function showModalElement(modalEl, onFallbackClose) {
+        if (globalThis.bootstrap?.Modal) {
+            globalThis.bootstrap.Modal.getOrCreateInstance(modalEl).show();
             return;
+        }
+        modalEl.classList.add("show");
+        modalEl.style.display = "block";
+        modalEl.removeAttribute("aria-hidden");
+        let backdrop = document.querySelector(".modal-backdrop");
+        if (!backdrop) {
+            backdrop = document.createElement("div");
+            backdrop.className = "modal-backdrop fade show";
+            document.body.appendChild(backdrop);
+            backdrop.addEventListener("click", onFallbackClose);
+        }
+    }
+
+    /**
+     * Hides a modal or legacy offcanvas element cleanly.
+     *
+     * @param {HTMLElement|null} panelEl Modal or offcanvas container element.
+     */
+    function dismissProfilePanel(panelEl) {
+        if (!panelEl) {
+            return;
+        }
+        if (globalThis.bootstrap?.Modal) {
+            const modalInst = globalThis.bootstrap.Modal.getInstance(panelEl);
+            if (modalInst) {
+                modalInst.hide();
+            }
         }
         if (globalThis.bootstrap?.Offcanvas) {
-            const inst = globalThis.bootstrap.Offcanvas.getInstance(offcanvasEl);
-            if (inst) {
-                inst.hide();
+            const offInst = globalThis.bootstrap.Offcanvas.getInstance(panelEl);
+            if (offInst) {
+                offInst.hide();
             }
         }
-        offcanvasEl.classList.remove("show");
-        offcanvasEl.style.visibility = "";
-        const offcanvasBackdrop = document.querySelector(".offcanvas-backdrop");
-        if (offcanvasBackdrop) {
-            offcanvasBackdrop.remove();
+        panelEl.classList.remove("show");
+        panelEl.style.display = panelEl.classList.contains("modal") ? "none" : "";
+        panelEl.style.visibility = "";
+        if (!globalThis.bootstrap?.Modal) {
+            document.querySelectorAll(".modal-backdrop, .offcanvas-backdrop").forEach((el) => el.remove());
         }
     }
 
     /**
-     * Binds modal trigger button originating inside offcanvas drawer.
+     * Programmatically binds user profile modal trigger buttons.
+     */
+    function initProfileModalTriggers() {
+        const profilePanelEl =
+            document.getElementById("modal-user-profiles") || document.getElementById("offcanvas-user-profiles");
+        if (!profilePanelEl) {
+            return;
+        }
+
+        const closeProfile = () => dismissProfilePanel(profilePanelEl);
+        const triggers = document.querySelectorAll(
+            "#btn-open-user-profiles, #btn-topbar-profiles, #btn-topbar-user-profiles, #btn-mobile-user-settings"
+        );
+        triggers.forEach((btn) => {
+            btn.addEventListener("click", () => {
+                hideMobileSidebarIfOpen();
+                if (btn.dataset.bsToggle === "modal" && globalThis.bootstrap?.Modal) {
+                    return;
+                }
+                showModalElement(profilePanelEl, closeProfile);
+            });
+        });
+
+        profilePanelEl
+            .querySelectorAll('[data-bs-dismiss="modal"], [data-bs-dismiss="offcanvas"]')
+            .forEach((closeBtn) => {
+                closeBtn.addEventListener("click", closeProfile);
+            });
+    }
+
+    /**
+     * Binds child modal trigger originating inside the user profile modal.
      *
      * @param {string} triggerBtnId Trigger button element ID.
      * @param {string} modalId Target modal element ID.
-     * @param {HTMLElement|null} offcanvasEl Offcanvas container element.
+     * @param {HTMLElement|null} profilePanelEl Parent profile modal element.
      */
-    function bindOffcanvasModalTrigger(triggerBtnId, modalId, offcanvasEl) {
+    function bindChildModalTrigger(triggerBtnId, modalId, profilePanelEl) {
         const btn = document.getElementById(triggerBtnId);
         const modalEl = document.getElementById(modalId);
         if (!btn || !modalEl) {
             return;
         }
 
-        const closeModal = () => {
-            if (globalThis.bootstrap?.Modal) {
-                const inst = globalThis.bootstrap.Modal.getInstance(modalEl);
-                if (inst) {
-                    inst.hide();
-                }
-            }
-            modalEl.classList.remove("show");
-            modalEl.style.display = "none";
-            const backdrop = document.querySelector(".modal-backdrop");
-            if (backdrop) {
-                backdrop.remove();
-            }
-        };
-
+        const closeChild = () => dismissProfilePanel(modalEl);
         btn.addEventListener("click", function () {
-            dismissOffcanvas(offcanvasEl);
-
-            if (globalThis.bootstrap?.Modal) {
-                globalThis.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            dismissProfilePanel(profilePanelEl);
+            if (btn.dataset.bsToggle === "modal" && globalThis.bootstrap?.Modal) {
                 return;
             }
-            modalEl.classList.add("show");
-            modalEl.style.display = "block";
-            let modalBackdrop = document.querySelector(".modal-backdrop");
-            if (!modalBackdrop) {
-                modalBackdrop = document.createElement("div");
-                modalBackdrop.className = "modal-backdrop fade show";
-                document.body.appendChild(modalBackdrop);
-                modalBackdrop.addEventListener("click", closeModal);
-            }
+            showModalElement(modalEl, closeChild);
         });
 
-        const dismissBtns = modalEl.querySelectorAll('[data-bs-dismiss="modal"]');
-        dismissBtns.forEach((dismissBtn) => {
-            dismissBtn.addEventListener("click", closeModal);
+        modalEl.querySelectorAll('[data-bs-dismiss="modal"]').forEach((dismissBtn) => {
+            dismissBtn.addEventListener("click", closeChild);
         });
     }
 
     /**
-     * Programmatically binds phone sync and change password modal triggers.
+     * Programmatically binds phone sync, language, MFA, and change password modal triggers.
      */
     function initModalTriggers() {
-        const offcanvasEl = document.getElementById("offcanvas-user-profiles");
-        bindOffcanvasModalTrigger("btn-open-phone-sync-modal", "modal-phone-sync", offcanvasEl);
-        bindOffcanvasModalTrigger("btn-open-change-password-modal", "modal-change-password", offcanvasEl);
-        bindOffcanvasModalTrigger("btn-open-mfa-management-modal", "modal-mfa-management", offcanvasEl);
+        const profilePanelEl =
+            document.getElementById("modal-user-profiles") || document.getElementById("offcanvas-user-profiles");
+        bindChildModalTrigger("btn-open-phone-sync-modal", "modal-phone-sync", profilePanelEl);
+        bindChildModalTrigger("btn-open-change-password-modal", "modal-change-password", profilePanelEl);
+        bindChildModalTrigger("btn-open-mfa-management-modal", "modal-mfa-management", profilePanelEl);
+        bindChildModalTrigger("btn-open-language-modal", "languageModal", profilePanelEl);
+        bindChildModalTrigger("btn-open-browser-extension-modal", "modal-browser-extension-setup", profilePanelEl);
+        bindChildModalTrigger("btn-bext-profile-open-import", "modal-browser-extension-import", profilePanelEl);
     }
 
-    /**
-     * Initializes toggle visibility for password inputs.
-     */
     function initPasswordToggle() {
         globalThis.AmmonlyPasswordChange?.initPasswordToggle();
     }
@@ -260,10 +249,10 @@
     }
 
     /**
-     * Initializes user profiles event listeners when DOM is loaded.
+     * Initializes user profile event listeners when DOM is loaded.
      */
-    function initUserProfilese() {
-        initOffcanvasTriggers();
+    function initUserProfiles() {
+        initProfileModalTriggers();
         initModalTriggers();
         initPasswordToggle();
         initPasswordChangeForm();
@@ -272,8 +261,8 @@
     }
 
     if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", initUserProfilese);
+        document.addEventListener("DOMContentLoaded", initUserProfiles);
     } else {
-        initUserProfilese();
+        initUserProfiles();
     }
 })();

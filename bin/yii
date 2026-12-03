@@ -34,6 +34,7 @@ use App\Core\Tier\Presentation\Cli\ClusterJoinTokenConsoleCommand;
 use App\Core\Tier\Presentation\Cli\ClusterPairConsoleCommand;
 use App\Core\Tier\Presentation\Cli\ClusterStatusConsoleCommand;
 use App\Core\Updater\Command\SystemHotfixConsoleCommand;
+use App\Core\Updater\Command\SystemOfflineConsoleCommand;
 use App\Core\Updater\Command\SystemSelfTestConsoleCommand;
 use App\Core\Updater\Command\SystemUpdateConsoleCommand;
 use App\Core\Updater\Command\SystemVerifyIntegrityConsoleCommand;
@@ -52,6 +53,7 @@ $commands = [
     new SyncQueueWorkerConsoleCommand(null, $basePath),
     new SyncRecordConsoleCommand(null, $basePath),
     new SystemHotfixConsoleCommand($basePath),
+    new SystemOfflineConsoleCommand($basePath),
     new SystemSelfTestConsoleCommand($basePath),
     new SystemUpdateConsoleCommand($basePath),
     new SystemVerifyIntegrityConsoleCommand($basePath),

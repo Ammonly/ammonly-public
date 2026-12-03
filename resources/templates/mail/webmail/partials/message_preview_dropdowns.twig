@@ -5,12 +5,13 @@
   @description Mark dropdown and overflow actions menu for email message preview toolbar.
 #}
 {# 8. Mark Dropdown (Secondary) #}
-<div class="dropdown d-inline-block webmail-action-secondary">
+<div class="dropdown webmail-action-secondary">
     <button type="button"
             class="btn btn-sm btn-ghost-secondary dropdown-toggle dropdown-toggle-no-caret
                    webmail-btn-action"
             data-bs-toggle="dropdown"
             data-bs-auto-close="true"
+            data-bs-popper-config='{"strategy":"fixed"}'
             aria-expanded="false"
             title="{{ 'Flag message'|trans }}"
             aria-label="{{ 'Flag message'|trans }}">
@@ -166,23 +167,28 @@
     <button type="button"
             class="btn btn-sm btn-ghost-secondary btn-icon"
             data-bs-toggle="dropdown"
+            data-bs-popper-config='{"strategy":"fixed"}'
             aria-expanded="false"
             title="{{ 'More actions'|trans }}"
             aria-label="{{ 'More actions'|trans }}">
         <i class="bi bi-three-dots" aria-hidden="true"></i>
     </button>
     <ul class="dropdown-menu shadow-sm dropdown-menu-start">
+        {% if can_action('webmail_send', 'webmail') %}
+        {% set overflowReplyAllUrl = replyAllUrl|default(
+            (base_path|default('')) ~ '/htmx/mail/compose?mailbox_id=' ~ mailbox_id
+            ~ '&reply_all_uid=' ~ uid|e('url') ~ '&folder=' ~ folder|e('url')
+        ) %}
         <li class="webmail-overflow-compact-only">
             <button type="button"
                     class="dropdown-item"
-                    hx-get="{{ replyAllUrl }}"
+                    hx-get="{{ overflowReplyAllUrl }}"
                     hx-target="#webmail-compose-container"
                     hx-swap="innerHTML">
                 <i class="bi bi-reply-all-fill me-2 text-primary" aria-hidden="true"></i>
                 {{ 'Reply all'|trans }}
             </button>
         </li>
-        {% if can_action('webmail_send') %}
         <li>
             {% set forwardAttUrl = (base_path|default('')) ~ '/htmx/mail/compose?mailbox_id=' ~ mailbox_id
                 ~ '&forward_attachment_uid=' ~ uid|e('url') ~ '&folder=' ~ folder|e('url') %}
@@ -325,10 +331,10 @@
         {% endfor %}
         <li><hr class="dropdown-divider"></li>
         {% endif %}
-        {% if can_action('webmail_download_raw') %}
+        {% if can_action('webmail_download_raw', 'webmail') %}
         <li>
-            {% set sourceModalUrl = '/htmx/mail/message/source?mailbox_id=' ~ mailbox_id
-                ~ '&folder=' ~ folder|e('url') ~ '&uid=' ~ uid %}
+            {% set sourceModalUrl = (base_path|default('')) ~ '/htmx/mail/message/source?mailbox_id=' ~ mailbox_id
+                ~ '&folder=' ~ folder|e('url') ~ '&uid=' ~ uid|e('url') %}
             <button type="button"
                     class="dropdown-item"
                     hx-get="{{ sourceModalUrl }}"
@@ -339,8 +345,8 @@
             </button>
         </li>
         <li>
-            {% set downloadEmlUrl = '/htmx/mail/message/source?mailbox_id=' ~ mailbox_id
-                ~ '&folder=' ~ folder|e('url') ~ '&uid=' ~ uid ~ '&download=1' %}
+            {% set downloadEmlUrl = (base_path|default('')) ~ '/htmx/mail/message/source?mailbox_id=' ~ mailbox_id
+                ~ '&folder=' ~ folder|e('url') ~ '&uid=' ~ uid|e('url') ~ '&download=1' %}
             <a href="{{ downloadEmlUrl }}"
                class="dropdown-item"
                download="message-{{ uid }}.eml">

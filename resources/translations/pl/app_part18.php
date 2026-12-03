@@ -91,4 +91,16 @@ return [
     'Widget added to dashboard.' => 'Widżet został dodany do pulpitu.',
     'Widget added to grid.' => 'Widżet został dodany do siatki.',
     'Running...' => 'Uruchomiono...',
+    'app.offline_mode_heading' => 'Trwa przerwa techniczna',
+    'app.offline_mode_default_body' =>
+        'Serwis jest tymczasowo niedostępny z powodu prac konserwacyjnych. Zapraszamy ponownie za chwilę.',
+    'app.offline_mode_retry_hint' => 'Sugerowany czas ponowienia próby: %d s',
+    'app.offline_mode_preview_banner' =>
+        'Tryb Offline jest aktywny — goście widzą obecnie ekran konserwacji HTTP 503.',
+    'Smartphone synchronization' => 'Synchronizacja ze smartfonem',
+    'Open profile settings' => 'Otwórz ustawienia profilu',
+    'KSeF Logs' => 'Logi KSeF',
+    'Mail Reputation' => 'Reputacja poczty',
+    'Mail Reputation Events' => 'Zdarzenia reputacji poczty',
+    'All Messages' => 'Wszystkie wiadomości',
 ];

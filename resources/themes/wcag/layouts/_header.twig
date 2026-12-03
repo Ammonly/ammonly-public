@@ -60,14 +60,21 @@
         </div>
 
         <div class="d-flex align-items-center gap-2 ms-auto flex-wrap justify-content-end">
+            <button type="button"
+                    class="btn wcag-a11y-btn d-none align-items-center gap-1"
+                    id="btn-bext-topbar-pending"
+                    data-bs-toggle="modal"
+                    data-bs-target="#modal-browser-extension-import"
+                    title="{{ 'bext_open_import_modal'|trans('app')
+                        |default('Review pending contacts from browser extension')|e('html_attr') }}"
+                    aria-label="{{ 'bext_open_import_modal'|trans('app')
+                        |default('Review pending contacts from browser extension')|e('html_attr') }}">
+                <i class="bi bi-puzzle-fill" aria-hidden="true"></i>
+                <span id="bext-topbar-pending-count">0</span>
+            </button>
             {% if has_configured_plugins() %}
                 {{ render_position('status', 'wcag', {'chrome': 'dock_pill'}) }}
             {% else %}
-                {{ render_plugin(
-                    'ui_user_profile_launcher',
-                    {},
-                    'App\\Modules\\User\\Presentation\\Block\\UserProfileLauncherPluginBlock'
-                ) }}
                 {{ render_plugin(
                     'ui_logout_action',
                     {},

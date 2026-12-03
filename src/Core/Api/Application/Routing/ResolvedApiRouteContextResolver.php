@@ -262,6 +262,8 @@ final readonly class ResolvedApiRouteContextResolver
             '/api/v1/system/sso-providers',
             '/api/v1/sso-providers',
             '/api/v1/system/cluster/join',
+            '/api/v1/system/updates/offline',
+            '/api/v1/system/view-templates/clone',
         ];
         if (array_any($stepUpPrefixes, static fn(string $p): bool => str_starts_with($handlerPath, $p))) {
             return true;

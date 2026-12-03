@@ -187,8 +187,24 @@
     }
 
     function handleSmartCreateClick(smartBtn) {
-        const eid = smartBtn.dataset.emailId || "0";
-        runAsyncAction(loadHtmlIntoSharedModal(`/htmx/engine/emails/${encodeURIComponent(eid)}/smart-create`));
+        runAsyncAction((async () => {
+            let eid = Number.parseInt(smartBtn.dataset.emailId || "0", 10) || 0;
+            if (eid <= 0 && smartBtn.dataset.mailboxId && smartBtn.dataset.uid) {
+                const res = await postUrlEncoded("/htmx/mail/message/relations/detect", {
+                    mailbox_id: smartBtn.dataset.mailboxId,
+                    folder: smartBtn.dataset.folder || "INBOX",
+                    uid: smartBtn.dataset.uid,
+                });
+                if (res.ok) {
+                    const html = await res.text();
+                    const match = /data-email-id="(\d+)"/.exec(html);
+                    eid = match ? Number.parseInt(match[1], 10) : 0;
+                    if (eid > 0) smartBtn.dataset.emailId = String(eid);
+                }
+            }
+            if (eid <= 0) return;
+            await loadHtmlIntoSharedModal(`/htmx/engine/emails/${encodeURIComponent(String(eid))}/smart-create`);
+        })());
     }
 
     async function handleSyncItemClick(syncItemBtn) {

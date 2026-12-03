@@ -355,8 +355,8 @@ return [
     'e.g. 1.2 &rarr; 2.0 (completely new edition or restructuring)' =>
         'np. 1.2 → 2.0 (zupełnie nowe wydanie lub restrukturyzacja)',
     'e.g. a3f89e1b2c4d' => 'np. a3f89e1b2c4d',
-    'e.g. Ammonly Mail Cloud' => 'np. Ammonly Mail Cloud',
-    'e.g. ammonly_cloud' => 'np. ammonly_cloud',
+    'e.g. Corporate Mail Server' => 'np. Firmowy serwer pocztowy',
+    'e.g. corporate_mail' => 'np. poczta_firmowa',
     'e.g. Approved by Board, After legal review' => 'np. Zaakceptowane przez Zarząd, Po rewizji prawnej',
     'e.g. assoc_page_about' => 'np. assoc_page_about',
     'e.g. CHF, JPY, CZK, GBP' => 'np. CHF, JPY, CZK, GBP',

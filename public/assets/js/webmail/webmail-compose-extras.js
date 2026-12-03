@@ -239,8 +239,8 @@
                 || document.getElementById("webmail-canned-responses-list");
             if (list && btnHtml.trim()) {
                 const holder = document.createElement("div");
-                if (globalThis.AmmonlyHtmlSanitizer?.setSafeHtml) {
-                    globalThis.AmmonlyHtmlSanitizer.setSafeHtml(holder, btnHtml);
+                if (globalThis.AmmonlyHtmlSanitizer?.setSanitizedHtml) {
+                    globalThis.AmmonlyHtmlSanitizer.setSanitizedHtml(holder, btnHtml);
                 }
                 const firstBtn = holder.querySelector(".btn-insert-email-template");
                 if (firstBtn) {

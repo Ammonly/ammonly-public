@@ -49,4 +49,23 @@ return [
     'system_updates' => 'Aktualizacje',
     'Panel Managed' => 'Zarządzany w Panelu',
     'Configuration Module' => 'Moduł konfiguracyjny',
+    'Mail Reputation' => 'Reputacja poczty',
+    'mail_reputation' => 'Reputacja poczty',
+    'Mail Reputation Events' => 'Zdarzenia reputacji poczty',
+    'mail_reputation_events' => 'Zdarzenia reputacji poczty',
+    'KSeF Logs' => 'Logi KSeF',
+    'KSeF Sync Logs' => 'Logi KSeF',
+    'ksef_sync_logs' => 'Logi KSeF',
+    'Purchase Invoices' => 'Faktury kosztowe',
+    'cost_invoices' => 'Faktury kosztowe',
+    'Sales Targets' => 'Cele sprzedażowe',
+    'Knowledge Base' => 'Baza wiedzy',
+    'knowledge_base' => 'Baza wiedzy',
+    'Reputation History & Telemetry' => 'Historia reputacji i telemetria',
+    'Domain and IP email reputation, trusted senders, RBL/CERT.pl telemetry, and admin overrides' =>
+        'Reputacja domen i IP poczty, zaufani nadawcy, telemetria RBL/CERT.pl oraz nadpisania administratora',
+    'Audit and security telemetry events linked 1:M to mail reputation domains and IPs' =>
+        'Zdarzenia audytu i telemetrii bezpieczeństwa powiązane 1:M z domenami i adresami IP reputacji poczty',
+    'Audit and security telemetry events linked 1:M to mail reputation targets' =>
+        'Zdarzenia audytu i telemetrii bezpieczeństwa powiązane 1:M z celami reputacji poczty',
 ];

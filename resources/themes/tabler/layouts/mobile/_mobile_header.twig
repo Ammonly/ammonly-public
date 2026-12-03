@@ -33,15 +33,20 @@
     </div>
 
     <div class="hstack gap-1 flex-shrink-0">
+        {% set mobile_settings_label = 'Open profile settings'|trans %}
         {% if count_position('mobile-header', 'tabler') > 0 %}
             {{ render_position('mobile-header', 'tabler', {'chrome': 'dock_pill'}) }}
         {% elseif count_position('search', 'tabler') > 0 %}
             {{ render_position('search', 'tabler', {'display_variant': 'compact'}) }}
-            {{ render_plugin(
-                'ui_user_profile_launcher',
-                {},
-                'App\\Modules\\User\\Presentation\\Block\\UserProfileLauncherPluginBlock'
-            ) }}
+            <button type="button"
+                    class="btn btn-icon btn-ghost-secondary rounded-circle mobile-header-btn"
+                    id="btn-mobile-user-settings"
+                    data-bs-toggle="modal"
+                    data-bs-target="#modal-user-profiles"
+                    title="{{ mobile_settings_label|e('html_attr') }}"
+                    aria-label="{{ mobile_settings_label|e('html_attr') }}">
+                <i class="bi bi-gear fs-3" aria-hidden="true"></i>
+            </button>
         {% else %}
             {{ render_plugin(
                 'ui_global_search',
@@ -53,11 +58,15 @@
                 {'display_variant': 'compact'},
                 'App\\Core\\Assistant\\Presentation\\Block\\AiCopilotLauncherPluginBlock'
             ) }}
-            {{ render_plugin(
-                'ui_user_profile_launcher',
-                {},
-                'App\\Modules\\User\\Presentation\\Block\\UserProfileLauncherPluginBlock'
-            ) }}
+            <button type="button"
+                    class="btn btn-icon btn-ghost-secondary rounded-circle mobile-header-btn"
+                    id="btn-mobile-user-settings"
+                    data-bs-toggle="modal"
+                    data-bs-target="#modal-user-profiles"
+                    title="{{ mobile_settings_label|e('html_attr') }}"
+                    aria-label="{{ mobile_settings_label|e('html_attr') }}">
+                <i class="bi bi-gear fs-3" aria-hidden="true"></i>
+            </button>
         {% endif %}
     </div>
 </header>

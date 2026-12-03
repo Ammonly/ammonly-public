@@ -9,6 +9,7 @@ namespace App\Core\Updater\Middleware;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Updater\Service\MaintenanceModeLockService;
+use App\Core\Updater\Service\OfflineHtmlRenderer;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -67,12 +68,7 @@ final readonly class MaintenanceModeMiddleware implements MiddlewareInterface
             return $response->withHeader('Content-Type', 'application/json; charset=UTF-8');
         }
 
-        $escapedVer = htmlspecialchars($targetVersion, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        $html = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
-            . '<title>System Update in Progress</title></head><body>'
-            . '<main><h1>System Update in Progress</h1>'
-            . '<p>Applying platform update (v' . $escapedVer . '). Please refresh in a few seconds.</p>'
-            . '</main></body></html>';
+        $html = OfflineHtmlRenderer::renderSystemUpdating($targetVersion, (int) $retryAfter);
         $response->getBody()->write($html);
 
         return $response->withHeader('Content-Type', 'text/html; charset=UTF-8');

@@ -2,11 +2,12 @@
 
 {#
   @file resources/themes/tabler/blocks/brand_identity.twig
-  @description Overrideable Brand Identity & Logo UI plugin template (`brand` position).
+  @description Overrideable Workspace User Profile Header & Storefront Brand Identity (`brand` position).
 #}
 {% set is_compact = variant == 'compact_icon' %}
 {% set is_logo_only = variant == 'logo_only' %}
 {% set is_horizontal = variant == 'horizontal_bar' %}
+{% if tier|default('') == 'shop' %}
 <a href="{{ target_href|e('html_attr') }}"
    class="ammonly-brand-link{{ is_horizontal ? ' ammonly-brand-link--horizontal' : '' }}"
    id="sidebar-brand-link"
@@ -33,3 +34,57 @@
     </span>
     {% endif %}
 </a>
+{% else %}
+{% set raw_prof = current_user_profile() %}
+{% set profiles = raw_prof is iterable ? raw_prof : {} %}
+{% set fallback_name = default_user_name|default('User'|trans) %}
+{% set display_name = user_name|default('') != ''
+    ? user_name
+    : (profiles.full_name|default(current_user_name(fallback_name))) %}
+{% set raw_role = user_role|default('') != ''
+    ? user_role
+    : (profiles.profile_name|default(profiles.role_name|default(''))) %}
+{% set display_role = raw_role != '' ? (raw_role|trans) : (default_role_name|default('User'|trans)) %}
+{% set avatar_src = user_avatar|default(profiles.avatar_url|default('')) %}
+{% set user_initial = profiles.initial|default(current_user_initial()) %}
+{% set open_settings_txt = settings_label|default('Open profile settings'|trans) %}
+<div class="ammonly-sidebar-user-card d-flex align-items-center justify-content-between gap-2 w-100 min-w-0">
+    <a href="{{ target_href|e('html_attr') }}"
+       class="ammonly-brand-link{{ is_horizontal ? ' ammonly-brand-link--horizontal' : '' }} min-w-0"
+       id="sidebar-brand-link"
+       title="{{ (display_name ~ ' — ' ~ display_role)|e('html_attr') }}"
+       aria-label="{{ display_name|e('html_attr') }}">
+        {% if avatar_src is not empty %}
+        <img src="{{ avatar_src|e('html_attr') }}"
+             alt="{{ display_name|e('html_attr') }}"
+             class="avatar avatar-sm rounded-circle shadow-sm topbar-avatar-ring object-cover
+                    topbar-user-avatar flex-shrink-0">
+        {% else %}
+        <span class="avatar avatar-sm rounded-circle shadow-sm fw-bold topbar-avatar-ring
+                     topbar-user-avatar bg-primary-subtle text-primary-emphasis flex-shrink-0">
+            {{ user_initial }}
+        </span>
+        {% endif %}
+        {% if not is_compact and not is_logo_only %}
+        <span class="ammonly-brand-text sidebar-brand-text">
+            <span class="ammonly-brand-title">{{ display_name }}</span>
+            {% if display_role and not is_horizontal %}
+            <span class="ammonly-brand-subtitle text-body-secondary">{{ display_role }}</span>
+            {% endif %}
+        </span>
+        {% endif %}
+    </a>
+    {% if not is_compact and not is_logo_only %}
+    <button type="button"
+            class="btn btn-icon btn-sm btn-ghost-secondary rounded-circle flex-shrink-0
+                   topbar-profiles-btn sidebar-user-settings-btn"
+            id="btn-topbar-user-profiles"
+            data-bs-toggle="modal"
+            data-bs-target="#modal-user-profiles"
+            title="{{ open_settings_txt|e('html_attr') }}"
+            aria-label="{{ open_settings_txt|e('html_attr') }}">
+        <i class="bi bi-gear fs-4" aria-hidden="true"></i>
+    </button>
+    {% endif %}
+</div>
+{% endif %}

@@ -143,6 +143,10 @@
             entity_id: options.entityId || null,
         };
 
+        if (globalThis.AmmonlyUtils?.isSessionExpired?.()) {
+            return false;
+        }
+
         try {
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
             const response = await fetch(resolveApiEndpoint(), {
@@ -154,6 +158,10 @@
                 },
                 body: JSON.stringify(payload),
             });
+            if (response.status === 401) {
+                globalThis.AmmonlyUtils?.markSessionExpired?.();
+                return false;
+            }
 
             return response.ok;
         } catch {

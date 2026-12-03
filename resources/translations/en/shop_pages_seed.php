@@ -137,5 +137,5 @@ return [
         . '{"icon":"bi bi-headset","title":"Dedicated Support","description":"Direct inquiry & product chat"}]}',
     'seed_widget_footer_about_json' => '{"html":"<p class=\\"small shop-text-muted lh-base mb-3\\">'
         . 'Modern B2C &amp; B2B online store powered by Ammonly CRM &amp; Commerce with automated invoicing, '
-        . 'customer portal, and transparent RMA support.</p>{{ store.contact_block }}"}',
+        . 'customer portal, and transparent RMA support.</p>"}',
 ];

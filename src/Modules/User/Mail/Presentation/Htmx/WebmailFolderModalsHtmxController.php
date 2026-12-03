@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Modules\Mail\Application\Service\WebmailAuthService;
 use App\Modules\Mail\Application\Service\WebmailFolderService;
 use App\Modules\Mail\Domain\Model\MailFolderDto;
+use App\Modules\Mail\Domain\Service\SpecialFolderPathResolver;
 use Closure;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -78,11 +79,12 @@ final readonly class WebmailFolderModalsHtmxController
                 $f->path !== $folderPath && !str_starts_with($f->path, $folderPath . '/')
         );
 
+        $defaultTrash = (new SpecialFolderPathResolver())->resolveTrash($mailbox, $flat);
         $html = $this->twig->render('mail/webmail/partials/folder_delete_modal.twig', [
             'mailbox_id'        => $mailboxId,
             'folder_path'       => $folderPath,
             'folder_name'       => basename(str_replace('\\', '/', $folderPath)),
-            'default_target'    => $mailbox->folderTrash ?? 'Trash',
+            'default_target'    => $defaultTrash,
             'available_folders' => array_values($available),
         ]);
 

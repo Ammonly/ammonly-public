@@ -285,6 +285,10 @@ final class SqlUserRepository implements UserRepositoryInterface, ResettableCach
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
             $stmt->closeCursor();
             $profile = is_array($row) ? $row : null;
+            if ($profile !== null) {
+                $pid = isset($profile['profile_id']) ? (int) $profile['profile_id'] : 0;
+                $profile['profile_name'] = $this->searchHelper->resolveProfileName($pid);
+            }
             BoundedLruMap::put(self::$profileCache, $cacheKey, $profile, self::MAX_USER_CACHE, self::class);
 
             return $profile;

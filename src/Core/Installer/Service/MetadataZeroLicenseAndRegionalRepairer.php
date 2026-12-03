@@ -93,11 +93,11 @@ final readonly class MetadataZeroLicenseAndRegionalRepairer
 
     /** @var array<string, array{0: int, 1: int}> */
     private const array CRM_LEGACY_HELPER_MODULE_IDS = [
-        'emails'         => [278, 2114],
-        'pricing_lookup' => [112, 2115],
-        'user_mailboxes' => [1097, 2116],
-        'inventory'      => [1104, 2117],
-        'dav'            => [1105, 2118],
+        'emails'         => [278, 67],
+        'pricing_lookup' => [112, 2114],
+        'user_mailboxes' => [1097, 57],
+        'inventory'      => [1104, 2115],
+        'dav'            => [1105, 2116],
     ];
 
     public function __construct(private PDO $pdo)
@@ -155,13 +155,13 @@ final readonly class MetadataZeroLicenseAndRegionalRepairer
         $repairs = 0;
         if (isset($cols['is_configuration'], $cols['is_panel_managed'], $cols['system_key'])) {
             if ($prefix === 'c_') {
-                $desc = 'Product and service taxonomy and categories catalog';
+                $desc = 'Catalog of content, product, and service categories in the system';
                 $repairs += $this->execAffected(
-                    "UPDATE `c_core_module_records` SET `is_configuration` = 0, `is_panel_managed` = 0, "
-                    . "`system_key` = '', `allowed_hosts` = '[]', `description` = '{$desc}' "
+                    "UPDATE `c_core_module_records` SET `is_configuration` = 0, `is_panel_managed` = 1, "
+                    . "`system_key` = 'panel.categories', `allowed_hosts` = '[1]', `description` = '{$desc}' "
                     . "WHERE `id` = 94 AND `name` = 'categories' AND (`is_configuration` != 0 "
-                    . "OR `is_panel_managed` != 0 OR `system_key` != '' "
-                    . "OR COALESCE(`allowed_hosts`, '') != '[]' OR COALESCE(`description`, '') != '{$desc}')"
+                    . "OR `is_panel_managed` != 1 OR `system_key` != 'panel.categories' "
+                    . "OR COALESCE(`allowed_hosts`, '') != '[1]' OR COALESCE(`description`, '') != '{$desc}')"
                 );
             } elseif ($prefix === 's_') {
                 $repairs += $this->execAffected(

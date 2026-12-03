@@ -155,15 +155,18 @@ VALUES
  'Webmail mail client for managing emails',NULL,NULL,'id','[]',1,1),
 (57,'crud','user_mailboxes',1,'panel','panel.user_mailboxes',1,'Mailboxes','/mailboxes',
  '/htmx/engine/user_mailboxes/list','bi bi-inboxes','0.0.1',1,1,1,'list',
- 'User and team mailboxes catalog','p_mod_user_mailboxes_records','cmbox','id','[1]',1,1),
+ 'User and team mailboxes catalog','p_mod_user_mailboxes_records','cmbox','id','[1,3]',1,1),
 (58,'crud','mail_reputation',1,'panel','panel.mail_reputation',1,'Mail Reputation','/mail/reputation',
  '/htmx/engine/mail_reputation/list','bi bi-shield-check','1.0.0',1,1,1,'list',
  'Domain and IP email reputation, trusted senders, RBL/CERT.pl telemetry, and admin overrides',
- 'p_mod_mail_reputation_records','mrep','id','[1]',1,1),
+ 'p_mod_mail_reputation_records','mrep','id','[1,2,3,4]',1,1),
 (59,'log','mail_reputation_events',1,'panel','panel.mail_reputation_events',1,'Mail Reputation Events',
  '/logs/mail-reputation','/htmx/engine/mail_reputation_events/list','bi bi-journal-medical','1.0.0',1,1,1,'list',
  'Audit and security telemetry events linked 1:M to mail reputation targets',
- 'p_logs_mail_reputation_records','mrepe','id','[1]',1,1),
+ 'p_logs_mail_reputation_records','mrepe','id','[1,2,3,4]',1,1),
+(67,'crud','emails',3,'crm','crm.emails',0,'Emails','/emails',
+ '/htmx/engine/emails/list','bi bi-envelope-at','1.0.0',1,1,1,'list',
+ 'CRM email communication and record thread registry','c_mod_emails_records','eml','id','[]',1,1),
 (60,'crud','pdf_templates',1,'panel','panel.pdf_templates',1,'PDF Templates','/pdf-templates',
  '/htmx/engine/pdf_templates/list','bi bi-file-earmark-pdf','0.0.1',1,1,1,'list',
  'Modern PDF template designer and generator','p_mod_pdf_template_records','ptpl','id','[1]',1,1),
@@ -332,7 +335,7 @@ VALUES
  '/htmx/engine/invoices/list','bi bi-receipt-cutoff','1.0.0',1,1,1,'list',
  'Sales e-invoices (FA(3)), named consumer invoices, advances, and visualizations',
  'c_mod_invoices_records','inv','id','[]',1,1),
-(71,'log','ksef_sync_logs',3,'crm','crm.ksef_sync_logs',0,'KSeF Sync Logs','/logs/ksef',
+(71,'log','ksef_sync_logs',3,'crm','crm.ksef_sync_logs',0,'KSeF Logs','/logs/ksef',
  '/htmx/engine/ksef_sync_logs/list','bi bi-cloud-check','1.0.0',1,1,0,'list',
  'CRM KSeF 2.0 session and invoice synchronization progress log',
  'c_logs_ksef_sync_records','klog','id','[]',1,1),
@@ -352,10 +355,10 @@ VALUES
  '/api/v1/shop/account/tickets','bi bi-life-preserver','1.0.0',1,0,0,'list',
  'Unified storefront customer support tickets, returns, and RMA claims',
  's_mod_tickets_records','stck','id','[]',1,1),
-(1063,'log','ksef_sync_logs',1,'panel','panel.ksef_sync_logs',1,'KSeF Sync Logs','/logs/ksef',
+(1063,'log','ksef_sync_logs',1,'panel','panel.ksef_sync_logs',1,'KSeF Logs','/logs/ksef',
  '/htmx/engine/ksef_sync_logs/list','bi bi-cloud-check','1.0.0',1,1,0,'list',
  'KSeF 2.0 session, encryption, UPO, and synchronization progress audit log',
- 'p_logs_ksef_sync_records','klog','id','[1]',1,1)
+ 'p_logs_ksef_sync_records','klog','id','[1,2,3,4]',1,1)
 ON DUPLICATE KEY UPDATE
  `type` = VALUES(`type`), `label` = VALUES(`label`), `route_url` = VALUES(`route_url`),
  `api_endpoint` = VALUES(`api_endpoint`), `icon_class` = VALUES(`icon_class`),
@@ -399,7 +402,7 @@ UPDATE `p_core_module_records` SET `is_panel_managed` = 1 WHERE `name` IN (
 ) OR `id` = 1063;
 UPDATE `p_core_module_records` SET `is_panel_managed` = 0 WHERE `name` IN (
     'dashboard', 'maps', 'about_licenses', 'about_libraries', 'contacts', 'companies', 'partners', 'tickets',
-    'contracts', 'webmail', 'quotes', 'orders', 'invoices', 'cost_invoices', 'shop_invoices', 'projects',
+    'contracts', 'webmail', 'emails', 'quotes', 'orders', 'invoices', 'cost_invoices', 'shop_invoices', 'projects',
     'project_stages', 'project_tasks', 'work_time', 'documents', 'calendar', 'comments', 'opportunities',
     'products', 'services', 'digitals', 'sold_items', 'knowledge_base', 'inquiries', 'carts', 'shop_inquiries',
     'shop_tickets', 'process_targets'

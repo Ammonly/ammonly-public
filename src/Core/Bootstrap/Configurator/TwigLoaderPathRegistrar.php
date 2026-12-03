@@ -60,6 +60,8 @@ final class TwigLoaderPathRegistrar implements ResettableCacheInterface
         RuntimeMemoryRegistry::register(self::class);
         $tierPathResolver = new TierStoragePathResolver();
         $importedTemplatesDir = $tierPathResolver->getImportedTemplatesPath($basePath, $activeTier);
+        $customTemplatesDir = $tierPathResolver->getCustomTemplatesPath($basePath, $activeTier);
+        $hasCustomTemplates = !is_link($customTemplatesDir) && is_dir($customTemplatesDir);
         $orderedExtDirs = ExtensionClassOverlayAutoloader::orderedExtensionDirs($basePath);
         [$extTemplatePaths, $extThemesRoots] = self::collectExtensionTemplateAndThemeRoots(
             $orderedExtDirs,
@@ -67,6 +69,7 @@ final class TwigLoaderPathRegistrar implements ResettableCacheInterface
         );
 
         $templatePaths = [
+            ...($hasCustomTemplates ? [$customTemplatesDir] : []),
             ...$extTemplatePaths,
             ...($activeProfile->hasViews() ? [$activeProfile->viewsPath] : []),
             $basePath . self::PATH_THEMES_TABLER . self::SUBPATH_VIEWS,
@@ -95,6 +98,10 @@ final class TwigLoaderPathRegistrar implements ResettableCacheInterface
         }
         if (is_dir($importedTemplatesDir)) {
             $loader->addPath($importedTemplatesDir, 'tier_templates');
+        }
+        if ($hasCustomTemplates) {
+            $loader->addPath($customTemplatesDir, 'templates');
+            $loader->addPath($customTemplatesDir, 'app');
         }
         $loader->addPath($basePath . self::PATH_RESOURCES_TEMPLATES, 'templates');
         $loader->addPath($basePath . self::PATH_RESOURCES_TEMPLATES, 'app');

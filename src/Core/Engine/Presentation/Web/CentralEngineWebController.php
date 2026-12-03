@@ -298,7 +298,7 @@ final readonly class CentralEngineWebController
     private function resolveBasePath(ServerRequestInterface $request): string
     {
         $attr = $request->getAttribute('base_path');
-        if (is_string($attr) && $attr !== '') {
+        if (is_string($attr)) {
             return $attr;
         }
         $global = $this->twig->getGlobals()['base_path'] ?? '';

@@ -15,6 +15,7 @@ use App\Core\Engine\Domain\Repository\RecordCoOwnerRepositoryInterface;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Security\Encryption\EncryptionServiceInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Mail\Application\Service\Auth\MailboxSettingsManager;
 use App\Modules\Mail\Application\Service\Security\MailboxSecretCipher;
 use App\Modules\Mail\Domain\Contract\MailProtocolDriverRegistryInterface;
@@ -64,7 +65,7 @@ final readonly class WebmailAuthService implements WebmailAuthServiceInterface
         ?string $tablePrefix = null,
         private ?PermissionGuard $permissionGuard = null,
     ) {
-        $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix(self::MODULE_NAME);
+        $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver(AppTier::from('crm')))->resolvePrefix();
         $this->settingsManager = $settingsManager
             ?? new MailboxSettingsManager($this->pdo, $this->tablePrefix, $this->permissionGuard, $this->encryption);
     }

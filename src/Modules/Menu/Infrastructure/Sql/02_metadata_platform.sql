@@ -90,6 +90,8 @@ INSERT INTO `p_core_menu_records` (
     (735, 700, 'user_mailboxes', 'view', 'Mailboxes',
      '/mailboxes', 'bi bi-inboxes', 30, 1, 1, 1),
     (740, 700, 'mail_queue', 'view', 'Email Queue', '/mail/queue', 'bi bi-envelope-paper', 40, 1, 1, 1),
+    (745, 700, 'mail_reputation', 'view', 'Mail Reputation',
+     '/mail/reputation', 'bi bi-shield-check', 45, 1, 1, 1),
 
     -- 8B. Finance
     (750, 10, 'group_finance', 'group', 'Finance', NULL, 'bi bi-cash-coin', 750, 1, 1, 1),
@@ -133,6 +135,10 @@ INSERT INTO `p_core_menu_records` (
     -- 12. Audit & Logs
     (1100, 10, 'group_audit_logs', 'group', 'Audit & Logs', NULL, 'bi bi-shield-check', 1100, 1, 1, 1),
     (1110, 1100, 'logs_api', 'view', 'API Logs', '/system/logs-api', 'bi bi-activity', 10, 1, 1, 1),
+    (1062, 1100, 'sync_monitor', 'view', 'Sync Logs', '/logs/sync', 'bi bi-arrow-repeat', 15, 1, 1, 1),
+    (1063, 1100, 'ksef_sync_logs', 'view', 'KSeF Logs', '/logs/ksef', 'bi bi-cloud-check', 18, 1, 1, 1),
+    (1064, 1100, 'mail_reputation_events', 'view', 'Mail Reputation Events',
+     '/logs/mail-reputation', 'bi bi-journal-medical', 19, 1, 1, 1),
     (1120, 1100, 'logs_auth', 'view', 'Auth Logs', '/logs/auth', 'bi bi-journal-text', 20, 1, 1, 1),
     (1130, 1100, 'logs_sessions', 'view', 'Session Logs', '/logs/sessions', 'bi bi-clock-history', 30, 1, 1, 1),
     (1140, 1100, 'logs_cron', 'view', 'CRON Logs', '/logs/cron', 'bi bi-cpu', 40, 1, 1, 1),

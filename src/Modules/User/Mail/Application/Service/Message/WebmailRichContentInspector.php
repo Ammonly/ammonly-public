@@ -30,7 +30,8 @@ final readonly class WebmailRichContentInspector
      *     crypto: array{type: string, label: string, badge: string, icon: string}|null,
      *     calendar_invites: list<array<string, string>>,
      *     vcard_contacts: list<array<string, string>>,
-     *     previewable_parts: array<string, string>
+     *     previewable_parts: array<string, string>,
+     *     iframe_css_b64: string
      * }
      */
     public function inspect(MailMessageDetailDto $detail): array
@@ -45,7 +46,21 @@ final readonly class WebmailRichContentInspector
             'calendar_invites'  => $this->extractCalendarInvites($detail->attachments),
             'vcard_contacts'    => $this->extractVcardContacts($detail->attachments),
             'previewable_parts' => $this->classifyPreviewableParts($detail->attachments),
+            'iframe_css_b64'    => self::resolveIframeCssBase64(),
         ];
+    }
+
+    public static function resolveIframeCssBase64(): string
+    {
+        $cssPath = dirname(__DIR__, 7) . '/public/assets/css/webmail-iframe.css';
+        $rawCss = is_file($cssPath) ? (string) file_get_contents($cssPath) : '';
+        if ($rawCss === '') {
+            $rawCss = 'body{background:#fff;color:#202124;margin:16px}'
+                . '[data-theme="dark"] body{background:#1a2234;color:#e2e8f0}'
+                . '[data-collapse-quotes="1"] blockquote{max-height:28px;overflow:hidden}';
+        }
+
+        return base64_encode($rawCss);
     }
 
     /** @return array<string, string>|null */

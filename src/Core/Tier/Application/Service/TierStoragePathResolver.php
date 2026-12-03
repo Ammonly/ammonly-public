@@ -294,6 +294,15 @@ final readonly class TierStoragePathResolver implements TierStoragePathResolverI
     }
 
     /**
+     * Resolves tier-isolated directory for cloned custom Twig overrides (`storage/tiers/{tier}/custom_templates`).
+     */
+    public function getCustomTemplatesPath(string $basePath, ?AppTier $tier = null): string
+    {
+        $resolvedTier = $tier ?? $this->resolveTier();
+        return $this->normalizeBase($basePath) . '/storage/tiers/' . $resolvedTier->value . '/custom_templates';
+    }
+
+    /**
      * Resolves tier-isolated public path for imported template assets (`public/assets/tiers/{tier}/templates`).
      */
     public function getImportedTemplateAssetsPath(string $publicPath, ?AppTier $tier = null): string

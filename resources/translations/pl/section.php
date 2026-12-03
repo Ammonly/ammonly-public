@@ -170,4 +170,7 @@ return [
     'SEO & Language' => 'SEO i język',
     'Publishing & System' => 'Publikacja i system',
     'Menu Item Details' => 'Szczegóły pozycji menu',
+    'Reputation & Policy' => 'Reputacja i polityka',
+    'System & Audit' => 'System i audyt',
+    'Telemetry Event Details' => 'Szczegóły zdarzenia telemetrii',
 ];

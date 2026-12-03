@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Template\Presentation\Api\ViewTemplateCloneApiController;
 use App\Core\Template\Presentation\Api\ViewTemplateImportApiController;
 use App\Core\Tier\Application\Service\TierTopologyService;
 use App\Core\Tier\Presentation\Api\ClusterNodeHandshakeApiController;
@@ -27,8 +28,10 @@ use Psr\Http\Message\ServerRequestInterface;
 final readonly class SystemClusterAndInstancesRouteGroup
 {
     private const string PATH_TEMPLATE_IMPORT = '/api/v1/system/view-templates/import';
+    private const string PATH_TEMPLATE_CLONE = '/api/v1/system/view-templates/clone';
 
     private ResponseFactoryInterface $factory;
+    private ?ViewTemplateCloneApiController $viewTemplateCloneApi;
 
     public function __construct(
         private ?ServerInstancesApiController $serverInstancesApi = null,
@@ -36,28 +39,35 @@ final readonly class SystemClusterAndInstancesRouteGroup
         private ?ViewTemplateImportApiController $viewTemplateImportApi = null,
         ?ResponseFactoryInterface $factory = null,
         private ?PermissionGuard $permissionGuard = null,
+        ?ViewTemplateCloneApiController $viewTemplateCloneApi = null,
     ) {
         $this->factory = $factory ?? new Psr17Factory();
+        $this->viewTemplateCloneApi = $viewTemplateCloneApi ?? $viewTemplateImportApi?->createCloneController();
     }
 
     public function route(string $path, ServerRequestInterface $req, PermissionContext $ctx): ?ResponseInterface
     {
-        return $this->routeTemplateImportEndpoint($path, $req, $ctx)
+        return $this->routeTemplateEndpoints($path, $req, $ctx)
             ?? $this->routeClusterAndInstancesEndpoints($path, $req, $ctx);
     }
 
-    private function routeTemplateImportEndpoint(
+    private function routeTemplateEndpoints(
         string $path,
         ServerRequestInterface $req,
         PermissionContext $ctx,
     ): ?ResponseInterface {
-        if ($path !== self::PATH_TEMPLATE_IMPORT || $this->viewTemplateImportApi === null) {
-            return null;
+        if ($path === self::PATH_TEMPLATE_IMPORT && $this->viewTemplateImportApi !== null) {
+            return $req->getMethod() === 'POST'
+                ? $this->viewTemplateImportApi->import($req, $ctx)
+                : $this->factory->createResponse(405);
+        }
+        if ($path === self::PATH_TEMPLATE_CLONE && $this->viewTemplateCloneApi !== null) {
+            return $req->getMethod() === 'POST'
+                ? $this->viewTemplateCloneApi->cloneStorefrontTheme($req, $ctx)
+                : $this->factory->createResponse(405);
         }
 
-        return $req->getMethod() === 'POST'
-            ? $this->viewTemplateImportApi->import($req, $ctx)
-            : $this->factory->createResponse(405);
+        return null;
     }
 
     private function routeClusterAndInstancesEndpoints(
@@ -109,6 +119,12 @@ final readonly class SystemClusterAndInstancesRouteGroup
             ['/api/v1/cluster/health', 'GET']      => $clusterApi->health($req),
             ['/api/v1/cluster/unpair', 'POST']     => $clusterApi->unpair($req),
             ['/api/v1/cluster/indexing', 'POST']   => $clusterApi->updateIndexing($req),
+            ['/api/v1/cluster/offline', 'POST']    => $clusterApi->updateOfflineMode($req),
+            ['/api/v1/cluster/view-templates/clone', 'POST'] =>
+                $this->viewTemplateCloneApi?->cloneFromClusterControlPlane(
+                    $req,
+                    $clusterApi->isAuthorizedPanelControlCall($req)
+                ),
             ['/api/v1/system/cache/purge', 'POST'] => $clusterApi->purgeCache($req),
             default                                => null,
         };

@@ -31,6 +31,7 @@ final readonly class ControlPlaneSystemApiRouteGroup
     private const string PATH_SYNC_OUTBOX = '/api/v1/system/sync/outbox';
     private const string PATH_SYNC_INBOX = '/api/v1/system/sync/inbox';
     private const string PATH_SYNC_ACK = '/api/v1/system/sync/ack';
+    private const string PATH_SYNC_MAIL_SERVERS = '/api/v1/system/mail-servers/sync';
 
     public function __construct(
         private ResponseFactoryInterface $factory,
@@ -66,10 +67,13 @@ final readonly class ControlPlaneSystemApiRouteGroup
         ServerRequestInterface $req,
         PermissionContext $ctx,
     ): ?ResponseInterface {
-        if (
-            $this->syncOutboxInboxApi === null
-            || !in_array($path, [self::PATH_SYNC_OUTBOX, self::PATH_SYNC_INBOX, self::PATH_SYNC_ACK], true)
-        ) {
+        $syncPaths = [
+            self::PATH_SYNC_OUTBOX,
+            self::PATH_SYNC_INBOX,
+            self::PATH_SYNC_ACK,
+            self::PATH_SYNC_MAIL_SERVERS,
+        ];
+        if ($this->syncOutboxInboxApi === null || !in_array($path, $syncPaths, true)) {
             return null;
         }
         if (!$this->isAuthorizedForSyncPlane($req, $ctx)) {
@@ -87,6 +91,8 @@ final readonly class ControlPlaneSystemApiRouteGroup
             $path === self::PATH_SYNC_INBOX && $method === 'POST' => $this->syncOutboxInboxApi->pushInbox($req),
             $path === self::PATH_SYNC_ACK && $method === 'POST'
                 => $this->syncOutboxInboxApi->acknowledgeOutbox($req),
+            $path === self::PATH_SYNC_MAIL_SERVERS && $method === 'PUT'
+                => $this->syncOutboxInboxApi->syncMailServer($req),
             default => null,
         };
     }

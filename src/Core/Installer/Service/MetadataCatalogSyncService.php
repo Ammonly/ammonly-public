@@ -29,7 +29,7 @@ final class MetadataCatalogSyncService
 {
     /** @var list<string> */
     private const array PROFILE_METADATA_FILES = [
-        '03_settings.sql', '05_modules.sql',
+        '03_settings.sql', '05_modules.sql', '05_a_modules_core.sql', '05_b_modules_domain.sql',
         '06_menu.sql', '07_widgets.sql', '07_layout_widgets.sql',
         '08_mail_templates.sql', '09_picklists.sql', '09_transactional_mail_templates.sql',
         '10_picklist_values.sql', '10_a_picklist_values_core.sql', '10_b_picklist_values_domain.sql',

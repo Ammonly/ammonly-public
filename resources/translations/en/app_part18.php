@@ -50,4 +50,16 @@ return [
     'Widget added to dashboard.' => 'Widget added to dashboard.',
     'Widget added to grid.' => 'Widget added to grid.',
     'Running...' => 'Running...',
+    'app.offline_mode_heading' => 'Scheduled Maintenance in Progress',
+    'app.offline_mode_default_body' =>
+        'This service is temporarily offline for scheduled maintenance. Please check back shortly.',
+    'app.offline_mode_retry_hint' => 'Recommended retry interval: %ds',
+    'app.offline_mode_preview_banner' =>
+        'Offline Mode is active — public visitors currently see the HTTP 503 maintenance screen.',
+    'Smartphone synchronization' => 'Smartphone synchronization',
+    'Open profile settings' => 'Open profile settings',
+    'KSeF Logs' => 'KSeF Logs',
+    'Mail Reputation' => 'Mail Reputation',
+    'Mail Reputation Events' => 'Mail Reputation Events',
+    'All Messages' => 'All Messages',
 ];

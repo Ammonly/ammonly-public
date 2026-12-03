@@ -18,11 +18,13 @@ use App\Core\Security\Cryptography\Psr16NonceCache;
 use App\Core\Security\Cryptography\TierCryptographicSigner;
 use App\Core\Security\Cryptography\TierSignaturePayload;
 use App\Core\Tier\Application\DTO\ClusterHandshakeRequestDto;
+use App\Core\Tier\Application\DTO\ClusterOfflineStateRequestDto;
 use App\Core\Tier\Application\DTO\UpdateTierIndexingRequestDto;
 use App\Core\Tier\Application\Service\ClusterPeerKeyStore;
 use App\Core\Tier\Application\Service\NodeClusterIdentityService;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Updater\Service\OfflineModeService;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -165,6 +167,39 @@ final readonly class ClusterNodeHandshakeApiController
     }
 
     /**
+     * POST /api/v1/{tier}/cluster/offline
+     */
+    public function updateOfflineMode(
+        ServerRequestInterface $request,
+        ?OfflineModeService $offlineService = null,
+    ): ResponseInterface {
+        if (!$this->isAuthorizedClusterUnpair($request)) {
+            return $this->jsonResponse(403, [
+                'success' => false,
+                'error'   => 'Only the paired Panel control-plane may update node offline state.',
+            ]);
+        }
+
+        $validation = $this->validationService->validateRequest($request, ClusterOfflineStateRequestDto::class);
+        $dto = $validation->getDto();
+        if (!$validation->isValid() || !$dto instanceof ClusterOfflineStateRequestDto) {
+            return $this->jsonResponse(422, [
+                'success' => false,
+                'error'   => 'Invalid cluster offline payload.',
+                'errors'  => $validation->getErrors(),
+            ]);
+        }
+
+        $localTier = $this->resolveLocalTier($request);
+        $svc = $offlineService ?? new OfflineModeService(dirname(__DIR__, 4), $this->peerKeyStore);
+        $state = $dto->enabled()
+            ? $svc->enable($localTier, $dto->offlineMessage, $dto->retryAfterSeconds, $dto->ttlSeconds)
+            : $svc->disable($localTier);
+
+        return $this->jsonResponse(200, ['success' => true, 'data' => $state]);
+    }
+
+    /**
      * POST /api/v1/system/cache/purge
      */
     public function purgeCache(ServerRequestInterface $request): ResponseInterface
@@ -183,6 +218,11 @@ final readonly class ClusterNodeHandshakeApiController
         $stats = \App\Core\Cache\Service\RuntimeCachePurgerService::purgeTier(dirname(__DIR__, 4), $localTier);
 
         return $this->jsonResponse(200, ['success' => true, 'data' => $stats]);
+    }
+
+    public function isAuthorizedPanelControlCall(ServerRequestInterface $request): bool
+    {
+        return $this->isAuthorizedClusterUnpair($request);
     }
 
     private function isPanelCaller(ServerRequestInterface $request): bool

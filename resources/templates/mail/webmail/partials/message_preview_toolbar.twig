@@ -20,7 +20,7 @@
             <span class="fw-bold">{{ 'return'|trans('action')|default('Back') }}</span>
         </button>
 
-        {% if can_action('webmail_send') %}
+        {% if can_action('webmail_send', 'webmail') %}
             {# 1. Reply (Primary) #}
             {% set replyUrl = base_path|default('') ~ '/htmx/mail/compose?mailbox_id=' ~ mailbox_id
                 ~ '&reply_uid=' ~ uid|e('url') ~ '&folder=' ~ folder|e('url') %}
@@ -102,10 +102,10 @@
             <span class="webmail-btn-label">{{ 'Print'|trans }}</span>
         </button>
 
-        {% if can_action('webmail_download_raw') %}
+        {% if can_action('webmail_download_raw', 'webmail') %}
         {# 5b. Original Message Source (Centered Modal) #}
-        {% set sourceModalUrl = '/htmx/mail/message/source?mailbox_id=' ~ mailbox_id
-            ~ '&folder=' ~ folder|e('url') ~ '&uid=' ~ uid %}
+        {% set sourceModalUrl = (base_path|default('')) ~ '/htmx/mail/message/source?mailbox_id=' ~ mailbox_id
+            ~ '&folder=' ~ folder|e('url') ~ '&uid=' ~ uid|e('url') %}
         <button type="button"
                 class="btn btn-sm btn-ghost-secondary webmail-btn-action"
                 hx-get="{{ sourceModalUrl }}"
@@ -120,7 +120,7 @@
         </button>
         {% endif %}
 
-        {% if can_action('webmail_relations') %}
+        {% if can_action('webmail_relations', 'webmail') %}
         {# 5c. CRM Integration Drawer Button #}
         <button type="button"
                 class="btn btn-sm btn-ghost-primary webmail-btn-action"

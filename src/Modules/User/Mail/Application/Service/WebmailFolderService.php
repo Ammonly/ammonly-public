@@ -16,11 +16,10 @@ use App\Modules\Mail\Application\Service\Folder\WebmailFolderMutationService;
 use App\Modules\Mail\Application\Service\Folder\WebmailFolderOrganizer;
 use App\Modules\Mail\Application\Service\Folder\WebmailFolderQuotaService;
 use App\Modules\Mail\Application\Service\Folder\WebmailFolderTreeBuilder;
-use App\Modules\Mail\Domain\Contract\MailProtocolDriverInterface;
-use App\Modules\Mail\Domain\Contract\MailProtocolDriverRegistryInterface;
-use App\Modules\Mail\Domain\Model\UserMailbox;
-use App\Modules\Mail\Domain\Model\MailFolderDto;
+use App\Modules\Mail\Domain\Contract\{MailProtocolDriverInterface, MailProtocolDriverRegistryInterface};
+use App\Modules\Mail\Domain\Model\{MailFolderDto, UserMailbox};
 use App\Modules\Mail\Domain\Repository\MailRepositoryInterface;
+use App\Modules\Mail\Domain\Service\SpecialFolderPathResolver;
 use PDO;
 use Exception;
 use Yiisoft\Cache\CacheInterface;
@@ -158,6 +157,10 @@ final readonly class WebmailFolderService
         $mapped = $this->treeBuilder->applySpecialUseMappings($rawFolders, $mailbox);
         $result = $this->treeBuilder->buildFolderHierarchy($mapped, $mailbox->folderOrder);
         $this->cacheManager->saveCachedAccountFolders($mailbox->id, $result);
+        $detectedMappings = (new SpecialFolderPathResolver())->extractUnsetMappings($mailbox, $result);
+        if ($detectedMappings !== null) {
+            $this->cacheManager->updateSpecialFoldersMapping($mailbox->id, $detectedMappings);
+        }
         $this->circuitBreaker->recordSuccess($mailbox->id);
 
         return $result;

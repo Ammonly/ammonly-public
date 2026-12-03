@@ -62,9 +62,11 @@ final readonly class WebmailWebController
         $forcedView = (string) ($params['view'] ?? '');
         $layoutMode = $this->resolveLayoutMode((string) ($params['layout'] ?? 'widescreen'));
         $publicServers = $this->mailRepo->findAllActiveServers();
+        $basePath = $this->resolveBasePath($request);
 
         if ($mailboxes === []) {
             $html = $this->twig->render('mail/webmail/index.twig', [
+                'base_path'         => $basePath,
                 'is_standalone'     => $isStandalone,
                 'mailboxes'         => [],
                 'mailbox_accounts'  => [],
@@ -103,6 +105,7 @@ final readonly class WebmailWebController
         }
 
         $html = $this->twig->render('mail/webmail/index.twig', [
+            'base_path'              => $basePath,
             'is_standalone'          => $isStandalone,
             'mailboxes'              => $mailboxes,
             'mailbox_accounts'       => $mailboxAccounts,
@@ -224,6 +227,17 @@ final readonly class WebmailWebController
         $response->getBody()->write($html);
 
         return $response;
+    }
+
+    private function resolveBasePath(ServerRequestInterface $request): string
+    {
+        $attr = $request->getAttribute('base_path');
+        if (is_string($attr)) {
+            return $attr;
+        }
+        $global = $this->twig->getGlobals()['base_path'] ?? '';
+
+        return is_string($global) ? $global : '';
     }
 
     private function authorizeWebmailView(ServerRequestInterface $request): ?ResponseInterface

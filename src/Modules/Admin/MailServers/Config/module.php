@@ -34,7 +34,7 @@ return [
             'uitype' => 1001,
             'is_mandatory' => true,
             'validation_rules' => ['is_link' => true],
-            'placeholder' => 'e.g. Ammonly Mail Cloud',
+            'placeholder' => 'e.g. Corporate Mail Server',
             'sort_order' => 20,
         ],
         'code' => [
@@ -42,7 +42,7 @@ return [
             'uitype' => 1001,
             'is_mandatory' => true,
             'is_unique' => true,
-            'placeholder' => 'e.g. ammonly_cloud',
+            'placeholder' => 'e.g. corporate_mail',
             'sort_order' => 30,
         ],
         'imap_host' => [

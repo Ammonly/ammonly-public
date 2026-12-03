@@ -56,6 +56,17 @@ final readonly class ViewTemplateImportApiController
         $this->validator = $validator ?? new RequestValidationService();
     }
 
+    public function createCloneController(): ViewTemplateCloneApiController
+    {
+        return new ViewTemplateCloneApiController(
+            $this->importer->createStorefrontCloneService(),
+            $this->permissionGuard,
+            $this->responseFactory,
+            $this->validator,
+            $this->sudoMiddleware
+        );
+    }
+
     public function import(ServerRequestInterface $request, PermissionContext $ctx): ResponseInterface
     {
         $guardResponse = $this->authorizeImportRequest($request, $ctx);

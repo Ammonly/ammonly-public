@@ -21,15 +21,13 @@ use App\Modules\Mail\Application\Service\Message\WebmailMimeMessageBuilder;
 use App\Modules\Mail\Application\Service\Security\MailboxSecretCipher;
 use App\Modules\Mail\Application\Service\Security\SmimeCryptoService;
 use App\Modules\Mail\Application\Service\Security\SmimeRecipientCertificateStore;
-use App\Modules\Mail\Domain\Contract\MailProtocolDriverInterface;
-use App\Modules\Mail\Domain\Contract\MailProtocolDriverRegistryInterface;
-use App\Modules\Mail\Domain\Contract\WebmailSenderServiceInterface;
+use App\Modules\Mail\Domain\Contract\{
+    MailProtocolDriverInterface, MailProtocolDriverRegistryInterface, WebmailSenderServiceInterface,
+};
 use App\Modules\Mail\Domain\Exception\WebmailSenderException;
-use App\Modules\Mail\Domain\Model\MailOutgoingMessageDto;
-use App\Modules\Mail\Domain\Model\MailSendResultDto;
-use App\Modules\Mail\Domain\Model\MailServer;
-use App\Modules\Mail\Domain\Model\UserMailbox;
+use App\Modules\Mail\Domain\Model\{MailOutgoingMessageDto, MailSendResultDto, MailServer, UserMailbox};
 use App\Modules\Mail\Domain\Repository\MailRepositoryInterface;
+use App\Modules\Mail\Domain\Service\SpecialFolderPathResolver;
 use Exception;
 use InvalidArgumentException;
 use Symfony\Component\Mailer\Envelope;
@@ -317,7 +315,7 @@ final readonly class WebmailSenderService implements WebmailSenderServiceInterfa
         try {
             $driver = $this->connectDriver($mailbox);
             try {
-                $sentFolder = $mailbox->folderSent ?? 'Sent';
+                $sentFolder = (new SpecialFolderPathResolver())->resolveSent($mailbox);
                 $payload = ($rawPayload !== null && $rawPayload !== '')
                     ? $rawPayload
                     : $this->buildSymfonyEmail($message, $mailbox)->toString();
@@ -353,7 +351,7 @@ final readonly class WebmailSenderService implements WebmailSenderServiceInterfa
         }
 
         if ($message->existingDraftUid !== null && $message->existingDraftUid !== '') {
-            $draftFolder = $mailbox->folderDrafts ?? 'Drafts';
+            $draftFolder = (new SpecialFolderPathResolver())->resolveDrafts($mailbox);
             try {
                 $driver->deleteMessages($draftFolder, [$message->existingDraftUid], true);
             } catch (Exception $e) {

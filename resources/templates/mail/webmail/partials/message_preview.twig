@@ -27,8 +27,8 @@
     {# Message Metadata Header #}
     <div class="webmail-preview-meta p-3 border-bottom">
         {# Row 1: Subject + Priority/Labels (Left) & Reader View Switches + Date (Right) #}
-        <div class="d-flex align-items-start justify-content-between gap-3 mb-2">
-            <div class="d-flex align-items-center flex-wrap gap-2 min-w-0">
+        <div class="d-flex align-items-start justify-content-between flex-wrap gap-2 mb-2">
+            <div class="d-flex align-items-center flex-wrap gap-2 min-w-0 flex-grow-1">
                 <h3 class="h4 mb-0 text-break" dir="auto"><bdi>{{ detail.summary.subject|e('html') }}</bdi></h3>
                 {% if detail.summary.priority is defined and detail.summary.priority <= 2 %}
                     <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle">
@@ -75,7 +75,7 @@
                 {% endif %}
             </div>
 
-            <div class="d-flex align-items-center gap-1 flex-shrink-0 pt-0.5">
+            <div class="d-flex align-items-center flex-wrap gap-1 ms-auto pt-0.5">
                 <div class="text-body-secondary small text-nowrap me-1"
                      title="{{ detail.summary.dateFull|default(detail.summary.date)|e('html_attr') }}">
                     {{ detail.summary.dateFull|default(detail.summary.date)|e('html') }}
@@ -139,7 +139,7 @@
                     <i class="bi bi-card-list" aria-hidden="true"></i>
                 </button>
 
-                {% if can_action('webmail_download_raw') %}
+                {% if can_action('webmail_download_raw', 'webmail') %}
                     <button type="button"
                             class="btn btn-icon btn-sm btn-ghost-secondary p-0"
                             hx-get="{{ sourceModalUrl }}"
@@ -249,8 +249,8 @@
              hx-trigger="load"
              hx-swap="innerHTML">
             <div class="alert alert-secondary webmail-security-alert mb-0 d-flex align-items-center
-                        justify-content-between flex-nowrap gap-2 small">
-                <div class="webmail-security-alert__content d-flex align-items-center gap-1.5 flex-grow-1">
+                        justify-content-between flex-wrap gap-2 small">
+                <div class="webmail-security-alert__content d-flex align-items-center gap-1.5 flex-grow-1 min-w-0">
                     <output class="spinner-border spinner-border-sm text-secondary flex-shrink-0" aria-live="polite">
                         <span class="visually-hidden">{{ 'Verifying...'|trans }}</span>
                     </output>
@@ -265,8 +265,8 @@
         {% if detail.hasBlockedImages and activeFormat == 'html' %}
             <div class="alert alert-warning-subtle border border-warning-subtle
                         webmail-remote-images-alert py-1 px-2.5 mb-1
-                        d-flex align-items-center justify-content-between flex-nowrap gap-2 small">
-                <div class="webmail-remote-images-alert__content d-flex align-items-center gap-1.5 flex-grow-1">
+                        d-flex align-items-center justify-content-between flex-wrap gap-2 small">
+                <div class="webmail-remote-images-alert__content d-flex align-items-center gap-1.5 flex-grow-1 min-w-0">
                     <i class="bi bi-shield-lock text-warning flex-shrink-0" aria-hidden="true"></i>
                     <span class="text-truncate">
                         {{ 'External images have been blocked for privacy protection.'|trans }}
@@ -313,6 +313,10 @@
             {% set imgAndMediaCsp = allowRemoteImages
                 ? "img-src https: http: data: cid:; media-src https: http: data:; "
                 : "img-src data: cid:; media-src 'none'; " %}
+            {% set iframeCssB64 = rich_content.iframe_css_b64|default('') %}
+            {% set iframeCssHref = iframeCssB64 != ''
+                ? ('data:text/css;base64,' ~ iframeCssB64)
+                : ((base_path|default('')) ~ '/assets/css/webmail-iframe.css') %}
             {% set iframeSrcdoc %}
                 <!DOCTYPE html>
                 <html lang="en" dir="{{ activeDir|e('html_attr') }}" data-theme="{{ resolvedIframeTheme }}">
@@ -320,15 +324,14 @@
                     <meta charset="utf-8">
                     <meta name="viewport" content="width=device-width, initial-scale=1">
                     <title>Email Body</title>
-                    {% set webmailCsp = "default-src 'none'; style-src 'self' 'unsafe-inline'; "
+                    {% set webmailCsp = "default-src 'none'; style-src 'self' 'unsafe-inline' data:; "
                         ~ "font-src 'self' data:; "
                         ~ imgAndMediaCsp ~ "script-src 'none'; object-src 'none'; frame-src 'none'; "
                         ~ "base-uri 'none'; form-action 'none';" %}
                     <meta http-equiv="Content-Security-Policy" content="{{ webmailCsp|e('html_attr') }}">
                     <base target="_blank" rel="noopener noreferrer">
                     <meta name="referrer" content="no-referrer">
-                    <link rel="stylesheet" href="{{ base_path|default('') }}/assets/fonts/roboto/roboto.css">
-                    <link rel="stylesheet" href="{{ base_path|default('') }}/assets/css/webmail-iframe.css">
+                    <link rel="stylesheet" href="{{ iframeCssHref|e('html_attr') }}">
                 </head>
                 <body>{{ detail.htmlBody|raw }}</body>
                 </html>
@@ -337,6 +340,7 @@
             <iframe id="webmail-message-body-iframe"
                     class="w-100 h-100 border-0 flex-grow-1 webmail-body-iframe"
                     sandbox="allow-popups"
+                    data-iframe-css-b64="{{ iframeCssB64|e('html_attr') }}"
                     srcdoc="{{ iframeSrcdoc|e('html_attr') }}"
                     title="{{ 'Email message body'|trans }}">
             </iframe>

@@ -1,7 +1,7 @@
 -- For full copyright and license information, please see the LICENSE.md file.
 
 -- ============================================================================
--- Domain Module: User/Mail - Default Filters for Modules 57 & 58
+-- Domain Module: User/Mail - Default Filters for Module 57 (Mailboxes)
 -- ============================================================================
 
 INSERT INTO `p_core_filter_records`
@@ -13,13 +13,6 @@ VALUES
  'name', 'ASC', 15, 1, 1, 'public', NULL, 1, 1),
 (57, 'active', 'Active', 'bi bi-envelope-check',
  '["name","email","from_name","mail_server_id","sync_status","status","special_access"]',
- 'name', 'ASC', 15, 0, 1, 'public',
- '[{"field":"status","operator":"equals","value":"active"}]', 1, 1),
-(58, 'all', 'All', 'bi bi-file-earmark-richtext',
- '["name","subject","category","code","language_code","status","special_access"]',
- 'name', 'ASC', 15, 1, 1, 'public', NULL, 1, 1),
-(58, 'active', 'Active', 'bi bi-file-earmark-check',
- '["name","subject","category","code","language_code","status","special_access"]',
  'name', 'ASC', 15, 0, 1, 'public',
  '[{"field":"status","operator":"equals","value":"active"}]', 1, 1)
 ON DUPLICATE KEY UPDATE

@@ -7,6 +7,7 @@ declare(strict_types=1);
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
+    'id' => 57,
     'name' => 'user_mailboxes',
     'label' => 'Mailboxes',
     'type' => 'crud',
@@ -20,12 +21,12 @@ return [
     'tier' => 'crm',
     'allowed_profiles' => ['crm'],
     'menu' => [
-        'parent' => 'mail',
-        'parent_label' => 'Mail',
-        'parent_icon' => 'bi bi-envelope-gear',
+        'parent' => 'tools',
+        'parent_label' => 'Tools',
+        'parent_icon' => 'bi bi-tools',
         'label' => 'Mailboxes',
         'icon' => 'bi bi-inboxes',
-        'sort_order' => 50,
+        'sort_order' => 30,
     ],
     'dependencies' => [],
     'permissions' => [

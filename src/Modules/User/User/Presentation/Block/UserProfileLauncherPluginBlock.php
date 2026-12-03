@@ -68,8 +68,8 @@ final readonly class UserProfileLauncherPluginBlock extends AbstractConfigurable
 
         return sprintf(
             '<button type="button" class="btn btn-icon p-0 border-0 bg-transparent rounded-circle '
-            . 'topbar-profiles-btn" id="btn-topbar-user-profiles" data-bs-toggle="offcanvas" '
-            . 'data-bs-target="#offcanvas-user-profiles" aria-controls="offcanvas-user-profiles" '
+            . 'topbar-profiles-btn" id="btn-topbar-user-profiles" data-bs-toggle="modal" '
+            . 'data-bs-target="#modal-user-profiles" '
             . 'title="%s" aria-label="%s">'
             . '<span class="avatar avatar-sm rounded-circle topbar-avatar-ring '
             . 'bg-primary-subtle text-primary">%s</span></button>',

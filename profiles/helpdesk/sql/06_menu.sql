@@ -13,8 +13,8 @@ INSERT INTO `h_core_menu_records` (
     -- 0. Helpdesk Root Header
     (2010, NULL, 2, 'root_helpdesk', 'header', 'Menu', NULL, 'bi bi-menu-button-wide', 10, 1, 1, 1),
 
-    -- 1. Workspace (Dashboard, Documents, Notifications)
-    (2100, 2010, 2, 'group_desktop', 'group', 'Workspace', NULL, 'bi bi-grid-1x2', 100, 1, 1, 1),
+    -- 1. Virtual Desk (Dashboard, Documents, Notifications)
+    (2100, 2010, 2, 'group_desktop', 'group', 'Virtual Desk', NULL, 'bi bi-grid-1x2', 100, 1, 1, 1),
     (2110, 2100, 2, 'dashboard', 'view', 'Dashboard', '/dashboard', 'bi bi-speedometer2', 10, 1, 1, 1),
     (2130, 2100, 2, 'documents', 'view', 'Documents', '/documents', 'bi bi-file-earmark-text', 30, 1, 1, 1),
     (2140, 2100, 2, 'notifications', 'view', 'Notifications', '/notifications', 'bi bi-bell', 40, 1, 1, 1),

@@ -20,13 +20,26 @@
         badge.classList.toggle("d-none", count <= 0);
     }
 
+    let activeSseSource = null;
+
+    function closeSseListener() {
+        if (activeSseSource) {
+            activeSseSource.close();
+            activeSseSource = null;
+        }
+    }
+
     function initSseListener() {
-        if (!("EventSource" in root)) {
+        if (!("EventSource" in root) || globalThis.AmmonlyUtils?.isSessionExpired?.()) {
             return;
         }
         try {
+            closeSseListener();
             const sseUrl = globalThis.AmmonlyUtils?.prefixPath?.("/api/v1/mail/events") || "/api/v1/mail/events";
             const source = new EventSource(sseUrl);
+            activeSseSource = source;
+            root.addEventListener?.("ammonly:session-expired", closeSseListener, { once: true });
+            root.addEventListener?.("beforeunload", closeSseListener, { once: true });
             source.addEventListener("mail_sync", function (e) {
                 try {
                     const data = JSON.parse(e.data);
@@ -38,7 +51,9 @@
                 }
             });
             source.addEventListener("error", function () {
-                // Browser automatically reconnects with backoff
+                if (globalThis.AmmonlyUtils?.isSessionExpired?.() || source.readyState === 2) {
+                    closeSseListener();
+                }
             });
         } catch (err) {
             globalThis.AmmonlyDebug?.(err);

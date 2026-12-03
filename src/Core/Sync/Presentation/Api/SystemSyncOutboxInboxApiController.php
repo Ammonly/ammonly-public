@@ -11,9 +11,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Api\Presentation\Controller\AbstractTierApiController;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Sync\Application\DTO\MailServerSystemSyncDto;
 use App\Core\Sync\Application\DTO\SyncHubPayloadDto;
 use App\Core\Sync\Application\DTO\SyncOutboxAckDto;
 use App\Core\Sync\Application\Service\LocalTierSyncOutboxInboxService;
+use App\Core\Sync\Application\Service\PanelMailServerSyncService;
 use App\Core\Tier\Domain\Model\AppTier;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -40,6 +42,7 @@ final readonly class SystemSyncOutboxInboxApiController extends AbstractTierApiC
         ResponseFactoryInterface $responseFactory,
         private LocalTierSyncOutboxInboxService $syncService,
         ?PermissionGuard $permissionGuard = null,
+        private ?PanelMailServerSyncService $mailServerSyncService = null,
     ) {
         parent::__construct($responseFactory, $permissionGuard);
     }
@@ -96,6 +99,60 @@ final readonly class SystemSyncOutboxInboxApiController extends AbstractTierApiC
         $updated = $this->syncService->acknowledgeOutbox($tier, $acked, $failed);
 
         return $this->jsonSuccess($this->responseFactory, ['updated' => $updated]);
+    }
+
+    public function syncMailServer(ServerRequestInterface $request): ResponseInterface
+    {
+        [$tier, $dto, $errorResponse] = $this->resolveMailServerSyncRequest($request);
+        if ($errorResponse !== null || $tier === null || $dto === null || $this->mailServerSyncService === null) {
+            return $errorResponse ?? $this->jsonError($this->responseFactory, 'Mail server sync unavailable.', 503);
+        }
+
+        $result = $this->mailServerSyncService->applyInboundSync(
+            $tier,
+            $dto->operation,
+            $dto->recordId,
+            $dto->record
+        );
+
+        return $this->jsonSuccess($this->responseFactory, $result);
+    }
+
+    /** @return array{0: ?AppTier, 1: ?MailServerSystemSyncDto, 2: ?ResponseInterface} */
+    private function resolveMailServerSyncRequest(ServerRequestInterface $request): array
+    {
+        $tierError = $this->authorizeAndVerifyMailServerTier($request, $tier);
+        if ($tierError !== null || $tier === null) {
+            return [null, null, $tierError ?? $this->jsonError($this->responseFactory, self::ERR_MISSING_TIER, 403)];
+        }
+
+        $val = $this->validateDto($request, MailServerSystemSyncDto::class);
+        if (!$val->isValid || !$val->dto instanceof MailServerSystemSyncDto || !$val->dto->hasValidUpsertFields()) {
+            $err = $val->errors !== []
+                ? $this->jsonValidation($this->responseFactory, $val->errors)
+                : $this->jsonError($this->responseFactory, 'Required mail server fields are missing.', 422);
+
+            return [null, null, $err];
+        }
+
+        return [$tier, $val->dto, null];
+    }
+
+    private function authorizeAndVerifyMailServerTier(
+        ServerRequestInterface $request,
+        ?AppTier &$tier,
+    ): ?ResponseInterface {
+        $denied = $this->authorizeAndResolveTier($request, $tier);
+        if ($denied !== null || $tier === null) {
+            return $denied ?? $this->jsonError($this->responseFactory, self::ERR_MISSING_TIER, 403);
+        }
+        if (!$tier->isWorkloadTier() || $tier->isStorefront()) {
+            return $this->jsonError($this->responseFactory, 'Forbidden: Invalid target tier for mail_servers.', 403);
+        }
+
+        return $this->mailServerSyncService === null
+            ? $this->jsonError($this->responseFactory, 'Mail server sync service unavailable.', 503)
+            : null;
     }
 
     /** @return array{0: ?SyncHubPayloadDto, 1: ?ResponseInterface} */

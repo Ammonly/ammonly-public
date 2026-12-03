@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Encryption\EncryptionServiceInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Mail\Application\Service\Security\MailboxSecretCipher;
 use App\Modules\Mail\Domain\Contract\MailProtocolDriverInterface;
 use App\Modules\Mail\Domain\Contract\MailProtocolDriverRegistryInterface;
@@ -35,7 +36,7 @@ final readonly class WebmailSyncService
         ?string $tablePrefix = null,
         private ?\App\Modules\Mail\Application\Service\Auth\WebmailOAuth2TokenService $oauthTokenService = null,
     ) {
-        $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix('user_mailboxes');
+        $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver(AppTier::from('crm')))->resolvePrefix();
     }
 
     /**

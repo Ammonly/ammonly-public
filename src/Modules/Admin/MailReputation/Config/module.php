@@ -20,13 +20,8 @@ return [
     'description' => 'Domain and IP email reputation, trusted senders, RBL/CERT.pl telemetry, and admin overrides',
     'tier' => 'panel',
     'is_panel_managed' => true,
-    'allowed_profiles' => array_values(array_map(
-        static fn($d): string => $d->name,
-        array_filter(
-            \App\Core\Tier\Domain\Service\TierRegistry::all(),
-            static fn($d): bool => !$d->hasCapability('storefront')
-        )
-    )),
+    'is_configuration' => true,
+    'allowed_profiles' => ['all'],
     'fields' => [
         'id' => [
             'label' => 'ID',

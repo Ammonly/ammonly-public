@@ -26920,6 +26920,63 @@
         }
       }
     },
+    "/api/v1/system/mail-servers/sync": {
+      "put": {
+        "tags": [
+          "System Plane"
+        ],
+        "summary": "Replicate Panel-managed mail_servers definition one-way to workload tier (CRM / Helpdesk)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "operation",
+                  "record_id"
+                ],
+                "properties": {
+                  "operation": {
+                    "type": "string",
+                    "enum": [
+                      "upsert",
+                      "delete"
+                    ]
+                  },
+                  "record_id": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "record": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Mail server record synchronized on workload tier"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
     "/api/v1/system/sync/inbox": {
       "post": {
         "tags": [
@@ -30349,6 +30406,347 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/cluster/offline": {
+      "post": {
+        "tags": [
+          "Server & Cluster Topology"
+        ],
+        "summary": "Synchronize administrative Offline Mode state from paired Panel control-plane",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "is_offline"
+                ],
+                "properties": {
+                  "is_offline": {
+                    "type": "boolean"
+                  },
+                  "offline_message": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "retry_after_seconds": {
+                    "type": "integer",
+                    "minimum": 5,
+                    "maximum": 86400
+                  },
+                  "ttl_seconds": {
+                    "type": "integer",
+                    "nullable": true,
+                    "minimum": 5,
+                    "maximum": 604800
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Local node administrative Offline Mode updated"
+          },
+          "403": {
+            "description": "Caller is not the paired Panel control-plane"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        }
+      }
+    },
+    "/api/v1/system/updates/offline": {
+      "get": {
+        "tags": [
+          "System Updates"
+        ],
+        "summary": "Inspect administrative Offline Mode status per tier or across all tiers",
+        "parameters": [
+          {
+            "name": "tier",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "panel",
+                "helpdesk",
+                "crm",
+                "shop"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Offline Mode status report"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "422": {
+            "description": "Validation failed"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "System Updates"
+        ],
+        "summary": "Toggle administrative Offline Mode per tier or across all paired cluster nodes",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "tier",
+                  "is_offline"
+                ],
+                "properties": {
+                  "tier": {
+                    "type": "string",
+                    "enum": [
+                      "panel",
+                      "helpdesk",
+                      "crm",
+                      "shop",
+                      "all"
+                    ]
+                  },
+                  "is_offline": {
+                    "type": "boolean"
+                  },
+                  "offline_message": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "retry_after_seconds": {
+                    "type": "integer",
+                    "minimum": 5,
+                    "maximum": 86400
+                  },
+                  "ttl_seconds": {
+                    "type": "integer",
+                    "nullable": true,
+                    "minimum": 5,
+                    "maximum": 604800
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Offline Mode updated"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden or Step-Up Sudo required"
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "502": {
+            "description": "Remote cluster propagation error"
+          }
+        }
+      }
+    },
+    "/api/v1/system/updates/offline/preview-token": {
+      "post": {
+        "tags": [
+          "System Updates"
+        ],
+        "summary": "Issue a short-lived cryptographically signed Offline Mode preview token for a tier",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "tier"
+                ],
+                "properties": {
+                  "tier": {
+                    "type": "string",
+                    "enum": [
+                      "panel",
+                      "helpdesk",
+                      "crm",
+                      "shop"
+                    ]
+                  },
+                  "ttl_seconds": {
+                    "type": "integer",
+                    "minimum": 60,
+                    "maximum": 3600
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed offline preview token issued"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden or Step-Up Sudo required"
+          },
+          "422": {
+            "description": "Validation failed"
+          }
+        }
+      }
+    },
+    "/api/v1/system/view-templates/clone": {
+      "post": {
+        "tags": [
+          "System Templates"
+        ],
+        "summary": "Clone a Storefront theme into an update-safe child-override theme package",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "slug",
+                  "name"
+                ],
+                "properties": {
+                  "slug": {
+                    "type": "string",
+                    "pattern": "^(?:template_)?[a-z0-9][a-z0-9_-]{1,47}$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 120
+                  },
+                  "source_template_id": {
+                    "type": "integer",
+                    "nullable": true,
+                    "minimum": 1
+                  },
+                  "set_as_default": {
+                    "type": "boolean"
+                  },
+                  "seed_overrides": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "custom_css": {
+                    "type": "string",
+                    "maxLength": 32768
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Storefront child theme cloned"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden or Step-Up Sudo required"
+          },
+          "404": {
+            "description": "Source template not found"
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "502": {
+            "description": "Remote cluster propagation error"
+          }
+        }
+      }
+    },
+    "/api/v1/cluster/view-templates/clone": {
+      "post": {
+        "tags": [
+          "Server & Cluster Topology"
+        ],
+        "summary": "Clone Storefront child theme on paired Shop cluster node from Panel control-plane",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "slug",
+                  "name"
+                ],
+                "properties": {
+                  "slug": {
+                    "type": "string",
+                    "pattern": "^(?:template_)?[a-z0-9][a-z0-9_-]{1,47}$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 120
+                  },
+                  "source_template_id": {
+                    "type": "integer",
+                    "nullable": true,
+                    "minimum": 1
+                  },
+                  "set_as_default": {
+                    "type": "boolean"
+                  },
+                  "seed_overrides": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "custom_css": {
+                    "type": "string",
+                    "maxLength": 32768
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Storefront child theme cloned on local Shop node"
+          },
+          "403": {
+            "description": "Caller is not the paired Panel control-plane"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
           }
         }
       }

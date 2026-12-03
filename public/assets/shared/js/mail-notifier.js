@@ -128,16 +128,39 @@
         return globalThis.AmmonlyUtils?.prefixPath?.(rawUrl) || rawUrl;
     }
 
-    async function executeMailSync(isManual = false, forceCheck = false, isSilent = false) {
-        if (!hasMailContext() && !isManual) {
-            return;
+    function stopPollerLoop() {
+        isLeaderTab = false;
+        if (pollIntervalTimer) {
+            clearInterval(pollIntervalTimer);
+            pollIntervalTimer = null;
         }
-        if (isSyncing) {
-            return;
-        }
+    }
 
+    function handleSyncAuthFailure(status) {
+        if (status !== 401 && status !== 403) {
+            return false;
+        }
+        stopPollerLoop();
+        if (status === 401) {
+            globalThis.AmmonlyUtils?.markSessionExpired?.();
+        }
+        return true;
+    }
+
+    function canRunMailSync(isManual, forceCheck, now) {
+        if (globalThis.AmmonlyUtils?.isSessionExpired?.()) {
+            stopPollerLoop();
+            return false;
+        }
+        if ((!hasMailContext() && !isManual) || isSyncing) {
+            return false;
+        }
+        return !shouldThrottleSync(isManual, forceCheck, now);
+    }
+
+    async function executeMailSync(isManual = false, forceCheck = false, isSilent = false) {
         const now = Date.now();
-        if (shouldThrottleSync(isManual, forceCheck, now)) {
+        if (!canRunMailSync(isManual, forceCheck, now)) {
             return;
         }
 
@@ -152,7 +175,7 @@
             };
 
             const response = await fetch(url, { credentials: "same-origin", headers: headers });
-            if (!response.ok) {
+            if (handleSyncAuthFailure(response.status) || !response.ok) {
                 return;
             }
 
@@ -312,6 +335,7 @@
             }
         }, 2000);
 
+        globalThis.addEventListener?.("ammonly:session-expired", stopPollerLoop);
         document.body.addEventListener("webmailMessageActionCompleted", () => {
             executeMailSync(true, true, true);
         });

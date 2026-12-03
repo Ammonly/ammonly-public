@@ -208,10 +208,19 @@ html[data-shell-sidebar="dark_rail"]:not([data-theme="wcag"]) aside.navbar-verti
     letter-spacing: 0.02em;
 }
 body.sidebar-collapsed .ammonly-brand-text,
-body.sidebar-collapsed .sidebar-brand-text { display: none; }
+body.sidebar-collapsed .sidebar-brand-text,
+body.sidebar-collapsed .sidebar-user-settings-btn,
+html.sidebar-collapsed .sidebar-user-settings-btn { display: none; }
 body.sidebar-collapsed .ammonly-brand-logo-wrap.is-custom-logo { max-width: 36px; padding: 0; }
 body.sidebar-collapsed .ammonly-brand-logo-img,
 body.sidebar-collapsed .sidebar-brand-logo { max-width: 32px; height: 26px; }
+.sidebar-user-settings-btn { width: 32px; height: 32px; color: var(--tblr-secondary); }
+.sidebar-user-settings-btn:hover { background: var(--am-tier-accent-soft); color: var(--am-tier-accent); }
+#modal-user-profiles .am-user-profile-modal {
+    --bs-modal-width: 640px;
+    max-width: min(640px, calc(100vw - 1.5rem));
+    width: 100%;
+}
 
 /* --- Topbar Status Groups & Action Badges --- */
 .ammonly-topbar-status,

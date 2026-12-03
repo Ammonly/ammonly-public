@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Shared\Http\ParsedUri;
 use App\Shared\Http\SafeUriParser;
 use App\Shared\Infrastructure\Config\InstallerConfigLoader;
+use App\Shared\Infrastructure\Config\InstanceConfigPaths;
 
 /**
  * Service managing trusted domains and validating HTTP Host and Origin headers.
@@ -66,6 +67,7 @@ final class TrustedDomainService
         if (is_array($domains)) {
             $combined = array_merge($combined, $domains);
         }
+        $combined = array_merge($combined, $this->loadTopologyDomains());
         if ($envDomains !== '') {
             $combined = array_merge($combined, explode(',', $envDomains));
         }
@@ -73,6 +75,36 @@ final class TrustedDomainService
         $this->allowedDomains = $normalized !== [] ? $normalized : self::FALLBACK_DOMAINS;
 
         return $this->allowedDomains;
+    }
+
+    /**
+     * Reads configured tier domains and base domain from `storage/topology.php` when present.
+     *
+     * @return list<string>
+     */
+    private function loadTopologyDomains(): array
+    {
+        $topologyPath = InstanceConfigPaths::rootDir() . '/storage/topology.php';
+        if (!is_file($topologyPath) || !is_readable($topologyPath)) {
+            return [];
+        }
+        $manifest = (static fn(string $p): mixed => require $p)($topologyPath);
+        if (!is_array($manifest)) {
+            return [];
+        }
+        $hosts = [];
+        if (is_string($manifest['base_domain'] ?? null) && trim($manifest['base_domain']) !== '') {
+            $hosts[] = $manifest['base_domain'];
+        }
+        if (is_array($manifest['domains'] ?? null)) {
+            foreach ($manifest['domains'] as $tierDomain) {
+                if (is_string($tierDomain) && trim($tierDomain) !== '') {
+                    $hosts[] = $tierDomain;
+                }
+            }
+        }
+
+        return $hosts;
     }
 
     /**

@@ -8,60 +8,61 @@
  */
 
 (function (root) {
-    const escapeHtml = (str) => (
-        globalThis.AmmonlyUtils?.escapeHtml
-            ? globalThis.AmmonlyUtils.escapeHtml(str)
-            : String(str ?? "")
-                .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
-                .replaceAll('"', "&quot;").replaceAll("'", "&#039;")
-    );
+    const escapeHtml = (str) => (globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(str)
+        : String(str ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;")
+            .replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#039;"));
     const translate = (key, fallback) => (
         globalThis.AmmonlyI18n?.t?.(key, fallback) || globalThis.__t?.(key, fallback) || fallback
     );
 
     function sanitizePrintHtml(rawHtml, allowRemoteMedia) {
-        if (!rawHtml || typeof rawHtml !== "string") {
-            return "";
-        }
+        if (!rawHtml || typeof rawHtml !== "string") return "";
         if (globalThis.AmmonlyHtmlSanitizer?.sanitizePrintHtml) {
-            return globalThis.AmmonlyHtmlSanitizer.sanitizePrintHtml(rawHtml, {
-                blockRemoteMedia: !allowRemoteMedia,
-            });
+            return globalThis.AmmonlyHtmlSanitizer.sanitizePrintHtml(rawHtml, { blockRemoteMedia: !allowRemoteMedia });
         }
         return escapeHtml(rawHtml);
     }
 
     function extractSanitizedMailStylesForPrint(srcdoc) {
         const match = String(srcdoc || "").match(/<style\s+id="ammonly-mail-styles">([\s\S]*?)<\/style>/i);
-        if (!match) {
-            return "";
-        }
+        if (!match) return "";
         const css = match[1];
-        if (/<\s*\/?\s*style|@import|expression\s*\(|javascript\s*:/i.test(css)) {
+        if (/<\s*\/?\s*style|@import|expression\s*\(|javascript\s*:/i.test(css)) return "";
+        return '<style id="ammonly-mail-styles">' + css + "</style>";
+    }
+
+    function extractBodyFromSrcdoc(srcdoc) {
+        const bodyMatch = /<body[^>]*>([\s\S]*?)<\/body>/i.exec(srcdoc);
+        return bodyMatch ? bodyMatch[1] : srcdoc;
+    }
+
+    function decodeReaderCssTag(cssB64) {
+        if (!cssB64 || typeof root.atob !== "function") return "";
+        try {
+            const css = root.atob(cssB64);
+            if (/<\s*\/?\s*style|@import|expression\s*\(|javascript\s*:/i.test(css)) return "";
+            return '<style id="ammonly-reader-styles">' + css + "</style>";
+        } catch {
             return "";
         }
-        return '<style id="ammonly-mail-styles">' + css + "</style>";
     }
 
     root.webmailPrintMessage = function () {
         const iframe = document.getElementById("webmail-message-body-iframe");
         const plainReader = document.querySelector(".webmail-plain-text-reader");
         const srcdoc = iframe ? (iframe.getAttribute("srcdoc") || "") : "";
+        const readerCssTag = decodeReaderCssTag(iframe ? (iframe.getAttribute("data-iframe-css-b64") || "") : "");
         const imagesUnlocked = /\bimg-src\s+https:/i.test(srcdoc);
-        const extractedCssTag = extractSanitizedMailStylesForPrint(srcdoc);
+        const extractedCssTag = readerCssTag + extractSanitizedMailStylesForPrint(srcdoc);
         const iframeCssHref = (globalThis.AmmonlyUtils?.prefixPath?.("/assets/css/webmail-iframe.css"))
             || "/assets/css/webmail-iframe.css";
 
         const subjectEl = document.querySelector(".webmail-preview-meta h3");
-        const subject = subjectEl
-            ? subjectEl.textContent.trim()
-            : translate("mail.no_subject", "(No subject)");
-        const senderEl = document.querySelector(".webmail-preview-meta .fw-semibold.small");
-        const sender = senderEl ? senderEl.textContent.trim() : "";
-        const dateEl = document.querySelector(".webmail-preview-meta .text-nowrap");
-        const date = dateEl ? dateEl.textContent.trim() : "";
-        const toEl = document.querySelector(".webmail-preview-meta .extra-small");
-        const to = toEl ? toEl.textContent.trim() : "";
+        const subject = subjectEl ? subjectEl.textContent.trim() : translate("mail.no_subject", "(No subject)");
+        const sender = document.querySelector(".webmail-preview-meta .fw-semibold.small")?.textContent?.trim() || "";
+        const date = document.querySelector(".webmail-preview-meta .text-nowrap")?.textContent?.trim() || "";
+        const to = document.querySelector(".webmail-preview-meta .extra-small")?.textContent?.trim() || "";
 
         const headerHtml = '<div style="border-bottom: 2px solid #ccc; padding-bottom: 12px; margin-bottom: 20px;">'
             + '<h2 style="margin: 0 0 8px 0; font-size: 20px;">' + escapeHtml(subject) + "</h2>"
@@ -81,7 +82,7 @@
         try {
             const rawPlain = plainReader ? plainReader.textContent : "";
             const cleanBody = iframe
-                ? sanitizePrintHtml(srcdoc, imagesUnlocked)
+                ? sanitizePrintHtml(extractBodyFromSrcdoc(srcdoc), imagesUnlocked)
                 : "<pre>" + escapeHtml(rawPlain) + "</pre>";
             const imgSrcPolicy = imagesUnlocked ? "https: http: data: cid:" : "data: cid:";
             const cspMeta = '<meta http-equiv="Content-Security-Policy" '

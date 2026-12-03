@@ -26,7 +26,9 @@ use App\Core\Template\Application\Importer\ShellTemplatePackageImporter;
 use App\Core\Template\Presentation\Api\ViewTemplateImportApiController;
 use App\Modules\Admin\SystemApi\Presentation\Api\SystemApiAuditAndRollbackController;
 use App\Modules\Admin\Updates\Application\Service\SystemUpdatesApplicationService;
+use App\Modules\Admin\Updates\Presentation\Api\SystemOfflineModeApiController;
 use App\Modules\Admin\Updates\Presentation\Api\SystemUpdatesApiController;
+use App\Core\Updater\Service\OfflineModeService;
 use App\Modules\Integrations\Application\Service\IntegrationConnectionTestService;
 use App\Modules\Integrations\Presentation\Api\IntegrationsDiagnosticApiController;
 use App\Modules\Profiles\Domain\Repository\ProfileMfaPermissionRepositoryInterface;
@@ -116,7 +118,9 @@ final readonly class ApiControlPlaneServiceFactory
 
         return new SystemSyncOutboxInboxApiController(
             $factory,
-            new LocalTierSyncOutboxInboxService($pdo, $crud)
+            new LocalTierSyncOutboxInboxService($pdo, $crud),
+            null,
+            new \App\Core\Sync\Application\Service\PanelMailServerSyncService($pdo)
         );
     }
 
@@ -237,6 +241,25 @@ final readonly class ApiControlPlaneServiceFactory
             $rootDir,
             null,
             $mfaRepo,
+            $sudoMiddleware
+        );
+    }
+
+    public static function createSystemOfflineModeApi(
+        ResponseFactoryInterface $factory,
+        ?PermissionGuard $guard,
+        ?SudoModeMiddleware $sudoMiddleware,
+    ): ?SystemOfflineModeApiController {
+        if ($guard === null) {
+            return null;
+        }
+        $rootDir = dirname(__DIR__, 4);
+
+        return new SystemOfflineModeApiController(
+            new OfflineModeService($rootDir),
+            $guard,
+            $factory,
+            null,
             $sudoMiddleware
         );
     }

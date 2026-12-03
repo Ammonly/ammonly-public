@@ -82,6 +82,28 @@ final readonly class StorefrontPackageTemplateResolver
         return $slug !== null ? ($this->findThemeOverridePath($slug . '/' . $relative) ?? $fallback) : $fallback;
     }
 
+    /**
+     * Resolves an optional sandboxed `theme.css` stylesheet inside the active custom theme directory.
+     */
+    public function resolveCustomStylesheetPath(?string $packageCode = null, ?string $preset = null): ?string
+    {
+        $slug = self::normalizeThemeSlug($packageCode, $preset);
+        if ($slug === null || in_array($slug, self::PRESET_THEME_FALLBACK, true)) {
+            return null;
+        }
+
+        foreach ($this->collectThemeRoots() as $rootDir) {
+            if (!is_link($rootDir) && is_dir($rootDir)) {
+                $safeCss = SafeStoragePathResolver::resolve($rootDir, $slug . '/theme.css');
+                if ($safeCss !== null && !is_link($safeCss) && is_file($safeCss) && is_readable($safeCss)) {
+                    return $safeCss;
+                }
+            }
+        }
+
+        return null;
+    }
+
     private function findThemeOverridePath(string $candidateRel): ?string
     {
         foreach ($this->collectThemeRoots() as $rootDir) {
@@ -101,6 +123,7 @@ final readonly class StorefrontPackageTemplateResolver
     {
         $roots = [];
         if ($this->projectRoot !== '') {
+            $roots[] = rtrim($this->projectRoot, '/\\') . '/storage/tiers/shop/custom_templates/shop/themes';
             foreach (ExtensionClassOverlayAutoloader::orderedExtensionDirs($this->projectRoot) as $extDir) {
                 $roots[] = $extDir . self::SHOP_THEMES_REL;
                 $roots[] = $extDir . '/overlay' . self::SHOP_THEMES_REL;

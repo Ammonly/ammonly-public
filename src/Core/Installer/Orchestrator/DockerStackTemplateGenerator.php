@@ -271,8 +271,16 @@ final readonly class DockerStackTemplateGenerator
             '      - ./storage/topology.php:/var/www/html/storage/topology.php:ro',
             ...$this->renderSharedCodeMounts($tier),
         ];
-        if ($desc->mountsExtensions && is_dir(rtrim($this->rootDir, '/\\') . '/extensions')) {
+        $cleanRoot = rtrim($this->rootDir, '/\\');
+        if ($desc->mountsExtensions && is_dir($cleanRoot . '/extensions')) {
             $lines[] = '      - ./extensions:/var/www/html/extensions:ro';
+        } elseif (
+            !$desc->mountsExtensions
+            && !is_link($cleanRoot . '/extensions/custom/resources/templates')
+            && is_dir($cleanRoot . '/extensions/custom/resources/templates')
+        ) {
+            $lines[] = '      - ./extensions/custom/resources/templates:'
+                . '/var/www/html/extensions/custom/resources/templates:ro';
         }
         if ($desc->isPanel && trim($envVars['AMMONLY_PANEL_RO_MOUNT'] ?? '') !== '') {
             $lines[] = '      - ${AMMONLY_PANEL_RO_MOUNT}';

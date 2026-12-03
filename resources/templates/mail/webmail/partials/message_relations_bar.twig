@@ -92,12 +92,16 @@
     </div>
 
     <div class="hstack gap-2 flex-shrink-0">
-        {% if can_action('webmail_create_record') %}
+        {% if can_action('webmail_create_record', 'webmail') %}
             <button type="button"
                     class="btn btn-sm btn-outline-success hstack gap-1 px-2 py-1"
                     data-action="open-webmail-smart-create"
                     data-email-id="{{ email_record_id|default(0) }}"
-                    title="{{ 'Create CRM record from email'|trans }}">
+                    data-mailbox-id="{{ mailbox_id|default(0) }}"
+                    data-folder="{{ folder|default('INBOX')|e('html_attr') }}"
+                    data-uid="{{ uid|default('')|e('html_attr') }}"
+                    title="{{ 'Create CRM record from email'|trans }}"
+                    aria-label="{{ 'Create CRM record from email'|trans }}">
                 <i class="bi bi-plus-circle-dotted" aria-hidden="true"></i>
                 <span class="extra-small fw-semibold">{{ 'Create record'|trans }}</span>
             </button>

@@ -196,23 +196,28 @@ final readonly class SqlEmailAssociationRepository
 
         $summary = $detail->summary;
         $to = !empty($summary->to) ? (string) $summary->to[0] : '';
+        $subject = mb_substr($summary->subject !== '' ? $summary->subject : '(No Subject)', 0, 255);
+        $fromEmail = mb_substr(strtolower(trim(trim($summary->fromEmail), '<>')), 0, 128);
+        $fromName = $summary->fromName !== '' ? mb_substr($summary->fromName, 0, 128) : null;
         $stmt = $this->pdo->prepare(
-            "INSERT INTO `{$table}` (`subject`, `from_email`, `from_name`, `to_email`, `message_id`, "
-            . "`mailbox_id`, `company_id`, `partner_id`, `contact_id`, `ticket_id`, `task_id`, "
+            "INSERT INTO `{$table}` (`subject`, `from_email`, `from_name`, `to_email`, `body_html`, `body_text`, "
+            . "`message_id`, `mailbox_id`, `company_id`, `partner_id`, `contact_id`, `ticket_id`, `task_id`, "
             . "`project_id`, `contract_id`, `email_status`, `direction`, `received_at`, "
             . "`owner`, `created_by`, `special_access`) "
-            . "VALUES (:sub, :frm, :fnm, :to, :mid, :mbx, :cid, :ptid, :ctid, :tck, :tsk, "
+            . "VALUES (:sub, :frm, :fnm, :to, :bhtml, :btxt, :mid, :mbx, :cid, :ptid, :ctid, :tck, :tsk, "
             . ":pid, :crid, 'received', 'inbound', NOW(), :own, :crb, 1)"
         );
         $stmt->execute($relParams + [
-            ':sub' => $summary->subject !== '' ? $summary->subject : '(No Subject)',
-            ':frm' => strtolower(trim(trim($summary->fromEmail), '<>')),
-            ':fnm' => $summary->fromName,
-            ':to'  => $to,
-            ':mid' => $summary->messageId,
-            ':mbx' => $mailboxId,
-            ':own' => $actorId,
-            ':crb' => $actorId,
+            ':sub'   => $subject,
+            ':frm'   => $fromEmail,
+            ':fnm'   => $fromName,
+            ':to'    => mb_substr($to, 0, 255),
+            ':bhtml' => $detail->htmlBody !== '' ? $detail->htmlBody : null,
+            ':btxt'  => $detail->textBody !== '' ? $detail->textBody : null,
+            ':mid'   => $summary->messageId !== null ? mb_substr($summary->messageId, 0, 255) : null,
+            ':mbx'   => $mailboxId,
+            ':own'   => $actorId,
+            ':crb'   => $actorId,
         ]);
 
         return (int) $this->pdo->lastInsertId();

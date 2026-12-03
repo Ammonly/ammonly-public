@@ -130,4 +130,9 @@ return [
     'users' => 'Users',
     'user_records' => 'User records',
     'whose_records' => 'Whose records:',
+    'Access mail reputation registry' => 'Access mail reputation registry',
+    'Create mail reputation rule' => 'Create mail reputation rule',
+    'Edit mail reputation rule and override status' => 'Edit mail reputation rule and override status',
+    'Archive or delete mail reputation rule' => 'Archive or delete mail reputation rule',
+    'Access mail reputation telemetry events' => 'Access mail reputation telemetry events',
 ];

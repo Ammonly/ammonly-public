@@ -173,6 +173,10 @@ final class TwigUserExtension extends AbstractAttributeTwigExtension implements
         }
         $profile['full_name'] = $fullName;
         $profile['initial'] = mb_strtoupper(mb_substr($fullName, 0, 1, 'UTF-8'), 'UTF-8');
+        $sessionUser = $this->getCurrentUser();
+        if (empty($profile['profile_name']) && !empty($sessionUser['profile_name'])) {
+            $profile['profile_name'] = (string) $sessionUser['profile_name'];
+        }
         $profile['timezone'] = !empty($profile['timezone'])
             ? (string) $profile['timezone']
             : 'Europe/Warsaw';

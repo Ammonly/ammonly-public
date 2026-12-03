@@ -22,6 +22,7 @@ use App\Core\Translation\Middleware\LocaleDetectionMiddleware;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Updater\Middleware\MaintenanceModeMiddleware;
+use App\Core\Updater\Middleware\OfflineModeMiddleware;
 use Psr\Container\ContainerInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -48,7 +49,27 @@ final readonly class HttpMiddlewarePipelineFactory
         private ?MaintenanceModeMiddleware $maintenanceMiddleware = null,
         private ?GuestActivityAuditMiddleware $guestActivityAuditMiddleware = null,
         private ?AppTier $activeTier = null,
+        private ?OfflineModeMiddleware $offlineModeMiddleware = null,
     ) {
+    }
+
+    public function withOfflineModeMiddleware(?OfflineModeMiddleware $offlineModeMiddleware): self
+    {
+        return new self(
+            $this->securityHeadersMiddleware,
+            $this->htmlMinifierMiddleware,
+            $this->inputSanitizerMiddleware,
+            $this->queryParameterGuardMiddleware,
+            $this->sessionMiddleware,
+            $this->sessionSecurityMiddleware,
+            $this->localeDetectionMiddleware,
+            $this->globalAuthenticationMiddleware,
+            $this->serverTimingMiddleware,
+            $this->maintenanceMiddleware,
+            $this->guestActivityAuditMiddleware,
+            $this->activeTier,
+            $offlineModeMiddleware,
+        );
     }
 
     /**
@@ -101,6 +122,11 @@ final readonly class HttpMiddlewarePipelineFactory
             $this->localeDetectionMiddleware->process($r, $h);
         $middlewares[] = fn(ServerRequestInterface $r, RequestHandlerInterface $h): ResponseInterface =>
             $this->globalAuthenticationMiddleware->process($r, $h);
+        if ($this->offlineModeMiddleware !== null) {
+            $offline = $this->offlineModeMiddleware;
+            $middlewares[] = fn(ServerRequestInterface $r, RequestHandlerInterface $h): ResponseInterface =>
+                $offline->process($r, $h);
+        }
         if ($this->guestActivityAuditMiddleware !== null) {
             $guestAudit = $this->guestActivityAuditMiddleware;
             $middlewares[] = fn(ServerRequestInterface $r, RequestHandlerInterface $h): ResponseInterface =>

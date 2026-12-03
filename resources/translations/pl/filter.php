@@ -28,6 +28,7 @@ return [
     'All Documents' => 'Wszystkie dokumenty',
     'All Inquiries' => 'Wszystkie pytania',
     'All Lockouts' => 'Wszystkie blokady',
+    'All Messages' => 'Wszystkie wiadomości',
     'All Opportunities' => 'Wszystkie szanse',
     'All Orders' => 'Wszystkie zamówienia',
     'All Products' => 'Wszystkie produkty',
@@ -76,4 +77,9 @@ return [
     'Unsubscribed' => 'Wypisani',
     'user' => 'User',
     'User' => 'User',
+    'All Reputation Rules' => 'Wszystkie reguły reputacji',
+    'Untrusted & Blocked' => 'Niezaufane i zablokowane',
+    'All Reputation Events' => 'Wszystkie zdarzenia reputacji',
+    'All KSeF Operations' => 'Wszystkie operacje KSeF',
+    'Failed & Retrying' => 'Błędne i ponawiane',
 ];

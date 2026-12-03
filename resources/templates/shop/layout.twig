@@ -179,6 +179,7 @@
         {{ 'skip_to_content'|trans('shop')|default('Skip to main content') }}
     </a>
     {% include 'shop/partials/toast_container.twig' %}
+    {% if offline_mode_banner|default(false) %}{% include 'partials/_offline_mode_banner.twig' only %}{% endif %}
 
     {% set active_path = current_path|default('') %}
     {% if storefront_theme_preview|default(false) %}

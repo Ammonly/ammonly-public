@@ -119,7 +119,9 @@ final readonly class DockerNginxConfigRenderer
             . "        server_name {$serverName} _;\n"
             . "        root /var/www/html/public;\n        index index.php;\n        autoindex off;\n"
             . $this->renderSecurityHeaders()
+            . "        location ^~ /assets/theme-tokens/ { try_files \$uri /index.php?\$query_string; }\n"
             . "        location /assets/ { expires 7d; access_log off; try_files \$uri =404; }\n"
+            . $this->renderMaintenanceShieldLocation()
             . "        location = / { try_files /portal.html /index.php?\$query_string; }\n"
             . "        location / { try_files \$uri /index.php?\$query_string; }\n"
             . $this->renderFastCgiLocations('$effective_backend', '')
@@ -141,7 +143,9 @@ final readonly class DockerNginxConfigRenderer
                 . "        server_name {$domain};\n"
                 . "        root /var/www/html/public;\n        index index.php;\n        autoindex off;\n"
                 . $this->renderSecurityHeaders()
+                . "        location ^~ /assets/theme-tokens/ { try_files \$uri /index.php?\$query_string; }\n"
                 . "        location /assets/ { expires 7d; access_log off; try_files \$uri =404; }\n"
+                . $this->renderMaintenanceShieldLocation()
                 . "        location / { try_files \$uri /index.php?\$query_string; }\n"
                 . $this->renderFastCgiLocations("php_{$tier}", $profileParam)
                 . "    }\n";
@@ -152,7 +156,10 @@ final readonly class DockerNginxConfigRenderer
 
     private function renderFastCgiLocations(string $upstream, string $extraParam): string
     {
-        $base = "            include fastcgi_params;\n            fastcgi_pass {$upstream};\n"
+        $base = "            include fastcgi_params;\n"
+            . "            fastcgi_intercept_errors off;\n"
+            . "            error_page 502 504 =503 /__ammonly_503.html;\n"
+            . "            fastcgi_pass {$upstream};\n"
             . $extraParam
             . "            fastcgi_param DOCUMENT_ROOT /var/www/html/public;\n"
             . "            fastcgi_param HTTP_PROXY \"\";\n";
@@ -162,6 +169,16 @@ final readonly class DockerNginxConfigRenderer
             . "        location = /w/gate.php {\n{$base}"
             . "            fastcgi_param SCRIPT_FILENAME /var/www/html/public/w/gate.php;\n        }\n"
             . "        location ~ \\.php\$ { return 404; }\n";
+    }
+
+    private function renderMaintenanceShieldLocation(): string
+    {
+        return "        location = /__ammonly_503.html {\n"
+            . "            internal;\n"
+            . "            add_header Retry-After \"15\" always;\n"
+            . "            add_header Cache-Control \"no-store, no-cache, must-revalidate\" always;\n"
+            . "            try_files /assets/shared/maintenance-503.html =503;\n"
+            . "        }\n";
     }
 
     private function renderSecurityHeaders(): string

@@ -9,10 +9,10 @@
 {% extends 'shop/layout.twig' %}
 {% import 'shop/macros/ui.twig' as ui %}
 
-{% block title %}{{ service.serviceName|e('html') }}{% endblock %}
+{% block title %}{{ (service.metaTitle|default(service.serviceName))|e('html') }}{% endblock %}
 
 {% block meta_description %}{{
-    service.shortDescription|default(service.serviceName)|striptags
+    (service.metaDescription|default(service.shortDescription|default(service.serviceName)))|striptags
 }}{% endblock %}
 
 {% block content %}

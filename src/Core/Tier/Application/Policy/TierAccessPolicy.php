@@ -184,6 +184,7 @@ final readonly class TierAccessPolicy
         AppTier $tier,
         string $moduleName,
         ?PDO $pdo = null,
+        ?AppTier $issuerTier = null,
     ): bool {
         $raw = strtolower(trim($moduleName));
         if ($raw === '' || str_contains($raw, '/') || self::violatesExplicitTierPrefix($tier, $raw)) {
@@ -191,13 +192,24 @@ final readonly class TierAccessPolicy
         }
         $canonical = self::resolveCanonicalModuleSlug($tier, $raw);
         $isControlPlane = self::canManageSystemMetadata($tier);
-        if (!$isControlPlane && self::isRestrictedToControlPlane($raw, $canonical, $pdo)) {
+        $effectiveControlPlane = $isControlPlane
+            || ($issuerTier !== null && self::canManageSystemMetadata($issuerTier));
+        if (
+            (!$isControlPlane && self::isStrictlyControlPlaneOnly($raw, $canonical, $pdo))
+            || (!$effectiveControlPlane && self::isRestrictedToControlPlane($raw, $canonical, $pdo))
+        ) {
             return false;
         }
 
         return $pdo !== null
-            ? self::evaluateWithDatabase($tier, $raw, $canonical, $isControlPlane, $pdo)
-            : self::matchesDeclarativeAllowance($tier, $raw, $canonical, $isControlPlane, null);
+            ? self::evaluateWithDatabase($tier, $raw, $canonical, $effectiveControlPlane, $pdo)
+            : self::matchesDeclarativeAllowance($tier, $raw, $canonical, $effectiveControlPlane, null);
+    }
+
+    private static function isStrictlyControlPlaneOnly(string $raw, string $canonical, ?PDO $pdo): bool
+    {
+        return SqlModuleCatalogReader::isControlPlaneOnlyModule($canonical, $pdo)
+            || ($raw !== $canonical && SqlModuleCatalogReader::isControlPlaneOnlyModule($raw, $pdo));
     }
 
     private static function violatesExplicitTierPrefix(AppTier $tier, string $raw): bool
@@ -233,7 +245,8 @@ final readonly class TierAccessPolicy
         if (!SqlModuleCatalogReader::isRealDriver($pdo)) {
             $mockAllowed = SqlModuleCatalogReader::resolveAllowedTiersForModule($querySlug, $pdo, $prefix);
 
-            return in_array($tier->tierId(), $mockAllowed, true);
+            return in_array($tier->tierId(), $mockAllowed, true)
+                || ($isControlPlane && self::isRestrictedToControlPlane($raw, $canonical, $pdo));
         }
         $allowed = SqlModuleCatalogReader::resolveAllowedTiersForModule($canonical, $pdo, $prefix);
         if (!in_array($tier->tierId(), $allowed, true) && $tier->prefix() !== $prefix) {

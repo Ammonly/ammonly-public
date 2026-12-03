@@ -45,6 +45,7 @@ final class SqlLayoutRepository implements LayoutRepositoryInterface
         'params_json',
         'config_json',
         'language_code',
+        'association_key',
         'view_access',
         'menu_assignment',
         'assigned_menu_ids',

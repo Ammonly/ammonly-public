@@ -276,6 +276,9 @@ final readonly class SqlShopCatalogRepository implements ShopCatalogRepositoryIn
         if (isset($catCols['updated_at'])) {
             $extra .= ', c.`updated_at`';
         }
+        if (isset($catCols['icon_class'])) {
+            $extra .= ', c.`icon_class`';
+        }
         $artSelect = $pageCols !== [] ? ', COALESCE(pgc.`cnt`, 0) AS `articles_count` ' : ', 0 AS `articles_count` ';
         $artJoin = $pageCols !== []
             ? 'LEFT JOIN (SELECT pg.`category_id`, COUNT(*) AS `cnt` FROM `s_mod_pages_records` pg '
@@ -331,6 +334,11 @@ final readonly class SqlShopCatalogRepository implements ShopCatalogRepositoryIn
      */
     private function buildProductsQuery(array $filters, bool $isCount, ?DateTimeImmutable $now = null): array
     {
+        if (!array_key_exists('has_product_translations', $filters)) {
+            $filters['has_product_translations'] = SqlTableSchemaHelper::getTableColumns(
+                $this->pdo, 's_mod_product_translations_records'
+            ) !== [];
+        }
         return ShopCatalogSqlQueryBuilder::buildProductsQuery($this->selectProductsSql(), $filters, $isCount, $now);
     }
 }

@@ -14,6 +14,7 @@ use App\Modules\Shop\Catalog\Domain\Model\Product;
 use App\Modules\Shop\Catalog\Domain\Model\ShopService;
 use App\Modules\Shop\Catalog\Domain\Model\ShopSupplier;
 use App\Modules\Shop\Catalog\Domain\Repository\ShopCatalogRepositoryInterface;
+use App\Modules\Shop\Catalog\Domain\Repository\ShopCatalogTranslationRepositoryInterface;
 
 /**
  * Application service orchestrating catalog browsing, search, and PDP view state.
@@ -31,9 +32,19 @@ final class ShopCatalogService
     /** @var array<int, list<Product>> */
     private array $featuredCache = [];
 
+    private readonly ?ShopCatalogTranslationService $translationService;
+
     public function __construct(
-        private readonly ShopCatalogRepositoryInterface $catalogRepo
+        private readonly ShopCatalogRepositoryInterface $catalogRepo,
+        ?ShopCatalogTranslationRepositoryInterface $translationRepo = null,
     ) {
+        $this->translationService = $translationRepo !== null
+            ? new ShopCatalogTranslationService($translationRepo) : null;
+    }
+
+    public function translations(): ?ShopCatalogTranslationService
+    {
+        return $this->translationService;
     }
 
     /**
@@ -54,8 +65,14 @@ final class ShopCatalogService
         $safeLimit = min(100, max(1, $limit));
         $offset = ($safePage - 1) * $safeLimit;
 
-        $total = $this->catalogRepo->countProducts($filters);
-        $products = $this->catalogRepo->findProducts($filters, $safeLimit, $offset);
+        $lang = trim((string) ($filters['lang'] ?? ''));
+        $repoFilters = $filters;
+        unset($repoFilters['lang']);
+        $total = $this->catalogRepo->countProducts($repoFilters);
+        $products = $this->catalogRepo->findProducts($repoFilters, $safeLimit, $offset);
+        if ($lang !== '' && $lang !== '*' && $this->translationService !== null) {
+            $products = $this->translationService->overlayProducts($products, $lang);
+        }
         $pages = (int) ceil($total / $safeLimit);
 
         return [

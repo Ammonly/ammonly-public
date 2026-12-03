@@ -122,15 +122,13 @@ final class StorefrontWebContextHelper
         return null;
     }
 
-    /** @return list<int> */
-    public static function collectCategorySubtreeIds(Category $category): array
+    /**
+     * @param list<Category> $allCategories
+     * @return list<int>
+     */
+    public static function collectCategorySubtreeIds(Category $category, array $allCategories = []): array
     {
-        $ids = [$category->id];
-        foreach ($category->children as $child) {
-            $ids = array_merge($ids, self::collectCategorySubtreeIds($child));
-        }
-
-        return array_values(array_unique($ids));
+        return \App\Core\Cms\Application\Service\CategoryTreeWalker::collectSubtreeIds($category, $allCategories);
     }
 
     /** @return list<Product> */

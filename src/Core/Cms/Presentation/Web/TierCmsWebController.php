@@ -278,7 +278,7 @@ final readonly class TierCmsWebController implements ExtendedCmsRouteActionHandl
             return $this->notFound($req);
         }
         $effSort = ($sort === 'use_default' && $cat !== null) ? $cat->categorySortMode() : $sort;
-        $catIds = $cat !== null ? $this->collectSubtreeIds($cat) : [];
+        $catIds = $cat !== null ? CategoryTreeWalker::collectSubtreeIds($cat, $visCats) : [];
         $articles = $this->dataProvider->filterAccessiblePages(
             $this->dataProvider->getCategoryArticles($catIds, $this->resolveLocale($req), $effSort), $vCtx
         );
@@ -286,7 +286,7 @@ final readonly class TierCmsWebController implements ExtendedCmsRouteActionHandl
             $req, $cat, $articles, $this->extractMenuRoute($req), $targetType, [
                 'fallback_title' => 'Knowledge & Articles', 'home_label' => ucfirst($this->tier->value),
                 'lang' => $this->resolveLocale($req), 'prefix' => $this->resolveBasePrefix($req),
-                'all_cats' => $allCats, 'visitor_ctx' => $vCtx,
+                'all_cats' => $visCats, 'visitor_ctx' => $vCtx,
             ]
         );
         /** @var ?MenuRouteNodeInterface $effMenu */
@@ -339,32 +339,7 @@ final readonly class TierCmsWebController implements ExtendedCmsRouteActionHandl
     /** @param list<CategoryNodeInterface> $cats */
     private function findCategory(array $cats, string $slug, ?int $id): ?CategoryNodeInterface
     {
-        if ($id !== null && $id > 0) {
-            return CategoryTreeWalker::findById($cats, $id);
-        }
-        $matched = null;
-        foreach ($cats as $c) {
-            $candidate = ($slug !== '' && strtolower($c->categorySlug()) === strtolower($slug))
-                ? $c
-                : $this->findCategory($c->childCategories(), $slug, null);
-            if ($candidate !== null) {
-                $matched = $candidate;
-                break;
-            }
-        }
-
-        return $matched;
-    }
-
-    /** @return list<int> */
-    private function collectSubtreeIds(CategoryNodeInterface $cat): array
-    {
-        $ids = [$cat->categoryId()];
-        foreach ($cat->childCategories() as $child) {
-            $ids = [...$ids, ...$this->collectSubtreeIds($child)];
-        }
-
-        return $ids;
+        return CategoryTreeWalker::findBySlugOrId($cats, $slug, $id);
     }
 
     /** @return array<string, mixed> */

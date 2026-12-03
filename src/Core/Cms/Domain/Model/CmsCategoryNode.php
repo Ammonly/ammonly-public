@@ -46,6 +46,7 @@ final readonly class CmsCategoryNode implements CategoryNodeInterface
         public string $itemHeadingTag = 'h2',
         public string $descriptionPosition = 'above',
         public array $children = [],
+        public ?string $iconClass = null,
     ) {
     }
 
@@ -86,6 +87,7 @@ final readonly class CmsCategoryNode implements CategoryNodeInterface
             itemHeadingTag: self::nullStr($row['item_heading_tag'] ?? null) ?? 'h2',
             descriptionPosition: self::nullStr($row['description_position'] ?? null) ?? 'above',
             children: $children,
+            iconClass: self::nullStr($row['icon_class'] ?? null),
         );
     }
 
@@ -98,7 +100,7 @@ final readonly class CmsCategoryNode implements CategoryNodeInterface
             $this->metaDescription, $this->metaRobots, $this->canonicalUrl, $this->updatedAt, $this->lft, $this->rgt,
             $this->showSubcategories, $this->categoryScope, $articlesCount, $this->sidebarPosition,
             $this->leadItemsCount, $this->columnsCount, $this->headingTag, $this->itemHeadingTag,
-            $this->descriptionPosition, $children
+            $this->descriptionPosition, $children, $this->iconClass
         );
     }
 
@@ -109,6 +111,7 @@ final readonly class CmsCategoryNode implements CategoryNodeInterface
     public function categoryName(): string { return $this->name; }
     public function categoryDescription(): ?string { return $this->description; }
     public function categoryImageUrl(): ?string { return $this->imageUrl; }
+    public function categoryIconClass(): ?string { return $this->iconClass; }
     public function categoryLanguageCode(): string { return $this->languageCode; }
     public function categoryViewAccess(): string { return $this->viewAccess; }
     public function categoryTemplateId(): ?int { return $this->templateId; }

@@ -274,13 +274,13 @@ final readonly class DockerStackTemplateGenerator
         $cleanRoot = rtrim($this->rootDir, '/\\');
         if ($desc->mountsExtensions && is_dir($cleanRoot . '/extensions')) {
             $lines[] = '      - ./extensions:/var/www/html/extensions:ro';
-        } elseif (
-            !$desc->mountsExtensions
-            && !is_link($cleanRoot . '/extensions/custom/resources/templates')
-            && is_dir($cleanRoot . '/extensions/custom/resources/templates')
-        ) {
-            $lines[] = '      - ./extensions/custom/resources/templates:'
-                . '/var/www/html/extensions/custom/resources/templates:ro';
+        } elseif (!$desc->mountsExtensions) {
+            foreach (['custom', 'release'] as $extZone) {
+                $zonePath = $cleanRoot . '/extensions/' . $extZone;
+                if (!is_link($zonePath) && is_dir($zonePath)) {
+                    $lines[] = "      - ./extensions/{$extZone}:/var/www/html/extensions/{$extZone}:ro";
+                }
+            }
         }
         if ($desc->isPanel && trim($envVars['AMMONLY_PANEL_RO_MOUNT'] ?? '') !== '') {
             $lines[] = '      - ${AMMONLY_PANEL_RO_MOUNT}';

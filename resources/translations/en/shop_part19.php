@@ -33,8 +33,13 @@ return [
     'knowledge_base_eyebrow'     => 'Knowledge Base & Documentation',
     'kb_search_placeholder'      => 'Search guides, tutorials, commands...',
     'kb_recent_guides'           => 'Articles & Guides in this Section',
+    'kb_empty_category_title'    => 'Guides in preparation',
+    'kb_empty_category_desc'     => 'Articles and step-by-step tutorials for this section will appear here soon.',
     'cms_category_sidebar'       => 'Category navigation sidebar',
     'kb_copy_code'               => 'Copy',
     'kb_code_copied'             => 'Copied!',
     'kb_copy_failed'             => 'Copy failed',
+    'release_latest_label'       => 'Latest release',
+    'release_notes_link'         => 'Release notes',
+    'release_prerelease_badge'   => 'Preview',
 ];

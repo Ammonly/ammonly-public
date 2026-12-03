@@ -90,6 +90,17 @@ final readonly class StorefrontRequestContextSynchronizer
         $this->syncActiveTranslatorLocale($locale);
         $customerId = $this->sessionManager?->getAuthenticatedCustomerId($request, $this->session);
         $visitorContext = ['is_authenticated' => $customerId !== null, 'user_id' => $customerId];
+        $seoGlobals = StorefrontBaseUrlResolver::buildSeoViewGlobals($request);
+        $menuLangState = StorefrontMultilingualRouteService::resolveMenuLocaleState(
+            $this->menuRouter, $path, $normPath,
+            ['locale' => $locale, 'requested_locale' => $prefs['requested_locale'], 'allowed' => $allowed],
+            $visitorContext, $seoGlobals['shop_path_prefix']
+        );
+        if ($menuLangState['locale'] !== $locale) {
+            $locale = $menuLangState['locale'];
+            $this->persistSessionLocale($locale);
+            $this->syncActiveTranslatorLocale($locale);
+        }
         $menuRoute = $this->resolveMenuRoute($path, $normPath, $locale, $visitorContext);
 
         $requestForTheme = $request->withAttribute('storefront_deny_pref_cookies', $denyPrefCookies);
@@ -104,7 +115,6 @@ final readonly class StorefrontRequestContextSynchronizer
         ]);
 
         $tierIndexable = $this->indexingPolicy !== null ? $this->indexingPolicy->isRequestIndexable($request) : true;
-        $seoGlobals = StorefrontBaseUrlResolver::buildSeoViewGlobals($request);
         $this->publishTwigGlobals($path, $locale, $allowed, $widgetVisitorContext, $menuRoute?->menuItemId, [
             'query' => $request->getQueryParams(), 'theme_mode' => $ts['theme_mode'], 'ui_theme' => $uiTheme,
             'preset' => $ts['preset'], 'privacy' => $privacy->buildLightweightContext($requestForPrivacy, $customerId),
@@ -114,6 +124,7 @@ final readonly class StorefrontRequestContextSynchronizer
             'menu_route' => $menuRoute, 'active_currency' => $prefs['currency'],
             'base_currency' => $currSvc->resolveBaseCurrencyCode(), 'default_country' => $prefs['country'],
             'tier_search_indexable' => $tierIndexable, 'seo_globals' => $seoGlobals,
+            'assoc_urls' => $menuLangState['associated_urls'],
         ]);
 
         $enriched = $request
@@ -131,11 +142,12 @@ final readonly class StorefrontRequestContextSynchronizer
             ->withAttribute('storefront_deny_pref_cookies', $denyPrefCookies)
             ->withAttribute('storefront_visitor_context', $visitorContext);
         foreach ([
-            'storefront_set_locale_cookie'   => $prefs['requested_locale'],
+            'storefront_set_locale_cookie'   => $prefs['requested_locale'] ?? $menuLangState['implicit_cookie_locale'],
             'storefront_set_currency_cookie' => $prefs['requested_currency'],
             'storefront_set_country_cookie'  => $prefs['requested_country'],
             'storefront_set_theme_cookie'    => $requestedThemeMode,
             'storefront_set_ui_theme_cookie' => $requestedUiTheme,
+            'storefront_lang_redirect_target' => $menuLangState['redirect_target'],
         ] as $attr => $val) {
             if ($val !== null) {
                 $enriched = $enriched->withAttribute($attr, $val);
@@ -189,7 +201,7 @@ final readonly class StorefrontRequestContextSynchronizer
                 'storefront_tokens_query' => (string) ($ui['tokens_query'] ?? 'v=1'),
                 'storefront_base_style' => $ui['base_style'] ?? [], 'shop_privacy' => $ui['privacy'],
                 'language_switcher_urls' => $this->buildQueryPreservingLanguageUrls(
-                    $path, $allowedLocales, $ui['query']
+                    $path, $allowedLocales, $ui['query'], is_array($ui['assoc_urls'] ?? null) ? $ui['assoc_urls'] : []
                 ),
                 'customer_inquiries_count' => $inqCount, 'customer_tickets_count' => $tckCount,
                 'storefront_config' => $cfg->toTwigArray($locale),
@@ -360,11 +372,13 @@ final readonly class StorefrontRequestContextSynchronizer
         return $codes !== [] ? array_values(array_unique($codes)) : UiPreferencesContract::ALLOWED_LOCALES;
     }
 
-    /** @param list<string> $locales @param array<string, mixed> $queryParams
+    /** @param list<string> $locales @param array<string, mixed> $queryParams @param array<string, string> $assocUrls
      *  @return array<string, array{url: string, native_name: string}> */
-    private function buildQueryPreservingLanguageUrls(string $path, array $locales, array $queryParams): array
-    {
-        $names = ['pl' => 'Polski', 'en' => 'English'];
+    private function buildQueryPreservingLanguageUrls(
+        string $path, array $locales, array $queryParams, array $assocUrls = []
+    ): array {
+        $names = StorefrontMultilingualRouteService::resolveLanguageNativeNames($this->languageRepository, $this->twig)
+            + ['pl' => 'Polski', 'en' => 'English'];
         $safePath = $path !== '' ? $path : self::SHOP_PREFIX;
         $allowed = array_flip([
             'q', 'sort', 'page', 'per_page', 'brand', 'in_stock', 'price_min', 'price_max',
@@ -373,8 +387,9 @@ final readonly class StorefrontRequestContextSynchronizer
         $safeQuery = array_intersect_key($queryParams, $allowed);
         $urls = [];
         foreach ($locales as $code) {
+            $fallbackUrl = $safePath . '?' . http_build_query($safeQuery + ['lang' => $code]);
             $urls[$code] = [
-                'url'         => $safePath . '?' . http_build_query($safeQuery + ['lang' => $code]),
+                'url'         => $assocUrls[$code] ?? $fallbackUrl,
                 'native_name' => $names[$code] ?? strtoupper($code),
             ];
         }

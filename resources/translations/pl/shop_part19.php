@@ -33,8 +33,13 @@ return [
     'knowledge_base_eyebrow'     => 'Baza wiedzy i dokumentacja',
     'kb_search_placeholder'      => 'Szukaj poradników, instrukcji, poleceń...',
     'kb_recent_guides'           => 'Artykuły i poradniki w tym dziale',
+    'kb_empty_category_title'    => 'Poradniki w przygotowaniu',
+    'kb_empty_category_desc'     => 'Artykuły i instrukcje krok po kroku dla tego działu pojawią się tutaj wkrótce.',
     'cms_category_sidebar'       => 'Panel boczny kategorii',
     'kb_copy_code'               => 'Kopiuj',
     'kb_code_copied'             => 'Skopiowano!',
     'kb_copy_failed'             => 'Błąd kopiowania',
+    'release_latest_label'       => 'Najnowsze wydanie',
+    'release_notes_link'         => 'Informacje o wydaniu',
+    'release_prerelease_badge'   => 'Wersja testowa',
 ];

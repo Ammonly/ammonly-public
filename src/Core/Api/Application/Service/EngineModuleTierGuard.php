@@ -69,8 +69,11 @@ class EngineModuleTierGuard implements ResettableCacheInterface
      *
      * Supports both `(AppTier $tier, string $moduleName)` and `(string $moduleName, AppTier $tier)` signatures.
      */
-    public function isModuleAllowedForTier(AppTier|string $tierOrModule, string|AppTier $moduleOrTier): bool
-    {
+    public function isModuleAllowedForTier(
+        AppTier|string $tierOrModule,
+        string|AppTier $moduleOrTier,
+        ?AppTier $issuerTier = null,
+    ): bool {
         [$tier, $moduleName] = $this->normalizeTierAndModule($tierOrModule, $moduleOrTier);
         $cleanName = strtolower(trim($moduleName));
         if ($tier === null || $cleanName === '') {
@@ -80,7 +83,7 @@ class EngineModuleTierGuard implements ResettableCacheInterface
             return in_array($tier->tierId(), self::$seededModuleTierCache[$cleanName], true);
         }
 
-        return $this->evaluateTierModuleAllowance($tier, $cleanName);
+        return $this->evaluateTierModuleAllowance($tier, $cleanName, $issuerTier);
     }
 
     /**
@@ -145,16 +148,21 @@ class EngineModuleTierGuard implements ResettableCacheInterface
         return [$tier, $tierOrModule];
     }
 
-    private function evaluateTierModuleAllowance(AppTier $tier, string $cleanName): bool
-    {
+    private function evaluateTierModuleAllowance(
+        AppTier $tier,
+        string $cleanName,
+        ?AppTier $issuerTier = null,
+    ): bool {
+        $isControlPlaneIssuer = $issuerTier !== null && TierAccessPolicy::canManageSystemMetadata($issuerTier);
         $prefix = (new TierPrefixResolver(pdo: $this->pdo))->resolvePrefix();
         $pdoSeed = $this->pdo !== null ? spl_object_id($this->pdo) . ':' . $prefix : 'bootstrap';
-        $decisionKey = "{$pdoSeed}:{$tier->tierId()}:{$cleanName}";
+        $issuerScope = $isControlPlaneIssuer ? 'cp' : 'std';
+        $decisionKey = "{$pdoSeed}:{$tier->tierId()}:{$issuerScope}:{$cleanName}";
         if (BoundedLruMap::has(self::$tierModuleCache, $decisionKey)) {
             return (bool) BoundedLruMap::get(self::$tierModuleCache, $decisionKey);
         }
 
-        $isAllowed = TierAccessPolicy::isModuleOperationalOnTier($tier, $cleanName, $this->pdo);
+        $isAllowed = TierAccessPolicy::isModuleOperationalOnTier($tier, $cleanName, $this->pdo, $issuerTier);
         if ($isAllowed || $this->pdo !== null) {
             BoundedLruMap::put(self::$tierModuleCache, $decisionKey, $isAllowed, self::MAX_CACHE_ENTRIES, self::class);
         }

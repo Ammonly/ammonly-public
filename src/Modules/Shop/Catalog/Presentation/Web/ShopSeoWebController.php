@@ -88,7 +88,9 @@ final readonly class ShopSeoWebController
             'Ammonly Storefront'
         );
         $response = $this->responseFactory->createResponse(200);
-        $response->getBody()->write($content);
+        if (strtoupper($request->getMethod()) !== 'HEAD') {
+            $response->getBody()->write($content);
+        }
 
         return $response
             ->withHeader('Content-Type', self::TEXT_PLAIN_UTF8)
@@ -99,7 +101,11 @@ final readonly class ShopSeoWebController
     {
         if (!$this->isStorefrontIndexable()) {
             $disabled = $this->responseFactory->createResponse(404);
-            $disabled->getBody()->write('Sitemap disabled because search engine indexing is turned off for this tier.');
+            if (strtoupper($request->getMethod()) !== 'HEAD') {
+                $disabled->getBody()->write(
+                    'Sitemap disabled because search engine indexing is turned off for this tier.'
+                );
+            }
             return $disabled
                 ->withHeader('Content-Type', self::TEXT_PLAIN_UTF8)
                 ->withHeader('X-Robots-Tag', TierSearchIndexingPolicy::NOINDEX_DIRECTIVE);
@@ -110,7 +116,9 @@ final readonly class ShopSeoWebController
             $this->entriesCollector->collectEntries($this->resolvePathPrefix())
         );
         $response = $this->responseFactory->createResponse(200);
-        $response->getBody()->write($xml);
+        if (strtoupper($request->getMethod()) !== 'HEAD') {
+            $response->getBody()->write($xml);
+        }
 
         return $response
             ->withHeader('Content-Type', 'application/xml; charset=utf-8')

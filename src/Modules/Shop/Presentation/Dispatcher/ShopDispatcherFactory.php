@@ -39,8 +39,8 @@ use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
 use App\Modules\Shop\Catalog\Application\Service\ShopOmnibusPriceService;
 use App\Modules\Shop\Catalog\Application\Service\SmartSearchFinderService;
 use App\Modules\Shop\Catalog\Domain\Repository\ShopCatalogRepositoryInterface;
-use App\Modules\Shop\Catalog\Infrastructure\Repository\SqlShopCatalogRepository;
-use App\Modules\Shop\Catalog\Presentation\Api\ShopCatalogApiController;
+use App\Modules\Shop\Catalog\Infrastructure\Repository\{SqlShopCatalogRepository, SqlShopCatalogTranslationRepository};
+use App\Modules\Shop\Catalog\Presentation\Api\{ShopCatalogApiController, ShopCatalogTranslationApiController};
 use App\Modules\Shop\Catalog\Presentation\Web\ShopCatalogWebController;
 use App\Modules\Shop\Catalog\Presentation\Web\ShopSeoWebController;
 use App\Modules\Shop\Chat\Application\Service\ShopCustomerInquiriesService;
@@ -120,7 +120,7 @@ final readonly class ShopDispatcherFactory
             throw new LogicException('TwigEnvironment is required to instantiate ShopRouteDispatcher.');
         }
         $catalogRepo = new SqlShopCatalogRepository($pdo);
-        $catalogService = new ShopCatalogService($catalogRepo);
+        $catalogService = new ShopCatalogService($catalogRepo, new SqlShopCatalogTranslationRepository($pdo));
         $cartRepo = new SqlShopCartRepository($pdo);
         $outboxService = new ShopSyncOutboxService(new SqlShopSyncOutboxRepository($pdo), $pdo);
         $cartService = new ShopCartService(
@@ -350,7 +350,11 @@ final readonly class ShopDispatcherFactory
             paymentService: new ShopShippingMatrixAndPaymentService($s['pdo'], '', null, $s['outbox'] ?? null),
             capabilityGate: $gate
         );
-        return new ShopApiRouteDispatcher(
+        $ctxFactory = isset(get_object_vars($d)['contextFactory']) ? $d->contextFactory : null;
+        $transCtrl = $s['catalog']->translations() !== null ? new ShopCatalogTranslationApiController(
+            $s['catalog']->translations(), $d->psr17Factory, $d->resolvePermissionGuard(), $ctxFactory
+        ) : null;
+        return (new ShopApiRouteDispatcher(
             $d->psr17Factory, $taxCtrl, ShopCustomerAuthSecurityAssembler::createAuthApiController($s, $auth),
             new ShopCustomerAccountApiController($d->psr17Factory, $s['account'], $s['sessionMgr'], $d->session),
             new ShopOrderPdfApiController($d->psr17Factory, $pdf, $s['sessionMgr'], $d->session),
@@ -360,7 +364,7 @@ final readonly class ShopDispatcherFactory
             new ShopPagesApiController(
                 $s['pages'], $d->psr17Factory, $s['policy'], $s['sessionMgr'], $d->session, $s['catalog']
             )
-        );
+        ))->withCatalogTranslationApiController($transCtrl);
     }
 
     private static function isShopContext(PDO $pdo, BootstrapRouteDispatcher $d): bool

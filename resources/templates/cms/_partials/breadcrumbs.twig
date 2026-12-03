@@ -20,8 +20,12 @@
                 {% endif %}
             {% endfor %}
         {% else %}
+            {% set tier_code = active_tier|default('shop') %}
+            {% set fallback_root_lbl = tier_code == 'shop'
+                ? ('breadcrumb_store'|trans('shop')|default('Store'))
+                : (tier_code|capitalize) %}
             <li class="breadcrumb-item">
-                <a href="{{ homeHref|e('html_attr') }}">{{ (active_tier|default('shop'))|capitalize|e('html') }}</a>
+                <a href="{{ homeHref|e('html_attr') }}">{{ fallback_root_lbl|e('html') }}</a>
             </li>
             {% if current_label is defined and current_label %}
                 <li class="breadcrumb-item active" aria-current="page">{{ current_label|e('html') }}</li>

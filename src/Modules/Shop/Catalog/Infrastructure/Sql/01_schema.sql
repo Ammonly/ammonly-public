@@ -222,3 +222,47 @@ CREATE TABLE IF NOT EXISTS `s_mod_price_history_records` (
   CONSTRAINT `fk_price_hist_prod` FOREIGN KEY (`product_id`)
     REFERENCES `s_mod_products_records` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Table: s_mod_product_translations_records (1:M localized marketing & SEO copy per physical product SKU)
+CREATE TABLE IF NOT EXISTS `s_mod_product_translations_records` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `product_id` int(10) unsigned NOT NULL,
+  `language_code` varchar(12) NOT NULL,
+  `product_name` varchar(255) NOT NULL,
+  `slug` varchar(255) NOT NULL,
+  `unit` varchar(32) DEFAULT NULL,
+  `short_description` text DEFAULT NULL,
+  `full_description` mediumtext DEFAULT NULL,
+  `meta_title` varchar(255) DEFAULT NULL,
+  `meta_description` text DEFAULT NULL,
+  `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6),
+  `updated_at` datetime(6) NOT NULL DEFAULT current_timestamp(6) ON UPDATE current_timestamp(6),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_shop_prod_trans_lang` (`product_id`, `language_code`),
+  UNIQUE KEY `uniq_shop_prod_trans_slug` (`language_code`, `slug`),
+  KEY `idx_shop_prod_trans_lookup` (`slug`, `language_code`),
+  CONSTRAINT `fk_shop_prod_trans_prod` FOREIGN KEY (`product_id`)
+    REFERENCES `s_mod_products_records` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Table: s_mod_service_translations_records (1:M localized marketing & SEO copy per service SKU)
+CREATE TABLE IF NOT EXISTS `s_mod_service_translations_records` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `service_id` int(10) unsigned NOT NULL,
+  `language_code` varchar(12) NOT NULL,
+  `service_name` varchar(255) NOT NULL,
+  `slug` varchar(255) NOT NULL,
+  `unit` varchar(32) DEFAULT NULL,
+  `short_description` text DEFAULT NULL,
+  `full_description` mediumtext DEFAULT NULL,
+  `meta_title` varchar(255) DEFAULT NULL,
+  `meta_description` text DEFAULT NULL,
+  `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6),
+  `updated_at` datetime(6) NOT NULL DEFAULT current_timestamp(6) ON UPDATE current_timestamp(6),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_shop_serv_trans_lang` (`service_id`, `language_code`),
+  UNIQUE KEY `uniq_shop_serv_trans_slug` (`language_code`, `slug`),
+  KEY `idx_shop_serv_trans_lookup` (`slug`, `language_code`),
+  CONSTRAINT `fk_shop_serv_trans_serv` FOREIGN KEY (`service_id`)
+    REFERENCES `s_mod_services_records` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -66,8 +66,11 @@ final readonly class ShopCatalogQueryFilterService
             : null;
         [$currentSupplier, $selectedSupplierIds] = $this->resolveSelectedSuppliers($suppliers, $selectedBrands);
 
+        $categoryIds = $currentCategory !== null
+            ? $this->resolveAssociatedCategoryIds($currentCategory, $rawCategories)
+            : [];
         $repoFilters = $this->buildRepoFilters(
-            $currentCategory?->id,
+            $categoryIds,
             $selectedSupplierIds,
             $search,
             $sort,
@@ -79,7 +82,9 @@ final readonly class ShopCatalogQueryFilterService
         if ($matchedAttrIds !== null) {
             $repoFilters['product_ids'] = $matchedAttrIds;
         }
-        $pageData = $this->catalogService->getCatalogPage($repoFilters, $page, $perPage);
+        $pageData = $this->catalogService->getCatalogPage(
+            $this->withLocaleFilter($repoFilters, $locale), $page, $perPage
+        );
         $products = $pageData['products'];
         $totalCount = $pageData['total'] > 0 ? $pageData['total'] : count($products);
         $totalPages = max(1, (int) ceil($totalCount / $perPage));
@@ -219,11 +224,12 @@ final readonly class ShopCatalogQueryFilterService
     }
 
     /**
+     * @param list<int> $categoryIds
      * @param list<int> $supplierIds
      * @return array<string, mixed>
      */
     private function buildRepoFilters(
-        ?int $categoryId,
+        array $categoryIds,
         array $supplierIds,
         ?string $search,
         string $sort,
@@ -232,8 +238,10 @@ final readonly class ShopCatalogQueryFilterService
         bool $inStock
     ): array {
         $filters = ['sort' => $sort];
-        if ($categoryId !== null) {
-            $filters['category_id'] = $categoryId;
+        if (count($categoryIds) > 1) {
+            $filters['category_ids'] = $categoryIds;
+        } elseif ($categoryIds !== []) {
+            $filters['category_id'] = $categoryIds[0];
         }
         if (count($supplierIds) > 1) {
             $filters['supplier_ids'] = $supplierIds;
@@ -254,6 +262,41 @@ final readonly class ShopCatalogQueryFilterService
         }
 
         return $filters;
+    }
+
+    /**
+     * @param array<string, mixed> $filters
+     * @return array<string, mixed>
+     */
+    private function withLocaleFilter(array $filters, string $locale): array
+    {
+        $norm = trim($locale);
+        return ($norm !== '' && $norm !== '*') ? ($filters + ['lang' => $norm]) : $filters;
+    }
+
+    /**
+     * @param list<Category> $categories
+     * @return list<int>
+     */
+    private function resolveAssociatedCategoryIds(Category $current, array $categories): array
+    {
+        $assoc = trim((string) ($current->associationKey ?? ''));
+        if ($assoc === '') {
+            return [$current->id];
+        }
+        $ids = [$current->id];
+        $stack = $categories;
+        while ($stack !== []) {
+            $node = array_pop($stack);
+            if (trim((string) ($node->associationKey ?? '')) === $assoc) {
+                $ids[] = $node->id;
+            }
+            foreach ($node->children as $child) {
+                $stack[] = $child;
+            }
+        }
+
+        return array_values(array_unique($ids));
     }
 
     private function cleanString(mixed $value): ?string

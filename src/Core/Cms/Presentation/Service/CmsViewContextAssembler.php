@@ -135,7 +135,7 @@ final readonly class CmsViewContextAssembler
         return [
             'category' => $cat, 'articles' => $articles, 'faq_answers_markup' => $faqMarkup,
             'subcategories' => ($cat !== null && $cat->showsSubcategories() && $presParams->showSubcategories)
-                ? $cat->childCategories() : [],
+                ? CategoryTreeWalker::findDirectChildren($cat, $allCats) : [],
             'blog_pagination' => $blogPaginated, 'presentation_params' => $presParams,
             'directory_cards' => $targetType === 'directory_cards'
                 ? $enricher->mapPagesToDirectoryCards($articles, $artUrls) : [],
@@ -348,7 +348,7 @@ final readonly class CmsViewContextAssembler
             $artUrls[$a->pageId()] = $this->hierarchyRouter->buildArticleUrl($a, $allCats, $lang, $prefix, $visitorCtx);
         }
         $subUrls = [];
-        foreach ($cat !== null ? $cat->childCategories() : [] as $sub) {
+        foreach ($cat !== null ? CategoryTreeWalker::findDirectChildren($cat, $allCats) : [] as $sub) {
             $subUrls[$sub->categoryId()] = $this->hierarchyRouter->buildCategoryUrl(
                 $sub, $allCats, $lang, $prefix, 'blog', $visitorCtx
             );

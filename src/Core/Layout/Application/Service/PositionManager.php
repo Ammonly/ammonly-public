@@ -160,8 +160,17 @@ class PositionManager
                 ++$count;
             }
         }
+        $activeLocale = (string) ($options['current_locale'] ?? $options['language_code'] ?? '*');
+        $candidates = [];
         foreach ($this->resolvePlugins($positionCode, $themeName) as $pluginRow) {
-            $renderedPlugin = $this->renderPluginRow($pluginRow, $options);
+            $context = is_array($options['context'] ?? null)
+                ? array_merge($options, $options['context']) : $options;
+            if ($this->evaluator->shouldDisplay($this->evaluator->buildConditionsFromPluginRow($pluginRow), $context)) {
+                $candidates[] = $pluginRow;
+            }
+        }
+        foreach (ModuleDisplayConditionEvaluator::deduplicateByAssociationKey($candidates, $activeLocale) as $row) {
+            $renderedPlugin = $this->renderPluginRow($row, $options);
             if (trim($renderedPlugin) !== '') {
                 $html .= $renderedPlugin;
                 ++$count;
@@ -333,10 +342,8 @@ class PositionManager
 
     private function canResolveBlockFromContainer(string $blockClass): bool
     {
-        return class_exists($blockClass)
-            && is_subclass_of($blockClass, BlockInterface::class)
-            && $this->container !== null
-            && $this->container->has($blockClass);
+        return class_exists($blockClass) && is_subclass_of($blockClass, BlockInterface::class)
+            && $this->container !== null && $this->container->has($blockClass);
     }
 
     /** @param array<string, mixed> $options */
@@ -345,9 +352,7 @@ class PositionManager
     ): ?string {
         $mergedOptions = array_merge($block->getDefaultOptions(), $options);
         /** @var array<string, mixed> $context */
-        $context = is_array($options['context'] ?? null)
-            ? array_merge($options, $options['context'])
-            : $options;
+        $context = is_array($options['context'] ?? null) ? array_merge($options, $options['context']) : $options;
         if (!$this->evaluator->shouldDisplay($block->getDisplayConditions(), $context)) {
             return null;
         }

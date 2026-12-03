@@ -23,6 +23,9 @@ final class ShopService
     public float $priceNet = 0.0;
     public ?string $shortDescription = null;
     public ?string $fullDescription = null;
+    public string $languageCode = '*';
+    public ?string $metaTitle = null;
+    public ?string $metaDescription = null;
 
     /**
      * @param int                $id
@@ -121,5 +124,30 @@ final class ShopService
     public function googleAvailability(): string
     {
         return $this->isAvailableForSale() ? 'in_stock' : 'out_of_stock';
+    }
+
+    /**
+     * Returns a shallow clone with localized `1:M` translation copy overlaid while preserving `1:1` SKU & pricing.
+     */
+    public function withTranslationOverlay(CatalogEntityTranslation $translation): self
+    {
+        $clone = clone $this;
+        $clone->serviceName = $translation->name;
+        $clone->name = $translation->name;
+        $clone->slug = $translation->slug;
+        $clone->languageCode = $translation->languageCode;
+        if ($translation->unit !== null) {
+            $clone->unit = $translation->unit;
+        }
+        if ($translation->shortDescription !== null) {
+            $clone->shortDescription = $translation->shortDescription;
+        }
+        if ($translation->fullDescription !== null) {
+            $clone->fullDescription = $translation->fullDescription;
+        }
+        $clone->metaTitle = $translation->metaTitle;
+        $clone->metaDescription = $translation->metaDescription;
+
+        return $clone;
     }
 }

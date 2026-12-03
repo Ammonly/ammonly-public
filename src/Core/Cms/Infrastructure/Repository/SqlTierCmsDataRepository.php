@@ -40,7 +40,7 @@ final class SqlTierCmsDataRepository implements TierCmsDataProviderInterface
         'id', 'category_name', 'slug', 'parent_id', 'lft', 'rgt', 'category_scope', 'default_sort_mode',
         'language_code', 'template_id', 'sidebar_position', 'view_access', 'heading_tag', 'item_heading_tag',
         'description_position', 'lead_items_count', 'columns_count', 'show_subcategories', 'description',
-        'image_url', 'meta_title', 'meta_description', 'meta_robots', 'canonical_url', 'sort_order',
+        'image_url', 'icon_class', 'meta_title', 'meta_description', 'meta_robots', 'canonical_url', 'sort_order',
         'special_access', 'updated_at',
     ];
     private const array MENU_COLS = [

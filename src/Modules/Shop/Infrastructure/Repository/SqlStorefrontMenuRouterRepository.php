@@ -175,12 +175,14 @@ final class SqlStorefrontMenuRouterRepository
         if (!isset($this->activeRowsByTableAndLang[$cacheKey])) {
             $colSql = $this->resolveMenuColumnsSql($resolvedTable);
             $saClause = $this->resolveSpecialAccessClause($resolvedTable);
+            $isWildcardLookup = $normLang === '' || $normLang === '*';
+            $langClause = $isWildcardLookup ? '' : " AND `language_code` IN (:lang, '*')";
             $sql = "SELECT {$colSql} FROM {$safeTable} "
-                . "WHERE `is_active` = 1{$saClause} AND `language_code` IN (:lang, '*') "
+                . "WHERE `is_active` = 1{$saClause}{$langClause} "
                 . 'ORDER BY `sort_order` ASC, `id` ASC';
             try {
                 $stmt = $this->pdo->prepare($sql);
-                $stmt->execute([':lang' => $normLang]);
+                $stmt->execute($isWildcardLookup ? [] : [':lang' => $normLang]);
                 /** @var list<array<string, mixed>> $rows */
                 $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
                 $this->activeRowsByTableAndLang[$cacheKey] = $rows;
@@ -209,6 +211,22 @@ final class SqlStorefrontMenuRouterRepository
         }
 
         return $this->findRowById($id, $menuTable);
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function findActiveRowsByAssociationKey(string $associationKey, ?string $menuTable = null): array
+    {
+        $cleanAssoc = trim($associationKey);
+        if ($cleanAssoc === '') {
+            return [];
+        }
+
+        return array_values(array_filter(
+            $this->loadActiveMenuRows('*', $menuTable),
+            static fn(array $row): bool => trim((string) ($row['association_key'] ?? '')) === $cleanAssoc
+        ));
     }
 
     /**

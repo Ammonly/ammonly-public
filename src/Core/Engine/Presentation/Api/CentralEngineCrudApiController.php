@@ -378,8 +378,6 @@ final readonly class CentralEngineCrudApiController implements EngineCrudApiInte
 
     private function extractRequestLevel(?ServerRequestInterface $request): ?string
     {
-        $q = $request !== null ? $request->getQueryParams() : [];
-        $reqLevel = $q['level'] ?? ($q['tier'] ?? null);
-        return is_string($reqLevel) && trim($reqLevel) !== '' ? trim($reqLevel) : null;
+        return GridRequest::extractLevelFromRequest($request);
     }
 }

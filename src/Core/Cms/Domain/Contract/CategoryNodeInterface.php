@@ -25,6 +25,8 @@ interface CategoryNodeInterface
 
     public function categoryImageUrl(): ?string;
 
+    public function categoryIconClass(): ?string;
+
     public function categoryLanguageCode(): string;
 
     public function categoryViewAccess(): string;

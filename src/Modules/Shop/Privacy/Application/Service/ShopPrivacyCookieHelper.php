@@ -221,10 +221,14 @@ final readonly class ShopPrivacyCookieHelper
         }
 
         $cookieLocale = $request->getAttribute('storefront_set_locale_cookie');
-        if (is_string($cookieLocale) && $cookieLocale !== '') {
+        if (
+            is_string($cookieLocale)
+            && $cookieLocale !== ''
+            && !self::responseHasCookie($response, self::COOKIE_LOCALE)
+        ) {
             $response = $response->withAddedHeader(
                 'Set-Cookie',
-                self::buildSetCookie($request, 'shop_locale', $cookieLocale, 31536000, true)
+                self::buildSetCookie($request, self::COOKIE_LOCALE, $cookieLocale, 31536000, true)
             );
         }
 
@@ -323,5 +327,17 @@ final readonly class ShopPrivacyCookieHelper
         }
 
         return ($func || $ana || $mkt) ? 'functional' : 'essential';
+    }
+
+    private static function responseHasCookie(ResponseInterface $response, string $cookieName): bool
+    {
+        $prefix = $cookieName . '=';
+        foreach ($response->getHeader('Set-Cookie') as $headerLine) {
+            if (str_starts_with(trim($headerLine), $prefix)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

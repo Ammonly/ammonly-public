@@ -52,10 +52,20 @@ final readonly class CategoryTreeMenuBuilder
             return [];
         }
 
-        $articlesByCat = ($isCmsMode && !empty($options['show_articles_in_tree']))
+        $showCounts = !isset($options['show_counts']) || filter_var($options['show_counts'], FILTER_VALIDATE_BOOL);
+        $showEmpty = !isset($options['show_empty_categories'])
+            || filter_var($options['show_empty_categories'], FILTER_VALIDATE_BOOL);
+        $showArticles = !empty($options['show_articles_in_tree']);
+        $needsArticleMap = $isCmsMode && ($showArticles || $showCounts || !$showEmpty);
+        $articlesByCat = $needsArticleMap
             ? $this->groupAccessibleArticlesByCategory($locale, $allCategories, $visitorCtx)
             : [];
-        $ctx = $this->buildTraversalContext($options, $allCategories, $articlesByCat, $isCmsMode, $locale, $visitorCtx);
+        $unfilteredByCat = ($needsArticleMap && $locale !== '*')
+            ? $this->groupAccessibleArticlesByCategory('*', $allCategories, $visitorCtx)
+            : $articlesByCat;
+        $ctx = $this->buildTraversalContext(
+            $options, $allCategories, $articlesByCat, $unfilteredByCat, $isCmsMode, $locale, $visitorCtx
+        );
 
         return $this->normalizeLevel($branchRoots, 1, $ctx, $scope);
     }
@@ -164,29 +174,40 @@ final readonly class CategoryTreeMenuBuilder
      * @param array<string, mixed>                $options
      * @param list<CategoryNodeInterface>         $allCategories
      * @param array<int, list<PageNodeInterface>> $articlesByCat
+     * @param array<int, list<PageNodeInterface>> $unfilteredByCat
      * @param array<string, mixed>                $visitorCtx
      * @return array<string, mixed>
      */
     private function buildTraversalContext(
-        array $options, array $allCategories, array $articlesByCat, bool $isCmsMode, string $locale, array $visitorCtx
+        array $options,
+        array $allCategories,
+        array $articlesByCat,
+        array $unfilteredByCat,
+        bool $isCmsMode,
+        string $locale,
+        array $visitorCtx
     ): array {
         $rawBase = $options['base_prefix'] ?? $options['base_path'] ?? $options['shop_base'] ?? '';
 
         return [
-            'max_depth'      => max(0, (int) ($options['max_depth'] ?? 0)),
-            'expand_mode'    => strtolower(trim((string) ($options['expand_mode'] ?? 'active_branch'))),
-            'show_counts'    => !isset($options['show_counts'])
+            'max_depth'        => max(0, (int) ($options['max_depth'] ?? 0)),
+            'expand_mode'      => strtolower(trim((string) ($options['expand_mode'] ?? 'active_branch'))),
+            'show_counts'      => !isset($options['show_counts'])
                 || filter_var($options['show_counts'], FILTER_VALIDATE_BOOL),
-            'is_cms'         => $isCmsMode,
-            'base_prefix'    => rtrim(trim((string) $rawBase), '/'),
-            'fallback_image' => (string) ($options['fallback_image'] ?? self::DEFAULT_FALLBACK_IMAGE),
-            'current_path'   => rtrim((string) ($options['current_path'] ?? ''), '/') ?: '/',
-            'current_slug'   => strtolower(trim((string) ($options['current_slug'] ?? ''))),
-            'active_cat_id'  => (int) ($options['active_category_id'] ?? 0),
-            'all_cats'       => $allCategories,
-            'articles_map'   => $articlesByCat,
-            'locale'         => $locale,
-            'visitor_ctx'    => $visitorCtx,
+            'show_empty'       => !isset($options['show_empty_categories'])
+                || filter_var($options['show_empty_categories'], FILTER_VALIDATE_BOOL),
+            'show_articles'    => !empty($options['show_articles_in_tree']),
+            'is_cms'           => $isCmsMode,
+            'base_prefix'      => rtrim(trim((string) $rawBase), '/'),
+            'fallback_image'   => (string) ($options['fallback_image'] ?? self::DEFAULT_FALLBACK_IMAGE),
+            'current_path'     => rtrim((string) ($options['current_path'] ?? ''), '/') ?: '/',
+            'current_slug'     => strtolower(trim((string) ($options['current_slug'] ?? ''))),
+            'active_cat_id'    => (int) ($options['active_category_id'] ?? 0),
+            'all_cats'         => $allCategories,
+            'articles_map'     => $articlesByCat,
+            'unfiltered_map'   => $unfilteredByCat,
+            'locale'           => $locale,
+            'visitor_ctx'      => $visitorCtx,
         ];
     }
 
@@ -208,37 +229,78 @@ final readonly class CategoryTreeMenuBuilder
             $children = ($canRecurse && $cat->childCategories() !== [])
                 ? $this->normalizeLevel($cat->childCategories(), $depth + 1, $ctx, $scope)
                 : [];
-            $articles = $this->normalizeCategoryArticles($cat->categoryId(), $ctx);
-            $isSelfActive = ((int) $ctx['active_cat_id'] === $cat->categoryId())
-                || ($ctx['current_slug'] !== '' && strtolower($cat->categorySlug()) === $ctx['current_slug'])
-                || (rtrim($url, '/') === $ctx['current_path']);
-            $hasActiveDescendant = $this->containsActiveItem($children) || $this->containsActiveItem($articles);
-            $isOpen = match ((string) $ctx['expand_mode']) {
-                'all' => true,
-                'collapsed' => false,
-                default => $isSelfActive || $hasActiveDescendant,
-            };
+            $articles = !empty($ctx['show_articles'])
+                ? $this->normalizeCategoryArticles($cat->categoryId(), $ctx)
+                : [];
+            $count = $this->resolveNodeItemCount($cat, $ctx);
+            if (!$ctx['show_empty'] && $count === 0 && $children === [] && $articles === []) {
+                continue;
+            }
+            [$isSelfActive, $isOpen] = $this->resolveNodeActiveState($cat, $url, $children, $articles, $ctx);
             $out[] = [
-                'id'          => $cat->categoryId(),
-                'slug'        => $cat->categorySlug(),
-                'name'        => $cat->categoryTitle(),
+                'id' => $cat->categoryId(), 'slug' => $cat->categorySlug(),
+                'name' => $cat->categoryTitle(), 'title' => $cat->categoryTitle(),
                 'description' => (string) ($cat->categoryDescription() ?? ''),
-                'url'         => $url,
-                'count'       => $ctx['is_cms'] ? $cat->totalArticlesCount() : $cat->totalItemsCount(),
-                'show_count'  => (bool) $ctx['show_counts'],
-                'image_url'   => $this->sanitizeLocalMediaUrl(
-                    (string) ($cat->categoryImageUrl() ?? ''),
-                    (string) $ctx['fallback_image']
+                'icon_class' => self::sanitizeIconClass($cat->categoryIconClass()),
+                'url' => $url, 'count' => $count, 'articles_count' => $count,
+                'show_count' => (bool) $ctx['show_counts'],
+                'image_url' => $this->sanitizeLocalMediaUrl(
+                    (string) ($cat->categoryImageUrl() ?? ''), (string) $ctx['fallback_image']
                 ),
-                'is_active'   => $isSelfActive,
-                'is_open'     => $isOpen,
-                'depth'       => $depth,
-                'children'    => $children,
-                'articles'    => $articles,
+                'is_active' => $isSelfActive, 'is_open' => $isOpen, 'depth' => $depth,
+                'children' => $children, 'articles' => $articles,
             ];
         }
 
         return $out;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $children
+     * @param list<array<string, mixed>> $articles
+     * @param array<string, mixed>       $ctx
+     * @return array{0: bool, 1: bool}
+     */
+    private function resolveNodeActiveState(
+        CategoryNodeInterface $cat, string $url, array $children, array $articles, array $ctx
+    ): array {
+        $isSelfActive = ((int) $ctx['active_cat_id'] === $cat->categoryId())
+            || ($ctx['current_slug'] !== '' && strtolower($cat->categorySlug()) === $ctx['current_slug'])
+            || (rtrim($url, '/') === $ctx['current_path']);
+        $hasActiveDescendant = $this->containsActiveItem($children) || $this->containsActiveItem($articles);
+        $isOpen = match ((string) $ctx['expand_mode']) {
+            'all' => true,
+            'collapsed' => false,
+            default => $isSelfActive || $hasActiveDescendant,
+        };
+
+        return [$isSelfActive, $isOpen];
+    }
+
+    /** @param array<string, mixed> $ctx */
+    private function resolveNodeItemCount(CategoryNodeInterface $cat, array $ctx): int
+    {
+        if (!$ctx['is_cms']) {
+            return $cat->totalItemsCount();
+        }
+        /** @var list<CategoryNodeInterface> $allCats */
+        $allCats = $ctx['all_cats'];
+        $subtreeIds = CategoryTreeWalker::collectSubtreeIds($cat, $allCats);
+        /** @var array<int, list<PageNodeInterface>> $locMap */
+        $locMap = $ctx['articles_map'];
+        /** @var array<int, list<PageNodeInterface>> $allMap */
+        $allMap = $ctx['unfiltered_map'];
+        $localizedTotal = 0;
+        $unfilteredTotal = 0;
+        foreach ($subtreeIds as $cid) {
+            $localizedTotal += count($locMap[$cid] ?? []);
+            $unfilteredTotal += count($allMap[$cid] ?? []);
+        }
+        if ($localizedTotal < $unfilteredTotal || $cat->totalArticlesCount() === 0) {
+            return $localizedTotal;
+        }
+
+        return max($cat->totalArticlesCount(), $localizedTotal);
     }
 
     /** @param array<string, mixed> $ctx */
@@ -308,6 +370,16 @@ final readonly class CategoryTreeMenuBuilder
         }
 
         return $fallback;
+    }
+
+    public static function sanitizeIconClass(?string $rawIcon): string
+    {
+        $clean = trim((string) $rawIcon);
+        if ($clean === '' || preg_match('/^(?:bi\s+)?(bi-[a-z0-9-]+)$/i', $clean, $m) !== 1) {
+            return '';
+        }
+
+        return 'bi ' . strtolower($m[1]);
     }
 
     /** @param list<array<string, mixed>> $items */

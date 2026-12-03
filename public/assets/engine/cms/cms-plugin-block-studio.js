@@ -56,18 +56,13 @@
         columns: { label: "Grid Columns", type: "number", placeholder: "4" },
         mode: { label: "Display Mode (shop / blog / knowledge_base)", type: "text", placeholder: "knowledge_base" },
         root_category_id: {
-            label: "Start From Category (ID, slug, or active_menu)",
-            type: "text",
-            placeholder: "active_menu or baza-wiedzy",
+            label: "Start From Category (ID, slug, or active_menu)", type: "text", placeholder: "active_menu",
         },
         max_depth: { label: "Max Subcategory Depth (0 = All)", type: "number", placeholder: "0" },
         show_articles_in_tree: { label: "Show Articles Under Categories (0 / 1)", type: "number", placeholder: "1" },
         show_counts: { label: "Show Item/Article Counts (0 / 1)", type: "number", placeholder: "1" },
-        expand_mode: {
-            label: "Tree Expand Mode (active_branch / all / collapsed)",
-            type: "text",
-            placeholder: "active_branch",
-        },
+        show_empty_categories: { label: "Show Empty Categories (0 / 1)", type: "number", placeholder: "1" },
+        expand_mode: { label: "Tree Expand Mode (active_branch / all / collapsed)", type: "text", placeholder: "all" },
         category_code: { label: "Newsletter Category Code", type: "text", placeholder: "shop_news" },
     };
 

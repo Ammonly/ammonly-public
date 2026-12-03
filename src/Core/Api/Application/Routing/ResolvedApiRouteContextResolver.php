@@ -110,8 +110,9 @@ final readonly class ResolvedApiRouteContextResolver
         }
 
         if ($this->isLegacyShopPath($rawPath)) {
-            $isAccount = str_starts_with($rawPath, '/api/v1/shop/account/');
-            return [$isAccount ? ApiPlane::User : ApiPlane::Guest, $rawPath, false];
+            $isUserPlane = str_starts_with($rawPath, '/api/v1/shop/account/')
+                || preg_match('#^/api/v1/shop/(?:products|services)/\d+/translations(?:/|$)#', $rawPath) === 1;
+            return [$isUserPlane ? ApiPlane::User : ApiPlane::Guest, $rawPath, false];
         }
 
         return [
@@ -184,7 +185,7 @@ final readonly class ResolvedApiRouteContextResolver
     private function mapGuestRestToHandlerPath(string $rest, AppTier $tier): string
     {
         $shopPrefixes = [
-            'newsletter/', 'products', 'categories', 'cart', 'pages',
+            'newsletter/', 'products', 'services', 'categories', 'cart', 'pages',
             'orders/', 'tax/', 'vat/', 'contact', 'webhooks/',
         ];
         if (

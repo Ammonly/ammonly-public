@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS `s_mod_categories_records` (
   `description` text DEFAULT NULL,
   `image_url` varchar(255) DEFAULT NULL,
   `image_alt` varchar(255) DEFAULT NULL,
+  `icon_class` varchar(64) DEFAULT NULL,
   `meta_title` varchar(255) DEFAULT NULL,
   `meta_description` text DEFAULT NULL,
   `meta_robots` varchar(64) NOT NULL DEFAULT 'index, follow',

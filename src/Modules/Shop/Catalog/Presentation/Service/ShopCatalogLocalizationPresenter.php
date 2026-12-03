@@ -1,0 +1,296 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\Shop\Catalog\Presentation\Service;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Cms\Application\Service\CategoryHierarchyRouter;
+use App\Core\Security\{Http\SafeRedirectPathNormalizer, Tier\Policy\StorefrontViewAccessPolicy};
+use App\Modules\Shop\Catalog\Application\Service\{
+    SchemaOrgAndHreflangBuilder, ShopCatalogQueryFilterService, ShopCatalogService, ShopCategoryHierarchyService
+};
+use App\Modules\Shop\Catalog\Domain\Model\{CatalogEntityTranslation, Category, Product, ShopService};
+use App\Modules\Shop\Presentation\Service\{
+    StorefrontBaseUrlResolver, StorefrontMultilingualRouteService, StorefrontWebContextHelper
+};
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
+use Twig\Environment as TwigEnvironment;
+use Yiisoft\Session\SessionInterface;
+
+/**
+ * Resolves localized `1:M` Product (`/p/{slug}`) and Service (`/service/{slug}`) Storefront routes,
+ * clean `302` canonical SEF redirects on `?lang=`, direct-slug UI locale sync, and `1..N` `hreflang` tags.
+ */
+final readonly class ShopCatalogLocalizationPresenter
+{
+    public function __construct(
+        private ShopCatalogService $catalogService,
+        private StorefrontViewAccessPolicy $accessPolicy,
+        private ResponseFactoryInterface $responseFactory,
+        private TwigEnvironment $twig,
+        private ?CategoryHierarchyRouter $hierarchyRouter = null,
+        private ?SchemaOrgAndHreflangBuilder $seoBuilder = null,
+        private ?SessionInterface $session = null,
+    ) {
+    }
+
+    /**
+     * @param list<Category>       $cats
+     * @param array<string, mixed> $ctx
+     * @return array<string, mixed>
+     */
+    public function buildHomeCollections(array $cats, array $ctx, string $locale): array
+    {
+        $tr = $this->catalogService->translations();
+        $newest = $this->catalogService->getActiveProducts(limit: 8);
+        $feat = $this->catalogService->getFeaturedProducts(8);
+        if ($tr !== null) {
+            $newest = $tr->overlayProducts($newest, $locale);
+            $feat = $tr->overlayProducts($feat, $locale);
+        }
+        $visFeat = $this->catalogService->filterProductsByCategoryAccess(
+            $feat !== [] ? $feat : $newest, $cats, $this->accessPolicy, $ctx
+        );
+        $visNew = $this->catalogService->filterProductsByCategoryAccess($newest, $cats, $this->accessPolicy, $ctx);
+        $srvs = $this->catalogService->filterServicesByCategoryAccess(
+            $this->catalogService->getAllServices(4), $cats, $this->accessPolicy, $ctx
+        );
+
+        return [
+            'featured_products'   => $visFeat,
+            'newest_products'     => $visNew,
+            'bestseller_products' => $visFeat,
+            'promo_products'      => array_reverse($visNew),
+            'featured_services'   => $tr !== null ? $tr->overlayServices($srvs, $locale) : $srvs,
+        ];
+    }
+
+    /**
+     * @param list<Category>       $allCategories
+     * @param array<string, mixed> $visitorCtx
+     * @return array<string, mixed>
+     */
+    public function resolveCategoryState(
+        ServerRequestInterface $request, Category $currentCategory, array $allCategories,
+        ShopCatalogQueryFilterService $filterService, array $visitorCtx
+    ): array {
+        $prefix = StorefrontBaseUrlResolver::resolveShopPathPrefix($request);
+        $deps = [
+            'catalog' => $this->catalogService, 'filter' => $filterService, 'policy' => $this->accessPolicy,
+            'seo' => $this->seoBuilder, 'hierarchy_router' => $this->hierarchyRouter, 'path_prefix' => $prefix,
+            'response_factory' => $this->responseFactory,
+        ];
+        $redir = StorefrontMultilingualRouteService::tryBuildCategoryLangRedirect(
+            $request, $currentCategory, $allCategories, $deps, $visitorCtx, 'catalog'
+        );
+        if ($redir !== null) {
+            return ['redirect' => $redir, 'request' => $request, 'synced_locale' => null, 'enriched' => [],
+                'overrides' => []];
+        }
+        $synced = StorefrontMultilingualRouteService::synchronizeDirectCategoryLocale(
+            $request, $currentCategory, $this->twig, $this->hierarchyRouter, $this->session, $visitorCtx
+        );
+        $req = $synced['request'];
+        $qParams = ['preset' => (string) ($req->getAttribute('storefront_preset') ?? '')] + $req->getQueryParams();
+        $enriched = ShopCategoryHierarchyService::resolveFullCategoryPageContext(
+            $currentCategory, $allCategories, $deps, $qParams, $visitorCtx,
+            StorefrontWebContextHelper::resolveShopLocale($req)
+        );
+        $locMeta = StorefrontMultilingualRouteService::buildCategoryLocalizationMetadata(
+            $currentCategory, $allCategories, $deps, $this->twig, $visitorCtx, 'catalog'
+        );
+        $locOv = array_filter($locMeta, static fn(array $v): bool => $v !== []);
+
+        return [
+            'redirect'      => null,
+            'request'       => $req,
+            'synced_locale' => $synced['synced_locale'],
+            'enriched'      => $enriched,
+            'overrides'     => array_merge($synced['menu_overrides'], $locOv),
+        ];
+    }
+
+    /**
+     * @param list<Category>       $allCategories
+     * @param array<string, mixed> $visitorCtx
+     * @return array{
+     *     product: ?Product, redirect: ?ResponseInterface, request: ServerRequestInterface,
+     *     synced_locale: ?string, overrides: array<string, mixed>
+     * }
+     */
+    public function resolveProductState(
+        ServerRequestInterface $request, string $slug, ?int $entityId, array $allCategories, array $visitorCtx
+    ): array {
+        $explicitLang = StorefrontMultilingualRouteService::extractExplicitQueryLang($request);
+        $activeLocale = $explicitLang ?? StorefrontWebContextHelper::resolveShopLocale($request);
+        $idOrSlug = ($entityId !== null && $entityId > 0) ? $entityId : $slug;
+        $resolved = $this->resolveProductBundle($idOrSlug, $activeLocale);
+        $product = $resolved['product'];
+        if ($product === null || !$this->catalogService->isCategoryIdAccessible(
+            $product->categoryId, $allCategories, $this->accessPolicy, $visitorCtx
+        )) {
+            return ['product' => null, 'redirect' => null, 'request' => $request, 'synced_locale' => null,
+                'overrides' => []];
+        }
+        $prefix = StorefrontBaseUrlResolver::resolveShopPathPrefix($request);
+        $redir = $this->tryBuildItemRedirect(
+            $request, $explicitLang, $resolved['base_slug'], $resolved['translations'], $prefix . '/p/'
+        );
+        if ($redir !== null) {
+            return ['product' => $product, 'redirect' => $redir, 'request' => $request, 'synced_locale' => null,
+                'overrides' => []];
+        }
+        $synced = StorefrontMultilingualRouteService::synchronizeDirectEntityLocale(
+            $request, $resolved['matched_locale'], $this->twig, $this->hierarchyRouter, $this->session, $visitorCtx
+        );
+        $locMeta = $this->buildItemLocalizationMetadata($resolved['translations'], $prefix . '/p/');
+        $locOv = array_filter($locMeta, static fn(array $v): bool => $v !== []);
+
+        return [
+            'product'       => $product,
+            'redirect'      => null,
+            'request'       => $synced['request'],
+            'synced_locale' => $synced['synced_locale'],
+            'overrides'     => array_merge($synced['menu_overrides'], $locOv),
+        ];
+    }
+
+    /**
+     * @param list<Category>       $allCategories
+     * @param array<string, mixed> $visitorCtx
+     * @return array{
+     *     service: ?ShopService, redirect: ?ResponseInterface, request: ServerRequestInterface,
+     *     synced_locale: ?string, overrides: array<string, mixed>
+     * }
+     */
+    public function resolveServiceState(
+        ServerRequestInterface $request, string $slug, ?int $entityId, array $allCategories, array $visitorCtx
+    ): array {
+        $explicitLang = StorefrontMultilingualRouteService::extractExplicitQueryLang($request);
+        $activeLocale = $explicitLang ?? StorefrontWebContextHelper::resolveShopLocale($request);
+        $idOrSlug = ($entityId !== null && $entityId > 0) ? $entityId : $slug;
+        $resolved = $this->resolveServiceBundle($idOrSlug, $activeLocale);
+        $service = $resolved['service'];
+        if ($service === null || !$this->catalogService->isCategoryIdAccessible(
+            $service->categoryId, $allCategories, $this->accessPolicy, $visitorCtx
+        )) {
+            return ['service' => null, 'redirect' => null, 'request' => $request, 'synced_locale' => null,
+                'overrides' => []];
+        }
+        $prefix = StorefrontBaseUrlResolver::resolveShopPathPrefix($request);
+        $redir = $this->tryBuildItemRedirect(
+            $request, $explicitLang, $resolved['base_slug'], $resolved['translations'], $prefix . '/service/'
+        );
+        if ($redir !== null) {
+            return ['service' => $service, 'redirect' => $redir, 'request' => $request, 'synced_locale' => null,
+                'overrides' => []];
+        }
+        $synced = StorefrontMultilingualRouteService::synchronizeDirectEntityLocale(
+            $request, $resolved['matched_locale'], $this->twig, $this->hierarchyRouter, $this->session, $visitorCtx
+        );
+        $locMeta = $this->buildItemLocalizationMetadata($resolved['translations'], $prefix . '/service/');
+        $locOv = array_filter($locMeta, static fn(array $v): bool => $v !== []);
+
+        return [
+            'service'       => $service,
+            'redirect'      => null,
+            'request'       => $synced['request'],
+            'synced_locale' => $synced['synced_locale'],
+            'overrides'     => array_merge($synced['menu_overrides'], $locOv),
+        ];
+    }
+
+    /**
+     * @return array{
+     *     product: ?Product, base_slug: string, matched_locale: ?string,
+     *     translations: array<string, CatalogEntityTranslation>
+     * }
+     */
+    private function resolveProductBundle(string|int $idOrSlug, string $activeLocale): array
+    {
+        $trSvc = $this->catalogService->translations();
+        if ($trSvc !== null) {
+            $bundle = $trSvc->resolveProductByIdentifier($this->catalogService, $idOrSlug, $activeLocale);
+            return $bundle ?? ['product' => null, 'base_slug' => '', 'matched_locale' => null, 'translations' => []];
+        }
+        $prod = is_int($idOrSlug)
+            ? $this->catalogService->getProduct($idOrSlug) : $this->catalogService->getProductBySlug($idOrSlug);
+        return ['product' => $prod, 'base_slug' => $prod !== null ? $prod->slug : '', 'matched_locale' => null,
+            'translations' => []];
+    }
+
+    /**
+     * @return array{
+     *     service: ?ShopService, base_slug: string, matched_locale: ?string,
+     *     translations: array<string, CatalogEntityTranslation>
+     * }
+     */
+    private function resolveServiceBundle(string|int $idOrSlug, string $activeLocale): array
+    {
+        $trSvc = $this->catalogService->translations();
+        if ($trSvc !== null) {
+            $bundle = $trSvc->resolveServiceByIdentifier($this->catalogService, $idOrSlug, $activeLocale);
+            return $bundle ?? ['service' => null, 'base_slug' => '', 'matched_locale' => null, 'translations' => []];
+        }
+        $srv = is_int($idOrSlug)
+            ? $this->catalogService->getService($idOrSlug) : $this->catalogService->getServiceBySlug($idOrSlug);
+        return ['service' => $srv, 'base_slug' => $srv !== null ? $srv->slug : '', 'matched_locale' => null,
+            'translations' => []];
+    }
+
+    /** @param array<string, CatalogEntityTranslation> $translations */
+    private function tryBuildItemRedirect(
+        ServerRequestInterface $request, ?string $explicitLang, string $baseSlug,
+        array $translations, string $routePrefix
+    ): ?ResponseInterface {
+        if ($explicitLang === null || $translations === []) {
+            return null;
+        }
+        $key = $this->catalogService->translations()?->pickTranslationKey($translations, $explicitLang);
+        $targetSlug = ($key !== null && isset($translations[$key])) ? $translations[$key]->slug : $baseSlug;
+        $targetPath = $routePrefix . rawurlencode($targetSlug);
+        if (!SafeRedirectPathNormalizer::isSafe($targetPath)) {
+            return null;
+        }
+        $redir = $this->responseFactory->createResponse(302)->withHeader('Location', $targetPath);
+
+        return StorefrontMultilingualRouteService::attachLocaleCookie($request, $redir, $explicitLang);
+    }
+
+    /**
+     * @param array<string, CatalogEntityTranslation> $translations
+     * @return array{
+     *     hreflang_tags: list<array{hreflang: string, href: string}>,
+     *     language_switcher_urls: array<string, array{url: string, native_name: string}>
+     * }
+     */
+    private function buildItemLocalizationMetadata(array $translations, string $routePrefix): array
+    {
+        if ($translations === []) {
+            return ['hreflang_tags' => [], 'language_switcher_urls' => []];
+        }
+        $names = StorefrontMultilingualRouteService::resolveLanguageNativeNames(null, $this->twig);
+        $switcherUrls = StorefrontMultilingualRouteService::extractBaselineSwitcherUrls($this->twig);
+        $alternates = [];
+        foreach ($translations as $tr) {
+            $short = strtolower(substr(trim($tr->languageCode), 0, 2));
+            $url = $routePrefix . rawurlencode($tr->slug);
+            if ($short === '' || !SafeRedirectPathNormalizer::isSafe($url)) {
+                continue;
+            }
+            $switcherUrls[$short] = ['url' => $url, 'native_name' => $names[$short] ?? strtoupper($short)];
+            $alternates[$short] = $url;
+        }
+        $builder = $this->seoBuilder ?? new SchemaOrgAndHreflangBuilder();
+        $defaultLoc = isset($alternates['en']) ? 'en' : ((string) (array_key_first($alternates) ?? 'en'));
+
+        return [
+            'hreflang_tags'          => $alternates !== [] ? $builder->buildHreflangTags($alternates, $defaultLoc) : [],
+            'language_switcher_urls' => $switcherUrls,
+        ];
+    }
+}

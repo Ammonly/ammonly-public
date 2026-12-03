@@ -262,7 +262,11 @@ final readonly class CmsMenuRouteDispatcher
         $cat = $hier['category'];
 
         return $hier['kind'] === 'article' && $hier['page'] !== null
-            ? $this->cmsController->showById($enriched, $hier['page']->pageId(), $hier['menu_route']->templateId())
+            ? $this->cmsController->showById(
+                $enriched->withAttribute('direct_article_slug', $hier['page']->pageSlug()),
+                $hier['page']->pageId(),
+                $hier['menu_route']->templateId()
+            )
             : $this->dispatchCategoryNode($hier['menu_route'], $cat->categorySlug(), $cat->categoryId(), $enriched);
     }
 

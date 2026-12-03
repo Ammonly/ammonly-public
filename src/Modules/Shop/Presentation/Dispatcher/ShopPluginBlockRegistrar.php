@@ -56,6 +56,7 @@ use App\Modules\Shop\Presentation\Block\PrivacyRetentionMatrixPluginBlock;
 use App\Modules\Shop\Presentation\Block\ProductInquiryPluginBlock;
 use App\Modules\Shop\Presentation\Block\PromoBannerWidgetBlock;
 use App\Modules\Shop\Presentation\Block\RecentlyViewedWidgetBlock;
+use App\Modules\Shop\Presentation\Block\ReleaseFeedWidgetBlock;
 use App\Modules\Shop\Presentation\Block\SafeStorefrontUrlTwigExtension;
 use App\Modules\Shop\Presentation\Block\SearchBoxPluginBlock;
 use App\Modules\Shop\Presentation\Block\ShippingPaymentMatrixPluginBlock;
@@ -126,7 +127,10 @@ final readonly class ShopPluginBlockRegistrar
         $categoriesTree = new CategoriesTreeWidgetBlock(
             $catalogService, $policy, $twig, $pageService, $hierarchyRouter
         );
-        $latestArticles = new LatestArticlesWidgetBlock($pageService, $catalogService, $policy, $twig);
+        $latestArticles = new LatestArticlesWidgetBlock(
+            $pageService, $catalogService, $policy, $twig, $hierarchyRouter
+        );
+        $releaseFeed = self::createReleaseFeedBlock($pdo, $twig, $translator);
         $featuredProducts = new FeaturedProductsWidgetBlock($catalogService, $policy, $twig);
         $customHtml = new CustomHtmlWidgetBlock($configService);
         $uspBar = new UspBarWidgetBlock($twig);
@@ -169,6 +173,7 @@ final readonly class ShopPluginBlockRegistrar
                     new StorefrontCurrencyService($pdo, $configService), $twig, $translator
                 ),
                 LatestArticlesWidgetBlock::class            => $latestArticles,
+                ReleaseFeedWidgetBlock::class               => $releaseFeed,
                 FeaturedProductsWidgetBlock::class          => $featuredProducts,
                 LanguageSwitcherWidgetBlock::class          => new LanguageSwitcherWidgetBlock(),
                 CustomHtmlWidgetBlock::class                => $customHtml,
@@ -223,6 +228,7 @@ final readonly class ShopPluginBlockRegistrar
             'newsletter'               => $newsletter,
             'categories_tree'          => $categoriesTree,
             'latest_articles'          => $latestArticles,
+            'release_feed'             => $releaseFeed,
             'featured_products'        => $featuredProducts,
             'custom_html'              => $customHtml,
             'notifications'            => $notificationBanner,
@@ -236,6 +242,22 @@ final readonly class ShopPluginBlockRegistrar
             'lookbook_hotspots'        => $lookbookHotspots,
             'home_merchandising_tabs'  => $homeMerchTabs,
         ];
+    }
+
+    private static function createReleaseFeedBlock(
+        ?\PDO $pdo,
+        TwigEnvironment $twig,
+        ?TranslatorInterface $translator,
+    ): ReleaseFeedWidgetBlock {
+        $repo = $pdo !== null
+            ? new \App\Modules\Shop\Infrastructure\Repository\SqlShopIntegrationConfigRepository($pdo)
+            : null;
+
+        return new ReleaseFeedWidgetBlock(
+            new \App\Modules\Shop\Application\Service\ReleaseFeedFetcherService($repo),
+            $twig,
+            $translator
+        );
     }
 
     private static function createShopAiCopilotLauncher(

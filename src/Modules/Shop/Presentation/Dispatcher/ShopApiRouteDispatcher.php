@@ -8,31 +8,23 @@ namespace App\Modules\Shop\Presentation\Dispatcher;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
-use App\Core\Memory\Domain\Support\BoundedLruMap;
-use App\Modules\Shop\Catalog\Presentation\Api\ShopCatalogApiController;
+use App\Core\Memory\{Domain\Contract\ResettableCacheInterface, Domain\Support\BoundedLruMap};
+use App\Modules\Shop\Catalog\Presentation\Api\{ShopCatalogApiController, ShopCatalogTranslationApiController};
 use App\Modules\Shop\Chat\Presentation\Api\ShopProductChatApiController;
 use App\Modules\Shop\Checkout\Presentation\Api\ShopCartCheckoutApiController;
-use App\Modules\Shop\Customer\Presentation\Api\ShopCustomerAccountApiController;
-use App\Modules\Shop\Customer\Presentation\Api\ShopCustomerAuthApiController;
-use App\Modules\Shop\Customer\Presentation\Api\ShopCustomerTicketsApiController;
-use App\Modules\Shop\Customer\Presentation\Api\ShopOrderPdfApiController;
+use App\Modules\Shop\Customer\Presentation\Api\{
+    ShopCustomerAccountApiController, ShopCustomerAuthApiController,
+    ShopCustomerTicketsApiController, ShopOrderPdfApiController
+};
 use App\Modules\Shop\Newsletter\Presentation\Api\ShopNewsletterApiController;
 use App\Modules\Shop\Pages\Presentation\Api\ShopPagesApiController;
 use App\Modules\Shop\Tax\Presentation\Api\ShopTaxApiController;
 use App\Modules\Shop\Wishlist\Presentation\Api\ShopWishlistApiController;
 use Closure;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
-use Psr\Http\Server\MiddlewareInterface;
-use Psr\Http\Server\RequestHandlerInterface;
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
+use Psr\Http\Server\{MiddlewareInterface, RequestHandlerInterface};
 
-/**
- * Dispatches storefront public REST API endpoints under /api/v1/shop/*.
- *
- * @package App\Modules\Shop\Presentation\Dispatcher
- */
+/** Dispatches storefront REST API endpoints under `/api/v1/shop/*`. */
 final class ShopApiRouteDispatcher implements ResettableCacheInterface
 {
     private const int AUTH_RATE_LIMIT = 15;
@@ -46,6 +38,7 @@ final class ShopApiRouteDispatcher implements ResettableCacheInterface
     private ?ShopNewsletterApiController $newsletterApiController = null;
     private ?ShopCustomerTicketsApiController $ticketsApiController = null;
     private ?ShopWishlistApiController $wishlistApiController = null;
+    private ?ShopCatalogTranslationApiController $catalogTranslationApiController = null;
 
     public function __construct(
         private readonly ResponseFactoryInterface $responseFactory,
@@ -94,11 +87,22 @@ final class ShopApiRouteDispatcher implements ResettableCacheInterface
         return $clone;
     }
 
+    public function withCatalogTranslationApiController(?ShopCatalogTranslationApiController $controller): self
+    {
+        $clone = clone $this;
+        $clone->catalogTranslationApiController = $controller;
+        return $clone;
+    }
+
     public function dispatch(string $path, ServerRequestInterface $request): ResponseInterface
     {
         $method = strtoupper($request->getMethod());
+        $transSub = new ShopCatalogTranslationApiSubDispatcher(
+            $this->catalogTranslationApiController, $this->withCsrf(...), $this->withRateLimit(...)
+        );
 
-        return $this->dispatchTaxApi($path, $method, $request)
+        return $transSub->dispatch($path, $method, $request)
+            ?? $this->dispatchTaxApi($path, $method, $request)
             ?? $this->dispatchCustomerAuthApi($path, $method, $request)
             ?? $this->dispatchCustomerAccountApi($path, $method, $request)
             ?? $this->dispatchChatApi($path, $method, $request)
@@ -144,6 +148,8 @@ final class ShopApiRouteDispatcher implements ResettableCacheInterface
                     $this->pagesApiController?->detail($m[1], $request),
                 (bool) preg_match('#^/api/v1/shop/products/([^/]+)$#', $path, $m) =>
                     $this->catalogApiController?->getProductBySlug($request, $m[1]),
+                (bool) preg_match('#^/api/v1/shop/services/([^/]+)$#', $path, $m) =>
+                    $this->catalogApiController?->getServiceBySlug($request, $m[1]),
                 (bool) preg_match('#^/api/v1/shop/orders/([^/]+)$#', $path, $m) =>
                     $this->cartCheckoutApiController !== null
                         ? $this->withRateLimit(
@@ -375,20 +381,12 @@ final class ShopApiRouteDispatcher implements ResettableCacheInterface
         return $res;
     }
 
-    /**
-     * @param Closure(ServerRequestInterface): ResponseInterface $action
-     */
+    /** @param Closure(ServerRequestInterface): ResponseInterface $action */
     private function createHandler(Closure $action): RequestHandlerInterface
     {
-        return new class($action) implements RequestHandlerInterface {
-            public function __construct(private readonly Closure $act)
-            {
-            }
-
-            public function handle(ServerRequestInterface $req): ResponseInterface
-            {
-                return ($this->act)($req);
-            }
+        return new class ($action) implements RequestHandlerInterface {
+            public function __construct(private readonly Closure $act) {}
+            public function handle(ServerRequestInterface $req): ResponseInterface { return ($this->act)($req); }
         };
     }
 }

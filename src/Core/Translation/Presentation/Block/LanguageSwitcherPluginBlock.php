@@ -9,6 +9,7 @@ namespace App\Core\Translation\Presentation\Block;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Layout\Presentation\Block\AbstractConfigurablePluginBlock;
+use App\Core\Security\Http\SafeRedirectPathNormalizer;
 
 /**
  * Atomic Language Switcher UI Plugin Block (`Translations` Module `#17`).
@@ -53,15 +54,19 @@ final readonly class LanguageSwitcherPluginBlock extends AbstractConfigurablePlu
         $isShop = $this->isShop($options);
         $ariaLabel = trim((string) ($options['aria_label'] ?? ''))
             ?: $this->translate('ui_language_switcher', 'Select interface language');
-        $languages = $this->normalizeLanguages($options['available_languages'] ?? null, $currentLocale);
+        $urlOverrides = $this->extractSafeUrlMap(
+            $options['language_switcher_urls'] ?? ($this->twig?->getGlobals()['language_switcher_urls'] ?? null)
+        );
+        $languages = $this->normalizeLanguages($options['available_languages'] ?? null, $currentLocale, $urlOverrides);
 
         $rendered = $this->renderBlockTemplate('blocks/language_switcher.twig', [
-            'variant'        => $variant,
-            'is_shop'        => $isShop,
-            'is_wcag'        => $isWcag,
-            'current_locale' => $currentLocale,
-            'aria_label'     => $ariaLabel,
-            'languages'      => $languages,
+            'variant'                => $variant,
+            'is_shop'                => $isShop,
+            'is_wcag'                => $isWcag,
+            'current_locale'         => $currentLocale,
+            'aria_label'             => $ariaLabel,
+            'languages'              => $languages,
+            'language_switcher_urls' => $urlOverrides,
         ]);
         if ($rendered !== null) {
             return $rendered;
@@ -71,7 +76,7 @@ final readonly class LanguageSwitcherPluginBlock extends AbstractConfigurablePlu
     }
 
     /**
-     * @param list<array{code: string, label: string, active: bool}> $languages
+     * @param list<array{code: string, label: string, active: bool, href: string}> $languages
      */
     private function renderFallbackHtml(
         array $languages,
@@ -92,14 +97,15 @@ final readonly class LanguageSwitcherPluginBlock extends AbstractConfigurablePlu
         $itemsHtml = '';
         foreach ($languages as $lang) {
             $codeEsc = $this->esc($lang['code']);
+            $hrefEsc = $this->esc($lang['href']);
             $itemCls = 'dropdown-item d-flex align-items-center justify-content-between gap-2 p-2'
                 . ($isWcag ? ' fw-bold' : '')
                 . ($lang['active'] ? ' active fw-bold' : '');
             $itemsHtml .= sprintf(
-                '<li><a class="%s" href="?lang=%s"><span>%s</span>'
+                '<li><a class="%s" href="%s"><span>%s</span>'
                 . '<span class="badge text-uppercase text-secondary">%s</span></a></li>',
                 $itemCls,
-                $codeEsc,
+                $hrefEsc,
                 $this->esc($lang['label']),
                 strtoupper($codeEsc)
             );
@@ -124,9 +130,10 @@ final readonly class LanguageSwitcherPluginBlock extends AbstractConfigurablePlu
     }
 
     /**
-     * @return list<array{code: string, label: string, active: bool}>
+     * @param array<string, string> $urlOverrides
+     * @return list<array{code: string, label: string, active: bool, href: string}>
      */
-    private function normalizeLanguages(mixed $raw, string $currentLocale): array
+    private function normalizeLanguages(mixed $raw, string $currentLocale, array $urlOverrides = []): array
     {
         $source = is_array($raw) && $raw !== [] ? $raw : self::DEFAULT_LANGUAGES;
         $normalized = [];
@@ -143,6 +150,7 @@ final readonly class LanguageSwitcherPluginBlock extends AbstractConfigurablePlu
                     'code'   => $code,
                     'label'  => $label !== '' ? $label : strtoupper($code),
                     'active' => $currentLocale === $code,
+                    'href'   => $urlOverrides[$code] ?? ('?lang=' . rawurlencode($code)),
                 ];
             }
         }
@@ -150,8 +158,47 @@ final readonly class LanguageSwitcherPluginBlock extends AbstractConfigurablePlu
         return $normalized !== []
             ? $normalized
             : [
-                ['code' => 'pl', 'label' => 'Polski', 'active' => $currentLocale === 'pl'],
-                ['code' => 'en', 'label' => 'English', 'active' => $currentLocale === 'en'],
+                [
+                    'code'   => 'pl',
+                    'label'  => 'Polski',
+                    'active' => $currentLocale === 'pl',
+                    'href'   => $urlOverrides['pl'] ?? '?lang=pl',
+                ],
+                [
+                    'code'   => 'en',
+                    'label'  => 'English',
+                    'active' => $currentLocale === 'en',
+                    'href'   => $urlOverrides['en'] ?? '?lang=en',
+                ],
             ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function extractSafeUrlMap(mixed $raw): array
+    {
+        if (!is_array($raw)) {
+            return [];
+        }
+        $safe = [];
+        foreach ($raw as $code => $entry) {
+            $normCode = strtolower(trim((string) $code));
+            $candidate = '';
+            if (is_array($entry)) {
+                $candidate = trim((string) ($entry['url'] ?? ''));
+            } elseif (is_string($entry)) {
+                $candidate = trim($entry);
+            }
+            if ($normCode === '' || $candidate === '') {
+                continue;
+            }
+            $probe = str_starts_with($candidate, '?') ? ('/' . $candidate) : $candidate;
+            if (SafeRedirectPathNormalizer::isSafe($probe)) {
+                $safe[$normCode] = $candidate;
+            }
+        }
+
+        return $safe;
     }
 }

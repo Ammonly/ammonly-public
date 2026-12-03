@@ -10,31 +10,24 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Cms\Application\Service\CategoryHierarchyRouter;
 use App\Core\Cms\Domain\Contract\MenuRouteNodeInterface;
-use App\Core\Cms\Presentation\Contract\ExtendedCmsRouteActionHandlerInterface;
-use App\Core\Cms\Presentation\Service\CmsViewContextAssembler;
-use App\Core\Security\Middleware\SecurityHeadersMiddleware;
-use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
+use App\Core\Cms\Presentation\{Contract\ExtendedCmsRouteActionHandlerInterface, Service\CmsViewContextAssembler};
+use App\Core\Security\{Middleware\SecurityHeadersMiddleware, Tier\Policy\StorefrontViewAccessPolicy};
 use App\Core\Template\Application\Service\ViewTemplateResolverService;
 use App\Modules\Shop\Cart\Application\Service\ShopCartService;
-use App\Modules\Shop\Catalog\Application\Service\SchemaOrgAndHreflangBuilder;
-use App\Modules\Shop\Catalog\Application\Service\ShopCatalogListingEnricher;
-use App\Modules\Shop\Catalog\Application\Service\ShopCatalogQueryFilterService;
-use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
-use App\Modules\Shop\Catalog\Application\Service\ShopOmnibusPriceService;
-use App\Modules\Shop\Catalog\Application\Service\SmartSearchFinderService;
+use App\Modules\Shop\Catalog\Application\Service\{
+    SchemaOrgAndHreflangBuilder, ShopCatalogListingEnricher, ShopCatalogQueryFilterService,
+    ShopCatalogService, ShopOmnibusPriceService, SmartSearchFinderService
+};
 use App\Modules\Shop\Catalog\Domain\Model\Category;
-use App\Modules\Shop\Customer\Application\Service\ShopCustomerAccountService;
-use App\Modules\Shop\Customer\Application\Service\ShopCustomerSessionManager;
+use App\Modules\Shop\Customer\Application\Service\{ShopCustomerAccountService, ShopCustomerSessionManager};
 use App\Modules\Shop\Infrastructure\Adapter\ShopCmsCatalogAdapter;
-use App\Modules\Shop\Pages\Application\Service\CmsContentPluginProcessor;
-use App\Modules\Shop\Pages\Application\Service\ShopPageService;
+use App\Modules\Shop\Pages\Application\Service\{CmsContentPluginProcessor, ShopPageService};
 use App\Modules\Shop\Pages\Domain\Model\ShopPage;
-use App\Modules\Shop\Pages\Presentation\Service\ShopCmsExtendedRenderer;
-use App\Modules\Shop\Presentation\Service\StorefrontThemeModeResolver;
-use App\Modules\Shop\Presentation\Service\StorefrontWebContextHelper;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
+use App\Modules\Shop\Pages\Presentation\Service\{ShopArticleLocalizationService, ShopCmsExtendedRenderer};
+use App\Modules\Shop\Presentation\Service\{
+    StorefrontBaseUrlResolver, StorefrontThemeModeResolver, StorefrontWebContextHelper
+};
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 use Twig\Environment as TwigEnvironment;
 use Yiisoft\Session\SessionInterface;
 
@@ -45,6 +38,7 @@ final readonly class ShopPageWebController implements ExtendedCmsRouteActionHand
     private StorefrontViewAccessPolicy $accessPolicy;
     private CmsViewContextAssembler $cmsAssembler;
     private ShopCmsExtendedRenderer $extendedRenderer;
+    private ShopArticleLocalizationService $localizationService;
 
     public function __construct(
         private ShopPageService $pageService, private ?ShopCatalogService $catalogService,
@@ -60,11 +54,12 @@ final readonly class ShopPageWebController implements ExtendedCmsRouteActionHand
         private ?ShopCatalogListingEnricher $listingEnricher = null, ?CategoryHierarchyRouter $hierarchyRouter = null,
     ) {
         $this->accessPolicy = $viewAccessPolicy ?? new StorefrontViewAccessPolicy();
+        $effSeoBuilder = $seoBuilder ?? new SchemaOrgAndHreflangBuilder();
         $catalogAdapter = new ShopCmsCatalogAdapter($catalogService, $pageService, $this->accessPolicy);
         $shortcodeExpander = $contentPluginProcessor !== null
             ? static fn(string $html, array $opts): string => $contentPluginProcessor->process($html, $opts)
             : null;
-        $kgBuilder = ($seoBuilder ?? new SchemaOrgAndHreflangBuilder())->knowledgeGraphBuilder();
+        $kgBuilder = $effSeoBuilder->knowledgeGraphBuilder();
         $this->cmsAssembler = new CmsViewContextAssembler(
             $catalogAdapter, $shortcodeExpander, $contentPluginProcessor?->richMediaParser(),
             $kgBuilder, $hierarchyRouter, 'Ammonly Store'
@@ -73,22 +68,34 @@ final readonly class ShopPageWebController implements ExtendedCmsRouteActionHand
             $pageService, $catalogService, $twig, $responseFactory, $this->accessPolicy,
             $templateResolver, $hierarchyRouter, $kgBuilder
         );
+        $this->localizationService = new ShopArticleLocalizationService(
+            $pageService, $catalogService, $this->accessPolicy, $responseFactory,
+            $twig, $hierarchyRouter, $effSeoBuilder, $session
+        );
     }
 
     public function show(ServerRequestInterface $req, string $slug, ?int $tplId = null): ResponseInterface
     {
-        $lang = $this->resolveRequestLocale($req, '*');
-        $page = $this->pageService->getPageBySlug($slug, $lang !== '*' ? $lang : null);
+        $initial = $this->pageService->getPageBySlug($slug);
+        $redir = $initial !== null ? $this->tryArticleLangRedirect($req, $initial) : null;
+        if ($redir !== null) {
+            return $redir;
+        }
+        $page = $this->localizationService->resolveForSlugAction(
+            $req, $slug, $this->resolveRequestLocale($req, '*'), $initial
+        );
         return $page !== null ? $this->renderArticlePage($req, $page, $tplId) : $this->notFound($req);
     }
 
     public function showById(ServerRequestInterface $req, int $pageId, ?int $tplId = null): ResponseInterface
     {
-        $page = $this->pageService->getPageById($pageId);
-        $lang = $this->resolveRequestLocale($req, '*');
-        if ($page !== null && $lang !== '*' && $page->languageCode !== '*' && $page->languageCode !== $lang) {
-            $page = $this->pageService->getPageBySlug($page->slug, $lang) ?? $page;
+        $initial = $this->pageService->getPageById($pageId);
+        $redir = $initial !== null ? $this->tryArticleLangRedirect($req, $initial) : null;
+        if ($redir !== null) {
+            return $redir;
         }
+        $page = $this->localizationService->resolveForIdAction($req, $pageId, $this->resolveRequestLocale($req, '*'));
+
         return $page !== null ? $this->renderArticlePage($req, $page, $tplId) : $this->notFound($req);
     }
 
@@ -99,7 +106,6 @@ final readonly class ShopPageWebController implements ExtendedCmsRouteActionHand
             $r, $slug, 'category_blog', 'shop/cms/category_blog.twig', $tpl, $sort, $cid
         );
     }
-
     public function categoryList(
         ServerRequestInterface $r, string $slug, ?int $tpl = null, string $sort = 'title_asc', ?int $cid = null
     ): ResponseInterface {
@@ -107,7 +113,6 @@ final readonly class ShopPageWebController implements ExtendedCmsRouteActionHand
             $r, $slug, 'category_list', 'shop/cms/category_list.twig', $tpl, $sort, $cid
         );
     }
-
     public function categoryTreeHub(
         ServerRequestInterface $r, string $slug, ?int $tpl = null, string $sort = 'publish_desc', ?int $cid = null
     ): ResponseInterface {
@@ -115,13 +120,11 @@ final readonly class ShopPageWebController implements ExtendedCmsRouteActionHand
             $r, $slug, 'category_tree_hub', 'shop/cms/category_tree_hub.twig', $tpl, $sort, $cid
         );
     }
-
     public function categoryFaq(
         ServerRequestInterface $r, string $slug, ?int $tpl = null, string $sort = 'manual_order', ?int $cid = null
     ): ResponseInterface {
         return $this->renderCategoryArticlesView($r, $slug, 'category_faq', 'cms/category_faq.twig', $tpl, $sort, $cid);
     }
-
     public function landingPage(
         ServerRequestInterface $r, ?MenuRouteNodeInterface $rt = null, ?int $tpl = null
     ): ResponseInterface {
@@ -130,14 +133,12 @@ final readonly class ShopPageWebController implements ExtendedCmsRouteActionHand
             $this->buildCommonContext($r), $this->buildVisitorContext($r), $this->resolveRequestLocale($r, '*')
         );
     }
-
     public function taggedItems(ServerRequestInterface $r, ?string $tag = null, ?int $tpl = null): ResponseInterface
     {
         return $this->extendedRenderer->renderTagged(
             $r, $tag, $this->extractMenuRoute($r), $tpl, $this->buildRenderCtx($r)
         );
     }
-
     public function archivedArticles(
         ServerRequestInterface $r, ?int $y = null, ?int $m = null, ?int $tpl = null
     ): ResponseInterface {
@@ -145,7 +146,6 @@ final readonly class ShopPageWebController implements ExtendedCmsRouteActionHand
             $r, $y, $m, $this->extractMenuRoute($r), $tpl, $this->buildRenderCtx($r)
         );
     }
-
     public function contactCard(
         ServerRequestInterface $r, ?MenuRouteNodeInterface $rt = null, ?int $tpl = null
     ): ResponseInterface {
@@ -153,12 +153,10 @@ final readonly class ShopPageWebController implements ExtendedCmsRouteActionHand
             $r, $rt ?? $this->extractMenuRoute($r), $tpl, $this->buildCommonContext($r), $this->resolveShopPrefix($r)
         );
     }
-
     public function downloadContactVcard(ServerRequestInterface $r, int $menuItemId): ResponseInterface
     {
         return $this->extendedRenderer->renderVcard($this->extractMenuRoute($r), $menuItemId) ?? $this->notFound($r);
     }
-
     public function directoryCards(
         ServerRequestInterface $r, string $slug = '', ?int $tpl = null, string $sort = 'manual_order', ?int $cid = null
     ): ResponseInterface {
@@ -168,17 +166,15 @@ final readonly class ShopPageWebController implements ExtendedCmsRouteActionHand
             $r, $slug, 'directory_cards', 'cms/directory_cards.twig', $tpl, $sort, $cid
         );
     }
-
     public function smartSearch(
         ServerRequestInterface $r, ?MenuRouteNodeInterface $rt = null, ?int $tpl = null
     ): ResponseInterface {
         return $this->search($r);
     }
-
     public function featuredArticles(ServerRequestInterface $r, ?int $tplId = null): ResponseInterface
     {
         $rCtx = $this->buildRenderCtx($r);
-        $articles = $this->filterPagesWithCategoryAccess(
+        $articles = $this->localizationService->filterPagesWithCategoryAccess(
             $this->pageService->getFeaturedArticles($rCtx['lang'], 9), $rCtx['visitor']
         );
 
@@ -189,7 +185,6 @@ final readonly class ShopPageWebController implements ExtendedCmsRouteActionHand
     {
         $rawLang = trim((string) ($request->getQueryParams()['lang'] ?? ''));
         $lang = $rawLang !== '' ? $rawLang : $this->resolveRequestLocale($request, '*');
-
         return $this->extendedRenderer->renderStorefrontSearch(
             $request, $this->buildCommonContext($request), $this->buildVisitorContext($request), $lang, [
                 'finder' => $this->searchFinder, 'filter_service' => $this->catalogFilterService,
@@ -202,7 +197,6 @@ final readonly class ShopPageWebController implements ExtendedCmsRouteActionHand
     {
         $lang = $this->resolveRequestLocale($req, StorefrontThemeModeResolver::resolveLanguageCode($req));
         $cid = $this->sessionManager?->getAuthenticatedCustomerId($req, $this->session);
-
         return $this->extendedRenderer->renderSearchSuggest($req, $this->searchFinder, $lang, $cid);
     }
 
@@ -211,50 +205,59 @@ final readonly class ShopPageWebController implements ExtendedCmsRouteActionHand
         return $this->extendedRenderer->renderNotFound($this->buildCommonContext($request));
     }
 
+    private function tryArticleLangRedirect(ServerRequestInterface $req, ShopPage $initial): ?ResponseInterface
+    {
+        $vCtx = $this->buildVisitorContext($req);
+        return $this->localizationService->tryBuildExplicitLangRedirect(
+            $req, $initial, $vCtx, $this->localizationService->resolveVisibleCategories($vCtx),
+            $this->resolveShopPrefix($req)
+        );
+    }
+
     private function renderArticlePage(
         ServerRequestInterface $request, ShopPage $page, ?int $templateIdOverride
     ): ResponseInterface {
         $visitorCtx = $this->buildVisitorContext($request);
-        if (!$this->isArticleAccessible($page, $visitorCtx)) {
+        $visCats = $this->localizationService->resolveVisibleCategories($visitorCtx);
+        if (!$this->localizationService->isArticleAccessible($page, $visitorCtx, $visCats)) {
             return $this->notFound($request);
         }
+        ['request' => $request, 'synced_locale' => $syncedLocale, 'menu_overrides' => $menuOverrides] =
+            $this->localizationService->synchronizeDirectArticleLocale($request, $page, $visitorCtx);
         $this->pageService->recordPageView($page->id);
-        $commonCtx = $this->buildCommonContext($request);
-        $homeLabel = StorefrontWebContextHelper::translateLabel($this->twig, 'breadcrumb_store', 'Store');
+        $commonCtx = $this->buildCommonContext($request, $visCats);
+        $shopPrefix = $this->resolveShopPrefix($request);
+        $activeLocale = $this->resolveRequestLocale($request, '*');
         $enriched = $this->cmsAssembler->buildArticleEnrichment(
-            $request, $page, $this->extractMenuRoute($request),
-            $this->resolveRequestLocale($request, '*'), $this->resolveShopPrefix($request), $homeLabel,
+            $request, $page, $this->extractMenuRoute($request), $activeLocale, $shopPrefix,
+            StorefrontWebContextHelper::translateLabel($this->twig, 'breadcrumb_store', 'Store'),
             array_merge($visitorCtx, ['preloaded_pages' => $commonCtx['nav_pages']])
         );
+        $locMeta = $this->localizationService->buildArticleLocalizationMetadata(
+            $page, $visCats, $shopPrefix, $visitorCtx
+        );
+        $locOverrides = array_filter($locMeta, static fn(array $v): bool => $v !== []);
         $effectiveTplId = $templateIdOverride ?? $enriched['menu_route']?->templateId() ?? $page->templateId;
         $resolvedTpl = ($this->templateResolver ?? new ViewTemplateResolverService())
             ->resolveViewTemplate('single_article', $effectiveTplId);
         $isEditorialBlog = $effectiveTplId === null
             && ($page->schemaType === 'BlogPosting' || $enriched['menu_route']?->targetType() === 'category_blog');
-        $preferredTwig = $isEditorialBlog ? 'cms/blog_post.twig' : $resolvedTpl['twig_template'];
-        $twigPath = $this->resolveSafeTwigPath($preferredTwig, self::DEFAULT_PAGE_TWIG);
-        $styleCfg = StorefrontThemeModeResolver::enrichStyleConfig($request, $resolvedTpl['style_config']);
-        $viewParams = array_merge($commonCtx, $enriched['view_params'], [
-            'base_layout_twig' => 'shop/layout.twig', 'style_config' => $styleCfg, 'view_template' => $resolvedTpl,
+        $twigPath = $this->resolveSafeTwigPath(
+            $isEditorialBlog ? 'cms/blog_post.twig' : $resolvedTpl['twig_template'], self::DEFAULT_PAGE_TWIG
+        );
+        $viewParams = array_merge($commonCtx, $enriched['view_params'], $menuOverrides, $locOverrides, [
+            'base_layout_twig' => 'shop/layout.twig', 'view_template' => $resolvedTpl,
+            'style_config' => StorefrontThemeModeResolver::enrichStyleConfig($request, $resolvedTpl['style_config']),
+            'current_locale' => $this->resolveRequestLocale($request, 'en'),
         ]);
-        $resp = $this->htmlResponse($this->twig->render($twigPath, $viewParams), 200);
+        $resp = $this->localizationService->attachSyncedCookieIfNeeded(
+            $request, $this->htmlResponse($this->twig->render($twigPath, $viewParams), 200), $syncedLocale
+        );
 
         return $enriched['frame_origins'] !== []
             ? $resp->withHeader(
                 SecurityHeadersMiddleware::INTERNAL_FRAME_SRC_HEADER, implode(' ', $enriched['frame_origins'])
             ) : $resp;
-    }
-
-    /** @param array<string, mixed> $visitorCtx */
-    private function isArticleAccessible(ShopPage $page, array $visitorCtx): bool
-    {
-        if (!$this->accessPolicy->canAccess($page->viewAccess, $visitorCtx, $page->toArray())) {
-            return false;
-        }
-        return $page->categoryId === null || $this->catalogService === null
-            || $this->catalogService->isCategoryIdAccessible(
-                $page->categoryId, $this->catalogService->getAllCategories(), $this->accessPolicy, $visitorCtx
-            );
     }
 
     private function renderCategoryArticlesView(
@@ -264,22 +267,27 @@ final readonly class ShopPageWebController implements ExtendedCmsRouteActionHand
         $vCtx = $this->buildVisitorContext($req);
         $allCats = $this->catalogService?->getAllCategories() ?? [];
         $rawTarget = StorefrontWebContextHelper::findCategoryInTree($allCats, $slug, $cid);
-        if ($rawTarget !== null && !$this->accessPolicy->canAccess($rawTarget->viewAccess, $vCtx)) {
-            return $this->notFound($req);
-        }
         $visCats = $this->catalogService?->filterAccessibleCategories($allCats, $this->accessPolicy, $vCtx) ?? [];
         $curCat = StorefrontWebContextHelper::findCategoryInTree($visCats, $slug, $cid);
-        if ($this->catalogService !== null && ($slug !== '' || ($cid ?? 0) > 0) && $curCat === null) {
+        $isDenied = ($rawTarget !== null && !$this->accessPolicy->canAccess($rawTarget->viewAccess, $vCtx))
+            || ($this->catalogService !== null && ($slug !== '' || ($cid ?? 0) > 0) && $curCat === null);
+        if ($isDenied) {
             return $this->notFound($req);
         }
-        $articles = $this->loadCategoryArticles($req, $curCat, $sort, $vCtx);
+        $prefix = $this->resolveShopPrefix($req);
+        $langRedir = $this->localizationService->tryBuildCategoryLangRedirect($req, $curCat, $visCats, $vCtx, $prefix);
+        if ($langRedir !== null) {
+            return $langRedir;
+        }
+        ['request' => $req, 'synced_locale' => $syncedLoc, 'menu_overrides' => $menuOv] =
+            $this->localizationService->synchronizeDirectCategoryLocale($req, $curCat, $vCtx);
+        $articles = $this->loadCategoryArticles($req, $curCat, $sort, $vCtx, $visCats);
         $fbTitle = StorefrontWebContextHelper::translateLabel($this->twig, 'knowledge_blog_title', 'Knowledge & Blog');
         $enriched = $this->cmsAssembler->buildCategoryEnrichment(
             $req, $curCat, $articles, $this->extractMenuRoute($req), $type, [
-                'fallback_title' => $fbTitle,
+                'fallback_title' => $fbTitle, 'lang' => $this->resolveRequestLocale($req, '*'), 'prefix' => $prefix,
                 'home_label' => StorefrontWebContextHelper::translateLabel($this->twig, 'breadcrumb_store', 'Store'),
-                'lang' => $this->resolveRequestLocale($req, '*'), 'prefix' => $this->resolveShopPrefix($req),
-                'all_cats' => $allCats, 'visitor_ctx' => $vCtx,
+                'all_cats' => $visCats, 'visitor_ctx' => $vCtx,
             ]
         );
         /** @var ?MenuRouteNodeInterface $effMenu */
@@ -287,37 +295,32 @@ final readonly class ShopPageWebController implements ExtendedCmsRouteActionHand
         $resolved = ($this->templateResolver ?? new ViewTemplateResolverService())
             ->resolveViewTemplate($type, $tplOverride ?? $effMenu?->templateId() ?? $curCat?->templateId);
         $twigPath = $this->resolveSafeTwigPath($resolved['twig_template'], $defTwig);
-        $styleCfg = StorefrontThemeModeResolver::enrichStyleConfig($req, $resolved['style_config']);
-
-        return $this->htmlResponse($this->twig->render($twigPath, array_merge(
-            $this->buildCommonContext($req, $visCats), $enriched, [
-                'base_layout_twig' => 'shop/layout.twig', 'style_config' => $styleCfg, 'view_template' => $resolved,
+        $locOv = $this->localizationService->buildCategoryLocalizationOverrides($curCat, $visCats, $prefix, $vCtx);
+        $html = $this->twig->render($twigPath, array_merge(
+            $this->buildCommonContext($req, $visCats), $enriched, $menuOv, $locOv, [
+                'base_layout_twig' => 'shop/layout.twig', 'view_template' => $resolved,
+                'style_config' => StorefrontThemeModeResolver::enrichStyleConfig($req, $resolved['style_config']),
+                'current_locale' => $this->resolveRequestLocale($req, 'en'),
             ]
-        )), 200);
+        ));
+
+        return $this->localizationService->attachSyncedCookieIfNeeded(
+            $req, $this->htmlResponse($html, 200), $syncedLoc
+        );
     }
 
-    /** @param array<string, mixed> $vCtx @return list<ShopPage> */
-    private function loadCategoryArticles(ServerRequestInterface $req, ?Category $cat, string $sort, array $vCtx): array
-    {
+    /** @param array<string, mixed> $vCtx @param list<Category> $visCats @return list<ShopPage> */
+    private function loadCategoryArticles(
+        ServerRequestInterface $req, ?Category $cat, string $sort, array $vCtx, array $visCats = []
+    ): array {
         $effSort = ($sort === 'use_default' && $cat !== null) ? $cat->defaultSortMode : $sort;
-        $ids = $cat !== null ? StorefrontWebContextHelper::collectCategorySubtreeIds($cat) : [];
+        $ids = $cat !== null ? StorefrontWebContextHelper::collectCategorySubtreeIds($cat, $visCats) : [];
         $lang = $this->resolveRequestLocale($req, '*');
         $raw = $ids !== []
             ? $this->pageService->getCategoryArticles($ids, $lang, $effSort)
             : $this->pageService->getNavigationPages($lang);
-        return $this->filterPagesWithCategoryAccess($raw, $vCtx);
-    }
 
-    /** @param list<ShopPage> $pages @param array<string, mixed> $vCtx @return list<ShopPage> */
-    private function filterPagesWithCategoryAccess(array $pages, array $vCtx): array
-    {
-        $filtered = $this->pageService->filterAccessiblePages($pages, $this->accessPolicy, $vCtx);
-        if ($this->catalogService === null) {
-            return $filtered;
-        }
-        $all = $this->catalogService->getAllCategories();
-        return array_values(array_filter($filtered, fn(ShopPage $p): bool =>
-            $this->catalogService->isCategoryIdAccessible($p->categoryId, $all, $this->accessPolicy, $vCtx)));
+        return $this->localizationService->filterPagesWithCategoryAccess($raw, $vCtx);
     }
 
     /** @param list<Category>|null $cats @return array<string, mixed> */
@@ -327,22 +330,19 @@ final readonly class ShopPageWebController implements ExtendedCmsRouteActionHand
         $cart = StorefrontWebContextHelper::resolveActiveCart(
             $req, $this->cartService, $this->sessionManager, $this->session
         );
-        $nav = $this->filterPagesWithCategoryAccess(
+        $nav = $this->localizationService->filterPagesWithCategoryAccess(
             $this->pageService->getNavigationPages($this->resolveRequestLocale($req, '*')), $vCtx
         );
-        $vis = $cats ?? ($this->catalogService?->filterAccessibleCategories(
-            $this->catalogService->getAllCategories(), $this->accessPolicy, $vCtx
-        ) ?? []);
+        $vis = $cats ?? $this->localizationService->resolveVisibleCategories($vCtx);
         $qty = $cart !== null ? $cart->totalQuantity() : 0;
-        $seo = \App\Modules\Shop\Presentation\Service\StorefrontBaseUrlResolver::buildSeoViewGlobals($req);
-        return array_merge($seo, [
+
+        return array_merge(StorefrontBaseUrlResolver::buildSeoViewGlobals($req), [
             'nav_pages' => $nav, 'mini_cart' => $cart, 'cart_count' => $qty, 'cart_items_count' => $qty,
             'categories' => $vis, 'shop_theme_mode' => StorefrontThemeModeResolver::resolveThemeMode($req),
             'customer' => StorefrontWebContextHelper::resolveCustomer(
                 $req, $this->sessionManager, $this->session, $this->customerService
             ),
-            'base_path' => $this->resolveShopPrefix($req),
-            'active_tier' => 'shop',
+            'base_path' => $this->resolveShopPrefix($req), 'active_tier' => 'shop',
             'current_path' => $req->getUri()->getPath(),
         ]);
     }

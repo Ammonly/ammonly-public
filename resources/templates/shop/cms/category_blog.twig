@@ -42,21 +42,28 @@
 {% block content %}
 <div class="{{ containerClass|e('html_attr') }} py-4 py-md-5">
     {% if style_config.show_breadcrumbs|default(true) %}
-        <nav aria-label="breadcrumb" class="mb-4">
+        <nav aria-label="Breadcrumb" class="mb-4">
             <ol class="breadcrumb mb-0">
-                <li class="breadcrumb-item">
-                    <a href="{{ home_href|e('html_attr') }}">
-                        {{- 'breadcrumb_store'|trans('shop')|default('Store') -}}
-                    </a>
-                </li>
-                {% for crumb in breadcrumbs|default([]) %}
+                {% if breadcrumbs|default([]) is not empty %}
+                    {% for crumb in breadcrumbs %}
+                        {% if loop.last %}
+                            <li class="breadcrumb-item active" aria-current="page">{{ crumb.label|e('html') }}</li>
+                        {% else %}
+                            <li class="breadcrumb-item">
+                                <a href="{{ crumb.url|safe_storefront_url(home_href)|e('html_attr') }}">
+                                    {{- crumb.label|e('html') -}}
+                                </a>
+                            </li>
+                        {% endif %}
+                    {% endfor %}
+                {% else %}
                     <li class="breadcrumb-item">
-                        <a href="{{ crumb.url|default(home_href)|safe_storefront_url(home_href)|e('html_attr') }}">
-                            {{- crumb.label|e('html') -}}
+                        <a href="{{ home_href|e('html_attr') }}">
+                            {{- 'breadcrumb_store'|trans('shop')|default('Store') -}}
                         </a>
                     </li>
-                {% endfor %}
-                <li class="breadcrumb-item active" aria-current="page">{{ catTitle|e('html') }}</li>
+                    <li class="breadcrumb-item active" aria-current="page">{{ catTitle|e('html') }}</li>
+                {% endif %}
             </ol>
         </nav>
     {% endif %}
@@ -77,16 +84,17 @@
                     <p class="shop-text-muted mb-0 fs-5">{{ category.description|e('html') }}</p>
                 {% endif %}
             </div>
-            <div class="d-flex align-items-center gap-2">
-                <a href="{{ (root_url ~ '/featured')|e('html_attr') }}" class="btn btn-shop-ghost btn-sm px-3">
-                    <i class="bi bi-star me-1" aria-hidden="true"></i>
-                    {{- 'featured_lead_story'|trans('shop')|default('Featured Story') -}}
-                </a>
-                <a href="{{ (root_url ~ '/products')|e('html_attr') }}" class="btn btn-shop-primary btn-sm px-3">
-                    <i class="bi bi-bag me-1" aria-hidden="true"></i>
-                    {{- 'go_to_catalog'|trans('shop')|default('Go to catalog') -}}
-                </a>
-            </div>
+            {% if tier_search_indexable|default(true) %}
+                <div class="d-flex align-items-center gap-2">
+                    <a href="{{ (root_url ~ '/blog/rss.xml')|safe_storefront_url(home_href)|e('html_attr') }}"
+                       class="btn btn-shop-ghost btn-sm px-3"
+                       rel="alternate"
+                       type="application/rss+xml">
+                        <i class="bi bi-rss me-1" aria-hidden="true"></i>
+                        {{- 'blog_rss_feed'|trans('shop')|default('RSS Feed') -}}
+                    </a>
+                </div>
+            {% endif %}
         </div>
 
         {% if subcategories|default([]) is not empty %}
@@ -233,8 +241,7 @@
                                 {{ 'blog_empty_title'|trans('shop')|default('No articles in this category yet') }}
                             </h2>
                             <p class="shop-text-muted mb-0">
-                                {{ 'explore_store_instead'|trans('shop')
-                                    |default('Explore our product catalog instead.') }}
+                                {{ 'check_back_later'|trans('shop')|default('Please check back soon.') }}
                             </p>
                         </div>
                     </div>

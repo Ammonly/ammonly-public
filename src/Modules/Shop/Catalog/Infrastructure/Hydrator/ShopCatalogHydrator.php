@@ -323,7 +323,8 @@ final class ShopCatalogHydrator
             specialAccess: (int) ($row['special_access'] ?? 1),
             googleProductCategory: $this->nonEmptyString($row, 'google_product_category'),
             articlesCount: (int) ($row['articles_count'] ?? 0),
-            updatedAt: $this->nonEmptyString($row, 'updated_at')
+            updatedAt: $this->nonEmptyString($row, 'updated_at'),
+            iconClass: $this->nonEmptyString($row, 'icon_class')
         );
     }
 

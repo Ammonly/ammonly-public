@@ -48,7 +48,8 @@ final readonly class RemoteCrudAccessGuard
     public static function normalizeEffectiveModuleLevel(
         string $moduleName,
         ?string $rawLevel,
-        ?string $safeLevel
+        ?string $safeLevel,
+        ?AppTier $activeTier = null
     ): ?string {
         if (SqlModuleCatalogReader::isControlPlaneOnlyModule($moduleName)) {
             return AppTier::panel()->value;
@@ -57,7 +58,11 @@ final readonly class RemoteCrudAccessGuard
             ($rawLevel === null || trim($rawLevel) === '')
             && BootstrapModuleCatalogConfig::hasCapability($moduleName, 'menu_navigation')
         ) {
-            return AppTier::panel()->value;
+            $resolvedTier = $activeTier ?? (new \App\Core\Tier\Application\Service\TierPrefixResolver())->resolveTier();
+
+            return !$resolvedTier->isPanel()
+                ? $resolvedTier->value
+                : (SystemLevelResolver::resolveSessionLevel() ?? AppTier::panel()->value);
         }
 
         return $safeLevel;

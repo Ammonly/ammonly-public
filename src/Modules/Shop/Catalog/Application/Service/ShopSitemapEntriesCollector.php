@@ -93,18 +93,67 @@ final readonly class ShopSitemapEntriesCollector
                 $cat->updatedAt
             );
         }
-        $products = $this->catalogService->filterProductsByCategoryAccess(
-            $this->catalogService->getActiveProducts(limit: 1000), $allCategories, $this->viewAccessPolicy, $guestCtx
-        );
-        foreach ($products as $prod) {
-            $entries[] = new SitemapUrlEntryDto("{$prefix}/p/" . rawurlencode($prod->slug), 'daily', '0.7');
-        }
+        $this->appendCatalogItemEntries($entries, $allCategories, $prefix, $guestCtx);
         foreach ($this->catalogService->getSuppliers() as $supp) {
             $entries[] = new SitemapUrlEntryDto("{$prefix}/supplier/" . rawurlencode($supp->slug), 'weekly', '0.7');
         }
         $this->appendAccessiblePageEntries($entries, $allCategories, $prefix, $guestCtx);
 
         return $entries;
+    }
+
+    /**
+     * @param list<SitemapUrlEntryDto> $entries
+     * @param list<Category>           $allCategories
+     * @param array<string, mixed>     $guestCtx
+     */
+    private function appendCatalogItemEntries(
+        array &$entries, array $allCategories, string $prefix, array $guestCtx
+    ): void {
+        $seen = [];
+        $products = $this->catalogService->filterProductsByCategoryAccess(
+            $this->catalogService->getActiveProducts(limit: 1000), $allCategories, $this->viewAccessPolicy, $guestCtx
+        );
+        $pTrans = $this->catalogService->translations()?->listAllTranslationsBatch(
+            'product', array_map(static fn($p): int => $p->id, $products)
+        ) ?? [];
+        foreach ($products as $prod) {
+            $this->appendSlugAndTranslations(
+                $entries, $seen, "{$prefix}/p/", $prod->slug, $pTrans[$prod->id] ?? [], 'daily'
+            );
+        }
+        $services = $this->catalogService->filterServicesByCategoryAccess(
+            $this->catalogService->getAllServices(500), $allCategories, $this->viewAccessPolicy, $guestCtx
+        );
+        $sTrans = $this->catalogService->translations()?->listAllTranslationsBatch(
+            'service', array_map(static fn($s): int => $s->id, $services)
+        ) ?? [];
+        foreach ($services as $serv) {
+            $this->appendSlugAndTranslations(
+                $entries, $seen, "{$prefix}/service/", $serv->slug, $sTrans[$serv->id] ?? [], 'weekly'
+            );
+        }
+    }
+
+    /**
+     * @param list<SitemapUrlEntryDto>                                           $entries
+     * @param array<string, bool>                                                $seen
+     * @param array<string, \App\Modules\Shop\Catalog\Domain\Model\CatalogEntityTranslation> $translations
+     */
+    private function appendSlugAndTranslations(
+        array &$entries, array &$seen, string $routePrefix, string $baseSlug, array $translations, string $freq
+    ): void {
+        $slugs = [$baseSlug];
+        foreach ($translations as $tr) {
+            $slugs[] = $tr->slug;
+        }
+        foreach ($slugs as $slug) {
+            $loc = $routePrefix . rawurlencode($slug);
+            if (!isset($seen[$loc])) {
+                $seen[$loc] = true;
+                $entries[] = new SitemapUrlEntryDto($loc, $freq, '0.7');
+            }
+        }
     }
 
     /**
@@ -118,23 +167,22 @@ final readonly class ShopSitemapEntriesCollector
     {
         $guestCtx = ['is_authenticated' => false, 'user_id' => null];
         $allCategories = $this->catalogService->getAllCategories();
+        $visibleCategories = $this->catalogService->filterAccessibleCategories(
+            $allCategories, $this->viewAccessPolicy, $guestCtx
+        );
+        $blogCategoryIds = $this->resolveBlogSubtreeIds($visibleCategories, $guestCtx);
         $pages = $this->pageService->filterAccessiblePages(
             $this->pageService->getNavigationPages(), $this->viewAccessPolicy, $guestCtx
         );
         $items = [];
         foreach ($pages as $page) {
-            if (
-                SitemapAndRobotsBuilder::isNoindexDirective($page->metaRobots)
-                || !$this->catalogService->isCategoryIdAccessible(
-                    $page->categoryId, $allCategories, $this->viewAccessPolicy, $guestCtx
-                )
-            ) {
+            if (!$this->isEligibleForBlogRss($page, $visibleCategories, $blogCategoryIds, $guestCtx)) {
                 continue;
             }
             $rawSummary = trim((string) ($page->excerpt ?: ($page->metaDescription ?: strip_tags($page->content))));
             $items[] = [
                 'title'        => $page->title,
-                'url'          => $this->resolveArticlePath($page, $allCategories, $prefix, $guestCtx),
+                'url'          => $this->resolveArticlePath($page, $visibleCategories, $prefix, $guestCtx),
                 'summary'      => mb_substr($rawSummary, 0, 320, 'UTF-8'),
                 'published_at' => $page->publishUp ?? $page->createdAt,
                 'author'       => $page->authorName,
@@ -146,6 +194,56 @@ final readonly class ShopSitemapEntriesCollector
         }
 
         return $items;
+    }
+
+    /**
+     * @param list<Category>       $visibleCategories
+     * @param array<string, mixed> $guestCtx
+     * @return list<int>
+     */
+    private function resolveBlogSubtreeIds(array $visibleCategories, array $guestCtx): array
+    {
+        $ids = [];
+        foreach (CategoryTreeWalker::flatten($visibleCategories) as $cat) {
+            if (!$cat instanceof Category) {
+                continue;
+            }
+            $anchor = $this->hierarchyRouter?->resolveMenuAnchorForCategory($cat, $visibleCategories, '*', $guestCtx);
+            $isBlogRoot = strtolower($cat->slug) === 'blog'
+                || ($anchor !== null && $anchor['route']->targetType() === 'category_blog');
+            if ($isBlogRoot) {
+                $ids = array_merge($ids, CategoryTreeWalker::collectSubtreeIds($cat, $visibleCategories));
+            }
+        }
+
+        return array_values(array_unique($ids));
+    }
+
+    /**
+     * @param list<Category>       $visibleCategories
+     * @param list<int>            $blogCategoryIds
+     * @param array<string, mixed> $guestCtx
+     */
+    private function isEligibleForBlogRss(
+        ShopPage $page,
+        array $visibleCategories,
+        array $blogCategoryIds,
+        array $guestCtx
+    ): bool {
+        $nonBlogTypes = ['techarticle', 'faqpage', 'webpage', 'aboutpage', 'contactpage'];
+        $normSchema = strtolower(trim($page->schemaType));
+        $isAccessible = !SitemapAndRobotsBuilder::isNoindexDirective($page->metaRobots)
+            && !in_array($normSchema, $nonBlogTypes, true)
+            && $this->catalogService->isCategoryIdAccessible(
+                $page->categoryId, $visibleCategories, $this->viewAccessPolicy, $guestCtx
+            );
+        if (!$isAccessible) {
+            return false;
+        }
+
+        return $normSchema === 'blogposting'
+            || $visibleCategories === []
+            || ($page->categoryId !== null && in_array($page->categoryId, $blogCategoryIds, true));
     }
 
     /**
@@ -189,8 +287,9 @@ final readonly class ShopSitemapEntriesCollector
         }
         $fallbackMode = $cat->categoryScope === 'cms' ? 'blog' : 'shop';
         if ($this->hierarchyRouter !== null) {
+            $lang = $cat->languageCode !== '' ? $cat->languageCode : '*';
             return $this->hierarchyRouter->buildCategoryUrl(
-                $cat, $allCategories, '*', $prefix, $fallbackMode, $guestCtx
+                $cat, $allCategories, $lang, $prefix, $fallbackMode, $guestCtx
             );
         }
 

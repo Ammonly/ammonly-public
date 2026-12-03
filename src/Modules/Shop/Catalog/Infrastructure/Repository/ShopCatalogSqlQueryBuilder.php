@@ -101,6 +101,32 @@ final readonly class ShopCatalogSqlQueryBuilder
      */
     private static function appendCategoryFilterClause(array $filters, array &$where, array &$params): void
     {
+        $rawIds = $filters['category_ids'] ?? null;
+        if (is_array($rawIds) && count($rawIds) > 1) {
+            $phs = [];
+            $parPhs = [];
+            foreach (array_values(array_unique(array_map('intval', $rawIds))) as $idx => $cid) {
+                if ($cid > 0) {
+                    $ph = ":cassoc_{$idx}";
+                    $parPh = ":cpar_{$idx}";
+                    $phs[] = $ph;
+                    $parPhs[] = $parPh;
+                    $params[$ph] = $cid;
+                    $params[$parPh] = $cid;
+                }
+            }
+            if ($phs !== []) {
+                $inList = implode(', ', $phs);
+                $parList = implode(', ', $parPhs);
+                $where[] = "(p.`category_id` IN ({$inList}) OR p.`category_id` IN ("
+                    . 'SELECT sub.`id` FROM `s_mod_categories_records` sub '
+                    . "INNER JOIN `s_mod_categories_records` par ON par.`id` IN ({$parList}) "
+                    . 'AND par.`special_access` = 1 WHERE sub.`special_access` = 1 '
+                    . 'AND ((par.`lft` > 0 AND sub.`lft` BETWEEN par.`lft` AND par.`rgt`) '
+                    . 'OR sub.`parent_id` = par.`id`)))';
+                return;
+            }
+        }
         if (empty($filters['category_id'])) {
             return;
         }
@@ -125,10 +151,19 @@ final readonly class ShopCatalogSqlQueryBuilder
         if (!empty($filters['query'])) {
             $escaped = strtr(trim((string) $filters['query']), ['!' => '!!', '%' => '!%', '_' => '!_']);
             $term = '%' . $escaped . '%';
+            $transClause = !empty($filters['has_product_translations'])
+                ? ' OR EXISTS (SELECT 1 FROM `s_mod_product_translations_records` pt '
+                    . 'WHERE pt.`product_id` = p.`id` '
+                    . "AND (pt.`product_name` LIKE :q_tr_name ESCAPE '!' "
+                    . "OR pt.`short_description` LIKE :q_tr_desc ESCAPE '!'))"
+                : '';
             $where[] = "(p.`product_name` LIKE :q_name ESCAPE '!' "
                 . "OR p.`sku` LIKE :q_sku ESCAPE '!' "
-                . "OR p.`short_description` LIKE :q_desc ESCAPE '!')";
+                . "OR p.`short_description` LIKE :q_desc ESCAPE '!'{$transClause})";
             $params += [':q_name' => $term, ':q_sku' => $term, ':q_desc' => $term];
+            if ($transClause !== '') {
+                $params += [':q_tr_name' => $term, ':q_tr_desc' => $term];
+            }
         }
         if (!empty($filters['min_price'])) {
             $where[] = 'p.`sales_price_gross` >= :min_price';

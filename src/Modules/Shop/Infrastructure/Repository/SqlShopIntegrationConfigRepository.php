@@ -87,13 +87,16 @@ final readonly class SqlShopIntegrationConfigRepository implements RichMediaInte
         $cfgExpr = isset($cols['config_parameters']) ? ', `config_parameters`' : '';
         $keyExpr = isset($cols['api_key']) ? ', `api_key`' : '';
         $accessClause = isset($cols['special_access']) ? ' AND `special_access` = 1' : '';
+        $isIdLookup = ctype_digit($driver) && (int) $driver > 0;
+        $whereCol = $isIdLookup ? '`id` = :target' : '`driver` = :target';
+        $paramVal = $isIdLookup ? (int) $driver : $driver;
 
         try {
             $stmt = $this->pdo->prepare(
                 'SELECT `id`, `driver`, `status`, `api_url`' . $keyExpr . $cfgExpr
-                . ' FROM `' . self::TABLE_NAME . '` WHERE `driver` = :drv' . $accessClause . ' LIMIT 1'
+                . ' FROM `' . self::TABLE_NAME . '` WHERE ' . $whereCol . $accessClause . ' LIMIT 1'
             );
-            $stmt->execute([':drv' => $driver]);
+            $stmt->execute([':target' => $paramVal]);
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
             return is_array($row) ? $row : null;

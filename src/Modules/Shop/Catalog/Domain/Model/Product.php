@@ -25,6 +25,9 @@ final class Product
     public float $priceGross = 0.0;
     public float $priceNet = 0.0;
     public ?string $fullDescription = null;
+    public string $languageCode = '*';
+    public ?string $metaTitle = null;
+    public ?string $metaDescription = null;
     /**
      * @param int                      $id
      * @param string                   $productName
@@ -154,6 +157,31 @@ final class Product
         }
 
         return null;
+    }
+
+    /**
+     * Returns a shallow clone with localized `1:M` translation copy overlaid while preserving `1:1` SKU & pricing.
+     */
+    public function withTranslationOverlay(CatalogEntityTranslation $translation): self
+    {
+        $clone = clone $this;
+        $clone->productName = $translation->name;
+        $clone->name = $translation->name;
+        $clone->slug = $translation->slug;
+        $clone->languageCode = $translation->languageCode;
+        if ($translation->unit !== null) {
+            $clone->unit = $translation->unit;
+        }
+        if ($translation->shortDescription !== null) {
+            $clone->shortDescription = $translation->shortDescription;
+        }
+        if ($translation->fullDescription !== null) {
+            $clone->fullDescription = $translation->fullDescription;
+        }
+        $clone->metaTitle = $translation->metaTitle;
+        $clone->metaDescription = $translation->metaDescription;
+
+        return $clone;
     }
 
     /**

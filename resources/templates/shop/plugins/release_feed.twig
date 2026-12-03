@@ -1,0 +1,122 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/plugins/release_feed.twig
+  @description Storefront Release Feed & Latest Version widget (`badge`, `compact_bar`, `download_card`, `fallback`).
+  @var string variant Active display variant.
+  @var string title Optional widget heading.
+  @var string version_tag Sanitized release version tag.
+  @var string release_title Sanitized release title.
+  @var string published_date Normalized YYYY-MM-DD publication date.
+  @var string release_url Sanitized HTTPS release notes or fallback URL.
+  @var bool is_prerelease True when release is flagged as preview/pre-release.
+  @var array<string, string> assets Keyed downloadable asset URLs (`zip`, `tar_gz`, `sig`, `sha256`, `sbom`).
+  @var string cli_snippet Optional CLI snippet with interpolated version tag.
+  @var bool wrapped_by_chrome True when wrapped in chrome by PositionManager.
+  @var array<string, string> labels Localized UI labels.
+#}
+{% set fallback_cls = 'badge bg-secondary-subtle text-secondary-emphasis text-decoration-none px-3 py-2 '
+    ~ 'd-inline-flex align-items-center gap-2' %}
+{% set badge_cls = 'badge bg-primary-subtle text-primary-emphasis text-decoration-none px-3 py-2 '
+    ~ 'd-inline-flex align-items-center gap-2 tabular-nums' %}
+{% set bar_cls = 'd-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 '
+    ~ 'rounded-3 shop-surface-card' %}
+{% if variant == 'fallback' %}
+    <a href="{{ fallback_url|safe_storefront_url('#')|e('html_attr') }}" class="{{ fallback_cls }}">
+        <i class="bi bi-box-seam" aria-hidden="true"></i>
+        <span>{{ fallback_label }}</span>
+    </a>
+{% elseif variant == 'download_card' %}
+    <section class="shop-surface-card p-4 rounded-4 shop-release-download-card">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <span class="badge bg-primary-subtle text-primary-emphasis px-3 py-2 tabular-nums">
+                    <i class="bi bi-tag-fill me-1" aria-hidden="true"></i>
+                    {{- version_tag -}}
+                </span>
+                {% if is_prerelease|default(false) %}
+                    <span class="badge bg-warning-subtle text-warning-emphasis px-2 py-1">
+                        {{- labels.prerelease|default('Preview') -}}
+                    </span>
+                {% endif %}
+            </div>
+            {% if published_date|default('') != '' %}
+                <span class="small shop-text-muted tabular-nums">
+                    <i class="bi bi-calendar3 me-1" aria-hidden="true"></i>
+                    {{- labels.published|default('Published') ~ ': ' ~ published_date -}}
+                </span>
+            {% endif %}
+        </div>
+
+        {% if not wrapped_by_chrome|default(false) and title|default('') != '' %}
+            <h3 class="h5 fw-bold shop-text-heading mb-2">{{ title }}</h3>
+        {% elseif release_title|default('') != '' and release_title != version_tag %}
+            <h3 class="h6 fw-semibold shop-text-heading mb-2">{{ release_title }}</h3>
+        {% endif %}
+
+        <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
+            {% if assets.zip|default('') != '' %}
+                <a href="{{ assets.zip|safe_storefront_url('#')|e('html_attr') }}"
+                   class="btn btn-shop-primary btn-sm px-3">
+                    <i class="bi bi-file-earmark-zip me-1" aria-hidden="true"></i>.zip
+                </a>
+            {% endif %}
+            {% if assets.tar_gz|default('') != '' %}
+                <a href="{{ assets.tar_gz|safe_storefront_url('#')|e('html_attr') }}"
+                   class="btn btn-shop-primary btn-sm px-3">
+                    <i class="bi bi-archive me-1" aria-hidden="true"></i>.tar.gz
+                </a>
+            {% endif %}
+            {% if assets.sig|default('') != '' %}
+                <a href="{{ assets.sig|safe_storefront_url('#')|e('html_attr') }}"
+                   class="btn btn-shop-ghost btn-sm px-2">
+                    <i class="bi bi-patch-check me-1" aria-hidden="true"></i>.sig
+                </a>
+            {% endif %}
+            {% if assets.sha256|default('') != '' %}
+                <a href="{{ assets.sha256|safe_storefront_url('#')|e('html_attr') }}"
+                   class="btn btn-shop-ghost btn-sm px-2">
+                    <i class="bi bi-shield-check me-1" aria-hidden="true"></i>SHA-256
+                </a>
+            {% endif %}
+            {% if assets.sbom|default('') != '' %}
+                <a href="{{ assets.sbom|safe_storefront_url('#')|e('html_attr') }}"
+                   class="btn btn-shop-ghost btn-sm px-2">
+                    <i class="bi bi-diagram-2 me-1" aria-hidden="true"></i>SBOM
+                </a>
+            {% endif %}
+            <a href="{{ release_url|safe_storefront_url('#')|e('html_attr') }}"
+               class="btn btn-shop-ghost btn-sm px-3 ms-auto">
+                <span>{{ labels.notes|default('Release notes') }}</span>
+                <i class="bi bi-box-arrow-up-right ms-1" aria-hidden="true"></i>
+            </a>
+        </div>
+
+        {% if cli_snippet|default('') != '' %}
+            <pre class="mt-3 mb-0 p-3 rounded-3 bg-body-tertiary small"><code>{{ cli_snippet }}</code></pre>
+        {% endif %}
+    </section>
+{% elseif variant == 'compact_bar' %}
+    <div class="{{ bar_cls }}">
+        <div class="d-flex align-items-center gap-2 small">
+            <i class="bi bi-box-seam text-info" aria-hidden="true"></i>
+            <span class="shop-text-muted">{{ labels.latest|default('Latest release') }}:</span>
+            <strong class="shop-text-heading tabular-nums">{{ version_tag }}</strong>
+            {% if published_date|default('') != '' %}
+                <span class="shop-text-muted tabular-nums">{{ '· ' ~ published_date }}</span>
+            {% endif %}
+        </div>
+        <a href="{{ release_url|safe_storefront_url('#')|e('html_attr') }}"
+           class="small fw-semibold text-decoration-none">
+            <span>{{ labels.notes|default('Release notes') }}</span>
+            <i class="bi bi-arrow-right-short" aria-hidden="true"></i>
+        </a>
+    </div>
+{% else %}
+    <a href="{{ release_url|safe_storefront_url('#')|e('html_attr') }}" class="{{ badge_cls }}">
+        <i class="bi bi-tag-fill" aria-hidden="true"></i>
+        <span>
+            {{- labels.latest|default('Latest release') ~ ': ' ~ version_tag -}}
+            {%- if published_date|default('') != '' -%}{{ ' · ' ~ published_date }}{%- endif -%}
+        </span>
+    </a>
+{% endif %}

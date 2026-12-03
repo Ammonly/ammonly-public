@@ -222,6 +222,7 @@ return [
     'billing_details_title' => 'Dane rozliczeniowe i faktury',
     'blog_empty_title' => 'Brak artykułów w tej kategorii',
     'blog_read_article' => 'Czytaj artykuł',
+    'blog_rss_feed' => 'Kanał RSS',
     'brand_label' => 'Producent / Marka:',
     'brand_prefix' => 'Producent:',
     'breadcrumb_catalog' => 'Katalog produktów',

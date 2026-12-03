@@ -97,7 +97,7 @@ FROM base AS core-base
 
 COPY --from=vendor-builder /app/vendor /var/www/html/vendor
 RUN mkdir -p /var/www/html/storage/cluster /var/www/html/storage/runtime /var/www/html/storage/logs \
-    /var/www/html/config/settings /var/www/html/extensions \
+    /var/www/html/config/settings /var/www/html/extensions/custom /var/www/html/extensions/release \
     && chown -R www-data:www-data /var/www/html/storage
 
 COPY LICENSE /var/www/html/LICENSE

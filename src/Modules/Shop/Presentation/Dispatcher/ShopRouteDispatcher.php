@@ -23,15 +23,11 @@ use App\Modules\Shop\Pages\Application\Service\ShopPageService;
 use App\Modules\Shop\Pages\Application\Service\UrlRedirectService;
 use App\Modules\Shop\Pages\Presentation\Web\ShopContactAndLegalWebController;
 use App\Modules\Shop\Pages\Presentation\Web\ShopPageWebController;
-use App\Modules\Shop\Presentation\Service\StorefrontRequestContextSynchronizer;
-use App\Modules\Shop\Presentation\Service\StorefrontThemeModeResolver;
+use App\Modules\Shop\Presentation\Service\{StorefrontRequestContextSynchronizer, StorefrontThemeModeResolver};
 use App\Modules\Shop\Wishlist\Presentation\Web\ShopWishlistWebController;
 use Closure;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
-use Psr\Http\Server\MiddlewareInterface;
-use Psr\Http\Server\RequestHandlerInterface;
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
+use Psr\Http\Server\{MiddlewareInterface, RequestHandlerInterface};
 
 /** Domain route dispatcher routing storefront and CMS public requests to appropriate controllers. */
 final readonly class ShopRouteDispatcher implements ModuleRouteDispatcherInterface
@@ -147,10 +143,13 @@ final readonly class ShopRouteDispatcher implements ModuleRouteDispatcherInterfa
         }
         $norm = $this->normalizePath($path);
         $request = $this->contextSynchronizer?->synchronize($path, $norm, $request) ?? $request;
+        $langTarget = $request->getAttribute('storefront_lang_redirect_target');
+        $langRedirect = (is_string($langTarget) && SafeRedirectPathNormalizer::isSafe($langTarget))
+            ? $this->responseFactory->createResponse(302)->withHeader('Location', $langTarget) : null;
         $method = strtoupper($request->getMethod());
         $shopPrefix = $this->isShopProfile() ? '' : self::ROUTE_SHOP;
         $fallbackLocale = StorefrontThemeModeResolver::resolveLanguageCode($request);
-        $response = (($method === 'GET' || $method === 'HEAD')
+        $response = $langRedirect ?? (($method === 'GET' || $method === 'HEAD')
                 ? $this->cmsMenuDispatcher->dispatchDynamicRoute(
                     $norm, $path, $shopPrefix, $request, $fallbackLocale, 'Home'
                 ) : null)

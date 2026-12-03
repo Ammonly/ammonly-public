@@ -326,6 +326,41 @@ final readonly class ModuleDisplayConditionEvaluator
         }
     }
 
+    /**
+     * Prefers localized widget rows (`language_code = $activeLocale`) over wildcard (`*`) fallbacks
+     * when multiple candidate rows share the same `(position_code, association_key)`.
+     *
+     * @param list<array<string, mixed>> $plugins
+     * @return list<array<string, mixed>>
+     */
+    public static function deduplicateByAssociationKey(array $plugins, string $activeLocale): array
+    {
+        $normLang = strtolower(trim($activeLocale));
+        if ($normLang === '' || $normLang === '*' || count($plugins) < 2) {
+            return $plugins;
+        }
+        $localizedKeys = [];
+        foreach ($plugins as $row) {
+            $assoc = trim((string) ($row['association_key'] ?? ''));
+            $rowLang = strtolower(trim((string) ($row['language_code'] ?? '*')));
+            if ($assoc !== '' && ($rowLang === $normLang || str_starts_with($rowLang, $normLang . '-'))) {
+                $pos = (string) ($row['position_code'] ?? '');
+                $localizedKeys[$pos . '::' . $assoc] = true;
+            }
+        }
+        return array_values(array_filter($plugins, static function (array $row) use ($localizedKeys, $normLang): bool {
+            $assoc = trim((string) ($row['association_key'] ?? ''));
+            $rowLang = strtolower(trim((string) ($row['language_code'] ?? '*')));
+            $isWildcard = $rowLang === '' || $rowLang === '*';
+            if (!$isWildcard && $rowLang !== $normLang && !str_starts_with($rowLang, $normLang . '-')) {
+                return false;
+            }
+            $pos = (string) ($row['position_code'] ?? '');
+
+            return $assoc === '' || !$isWildcard || !isset($localizedKeys[$pos . '::' . $assoc]);
+        }));
+    }
+
     private function isPublishDownSatisfied(mixed $publishDownRaw, DateTimeImmutable $now): bool
     {
         if (!is_string($publishDownRaw) || trim($publishDownRaw) === '') {

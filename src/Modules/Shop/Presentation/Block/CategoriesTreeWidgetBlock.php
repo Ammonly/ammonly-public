@@ -145,15 +145,18 @@ final readonly class CategoriesTreeWidgetBlock implements BlockInterface
         $isAct = !empty($cat['is_active']);
         $cls = 'shop-cat-tree__link' . ($isAct ? ' is-active fw-semibold' : '');
         $aria = $isAct ? ' aria-current="page"' : '';
+        $iconCls = trim((string) ($cat['icon_class'] ?? ''));
+        $iconHtml = $iconCls !== '' ? sprintf('<i class="%s me-1.5" aria-hidden="true"></i>', $e($iconCls)) : '';
         $cnt = !empty($cat['show_count'])
             ? sprintf('<span class="shop-badge shop-badge--neutral tabular-nums">%d</span>', (int) $cat['count'])
             : '';
 
         return sprintf(
-            '<a href="%s" class="%s"%s><span>%s</span>%s</a>',
+            '<a href="%s" class="%s"%s><span>%s%s</span>%s</a>',
             $e((string) ($cat['url'] ?? '')),
             $cls,
             $aria,
+            $iconHtml,
             $e((string) ($cat['name'] ?? '')),
             $cnt
         );

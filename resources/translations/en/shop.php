@@ -223,6 +223,7 @@ return [
     'billing_details_title' => 'Billing & Invoice Details',
     'blog_empty_title' => 'No articles in this category yet',
     'blog_read_article' => 'Read article',
+    'blog_rss_feed' => 'RSS Feed',
     'brand_label' => 'Manufacturer / Brand:',
     'brand_prefix' => 'Manufacturer:',
     'breadcrumb_catalog' => 'Product catalog',

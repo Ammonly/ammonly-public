@@ -33,9 +33,10 @@
             : ((category.imageUrl is defined and category.imageUrl)
                 ? category.imageUrl
                 : og_image|default('/assets/images/shop/og-default.webp')))) %}
-{% set effective_og_image = (base_url != '' and raw_og_image starts with '/' and not (raw_og_image starts with '//'))
-    ? (base_url ~ raw_og_image)
-    : raw_og_image %}
+{% set safe_og_image = raw_og_image|safe_storefront_url('/assets/images/shop/og-default.webp') %}
+{% set effective_og_image = (base_url != '' and safe_og_image starts with '/' and not (safe_og_image starts with '//'))
+    ? (base_url ~ safe_og_image)
+    : safe_og_image %}
 {% set effective_og_image_alt = (page.imageAlt is defined and page.imageAlt)
     ? page.imageAlt
     : ((category.imageAlt is defined and category.imageAlt)

@@ -9,30 +9,22 @@ namespace App\Modules\Shop\Presentation\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Cms\Application\Service\CategoryHierarchyRouter;
+use App\Core\Layout\Application\Service\ModuleDisplayConditionEvaluator;
 use App\Core\Layout\Domain\Contract\BlockInterface;
 use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
 use App\Modules\Admin\Notifications\Application\Service\ActiveNotificationFeedService;
 use App\Modules\Admin\Notifications\Infrastructure\Repository\SqlNotificationFeedRepository;
 use App\Modules\Admin\Notifications\Presentation\Block\NotificationBannerPluginBlock;
-use App\Modules\Shop\Application\Service\StorefrontConfigService;
-use App\Modules\Shop\Application\Service\StorefrontCurrencyService;
+use App\Modules\Shop\Application\Service\{StorefrontConfigService, StorefrontCurrencyService};
 use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
 use App\Modules\Shop\Infrastructure\Repository\SqlStorefrontLayoutRepository;
 use App\Modules\Shop\Pages\Application\Service\ShopPageService;
-use App\Modules\Shop\Presentation\Block\AnnouncementBarWidgetBlock;
-use App\Modules\Shop\Presentation\Block\ArticlePrevNextPluginBlock;
-use App\Modules\Shop\Presentation\Block\ArticleTocPluginBlock;
-use App\Modules\Shop\Presentation\Block\BrandMarqueeWidgetBlock;
-use App\Modules\Shop\Presentation\Block\BreadcrumbsPluginBlock;
-use App\Modules\Shop\Presentation\Block\CartIndicatorPluginBlock;
-use App\Modules\Shop\Presentation\Block\CategoriesTreeWidgetBlock;
-use App\Modules\Shop\Presentation\Block\CheckoutTrustAndCrossSellPluginBlock;
-use App\Modules\Shop\Presentation\Block\ContactFormPluginBlock;
-use App\Modules\Shop\Presentation\Block\CustomHtmlWidgetBlock;
-use App\Modules\Shop\Presentation\Block\FaqAccordionWidgetBlock;
-use App\Modules\Shop\Presentation\Block\FeaturedProductsWidgetBlock;
-use App\Modules\Shop\Presentation\Block\FeaturePillarsWidgetBlock;
-use App\Modules\Shop\Presentation\Block\FlashSaleCountdownWidgetBlock;
+use App\Modules\Shop\Presentation\Block\{
+    AnnouncementBarWidgetBlock, ArticlePrevNextPluginBlock, ArticleTocPluginBlock, BrandMarqueeWidgetBlock,
+    BreadcrumbsPluginBlock, CartIndicatorPluginBlock, CategoriesTreeWidgetBlock, CheckoutTrustAndCrossSellPluginBlock,
+    ContactFormPluginBlock, CustomHtmlWidgetBlock, FaqAccordionWidgetBlock, FeaturedProductsWidgetBlock,
+    FeaturePillarsWidgetBlock, FlashSaleCountdownWidgetBlock
+};
 use App\Modules\Shop\Presentation\Block\HeroBannerWidgetBlock;
 use App\Modules\Shop\Presentation\Block\HomeMerchandisingTabsWidgetBlock;
 use App\Modules\Shop\Presentation\Block\LanguageSwitcherWidgetBlock;
@@ -44,6 +36,7 @@ use App\Modules\Shop\Presentation\Block\NewsletterPluginBlock;
 use App\Modules\Shop\Presentation\Block\PricingComparisonWidgetBlock;
 use App\Modules\Shop\Presentation\Block\PromoBannerWidgetBlock;
 use App\Modules\Shop\Presentation\Block\RecentlyViewedWidgetBlock;
+use App\Modules\Shop\Presentation\Block\ReleaseFeedWidgetBlock;
 use App\Modules\Shop\Presentation\Block\SearchBoxPluginBlock;
 use App\Modules\Shop\Presentation\Block\ShippingPaymentMatrixPluginBlock;
 use App\Modules\Shop\Presentation\Block\StoreIdentityWidgetBlock;
@@ -65,6 +58,7 @@ final readonly class StorefrontLayoutWidgetService
 {
     private StorefrontViewAccessPolicy $accessPolicy;
     private SqlStorefrontLayoutRepository $repository;
+    private ?\App\Core\Cms\Domain\Contract\RichMediaIntegrationProviderInterface $integrationProvider;
 
     public function __construct(
         PDO|SqlStorefrontLayoutRepository $pdoOrRepository,
@@ -76,13 +70,19 @@ final readonly class StorefrontLayoutWidgetService
         private ?StorefrontConfigService $configService = null,
         private ?TwigEnvironment $twig = null,
         private ?TranslatorInterface $translator = null,
-        private ?CategoryHierarchyRouter $hierarchyRouter = null
+        private ?CategoryHierarchyRouter $hierarchyRouter = null,
+        ?\App\Core\Cms\Domain\Contract\RichMediaIntegrationProviderInterface $integrationProvider = null
     ) {
         $this->accessPolicy = $accessPolicy ?? new StorefrontViewAccessPolicy();
         $this->repository = $repository ?? (
             $pdoOrRepository instanceof SqlStorefrontLayoutRepository
                 ? $pdoOrRepository
                 : new SqlStorefrontLayoutRepository($pdoOrRepository)
+        );
+        $this->integrationProvider = $integrationProvider ?? (
+            $pdoOrRepository instanceof PDO
+                ? new \App\Modules\Shop\Infrastructure\Repository\SqlShopIntegrationConfigRepository($pdoOrRepository)
+                : null
         );
     }
 
@@ -98,7 +98,10 @@ final readonly class StorefrontLayoutWidgetService
         array $visitorContext = []
     ): array {
         $rows = $this->repository->fetchActiveWidgetsByLanguage($languageCode, $this->widgetsTable);
-        $eligible = $this->filterEligibleRows($rows, $activeMenuId, $visitorContext);
+        $eligible = ModuleDisplayConditionEvaluator::deduplicateByAssociationKey(
+            $this->filterEligibleRows($rows, $activeMenuId, $visitorContext),
+            $languageCode
+        );
 
         $positions = [];
         foreach ($eligible as $row) {
@@ -136,7 +139,10 @@ final readonly class StorefrontLayoutWidgetService
             $languageCode,
             $this->widgetsTable
         );
-        $eligible = $this->filterEligibleRows($rows, $activeMenuId, $visitorContext);
+        $eligible = ModuleDisplayConditionEvaluator::deduplicateByAssociationKey(
+            $this->filterEligibleRows($rows, $activeMenuId, $visitorContext),
+            $languageCode
+        );
 
         $output = '';
         foreach ($eligible as $row) {
@@ -325,10 +331,12 @@ final readonly class StorefrontLayoutWidgetService
                 new StorefrontCurrencyService(null, $this->configService), $this->twig, $this->translator
             ),
             'LatestArticlesWidgetBlock' => new LatestArticlesWidgetBlock(
-                $this->pageService,
-                $this->catalogService,
-                $this->accessPolicy,
-                $this->twig
+                $this->pageService, $this->catalogService, $this->accessPolicy, $this->twig, $this->hierarchyRouter
+            ),
+            'ReleaseFeedWidgetBlock' => new ReleaseFeedWidgetBlock(
+                new \App\Modules\Shop\Application\Service\ReleaseFeedFetcherService($this->integrationProvider),
+                $this->twig,
+                $this->translator
             ),
             'FeaturedProductsWidgetBlock' => new FeaturedProductsWidgetBlock(
                 $this->catalogService,

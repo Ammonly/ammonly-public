@@ -83,8 +83,7 @@ final readonly class GridRequest
         $sortDirection = in_array($dirCandidate, ['ASC', 'DESC'], true) ? $dirCandidate : 'ASC';
 
         $specialAccess = self::parseSpecialAccess($queryParams);
-        $rawLevel = $queryParams['level'] ?? ($queryParams['tier'] ?? null);
-        $level = is_string($rawLevel) && trim($rawLevel) !== '' ? trim($rawLevel) : null;
+        $level = self::extractLevelFromRequest($request);
 
         $filters = self::parseFilters($queryParams);
         $search = self::parseSearchQuery($queryParams, $filters);
@@ -103,6 +102,27 @@ final readonly class GridRequest
             $level,
             $search
         );
+    }
+
+    /**
+     * Resolves optional target operational tier from `X-Target-Level` / `X-Target-Tier` header or query fallback.
+     */
+    public static function extractLevelFromRequest(?ServerRequestInterface $request): ?string
+    {
+        if ($request === null) {
+            return null;
+        }
+        $headerLevel = trim($request->getHeaderLine('X-Target-Level'))
+            ?: trim($request->getHeaderLine('X-Target-Tier'));
+        $queryParams = $request->getQueryParams();
+        $queryCandidate = $queryParams['level'] ?? ($queryParams['tier'] ?? null);
+        $rawCandidate = $headerLevel;
+        if ($rawCandidate === '' && is_string($queryCandidate)) {
+            $rawCandidate = trim($queryCandidate);
+        }
+        $clean = $rawCandidate !== '' ? GlobalInputSanitizer::sanitizeIdentifier($rawCandidate) : '';
+
+        return $clean !== '' ? strtolower($clean) : null;
     }
 
     /**

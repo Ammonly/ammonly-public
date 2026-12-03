@@ -65,7 +65,8 @@ final class Category implements CategoryNodeInterface
         public int $specialAccess = 1,
         public ?string $googleProductCategory = null,
         public int $articlesCount = 0,
-        public ?string $updatedAt = null
+        public ?string $updatedAt = null,
+        public ?string $iconClass = null
     ) {
         $this->name = $this->categoryName;
         $cleanHeading = strtolower(trim($headingTag));
@@ -74,6 +75,10 @@ final class Category implements CategoryNodeInterface
         $this->itemHeadingTag = in_array($cleanItemHeading, self::ALLOWED_HEADING_TAGS, true)
             ? $cleanItemHeading
             : 'h2';
+        $rawIcon = trim((string) $iconClass);
+        $this->iconClass = ($rawIcon !== '' && preg_match('/^(?:bi\s+)?(bi-[a-z0-9-]+)$/i', $rawIcon, $m) === 1)
+            ? ('bi ' . strtolower($m[1]))
+            : null;
     }
 
     public function totalItemsCount(): int
@@ -111,6 +116,7 @@ final class Category implements CategoryNodeInterface
     public function categoryTitle(): string { return $this->categoryName; }
     public function categoryDescription(): ?string { return $this->description; }
     public function categoryImageUrl(): ?string { return $this->imageUrl; }
+    public function categoryIconClass(): ?string { return $this->iconClass; }
     public function categoryLanguageCode(): string { return $this->languageCode; }
     public function categoryViewAccess(): string { return $this->viewAccess; }
     public function categoryTemplateId(): ?int { return $this->templateId; }

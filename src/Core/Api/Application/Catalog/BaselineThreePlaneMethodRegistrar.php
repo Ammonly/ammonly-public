@@ -8,20 +8,18 @@ namespace App\Core\Api\Application\Catalog;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Api\Domain\Model\ApiAccessLevel;
-use App\Core\Api\Domain\Model\ApiMethodDefinition;
-use App\Core\Api\Domain\Model\ApiPlane;
-use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Api\Domain\Model\{ApiAccessLevel, ApiMethodDefinition, ApiPlane};
+use App\Core\Tier\{Application\Policy\TierAccessPolicy, Domain\Model\AppTier};
 
 /**
  * Registers 3-Plane (`system`, `user`, `guest`), Shop Storefront, Engine Sub-Resource,
  * Domain Action, CRON, Sudo, and OpenAPI contract endpoints into `ApiMethodCatalog`.
- *
- * @package App\Core\Api\Application\Catalog
  */
 final class BaselineThreePlaneMethodRegistrar
 {
     private const string ROUTE_SHOP_ORDER_BY_NO = '/api/v1/shop/orders/{orderNumber}';
+    private const string ROUTE_SHOP_PROD_TRANS_LANG = '/api/v1/shop/products/{id}/translations/{lang}';
+    private const string ROUTE_SHOP_SERV_TRANS_LANG = '/api/v1/shop/services/{id}/translations/{lang}';
     private const string ROUTE_SYS_LANG_TRANS = '/api/v1/system/languages/{id}/translations';
     private const string ROUTE_SYS_LANG_TRANS_ID = '/api/v1/system/languages/{id}/translations/{translationId}';
     private const string ROUTE_MOD_INV_FIELDS_ID = '/api/v1/modules/inventory-fields/{id}';
@@ -164,14 +162,13 @@ final class BaselineThreePlaneMethodRegistrar
 
         $shopTiers = array_values(array_filter(
             $allTiers,
-            static fn(AppTier $t): bool => \App\Core\Tier\Application\Policy\TierAccessPolicy::hasCapability(
-                $t,
-                'storefront'
-            ) || \App\Core\Tier\Application\Policy\TierAccessPolicy::canManageSystemMetadata($t)
+            static fn(AppTier $t): bool => TierAccessPolicy::hasCapability($t, 'storefront')
+                || TierAccessPolicy::canManageSystemMetadata($t)
         ));
         $shopGuest = [
             ['shop.products.list', 'GET', '/api/v1/shop/products'],
             ['shop.products.slug', 'GET', '/api/v1/shop/products/{slug}'],
+            ['shop.services.slug', 'GET', '/api/v1/shop/services/{slug}'],
             ['shop.categories.list', 'GET', '/api/v1/shop/categories'],
             ['shop.cart.items.get', 'GET', '/api/v1/shop/cart/items'],
             ['shop.cart.items.add', 'POST', '/api/v1/shop/cart/items'],
@@ -218,6 +215,12 @@ final class BaselineThreePlaneMethodRegistrar
             ['shop.account.wishlist.toggle', 'POST', '/api/v1/shop/account/wishlist'],
             ['shop.account.wishlist.merge', 'POST', '/api/v1/shop/account/wishlist/merge'],
             ['shop.account.wishlist.delete', 'DELETE', '/api/v1/shop/account/wishlist/{productId}'],
+            ['shop.products.trans.list', 'GET', '/api/v1/shop/products/{id}/translations'],
+            ['shop.products.trans.put', 'PUT', self::ROUTE_SHOP_PROD_TRANS_LANG],
+            ['shop.products.trans.delete', 'DELETE', self::ROUTE_SHOP_PROD_TRANS_LANG],
+            ['shop.services.trans.list', 'GET', '/api/v1/shop/services/{id}/translations'],
+            ['shop.services.trans.put', 'PUT', self::ROUTE_SHOP_SERV_TRANS_LANG],
+            ['shop.services.trans.delete', 'DELETE', self::ROUTE_SHOP_SERV_TRANS_LANG],
         ] as [$code, $verb, $path]) {
             $catalog->register(new ApiMethodDefinition(
                 $code, $verb, $path, 'Shop', accessLevel: ApiAccessLevel::Authenticated,

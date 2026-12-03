@@ -22,9 +22,10 @@
         {% for lang in languages %}
         {% set item_cls = 'dropdown-item d-flex align-items-center justify-content-between gap-2 p-2'
             ~ (lang.active ? ' active fw-bold' : '') %}
+        {% set eff_href = lang.href|default('?lang=' ~ (lang.code|e('url'))) %}
         <li>
             <a class="{{ item_cls }}"
-               href="?lang={{ lang.code|e('html_attr') }}">
+               href="{{ eff_href }}">
                 <span>{{ lang.label }}</span>
                 <span class="badge text-uppercase text-secondary">{{ lang.code }}</span>
             </a>

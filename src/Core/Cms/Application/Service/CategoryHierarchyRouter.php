@@ -35,16 +35,18 @@ final readonly class CategoryHierarchyRouter
     ) {
     }
 
+    public function menuRouter(): ?MenuRouteLookupInterface
+    {
+        return $this->menuRouter;
+    }
+
     /**
      * @param list<CategoryNodeInterface> $allCategories
      * @param array<string, mixed>        $visitorContext
      * @return array{route: MenuRouteNodeInterface, anchor_category: CategoryNodeInterface}|null
      */
     public function resolveMenuAnchorForCategory(
-        CategoryNodeInterface $category,
-        array $allCategories,
-        string $languageCode = '*',
-        array $visitorContext = []
+        CategoryNodeInterface $category, array $allCategories, string $languageCode = '*', array $visitorContext = []
     ): ?array {
         $menuByCatId = $this->menuRouter !== null ? $this->indexCategoryMenuRoutes($languageCode, $visitorContext) : [];
         if ($menuByCatId === []) {
@@ -68,15 +70,9 @@ final readonly class CategoryHierarchyRouter
         return $matched;
     }
 
-    /**
-     * @param list<CategoryNodeInterface> $allCategories
-     * @param array<string, mixed>        $visitorContext
-     */
+    /** @param list<CategoryNodeInterface> $allCategories @param array<string, mixed> $visitorContext */
     public function resolveMenuRouteForArticle(
-        PageNodeInterface $page,
-        array $allCategories,
-        string $languageCode = '*',
-        array $visitorContext = []
+        PageNodeInterface $page, array $allCategories, string $languageCode = '*', array $visitorContext = []
     ): ?MenuRouteNodeInterface {
         $direct = $this->findDirectArticleMenuRoute($page->pageId(), $languageCode, $visitorContext);
         if ($direct !== null) {
@@ -85,25 +81,16 @@ final readonly class CategoryHierarchyRouter
         $catId = $page->pageCategoryId();
         $cat = $catId !== null ? CategoryTreeWalker::findById($allCategories, $catId) : null;
         $anchor = $cat !== null
-            ? $this->resolveMenuAnchorForCategory($cat, $allCategories, $languageCode, $visitorContext)
-            : null;
+            ? $this->resolveMenuAnchorForCategory($cat, $allCategories, $languageCode, $visitorContext) : null;
 
         return $anchor !== null
-            ? $anchor['route']->withLineageIds($anchor['route']->effectiveLineageIds(), true)
-            : null;
+            ? $anchor['route']->withLineageIds($anchor['route']->effectiveLineageIds(), true) : null;
     }
 
-    /**
-     * @param list<CategoryNodeInterface> $allCategories
-     * @param array<string, mixed>        $visitorContext
-     */
+    /** @param list<CategoryNodeInterface> $allCategories @param array<string, mixed> $visitorContext */
     public function buildCategoryUrl(
-        CategoryNodeInterface $category,
-        array $allCategories,
-        string $languageCode = '*',
-        string $basePrefix = '',
-        string $fallbackMode = 'blog',
-        array $visitorContext = []
+        CategoryNodeInterface $category, array $allCategories, string $languageCode = '*',
+        string $basePrefix = '', string $fallbackMode = 'blog', array $visitorContext = []
     ): string {
         $prefix = rtrim($basePrefix, '/');
         $anchor = $this->resolveMenuAnchorForCategory($category, $allCategories, $languageCode, $visitorContext);
@@ -115,20 +102,13 @@ final readonly class CategoryHierarchyRouter
         $relSlugs = CategoryTreeWalker::collectRelativeSlugs($anchor['anchor_category'], $category, $allCategories);
 
         return $relSlugs === []
-            ? $menuBase
-            : rtrim($menuBase, '/') . '/' . implode('/', array_map('rawurlencode', $relSlugs));
+            ? $menuBase : rtrim($menuBase, '/') . '/' . implode('/', array_map('rawurlencode', $relSlugs));
     }
 
-    /**
-     * @param list<CategoryNodeInterface> $allCategories
-     * @param array<string, mixed>        $visitorContext
-     */
+    /** @param list<CategoryNodeInterface> $allCategories @param array<string, mixed> $visitorContext */
     public function buildArticleUrl(
-        PageNodeInterface $page,
-        array $allCategories,
-        string $languageCode = '*',
-        string $basePrefix = '',
-        array $visitorContext = []
+        PageNodeInterface $page, array $allCategories, string $languageCode = '*',
+        string $basePrefix = '', array $visitorContext = []
     ): string {
         $prefix = rtrim($basePrefix, '/');
         $direct = $this->findDirectArticleMenuRoute($page->pageId(), $languageCode, $visitorContext);
@@ -138,8 +118,7 @@ final readonly class CategoryHierarchyRouter
         $catId = $page->pageCategoryId();
         $cat = $catId !== null ? CategoryTreeWalker::findById($allCategories, $catId) : null;
         $anchor = $cat !== null
-            ? $this->resolveMenuAnchorForCategory($cat, $allCategories, $languageCode, $visitorContext)
-            : null;
+            ? $this->resolveMenuAnchorForCategory($cat, $allCategories, $languageCode, $visitorContext) : null;
         if ($anchor !== null && $cat !== null) {
             $catUrl = $this->buildCategoryUrl($cat, $allCategories, $languageCode, $prefix, 'blog', $visitorContext);
             return rtrim($catUrl, '/') . '/' . rawurlencode($page->pageSlug());
@@ -247,19 +226,13 @@ final readonly class CategoryHierarchyRouter
 
     /** @param array<string, mixed> $visitorContext */
     private function findDirectArticleMenuRoute(
-        int $pageId,
-        string $lang,
-        array $visitorContext
+        int $pageId, string $lang, array $visitorContext
     ): ?MenuRouteNodeInterface {
         if ($this->menuRouter === null || $pageId <= 0) {
             return null;
         }
-        $articleRoutes = $this->menuRouter->listRoutesByTargetTypes(
-            ['single_article', 'cms_article'],
-            $lang,
-            $visitorContext
-        );
-        foreach ($articleRoutes as $dto) {
+        $routes = $this->menuRouter->listRoutesByTargetTypes(['single_article', 'cms_article'], $lang, $visitorContext);
+        foreach ($routes as $dto) {
             if ($dto->targetEntityId() === $pageId) {
                 return $dto;
             }
@@ -295,9 +268,32 @@ final readonly class CategoryHierarchyRouter
         string $languageCode,
         array $visitorContext
     ): ?array {
-        $routes = $this->menuRouter?->listRoutesByTargetTypes(
-            self::CATEGORY_TARGET_TYPES, $languageCode, $visitorContext
-        ) ?? [];
+        $best = $this->matchPrefixInRoutes(
+            $this->menuRouter?->listRoutesByTargetTypes(
+                self::CATEGORY_TARGET_TYPES, $languageCode, $visitorContext
+            ) ?? [],
+            $cleanPath,
+            $basePrefix
+        );
+        if ($best === null && $languageCode !== '*' && $languageCode !== '') {
+            $best = $this->matchPrefixInRoutes(
+                $this->menuRouter?->listRoutesByTargetTypes(
+                    self::CATEGORY_TARGET_TYPES, '*', $visitorContext
+                ) ?? [],
+                $cleanPath,
+                $basePrefix
+            );
+        }
+
+        return $best;
+    }
+
+    /**
+     * @param list<MenuRouteNodeInterface> $routes
+     * @return array{route: MenuRouteNodeInterface, segments: list<string>}|null
+     */
+    private function matchPrefixInRoutes(array $routes, string $cleanPath, string $basePrefix): ?array
+    {
         $best = null;
         $bestLen = -1;
         foreach ($routes as $dto) {
@@ -374,8 +370,10 @@ final readonly class CategoryHierarchyRouter
             return null;
         }
         $langFilter = $languageCode !== '*' && $languageCode !== '' ? $languageCode : null;
-        $page = $this->catalogProvider->findPageBySlug($slug, $langFilter)
-            ?? $this->catalogProvider->findPageBySlug($slug);
+        $exact = $this->catalogProvider->findPageBySlug($slug);
+        $page = ($exact !== null && $exact->pageCategoryId() === $categoryId)
+            ? $exact
+            : $this->catalogProvider->findPageBySlug($slug, $langFilter);
         if ($page === null || $page->pageCategoryId() !== $categoryId) {
             return null;
         }

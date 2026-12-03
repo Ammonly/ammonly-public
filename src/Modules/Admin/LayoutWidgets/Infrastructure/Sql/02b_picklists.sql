@@ -244,6 +244,12 @@ VALUES
  47, 'blue', 'bi bi-life-preserver', 0, 1, 1, 1, 1),
 (130648, 1306, 'cross_sell', 'X_SELL', 'Complementary Products Cross-Sell',
  48, 'green', 'bi bi-bag-plus', 0, 1, 1, 1, 1),
+(130649, 1306, 'badge', 'BADGE', 'Inline Version / Status Badge',
+ 49, 'cyan', 'bi bi-tag-fill', 0, 1, 1, 1, 1),
+(130650, 1306, 'download_card', 'DL_CARD', 'Release Artifact Download Card',
+ 50, 'teal', 'bi bi-box-seam-fill', 0, 1, 1, 1, 1),
+(130651, 1306, 'compact_bar', 'CMP_BAR', 'Compact Release Summary Bar',
+ 51, 'blue', 'bi bi-distribute-horizontal', 0, 1, 1, 1, 1),
 
 -- Picklist 1307: layout_plugin_type (Plugin Category)
 (130701, 1307, 'layout_block', 'BLOCK', 'Layout Content Block', 1, 'green', 'bi bi-bricks', 1, 1, 1, 1, 1),
@@ -338,7 +344,9 @@ VALUES
 (130856, 1308, 'shipping_payment_matrix', 'SHP_MTX', 'Shipping & Payment Rates Matrix',
  56, 'blue', 'bi bi-truck', 0, 1, 1, 1, 1),
 (130857, 1308, 'privacy_retention_matrix', 'GDPR_MTX', 'GDPR Data Retention Matrix',
- 57, 'teal', 'bi bi-shield-check', 0, 1, 1, 1, 1)
+ 57, 'teal', 'bi bi-shield-check', 0, 1, 1, 1, 1),
+(130858, 1308, 'release_feed', 'REL_FEED', 'External Release & Version Feed',
+ 58, 'teal', 'bi bi-box-seam-fill', 0, 1, 1, 1, 1)
 ON DUPLICATE KEY UPDATE
     `value`      = VALUES(`value`),
     `short_code` = VALUES(`short_code`),

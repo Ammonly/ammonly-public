@@ -7,6 +7,40 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.0.7] - 2026-12-03 (Early Public Preview — Testing Only, Not for Production)
+
+> [!WARNING]
+> **Early Testing & Architecture Review Release (`v0.0.7`):** Intended strictly for sandbox evaluation and community
+> security/architecture feedback — **not for live production use**. Use `ammonly-v0.0.7.{zip,tar.gz}` for fresh
+> installations and `ammonly-update-0.0.6-to-0.0.7.zip` (+ `.sig`) for upgrading existing `0.0.6` preview instances.
+
+### Added
+- **Universal `1..N`-Language Storefront Association Router & `1:M` Product/Service Translations**: Added
+  `StorefrontMultilingualRouteService` resolving localized CMS menus, categories, articles, products, services, and
+  layout widgets via `association_key` across active tier languages (with `hreflang` alternates and localized
+  sitemaps), plus `s_mod_product_translations_records` and `s_mod_service_translations_records` (`1:M` localized
+  SKU marketing/SEO copy) with `/api/v1/shop/{products,services}/{id}/translations` OpenAPI 3.1 endpoints.
+- **Configurable External Release Feed Widget Block (`release_feed`)**: Added `ReleaseFeedWidgetBlock`,
+  `ReleaseFeedFetcherService`, and `ReleaseFeedParser` supporting `#80 Integrations` endpoints, `SsrfGuard` HTTPS
+  IP-pinning, XXE-safe Atom/JSON manifest parsing, anti-stampede file caching with stale-while-error retention, and
+  `badge`, `download_card`, and `compact_bar` Storefront widget layouts.
+- **Category Bootstrap Icons (`icon_class`), `show_empty_categories` Toggle & KB Hero/Overlay Mounts**: Added
+  `icon_class` (`UIType 6002`, `bi-*` allowlist) across all 4 tiers (`{p,h,c,s}_mod_categories_records`) and
+  `/api/v1/shop/categories`, `show_empty_categories` widget filtering, localized Knowledge Base hero artwork and
+  empty-leaf cards, and Docker `extensions/release` Storefront overlay mounts.
+
+### Fixed
+- **Signed Panel Access to Remote Tier Configuration Modules**: Updated `EngineModuleTierGuard`,
+  `RemoteCrudAccessGuard`, `GridRequest`, and `TierAccessPolicy` to honor verified Panel `Ed25519` cluster requests
+  to tier-hosted configuration modules (with isolated LRU keys and header/session/node-profile tier resolution)
+  while keeping control-plane-only modules blocked on workload nodes.
+- **Dynamic Tier-Aware `robots.txt` & Scoped Blog Subcategory/RSS Resolution**: Removed the static
+  `public/robots.txt` file that shadowed dynamic routing so Panel, Helpdesk, and CRM enforce `Disallow: /` while
+  Shop serves canonical `Sitemap:` directives; updated `CategoryTreeWalker` and `LatestArticlesWidgetBlock` to
+  resolve flat category subtrees, deduplicate blog breadcrumbs, and scope blog RSS strictly to blog categories.
+
+---
+
 ## [0.0.6] - 2026-12-03 (Early Public Preview — Testing Only, Not for Production)
 
 > [!WARNING]

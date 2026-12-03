@@ -20,7 +20,8 @@ use App\Core\{
     Engine\Presentation\Web\HtmxEngineRequestHandler, Instance\Application\Service\InstanceContextManagerInterface,
     Installer\Service\WorkspaceExtensionBridge, ModuleBuilder\Presentation\Web\BuildersHubWebController,
     ModuleBuilder\Presentation\Web\ModuleBuilderWebController, Router\AppRouterFactory,
-    Security\Middleware\CsrfMiddleware, Tier\Domain\Service\TierRegistry,
+    Security\Middleware\CsrfMiddleware, Seo\Presentation\Web\TierRobotsTxtResponder,
+    Tier\Application\Service\TierSearchIndexingPolicy, Tier\Domain\Service\TierRegistry,
     Translation\Presentation\Api\LanguageTranslationsApiController,
 };
 use App\Core\Bootstrap\Dispatcher\{
@@ -170,7 +171,6 @@ final class BootstrapRouteDispatcher
     {
         return $this->urlMatcher ?? AppRouterFactory::createMatcher(null, $this->appProfile);
     }
-
     public function getDashboardApiController(): ?DashboardApiController
     {
         return $this->dashboardApiController;
@@ -200,6 +200,10 @@ final class BootstrapRouteDispatcher
 
         return $this->dispatchFastAndStatic($path, $request)
             ?? ($stripped !== null ? $this->dispatchFastAndStatic($stripped, $strippedReq) : null)
+            ?? TierRobotsTxtResponder::tryRespond(
+                $stripped ?? $path, $strippedReq, $this->psr17Factory,
+                new TierSearchIndexingPolicy($this->resolvePdo()), $this->appProfile
+            )
             ?? $this->dispatchDynamicRoutes($stripped ?? $path, $strippedReq);
     }
 

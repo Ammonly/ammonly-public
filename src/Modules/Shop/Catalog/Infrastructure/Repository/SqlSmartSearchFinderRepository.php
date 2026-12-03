@@ -260,19 +260,34 @@ final readonly class SqlSmartSearchFinderRepository
             $extras[] = "REPLACE(REPLACE(UPPER(p.`sku`), '-', ''), ' ', '') LIKE :p_sku_norm";
             $params[':p_sku_norm'] = '%' . $normSku . '%';
         }
+        $this->appendVariantAndTranslationExtras($query, $extras, $params);
+
+        return $extras === [] ? $base : '((' . $base . ') OR ' . implode(' OR ', $extras) . ')';
+    }
+
+    /**
+     * @param list<string>         $extras
+     * @param array<string, mixed> $params
+     */
+    private function appendVariantAndTranslationExtras(string $query, array &$extras, array &$params): void
+    {
+        $likeVal = '%' . ShopSearchNormalizer::escapeLike(trim($query)) . '%';
         $varTable = $this->safePrefix . 'mod_product_variants_records';
         if (SqlTableSchemaHelper::getTableColumns($this->pdo, $varTable) !== []) {
             $qVar = SqlIdentifierValidator::quote($varTable);
-            $vLike = '%' . ShopSearchNormalizer::escapeLike(trim($query)) . '%';
-            $params[':v_like1'] = $vLike;
-            $params[':v_like2'] = $vLike;
-            $params[':v_like3'] = $vLike;
+            $params += [':v_like1' => $likeVal, ':v_like2' => $likeVal, ':v_like3' => $likeVal];
             $extras[] = "EXISTS (SELECT 1 FROM {$qVar} v WHERE v.`product_id` = p.`id` AND v.`is_active` = 1 "
                 . "AND (v.`variant_sku` LIKE :v_like1 ESCAPE '!' OR v.`barcode` LIKE :v_like2 ESCAPE '!' "
                 . "OR v.`variant_name` LIKE :v_like3 ESCAPE '!'))";
         }
-
-        return $extras === [] ? $base : '((' . $base . ') OR ' . implode(' OR ', $extras) . ')';
+        $trTable = $this->safePrefix . 'mod_product_translations_records';
+        if (SqlTableSchemaHelper::getTableColumns($this->pdo, $trTable) !== []) {
+            $qTr = SqlIdentifierValidator::quote($trTable);
+            $params += [':pt_like1' => $likeVal, ':pt_like2' => $likeVal];
+            $extras[] = "EXISTS (SELECT 1 FROM {$qTr} pt WHERE pt.`product_id` = p.`id` "
+                . "AND (pt.`product_name` LIKE :pt_like1 ESCAPE '!' "
+                . "OR pt.`short_description` LIKE :pt_like2 ESCAPE '!'))";
+        }
     }
 
     /**

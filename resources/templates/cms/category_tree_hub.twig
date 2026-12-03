@@ -74,12 +74,15 @@
                  aria-label="{{ 'category_subcategories'|trans('cms')|default('Subcategories')|e('html_attr') }}">
             <div class="row g-4">
                 {% for node in category_tree_nodes %}
+                    {% set node_icon = node.icon_class|default('') != ''
+                        ? node.icon_class : 'bi bi-folder2-open' %}
                     <div class="{{ subColClass|e('html_attr') }}">
                         <div class="card h-100 shadow-sm border p-4">
                             <div class="d-flex align-items-start justify-content-between gap-2 mb-2">
                                 <h2 class="h5 fw-bold mb-0">
                                     <a href="{{ node.url|e('html_attr') }}" class="text-reset text-decoration-none">
-                                        <i class="bi bi-folder2-open text-primary me-2" aria-hidden="true"></i>
+                                        <i class="{{ node_icon|e('html_attr') }} text-primary me-2"
+                                           aria-hidden="true"></i>
                                         {{- node.title|e('html') -}}
                                     </a>
                                 </h2>

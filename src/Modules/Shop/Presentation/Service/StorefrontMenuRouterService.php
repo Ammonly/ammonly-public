@@ -76,15 +76,36 @@ final readonly class StorefrontMenuRouterService implements MenuRouteLookupInter
         }
         $shopUrl = $cleanPath !== '' ? '/shop/' . $cleanPath : '/shop';
 
-        $row = $this->repository->findByPathOrUrl(
-            $cleanUrl,
-            $shopUrl,
-            $cleanPath,
-            $languageCode,
-            $this->menuTable
-        );
+        $row = $this->repository->findByPathOrUrl($cleanUrl, $shopUrl, $cleanPath, $languageCode, $this->menuTable);
+        if ($row === null && strtolower(trim($languageCode)) !== '*') {
+            $row = $this->repository->findByPathOrUrl($cleanUrl, $shopUrl, $cleanPath, '*', $this->menuTable);
+        }
 
         return $row !== null ? $this->hydrateAndVerifyAccess($row, $visitorContext, $languageCode) : null;
+    }
+
+    /**
+     * Lists accessible localized menu routes sharing `$associationKey`, keyed by normalized `language_code`.
+     *
+     * @param array<string, mixed> $visitorContext
+     * @return array<string, ResolvedMenuRouteDto>
+     */
+    public function findAssociatedMenuRoutes(string $associationKey, array $visitorContext = []): array
+    {
+        $rows = $this->repository->findActiveRowsByAssociationKey($associationKey, $this->menuTable);
+        $byLang = [];
+        foreach ($rows as $row) {
+            $lang = strtolower(trim((string) ($row['language_code'] ?? '*')));
+            if ($lang === '' || $lang === '*' || isset($byLang[$lang])) {
+                continue;
+            }
+            $dto = $this->hydrateAndVerifyAccess($row, $visitorContext, $lang);
+            if ($dto !== null) {
+                $byLang[$lang] = $dto;
+            }
+        }
+
+        return $byLang;
     }
 
     /**
@@ -245,7 +266,8 @@ final readonly class StorefrontMenuRouterService implements MenuRouteLookupInter
         if ($selfId <= 0) {
             return [];
         }
-        $lineage = [$selfId];
+        $lineage = [];
+        $this->appendRowAndAssociatedIds($row, $lineage);
         $visited = [$selfId => true];
         $parentId = (int) ($row['parent_id'] ?? 0);
         while ($parentId > 0 && !isset($visited[$parentId]) && count($visited) < 12) {
@@ -254,11 +276,33 @@ final readonly class StorefrontMenuRouterService implements MenuRouteLookupInter
             if ($parent === null) {
                 break;
             }
-            $lineage[] = $parentId;
+            $this->appendRowAndAssociatedIds($parent, $lineage);
             $parentId = (int) ($parent['parent_id'] ?? 0);
         }
 
-        return $lineage;
+        return array_values(array_unique($lineage));
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @param list<int>            $lineage
+     */
+    private function appendRowAndAssociatedIds(array $row, array &$lineage): void
+    {
+        $id = (int) ($row['id'] ?? 0);
+        if ($id > 0) {
+            $lineage[] = $id;
+        }
+        $assoc = trim((string) ($row['association_key'] ?? ''));
+        if ($assoc === '') {
+            return;
+        }
+        foreach ($this->repository->findActiveRowsByAssociationKey($assoc, $this->menuTable) as $sibling) {
+            $sibId = (int) ($sibling['id'] ?? 0);
+            if ($sibId > 0) {
+                $lineage[] = $sibId;
+            }
+        }
     }
 
     /**

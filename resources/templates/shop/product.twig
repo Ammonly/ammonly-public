@@ -7,10 +7,10 @@
 {% extends "shop/layout.twig" %}
 {% import 'shop/macros/ui.twig' as ui %}
 
-{% block title %}{{ product.productName|e('html') }}{% endblock %}
+{% block title %}{{ (product.metaTitle|default(product.productName))|e('html') }}{% endblock %}
 
 {% block meta_description %}{{
-    product.shortDescription|default(product.productName)|striptags
+    (product.metaDescription|default(product.shortDescription|default(product.productName)))|striptags
 }}{% endblock %}
 
 {% block og_type %}product{% endblock %}

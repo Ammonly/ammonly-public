@@ -110,7 +110,10 @@ class TierApiAuthorizationService
 
         if ($definition->isModuleScoped) {
             $moduleName = $this->moduleGuard->extractModuleNameFromPath($normalizedPath);
-            if ($moduleName !== null && !$this->moduleGuard->isModuleAllowedForTier($tier, $moduleName)) {
+            $isModuleAllowed = $moduleName === null || ($issuerTier !== null
+                ? $this->moduleGuard->isModuleAllowedForTier($tier, $moduleName, $issuerTier)
+                : $this->moduleGuard->isModuleAllowedForTier($tier, $moduleName));
+            if (!$isModuleAllowed) {
                 return TierApiAuthResult::forbidden(
                     'TIER_MODULE_FORBIDDEN',
                     sprintf('Module [%s] is not accessible in tier [%s].', $moduleName, $tier->value),

@@ -29,9 +29,9 @@ final class SqlStorefrontLayoutRepository
         . '`icon_class`, `params_json`, `sort_order`, `is_active`, `owner`, `co_owners`';
 
     private const string DEFAULT_WIDGET_COLS = '`id`, `widget_key`, `title`, `show_title`, `position_code`, '
-        . '`block_class`, `language_code`, `view_access`, `menu_assignment`, `assigned_menu_ids`, `chrome`, '
-        . '`params_json`, `publish_up`, `publish_down`, `sort_order`, `is_active`, `special_access`, '
-        . '`owner`, `co_owners`';
+        . '`block_class`, `language_code`, `association_key`, `view_access`, `menu_assignment`, '
+        . '`assigned_menu_ids`, `chrome`, `params_json`, `publish_up`, `publish_down`, `sort_order`, '
+        . '`is_active`, `special_access`, `owner`, `co_owners`';
     private const string SQL_ORDER_SORT_ID = 'ORDER BY `sort_order` ASC, `id` ASC';
 
     private readonly string $tablePrefix;

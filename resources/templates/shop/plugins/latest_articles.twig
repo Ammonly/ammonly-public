@@ -19,7 +19,7 @@
         {% endif %}
         <div class="shop-articles-cards-grid">
             {% for art in articles %}
-                {% set art_url = base ~ '/page/' ~ (art.slug|e('url')) %}
+                {% set art_url = art.url|default(base ~ '/page/' ~ (art.slug|e('url'))) %}
                 <article class="shop-card shop-article-v2-card">
                     {% if art.image_url|default('') != '' %}
                         <a href="{{ art_url }}" class="shop-article-v2-card__media">
@@ -61,8 +61,9 @@
     {% if wrapped_by_chrome|default(false) %}
         <ul class="shop-articles-compact-list">
             {% for art in articles %}
+                {% set art_url = art.url|default(base ~ '/' ~ (art.slug|e('url'))) %}
                 <li class="shop-articles-compact-item">
-                    <a href="{{ base ~ '/' ~ (art.slug|e('url')) }}" class="shop-articles-compact-link">
+                    <a href="{{ art_url }}" class="shop-articles-compact-link">
                         <span>{{ art.title }}</span>
                         <i class="bi bi-chevron-right" aria-hidden="true"></i>
                     </a>
@@ -76,8 +77,9 @@
             {% endif %}
             <ul class="shop-articles-compact-list">
                 {% for art in articles %}
+                    {% set art_url = art.url|default(base ~ '/' ~ (art.slug|e('url'))) %}
                     <li class="shop-articles-compact-item">
-                        <a href="{{ base ~ '/' ~ (art.slug|e('url')) }}" class="shop-articles-compact-link">
+                        <a href="{{ art_url }}" class="shop-articles-compact-link">
                             <span>{{ art.title }}</span>
                             <i class="bi bi-chevron-right" aria-hidden="true"></i>
                         </a>

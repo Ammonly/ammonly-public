@@ -88,6 +88,101 @@ final readonly class CategoryTreeWalker
     }
 
     /** @param list<CategoryNodeInterface> $allCategories */
+    public static function findBySlugOrId(
+        array $allCategories,
+        string $slug,
+        ?int $id = null
+    ): ?CategoryNodeInterface {
+        if ($id !== null && $id > 0) {
+            return self::findById($allCategories, $id);
+        }
+        $normSlug = strtolower(trim($slug));
+        $matched = null;
+        if ($normSlug !== '') {
+            foreach (self::flatten($allCategories) as $cat) {
+                if (strtolower($cat->categorySlug()) === $normSlug) {
+                    $matched = $cat;
+                    break;
+                }
+            }
+        }
+
+        return $matched;
+    }
+
+    /**
+     * Resolves direct child categories from nested `childCategories()` or a flat `$allCategories` list.
+     *
+     * @param list<CategoryNodeInterface> $allCategories
+     * @return list<CategoryNodeInterface>
+     */
+    public static function findDirectChildren(CategoryNodeInterface $parent, array $allCategories = []): array
+    {
+        $nested = $parent->childCategories();
+        if ($nested !== []) {
+            return $nested;
+        }
+        $parentId = $parent->categoryId();
+        $children = [];
+        foreach (self::flatten($allCategories) as $candidate) {
+            if ($candidate->categoryId() !== $parentId && $candidate->parentCategoryId() === $parentId) {
+                $children[] = $candidate;
+            }
+        }
+
+        return $children;
+    }
+
+    /**
+     * Collects `$root` and all descendant category IDs across nested trees, Nested-Set bounds, and `parent_id` chains.
+     *
+     * @param list<CategoryNodeInterface> $allCategories
+     * @return list<int>
+     */
+    public static function collectSubtreeIds(CategoryNodeInterface $root, array $allCategories = []): array
+    {
+        $pool = self::flatten([$root, ...$allCategories]);
+        $included = [$root->categoryId() => true];
+        foreach (self::flatten($root->childCategories()) as $nestedChild) {
+            $included[$nestedChild->categoryId()] = true;
+        }
+        if ($root->leftBound() > 0 && $root->rightBound() > $root->leftBound()) {
+            foreach ($pool as $candidate) {
+                if (
+                    $candidate->leftBound() >= $root->leftBound()
+                    && $candidate->rightBound() <= $root->rightBound()
+                    && $candidate->leftBound() > 0
+                ) {
+                    $included[$candidate->categoryId()] = true;
+                }
+            }
+        }
+        self::expandParentChainDescendants($pool, $included);
+
+        return array_keys($included);
+    }
+
+    /**
+     * @param list<CategoryNodeInterface> $pool
+     * @param array<int, bool>            $included
+     */
+    private static function expandParentChainDescendants(array $pool, array &$included): void
+    {
+        $changed = true;
+        while ($changed) {
+            $changed = false;
+            foreach ($pool as $candidate) {
+                $cid = $candidate->categoryId();
+                $pid = $candidate->parentCategoryId();
+                if (!isset($included[$cid]) && $pid !== null && isset($included[$pid])) {
+                    $included[$cid] = true;
+                    $changed = true;
+                }
+            }
+        }
+    }
+
+    /** @param list<CategoryNodeInterface> $allCategories */
     public static function findDirectChildBySlug(
         int $parentId,
         string $slug,
